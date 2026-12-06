@@ -47,8 +47,9 @@ import (
 // the mint leaves to a person or an agent (iss-2610040758569116).
 func newDecideCommand(asJSON *bool) *cobra.Command {
 	var adr bool
+	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" | --adr "<title>"]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --reviewed <dcn-id>]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
@@ -63,8 +64,37 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"deciding on the same day cannot allocate the same number. The hand-numbered records\n" +
 			"0001-0058 keep their ids and their filenames. The ADR is EMPTY: the verb owns the id, the\n" +
 			"date, the filename and the four sections, and states nothing; it lands `proposed` until\n" +
-			"`abcd decide accept <adr-id>` accepts it.",
+			"`abcd decide accept <adr-id>` accepts it.\n\n" +
+			"A recording may also keep the decision's door (--door one-way|two-way: whether it can be\n" +
+			"undone), its risk (--risk high|low), the steps that reverse it (--reverse) and the files it\n" +
+			"touched (--file, repeatable, each a path relative to the repository's root). One recorded\n" +
+			"inside a run in progress is stamped with the run, its intent and the agent; one recorded\n" +
+			"while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is\n" +
+			"held for the technical facilitator rather than acted on.\n\n" +
+			"abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a\n" +
+			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
+			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
+			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
+			"No flag answers for the person. The mark records the git author name and the instant.",
 		Args: func(cmd *cobra.Command, args []string) error {
+			recording := f.recording(cmd)
+			if cmd.Flags().Changed("reviewed") {
+				switch {
+				case adr || len(recording) > 0:
+					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --door, --risk, --reverse or --file (nothing written)")
+				case len(args) > 0:
+					return refused(2, refusal.UsageExtraArgument, "decide: --reviewed takes the decision's id as its value and no operand — abcd decide --reviewed <dcn-id> (nothing written)")
+				}
+				return nil
+			}
+			if len(recording) > 0 {
+				switch {
+				case adr:
+					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --adr (nothing written)")
+				case len(args) == 0:
+					return refused(2, refusal.UsageMissingArgument, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording; give the decision too — abcd decide \"<text>\" (nothing written)")
+				}
+			}
 			if !adr {
 				// A mistyped sub-verb (`decide acept`, `decide acept adr-N`) is
 				// named with a did-you-mean rather than refused as a lone word
@@ -96,16 +126,24 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("reviewed") {
+				return reviewDecision(cmd, *asJSON, f.reviewed)
+			}
 			if adr {
 				return mintADR(cmd, *asJSON, args[0])
 			}
 			if len(args) == 0 {
 				return listDecisions(cmd, *asJSON)
 			}
-			return recordDecision(cmd, *asJSON, args[0])
+			return recordDecision(cmd, *asJSON, args[0], f)
 		},
 	}
 	cmd.Flags().BoolVar(&adr, "adr", false, "mint an architecture decision record from the operand as its title, instead of recording a decision")
+	enumFlag(cmd.Flags(), &f.door, "door", "", "whether the decision can be undone: ", decisions.Doors(), "; on auto a one-way door is held for the technical facilitator")
+	enumFlag(cmd.Flags(), &f.risk, "risk", "", "the decision's risk: ", decisions.Risks(), "")
+	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
+	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
+	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
 }
@@ -214,7 +252,7 @@ func mintADR(cmd *cobra.Command, asJSON bool, title string) error {
 
 // recordDecision is `abcd decide "<text>"`: one decision record, written by
 // the folder's one writer.
-func recordDecision(cmd *cobra.Command, asJSON bool, text string) error {
+func recordDecision(cmd *cobra.Command, asJSON bool, text string, f decideFlags) error {
 	repoRoot, err := decideStoreRoot(cmd, decisions.RelDir, "decisions folder")
 	if err != nil {
 		return err
@@ -222,10 +260,18 @@ func recordDecision(cmd *cobra.Command, asJSON bool, text string) error {
 	if err := refuseSharedMainCheckout(cmd, "abcd decide", repoRoot); err != nil {
 		return err
 	}
-	d, err := decisions.Record(repoRoot, text)
+	m, err := decideMeta(cmd, repoRoot, f)
 	if err != nil {
+		return err
+	}
+	d, err := decisions.RecordWith(repoRoot, text, m)
+	if err != nil {
+		if errors.Is(err, decisions.ErrInvalidField) {
+			return refused(2, refusal.UsageInvalidFlagValue, "decide: "+scrubPaths(err)+" (nothing recorded)")
+		}
 		return exitWith(2, decideRefusalCode(err), "decide: "+scrubPaths(err))
 	}
+	renderHeld(cmd, asJSON, d)
 	return render(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
 		fmt.Fprint(w, renderRecorded(d))
 	})
@@ -257,6 +303,20 @@ func renderRecorded(d decisions.Decision) string {
 	out += fmt.Sprintf("  date:   %s\n", d.Date)
 	out += fmt.Sprintf("  record: %s\n", d.Path)
 	out += fmt.Sprintf("  %s\n", termsafe.Sanitize(d.Text))
+	for _, kv := range [][2]string{
+		{"door:   ", d.Door}, {"risk:   ", d.Risk}, {"reverse: ", d.Reverse}, {"files:  ", strings.Join(d.Files, ", ")},
+		{"run:    ", d.Run}, {"intent: ", d.Intent}, {"agent:  ", d.Agent},
+	} {
+		if kv[1] != "" {
+			out += fmt.Sprintf("  %s%s\n", kv[0], termsafe.Sanitize(kv[1]))
+		}
+	}
+	if d.OnAuto {
+		out += "  taken while the technical facilitator was on auto\n"
+	}
+	if d.HeldFor != "" {
+		out += decideHeldLine + "\n"
+	}
 	return out
 }
 

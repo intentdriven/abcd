@@ -1,0 +1,418 @@
+package decisions
+
+// fields.go is what a decision keeps beyond its line (spc-2610040741034208,
+// step 6): its door, its risk and the steps that reverse it, the files it
+// touched, the run, agent and intent it was taken in, whether it was taken
+// while the technical facilitator was on auto and, on auto, a one-way door held
+// for the facilitator (decision 53), and the review mark a person makes at a
+// terminal (D39). Every field is optional: a record written before them reads as
+// it always did, and a value outside its shape reads as absent rather than
+// refusing the record, so a reader never loses a decision over a field.
+//
+// The fields sit in the record's frontmatter, after the three required keys,
+// in a fixed order:
+//
+//	door: one-way | two-way
+//	risk: high | low
+//	reverse: "<the steps that reverse it, one line>"
+//	files: ["<repository-relative path>", ...]
+//	run: run-<16 digits>
+//	agent: <the agent that took it>
+//	intent: itd-<digits>
+//	on_auto: true
+//	held_for: facilitator
+//	reviewed_by: "<the git author name of the checkout it was marked in>"
+//	reviewed_at: <RFC 3339 instant, UTC>
+//
+// The review mark is the one edit a decision record takes after it is written:
+// two lines added before the frontmatter closes, and nothing else moved.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/intentdriven/abcd/internal/core/frontmatter"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// The closed sets of the door, the risk and the hold.
+const (
+	DoorOneWay         = "one-way"
+	DoorTwoWay         = "two-way"
+	RiskHigh           = "high"
+	RiskLow            = "low"
+	HeldForFacilitator = "facilitator"
+)
+
+// Doors is the door's closed set, in the order the help lists it.
+func Doors() []string { return []string{DoorOneWay, DoorTwoWay} }
+
+// Risks is the risk's closed set, in the order the help lists it.
+func Risks() []string { return []string{RiskHigh, RiskLow} }
+
+// The refusals of the fields and of the review mark, each a sentinel a front
+// door can tell apart. Nothing is written on any of them.
+var (
+	// ErrInvalidField: a field given to RecordWith is not one the record can
+	// carry; the error says which.
+	ErrInvalidField = errors.New("a field the decision record cannot carry")
+	// ErrUnknownDecision: the id is not a decision id, or names no record the
+	// folder's reader reads.
+	ErrUnknownDecision = errors.New("no such decision record")
+	// ErrAlreadyReviewed: the record carries a review mark already, which is
+	// never overwritten.
+	ErrAlreadyReviewed = errors.New("the decision is already marked reviewed")
+	// ErrNoReviewer: the name to stamp is blank or carries a control character.
+	ErrNoReviewer = errors.New("no reviewer to stamp")
+)
+
+const (
+	// maxFiles bounds the files one decision names.
+	maxFiles = 64
+	// maxFileBytes bounds one file's path.
+	maxFileBytes = 512
+	// maxReverseBytes bounds the reversal's one line.
+	maxReverseBytes = 2048
+)
+
+var (
+	runRe    = regexp.MustCompile(`^run-[0-9]{16}$`)
+	agentRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./-]{0,127}$`)
+	intentRe = regexp.MustCompile(`^itd-[0-9]+$`)
+	// volumeRe is a path that opens with a drive letter, absolute elsewhere.
+	volumeRe = regexp.MustCompile(`^[A-Za-z]:`)
+)
+
+// Meta is what a recording keeps beside its line. The zero value keeps
+// nothing, and the record is the plain shape.
+type Meta struct {
+	// Door is DoorOneWay or DoorTwoWay, or "" for not said.
+	Door string
+	// Risk is RiskHigh or RiskLow, or "" for not said.
+	Risk string
+	// Reverse is the steps that reverse the decision, collapsed to one line.
+	Reverse string
+	// Files are the files it touched, each relative to the repository's root.
+	Files []string
+	// Run, Agent and Intent are the run it was taken in, the agent that took
+	// it and the intent the run delivers.
+	Run, Agent, Intent string
+	// OnAuto says it was taken while the technical facilitator was on auto.
+	OnAuto bool
+	// HeldFor is HeldForFacilitator for a one-way door taken on auto, which
+	// waits for the facilitator rather than being acted on.
+	HeldFor string
+}
+
+// ValidFile is p as a decision names a file: a path relative to the
+// repository's root, slash-separated and cleaned. It refuses an empty path, an
+// absolute one, one that climbs out of the repository, a backslash (a climb on
+// another system), a first segment that holds a colon (a scheme or a drive),
+// opens with a tilde (a home) or with a hyphen (an option, to a tool handed
+// it), and a byte the record's list cannot carry: a control or hidden rune, a
+// comma, a quote or a bracket. The refusal never repeats p.
+func ValidFile(p string) (string, error) {
+	switch {
+	case p == "" || strings.TrimSpace(p) != p:
+		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, not blank or padded", ErrInvalidField)
+	case strings.IndexFunc(p, func(r rune) bool { return unicode.IsControl(r) || termsafe.IsHidden(r) }) >= 0:
+		return "", fmt.Errorf("%w: a file's path holds a control or hidden character", ErrInvalidField)
+	case strings.ContainsAny(p, `,"'[]\`):
+		return "", fmt.Errorf("%w: a file's path holds a comma, a quote, a bracket or a backslash, which the record's list cannot carry", ErrInvalidField)
+	case strings.HasPrefix(p, "/") || filepath.IsAbs(p) || volumeRe.MatchString(p):
+		return "", fmt.Errorf("%w: a file is a path relative to the repository's root, and an absolute path was given", ErrInvalidField)
+	}
+	if err := opening(p); err != nil {
+		return "", err
+	}
+	// Cleaning can bring another segment to the front (./-rf, a/../~/x), so
+	// the opening is judged again on the path the record keeps.
+	c := path.Clean(p)
+	if err := opening(c); err != nil {
+		return "", err
+	}
+	switch {
+	case c == "." || c == "":
+		return "", fmt.Errorf("%w: a file names a file, and the path given names the repository's root", ErrInvalidField)
+	case c == ".." || strings.HasPrefix(c, "../"):
+		return "", fmt.Errorf("%w: a file is a path inside the repository, and the path given climbs out of it", ErrInvalidField)
+	case len(c) > maxFileBytes:
+		return "", fmt.Errorf("%w: a file's path is past %d bytes", ErrInvalidField, maxFileBytes)
+	}
+	return c, nil
+}
+
+// opening refuses a path whose first segment holds a colon (a scheme or a
+// drive) or opens with a tilde (a home) or a hyphen (an option).
+func opening(p string) error {
+	switch {
+	case strings.Contains(strings.SplitN(p, "/", 2)[0], ":"):
+		return fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a scheme or a drive", ErrInvalidField)
+	case strings.HasPrefix(p, "~"):
+		return fmt.Errorf("%w: a file is a path relative to the repository's root, and the path given opens with a home", ErrInvalidField)
+	case strings.HasPrefix(p, "-"):
+		return fmt.Errorf("%w: a file's path opens with a hyphen, which a tool handed it reads as an option", ErrInvalidField)
+	}
+	return nil
+}
+
+// normalise checks m and returns it as the record keeps it: the reversal as
+// one line passed through the canonical scanner, the files cleaned and each
+// kept once in the order given.
+func (m Meta) normalise(root string) (Meta, error) {
+	out := m
+	if m.Door != "" && !slices.Contains(Doors(), m.Door) {
+		return Meta{}, fmt.Errorf("%w: the door is one of %s", ErrInvalidField, strings.Join(Doors(), ", "))
+	}
+	if m.Risk != "" && !slices.Contains(Risks(), m.Risk) {
+		return Meta{}, fmt.Errorf("%w: the risk is one of %s", ErrInvalidField, strings.Join(Risks(), ", "))
+	}
+	if m.HeldFor != "" && m.HeldFor != HeldForFacilitator {
+		return Meta{}, fmt.Errorf("%w: a decision is held only for the %s", ErrInvalidField, HeldForFacilitator)
+	}
+	// A stamp is what the checkout said of the moment, not what the recorder
+	// typed, so one out of its shape is left off rather than refusing a
+	// recording that cannot correct it.
+	if !runRe.MatchString(m.Run) {
+		out.Run = ""
+	}
+	if !agentRe.MatchString(m.Agent) {
+		out.Agent = ""
+	}
+	if !intentRe.MatchString(m.Intent) {
+		out.Intent = ""
+	}
+	out.Reverse = strings.Join(strings.Fields(m.Reverse), " ")
+	if out.Reverse != "" {
+		if strings.IndexFunc(out.Reverse, func(r rune) bool { return unicode.IsControl(r) || termsafe.IsHidden(r) }) >= 0 {
+			return Meta{}, fmt.Errorf("%w: the steps that reverse it hold a control or hidden character", ErrInvalidField)
+		}
+		if len(out.Reverse) > maxReverseBytes {
+			return Meta{}, fmt.Errorf("%w: the steps that reverse it are past %d bytes; name them in one line", ErrInvalidField, maxReverseBytes)
+		}
+		red, err := redactText(root, out.Reverse)
+		if err != nil {
+			return Meta{}, err
+		}
+		out.Reverse = red
+	}
+	out.Files = nil
+	for _, f := range m.Files {
+		c, err := ValidFile(f)
+		if err != nil {
+			return Meta{}, err
+		}
+		// A path is committed prose as the line is, so it passes the same
+		// scanner; one it flags is refused, since a redacted path names
+		// nothing.
+		red, err := redactText(root, c)
+		if err != nil {
+			return Meta{}, err
+		}
+		if red != c {
+			return Meta{}, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
+		}
+		if !slices.Contains(out.Files, c) {
+			out.Files = append(out.Files, c)
+		}
+	}
+	if len(out.Files) > maxFiles {
+		return Meta{}, fmt.Errorf("%w: a decision names at most %d files", ErrInvalidField, maxFiles)
+	}
+	return out, nil
+}
+
+// lines is m's frontmatter lines, in the fixed order, each ending in a
+// newline; "" for the zero Meta.
+func (m Meta) lines() string {
+	var b strings.Builder
+	put := func(k, v string) {
+		if v != "" {
+			b.WriteString(k + ": " + v + "\n")
+		}
+	}
+	put("door", m.Door)
+	put("risk", m.Risk)
+	if m.Reverse != "" {
+		put("reverse", frontmatter.QuoteScalar(m.Reverse))
+	}
+	if len(m.Files) > 0 {
+		q := make([]string, len(m.Files))
+		for i, f := range m.Files {
+			q[i] = frontmatter.QuoteScalar(f)
+		}
+		put("files", "["+strings.Join(q, ", ")+"]")
+	}
+	put("run", m.Run)
+	put("agent", m.Agent)
+	put("intent", m.Intent)
+	if m.OnAuto {
+		put("on_auto", "true")
+	}
+	put("held_for", m.HeldFor)
+	return b.String()
+}
+
+// apply sets m's fields on d.
+func (m Meta) apply(d *Decision) {
+	d.Door, d.Risk, d.Reverse, d.Files = m.Door, m.Risk, m.Reverse, m.Files
+	d.Run, d.Agent, d.Intent, d.OnAuto, d.HeldFor = m.Run, m.Agent, m.Intent, m.OnAuto, m.HeldFor
+}
+
+// readFields reads the optional fields into d, leniently: a value outside its
+// shape is left absent.
+func readFields(d *Decision, fields map[string]frontmatter.Field) {
+	scalar := func(k string) string {
+		v, ok := frontmatter.ScalarString(fields[k].Value)
+		if !ok || strings.IndexFunc(v, func(r rune) bool { return unicode.IsControl(r) || termsafe.IsHidden(r) }) >= 0 {
+			return ""
+		}
+		return v
+	}
+	if v := scalar("door"); slices.Contains(Doors(), v) {
+		d.Door = v
+	}
+	if v := scalar("risk"); slices.Contains(Risks(), v) {
+		d.Risk = v
+	}
+	d.Reverse = scalar("reverse")
+	if raw := strings.TrimSpace(fields["files"].Value); strings.HasPrefix(raw, "[") {
+		for _, f := range frontmatter.StringList(raw) {
+			if c, err := ValidFile(f); err == nil {
+				d.Files = append(d.Files, c)
+			}
+		}
+	}
+	if v := scalar("run"); runRe.MatchString(v) {
+		d.Run = v
+	}
+	if v := scalar("agent"); agentRe.MatchString(v) {
+		d.Agent = v
+	}
+	if v := scalar("intent"); intentRe.MatchString(v) {
+		d.Intent = v
+	}
+	d.OnAuto = scalar("on_auto") == "true"
+	if scalar("held_for") == HeldForFacilitator {
+		d.HeldFor = HeldForFacilitator
+	}
+	d.ReviewedBy = scalar("reviewed_by")
+	if v := scalar("reviewed_at"); v != "" {
+		if _, err := time.Parse(time.RFC3339, v); err == nil {
+			d.ReviewedAt = v
+		}
+	}
+}
+
+// Find reads the decision id names in the repository dir sits in. It refuses,
+// with ErrUnknownDecision, an id that is not a decision id and one no record the
+// folder's reader reads carries, naming the reason a file with that id was
+// skipped where one was.
+func Find(dir, id string) (Decision, error) {
+	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
+	if err != nil {
+		return Decision{}, err
+	}
+	if !idRe.MatchString(id) {
+		return Decision{}, fmt.Errorf("%w: the id given is not %s-<digits>", ErrUnknownDecision, Family)
+	}
+	ds, skipped, err := List(root)
+	if err != nil {
+		return Decision{}, err
+	}
+	for _, d := range ds {
+		if d.ID == id {
+			return d, nil
+		}
+	}
+	for _, s := range skipped {
+		if strings.HasPrefix(path.Base(s.Path), id+"-") {
+			return Decision{}, fmt.Errorf("%w: %s cannot be read as a decision record: %s", ErrUnknownDecision, s.Path, s.Reason)
+		}
+	}
+	return Decision{}, fmt.Errorf("%w: no record in %s carries %s", ErrUnknownDecision, RelDir, id)
+}
+
+// MarkReviewed stamps the decision id names reviewed by by at at, as two lines
+// before its frontmatter closes, and returns the record as read back. shown is
+// the line the person was shown: the mark is bound to it, and a record whose
+// line is no longer shown is refused (ErrUnknownDecision). It refuses a record
+// already marked (ErrAlreadyReviewed), so a mark is never overwritten, an
+// unknown id (ErrUnknownDecision) and a blank name (ErrNoReviewer); nothing is
+// written on any refusal.
+//
+// The core makes no judgement of who is acting: the front door runs D39's
+// checks before it calls this, and by is the name it resolved.
+func MarkReviewed(dir, id, shown, by string, at time.Time) (Decision, error) {
+	who := strings.Join(strings.Fields(by), " ")
+	if who == "" || strings.IndexFunc(by, func(r rune) bool { return (unicode.IsControl(r) && r != ' ' && r != '\t') || termsafe.IsHidden(r) }) >= 0 {
+		return Decision{}, fmt.Errorf("%w: the reviewer's name is blank or carries a control character", ErrNoReviewer)
+	}
+	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
+	if err != nil {
+		return Decision{}, err
+	}
+	d, err := Find(root, id)
+	if err != nil {
+		return Decision{}, err
+	}
+	stamp := at.UTC().Format(time.RFC3339)
+	var made Decision
+	err = withMintLock(root, func() error {
+		r, err := os.OpenRoot(root)
+		if err != nil {
+			return fmt.Errorf("decisions: opening the repository: %w", err)
+		}
+		defer r.Close()
+		raw, err := fsutil.ReadGuardedInRoot(r, d.Path, readLimit)
+		if err != nil {
+			return fmt.Errorf("decisions: reading %s: %w", d.Path, err)
+		}
+		cur, err := Parse(d.Path, raw)
+		if err != nil || cur.ID != id {
+			return fmt.Errorf("%w: %s cannot be read as the decision record it was", ErrUnknownDecision, d.Path)
+		}
+		if cur.Text != shown {
+			return fmt.Errorf("%w: %s changed after its line was shown, so the mark is not written; run it again to see the line it holds now", ErrUnknownDecision, id)
+		}
+		lines := strings.Split(string(raw), "\n")
+		fields := frontmatter.Fields(lines)
+		if _, by := fields["reviewed_by"]; by {
+			return fmt.Errorf("%w: %s carries a review mark already", ErrAlreadyReviewed, id)
+		}
+		if _, at := fields["reviewed_at"]; at {
+			return fmt.Errorf("%w: %s carries a review mark already", ErrAlreadyReviewed, id)
+		}
+		closeAt := frontmatter.Close(lines)
+		end := ""
+		if strings.HasSuffix(lines[closeAt], "\r") {
+			end = "\r"
+		}
+		add := []string{"reviewed_by: " + frontmatter.QuoteScalar(who) + end, "reviewed_at: " + stamp + end}
+		out := slices.Concat(lines[:closeAt], add, lines[closeAt:])
+		next := []byte(strings.Join(out, "\n"))
+		back, err := Parse(d.Path, next)
+		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp {
+			return fmt.Errorf("decisions: the mark on %s would not read back, so it is not written", id)
+		}
+		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, d.Path, next); err != nil {
+			return fmt.Errorf("decisions: writing %s: %w", d.Path, err)
+		}
+		made = back
+		return nil
+	})
+	if err != nil {
+		return Decision{}, err
+	}
+	return made, nil
+}

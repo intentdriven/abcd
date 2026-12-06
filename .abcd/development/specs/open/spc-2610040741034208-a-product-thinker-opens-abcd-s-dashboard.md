@@ -1155,8 +1155,9 @@ chapter key the table does not hold.
   line naming the act among `personOnlyActs` (`internal/core/autonomy`) stays
   as prose that routes an away agent's wish to `abcd mode queue`; it is
   advice, and these checks are the enforcement. **Residual:** an agent of the
-  same account that forges a terminal, clears the markers and types the id,
-  or that edits the record file by hand, is not told apart by any check a
+  same account that forges a terminal, clears the markers and the home it
+  reads the away record from, and types the id, or that edits the record file
+  by hand, is not told apart by any check a
   process can make, as `owedAtTerminal` says of its own test; such a mark is
   a change to a committed record, so it reaches the default branch only in a
   pull request whose diff shows it and whose commit carries its

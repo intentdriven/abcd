@@ -1452,7 +1452,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" | --adr "<title>"] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --reviewed <dcn-id>] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1473,10 +1473,28 @@ deciding on the same day cannot allocate the same number. The hand-numbered reco
 date, the filename and the four sections, and states nothing; it lands `proposed` until
 `abcd decide accept <adr-id>` accepts it.
 
+A recording may also keep the decision's door (--door one-way|two-way: whether it can be
+undone), its risk (--risk high|low), the steps that reverse it (--reverse) and the files it
+touched (--file, repeatable, each a path relative to the repository's root). One recorded
+inside a run in progress is stamped with the run, its intent and the agent; one recorded
+while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is
+held for the technical facilitator rather than acted on.
+
+abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
+terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
+abcd launched or an agent host's session, and when standard input or output is not a
+terminal; it shows the decision's line and writes the mark only once its id is typed back.
+No flag answers for the person. The mark records the git author name and the instant.
+
 **Flags:**
 
 ```
       --adr[=true|false]   mint an architecture decision record from the operand as its title, instead of recording a decision
+      --door string        whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
+      --file stringArray   a file the decision touched, a path relative to the repository's root (repeatable)
+      --reverse string     the steps that reverse the decision, in one line
+      --reviewed string    mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
+      --risk string        the decision's risk: high | low
 ```
 
 **Example:**
