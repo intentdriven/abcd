@@ -132,7 +132,7 @@ func parseDriveState(data []byte) (DriveState, error) {
 func driveGone(p DriveProcess, next, now time.Time) bool {
 	if p.PID > 0 && p.StartUnix > 0 {
 		if tab, err := readProcs(); err == nil {
-			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS}.host())
+			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS, StartTicks: p.StartTicks, BootID: p.BootID}.host())
 		}
 	}
 	return next.IsZero() || now.After(next)

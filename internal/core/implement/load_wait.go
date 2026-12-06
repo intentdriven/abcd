@@ -1743,7 +1743,7 @@ func (m *wholeRunMark) reading(read func() (machineload.Snapshot, error)) func()
 	return func() (machineload.Snapshot, error) {
 		before := m.now()
 		snap, err := read()
-		tab := sessionname.Table{Procs: snap.Procs, ReadAt: before, Took: m.now().Sub(before)}
+		tab := sessionname.Table{Procs: snap.Procs, ReadAt: before, Took: m.now().Sub(before), BootID: snap.BootID}
 		if !m.tried {
 			if start, ok := procStart(snap, m.pid, before); ok {
 				m.tried = true

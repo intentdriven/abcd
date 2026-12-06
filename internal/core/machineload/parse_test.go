@@ -2,8 +2,11 @@ package machineload
 
 import (
 	"encoding/binary"
+	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -149,7 +152,7 @@ func TestParseLinuxProc(t *testing.T) {
 		t.Fatalf("procs = %+v, want only pid 100", snap.Procs)
 	}
 	p := snap.Procs[0]
-	want := Proc{PID: 100, PPID: 1, PGID: 100, UID: 1001, Age: 9000 * time.Second, CPU: 900 * time.Second, Name: "weird) (name"}
+	want := Proc{PID: 100, PPID: 1, PGID: 100, UID: 1001, Age: 9000 * time.Second, StartTicks: 250 * 1000, CPU: 900 * time.Second, Name: "weird) (name"}
 	if p != want {
 		t.Fatalf("proc = %+v, want %+v", p, want)
 	}
@@ -167,5 +170,189 @@ func TestParseLinuxProc(t *testing.T) {
 	snap, err = readProcFS(proc, cpu, 8, binary.LittleEndian)
 	if err == nil || !snap.HasLoad || snap.HasProcs {
 		t.Fatalf("unreadable table: %+v, %v", snap, err)
+	}
+}
+
+// TestTheTableNamesTheBootItWasReadIn: the boot id the kernel draws at boot is read beside
+// the process table, so a start on the boot clock can be told from one counted from
+// another boot; one missing, too long or not in the kernel's shape gives none, and the
+// table still reads.
+func TestTheTableNamesTheBootItWasReadIn(t *testing.T) {
+	const boot = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, c := range map[string]struct {
+		file *fstest.MapFile
+		want string
+	}{
+		"as the kernel writes it": {&fstest.MapFile{Data: []byte(boot + "\n")}, boot},
+		"missing":                 {nil, ""},
+		"not a uuid":              {&fstest.MapFile{Data: []byte("not-a-boot-id\n")}, ""},
+		"upper case":              {&fstest.MapFile{Data: []byte(strings.ToUpper(boot) + "\n")}, ""},
+		"too long":                {&fstest.MapFile{Data: []byte(boot + strings.Repeat(" ", 64) + "\n")}, ""},
+	} {
+		proc := fstest.MapFS{
+			"loadavg":    {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+			"uptime":     {Data: []byte("10000.00 50000.00\n")},
+			"100/stat":   {Data: []byte(linuxStat("100", "claude", "S", 1, 100, 0, 0, 100*1000))},
+			"100/status": {Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")},
+		}
+		if c.file != nil {
+			proc["sys/kernel/random/boot_id"] = c.file
+		}
+		snap, err := readProcFS(proc, cpu, 8, binary.LittleEndian)
+		if err != nil || !snap.HasProcs || len(snap.Procs) != 1 {
+			t.Fatalf("%s: the table did not read: %+v, %v", name, snap, err)
+		}
+		if snap.BootID != c.want {
+			t.Errorf("%s: the boot id is %q, want %q", name, snap.BootID, c.want)
+		}
+	}
+}
+
+// failingFS is an fs.FS in which opening each named file fails with the error given.
+// Where the platform has a stat that carries an owner, it answers the stat of each
+// directory named in owner with that uid, and fails the stat of each named in nostat
+// with the error given (parse_refused_test.go).
+type failingFS struct {
+	fs.FS
+	fail   map[string]error
+	owner  map[string]uint32
+	nostat map[string]error
+}
+
+func (f failingFS) Open(name string) (fs.File, error) {
+	if err, ok := f.fail[name]; ok {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
+	}
+	return f.FS.Open(name)
+}
+
+// linuxProcTree is a /proc of three running processes, 100, 200 and 300.
+func linuxProcTree() fstest.MapFS {
+	tree := fstest.MapFS{
+		"loadavg": {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+		"uptime":  {Data: []byte("10000.00 50000.00\n")},
+	}
+	for _, pid := range []string{"100", "200", "300"} {
+		n, _ := strconv.Atoi(pid)
+		tree[pid+"/stat"] = &fstest.MapFile{Data: []byte(linuxStat(pid, "host", "S", 1, n, 0, 0, 100*4000))}
+		tree[pid+"/status"] = &fstest.MapFile{Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")}
+	}
+	return tree
+}
+
+// TestALinuxProcessThatEndedIsLeftOutOfTheTable: a process listed in /proc whose stat or
+// status is gone by the time it is read (not found), or whose open file the kernel no
+// longer holds a process for (no such process), exited between the listing and the read.
+// It is left out, and the table is read.
+func TestALinuxProcessThatEndedIsLeftOutOfTheTable(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	for name, tc := range map[string]struct {
+		fail map[string]error
+		want []int
+	}{
+		"its stat is not found":       {map[string]error{"200/stat": fs.ErrNotExist}, []int{100, 300}},
+		"its status is not found":     {map[string]error{"200/status": syscall.ENOENT}, []int{100, 300}},
+		"its stat names no process":   {map[string]error{"200/stat": syscall.ESRCH}, []int{100, 300}},
+		"its status names no process": {map[string]error{"200/status": syscall.ESRCH}, []int{100, 300}},
+		"two ended":                   {map[string]error{"200/stat": syscall.ESRCH, "300/status": fs.ErrNotExist}, []int{100}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, err := readProcFS(failingFS{FS: linuxProcTree(), fail: tc.fail}, cpu, 8, binary.LittleEndian)
+			if err != nil || !snap.HasProcs {
+				t.Fatalf("the table: %+v, %v", snap, err)
+			}
+			var got []int
+			for _, p := range snap.Procs {
+				got = append(got, p.PID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("the table holds %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestALinuxProcessThatCannotBeReadFailsTheTable: a process listed in /proc whose stat or
+// status cannot be read, for any reason but its having ended or its being another
+// account's process that this account is refused (parse_refused_test.go), or does not
+// parse, is not known to have ended. A table that left it out would say a running
+// process was gone, so the read of the table fails, naming the file, and still reports
+// the load.
+func TestALinuxProcessThatCannotBeReadFailsTheTable(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	short := "200 (host) S 1 200\n"
+	for name, tc := range map[string]struct {
+		fail    map[string]error
+		replace map[string]string
+		names   string
+	}{
+		"its stat fails to read":         {fail: map[string]error{"200/stat": syscall.EIO}, names: "/proc/200/stat"},
+		"no more files can be opened":    {fail: map[string]error{"200/status": syscall.EMFILE}, names: "/proc/200/status"},
+		"its stat has no name":           {replace: map[string]string{"200/stat": "200 host S 1 200\n"}, names: "/proc/200/stat"},
+		"its stat is cut short":          {replace: map[string]string{"200/stat": short}, names: "/proc/200/stat"},
+		"its stat holds no start":        {replace: map[string]string{"200/stat": strings.Replace(linuxStat("200", "host", "S", 1, 200, 0, 0, 77777), "77777", "soon", 1)}, names: "/proc/200/stat"},
+		"its status names no account":    {replace: map[string]string{"200/status": "Name:\thost\n"}, names: "/proc/200/status"},
+		"its status is empty":            {replace: map[string]string{"200/status": ""}, names: "/proc/200/status"},
+		"the last listed cannot be read": {fail: map[string]error{"300/stat": syscall.EIO}, names: "/proc/300/stat"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree := linuxProcTree()
+			for file, data := range tc.replace {
+				tree[file] = &fstest.MapFile{Data: []byte(data)}
+			}
+			snap, err := readProcFS(failingFS{FS: tree, fail: tc.fail}, cpu, 8, binary.LittleEndian)
+			if err == nil {
+				t.Fatalf("the table was read without the process: %+v", snap.Procs)
+			}
+			if snap.HasProcs || len(snap.Procs) != 0 {
+				t.Fatalf("a failed read gave a table: %+v", snap.Procs)
+			}
+			if !snap.HasLoad || snap.Load1 != 1.5 {
+				t.Fatalf("the load was not reported beside the failure: %+v", snap)
+			}
+			for _, want := range []string{"could not read the process table", tc.names} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("the error %q lacks %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+// TestALinuxProcessKeepsItsStartAcrossReadings: a process's start is read from its stat
+// line in ticks of the boot clock, and is the same at every read of it, where its age
+// grows with the uptime. A later process given the same id starts at another tick. The
+// macOS reader has no such reading, and gives none.
+func TestALinuxProcessKeepsItsStartAcrossReadings(t *testing.T) {
+	cpu := fstest.MapFS{"online": {Data: []byte("0-3\n")}}
+	read := func(uptime string, start int) Proc {
+		t.Helper()
+		proc := fstest.MapFS{
+			"loadavg":     {Data: []byte("1.50 2.25 3.00 2/345 6789\n")},
+			"uptime":      {Data: []byte(uptime + " 50000.00\n")},
+			"4100/stat":   {Data: []byte(linuxStat("4100", "host", "S", 1, 4100, 0, 0, start))},
+			"4100/status": {Data: []byte("Uid:\t1000\t1000\t1000\t1000\n")},
+		}
+		snap, err := readProcFS(proc, cpu, 8, binary.LittleEndian)
+		if err != nil || len(snap.Procs) != 1 {
+			t.Fatalf("the reading at uptime %s: %+v, %v", uptime, snap.Procs, err)
+		}
+		return snap.Procs[0]
+	}
+	first, later := read("10000.00", 100*4000), read("10090.50", 100*4000)
+	if first.StartTicks != 100*4000 || later.StartTicks != first.StartTicks {
+		t.Fatalf("one process read twice starts at %d and then %d ticks, want %d both times", first.StartTicks, later.StartTicks, 100*4000)
+	}
+	if first.Age != 6000*time.Second || later.Age != 6090*time.Second+500*time.Millisecond {
+		t.Fatalf("its ages: %s then %s", first.Age, later.Age)
+	}
+	if reused := read("10090.50", 100*10050); reused.StartTicks == first.StartTicks {
+		t.Fatalf("a later process given the id starts at the same tick: %+v", reused)
+	}
+
+	procs, err := parseDarwinPS([]byte("  4100     1  4100   501 01:40:00   0:01.00 /usr/bin/host\n"))
+	if err != nil || len(procs) != 1 || procs[0].StartTicks != 0 {
+		t.Fatalf("the macOS reading: %+v, %v", procs, err)
 	}
 }

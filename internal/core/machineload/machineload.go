@@ -27,6 +27,15 @@ type Proc struct {
 	UID uint32
 	// Age is how long the process has existed.
 	Age time.Duration
+	// StartTicks is when the process started, in clock ticks since the machine
+	// booted, where the platform's reader has one: Linux reads it from
+	// /proc/<pid>/stat (starttime). It is a reading of the boot clock alone and
+	// is the same at every read of one process, so two readings of a process
+	// agree on it whatever the wall clock did between them, where a start time
+	// worked out as a read's moment less Age moves with the wall clock. Zero
+	// where the reader has none: macOS, whose ps measures an age on the clock
+	// the read's moment is taken from.
+	StartTicks int64
 	// CPU is the process's cumulative user plus system CPU time.
 	CPU time.Duration
 	// Name is the executable's base name: never a path, never a command line.
@@ -68,6 +77,12 @@ type Snapshot struct {
 	// load average that reads while the process table does not is still a reading.
 	Procs    []Proc
 	HasProcs bool
+	// BootID names the boot the process table was read in, where the platform's
+	// reader has one: Linux reads it from /proc/sys/kernel/random/boot_id, which
+	// changes at every boot. A Proc's StartTicks counts from the boot and names
+	// none, so two readings' StartTicks are one clock's only where their BootIDs
+	// are equal. "" where the reader has none or the file did not read as one.
+	BootID string
 }
 
 // ErrUnsupported is returned by Read on a platform the readers do not cover.
