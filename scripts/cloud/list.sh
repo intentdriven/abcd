@@ -13,8 +13,9 @@
 #      this checkout, or the one ABCD_BIN names (scripts/cloud/abcd-bin.sh),
 #      since its exit code (1 not fetched, 2 could not run) is read and `go run`
 #      turns every non-zero exit into 1. It fetches every
-#      `refs/heads/abcd-reserved/*` from origin with pruning (the refspec
-#      internal/core/claim uses) and judges each one live, expired, released
+#      `refs/heads/abcd/reserve/*` from origin with pruning, and the
+#      `refs/heads/abcd-reserved/*` an older release wrote (the refspecs
+#      internal/core/claim uses), and judges each one live, expired, released
 #      or unreadable by the one lease rule. Liveness is never re-derived here
 #      from a commit message;
 #   3. the tracking issue's comments (cloud.conf's tracking_issue), through

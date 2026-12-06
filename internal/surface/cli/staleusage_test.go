@@ -379,16 +379,16 @@ func TestUnknownVerbOnStaleBinaryWithoutPageNamesVintage(t *testing.T) {
 		}
 	})
 
-	t.Run("PATH copy differing from the pinned release", func(t *testing.T) {
-		stalePluginRoot(t)
-		data := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(data, "cache"), 0o755); err != nil {
+	t.Run("PATH copy differing from the plugin root's manifest", func(t *testing.T) {
+		// The root is judged against the version its own manifest names,
+		// whatever data folder the environment names (iss-2611251806207803).
+		root := stalePluginRoot(t)
+		if err := os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(data, "cache", "binary-meta"), []byte("release_tag=v9.9.9\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(`{"name":"abcd","version":"9.9.9"}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("CLAUDE_PLUGIN_DATA", data)
 		setExecutable(t, filepath.Join(t.TempDir(), "abcd"))
 		prev := core.Version
 		core.Version = "v1.2.3"
@@ -398,7 +398,7 @@ func TestUnknownVerbOnStaleBinaryWithoutPageNamesVintage(t *testing.T) {
 		}))
 
 		_, _, stderr := runMain(t, "frobnicate")
-		want := "abcd: this binary is v1.2.3 and the plugin cache pinned release v9.9.9 — the two differ, so this PATH copy may be stale; run `abcd update`\n"
+		want := "abcd: this binary is v1.2.3 and the plugin manifest names v9.9.9 — the two differ, so this PATH copy may be stale; run `abcd update`\n"
 		if !strings.HasSuffix(stderr, want) {
 			t.Fatalf("stderr =\n%q\nwant suffix\n%q", stderr, want)
 		}

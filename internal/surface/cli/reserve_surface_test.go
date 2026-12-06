@@ -136,7 +136,7 @@ func harnessHome(h string) bool {
 // remoteTip is the reservation branch's head on origin, "" when absent.
 func (w *reserveWorld) remoteTip(t *testing.T, id string) string {
 	t.Helper()
-	return gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd-reserved/"+id)
+	return gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd/reserve/"+id)
 }
 
 // reserveRun runs the CLI in dir and returns its exit code and both streams,

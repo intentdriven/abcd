@@ -116,6 +116,9 @@ type RunFile struct {
 	Port    int       `json:"port"`
 	Addrs   []string  `json:"addresses"`
 	Since   time.Time `json:"since"`
+	// OwnerKnown is set when start read this computer's own Tailscale user,
+	// so the server can mark the owner's devices.
+	OwnerKnown bool `json:"owner_known,omitempty"`
 }
 
 // URL is the address a device on the tailnet opens.
@@ -183,6 +186,9 @@ type childConfig struct {
 	Port      int      `json:"port"`
 	Addrs     []string `json:"addresses"`
 	SelfCheck string   `json:"self_check"`
+	// Owner is this computer's own Tailscale user, by stable user id; empty
+	// when start could not read one.
+	Owner string `json:"owner_user_id,omitempty"`
 }
 
 // readyMessage is a line back from the server over the readiness pipe: the
@@ -254,7 +260,7 @@ func Start(ctx context.Context, opts StartOptions) (StartResult, error) {
 		if err := fsutil.WriteFileAtomicInRoot(dir, seenFile, []byte("{\"devices\":[]}\n"), abcdhome.FileMode); err != nil {
 			return err
 		}
-		res, err = launch(ctx, opts, self.Name, addrs, dir)
+		res, err = launch(ctx, opts, self.Name, self.UserID, addrs, dir)
 		return err
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
@@ -266,13 +272,13 @@ func Start(ctx context.Context, opts StartOptions) (StartResult, error) {
 // launch runs the server, waits for it to report it is listening, fetches
 // its own address through the tailnet, and only then records the run. Any
 // failure after the server started stops it before returning.
-func launch(ctx context.Context, opts StartOptions, name string, addrs []netip.Addr, dir *os.Root) (StartResult, error) {
+func launch(ctx context.Context, opts StartOptions, name, owner string, addrs []netip.Addr, dir *os.Root) (StartResult, error) {
 	nonce := make([]byte, 32)
 	if _, err := rand.Read(nonce); err != nil {
 		return StartResult{}, err
 	}
 	selfCheck := hex.EncodeToString(nonce)
-	cfg := childConfig{Wire: childConfigWire, Home: opts.Home, Tailscale: opts.Tailscale.Path, Name: name, Port: opts.Port, SelfCheck: selfCheck}
+	cfg := childConfig{Wire: childConfigWire, Home: opts.Home, Tailscale: opts.Tailscale.Path, Name: name, Port: opts.Port, SelfCheck: selfCheck, Owner: owner}
 	for _, a := range addrs {
 		cfg.Addrs = append(cfg.Addrs, a.String())
 	}
@@ -426,7 +432,7 @@ func launch(ctx context.Context, opts StartOptions, name string, addrs []netip.A
 	if err != nil {
 		return fail(fmt.Errorf("reading the dashboard server's process: %w", err), false)
 	}
-	run := RunFile{PID: pid, Process: proc, Name: name, Port: port, Since: time.Now().UTC().Truncate(time.Second)}
+	run := RunFile{PID: pid, Process: proc, Name: name, Port: port, Since: time.Now().UTC().Truncate(time.Second), OwnerKnown: owner != ""}
 	for _, a := range kept {
 		run.Addrs = append(run.Addrs, netip.AddrPortFrom(a, uint16(port)).String())
 	}
@@ -698,13 +704,16 @@ func removeRun(dir *os.Root) error {
 
 // Status is what the status verb reports.
 type Status struct {
-	Running bool         `json:"running"`
-	URL     string       `json:"url,omitempty"`
-	Addrs   []string     `json:"addresses,omitempty"`
-	Since   *time.Time   `json:"since,omitempty"`
-	PID     int          `json:"pid,omitempty"`
-	Stale   bool         `json:"stale,omitempty"`
-	Devices []SeenDevice `json:"devices"`
+	Running bool       `json:"running"`
+	URL     string     `json:"url,omitempty"`
+	Addrs   []string   `json:"addresses,omitempty"`
+	Since   *time.Time `json:"since,omitempty"`
+	PID     int        `json:"pid,omitempty"`
+	Stale   bool       `json:"stale,omitempty"`
+	// OwnerKnown is set when start read this computer's own Tailscale
+	// user; unset, no device is marked as the owner's.
+	OwnerKnown bool         `json:"owner_known"`
+	Devices    []SeenDevice `json:"devices"`
 }
 
 // ReadStatus reports whether the dashboard runs, where, since when, and the
@@ -725,7 +734,7 @@ func ReadStatus(home string) (Status, error) {
 		return st, nil
 	}
 	since := run.Since
-	st.Running, st.URL, st.Addrs, st.Since, st.PID = true, run.URL(), run.Addrs, &since, run.PID
+	st.Running, st.URL, st.Addrs, st.Since, st.PID, st.OwnerKnown = true, run.URL(), run.Addrs, &since, run.PID, run.OwnerKnown
 	devices, err := readSeen(home)
 	if err != nil {
 		return st, err
@@ -735,8 +744,9 @@ func ReadStatus(home string) (Status, error) {
 }
 
 // RecordRunForTest writes a run file naming process pid as it stands now, so
-// a front door's test can stand a live process in for the server.
-func RecordRunForTest(home string, pid int, name string, port int, addrs []string) error {
+// a front door's test can stand a live process in for the server; ownerKnown
+// says whether that run read this computer's own Tailscale user.
+func RecordRunForTest(home string, pid int, name string, port int, addrs []string, ownerKnown bool) error {
 	proc, err := readProcess(pid)
 	if err != nil {
 		return err
@@ -746,7 +756,7 @@ func RecordRunForTest(home string, pid int, name string, port int, addrs []strin
 		return err
 	}
 	defer dir.Close()
-	run := RunFile{PID: pid, Process: proc, Name: name, Port: port, Addrs: addrs, Since: time.Now().UTC().Truncate(time.Second)}
+	run := RunFile{PID: pid, Process: proc, Name: name, Port: port, Addrs: addrs, Since: time.Now().UTC().Truncate(time.Second), OwnerKnown: ownerKnown}
 	data, _ := json.Marshal(run)
 	return fsutil.WriteFileAtomicInRoot(dir, runFile, data, abcdhome.FileMode)
 }

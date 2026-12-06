@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -99,7 +100,7 @@ func startTestServerAs(t *testing.T, l Lookup, prefixes []netip.Prefix, self boo
 		listening = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
 	}
 	sc := newSelfCheck(ts.nonce, listening)
-	g := newGate(l, prefixes, sc)
+	g := newGate(l, prefixes, sc, "")
 	ts.gl = newGatedListener([]net.Listener{raw}, g)
 	h := newHandler(handlerConfig{name: testName, port: port, self: sc, seen: ts.seen.record, onRequest: func() { ts.spy.n.Add(1) }})
 	ts.srv = newHTTPServer(h)
@@ -673,5 +674,123 @@ func TestSelfCheckSettlesOnTheAddressesStartReached(t *testing.T) {
 		if s.answer(a, value) {
 			t.Errorf("after settle, the one-time value answered on %s", a)
 		}
+	}
+}
+
+// TestOwnerCheckUsesTheStableUserIDNotTheLogin: a device is the owner's when
+// the lookup names a person whose stable Tailscale user id is this computer's
+// own user's (decision 94 of itd-2610032150577708; D22), never by a login or
+// display name, which two people can share. A tagged node and a node shared
+// in from another account are never the owner's, whatever id they carry; nor
+// is any device when either id is unread, nor this computer itself. The check
+// rides on the request's context beside the identity, and the devices-seen
+// record marks a device by the same check.
+func TestOwnerCheckUsesTheStableUserIDNotTheLogin(t *testing.T) {
+	own := person
+	own.UserID = "2"
+	namesake := person
+	namesake.Node, namesake.Device, namesake.UserID = "nNamesake", "laptop", "9"
+	tagged := own
+	tagged.Tagged = true
+	shared := own
+	shared.Shared = true
+	unread := person
+	unread.UserID = ""
+	for _, c := range []struct {
+		name  string
+		id    tailscale.Identity
+		owner string
+		want  bool
+	}{
+		{"the owner's device", own, "2", true},
+		{"another person with the owner's login and name", namesake, "2", false},
+		{"that person on a computer of their own", namesake, "9", true},
+		{"a tagged node carrying the owner's id", tagged, "2", false},
+		{"a node shared in, carrying the owner's id", shared, "2", false},
+		{"a device whose id was not read", unread, "2", false},
+		{"this computer's own user not read", own, "", false},
+		{"the login standing in for the id", own, "pt@example.com", false},
+	} {
+		if got := isOwner(c.id, c.owner); got != c.want {
+			t.Errorf("%s: isOwner = %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	// Through Tailscale's own command and the gate, onto the request's
+	// context: the same login under two ids, one the owner's.
+	whois := func(user int) string {
+		return fmt.Sprintf(`{"Node":{"StableID":"n%d","ComputedName":"phone","User":%d},"UserProfile":{"ID":%d,"LoginName":"pt@example.com","DisplayName":"Product Thinker"}}`, user, user, user)
+	}
+	accept := func(t *testing.T, body string, listening []netip.Addr) context.Context {
+		t.Helper()
+		f := newFakeTailscale(t)
+		f.write(t, "whois-127.0.0.1.json", body)
+		raw, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		gl := newGatedListener([]net.Listener{raw}, newGate(tailscale.New(f.path).WhoIs, loopbackPrefixes, newSelfCheck([]byte("0123456789abcdef0123456789abcdef"), listening), "2"))
+		t.Cleanup(func() { _ = gl.Close() })
+		dialed, err := net.Dial("tcp", raw.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = dialed.Close() })
+		got := make(chan net.Conn, 1)
+		go func() {
+			c, err := gl.Accept()
+			if err == nil {
+				got <- c
+			}
+		}()
+		select {
+		case c := <-got:
+			t.Cleanup(func() { _ = c.Close() })
+			return connContext(context.Background(), c)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the gate let no connection in")
+			return nil
+		}
+	}
+	for _, c := range []struct {
+		name      string
+		user      int
+		listening []netip.Addr
+		want      bool
+	}{
+		{"the owner's device", 2, nil, true},
+		{"the same login under another id", 9, nil, false},
+		{"this computer itself, before its self-check", 2, []netip.Addr{netip.MustParseAddr("127.0.0.1")}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := accept(t, whois(c.user), c.listening)
+			if id, ok := identityFrom(ctx); !ok || id.Login != "pt@example.com" {
+				t.Fatalf("identity on the context = %+v, %v", id, ok)
+			}
+			if got := ownerDeviceFrom(ctx); got != c.want {
+				t.Errorf("ownerDeviceFrom = %v, want %v", got, c.want)
+			}
+		})
+	}
+	if ownerDeviceFrom(context.Background()) {
+		t.Error("a context the gate attached nothing to reads as the owner's device")
+	}
+
+	// The devices-seen record marks a device by the same check.
+	home := t.TempDir()
+	rec := newSeenRecorder(home, "2")
+	rec.record(own)
+	rec.record(namesake)
+	devices, err := readSeen(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 2 || !devices[0].Owner || devices[1].Owner {
+		t.Errorf("devices seen = %+v, want the owner's phone marked and the namesake's laptop not", devices)
+	}
+	unarmed := t.TempDir()
+	newSeenRecorder(unarmed, "").record(own)
+	if devices, err := readSeen(unarmed); err != nil || len(devices) != 1 || devices[0].Owner {
+		t.Errorf("with this computer's user unread, devices seen = %+v, %v; want none marked", devices, err)
 	}
 }

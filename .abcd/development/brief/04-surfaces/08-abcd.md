@@ -303,6 +303,13 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title once, at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
+The title carries the version of the copy answering after the name, `Alice
+(v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy is
+newer, or `Alice (dev <short commit>)` for a build from source or the dogfood
+build (dcn-2612041812481804); a session that takes the next free name carries
+it too. The suffix is display only: the register holds the bare name, and
+every comparison of names reads the session's title without it, so a title
+already carrying it is never read as a name the person gave.
 The status line can show the name directly after the badge; the bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
@@ -379,7 +386,8 @@ lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 spc-2610031753359849). `abcd peers` reads the reservations on the shared
 remote; its JSON form carries them, its text counts those held, and the
 status verb's full listing lists them, so they are shown once. Its first network act is a fetch
-from `origin` of every `abcd-reserved/` branch, with pruning, of the default
+from `origin` of every `abcd/reserve/` branch, and every `abcd-reserved/`
+branch an older release wrote, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking
 reservation branches and the release tags abcd keeps under
 `refs/abcd/release-tags/` ([`37-reserve.md`](37-reserve.md#the-release-hold)),
@@ -623,6 +631,23 @@ the first line stays the view label alone. The plugin's board page carries
 what the retired version page told an agent: run the version flag for the
 install mode, vintage and staleness, and say a superseded root first.
 
+The version in use is also drawn near the board's top, in both views and both
+forms (dcn-2612041812481804): in the facilitator's view under the checkout's
+heading, indented as a row so the label, the heading and the version line stay
+the only rows at column 0, and in the product view under the label: `abcd
+v0.17.1 · plugin, user scope`, naming the copy answering (the plugin at user
+or project scope, the binary on the command path, a build from source as `dev`
+and its commit), read from `internal/core/copies`. When the copies on the
+computer stand at more than one version, one warning line follows, `! Plugin
+copies differ`, with `abcd update` beneath it in grey; a plugin copy at
+project scope for this project adds `! A second plugin copy` with the host
+command that removes it beneath, whole on one grey line so it can be copied in one, and never
+run (dcn-2612041814302005). In the text form the in-use line, the warning and `abcd update` keep to 52 columns with their indent; a removal command stands whole on its line, past that width where it must.
+The Markdown form draws each as one list item instead, the in-use line as
+`- abcd v0.17.1 (plugin, user scope)`, the warning with `abcd update` on its
+own item, and each removal command on its gap's item. The JSON form
+carries the same as `in_use`: `version`, `what`, `differ` and `gaps`.
+
 The full answer is a flag on the root, where every tool keeps its version, and
 not a verb (itd-2609212130136102); the appendix below lists it. It tells
 whether the abcd you are running is the one you think it is: its version, how
@@ -647,8 +672,11 @@ dropped. The JSON form emits the same facts as `name`, `version`, `vintage` and
 `staleness`, with `install_mode` present only when it resolves, and
 `superseded_root` present only when the answering binary sits in a plugin root
 other than the one this session resolves (see *A superseded plugin root names
-itself* below); the plain render prints that note on a `note:` line. The update
-verb's check prints the same report with a `check` object added.
+itself* below); the plain render prints that note on a `note:` line. When more than one copy of
+abcd was found or they differ, a `copies:` line follows with one line for each
+copy beneath it and, when they differ, `next: abcd update, then start a new
+session`; the JSON form carries the same as `copies`. The update
+verb's check emits the same report with a `check` object added in its JSON form; its plain render is the short form [`21-update.md`](21-update.md) describes.
 
 When the online check finds an update, the answer carries the command that takes it,
 so the reader's next move is on screen rather than inferred: `abcd update` for
@@ -712,10 +740,10 @@ plugin root this session resolves — through the same ladder every other surfac
 uses, which prefers the environment's own plugin-root variable over the
 executable's ancestors — against the plugin root the running binary sits in,
 found by that ladder's own executable-ancestor walk and layout check. When those
-are two different roots, the version flag's report (and the update verb's check,
+are two different roots, the version flag's report (and, in its JSON form, the update verb's check,
 which extends it) and bare `ahoy` add a `superseded_root` note naming both roots
 by the commit each was installed from, in the plain render as well as in the
-JSON form. It is a note beside the answer: the reported version, vintage and
+JSON form; the check's plain render, the short form, carries no such note. It is a note beside the answer: the reported version, vintage and
 staleness are unchanged, and nothing refuses.
 
 The two names are directory names read off the disk, so each passes through the

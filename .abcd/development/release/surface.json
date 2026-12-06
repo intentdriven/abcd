@@ -1446,9 +1446,44 @@
           "hidden": false
         },
         {
+          "name": "door",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "file",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "list",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "reverse",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "reviewed",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "risk",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -3956,6 +3991,20 @@
       ]
     },
     {
+      "path": "abcd launch pin",
+      "hidden": false,
+      "sentence": "Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.",
+      "flags": [
+        {
+          "name": "tag",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd launch receipts",
       "hidden": false,
       "sentence": "Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.",
@@ -5368,6 +5417,13 @@
       "flags": [
         {
           "name": "check",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "verbose",
           "shorthand": "",
           "type": "bool",
           "required": false,

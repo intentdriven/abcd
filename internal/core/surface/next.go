@@ -597,7 +597,11 @@ var nextSteps = map[string]Next{
 	),
 	"abcd launch ship": steps(
 		step("abcd launch ship", "after a --dry-run, to cut the release"),
+		step("abcd launch pin", "once the release is published, to move the plugin marketplace entry to its archive"),
 		step("abcd reflect <release-tag>", "once the release is cut, to open its retrospective"),
+	),
+	"abcd launch pin": steps(
+		step("abcd land", "to push the branch carrying the moved entry and queue its pull request"),
 	),
 
 	"abcd library": steps(

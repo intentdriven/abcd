@@ -3115,6 +3115,23 @@ The proposal: each release cut audits the planned intents whose work changed, ke
 
 Verdict at filing: FILE-AS-IS, one intent. Typed links at filing: builds on itd-165; the list-never-refuse rule is cited from itd-2609150819445595. No reversal was flagged: the audit at ship is kept, and one at each cut is added.
 
+## 2026-12-02: the drive display is rewritten to its approved mock (planning session while the product thinker is away; the rows not confirmed by a person)
+
+The proposal: itd-2611141610192096 and itd-2611150636498012 are amended, and their specs rewritten, to version 2 of the drive display mock, which the product thinker approved on 2026-11-22 and which no record cited. Hand-run when the two intents were amended, because the mock changes what each promises (dcn-2612021739432722).
+
+| Part | Type | Home |
+| --- | --- | --- |
+| two-line outcomes, the lane card, the key bar, the status bar, colour beside marks and words, the looks as a flag, the redraw after a resize | capability | itd-2611141610192096, amended |
+| the keys, the stop question, the help and yours windows, the full-screen view, the questions put to the terminal, the headless mode | capability | itd-2611150636498012, amended |
+| answering a held issue from the yours window | capability | the draft itd-2612021739206355, new |
+| a key press at the drive's terminal may release what the drain held by rule | trust rule | an ADR, owed when that draft is planned |
+| control strings carry only what the drive composed or made safe | trust rule | itd-2611150636498012 decision 11 and its spec's trust-boundary section; no new ADR, since it applies the existing rule on untrusted text |
+| the key mode read by the display, the width rule, the id rule | plumbing | the specs, with dcn-2612021739058762 and dcn-2612021739040334 |
+
+Verdict: SPLIT, one part out to a draft. Typed links: itd-2611150636498012 reverses its own decisions 3, 5 and 6 in part, each flagged in the record for the product thinker and none classified; it refines itd-2610222215485265 decision 13. No principle and no brief invariant changes; two ADRs do, for the first interrupt: adr-2610222222326104 takes an amendment of 2026-12-04 and adr-2611050740453233 a matching sentence.
+
+Grade: the reversal row was confirmed by the product thinker's ruling of 2026-12-02 (dcn-2612022147121907): the mock holds on all three. The other rows are not confirmed by a person. The hand-run missed two consequences that the review of the records found: the plain look that keeps its keys left the two specs disagreeing on when keys are read, and the interrupt criterion of itd-2610222215485265 still stated the earlier outcome.
+
 ## 2026-12-03: abcd adapts to a forge policy change, asking only for a yes (filed while the person was away; routing not yet confirmed)
 
 The proposal: with the technical facilitator on auto, a forge rule change that stops abcd's work is diagnosed, a narrow change is drafted and checked, the product thinker is asked one plain yes, and abcd applies, proves and records the change. The occasion was the forge's 2 December default refusing `pull_request_target`, which stopped a required check for about seven and a half hours.

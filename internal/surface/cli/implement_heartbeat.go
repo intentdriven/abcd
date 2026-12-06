@@ -8,7 +8,11 @@ package cli
 // tracked pull request (landing.PRStates) and the free disk against the load
 // gate's floor (implement.ReadDisk), and says what changed since the last
 // heartbeat, which it keeps in the checkout's local tier
-// (autonomy.WriteHeartbeat).
+// (autonomy.WriteHeartbeat). It also keeps the merge queue and the open pull
+// requests as the forge lists them (landing.ReadOpenPullRequests), under a key
+// of their own in that file, and prints only their counts: a title is
+// anyone's words, and this verb prints into the session that runs it, an
+// away one among them (spc-2610040741034208 D38).
 
 import (
 	"fmt"
@@ -48,7 +52,10 @@ type heartbeatOutput struct {
 	Summary    string                `json:"summary"`
 	Changes    []autonomy.BeatChange `json:"changes"`
 	Items      []autonomy.BeatItem   `json:"items"`
-	Notices    []string              `json:"notices,omitempty"`
+	// Forge is the forge listing's counts, never its titles or branches
+	// (D38).
+	Forge   autonomy.ForgeCounts `json:"forge_listing"`
+	Notices []string             `json:"notices,omitempty"`
 }
 
 // newImplementHeartbeatCommand builds `abcd implement heartbeat [<branch>|<pr>...]`.
@@ -72,7 +79,13 @@ func newImplementHeartbeatCommand(asJSON *bool) *cobra.Command {
 			"     was not yet merged or closed, so a merge is reported once; or the branches and\n" +
 			"     numbers (N or #N) named, alone.\n" +
 			"  3. Disk: reports the free space against the load gate's disk floor, read as\n" +
-			"     abcd implement load reads it.\n\n" +
+			"     abcd implement load reads it.\n" +
+			"  4. Forge listing: lists the repository's open pull requests, drafts included,\n" +
+			"     your own marked, and the merge queue's entries in order with their checks'\n" +
+			"     state, and keeps them with the time the forge answered. A title is anyone's\n" +
+			"     words: each is cut to a fixed length and made safe before it is kept, and only\n" +
+			"     the counts are printed, in the summary and in --json's forge_listing. A listing\n" +
+			"     the forge does not answer is kept as not answered.\n\n" +
 			"It keeps what it read in .abcd/.work.local/heartbeat.json and prints one line when\n" +
 			"nothing changed since the last heartbeat, and otherwise one line for each change: a\n" +
 			"fact that is new, in another state, or gone. A renewal that only moved a lease on\n" +
@@ -142,14 +155,50 @@ func heartbeat(root string, asks []landing.PRAsk) heartbeatOutput {
 	items = append(items, heartbeatReservations(root, prLive(root, forge, states))...)
 	items = append(items, prItems...)
 	items = append(items, heartbeatDisk())
+	listing := heartbeatListing(root, forge)
 	out.Items = items
 	out.Changes = append(out.Changes, autonomy.HeartbeatChanges(prev, items)...)
 	out.Changed = len(out.Changes) > 0
-	out.Summary = heartbeatSummary(items, out.PreviousAt)
-	if err := autonomy.WriteHeartbeat(root, now, items); err != nil {
+	kept, err := autonomy.WriteHeartbeat(root, now, items, &listing)
+	if err != nil {
 		out.Notices = append(out.Notices, "this heartbeat's facts were not kept ("+beatText(err.Error())+"), so the next one counts every fact as new")
 	}
+	if kept != nil {
+		listing = *kept
+	}
+	// The counts are of the listing as the file holds it, read back the way
+	// the dashboard reads it; the listing kept stands in when the file could
+	// not be written or read.
+	if err == nil {
+		if held, recorded, rerr := autonomy.ReadHeartbeatListing(root); rerr == nil && recorded {
+			listing = held
+		}
+	}
+	out.Forge = listing.Counts()
+	out.Summary = heartbeatSummary(items, out.PreviousAt) + listingSummary(out.Forge)
 	return out
+}
+
+// heartbeatListing is the forge listing of the open pull requests and the
+// merge queue, timed when the forge answered; a read that failed is a listing
+// not answered, which never fails the heartbeat.
+func heartbeatListing(root string, forge func(dir string, args ...string) (string, error)) autonomy.ForgeListing {
+	prs, complete, err := landing.ReadOpenPullRequests(root, forge)
+	return autonomy.NewForgeListing(time.Now(), prs, complete, err)
+}
+
+// listingSummary is the forge listing's clause of the summary: its counts
+// alone (D38).
+func listingSummary(c autonomy.ForgeCounts) string {
+	if !c.Answered {
+		return "; the open pull requests and the merge queue were not listed"
+	}
+	more := ""
+	if c.Partial {
+		more = ", and more are open than one listing shows"
+	}
+	return fmt.Sprintf("; the forge lists %d open pull requests (%d drafts, %d yours), %d in the merge queue%s",
+		c.PullRequests, c.Drafts, c.Yours, c.MergeQueue, more)
 }
 
 // heartbeatReservations fetches the reservations and renews the person's own

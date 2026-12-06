@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func TestRecordWritesOneFileAndNothingElse(t *testing.T) {
 		t.Errorf("body = %q, want it to open with %s — and the text", d.Text, d.Date)
 	}
 	listed, skipped, err := List(root)
-	if err != nil || len(skipped) != 0 || len(listed) != 1 || listed[0] != d {
+	if err != nil || len(skipped) != 0 || len(listed) != 1 || !reflect.DeepEqual(listed[0], d) {
 		t.Errorf("List after Record = %+v, %+v, %v; want exactly %+v", listed, skipped, err, d)
 	}
 }

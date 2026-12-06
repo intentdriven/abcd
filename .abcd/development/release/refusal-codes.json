@@ -62,6 +62,9 @@
       "code": "capture/unknown-reading-record"
     },
     {
+      "code": "decide/already-reviewed"
+    },
+    {
       "code": "decide/invalid-text"
     },
     {
@@ -80,7 +83,13 @@
       "code": "decide/outside-checkout"
     },
     {
+      "code": "decide/person-only"
+    },
+    {
       "code": "decide/unknown-adr"
+    },
+    {
+      "code": "decide/unknown-decision"
     },
     {
       "code": "dry-run/required"
@@ -159,6 +168,9 @@
     },
     {
       "code": "interview/unreachable-role"
+    },
+    {
+      "code": "launch/pin-refused"
     },
     {
       "code": "peers/outside-checkout"

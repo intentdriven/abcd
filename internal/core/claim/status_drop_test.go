@@ -17,7 +17,7 @@ import (
 // is not read, and nothing else.
 
 // TestOnlyTheStatusCopiesAreDropped: refs outside the status namespace, and a
-// local branch under refs/heads/abcd-status/, survive the drop; so does the
+// local branch under refs/heads/abcd/status/, survive the drop; so does the
 // ref a symbolic ref under the namespace points at, since the drop deletes
 // the symbolic ref itself, never what it names.
 func TestOnlyTheStatusCopiesAreDropped(t *testing.T) {
@@ -27,13 +27,13 @@ func TestOnlyTheStatusCopiesAreDropped(t *testing.T) {
 	maya.announceAs("merging", "#1012")
 	pat.status(nil)
 	tip := strings.TrimSpace(pat.git("rev-parse", "HEAD"))
-	pat.git("update-ref", "refs/heads/abcd-status/pat", tip)
+	pat.git("update-ref", "refs/heads/abcd/status/pat", tip)
 	pat.git("update-ref", "refs/remotes/origin/other", tip)
 	pat.git("update-ref", "refs/abcd/keep-me", tip)
-	pat.git("symbolic-ref", StatusTrackingPrefix+"sym", "refs/heads/abcd-status/pat")
+	pat.git("symbolic-ref", StatusTrackingPrefix+"sym", "refs/heads/abcd/status/pat")
 	pat.status(nil)
 	refs := pat.git("for-each-ref", "--format=%(refname)")
-	for _, want := range []string{"refs/heads/abcd-status/pat", "refs/remotes/origin/other", "refs/abcd/keep-me", StatusTrackingPrefix + maya.keptHolderID()} {
+	for _, want := range []string{"refs/heads/abcd/status/pat", "refs/remotes/origin/other", "refs/abcd/keep-me", StatusTrackingPrefix + maya.keptHolderID()} {
 		if !strings.Contains(refs, want+"\n") && !strings.HasSuffix(refs, want) {
 			t.Fatalf("refs after the status fetch:\n%s\nwant %s kept", refs, want)
 		}

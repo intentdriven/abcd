@@ -109,7 +109,7 @@ func keptHandBack(p *prepared, j judged) (kept *tip, why string) {
 // bound each end the walk with nil. The error is a walk that could not be
 // read.
 func standingBelow(p *prepared, j judged) (*tip, error) {
-	line, err := reservationLine(p.root, trackingName(p.id), j.Commit, keptWalk)
+	line, err := reservationLine(p.root, trackedFor(viewGit{}, p.root, p.id, p.now), j.Commit, keptWalk)
 	if err != nil {
 		return nil, err
 	}

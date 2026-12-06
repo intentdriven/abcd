@@ -15,8 +15,10 @@
 // -test.short, -test.failfast, -test.paniconexit0, and go test's own
 // -test.testlogfile, which each shard writes apart and Shard merges, so go
 // test's cache reads the inputs of every shard). Then it lists the
-// package's tests, deals them round-robin into that many shares, runs that
-// many copies of its own binary at once, each over one share under -test.run
+// package's tests, deals them into that many shares of about equal weight (by
+// the Weights a package passes ShardBy; Shard passes none, which deals them
+// round-robin), runs that many copies of its own binary at once, each over one
+// share under -test.run
 // and each with its own -test.timeout, and writes each copy's output whole, in
 // order, once all have ended. The result is a failure when any copy failed.
 // Any other flag (a -test.run of the caller's own, a profile, -json's
@@ -26,7 +28,7 @@
 //
 // PartEnv narrows a run to one part of the package's tests, for a package too
 // long for one runner (iss-2612021244212147): set to i/k, Shard deals the
-// package's test list round-robin into k parts, the deal it shares out its
+// package's test list into k parts, by the same deal it shares out its
 // processes by, and runs only the i-th, as the processes ShardsEnv asks for, or
 // as one. The k runs of a package, one per part, run each of its tests once
 // between them. A part that is not i/k with 1 <= i <= k is refused, exit 2, before
@@ -47,12 +49,14 @@ package testshard
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,7 +76,35 @@ const childEnv = "ABCD_TEST_SHARD_CHILD"
 // Shard runs the test binary's tests as several processes, or one part of
 // them, when the environment asks (see the package comment), returning their
 // exit code and true; otherwise it returns false and the caller runs its tests.
-func Shard() (int, bool) {
+func Shard() (int, bool) { return ShardBy(Weights{}) }
+
+// Weights are what a package's tests are expected to take, the measure Shard deals
+// them by: each part and each process gets a share of about equal weight, rather
+// than an equal count of tests, so one process holding several long tests does not
+// outlast the others (iss-2612031237052170). They only balance the shares: a stale
+// or missing weight costs minutes, never a test.
+type Weights struct {
+	// Seconds is a test's expected seconds, by its top-level name.
+	Seconds map[string]float64
+	// Default is the weight of a test Seconds does not name, or names at zero or
+	// less; 1 when it is zero or less itself.
+	Default float64
+}
+
+// of is name's weight, always above zero.
+func (w Weights) of(name string) float64 {
+	if s, ok := w.Seconds[name]; ok && s > 0 {
+		return s
+	}
+	if w.Default > 0 {
+		return w.Default
+	}
+	return 1
+}
+
+// ShardBy is Shard, dealing the tests by w. With no weights every test weighs the
+// same, and the deal is Shard's round-robin.
+func ShardBy(w Weights) (int, bool) {
 	p, ok, err := planFor(os.Getenv, os.Args[1:])
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "testshard: %v\n", err)
@@ -81,7 +113,7 @@ func Shard() (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	return runShards(os.Args[0], os.Args[1:], p, os.Stdout, os.Stderr), true
+	return runShards(os.Args[0], os.Args[1:], p, w, os.Stdout, os.Stderr), true
 }
 
 // plan is how Shard runs a package: its part of parts of the tests (1 of 1 for
@@ -152,23 +184,45 @@ func repeatable(arg string) bool {
 	return false
 }
 
-// split deals names round-robin into at most n non-empty shares, in order: the
-// partition both a package's parts and a part's processes are dealt by.
-func split(names []string, n int) [][]string {
+// split deals names into at most n non-empty shares by w, the partition both a
+// package's parts and a part's processes are dealt by: heaviest first, each to the
+// share that weighs least so far (the first such share on a tie), equal weights
+// in the listing's order. Every name lands in exactly one share, no share weighs
+// more than the lightest by more than one test, each share keeps the listing's
+// order, and the same names and weights always deal the same way. With every
+// weight equal it is a round-robin deal.
+func split(names []string, n int, w Weights) [][]string {
 	if n > len(names) {
 		n = len(names)
 	}
+	order := make([]int, len(names))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(w.of(names[b]), w.of(names[a])) })
+	loads := make([]float64, n)
+	owner := make([]int, len(names))
+	for _, i := range order {
+		lightest := 0
+		for s := 1; s < n; s++ {
+			if loads[s] < loads[lightest] {
+				lightest = s
+			}
+		}
+		owner[i] = lightest
+		loads[lightest] += w.of(names[i])
+	}
 	shares := make([][]string, n)
 	for i, name := range names {
-		shares[i%n] = append(shares[i%n], name)
+		shares[owner[i]] = append(shares[owner[i]], name)
 	}
 	return shares
 }
 
-// deal splits names round-robin into at most n non-empty shares, each a
-// -test.run pattern matching exactly its names.
-func deal(names []string, n int) []string {
-	shares := split(names, n)
+// deal splits names into at most n non-empty shares by w, each a -test.run
+// pattern matching exactly its names.
+func deal(names []string, n int, w Weights) []string {
+	shares := split(names, n, w)
 	patterns := make([]string, len(shares))
 	for i, s := range shares {
 		quoted := make([]string, len(s))
@@ -183,7 +237,7 @@ func deal(names []string, n int) []string {
 // runShards lists bin's tests, keeps p's part of them, runs p.procs copies of
 // it at once over a share each, and writes their output in order once every
 // copy has ended.
-func runShards(bin string, args []string, p plan, stdout, stderr io.Writer) int {
+func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.Writer) int {
 	env := append(os.Environ(), childEnv+"=1")
 	list := exec.Command(bin, "-test.list", ".")
 	list.Env = env
@@ -206,12 +260,12 @@ func runShards(bin string, args []string, p plan, stdout, stderr io.Writer) int 
 		label = fmt.Sprintf("part %d of %d, ", p.part, p.parts)
 		all := names
 		names = nil
-		if shares := split(all, p.parts); p.part <= len(shares) {
+		if shares := split(all, p.parts, w); p.part <= len(shares) {
 			names = shares[p.part-1]
 		}
 		fmt.Fprintf(stdout, "testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
 	}
-	patterns := deal(names, p.procs)
+	patterns := deal(names, p.procs, w)
 	logfile, rest := testlogArg(args)
 
 	cmds := make([]*exec.Cmd, len(patterns))

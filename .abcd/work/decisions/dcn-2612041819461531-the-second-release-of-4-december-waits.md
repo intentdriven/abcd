@@ -1,0 +1,6 @@
+---
+id: dcn-2612041819461531
+slug: the-second-release-of-4-december-waits
+date: 2026-12-04
+---
+2026-12-04 — The second release of 4 December waits for the abcd/ branch folder (dcn-2612021307051685, iss-2612021256509107): the cut takes the rename, and nothing is tagged until it lands. The product thinker ruled this on 4 December, relayed through the handing-over session. Their grounds: the move costs little today and more with every repository and branch that adopts the old names, and the dev account is out of action for four to five days, so this account is the only writer to the forge until then, the cheapest window there will be. The technical facilitator also decided that the read-both transition is not shortened. The release that ships the folder writes only the new names and still reads the old ones, and the release after it drops the old read. Grounds: the dev account takes its next release on its return, and reading both names for one release costs one extra ref pattern in each reader. To reverse: cut before the rename lands, by a new ruling of the product thinker; or drop the old read in the same release, which a later decision may do once no account runs a release older than the folder.

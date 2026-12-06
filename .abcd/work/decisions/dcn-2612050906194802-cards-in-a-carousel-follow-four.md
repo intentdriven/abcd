@@ -1,0 +1,6 @@
+---
+id: dcn-2612050906194802
+slug: cards-in-a-carousel-follow-four
+date: 2026-12-05
+---
+2026-12-05 — Cards in a carousel follow four styleguide rules. 1. The carousel never clips a card's shadow. Its scrolling track is padded by the shadow's reach on every side, and the padding is pulled back with matching negative margins, so the cards still align with the panel's edge. 2. Hovering a card shows only its drag handle (the grip icon). No grey footer band appears, and everything shown on hover goes when the pointer or focus leaves the card. 3. Icon buttons on a card are small: a 32 px target with a 16 px glyph, and 44 px on touch through padding, not a larger glyph. They sit inside the card's padding, inset from the edge by at least the card's corner radius, so none touches or crowds a rounded corner. 4. The same insets apply to every card, not only in carousels. Grounds: the person ruled on 5 December 2026, from the dashboard's Health carousel, that the cut-off shadow and the grey bar lingering after the cursor left were bugs, that the hover state shows the drag icon alone with no grey footer, that the icons were too large and touched the card's corner, and that all of these are general rules for abcd's styleguide. Reverse with a later decision.

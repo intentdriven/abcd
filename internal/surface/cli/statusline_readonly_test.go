@@ -176,6 +176,13 @@ func writeFileAt(t *testing.T, p, body string) {
 	}
 }
 
+// fillRecordKeys are the fill record's fields (rules.FillRecord): the only
+// keys the status line may write into the session's fill file.
+var fillRecordKeys = map[string]bool{
+	"used_percentage": true, "at": true, "model": true, "effort": true,
+	"five_hour": true, "seven_day": true, "root_commit": true,
+}
+
 // fillSession is the session id the fill tests' payloads carry.
 const fillSession = "sess-fill-1"
 
@@ -218,7 +225,7 @@ type statuslineWriteCase struct {
 // refresh, and a verb that wrote a cache or a marker on its first run would
 // read it on its second), and requires the exit 0 and the snapshot unchanged
 // but, where the case expects it, for the session's fill file, created
-// holding the percentage and the time alone, and the fill directory's mtime
+// holding the fill record's fields alone, and the fill directory's mtime
 // its creation moves. It returns the last run's stderr.
 func runStatuslineWriteCase(t *testing.T, tc statuslineWriteCase) string {
 	t.Helper()
@@ -282,8 +289,18 @@ func runStatuslineWriteCase(t *testing.T, tc statuslineWriteCase) string {
 		if err := json.Unmarshal(data, &rec); err != nil {
 			t.Fatalf("the fill file is not JSON: %v\n%s", err, data)
 		}
-		if _, ok := rec["at"]; len(rec) != 2 || rec["used_percentage"] != 8.0 || !ok {
-			t.Errorf("the fill file = %s, want used_percentage 8 and at alone", data)
+		// The share and the time, and the last payload's own fields beside
+		// them (spc-2610040741034208 step 3): nothing else, and no path.
+		if _, ok := rec["at"]; rec["used_percentage"] != 8.0 || !ok {
+			t.Errorf("the fill file = %s, want used_percentage 8 and at", data)
+		}
+		for k := range rec {
+			if !fillRecordKeys[k] {
+				t.Errorf("the fill file holds %q, which is no field of the fill record: %s", k, data)
+			}
+		}
+		if strings.Contains(string(data), repo) || strings.Contains(string(data), home) {
+			t.Errorf("the fill file holds a path: %s", data)
 		}
 	}
 	for _, name := range []string{".abcd", abcdhome.Rel()} {

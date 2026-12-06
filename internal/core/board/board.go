@@ -96,6 +96,10 @@ type Input struct {
 	// Drive is the drive's state as the front door read it from the stored value
 	// (spc-2611141617199772 step 5), nil where there is none to show.
 	Drive *Drive
+	// InUse is the copy of abcd answering, drawn near the top in both views
+	// and both forms (dcn-2612041812481804): under the facilitator's heading,
+	// under the product view's label; nil draws nothing.
+	InUse *InUse
 }
 
 // Drive is a drive's state as the board draws it. The product thinker's view
@@ -156,9 +160,14 @@ func Render(in Input, f Frame) []string {
 	if f.Form == Markdown {
 		out = append(out, "")
 	}
+	// The copy in use stands near the top: in the facilitator's view under
+	// the checkout's heading, as a row is laid, so the label, the heading and
+	// the version line stay the only rows at column 0; in the product view
+	// under the label.
 	if f.View == Facilitator {
-		out = append(out, facilitator(in, f)...)
+		out = append(out, facilitator(in, f, inUseLines(in.InUse, f, "  "))...)
 	} else {
+		out = append(out, inUseLines(in.InUse, f, "")...)
 		out = append(out, product(in, f)...)
 	}
 	if f.View != Facilitator {
@@ -390,7 +399,7 @@ func driveLine(d *Drive, f Frame, sym symbols) string {
 // facilitator is the full board below its label, in its own order: the
 // directory, each labelled row with its nested lines, then the status block,
 // each Now and Next row carrying its spec and a lane's in-flight mark.
-func facilitator(in Input, f Frame) []string {
+func facilitator(in Input, f Frame, afterHeading []string) []string {
 	es := []entry{{0, "abcd — " + termsafe.Sanitize(in.Dir)}}
 	// Every row is masked here, whoever worded it, so a row can never add a
 	// line or touch the page's fence.
@@ -432,13 +441,18 @@ func facilitator(in Input, f Frame) []string {
 	}
 
 	var out []string
-	for _, e := range es {
+	for i, e := range es {
 		indent := strings.Repeat("  ", e.depth)
 		if f.Form == Markdown {
 			out = append(out, indent+"- "+e.text)
-			continue
+		} else {
+			out = append(out, wrap(indent+e.text, f.Width)...)
 		}
-		out = append(out, wrap(indent+e.text, f.Width)...)
+		// The lines laid under the heading (the copy in use) follow it whole,
+		// however many lines the heading wrapped to.
+		if i == 0 {
+			out = append(out, afterHeading...)
+		}
 	}
 	return out
 }

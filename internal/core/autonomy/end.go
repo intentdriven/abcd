@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -113,6 +114,7 @@ func (s Store) endRecord(res *BackResult, who Who, now time.Time) (*Record, erro
 		res.State = "away"
 	}
 	res.Lines = cur.Lines()
+	res.Queued = slices.Clone(cur.Queue)
 	cur.Close(who, now)
 	cur.Fit()
 	if err := s.writeRecord(cur); err != nil {
@@ -133,7 +135,7 @@ func (s Store) endUnlocked(res *BackResult, who Who, now time.Time) (*Record, er
 	var rec *Record
 	var err error
 	for try := 0; try < 3; try++ {
-		*res = BackResult{State: res.State, Lines: res.Lines, Notes: res.Notes}
+		*res = BackResult{State: res.State, Lines: res.Lines, Queued: res.Queued, Notes: res.Notes}
 		if try > 0 {
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -144,7 +146,7 @@ func (s Store) endUnlocked(res *BackResult, who Who, now time.Time) (*Record, er
 			return nil, err
 		}
 		if first {
-			*res = BackResult{State: r.State, Lines: r.Lines, Notes: append(res.Notes, r.Notes...)}
+			*res = BackResult{State: r.State, Lines: r.Lines, Queued: r.Queued, Notes: append(res.Notes, r.Notes...)}
 		}
 		time.Sleep(50 * time.Millisecond)
 		if again := s.readLenient(); again.unreadable || again.rec == nil || again.rec.Closed != nil {

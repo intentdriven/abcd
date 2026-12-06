@@ -73,8 +73,10 @@ type shipResult struct {
 	// the host's signal to recompose against its reasons. Exit 2 without it is a
 	// stop.
 	PayloadRefusal *release.PayloadRefusal `json:"payload_refusal,omitempty"`
-	// Archive is the release's plugin archive, pinned into the catalog, when the
-	// repository declares that its release publishes it (adr-2609231048308186).
+	// Archive is the release's plugin archive, rendered to report its address
+	// and digest, when the repository declares that its release publishes it
+	// (adr-2609231048308186). The catalog is not moved to it here: `abcd launch
+	// pin` moves it once the release serves the archive (iss-2612040956085416).
 	Archive *shipArchive `json:"archive,omitempty"`
 	// ArchiveUnpinned says why a written ship left the catalog untouched: the
 	// repository does not declare that its release publishes the archive.
@@ -198,9 +200,10 @@ func judgeShipFreeze(root, refreeze string) (cutFreeze, error) {
 }
 
 // shipArchive is the archive half of a ship's report: the archive the release
-// will publish and the address the catalog now pins it at. The archive itself
-// is not kept — the release workflow renders it again from the tagged commit and
-// refuses to publish unless its digest is this one.
+// will publish and the address it will be served at. The archive itself is not
+// kept — the release workflow renders it again from the tagged commit and
+// publishes that render, and `abcd launch pin` pins the served bytes once the
+// release is published (iss-2612040956085416).
 type shipArchive struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
@@ -256,11 +259,19 @@ func renderReleasePayload(repoRoot, dest string, cut release.Cut, at time.Time) 
 	return launch.RenderPayload(req)
 }
 
-// pinReleaseArchive renders the cut's plugin archive from the working tree —
-// staging the payload at dest, packing the zip under zipDir — and pins its
-// release address and digest into the working tree's catalog. It returns the
-// archive, and the staged render for a caller that asked to keep it.
-func pinReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.Time) (shipArchive, launch.PayloadRenderResult, error) {
+// shipArchiveRender is the archive render a written cut makes after its
+// ingest. It is a package var so a test can make it refuse there and prove the
+// verb rolls the cut's record back through the ingest's own undo plan.
+var shipArchiveRender = renderReleaseArchive
+
+// renderReleaseArchive renders the cut's plugin archive from the working tree —
+// staging the payload at dest, packing the zip under zipDir — and reports its
+// release address and digest. It does NOT pin them: the catalog keeps naming
+// the previous release's archive until the release serves this one, and
+// `abcd launch pin` moves the entry then (iss-2612040956085416), so a listed
+// archive always exists. It returns the archive, and the staged render for a
+// caller that asked to keep it.
+func renderReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.Time) (shipArchive, launch.PayloadRenderResult, error) {
 	req, err := releaseRenderRequest(repoRoot, dest, cut, at)
 	if err != nil {
 		return shipArchive{}, launch.PayloadRenderResult{}, err
@@ -271,15 +282,6 @@ func pinReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.T
 	}
 	url, err := launch.ArchiveReleaseURL(repoRoot, a.Version)
 	if err != nil {
-		return shipArchive{}, staged, err
-	}
-	if err := launch.WriteArchivePin(repoRoot, launch.ArchivePin{URL: url, SHA256: a.SHA256}); err != nil {
-		return shipArchive{}, staged, err
-	}
-	// The catalog's shape is part of the committed surface snapshot, so the
-	// snapshot is regenerated beside it: the ship's commit must carry a snapshot
-	// that matches its own tree, or the next cut's guardrail refuses.
-	if err := refreshSurfaceSnapshot(repoRoot); err != nil {
 		return shipArchive{}, staged, err
 	}
 	return shipArchive{Name: a.Name, Version: a.Version, SHA256: a.SHA256, URL: url, Files: a.Files}, staged, nil
@@ -746,7 +748,6 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// and every retry is then refused for being in flight. The version-free
 	// half of the render is therefore run first, and it writes nothing.
 	var (
-		saved   []savedFile
 		staging = payloadDir
 		zipDir  string
 		// res accumulates the pre-flight half of the report before the ingest
@@ -849,13 +850,6 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive pinned from this tree would not be " +
 					"the archive the release renders from the commit; commit or discard them first"}
 			}
-			for _, rel := range []string{".claude-plugin/marketplace.json", SurfaceSnapshotPath} {
-				f, err := saveFile(cwd, rel)
-				if err != nil {
-					return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
-				}
-				saved = append(saved, f)
-			}
 		}
 	}
 	at := time.Now()
@@ -907,7 +901,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		if archive {
 			var a shipArchive
 			var staged launch.PayloadRenderResult
-			a, staged, rerr = pinReleaseArchive(cwd, staging, zipDir, ingested.Cut, at)
+			a, staged, rerr = shipArchiveRender(cwd, staging, zipDir, ingested.Cut, at)
 			if rerr == nil {
 				res.Archive = &a
 				if payloadDir != "" {
@@ -927,7 +921,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			// so it is rolled back rather than left as an untaggable release in
 			// flight.
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(rerr) +
-				rollbackCut(cwd, payloadDir, ingested.Undo, saved...)}
+				rollbackCut(cwd, payloadDir, ingested.Undo)}
 		}
 	}
 	if ingested.Written && ingested.Cut.NextTag != "" {
@@ -970,13 +964,9 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 				target = url
 			}
 		}
-		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "render and pin the plugin archive", Target: target})
-		const pending = "pinned to the archive's digest, which is known once the archive is rendered"
-		plan.Writes = append(plan.Writes, dryrun.Write{Path: ".claude-plugin/marketplace.json", Action: dryrun.Replace, Pending: pending})
-		if _, err := os.Stat(filepath.Join(cwd, filepath.FromSlash(SurfaceSnapshotPath))); err == nil {
-			plan.Writes = append(plan.Writes, dryrun.Write{Path: SurfaceSnapshotPath, Action: dryrun.Replace,
-				Pending: "regenerated beside the pin"})
-		}
+		// The catalog is not written: it keeps the previous release's pin until
+		// `abcd launch pin` moves it to the published archive (iss-2612040956085416).
+		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "render the plugin archive to report its digest", Target: target})
 	}
 	if renders && payloadDir != "" {
 		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "stage the release payload", Target: fsutil.RedactHome(payloadDir)})
@@ -1151,9 +1141,10 @@ func renderIngest(w io.Writer, res shipResult) {
 		fmt.Fprintf(w, "  page:       %s\n", termsafe.Sanitize(res.Page.Reason))
 	}
 	if res.Archive != nil {
-		fmt.Fprintf(w, "  archive:    %s (%d file(s)), pinned in .claude-plugin/marketplace.json\n", res.Archive.Name, res.Archive.Files)
+		fmt.Fprintf(w, "  archive:    %s (%d file(s)), published by the release run\n", res.Archive.Name, res.Archive.Files)
 		fmt.Fprintf(w, "    url:    %s\n", termsafe.Sanitize(res.Archive.URL))
 		fmt.Fprintf(w, "    sha256: %s\n", res.Archive.SHA256)
+		fmt.Fprintf(w, "    catalog: still names the previous release; once the release is published, run abcd launch pin --tag %s and land the change\n", "v"+res.Archive.Version)
 	}
 	if res.ArchiveUnpinned != "" {
 		fmt.Fprintf(w, "  archive:    not pinned — %s\n", res.ArchiveUnpinned)

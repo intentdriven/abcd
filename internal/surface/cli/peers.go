@@ -231,7 +231,9 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			"two status folders is named with the reason and not read; a gone or refused\n" +
 			"worktree's branch is then read from the object store instead.\n\n" +
 			"Then the reservations on the shared remote: one fetch from origin of every\n" +
-			"abcd-reserved/ branch, with pruning, and of the default branch, then every\n" +
+			"abcd/reserve/ branch (and every abcd-reserved/ branch an older release\n" +
+			"wrote, a subject held under both shown once), with pruning, and of the\n" +
+			"default branch, then every\n" +
 			"reservation with its record, holder, footprint, effective expiry and state\n" +
 			"(live, expired, released, or unreadable with its reason and the end of its\n" +
 			"hold), a live drain lane's stage when its renewal names one, the worktree of\n" +

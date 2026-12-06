@@ -72,7 +72,7 @@ func TestReservationCommitsPassTheAttributionGate(t *testing.T) {
 
 // reservationPushFixture is the registry's known_good reservation push, the
 // spec's own example of the one push the verb makes.
-const reservationPushFixture = "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd-reserved/iss-2609020716570699"
+const reservationPushFixture = "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd/reserve/iss-2609020716570699"
 
 // TestTheRegistryPassesTheReservationPush: the push the verb builds is the
 // shape the registry's two force-push entries list as known_good, and the

@@ -129,3 +129,48 @@ func TestOwnOpenPRsListsTheViewersPullRequests(t *testing.T) {
 		t.Fatal("a listing that does not parse is not an error")
 	}
 }
+
+// TestOpenPullRequestsListingReadsTheForge (spc-2610040741034208 step 5): one
+// read lists the open pull requests with their drafts, the viewer's own,
+// their checks' state and each one's place in the merge queue with that
+// entry's checks; the query is the forge's own, the listing comes back by
+// number, a value outside the forge's enums reads as unknown, a fork's branch
+// is not kept, a listing with more open than it shows says so, and a failed
+// or unreadable answer is a fixed reason that carries nothing the forge said.
+func TestOpenPullRequestsListingReadsTheForge(t *testing.T) {
+	if err := ghcontract.CheckGraphQL(OpenPullRequestsQuery); err != nil {
+		t.Fatalf("the listing's query selects a field the forge does not have: %v", err)
+	}
+	answer := `{"data":{"repository":{"pullRequests":{"totalCount":3,"nodes":[
+{"number":8,"title":"Later","isDraft":true,"viewerDidAuthor":true,"isCrossRepository":false,"headRefName":"b","statusCheckRollup":{"state":"ERROR"},"mergeQueueEntry":null},
+{"number":7,"title":"Earlier","isDraft":false,"viewerDidAuthor":false,"isCrossRepository":true,"headRefName":"main","statusCheckRollup":{"state":"SOMETHING_NEW"},"mergeQueueEntry":{"position":1,"state":"MERGEABLE","headCommit":{"statusCheckRollup":{"state":"SUCCESS"}}}}
+]}}}}`
+	var asked []string
+	forge := func(_ string, args ...string) (string, error) { asked = args; return answer, nil }
+	prs, complete, err := ReadOpenPullRequests(".", forge)
+	if err != nil || complete {
+		t.Fatalf("read: complete %v (%v); want a listing that shows two of three open", complete, err)
+	}
+	if !slices.Contains(asked, "query="+OpenPullRequestsQuery) {
+		t.Fatalf("the read asked %q", asked)
+	}
+	want := []OpenPullRequest{
+		{Number: 7, Title: "Earlier", Fork: true, Checks: ChecksUnknown, QueuePosition: 1, QueueState: "mergeable", QueueChecks: ChecksPassing},
+		{Number: 8, Title: "Later", Branch: "b", Draft: true, Mine: true, Checks: ChecksFailing},
+	}
+	if !slices.Equal(prs, want) {
+		t.Fatalf("listing %+v\nwant %+v", prs, want)
+	}
+	for _, c := range []struct {
+		out string
+		err error
+	}{{"", errors.New("gh: the forge said marmotword")}, {"{marmotword", nil}, {`{"errors":[{"message":"marmotword"}]}`, nil}} {
+		_, _, err := ReadOpenPullRequests(".", func(string, ...string) (string, error) { return c.out, c.err })
+		if err == nil || strings.Contains(err.Error(), "marmotword") {
+			t.Fatalf("a failed read (%q, %v) reads as %v; want a fixed reason", c.out, c.err, err)
+		}
+	}
+	if _, _, err := ReadOpenPullRequests(".", func(string, ...string) (string, error) { return "", ErrNoForgeClient }); !errors.Is(err, ErrNoForgeClient) {
+		t.Fatalf("no forge client reads as %v", err)
+	}
+}

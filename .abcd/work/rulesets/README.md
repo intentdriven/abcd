@@ -101,9 +101,29 @@ in the tree rather than only a web console.
   default nobody chose. Collapsing the sections would make the file read as a
   promise about settings nothing enforces.
 - `abcd-*.json` — a ruleset `abcd ahoy remote apply` created or updated
-  (`abcd: default branch`, `abcd: code-owner review`, `abcd: release tags`),
-  written by that verb in the same normalised form. This repository has none:
-  its rulesets above were made by hand.
+  (`abcd: default branch`, `abcd: code-owner review`, `abcd: release tags`,
+  and for the branches abcd itself writes, all in its one folder `abcd/`
+  (dcn-2612021307051685, dcn-2612021307052202), `abcd: spotcheck branch`,
+  `abcd: reserve branches` and `abcd: status branches`), written by that verb
+  in the same normalised form. Each of the last three blocks deletion and
+  forced pushes on its family: `refs/heads/abcd/spotcheck`,
+  `refs/heads/abcd/reserve/**` and `refs/heads/abcd/status/**`. The reserve
+  ruleset's one bypass is the repository's declared abcd App (`github.app_id`
+  in `.abcd/config.json`, here the reservation-sweep App above), which the
+  sweep deletes spent reservations with; with none declared the audit lists it
+  as owed and the apply leaves it out. `abcd-spotcheck-branch.json`,
+  `abcd-reserve-branches.json` and `abcd-status-branches.json` hold what the
+  apply writes here; they mirror the forge once the person has run it. The
+  rulesets above that are not abcd's were made by hand.
+
+  The hand-made `reservations-protection.json`, `status-protection.json` and
+  `spotcheck-protection.json` guard the names abcd's branches had before the
+  folder (`abcd-reserved/**`, `abcd-status/**`, `abcd-spotcheck`), which the
+  release that made the move still reads. The person deletes each, and its
+  mirror here, once the apply has written the abcd: rulesets and the old
+  branches are gone: the spot-check and status branches are copied to their
+  new names with their history first, and the reservations drain as their
+  holds end.
 
 Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016):
 

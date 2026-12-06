@@ -30,7 +30,7 @@ func announcementMsg(kind, item, sender string, sent time.Time, life time.Durati
 }
 
 // pushStatus writes a commit carrying msg on tree ("" for the empty tree),
-// with parents, straight into origin as abcd-status/<branch>, as a writer
+// with parents, straight into origin as abcd/status/<branch>, as a writer
 // who runs no hook would, and returns it.
 func (w *world) pushStatus(branch, msg, tree string, parents ...string) string {
 	w.t.Helper()
@@ -59,7 +59,7 @@ func (w *world) legacyAnnounce(login, kind, item string, parents ...string) stri
 	return w.pushStatus(login, announcementMsg(kind, item, login, w.clock(), 30*time.Minute), "", parents...)
 }
 
-// pushMany appends one commit per message to abcd-status/<branch> on origin
+// pushMany appends one commit per message to abcd/status/<branch> on origin
 // in one fast-import, and returns the new tip.
 func (w *world) pushMany(branch string, msgs []string) string {
 	w.t.Helper()
@@ -311,8 +311,8 @@ func TestADoubtfulAnnouncementIsFlaggedAndEveryOtherBranchStillRead(t *testing.T
 	got := pat.notes()
 	for _, want := range []string{
 		"- " + maya.keptHolderID() + " (claimed): merging #1012, for 30 min\n",
-		"- @maya on abcd-status/quinn (doubtful: it names a sender other than the branch's owner): merged #7, for 30 min\n",
-		"- abcd-status/zed (doubtful: its tree is not the empty tree): an announcement that is not shown\n",
+		"- @maya on abcd/status/quinn (doubtful: it names a sender other than the branch's owner): merged #7, for 30 min\n",
+		"- abcd/status/zed (doubtful: its tree is not the empty tree): an announcement that is not shown\n",
 		"- 1 status branch whose name is not read; `abcd status` says how to list them\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -328,7 +328,7 @@ func TestADoubtfulAnnouncementIsFlaggedAndEveryOtherBranchStillRead(t *testing.T
 }
 
 // TestCaseCollidingStatusBranchesStillReadTheRest is decision 10's failure:
-// origin holds abcd-status/octo beside abcd-status/Octo, which a globbed fetch
+// origin holds abcd/status/octo beside abcd/status/Octo, which a globbed fetch
 // cannot write on a case-insensitive filesystem; the reader lists origin,
 // fetches octo alone and names Octo.
 func TestCaseCollidingStatusBranchesStillReadTheRest(t *testing.T) {
@@ -413,9 +413,9 @@ func TestAStatusBranchWhoseContinuityIsNotVerifiedIsDoubtful(t *testing.T) {
 	// The line `abcd status` shows each by, and the block when there are two
 	// doubts or fewer, word for word.
 	lines := map[string]string{
-		"maya":  "abcd-status/maya (doubtful): continuity not verified: more was added than one read covers, so an announcement may be missing or shown twice",
-		"quinn": "abcd-status/quinn (doubtful): continuity not verified: the branch was rewritten rather than added to, so an announcement may be missing or shown twice",
-		"zed":   "abcd-status/zed (doubtful): continuity not verified: a merge was passed, and what it brought in is not read",
+		"maya":  "abcd/status/maya (doubtful): continuity not verified: more was added than one read covers, so an announcement may be missing or shown twice",
+		"quinn": "abcd/status/quinn (doubtful): continuity not verified: the branch was rewritten rather than added to, so an announcement may be missing or shown twice",
+		"zed":   "abcd/status/zed (doubtful): continuity not verified: a merge was passed, and what it brought in is not read",
 	}
 	for _, d := range v.Doubts {
 		if line := DoubtLine(d); line != lines[d.Branch] {
@@ -678,7 +678,7 @@ func TestASenderIsCheckedAgainstTheForgesRecord(t *testing.T) {
 		return []Push{}, nil
 	}
 	res := pat.status(lookup)
-	if res.SendersUnchecked != "abcd-status/zed: gh is not on PATH" {
+	if res.SendersUnchecked != "abcd/status/zed: gh is not on PATH" {
 		t.Fatalf("unchecked = %q", res.SendersUnchecked)
 	}
 	lines := map[string]string{}
@@ -817,7 +817,7 @@ func TestAFirstReadPastTheWindowIsDoubtful(t *testing.T) {
 	if len(v.Doubts) != 1 || v.Doubts[0].Branch != "maya" || v.Doubts[0].Reason != DoubtMore {
 		t.Fatalf("doubts = %+v; want maya's first read past the window doubtful", v.Doubts)
 	}
-	if got := pat.notes(); !strings.Contains(got, "- abcd-status/maya (doubtful): "+DoubtMore+"\n") {
+	if got := pat.notes(); !strings.Contains(got, "- abcd/status/maya (doubtful): "+DoubtMore+"\n") {
 		t.Fatalf("the block:\n%s\nwant maya doubtful", got)
 	}
 }
@@ -844,7 +844,7 @@ func TestJunkDoubtsNeverBuryAnAnnouncement(t *testing.T) {
 		t.Fatalf("the block:\n%s\nwant maya's announcement first", got)
 	}
 	if !strings.Contains(got, "\n- 36 doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them\n") ||
-		strings.Contains(got, "abcd-status/j") || strings.Contains(got, "more: `abcd status`") {
+		strings.Contains(got, "abcd/status/j") || strings.Contains(got, "more: `abcd status`") {
 		t.Fatalf("the block:\n%s\nwant the doubts summed up in one line", got)
 	}
 	if again := pat.notes(); again != "" {
@@ -962,7 +962,7 @@ func TestTheStatusFetchNamesItsBranchesOnStdin(t *testing.T) {
 		t.Fatalf("fetches = %q; want one fetch reading its refspecs on stdin", fetches)
 	}
 	for _, a := range fetches[0] {
-		if strings.Contains(a, "abcd-status/") {
+		if strings.Contains(a, "abcd/status/") {
 			t.Fatalf("the fetch's command line names a status branch: %q", fetches[0])
 		}
 	}

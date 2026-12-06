@@ -26,10 +26,18 @@ const statusStore = "the status"
 const localTierDir = ".abcd/.work.local/"
 
 // statusPushers is the forge adapter `abcd status` asks who pushed each
-// announcement (C17): the activity record of pushes to the branch, answered
-// with claim.ErrPartialRecord beside the pushes when its page came back full.
+// announcement (C17): the activity record of pushes to one name of the
+// branch, abcd/status/<branch> for a bare name, or the old name's ref an
+// older release wrote (claim's folder.go) when claim asks with that whole
+// ref, answered with claim.ErrPartialRecord beside the pushes when the page
+// came back full. Each answer is one ref's record alone; claim reads the old
+// name's for the commits on that name's line (claim.PusherLookup).
 var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch string) ([]claim.Push, error) {
-	pushes, partial, err := github.Pushers(ctx, root, claim.StatusRefPrefix+branch)
+	ref := claim.StatusRefPrefix + branch
+	if strings.HasPrefix(branch, claim.LegacyStatusRefPrefix) {
+		ref = branch
+	}
+	pushes, partial, err := github.Pushers(ctx, root, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +209,9 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"release tags, the first 500 status branches whose names are holder ids or\n" +
 			"GitHub usernames in lower case (the names before the holder id), and\n" +
 			"origin's default branch, and stamps when in\n" +
-			"the local tier. A branch under abcd-status/ by any other name is counted,\n" +
+			"the local tier. The status branches sit under abcd/status/, and those an\n" +
+			"older release wrote under abcd-status/ are read too, each announcement\n" +
+			"shown once. A branch under either by any other name is counted,\n" +
 			"never named, and not fetched; branches past the 500 are counted and not\n" +
 			"fetched. Before the fetch, this checkout's copy of each status branch that\n" +
 			"is not among the names it fetches is deleted, so a branch deleted on\n" +
@@ -351,7 +361,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 		out.StatusView.AgeSeconds = &age
 	}
 	for _, a := range v.Announcements {
-		row := announcementRow{Branch: "abcd-status/" + a.Branch, Commit: a.Commit, Kind: a.Kind, Item: a.Item, Sender: a.Sender,
+		row := announcementRow{Branch: claim.StatusLabel(a.Branch), Commit: a.Commit, Kind: a.Kind, Item: a.Item, Sender: a.Sender,
 			FirstFetched: rfc3339(a.FirstFetched), Check: a.Check, Doubtful: a.Doubtful, Pusher: a.Pusher,
 			Unreadable: a.Unreadable, Text: a.Line(now)}
 		if a.Unreadable == "" {
@@ -360,7 +370,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 		out.Announcements = append(out.Announcements, row)
 	}
 	for _, d := range v.Doubts {
-		out.Doubtful = append(out.Doubtful, doubtRow{Branch: "abcd-status/" + d.Branch, Reason: d.Reason, Tip: d.Tip, Text: claim.DoubtLine(d)})
+		out.Doubtful = append(out.Doubtful, doubtRow{Branch: claim.StatusLabel(d.Branch), Reason: d.Reason, Tip: d.Tip, Text: claim.DoubtLine(d)})
 	}
 	if f := v.ScheduledFailure; f != nil {
 		out.ScheduledFailure = &scheduledFailureRow{Workflow: f.Workflow, Branch: f.Branch, Conclusion: f.Conclusion, URL: f.URL,
@@ -428,7 +438,7 @@ func renderStatus(w io.Writer, out statusOutput) {
 	}
 	// Counted, never named: git itself lists the names, outside this
 	// output, for a person who wants them.
-	const listNames = "`git ls-remote origin 'refs/heads/abcd-status/*'` lists every name"
+	const listNames = "`git ls-remote origin 'refs/heads/abcd/status/*' 'refs/heads/abcd-status/*'` lists every name"
 	switch {
 	case out.UnreadNames == nil:
 		fmt.Fprintln(w, "  "+wholeField(wf, claim.UnreadNamesUnknownLine)+": "+listNames)

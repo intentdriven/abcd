@@ -86,10 +86,10 @@ func TestUpdateCheckNamesTheNextStep(t *testing.T) {
 		return ahoy.UpdateTarget{Path: "/x/abcd", ResolvedPath: "/x/abcd", Kind: ahoy.UpdateTargetFile}
 	}
 	out := string(runCLI(t, "update", "--check"))
-	if !strings.Contains(out, "update available: v0.1.0 -> v99.0.0") {
+	if !strings.Contains(out, "Update available: v0.1.0 to v99.0.0") {
 		t.Fatalf("expected the update verdict:\n%s", out)
 	}
-	if !strings.Contains(out, "next:      run `abcd update`") {
+	if !strings.Contains(out, "\n  run `abcd update`\n") {
 		t.Errorf("a swappable install must be pointed at the update verb:\n%s", out)
 	}
 
@@ -110,7 +110,7 @@ func TestUpdateCheckNamesTheNextStep(t *testing.T) {
 		return ahoy.UpdateTarget{Path: "/x/abcd", Kind: ahoy.UpdateTargetPluginRoot}
 	}
 	out = string(runCLI(t, "update", "--check"))
-	if !strings.Contains(out, "next:      take a plugin update in the host") {
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "take a plugin update in the host") {
 		t.Errorf("a plugin-root install must be pointed at the host's plugin update:\n%s", out)
 	}
 	if strings.Contains(out, "abcd update`") {
@@ -197,7 +197,8 @@ func TestUpdateCheckReadsOnlyAReleaseTag(t *testing.T) {
 	} {
 		out, got := check()
 		checks += 2
-		if !strings.Contains(out, "could not be determined") || strings.Contains(out, "latest:    ") || strings.Contains(out, "next:") {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), "could not be determined") ||
+			strings.Contains(out, "Update available") || strings.Contains(out, "Up to date") || strings.Contains(out, "`abcd update`") {
 			t.Errorf("%q: want a latest release that could not be determined, got:\n%s", tag, out)
 		}
 		if got.Check.Latest != "" || got.Check.NextStep != "" || got.Check.Source != checkSource ||
@@ -208,13 +209,13 @@ func TestUpdateCheckReadsOnlyAReleaseTag(t *testing.T) {
 	for _, tag = range []string{"v99.0.0", "v99.0.0-rc.1", "v99.0.0+build.2"} {
 		out, got := check()
 		checks += 2
-		if !strings.Contains(out, "update available: v0.1.0 -> "+tag) || got.Check.Latest != tag || got.Check.NextStep == "" {
+		if !strings.Contains(out, "Update available: v0.1.0 to "+tag) || got.Check.Latest != tag || got.Check.NextStep == "" {
 			t.Errorf("%q: want it reported as the latest release, got check=%+v:\n%s", tag, got.Check, out)
 		}
 	}
 	tag = "v0.1.0"
 	checks += 2
-	if out, got := check(); !strings.Contains(out, "up to date") || got.Check.Latest != tag {
+	if out, got := check(); !strings.Contains(out, "Up to date: "+tag) || got.Check.Latest != tag {
 		t.Errorf("%q: want up to date, got check=%+v:\n%s", tag, got.Check, out)
 	}
 	if got := atomic.LoadInt32(&calls); got != checks {

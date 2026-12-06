@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -310,6 +311,9 @@ func Add(repoRoot string, opts AddOptions) (Added, error) {
 	}
 	if _, err := gitutil.Run(repoRoot, "check-ref-format", "--branch", branch); err != nil {
 		return Added{}, refuse(fmt.Sprintf("%q is not a valid branch name", branch), "name a branch git accepts")
+	}
+	if claim.FolderClash(branch) || claim.BelowRecord(branch) {
+		return Added{}, refuse(fmt.Sprintf("%q: %s", branch, claim.FolderClashReason), "name the branch anything but abcd")
 	}
 	lane, err := LaneFor(repoRoot)
 	if err != nil {

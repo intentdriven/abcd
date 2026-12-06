@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -47,6 +51,9 @@ var builtAbcd gittest.Abcd
 // own, the user layer reads as absent, and a test that sets HOME to a fixture
 // gets that fixture's user layer (spc-23).
 func TestMain(m *testing.M) {
+	// Every folder a test makes is writable by its owner alone, whatever
+	// umask the caller runs the tests under (testtemp_test.go).
+	pinTestUmask()
 	// A drive's lane runs these tests from a stage whose launch names the lane's
 	// base commit, its declared paths and its writable folders, and the hooks
 	// read those as the lane's own. No fixture here is that lane, so none of the
@@ -141,9 +148,39 @@ func TestMain(m *testing.M) {
 	// No install run here starts the machine's own agent tool to read its
 	// version; the one test of that warning swaps in a stub reading.
 	ahoy.NoHostVersionForTest()
+	// No test runs the machine's own host to read its plugin help: the
+	// copies' steps read this stand-in, the installed host's of 4 Dec 2026.
+	ahoy.SetHostHelpForTest(copies.HostHelp{Found: true, Scoped: true})
+	// No test runs the machine's own host: a test of the leveling stands a fake
+	// host on PATH and puts hostStep back itself.
+	runHostStep = refuseHost
+	// No test sees the machine's own abcd on PATH: the copies reader takes the
+	// first abcd there as the binary on the command path, which on a
+	// developer's machine is a real release and on CI is none. A test that
+	// wants one puts its own first on PATH.
+	os.Setenv("PATH", pathWithoutAbcd(os.Getenv("PATH")))
 	// Every install here runs under a fixture home with no harness folder,
 	// some with PATH narrowed past git.
 	ahoy.AssumeSetupBasicsForTest()
+	// The hook shims run a PATH abcd only through directories owned by this
+	// account or root and writable by no one else, every one up to the
+	// filesystem root, and the fixtures put the binaries they run in the
+	// temporary folder. Where the host's does not read so (/tmp on Linux is
+	// writable by every account), the suite's temporary files go in a folder
+	// of its own that does, removed when the suite ends.
+	heldTemp, err := useHeldTempBase()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	// The fixture homes live in the temporary folder: the status-line trust
+	// check takes that folder and those above it as judged, so an install
+	// here can wire the status line, and judges every directory a test makes.
+	ahoy.StatusLineTrustBelowTempForTest()
+	// Nor does the walk above a project look past that folder: what lies above
+	// it is the machine's, and in a folder moved into the home it holds the
+	// person's own CLAUDE.md files, which an install here would name.
+	ahoy.HostReachBelowTempForTest()
 	// No hook run here names a session unless its test asks: naming reads
 	// the machine's process table and writes a register into the home, and a
 	// test that did not ask for either must see stdout exactly as before.
@@ -212,6 +249,9 @@ func TestMain(m *testing.M) {
 	builtAbcd.Remove()
 	removeFixtureTemplates()
 	removeInterviewStub()
+	if heldTemp != "" {
+		_ = os.RemoveAll(heldTemp)
+	}
 	os.Exit(code)
 }
 
@@ -271,4 +311,16 @@ func TestActAsBinaryOnlyForTheSmokePagesChild(t *testing.T) {
 	if actAsBinary("", []string{"launch", "smoke-pages"}) {
 		t.Error("without the marker the binary always runs the tests")
 	}
+}
+
+// pathWithoutAbcd is path less every folder holding an abcd.
+func pathWithoutAbcd(path string) string {
+	var keep []string
+	for _, dir := range filepath.SplitList(path) {
+		if _, err := os.Stat(filepath.Join(dir, "abcd")); err == nil {
+			continue
+		}
+		keep = append(keep, dir)
+	}
+	return strings.Join(keep, string(os.PathListSeparator))
 }

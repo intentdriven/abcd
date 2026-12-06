@@ -491,12 +491,12 @@ func TestTheRecordOfPushesIsReadOnlyAsTheForgeAnswersIt(t *testing.T) {
 	}
 	saved := releaseForge.pushers
 	releaseForge.pushers = nil
-	if r := readPushRecord(octo.dir, "rel-v0.16.0", links, tip); !strings.Contains(r.why, "no record of who pushed") {
+	if r := readPushRecord(octo.dir, "rel-v0.16.0", w.clock(), links, tip); !strings.Contains(r.why, "no record of who pushed") {
 		t.Errorf("no lookup: why = %q", r.why)
 	}
 	releaseForge.pushers = saved
 	f.pushersErr = errors.New("HTTP 403")
-	if r := readPushRecord(octo.dir, "rel-v0.16.0", links, tip); !strings.Contains(r.why, "could not be read (HTTP 403)") {
+	if r := readPushRecord(octo.dir, "rel-v0.16.0", w.clock(), links, tip); !strings.Contains(r.why, "could not be read (HTTP 403)") {
 		t.Errorf("a failed lookup: why = %q", r.why)
 	}
 	f.pushersErr = nil
@@ -504,7 +504,7 @@ func TestTheRecordOfPushesIsReadOnlyAsTheForgeAnswersIt(t *testing.T) {
 	f.edit = func(ps []Push) []Push {
 		return slices.Concat([]Push{{Before: unseen, After: ps[0].After, Pusher: "octo"}, {Before: ps[0].Before, After: unseen, Pusher: "octo"}}, ps[1:])
 	}
-	if r := readPushRecord(octo.dir, "rel-v0.16.0", links, tip); !strings.Contains(r.why, "is not held here to place") {
+	if r := readPushRecord(octo.dir, "rel-v0.16.0", w.clock(), links, tip); !strings.Contains(r.why, "is not held here to place") {
 		t.Errorf("a push not held here: why = %q; want it settling nothing", r.why)
 	}
 }
@@ -515,7 +515,7 @@ func TestTheRecordOfPushesIsReadOnlyAsTheForgeAnswersIt(t *testing.T) {
 func TestAFailedReadingOfTheBranchListsNothingDue(t *testing.T) {
 	_, _, octo := releasedWithNothingArmed(t)
 	for name, root := range map[string]string{"no checkout": filepath.Join(t.TempDir(), "none"), "no such commit": octo.dir} {
-		if o, _ := readerRecord(root, "rel-v0.16.0", strings.Repeat("e", 40), Self{Login: "octo"}, nil); o.found || !strings.Contains(o.why, "could not be read") {
+		if o, _ := readerRecord(root, "rel-v0.16.0", strings.Repeat("e", 40), t0, Self{Login: "octo"}, nil); o.found || !strings.Contains(o.why, "could not be read") {
 			t.Errorf("%s: %+v; want no record and why named", name, o)
 		}
 	}

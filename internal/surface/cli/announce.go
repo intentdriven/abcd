@@ -54,7 +54,8 @@ func newAnnounceCommand(asJSON *bool) *cobra.Command {
 			"long it stands (default 30m, from 1m to 24h). An announcement carries no free text: a\n" +
 			"question points at the item, and the conversation happens there.\n\n" +
 			"The announcement is one commit that changes no file on your own status branch,\n" +
-			"abcd-status/<your holder id> on the remote named origin, carrying the kind,\n" +
+			"abcd/status/<your holder id> on the remote named origin (carrying on from\n" +
+			"abcd-status/<your holder id> where an older release made only that), carrying the kind,\n" +
 			"the item, you as sender (your holder id), this working copy, the time sent and\n" +
 			"the expiry. The verb lists the status branches on origin (git ls-remote),\n" +
 			"fetches each one named by a holder id or a lower-case GitHub username (the\n" +

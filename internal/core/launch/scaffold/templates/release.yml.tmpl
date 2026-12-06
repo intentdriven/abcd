@@ -1,11 +1,13 @@
 name: <% if .Gate %>abcd-release-gate<% else %>release<% end %>
 <% if .Abcd %>
 # Releases are made by auto-release from main: a merge that rolls a new dated
-# CHANGELOG version calls this workflow, which first re-runs the deterministic,
-# Linux-only verify gate (gofmt, build, vet, the race leg, and the
-# record/docs/reviews gates — a subset of the merge gate, which is the
-# authority; see the release-gate runbook for what gates the merge alone)
-# against the commit being released; only if that gate is green does it tag
+# CHANGELOG version calls this workflow, which first runs the verify gate
+# against the commit being released: it requires the merge queue's own Linux
+# check (check (ubuntu-latest), from a merge_group run of ci.yml) to have passed
+# on that commit, in place of running the tests again, and then runs the steps
+# particular to a release (the record/docs/reviews gates, the plugin archive
+# pin, the tag's version, the semantic receipts; see the release-gate runbook
+# for what gates the merge alone); only if that gate is green does it tag
 # that commit, cross-compile the four binaries FROM THAT SAME COMMIT, generate a
 # checksums.txt manifest over them, and create the GitHub Release with the
 # binaries + checksums.txt attached (plus their SLSA build-provenance
@@ -158,14 +160,18 @@ jobs:
 <%- end %>
 <%- if .Abcd %>
 
-  # Gate the release on the pushed commit: the deterministic, Linux-only re-run
-  # of the build and record gates (gofmt, build, vet, test, the race leg, the
-  # record/docs drift gates, the reviews-charter discipline, smoke) — a subset
-  # of ci.yml's merge gate, not a substitute for it. A red step here aborts
-  # before anything is built
-  # or published. Checked out at github.sha — the commit the pushed tag pointed at,
-  # never the default-branch tip or the re-resolvable tag name — so the gate
-  # exercises exactly the commit whose binaries will ship.
+  # Gate the release on the pushed commit. The merge queue already ran ci.yml's
+  # check (ubuntu-latest) on exactly this commit (gofmt, build, vet, the plain
+  # and race passes), and the queue's required checks ran smoke beside it (the
+  # ruleset alone holds that: verify reads the one check, not smoke), so
+  # verify does not run them again (iss-2612031238180751): its first step
+  # requires that check's success, read from GitHub, and the rest are the steps
+  # particular to a release (the record/docs drift gates, the reviews-charter
+  # discipline, the plugin archive pin, the tag's version, the semantic
+  # receipts). A red step here aborts before anything is built or published.
+  # Checked out at github.sha — the commit the pushed tag pointed at, never the
+  # default-branch tip or the re-resolvable tag name — so the gate exercises
+  # exactly the commit whose binaries will ship.
 <%- else %>
 <%- if .RefusesPushedTag %>
 <% end %>
@@ -201,19 +207,20 @@ jobs:
     if: github.event_name != 'push' || github.ref_type != 'tag'
 <%- end %>
 <%- if .Abcd %>
-    # Each go test step's own -timeout must fire before this does, or a hang
-    # reads as a cancelled job with no goroutine dump. The smoke step fits too:
-    # 40m for Test, 70m for the race step (sized in ci.yml), its own 8m, and
-    # three minutes for the untimed steps, 121 in all (evallanebudget_test.go). A
-    # limit here only frees a stuck runner and does not judge speed, so a slow runner
-    # does not fail a cut with no failing test (dcn-2611062222587959).
-    timeout-minutes: 125
+    # No test runs here: two API reads, the record and docs lints, the reviews
+    # charter and the archive render, each compiling on a runner with no cache.
+    # A limit here only frees a stuck runner and does not judge speed
+    # (TestReleaseVerifyTrustsTheMergeQueueCheck).
+    timeout-minutes: 20
 <%- else %>
     timeout-minutes: 15
 <%- end %>
     runs-on: ubuntu-latest
     permissions:
       contents: read
+<%- if .Abcd %>
+      actions: read   # the merge-queue step: the commit's merge_group runs and the jobs of the queue's run
+<%- end %>
 <%- if .SemanticGates %>
     # The reviewed content commit the semantic gate below admitted, handed to
     # the release job so it signs the receipts of exactly the commit that was
@@ -223,6 +230,106 @@ jobs:
       content_sha: ${{ steps.receipts.outputs.content_sha }}
 <%- end %>
     steps:
+<%- if .Abcd %>
+      # --- The merge queue tested this commit (iss-2612031238180751) ---------
+      # Admit the commit only if the merge queue's own run of
+      # .github/workflows/ci.yml on it passed both check (ubuntu-latest) and
+      # smoke. The first read lists this repository's workflow runs for THIS
+      # commit started by the merge_group event, every page of them, and keeps
+      # each run of .github/workflows/ci.yml in THIS repository at THIS commit.
+      # Exactly one such run must remain. None (a commit that never went through
+      # the queue: a rehearsal on a branch head) refuses, and so do several,
+      # rather than choose between them. A re-run is another attempt of the same
+      # run, not another run, so a late re-run does not multiply the match. The
+      # second read lists that run's jobs in its latest attempt, and it must
+      # hold exactly one job named check (ubuntu-latest) and exactly one named
+      # smoke, each in that run, on this commit, completed with success, and
+      # each the job of its own check run in this repository (a job's id is its
+      # check run's id). Only a job of the run counts: a check run made through
+      # the Checks API is never one. A pull_request run, a dispatched run,
+      # another workflow file, another repository, another commit, a skipped or
+      # failed or unfinished job, or a job missing from the run refuses the
+      # release before anything is checked out. Both reads are REST reads within
+      # the job token's actions: read, and a read that fails refuses rather than
+      # guesses. GATED_COMMIT is the commit the rest of this run gates, tags and
+      # builds, and every value reaches the script through env (injection-safe).
+      - name: Merge queue check passed on the released commit (fail-closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATED_COMMIT: ${{ inputs.ref || github.sha }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            printf "refusing to release '%s': %s\n" "$TAG" "$1" >&2
+            echo "::error title=The merge queue's check is not on record for this commit::$1"
+            printf '### The merge queue check stopped this release\n\n%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          sha_re='^[0-9a-f]{40}([0-9a-f]{24})?$'
+          if [[ ! $GATED_COMMIT =~ $sha_re ]]; then
+            refuse "the released commit '${GATED_COMMIT}' is not a full commit sha"
+          fi
+          want_event=merge_group
+          want_path=.github/workflows/ci.yml
+          want_jobs=('check (ubuntu-latest)' 'smoke')
+          id_re='^[0-9]+$'
+          api="${GITHUB_API_URL:-https://api.github.com}"
+          landed="A release cuts only a commit the merge queue tested; land the change through the queue, and its push starts the release again"
+          # One line per run: its id, attempt, event, workflow file, commit,
+          # repository and address.
+          if ! runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GATED_COMMIT}&event=${want_event}&per_page=100" --paginate \
+              --jq '.workflow_runs[] | [((.id // "") | tostring), ((.run_attempt // "") | tostring), (.event // ""), (.path // ""),
+                                       (.head_sha // ""), (.repository.full_name // ""), (.html_url // "")] | @tsv')"; then
+            refuse "cannot read the ${want_event} runs of ${GATED_COMMIT} in ${GITHUB_REPOSITORY}"
+          fi
+          # A run listed on two pages (one that started while the pages were
+          # read shifts the rest) is still one run.
+          matched=""
+          count=0
+          while IFS=$'\t' read -r run_id attempt event path sha repo url; do
+            [ -n "$run_id" ] || continue
+            echo "run: id=${run_id} attempt=${attempt} event=${event} workflow=${path} commit=${sha} repository=${repo} ${url}"
+            if [[ $run_id =~ $id_re ]] && [ "$event" = "$want_event" ] && [ "$path" = "$want_path" ] \
+                && [ "$sha" = "$GATED_COMMIT" ] && [ "$repo" = "$GITHUB_REPOSITORY" ]; then
+              case " ${matched} " in
+                *" ${run_id} "*) ;;
+                *) matched="${matched:+${matched} }${run_id}"; count=$((count + 1)); admitted_run="$run_id"; admitted_url="$url" ;;
+              esac
+            fi
+          done <<<"$runs"
+          if [ "$count" -eq 0 ]; then
+            refuse "no ${want_event} run of ${want_path} in ${GITHUB_REPOSITORY} is on record for ${GATED_COMMIT}. ${landed}"
+          fi
+          if [ "$count" -ne 1 ]; then
+            refuse "${GATED_COMMIT} has ${count} ${want_event} runs of ${want_path} in ${GITHUB_REPOSITORY} (${matched}), and the gate admits only a commit with exactly one"
+          fi
+          run_id="$admitted_run"
+          # One line per job of the run's latest attempt.
+          if ! jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?filter=latest&per_page=100" --paginate \
+              --jq '.jobs[] | [(.name // ""), ((.id // "") | tostring), ((.run_id // "") | tostring), (.head_sha // ""),
+                               (.status // ""), (.conclusion // ""), (.check_run_url // "")] | @tsv')"; then
+            refuse "cannot read the jobs of run ${run_id}, the ${want_event} run of ${want_path} on ${GATED_COMMIT}"
+          fi
+          for want in "${want_jobs[@]}"; do
+            seen=0
+            passed=0
+            while IFS=$'\t' read -r job_name job_id job_run job_sha job_status job_conclusion job_check_run; do
+              [ "$job_name" = "$want" ] || continue
+              seen=$((seen + 1))
+              echo "job: name=${job_name} id=${job_id} run=${job_run} commit=${job_sha} status=${job_status} conclusion=${job_conclusion} check_run=${job_check_run}"
+              if [[ $job_id =~ $id_re ]] && [ "$job_run" = "$run_id" ] && [ "$job_sha" = "$GATED_COMMIT" ] \
+                  && [ "$job_status" = completed ] && [ "$job_conclusion" = success ] \
+                  && [ "$job_check_run" = "${api}/repos/${GITHUB_REPOSITORY}/check-runs/${job_id}" ]; then
+                passed=$((passed + 1))
+              fi
+            done <<<"$jobs"
+            if [ "$seen" -ne 1 ] || [ "$passed" -ne 1 ]; then
+              refuse "run ${run_id}, the ${want_event} run of ${want_path} on ${GATED_COMMIT}, holds ${seen} job(s) named '${want}' in its latest attempt and ${passed} that completed with success on that commit; the gate needs exactly one, and it must pass. ${landed}"
+            fi
+            echo "job '${want}' of run ${run_id} succeeded on ${GATED_COMMIT}"
+          done
+          echo "the merge queue's check (ubuntu-latest) and smoke passed on ${GATED_COMMIT}: ${admitted_url}"
+<% end %>
       - name: Check out the pushed commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -253,15 +360,9 @@ jobs:
           # cache: false — this workflow is tag-triggered; module caching in a
           # release-triggering workflow is a cache-poisoning vector (zizmor).
           cache: false
+<%- if not .Abcd %>
 
       - name: Format (gofmt)
-<%- if .Abcd %>
-        # One definition of the gate, INVOKED rather than restated: the Makefile
-        # target resolves gofmt from the toolchain go.mod declares, so the release
-        # lane, the merge lane and the developer's pre-push run are one gate judged
-        # by one binary (.abcd/development/principles/one-canonical-primitive.md).
-        run: make fmt-check
-<%- else %>
         # The gofmt inside the GOROOT this module's own toolchain resolves to, never
         # whichever one PATH offers. gofmt's rules move between releases, so a runner
         # whose preinstalled Go is newer than the go directive names files unformatted
@@ -280,32 +381,12 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
-<%- end %>
 
       - name: Build
         run: go build ./...
 
       - name: Vet
         run: go vet ./...
-<%- if .Abcd %>
-
-      # Past this limit a package fails with no test failing, after the merge queue
-      # passed it, so it holds about twice the slowest package here, with room for
-      # its growth (dcn-2611062222587959). Both test steps carry the check job's
-      # switches, so a cut tests the longest packages the way the merge gate does
-      # (TestCIRacePassesShardLikePreflight).
-      - name: Test
-        env:
-          ABCD_TEST_SKIP_FLUSH: "1"
-          ABCD_TEST_SHARDS: "3"
-        run: go test -count=1 -timeout 40m ./...
-
-      - name: Test (race, internal)
-        env:
-          ABCD_TEST_SKIP_FLUSH: "1"
-          ABCD_TEST_SHARDS: "3"
-        run: go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
-<%- else %>
 
       - name: Test
         run: go test -count=1 ./...
@@ -325,13 +406,16 @@ jobs:
 <%- if .Abcd %>
 
       # --- The pinned plugin archive (adr-2609231048308186; ruling E1) --------
-      # The ship committed the release's plugin archive — its download address
-      # and SHA-256 — into .claude-plugin/marketplace.json, and every install or
-      # update follows that pin; the harness refuses a download whose digest
-      # differs. Re-render the archive from THIS commit, reproducibly, and refuse
-      # the release unless it yields exactly the pinned digest: a pin the release
-      # could not reproduce would name a zip nobody can publish, and every install
-      # would fail. Refusing here, in verify, builds and publishes nothing, and on
+      # Every install or update follows the pin in .claude-plugin/marketplace.json;
+      # the harness refuses a download whose digest differs. The ship leaves that
+      # pin on the PREVIOUS release's archive, which exists, and `abcd launch pin`
+      # moves it only once this release serves its archive, and only to the
+      # digest a render of the tagged tree produces (iss-2612040956085416), so
+      # the catalog never lists a zip that is not there. Render the archive from
+      # THIS commit, reproducibly, and refuse the release unless the committed
+      # pin names the previous release's archive of this repository (the release
+      # CHANGELOG.md dates before this one), or exactly this archive's digest.
+      # Refusing here, in verify, builds and publishes nothing, and on
       # the auto-release path it makes no tag either: the tag job needs verify,
       # so the version stays free. Skipped on the rehearsal path: a workflow_dispatch has
       # no release tag to bind (TAG is the branch name), and main between releases
@@ -894,9 +978,10 @@ jobs:
 
       - name: Render the plugin archive and prove it matches the committed pin
         # The plugin archive (abcd-plugin-<tag>.zip) is rendered HERE, from the
-        # same commit as the binaries, and --verify refuses unless its digest is
-        # the one the ship pinned in .claude-plugin/marketplace.json — the check
-        # verify already made, repeated on the exact bytes that ship. It lands in
+        # same commit as the binaries, and --verify refuses unless
+        # .claude-plugin/marketplace.json still names the previous release's
+        # archive (or exactly this one) — the check verify already made,
+        # repeated on the exact bytes that ship. It lands in
         # bin/ AFTER the VCS-stamp check (it is not a binary), so the abcd-* globs
         # below checksum, attest and upload it with the binaries. A refusal
         # removes the archive, so nothing unpinned can be published.
@@ -959,17 +1044,15 @@ jobs:
         # --notes is prepended to the generated notes: it states the harness floor
         # the archive-sourced plugin needs (ruling E3).
         #
-        # THE WINDOW: the ship's merge to main already names this release's
-        # archive in the catalog, and the archive is downloadable only once the
-        # Release is published — after this job and the site render — and later
-        # still when the release environment carries a reviewer and its approval
-        # waits. An install or update in between fails closed: the download 404s,
-        # the harness refuses, and an installed plugin stays on its previous
-        # release. Nothing wrong can be installed, because the pinned digest
-        # refuses any other bytes. The window cannot be closed from this side (the
-        # pin must be in the tagged tree, so it lands before the tag), so it is
-        # kept short: where the environment carries a reviewer, approve the
-        # release deployment promptly once the ship merges.
+        # NO WINDOW (iss-2612040956085416): the catalog on main still names the
+        # previous release's archive, which exists, so an install or update while
+        # this run works, or after it fails, gets the previous release rather
+        # than a 404. Once the Release is published, `abcd launch pin` moves the
+        # catalog to this release's archive in a checkout — refusing unless the
+        # served archive is the one a render of the tagged tree produces — and
+        # that change lands through the merge queue: this job pushes to no
+        # branch (the tripwire below), and a commit it made would carry a bot
+        # author the attribution gate refuses.
         #
         # The draft's numeric id is read back straight after it is created: the
         # one Release carrying the tag must be this draft, and every later read

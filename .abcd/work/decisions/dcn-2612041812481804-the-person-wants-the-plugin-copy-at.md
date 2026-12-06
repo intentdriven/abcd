@@ -1,0 +1,6 @@
+---
+id: dcn-2612041812481804
+slug: the-person-wants-the-plugin-copy-at
+date: 2026-12-04
+---
+2026-12-04 — The person wants the plugin copy at project scope to win over the one at user scope, and wants to be told when the project copy is older than the user copy. The host decides which copy loads, and on 4 Dec 2026 it loads the user-scope copy when both are installed; abcd cannot change that. So abcd detects the copy the host loaded (the plugin root a hook is handed, or the root the running binary sits in), says so at session start and on the board whenever that copy is not the newest installed and whenever the project copy is older than the user copy, and abcd update levels both scopes with the host's own command, claude plugin update abcd@abcd-marketplace --scope user|project (the host's help says a restart is required to apply), after the person's yes, so which copy loads stops mattering. The bare board names the copy answering and its version near its top in every view and form, the session title carries that version (Alice (v0.18.1), or (v0.17.1, outdated), or (dev <sha>) for a build from source), and the name register keeps the bare name. Widens itd-2611251834407931 with dcn-2612041806159538.

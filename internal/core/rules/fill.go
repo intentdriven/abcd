@@ -7,7 +7,8 @@ package rules
 //
 //  1. The status line's fill file. The `statusline` verb, on the path that
 //     renders abcd's own row, records the payload's context percentage for its
-//     session in ~/.abcd.noindex/fill/<sha256(session)>.json. It is the one
+//     session in ~/.abcd.noindex/fill/<sha256(session)>.json, with the rest of
+//     the last payload beside it (FillRecord), which the dashboard reads. It is the one
 //     file the status line may write (the product thinker's ruling of
 //     2026-10-11, "Allow one fill file"), and this file owns it: its name, its
 //     writer, its reader, its reset and its sweep are all here.
@@ -30,6 +31,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -37,6 +39,8 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The fill's sources, as the hook's --json envelope names them.
@@ -51,8 +55,9 @@ const (
 // The figure is the spec's starting point, set here alone.
 const TranscriptTailBytes = 256 * 1024
 
-// maxFillFileBytes caps a fill file on read. The file holds two short fields;
-// anything near this size is not one the status line wrote.
+// maxFillFileBytes caps a fill file on read. The file holds a few short
+// fields (FillRecord, its words cut to maxFillTextRunes); anything near this
+// size is not one the status line wrote.
 const maxFillFileBytes = 4 * 1024
 
 // fillRel is the fill directory, relative to the account's home.
@@ -62,7 +67,7 @@ var fillRel = abcdhome.Rel("fill")
 // text names it by.
 var FillDirDisplay = abcdhome.Display("fill") + "/"
 
-// ErrNoFillDirectory is WriteFill's answer when the fill directory is not
+// ErrNoFillDirectory is WriteFillRecord's answer when the fill directory is not
 // there: the session-start reset makes it, and the status line never does, so
 // a machine whose session-start hook is not installed, or whose folder was
 // swept, keeps no fill. A caller skips the write with no notice: the status
@@ -87,11 +92,110 @@ type Fill struct {
 // Known reports whether the fill was learned from a source.
 func (f Fill) Known() bool { return f.UsedPercentage != nil }
 
-// fillRecord is the fill file's whole content: the two fields, and nothing
-// else (TestStatuslineWritesOnlyTheFillFile holds the status line to them).
-type fillRecord struct {
+// FillRecord is the fill file's whole content. The context share and the time
+// are the two fields every fill file holds, and the only two the prompt hook
+// reads. The rest is the status line's last payload, kept beside them for the
+// dashboard's Model, Context and Usage tiles (spc-2610040741034208 step 3,
+// D25): the model, its effort, the two usage windows with when each starts
+// again, and the root commit of the session's checkout. Every one of those is
+// optional, so a file written before they were kept reads with each of them
+// not recorded yet, and a reader that knows only the two fields reads a newer
+// file unchanged. No path, no session id and no project text is ever kept:
+// the model and the effort are the harness's own words, sanitised and cut,
+// and the root commit is a full object name or nothing
+// (TestStatuslineWritesOnlyTheFillFile holds the status line to these keys).
+type FillRecord struct {
 	UsedPercentage *float64 `json:"used_percentage"`
 	At             string   `json:"at"`
+	// Model is the model's name as the status line was handed it.
+	Model string `json:"model,omitempty"`
+	// Effort is the model's effort level, empty when the payload had none.
+	Effort string `json:"effort,omitempty"`
+	// FiveHour and SevenDay are the usage windows, nil when the payload
+	// carried neither the window's share nor when it starts again.
+	FiveHour *UsageWindow `json:"five_hour,omitempty"`
+	SevenDay *UsageWindow `json:"seven_day,omitempty"`
+	// RootCommit is the full object name of the root commit of the checkout
+	// the session's row was rendered for, empty when git did not name it.
+	RootCommit string `json:"root_commit,omitempty"`
+}
+
+// UsageWindow is one usage window as the status line was handed it: the
+// share of the window used, which may read above 100, and when the window
+// starts again, RFC 3339 in UTC. Either may be absent.
+type UsageWindow struct {
+	UsedPercentage *float64 `json:"used_percentage,omitempty"`
+	ResetsAt       string   `json:"resets_at,omitempty"`
+}
+
+// maxFillTextRunes cuts the model's name and its effort as the fill file
+// keeps them: either is a word or two, and a cap keeps every fill file well
+// inside maxFillFileBytes whatever the harness hands the status line.
+const maxFillTextRunes = 64
+
+// maxFillFiles bounds how many fill files ReadFillRecords reads. The sweep
+// keeps the directory to the sessions of the last few days, so the bound is
+// never the cost of an ordinary read, only the cap on a directory something
+// else filled.
+const maxFillFiles = 512
+
+// maxWindowPct is the largest share of a usage window the fill file keeps. A
+// window may read above 100 when its use outruns its allowance; a figure past
+// this is no reading of a window.
+const maxWindowPct = 10000
+
+// fillLeafRe is a fill file's name: the hex SHA-256 of a session id.
+var fillLeafRe = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
+
+// NormaliseFillRecord is rec with every optional field kept only in the form
+// the fill file holds it: the model and the effort sanitised, trimmed and cut
+// to maxFillTextRunes; a window's share kept when it is a finite figure not
+// below zero (a window may read above 100), its reset when it is an RFC 3339
+// instant, written in UTC, and the window dropped when neither is left; and
+// the root commit kept only when it is a full object name. The share and the
+// time are left as they are: the writer refuses a share that is not of a
+// window, and the reader skips one.
+func NormaliseFillRecord(rec FillRecord) FillRecord {
+	rec.Model = fillText(rec.Model)
+	rec.Effort = fillText(rec.Effort)
+	rec.FiveHour = normaliseWindow(rec.FiveHour)
+	rec.SevenDay = normaliseWindow(rec.SevenDay)
+	if !gitutil.IsFullSHA(rec.RootCommit) {
+		rec.RootCommit = ""
+	}
+	return rec
+}
+
+// fillText is a payload word as the fill file keeps it: one line, with
+// every control, bidi and zero-width rune and the two Unicode line
+// separators masked (termsafe.SanitizeLine), trimmed and cut by runes, so it
+// never ends inside a character.
+func fillText(s string) string {
+	r := []rune(strings.TrimSpace(termsafe.SanitizeLine(s)))
+	if len(r) > maxFillTextRunes {
+		r = r[:maxFillTextRunes]
+	}
+	return strings.TrimSpace(string(r))
+}
+
+// normaliseWindow is one usage window as the fill file keeps it, nil when
+// nothing of it is left.
+func normaliseWindow(w *UsageWindow) *UsageWindow {
+	if w == nil {
+		return nil
+	}
+	out := UsageWindow{}
+	if p := w.UsedPercentage; p != nil && !math.IsNaN(*p) && !math.IsInf(*p, 0) && *p >= 0 && *p <= maxWindowPct {
+		v := *p
+		out.UsedPercentage = &v
+	}
+	if t, err := time.Parse(time.RFC3339, w.ResetsAt); err == nil {
+		out.ResetsAt = t.UTC().Format(time.RFC3339)
+	}
+	if out.UsedPercentage == nil && out.ResetsAt == "" {
+		return nil
+	}
+	return &out
 }
 
 // validPercentage reports whether p is a percentage of a window: finite and
@@ -100,10 +204,21 @@ func validPercentage(p float64) bool {
 	return !math.IsNaN(p) && !math.IsInf(p, 0) && p >= 0 && p <= 100
 }
 
-// WriteFill records the context percentage the status line was handed for a
-// session, in the session's fill file, mode 0600, atomically, through the home
-// scope's guarded walk, so never behind a symlinked ~/.abcd.noindex. It is
-// the status line's one write, and the only writer of the file.
+// WriteFillForTest records the context percentage alone for a session, as
+// WriteFillRecord records a record holding only the share and the time. It is
+// the tests' seam, in this package and in the hooks' and recall's, for a
+// fill file as an older abcd or the status line without a payload's other
+// fields leaves it; production writes through WriteFillRecord alone.
+func WriteFillForTest(home, session string, usedPct float64, at time.Time) error {
+	return WriteFillRecord(home, session, FillRecord{UsedPercentage: &usedPct, At: at.UTC().Format(time.RFC3339)})
+}
+
+// WriteFillRecord records what the status line was handed for a session in
+// the session's fill file, mode 0600, atomically, through the home scope's
+// guarded walk, so never behind a symlinked ~/.abcd.noindex: the context
+// share and the time, and the last payload's optional fields in the form
+// NormaliseFillRecord keeps them. It is the status line's one write, and
+// the only writer of the file in production.
 //
 // It creates nothing but the file: the directory is the session-start
 // reset's to make (ResetFill). A directory that is not there is
@@ -111,13 +226,21 @@ func validPercentage(p float64) bool {
 // ~/.abcd.noindex holding no fill directory is a quiet skip like any other
 // absence; one that IS there behind a link, or in a directory another account
 // can change, is refused and the error says so. With no home or no session
-// there is nothing to name the file by, and nothing is written.
-func WriteFill(home, session string, usedPct float64, at time.Time) error {
+// there is nothing to name the file by, and nothing is written. A record with
+// no share of a window, or no RFC 3339 time, is refused.
+func WriteFillRecord(home, session string, rec FillRecord) error {
 	if home == "" || session == "" {
 		return ErrNoFillDirectory
 	}
-	if !validPercentage(usedPct) {
+	if rec.UsedPercentage == nil {
+		return errors.New("rules: a fill record with no context percentage was not recorded")
+	}
+	if usedPct := *rec.UsedPercentage; !validPercentage(usedPct) {
 		return fmt.Errorf("rules: a context percentage of %v is not within 0 to 100, so it was not recorded", usedPct)
+	}
+	at, err := time.Parse(time.RFC3339, rec.At)
+	if err != nil {
+		return errors.New("rules: a fill record whose time is not RFC 3339 was not recorded")
 	}
 	if _, err := os.Stat(abcdhome.Path(home, "fill")); err != nil {
 		if os.IsNotExist(err) {
@@ -133,7 +256,10 @@ func WriteFill(home, session string, usedPct float64, at time.Time) error {
 		return fmt.Errorf("rules: %s was refused: %w", FillDirDisplay, err)
 	}
 	defer dir.Close()
-	data, err := json.Marshal(fillRecord{UsedPercentage: &usedPct, At: at.UTC().Format(time.RFC3339)})
+	pct := *rec.UsedPercentage
+	rec = NormaliseFillRecord(rec)
+	rec.UsedPercentage, rec.At = &pct, at.UTC().Format(time.RFC3339)
+	data, err := json.Marshal(rec)
 	if err != nil {
 		return err
 	}
@@ -220,20 +346,133 @@ func readFillFile(home, session string) (Fill, bool) {
 		return Fill{}, false
 	}
 	defer dir.Close()
-	data, refusal, err := fsutil.ReadHomeDeclarationDenyingIn(dir, home, path.Join(fillRel, sessionLeaf(session)), maxFillFileBytes, 0o022)
-	if err != nil || refusal != fsutil.DeclarationOK {
+	rec, ok := readFillRecordIn(dir, home, sessionLeaf(session))
+	if !ok {
 		return Fill{}, false
 	}
-	var rec fillRecord
+	return Fill{Source: FillSourceStatusLine, UsedPercentage: rec.UsedPercentage, At: rec.At}, true
+}
+
+// readFillRecordIn reads the fill file leaf in the fill directory dir, under
+// the guards readFillFile names, and returns its record in the form
+// NormaliseFillRecord keeps it, with its time in UTC ("" when it is not RFC
+// 3339). ok is false for a refused or absent file and for one that holds no
+// percentage of a window.
+func readFillRecordIn(dir *os.Root, home, leaf string) (FillRecord, bool) {
+	data, refusal, err := fsutil.ReadHomeDeclarationDenyingIn(dir, home, path.Join(fillRel, leaf), maxFillFileBytes, 0o022)
+	if err != nil || refusal != fsutil.DeclarationOK {
+		return FillRecord{}, false
+	}
+	var rec FillRecord
 	if err := json.Unmarshal(data, &rec); err != nil || rec.UsedPercentage == nil || !validPercentage(*rec.UsedPercentage) {
-		return Fill{}, false
+		return FillRecord{}, false
 	}
 	at := ""
 	if t, err := time.Parse(time.RFC3339, rec.At); err == nil {
 		at = t.UTC().Format(time.RFC3339)
 	}
 	pct := *rec.UsedPercentage
-	return Fill{Source: FillSourceStatusLine, UsedPercentage: &pct, At: at}, true
+	rec = NormaliseFillRecord(rec)
+	rec.UsedPercentage, rec.At = &pct, at
+	return rec, true
+}
+
+// HasFillDirectory reports whether the fill directory is there, as
+// WriteFillRecord judges it before anything else: the status line asks first,
+// so a machine whose session-start hook never made the directory costs a
+// refresh no git question for a record it will not write. It writes nothing.
+func HasFillDirectory(home string) bool {
+	if home == "" {
+		return false
+	}
+	_, err := os.Stat(abcdhome.Path(home, "fill"))
+	return err == nil
+}
+
+// ReadFillRecord reads the session's own fill record, under the guards
+// readFillFile names, in the form NormaliseFillRecord keeps it. ok is false
+// when there is none, or it is refused or holds no share of a window. It
+// writes nothing.
+func ReadFillRecord(home, session string) (FillRecord, bool) {
+	if home == "" || session == "" {
+		return FillRecord{}, false
+	}
+	dir, err := fsutil.OpenHomeDeclarationScope(home, fillRel)
+	if err != nil {
+		return FillRecord{}, false
+	}
+	defer dir.Close()
+	return readFillRecordIn(dir, home, sessionLeaf(session))
+}
+
+// ReadFillRecords reads every session's fill file on this account, newest
+// first by its time, through the guarded walk and the guarded read
+// readFillFile takes, at most maxFillFiles of them. It is the read the
+// dashboard's status tiles take (spc-2610040741034208 step 3), and it writes
+// nothing. A file written before the last payload was kept reads with its
+// share and time alone; a file refused, unreadable or holding no share of a
+// window is skipped. No home, no fill directory and a symlinked
+// ~/.abcd.noindex (where the status line keeps no fill) read as nothing
+// recorded, with no error; a fill directory refused for any other reason is
+// an error that names no path.
+func ReadFillRecords(home string) ([]FillRecord, error) {
+	if home == "" {
+		return nil, nil
+	}
+	if _, err := os.Lstat(abcdhome.Path(home, "fill")); os.IsNotExist(err) {
+		return nil, nil
+	}
+	dir, err := fsutil.OpenHomeDeclarationScope(home, fillRel)
+	if err != nil {
+		if os.IsNotExist(err) || errors.Is(err, fsutil.ErrHomeScopeSymlinked) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("rules: %s was refused, so no session's fill was read", FillDirDisplay)
+	}
+	defer dir.Close()
+	f, err := dir.Open(".")
+	if err != nil {
+		return nil, fmt.Errorf("rules: %s could not be listed: %w", FillDirDisplay, pathCause(err))
+	}
+	entries, err := f.ReadDir(-1)
+	f.Close()
+	if err != nil {
+		return nil, fmt.Errorf("rules: %s could not be listed: %w", FillDirDisplay, pathCause(err))
+	}
+	// The newest files first, by the time each was last written, so the
+	// bound keeps the sessions that refreshed most recently.
+	type leaf struct {
+		name string
+		mod  time.Time
+	}
+	var leaves []leaf
+	for _, e := range entries {
+		if !e.Type().IsRegular() || !fillLeafRe.MatchString(e.Name()) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		leaves = append(leaves, leaf{e.Name(), info.ModTime()})
+	}
+	sort.Slice(leaves, func(i, j int) bool {
+		if !leaves[i].mod.Equal(leaves[j].mod) {
+			return leaves[i].mod.After(leaves[j].mod)
+		}
+		return leaves[i].name < leaves[j].name
+	})
+	if len(leaves) > maxFillFiles {
+		leaves = leaves[:maxFillFiles]
+	}
+	var out []FillRecord
+	for _, l := range leaves {
+		if rec, ok := readFillRecordIn(dir, home, l.name); ok {
+			out = append(out, rec)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
+	return out, nil
 }
 
 // transcriptLine is the part of one transcript line the fill reader looks

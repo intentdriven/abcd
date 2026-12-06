@@ -412,6 +412,9 @@ type terminal struct {
 	// said once while its reason stands; a fast-forward that moved, or a
 	// checkout found level, clears it.
 	ffNoted string
+	// ffBlock is the checkout's block every state the drive writes carries
+	// (noteCheckout), nil where none stands. Guarded by stateMu.
+	ffBlock *DriveCheckout
 	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
 	// is said once.
 	ffLetGo []string
@@ -1216,6 +1219,7 @@ func (t *terminal) writeState(st DriveState, now time.Time, next time.Duration) 
 	t.stateMu.Lock()
 	defer t.stateMu.Unlock()
 	st.Process = t.process()
+	st.Checkout = t.ffBlock
 	t.state = st
 	t.storeState(now, next)
 }
@@ -1857,6 +1861,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
@@ -2021,6 +2026,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 			"the drive stops: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" between lanes did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
