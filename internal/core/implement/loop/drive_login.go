@@ -25,7 +25,7 @@ func LoginLapsed(profile, resume string) string {
 	if profile != "" && runner.PlainProfileName(profile) {
 		name, dir = "the profile "+profile, abcdhome.Display("profiles", profile)
 	}
-	return fmt.Sprintf("the separate login on %s has lapsed: the harness answered authentication_failed, "+
+	return fmt.Sprintf("the separate login on %s has lapsed: the harness answered authentication_failed or API status 401, "+
 		"which only a person can renew, so the drive does not wait it out; log in again, %s; then type %s to carry on",
 		name, runner.LoginSteps(dir), resume)
 }

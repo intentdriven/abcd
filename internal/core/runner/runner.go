@@ -363,7 +363,7 @@ func (e *LoginError) Unwrap() error { return e.wall() }
 // wall is the login wall's detail for a login the harness refused, naming the
 // profile's directory where the launch knew it.
 func (e *LoginError) wall() *WallError {
-	return &WallError{WallLogin, "the harness answered that the login failed to authenticate (authentication_failed), so it has lapsed; " +
+	return &WallError{WallLogin, "the harness answered that the login failed to authenticate (authentication_failed, or API status 401), so it has lapsed; " +
 		"log in again, " + LoginSteps(e.Dir)}
 }
 

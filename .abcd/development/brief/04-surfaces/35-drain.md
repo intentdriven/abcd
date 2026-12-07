@@ -559,7 +559,8 @@ session gave up on holds the run until it is cleared. A limit the live check mee
 launch that came to no verdict on any check (`runner.LimitError`, `runner.NoVerdictError`),
 are waited out the same way, the settings checked before each probe, and the check run
 again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. A
-launch the harness answers with `authentication_failed` is such a verdict, at the live
+launch the harness answers with `authentication_failed`, or whose failed result names
+API status 401 in `api_error_status`, is such a verdict, at the live
 check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogin`): the
 separate login has lapsed, which only a person can renew, so the drive waits nothing out
 and ends on one line (`loop.LoginLapsed`) naming the profile, the login steps

@@ -669,8 +669,8 @@ not save** and **A lane it sets aside**, above):
   Each waits, on the schedule a limit or an outage does, with the settings checked
   before each probe, and the check runs again, so a restart during either picks the
   run up. Only a verdict, or no harness to run, is refused then.
-- **A lapsed login.** A launch the harness answers with `authentication_failed`, at the
-  live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
+- **A lapsed login.** A launch the harness answers with `authentication_failed`, or whose
+  failed result names API status 401 (`api_error_status`), at the live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
   an outage: only a person can log in again, so nothing waits it out. The drive ends at
   once, handing nothing back, on one line naming the profile, the login steps
   (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then `/login` on the subscription account, then

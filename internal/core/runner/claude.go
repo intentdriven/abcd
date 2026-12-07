@@ -401,14 +401,16 @@ func rateLimited(what string) *Failure {
 // loginFailed is the claude runner's failure for a login the harness refused, in
 // abcd's own words: nothing the harness wrote reaches the detail.
 func loginFailed() *Failure {
-	return fail(Claude, ReasonLogin, "its event stream reports that the login failed to authenticate (authentication_failed), and the run did not finish")
+	return fail(Claude, ReasonLogin, "its event stream reports that the login failed to authenticate (authentication_failed, or API status 401), and the run did not finish")
 }
 
 // claudeAuthFailed reports whether the event stream ends on the harness's answer that
 // its login failed to authenticate: an assistant message, or a failed result, whose error
-// is authentication_failed. Version 2.1.337 was seen to write the assistant message, then
-// a failed result naming no API status, then exit 1, on a login past its time limit. A
-// later result that is no error takes it back. Each line is read leniently and on its own.
+// is authentication_failed, or a failed result whose api_error_status, the status the
+// API answered, is 401. Version 2.1.337 was seen to write the assistant message, then a
+// failed result naming no API status, then exit 1, on a login past its time limit; a
+// login the API refuses outright comes back as the result's 401 alone. A later result
+// that is no error takes it back. Each line is read leniently and on its own.
 func claudeAuthFailed(out []byte) bool {
 	failed := false
 	for _, line := range bytes.Split(out, []byte("\n")) {
@@ -416,6 +418,7 @@ func claudeAuthFailed(out []byte) bool {
 			Type    string          `json:"type"`
 			Error   json.RawMessage `json:"error"`
 			API     string          `json:"api_error"`
+			Status  any             `json:"api_error_status"`
 			IsError bool            `json:"is_error"`
 		}
 		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
@@ -432,7 +435,7 @@ func claudeAuthFailed(out []byte) bool {
 			switch {
 			case !ev.IsError:
 				failed = false
-			case named || ev.API == claudeAuthError:
+			case named || ev.API == claudeAuthError || fmt.Sprint(ev.Status) == claudeAuthStatus:
 				failed = true
 			}
 		}
@@ -442,6 +445,9 @@ func claudeAuthFailed(out []byte) bool {
 
 // claudeAuthError is the error the harness names a login it could not authenticate with.
 const claudeAuthError = "authentication_failed"
+
+// claudeAuthStatus is the API status of a login it refused to authenticate.
+const claudeAuthStatus = "401"
 
 // limitFailure is the rate-limit failure for what the event stream out reports,
 // with the reset it names.

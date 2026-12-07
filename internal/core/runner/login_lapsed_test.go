@@ -16,7 +16,7 @@ import (
 // harness answered authentication_failed fails as the login, which is no outage
 // and no provider down, in abcd's own words.
 func TestALapsedLoginReadsAsTheLoginOnAStage(t *testing.T) {
-	for _, mode := range []string{"auth-failed-exit", "auth-failed-zero"} {
+	for _, mode := range []string{"auth-failed-exit", "auth-failed-zero", "api401-exit"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, Claude)
 			_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
@@ -96,5 +96,29 @@ func TestProveSessionReadsALapsedLoginAsTheLoginWall(t *testing.T) {
 	var we *WallError
 	if errors.As(err, &nv) || !errors.As(err, &we) || we.Wall != WallLogin {
 		t.Fatalf("got %#v, want the login wall", err)
+	}
+}
+
+// TestAFailedResultAloneNamesALapsedLogin: the harness's result event carries the
+// status the API answered in api_error_status, so a failed result naming 401 is the
+// login with no assistant message before it, whether the status is written as a
+// number or as a string. Another status, a status of null, or a result that is no
+// error is not the login.
+func TestAFailedResultAloneNamesALapsedLogin(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want bool
+	}{
+		{`{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"result":"x"}`, true},
+		{`{"type":"result","subtype":"success","is_error":true,"api_error_status":"401","result":"x"}`, true},
+		{`{"type":"result","subtype":"success","is_error":true,"api_error":"authentication_failed","api_error_status":null}`, true},
+		{`{"type":"result","subtype":"success","is_error":true,"error":"authentication_failed","api_error_status":null}`, true},
+		{`{"type":"result","subtype":"success","is_error":true,"api_error_status":403,"result":"x"}`, false},
+		{`{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"x"}`, false},
+		{`{"type":"result","subtype":"success","is_error":false,"api_error_status":401,"result":"x"}`, false},
+	} {
+		if got := claudeAuthFailed([]byte(c.line + "\n")); got != c.want {
+			t.Errorf("%s: read as the login %v, want %v", c.line, got, c.want)
+		}
 	}
 }
