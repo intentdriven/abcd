@@ -69,7 +69,6 @@ cli.go planIntentBundle 2
 cli.go printStoreNotes 1
 cli.go renderConditionStanding 1
 cli.go renderLifeboatDryRun 1
-cli.go renderMemoryStatus 4
 cli.go renderRemoteResult 5
 cli.go renderSettingsAudit 4
 cli.go renderSetupReport 3
@@ -82,7 +81,6 @@ cli.go stdinPrompter.PromptHelped 3
 cli.go stdinPrompter.echo 1
 dashboard.go newDashboardStartCommand 1
 dashboard.go newDashboardStopCommand 1
-dashboard.go renderDashboardStatus 2
 dispatch.go renderDispatchLine 1
 dispatch.go routeFlag.dispatch 1
 docfidelity.go enforceDocFidelity 1
@@ -142,7 +140,6 @@ hook_subagent.go retrySubagentStore 3
 ideate.go ideateStoreRoot 1
 identity.go renderIdentityInit 3
 implement.go newImplementClaimCommand 1
-implement.go newImplementCommand 4
 implement.go newImplementReportCommand 3
 implement_outage.go renderOutageSpans 1
 implement_outage.go renderProbe 1
@@ -230,10 +227,8 @@ ship.go renderMacOSSuiteWarning 1
 site.go renderSiteBuild 3
 site.go renderSiteCheck 3
 site.go renderSiteSetup 12
-site.go renderSiteStatus 7
 site.go sayAddedLabels 1
 source.go newSourceLedgerCommand 2
-source.go renderSourceStatus 1
 start.go runStart 1
 update_news.go printUpdateNewsLines 1
 written_interview.go fileAnswerer 1
