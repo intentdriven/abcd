@@ -3101,14 +3101,22 @@ type rulesView struct {
 func newRulesCommand(asJSON *bool) *cobra.Command {
 	var prompt string
 	var fillUsed float64
+	var full bool
 	cmd := &cobra.Command{
-		Use: "rules [domain]",
+		Use: "rules [domain] [--full]",
 		Long: `Render the rule set the modular-rules loader injects: the bundled default
 domains, overridden by this machine's ` + abcdhome.Display("rules.json") + ` and then by this repo's
 .abcd/rules.json, each layer per field, so the repo wins a field both set.
 Either file may be absent. Bare, it renders every active domain; a positional
 DOMAIN (case-insensitive) renders that one domain regardless of its state or the
 kill switch, so a dormant domain is still inspectable.
+
+At a terminal, bare it counts the domains active and dormant and the overrides
+by layer, with a tree of the domains and each one's rule count; with a DOMAIN
+it counts that domain's rules and shows each rule's first line. --full prints
+the whole listing there instead, every rule's full text, which is what it
+prints whenever its output is not a terminal: an agent reads it, and the hook
+names this command for the rules it could not send.
 
 Every domain says which layer it came from. A domain an override names — its
 rules replaced, its state changed, or a custom domain declared — renders as
@@ -3176,12 +3184,15 @@ the share of the window still free, are the loader's one table:
 
 ` + bracketHelp() + `
 
---prompt and a DOMAIN are two forms and are refused together, exit 2, as is
---fill without --prompt or outside 0 to 100.
+--prompt and a DOMAIN are two forms and are refused together, exit 2, as are
+--prompt and --full, and --fill without --prompt or outside 0 to 100.
 Read-only.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			byPrompt := cmd.Flags().Changed("prompt")
+			if byPrompt && full {
+				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt shows what one prompt brings back and --full every rule of the set or a domain; give one of them (nothing rendered)`)
+			}
 			if byPrompt && len(args) == 1 {
 				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt and a DOMAIN are two forms; run abcd rules <DOMAIN> to render one domain, or abcd rules --prompt "<text>" to see what one prompt brings back (nothing rendered)`)
 			}
@@ -3232,12 +3243,29 @@ Read-only.`,
 					return refused(2, refusal.RulesUnknownDomain, "abcd rules: no domain of that name (the name is not repeated here); the domains are "+strings.Join(known, ", "))
 				}
 				return render(cmd.OutOrStdout(), *asJSON, d, func(w io.Writer) {
+					if rulesDrawSummary(w, full) {
+						writeSummary(w, rulesDomainSummary(d), false)
+						return
+					}
 					fmt.Fprint(w, wholeLines(summaryFrame(w, false), rules.RenderListing([]rules.ResolvedDomain{d})))
 				})
 			}
 			// Bare: render the full active set.
 			active := rs.Active()
 			return render(cmd.OutOrStdout(), *asJSON, rulesView{Disabled: rs.Disabled, Domains: active}, func(w io.Writer) {
+				if rulesDrawSummary(w, full) {
+					var all []rules.ResolvedDomain
+					for _, name := range slices.Sorted(maps.Keys(rs.Domains)) {
+						d, _ := rs.Lookup(name)
+						all = append(all, d)
+					}
+					killedBy := ""
+					if rs.Disabled {
+						killedBy = strings.Join(killSwitchFiles(rs), " and ")
+					}
+					writeSummary(w, rulesSummary(all, killedBy), false)
+					return
+				}
 				if rs.Disabled {
 					// The switch is sticky across layers, so name every file
 					// that set it: each has to clear it.
@@ -3253,6 +3281,7 @@ Read-only.`,
 		},
 	}
 	cmd.Flags().StringVar(&prompt, "prompt", "", "show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls")
+	cmd.Flags().BoolVar(&full, rulesFullFlag, false, "print every rule's full text, as an agent or a pipe reads it, instead of the summary a terminal shows")
 	cmd.Flags().Float64Var(&fillUsed, "fill", 0, "with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown")
 	return cmd
 }
