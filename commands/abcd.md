@@ -69,13 +69,20 @@ forms (`abcd vX.Y.Z`, a list item in the markdown form), and `--json` carries
 it as `version`. The version in use also stands near the top, under the checkout's heading
 (under the view label in the product view):
 `abcd v0.17.1 · plugin, user scope` names the copy answering and its version,
-and `--json` carries it as `in_use` (`version`, `what`, `differ`, `gaps`).
+and `--json` carries it as `in_use` (`version`, `what`, `differ`, `behind`,
+`context`, `step`, `notes`, `gaps`).
 Relay it when the person asks which abcd they are running. When the copies on
-the computer differ, the board adds `! Plugin copies differ` with `abcd update`
-beneath it: relay both, and offer to run `abcd update`, which levels them on
-the person's yes. A `! A second plugin copy` line names the host command that
-removes a plugin copy at project scope; give it to the person to run, and
-never run it yourself. It is the version `abcd --version` reports, read off the
+the computer differ, the board adds one warning naming the copy behind
+(`! This session's plugin behind: v0.18.1`, or `! 2 copies behind v0.18.2`
+with each copy beneath), then `abcd update`, the one step that levels every
+copy, and grey notes: that the host's `/plugin` updates one scope, and to start
+a new session when the session's own plugin is behind. Relay them as printed,
+and offer to run `abcd update`, which levels every copy on the person's yes.
+When the session's plugin is behind copies that already agree, the warning
+says only to start a new session. A `! A second plugin copy` line names the
+host command that removes a plugin copy at project scope; give it to the
+person to run, and never run it yourself. A project copy that the project's
+committed settings enable is the repository's own, and gets no such line. It is the version `abcd --version` reports, read off the
 binary with no network. When the user asks how abcd was installed, how old it
 is, or whether it has drifted from the reference it should match, run:
 

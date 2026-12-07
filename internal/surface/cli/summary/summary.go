@@ -118,9 +118,13 @@ type Title struct {
 
 // Warning is one short warning, a few words ("This copy lacks release
 // v0.19.0"), and its optional grey sub-line, the command that clears it.
+// Context are grey lines between the two that qualify the warning; Notes are
+// grey lines after the command, each a few words.
 type Warning struct {
-	Text string
-	Sub  string
+	Text    string
+	Context []string
+	Sub     string
+	Notes   []string
 }
 
 // Fact is one number that is the key: drawn as "<count> <noun>", the count
@@ -660,8 +664,11 @@ func (d drawer) title(name, mode string) string {
 // under the text, both whole whatever the width.
 func (d drawer) warning(w Warning) []string {
 	out := []string{margin + d.paint(term.RoleWarningMark, d.g.warn) + " " + d.paint(term.RoleWarning, drawnWhole(d.text(w.Text)))}
-	if s := d.grey(subIndent, d.text(w.Sub)); s != "" {
-		out = append(out, s)
+	lines := append(append(append([]string{}, w.Context...), w.Sub), w.Notes...)
+	for _, l := range lines {
+		if s := d.grey(subIndent, d.text(l)); s != "" {
+			out = append(out, s)
+		}
 	}
 	return out
 }

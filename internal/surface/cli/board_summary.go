@@ -163,7 +163,22 @@ func inUseSummary(m *summary.Model, u *board.InUse) {
 	m.Title.Mode += " · " + termsafe.SanitizeLine(u.Version) + " · " + termsafe.SanitizeLine(u.What)
 	var first []summary.Warning
 	if u.Differ {
-		first = append(first, summary.Warning{Text: "Plugin copies differ", Sub: "abcd update"})
+		w := summary.Warning{Text: "Plugin copies differ", Sub: "abcd update"}
+		if u.Behind != "" {
+			w = summary.Warning{Text: termsafe.SanitizeLine(u.Behind)}
+			// The notice's one step is always abcd update (copies.LevelCommand),
+			// named here as the literal the summary audit reads.
+			if u.Step != "" {
+				w.Sub = "abcd update"
+			}
+			for _, c := range u.Context {
+				w.Context = append(w.Context, termsafe.SanitizeLine(c))
+			}
+			for _, n := range u.Notes {
+				w.Notes = append(w.Notes, termsafe.SanitizeLine(n))
+			}
+		}
+		first = append(first, w)
 	}
 	for _, g := range u.Gaps {
 		first = append(first, summary.Warning{Text: "A second plugin copy", Sub: termsafe.SanitizeLine(g)})

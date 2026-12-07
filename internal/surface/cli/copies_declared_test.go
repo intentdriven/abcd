@@ -58,5 +58,8 @@ func TestADeclaredProjectCopyIsNoGap(t *testing.T) {
 		if strings.Contains(out, "plugin uninstall") || strings.Contains(out, "second plugin copy") {
 			t.Errorf("%v: a declared copy is offered for removal:\n%s", args, out)
 		}
+		if !strings.Contains(out, "abcd update") {
+			t.Errorf("%v: the copies differ and abcd update is not named:\n%s", args, out)
+		}
 	}
 }

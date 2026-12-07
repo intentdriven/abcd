@@ -134,8 +134,8 @@ func TestSplitLayoutNamesEachScopeAndTheOneAnswering(t *testing.T) {
 		t.Fatalf("other projects = %d, want 0", inv.OtherProjects)
 	}
 	if line := StartLine(inv); !strings.Contains(line, "v0.17.1") || !strings.Contains(line, "v0.18.1") ||
-		!strings.Contains(line, "user scope") || !strings.Contains(line, "project scope") || !strings.Contains(line, "abcd update") {
-		t.Fatalf("start line = %q, want both copies, both scopes and abcd update", line)
+		!strings.Contains(line, "this session's plugin") || !strings.Contains(line, "abcd update") {
+		t.Fatalf("start line = %q, want both versions, the session's plugin and abcd update", line)
 	}
 	if got := TitleSuffix(inv); got != " (v0.17.1, outdated)" {
 		t.Fatalf("title suffix = %q", got)
@@ -158,8 +158,9 @@ func TestProjectCopyOlderThanUserCopyIsSaid(t *testing.T) {
 		t.Fatal("the answering copy is the newest, so it is not outdated")
 	}
 	line := StartLine(inv)
-	if !strings.Contains(line, "project scope") || !strings.Contains(line, "older") || !strings.Contains(line, "abcd update") {
-		t.Fatalf("start line = %q, want the project copy named older and abcd update", line)
+	if !strings.Contains(line, "project-scope plugin") || !strings.Contains(line, "behind") || !strings.Contains(line, "abcd update") ||
+		strings.Contains(line, "new session") {
+		t.Fatalf("start line = %q, want the project copy named behind, abcd update and no new session", line)
 	}
 	if got := TitleSuffix(inv); got != " (v0.18.1)" {
 		t.Fatalf("title suffix = %q", got)

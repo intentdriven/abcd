@@ -73,7 +73,6 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		fact(fmt.Sprintf("%d %s · they agree at %s", n, copiesPlural(n, "copy", "copies"), v.Version))
 	case copies.Differ:
 		fact(fmt.Sprintf("%d %s · they differ", n, copiesPlural(n, "copy", "copies")))
-		sub("the newest installed is " + v.Newest)
 	default:
 		fact(fmt.Sprintf("%d %s · no version read", n, copiesPlural(n, "copy", "copies")))
 	}
@@ -94,17 +93,24 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		if c.Declared {
 			sub("enabled by the project's committed settings")
 		}
-		if c.Step != "" {
-			if c.Kind.Plugin() && strings.HasPrefix(c.Step, copies.HostCommand+" ") {
-				cmd(c.Step)
-				sub("then start a new session to load it")
-			} else {
-				sub(c.Step)
-			}
-		}
 	}
 	if v.OtherProjects > 0 {
 		fact(fmt.Sprintf("%d %s for other projects", v.OtherProjects, copiesPlural(v.OtherProjects, "copy", "copies")))
+	}
+	// The copies that differ, said once: the copy behind, the one step that
+	// levels every copy, and its notes (dcn-2612071545079102). Each copy's
+	// own step stays in --json.
+	if nt, ok := copies.NoticeOf(v.Inventory); ok {
+		fact("! " + nt.Lead)
+		for _, c := range nt.Context {
+			sub(c)
+		}
+		if nt.Step != "" {
+			cmd(nt.Step)
+		}
+		for _, l := range nt.Notes {
+			sub(l)
+		}
 	}
 	for _, g := range v.Gaps {
 		fact("! A second plugin copy")

@@ -1735,13 +1735,21 @@ lists the copies in the approved CLI style, under the title `Copies of abcd`:
 first how many there are and whether they agree or differ, then one line per
 copy with its version, what it is (the plugin at user, project, local or
 managed scope, a plugin loaded from its folder, the binary on the command path,
-a build from source, the dogfood build) and `answering` on the one answering,
-and beneath a copy that differs the step that mends it, in grey: the host's own
+a build from source, the dogfood build) and `answering` on the one answering.
+When they differ, one warning follows the copies (dcn-2612071545079102): the
+copy behind in plain words with its version (`! This session's plugin behind:
+v0.18.1`; several are counted, `! 2 copies behind v0.18.2`, each beneath with
+its version first), then `abcd update`, whole on its grey line, when it levels
+a copy behind (a plugin copy the host recorded, or the binary on the command
+path), then grey notes: `levels every copy; /plugin updates one scope` when
+a plugin copy is behind and plugin copies sit at more than one scope, and `then start a new session` when
+the copy answering is a plugin the host loaded and it is behind. A session's
+plugin behind copies that already agree is told only `start a new session to
+load v0.18.2`. Each copy's own step stays in the JSON form: the host's own
 `claude plugin update <id> --scope <scope>` for a plugin copy of abcd's own
-marketplace, as the installed host's help gives it, with the note that a new
-session loads it (said in words where the help shows no scoped update command,
-and always in words for a copy from another marketplace, which the step names
-as such), and `abcd update` for the
+marketplace, as the installed host's help gives it (said in words where the
+help shows no scoped update command, and always in words for a copy from
+another marketplace, which the step names as such), and `abcd update` for the
 binary on the command path. A plugin root whose binary is another release than
 its manifest names is said to differ from itself, with no step. Builds from
 source are named, with the commit their checkout stands at, and left out of the

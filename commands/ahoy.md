@@ -97,11 +97,15 @@ Then summarise the JSON for the user:
   `version`, `answering`, `differs` and its `step`, then `verdict`
   (`agree`, `differ` or `unknown`), `other_projects` (copies at project scope
   for other projects, counted and never named), `partial` (what could not be
-  read) and `gaps`. Relay the copy answering and, when they differ, each
-  copy's step; the one command that levels them all is `abcd update`, which
-  asks the person first. A `gaps` entry is a plugin copy at project or local
-  scope: abcd keeps one copy per computer, at user scope, so give the person the
-  removal command it names and never run it. The list never calls a version
+  read) and `gaps`. Relay the copy answering and, when they differ, the one
+  warning the list closes its copies with: the copy behind, `abcd update`, the
+  one command that levels every copy and asks the person first, and its notes
+  (the host's `/plugin` updates one scope; start a new session when the
+  session's own plugin is behind). Each copy's own step stays in `--json`. A
+  `gaps` entry is a plugin copy at project or local scope: abcd keeps one copy
+  per computer, at user scope, so give the person the removal command it names
+  and never run it. A copy the project's committed settings enable is marked
+  `declared` and is no gap. The list never calls a version
   current or the newest: no release was looked for. When a plugin copy
   differs, `abcd ahoy` (text and `--json`) runs the host's own
   `claude plugin update --help` once to read the scoped command it shows: at

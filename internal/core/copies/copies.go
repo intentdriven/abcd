@@ -723,26 +723,6 @@ func (inv Inventory) copyOf(k ...Kind) (Copy, bool) {
 // LevelCommand is the one command that levels the copies.
 const LevelCommand = "abcd update"
 
-// StartLine is the line shown to the person at a session's start, "" when
-// there is nothing to say: the copy answering is older than another installed
-// copy, or this project's copy is older than the user-scope copy. It names
-// only what was read.
-func StartLine(inv Inventory) string {
-	if inv.Outdated() {
-		c, _ := inv.Answering()
-		n, _ := inv.newestCopy()
-		return "abcd: this session runs " + c.Version + " (" + c.What + "); " + n.Version + " is installed (" + n.What +
-			"). Run `" + LevelCommand + "` to level them, then start a new session."
-	}
-	if inv.ProjectOlder {
-		p, _ := inv.copyOf(KindPluginProject, KindPluginLocal)
-		u, _ := inv.copyOf(KindPluginUser)
-		return "abcd: the plugin at " + p.Scope + " scope is " + p.Version + ", older than " + u.Version +
-			" at user scope. Run `" + LevelCommand + "` to level them."
-	}
-	return ""
-}
-
 // TitleSuffix is what the session title carries after the name: the answering
 // copy's version, " (v0.18.1)", with ", outdated" when it is older than another
 // installed copy, or " (dev <commit>)" for a build from source. "" when the
