@@ -14,6 +14,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -29,6 +30,26 @@ import (
 func docsFamily(ruleID string) string {
 	family, _, _ := strings.Cut(ruleID, "/")
 	return family
+}
+
+// docsPlainFamily is the shape of a family the summary names in a row and in
+// a command. A rule id comes from .abcd/docs-lint.json, which the loader does
+// not shape-check, so a family outside this shape is never pasted into a
+// command a person might copy: its findings are counted under
+// docsOtherFamily, whose command is --list.
+var docsPlainFamily = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+// docsOtherFamily is the key the findings of every family outside
+// docsPlainFamily are counted under; no plain family can be empty.
+const docsOtherFamily = ""
+
+// docsSummaryFamily is the family a finding is counted under in the summary:
+// its own when plain, docsOtherFamily otherwise.
+func docsSummaryFamily(ruleID string) string {
+	if fam := docsFamily(ruleID); docsPlainFamily.MatchString(fam) {
+		return fam
+	}
+	return docsOtherFamily
 }
 
 // docsFamilyLabel is a family as a tree row names it: its words spaced and
@@ -97,7 +118,7 @@ func docsLintSummary(res docsLintResult, ref string) summary.Model {
 		if counts[sev] == nil {
 			counts[sev] = map[string]int{}
 		}
-		counts[sev][docsFamily(f.RuleID)]++
+		counts[sev][docsSummaryFamily(f.RuleID)]++
 		totals[sev]++
 	}
 	for _, s := range docsSeverities {
@@ -112,7 +133,11 @@ func docsLintSummary(res docsLintResult, ref string) summary.Model {
 		sort.SliceStable(families, func(i, j int) bool { return counts[s.key][families[i]] > counts[s.key][families[j]] })
 		h := summary.Headline{Mark: s.mark, Label: s.label, Count: totals[s.key]}
 		for _, fam := range families {
-			h.Groups = append(h.Groups, summary.Group{Label: docsFamilyLabel(fam), Count: counts[s.key][fam], Sub: docsShowCommand(fam)})
+			label := "Other rules"
+			if fam != docsOtherFamily {
+				label = docsFamilyLabel(fam)
+			}
+			h.Groups = append(h.Groups, summary.Group{Label: label, Count: counts[s.key][fam], Sub: docsShowCommand(fam)})
 		}
 		if m.Run.Command == "" {
 			m.Run.Command = docsShowCommand(families[0])
@@ -122,8 +147,13 @@ func docsLintSummary(res docsLintResult, ref string) summary.Model {
 	return m
 }
 
-// docsShowCommand is the command that lists one family's locations.
+// docsShowCommand is the command that lists one family's locations, or, for
+// docsOtherFamily or any family outside docsPlainFamily, the one that lists
+// every finding.
 func docsShowCommand(family string) string {
+	if family == docsOtherFamily || !docsPlainFamily.MatchString(family) {
+		return "abcd lint docs --" + lintListFlag
+	}
 	return "abcd lint docs --" + lintShowFlag + " " + family
 }
 

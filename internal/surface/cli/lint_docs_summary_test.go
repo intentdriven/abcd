@@ -151,3 +151,24 @@ func TestDocsLintTerminalViewIsTheSummary(t *testing.T) {
 		}
 	}
 }
+
+// TestDocsLintSummaryOffersShowOnlyForAPlainFamily: a rule id comes from
+// .abcd/docs-lint.json, which the loader does not shape-check, so a family
+// that is not a plain word is never pasted into a command or a row: its
+// findings are counted under one row whose command, and the Run line, is
+// --list.
+func TestDocsLintSummaryOffersShowOnlyForAPlainFamily(t *testing.T) {
+	res := docsLintResult{
+		Findings: []lint.Finding{{File: "docs/page.md", Line: 1, RuleID: "x; touch pwned #", Severity: "warn", Message: "a message"}},
+		Checks:   1, Documents: 1,
+	}
+	m := docsLintSummary(res, ".abcd/docs-lint.json")
+	for _, l := range summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono}) {
+		if strings.Contains(l, "; touch pwned") {
+			t.Errorf("a rendered line carries the rule id: %q", l)
+		}
+	}
+	if m.Run.Command != "abcd lint docs --list" {
+		t.Errorf("Run = %q, want abcd lint docs --list", m.Run.Command)
+	}
+}
