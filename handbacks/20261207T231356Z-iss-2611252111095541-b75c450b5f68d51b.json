@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "at": "2026-12-07T23:13:56Z",
+  "issue": "iss-2611252111095541",
+  "from": "reservation",
+  "kind": "no-found-at",
+  "route": "home",
+  "drain_rule": "adr-2609291342092738",
+  "reason": "",
+  "blob": "8c40244b2ca363b78b7735a213229b38f88c4880",
+  "holder": "h_810bec8941cfe18a5233657401b69138"
+}
