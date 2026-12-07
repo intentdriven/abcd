@@ -2,10 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/lint"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 )
 
 // TestLaunchDryRunListsTheCutsBlockers is iss-2612060937498377: the dry run
@@ -27,6 +31,14 @@ func TestLaunchDryRunListsTheCutsBlockers(t *testing.T) {
 	}
 	if line := blockerLine(&b, why); !strings.Contains(line, "none") {
 		t.Fatalf("a clean cycle does not say none:\n%s", line)
+	}
+	// The summary says none too, as a fact of its own, since the tag
+	// (dcn-2612061724299393).
+	zero := launchSummary(launchPreview{Blockers: &b})
+	if !slices.ContainsFunc(zero.Facts, func(f summary.Fact) bool {
+		return f.Noun == "cut blockers" && f.Count == 0 && f.Mark == summary.MarkPositive && f.Sub == "since v0.1.0"
+	}) {
+		t.Errorf("a clean cycle's summary has no zero cut blockers fact since the tag: %+v", zero.Facts)
 	}
 
 	repo.Write(".abcd/work/issues/open/iss-2-new.md", issue("iss-2", "critical"))
@@ -55,5 +67,31 @@ func TestLaunchDryRunListsTheCutsBlockers(t *testing.T) {
 	writeSummary(&sum, m, false)
 	if !strings.Contains(sum.String(), "cut blocker") || m.Run.Command != launchShowCmd("blockers") {
 		t.Errorf("the dry run's summary neither counts the cut blockers nor runs their list:\n%s\nrun: %q", sum.String(), m.Run.Command)
+	}
+
+	// The Run line's order: a refused cut comes before the blockers, and the
+	// blockers before stale markers (dcn-2612061724299393).
+	stale := lint.ReferenceAudit{StaleMarkers: []lint.StaleMarker{{File: "docs/x.md", Line: 1}}}
+	refusedCut := &release.Cut{Refusals: []release.Refusal{{Reason: "a refusal"}}, References: stale}
+	if got := launchSummary(launchPreview{Blockers: &b, Cut: refusedCut}).Run.Command; got != launchShowCmd("cut") {
+		t.Errorf("with a refused cut and blockers the summary runs %q, want the cut's list", got)
+	}
+	readyCut := &release.Cut{Ready: true, References: stale}
+	if got := launchSummary(launchPreview{Blockers: &b, Cut: readyCut}).Run.Command; got != launchShowCmd("blockers") {
+		t.Errorf("with blockers and stale markers the summary runs %q, want the blockers' list", got)
+	}
+}
+
+// TestTheBlockersLineReadsEachIDAsOne is dcn-2612061724500044: a ledger file
+// whose name holds the line's separators is listed as one quoted id, never as
+// several, while a plain id stays bare.
+func TestTheBlockersLineReadsEachIDAsOne(t *testing.T) {
+	b := cutBlockerList{Tag: "v0.1.0", Unfixed: []string{"iss-2"}, Uncommitted: []string{"iss-5, iss-6; deleted iss"}}
+	line := blockerLine(&b, "")
+	if !strings.Contains(line, `unfixed iss-2;`) {
+		t.Errorf("a plain id is not drawn bare:\n%s", line)
+	}
+	if !strings.Contains(line, `uncommitted "iss-5, iss-6; deleted iss"`) {
+		t.Errorf("an id holding the separators is not drawn as one quoted id:\n%s", line)
 	}
 }
