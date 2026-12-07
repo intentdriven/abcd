@@ -129,7 +129,7 @@ func TestBoardListDrawsTheItems(t *testing.T) {
 		"",
 		"  Setting abcd up is short, plain, and finishes",
 		"  itd-2610240823055889 · next",
-		"  “Run the drain through the ledger”",
+		"  \u201cRun the drain through the ledger\u201d",
 		"  itd-r0 · ready",
 		"  itd-r1",
 		"  ready",
