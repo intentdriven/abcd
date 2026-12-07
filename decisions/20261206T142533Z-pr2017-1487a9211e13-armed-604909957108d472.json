@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "kind": "merge-gate",
+  "at": "2026-12-06T14:25:33Z",
+  "holder": "h_810bec8941cfe18a5233657401b69138",
+  "site": "land",
+  "pr": 2017,
+  "head": "1487a9211e13d8d0e748fb77b94de070788a1876",
+  "arm": true,
+  "mode": "auto",
+  "author_can_write": true,
+  "approval_counted": false,
+  "mode_layer": "repo",
+  "receipt_named_head": true
+}

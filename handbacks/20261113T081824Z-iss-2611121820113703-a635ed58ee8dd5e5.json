@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "at": "2026-11-13T08:18:24Z",
+  "issue": "iss-2611121820113703",
+  "from": "lane",
+  "kind": "stuck",
+  "route": "home",
+  "drain_rule": "adr-2609291342092738",
+  "reason": "",
+  "run_id": "run-2611130744144371",
+  "blob": "bfd1a3a2fab51f0ceb14fbb398a0bd864972a9d9",
+  "holder": "h_810bec8941cfe18a5233657401b69138"
+}

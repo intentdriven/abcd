@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "at": "2026-11-11T07:51:25Z",
+  "issue": "iss-2611060835384163",
+  "from": "lane",
+  "kind": "design-finding",
+  "route": "home",
+  "drain_rule": "adr-2609291342092738",
+  "reason": "",
+  "run_id": "run-2611110645461378",
+  "blob": "e0eef0c3708ad949ad5ebe1d4a30de819f6ca424",
+  "holder": "h_810bec8941cfe18a5233657401b69138"
+}
