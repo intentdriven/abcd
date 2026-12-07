@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612071605438809"
+slug: "the-record-page-for-a-planned-ready"
+severity: "minor"
+category: "bug"
+source: "agent-finding"
+found_during: "manual-capture"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/record/record.go"
+remedy: "read the open spec's steps in internal/core/record (spec.ReadSteps, spec.Unlanded): while any step lacks landed:, name the first such step and give abcd build <itd-N> as the next command; give spec close only when every step carries landed: or the spec lists none"
+---
+
+The record page for a planned, ready intent, and for its open spec, gives abcd spec close <spc> as the next command even while the spec has steps not marked landed. On 2026-12-07 itd-2610222215485265 showed Run abcd spec close spc-2611051628562376 while all three of that spec's steps were still owed, and the board repeated it. The close would have shipped an intent with work outstanding, and nothing in the close refuses unlanded steps. The move is derived in internal/core/record/record.go, in the planned-ready branch of the intent case and the ready branch of describeSpec, which never read the spec's steps.
