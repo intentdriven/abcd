@@ -40,6 +40,7 @@ var rootFlagPhrases = map[string]string{
 	"format":   "Board form: text or markdown",
 	"help":     "This help",
 	"json":     "Machine-readable JSON",
+	"list":     "Board items, one row each",
 	"no-color": "Draw without colour",
 	"version":  "Version, install mode, vintage",
 	"view":     "Board view: product or facilitator",
