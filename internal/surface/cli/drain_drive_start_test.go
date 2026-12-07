@@ -45,6 +45,9 @@ func driveTerminalEnv(t *testing.T, mono bool) {
 	t.Helper()
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	t.Setenv("TERM", "xterm-256color")
+	// The depth is TERM's alone, as on CI: a truecolor terminal the tests run in
+	// is not the one they draw at.
+	t.Setenv("COLORTERM", "")
 	t.Setenv("NO_COLOR", "")
 	if mono {
 		t.Setenv("NO_COLOR", "1")
