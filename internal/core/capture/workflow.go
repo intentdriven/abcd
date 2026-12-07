@@ -596,7 +596,7 @@ func commitReachable(repoRoot, sha string) error {
 	// object has to begin with it, and every later read uses that full name.
 	full := strings.TrimSpace(string(out))
 	if !strings.HasPrefix(full, sha) {
-		return refused(fmt.Errorf("resolve: --commit %s is the name of a ref, not of a commit; give the commit's full object name; nothing written", sha))
+		return refused(fmt.Errorf("resolve: --commit %s is not the start of a commit's own object name (it names a ref, a tag object, or is longer than this repository's hashes); give the commit's object name; nothing written", sha))
 	}
 	if storepath.HasStoreShape(repoRoot) {
 		return nil

@@ -251,7 +251,7 @@ func TestResolveRefusesACommitHEADDoesNotReach(t *testing.T) {
 	for sha, want := range map[string]string{
 		strings.Repeat("0", 40): "names no commit in this repository",
 		unmerged:                "not reachable from HEAD (it is on the-fix)",
-		hexTag:                  "is the name of a ref, not of a commit",
+		hexTag:                  "is not the start of a commit's own object name",
 	} {
 		err := resolve(sha)
 		if err == nil || !strings.Contains(err.Error(), want) {
