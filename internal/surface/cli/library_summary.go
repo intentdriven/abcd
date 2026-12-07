@@ -107,16 +107,20 @@ func libraryNoteWarning(store, note string) summary.Warning {
 // warning says and the command that heals it; a sentence of another shape is
 // said whole. --json carries the sentence.
 func libraryDrift(line string) (text, cmd string) {
-	what, rest, ok := strings.Cut(line, " — run `")
+	const lead = " — run "
+	at := strings.Index(line, lead)
+	if at <= 0 {
+		return termsafe.Sanitize(line), ""
+	}
+	span, ok := termsafe.PairCodeSpan(line, at+len(lead))
 	if !ok {
 		return termsafe.Sanitize(line), ""
 	}
-	cmd, _, ok = strings.Cut(rest, "`")
-	if !ok {
+	what := strings.TrimPrefix(line[:at], "the ")
+	if what == "" {
 		return termsafe.Sanitize(line), ""
 	}
-	what = strings.TrimPrefix(what, "the ")
-	return strings.ToUpper(what[:1]) + what[1:], cmd
+	return termsafe.Sanitize(strings.ToUpper(what[:1]) + what[1:]), termsafe.Sanitize(span.Raw(line))
 }
 
 // libraryRowsSummary is `abcd library --list`: the warnings, one row per
