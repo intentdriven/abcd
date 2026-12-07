@@ -3,7 +3,7 @@
   "commands": [
     {
       "path": "abcd banlist",
-      "sentence": "Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.",
+      "sentence": "Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.",
       "usage": "abcd banlist [flags]",
       "flags": [],
       "inputs": [],

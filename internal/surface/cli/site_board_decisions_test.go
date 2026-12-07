@@ -8,15 +8,15 @@ import (
 
 // TestSiteBoardReportsTheDecisionsSwitch: the bare board names the decision
 // log's publication switch beside the issue ledger's (iss-2610150733196835),
-// in its JSON as `decisions` and in its text as a `decision log:` row, so a
+// in its JSON as `decisions` and in its text as a `Decision log` line, so a
 // person can tell from the board whether the decision log page is published.
 func TestSiteBoardReportsTheDecisionsSwitch(t *testing.T) {
 	for name, tc := range map[string]struct {
 		decisions bool
 		row       string
 	}{
-		"on":  {true, "decision log: published"},
-		"off": {false, "decision log: not published"},
+		"on":  {true, "\n  Decision log\n  published\n"},
+		"off": {false, "\n  Decision log\n  not published\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			hermeticEnv(t)

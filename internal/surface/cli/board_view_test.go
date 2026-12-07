@@ -28,8 +28,9 @@ func setBannerTTY(t *testing.T, on bool) {
 
 // TestBareBoardOpensOnTheProductView is A1 at the front door
 // (spc-2610031844142274): on a Terminal, whichever role the stored status
-// names, bare abcd draws the product thinker's view, and no line of it holds a
-// record handle, abcd followed by a verb, or an owed answer.
+// names, bare abcd draws the product thinker's view, its summary and its
+// rows (--format text) alike, and no line of either holds a record handle,
+// abcd followed by a verb, or an owed answer.
 func TestBareBoardOpensOnTheProductView(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
@@ -40,17 +41,25 @@ func TestBareBoardOpensOnTheProductView(t *testing.T) {
 	command := regexp.MustCompile(`\babcd (build|capture|intent|implement|ahoy|peers|inbox|mode|spec|drain|lint|decide|update)\b`)
 	for _, role := range []string{"product-thinker", "facilitator"} {
 		runCLI(t, "mode", role)
-		text := string(runCLI(t))
-		if !strings.Contains(text, "\nview for the product thinker\n") || strings.Contains(text, "view for the facilitator") {
-			t.Fatalf("with the stored status %s the board is not the product thinker's view:\n%s", role, text)
-		}
-		board := text[strings.Index(text, "view for the product thinker"):]
-		for _, l := range strings.Split(board, "\n") {
-			if h, ok := recordid.HandleInText(l); ok {
-				t.Errorf("the product thinker's view carries the handle %s: %q", h, l)
+		for _, tc := range []struct {
+			args        []string
+			label, peer string
+		}{
+			{nil, "\n  abcd product\n", "abcd facilitator"},
+			{[]string{"--format", "text"}, "\nview for the product thinker\n", "view for the facilitator"},
+		} {
+			text := string(runCLI(t, tc.args...))
+			if !strings.Contains(text, tc.label) || strings.Contains(text, tc.peer) {
+				t.Fatalf("%v: with the stored status %s the board is not the product thinker's view:\n%s", tc.args, role, text)
 			}
-			if command.MatchString(l) || strings.Contains(l, "waiting on") {
-				t.Errorf("the product thinker's view carries a command or an owed answer: %q", l)
+			board := text[strings.Index(text, tc.label):]
+			for _, l := range strings.Split(board, "\n") {
+				if h, ok := recordid.HandleInText(l); ok {
+					t.Errorf("%v: the product thinker's view carries the handle %s: %q", tc.args, h, l)
+				}
+				if command.MatchString(l) || strings.Contains(l, "waiting on") {
+					t.Errorf("%v: the product thinker's view carries a command or an owed answer: %q", tc.args, l)
+				}
 			}
 		}
 	}
@@ -68,8 +77,8 @@ func TestPipedBoardCarriesNoEscape(t *testing.T) {
 	if strings.ContainsRune(text, '\x1b') {
 		t.Errorf("the piped board carries an escape byte:\n%q", text)
 	}
-	if first, _, _ := strings.Cut(text, "\n"); first != "view for the product thinker" {
-		t.Errorf("the piped board opens on %q, want the product thinker's view", first)
+	if !strings.HasPrefix(text, "\n  abcd product\n\n") {
+		t.Errorf("the piped board opens on %q, want the product thinker's view", bannerFirstLine(strings.TrimPrefix(text, "\n")))
 	}
 	raw := runCLI(t, "--json")
 	if strings.ContainsRune(string(raw), '\x1b') {
@@ -124,9 +133,9 @@ func TestFormatAndJSONAreRefusedTogether(t *testing.T) {
 }
 
 // TestTheTerminalBoardTakesTheColourLadderAndTheLocale is A6 at the front
-// door: on a Terminal that shows true colour the view label is painted;
-// NO_COLOR and --no-color paint nothing; without a UTF-8 locale the board
-// draws its plain-text symbols.
+// door: on a Terminal that shows true colour the rows' view label is painted
+// and the summary is painted; NO_COLOR and --no-color paint nothing; without
+// a UTF-8 locale both draw their plain-text symbols.
 func TestTheTerminalBoardTakesTheColourLadderAndTheLocale(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
@@ -138,25 +147,42 @@ func TestTheTerminalBoardTakesTheColourLadderAndTheLocale(t *testing.T) {
 	t.Setenv("LC_CTYPE", "")
 	t.Setenv("LANG", "en_GB.UTF-8")
 	t.Setenv("NO_COLOR", "")
-	painted := string(runCLI(t))
+	painted := string(runCLI(t, "--format", "text"))
 	if !strings.Contains(painted, "\x1b[38;2;") || !strings.Contains(painted, " view for the product thinker \x1b[39;49m") {
 		t.Errorf("at true colour the view label is not painted in the role's pair:\n%q", painted)
 	}
 	if !strings.Contains(painted, "● building:") {
 		t.Errorf("a UTF-8 locale draws the UTF-8 symbols:\n%s", painted)
 	}
-	board := func(out string) string { return out[strings.Index(out, "view for the product thinker"):] }
+	summaryText := string(runCLI(t))
+	if !strings.Contains(summaryText, "\x1b[") || !strings.Contains(summaryText, "●") {
+		t.Errorf("on a Terminal the summary is not painted with its UTF-8 marks:\n%q", summaryText)
+	}
+	// The banner tops a Terminal's board; the board is what follows it.
+	board := func(out string) string {
+		if i := strings.Index(out, "view for the product thinker"); i >= 0 {
+			return out[i:]
+		}
+		return out[strings.Index(out, "abcd product"):]
+	}
 	t.Setenv("NO_COLOR", "1")
-	if out := board(string(runCLI(t))); strings.ContainsRune(out, '\x1b') {
-		t.Errorf("under NO_COLOR the board carries an escape byte:\n%q", out)
+	for _, args := range [][]string{nil, {"--format", "text"}} {
+		if out := board(string(runCLI(t, args...))); strings.ContainsRune(out, '\x1b') {
+			t.Errorf("%v: under NO_COLOR the board carries an escape byte:\n%q", args, out)
+		}
 	}
 	t.Setenv("NO_COLOR", "")
-	if out := board(string(runCLI(t, "--no-color"))); strings.ContainsRune(out, '\x1b') {
-		t.Errorf("under --no-color the board carries an escape byte:\n%q", out)
+	for _, args := range [][]string{{"--no-color"}, {"--no-color", "--format", "text"}} {
+		if out := board(string(runCLI(t, args...))); strings.ContainsRune(out, '\x1b') {
+			t.Errorf("%v: under --no-color the board carries an escape byte:\n%q", args, out)
+		}
 	}
 	t.Setenv("LANG", "C")
-	if out := string(runCLI(t, "--no-color")); !strings.Contains(out, "* building:") || strings.Contains(out, "●") {
+	if out := string(runCLI(t, "--no-color", "--format", "text")); !strings.Contains(out, "* building:") || strings.Contains(out, "●") {
 		t.Errorf("without a UTF-8 locale the board does not draw its plain-text symbols:\n%s", out)
+	}
+	if out := board(string(runCLI(t, "--no-color"))); !strings.Contains(out, "  *  ") || strings.Contains(out, "●") {
+		t.Errorf("without a UTF-8 locale the summary does not draw its plain-text marks:\n%s", out)
 	}
 }
 
@@ -270,10 +296,10 @@ func TestReadmeFacilitatorSentenceMatchesTheBoard(t *testing.T) {
 }
 
 // TestBoardShowsTheVersion is A9 at the front door (spc-2610100613109045,
-// decision 4): the installed version is the board's last line in both views
-// and both forms, read from the same core.VersionInfo `abcd --version`
-// reports; --json carries it as `version`; and the first line stays the view
-// label alone.
+// decision 4): the installed version is the last line of the board's rows in
+// both views and both forms, read from the same core.VersionInfo `abcd
+// --version` reports; --json carries it as `version`; and the first line
+// stays the view label alone. The summary names the copy in use instead.
 func TestBoardShowsTheVersion(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
@@ -286,7 +312,7 @@ func TestBoardShowsTheVersion(t *testing.T) {
 		args        []string
 		first, last string
 	}{
-		{nil, "view for the product thinker", "abcd v9.9.9"},
+		{[]string{"--format", "text"}, "view for the product thinker", "abcd v9.9.9"},
 		{[]string{"--view", "facilitator", "--format", "text"}, "view for the facilitator", "abcd v9.9.9"},
 		{[]string{"--format", "markdown"}, "view for the product thinker", "- abcd v9.9.9"},
 		{[]string{"--view", "facilitator", "--format", "markdown"}, "view for the facilitator", "- abcd v9.9.9"},

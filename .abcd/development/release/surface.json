@@ -35,6 +35,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "no-color",
           "shorthand": "",
           "type": "bool",
@@ -66,6 +73,13 @@
       "flags": [
         {
           "name": "all",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -541,7 +555,7 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.",
+      "sentence": "Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.",
       "flags": []
     },
     {
@@ -1314,8 +1328,23 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd checklist add",
@@ -1398,7 +1427,15 @@
       "group": "set-up",
       "block": "people",
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard serve",
@@ -1423,7 +1460,15 @@
       "path": "abcd dashboard status",
       "hidden": false,
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard stop",
@@ -1440,6 +1485,13 @@
       "flags": [
         {
           "name": "adr",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "all",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -1846,6 +1898,13 @@
           "hidden": false
         },
         {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "in-work",
           "shorthand": "",
           "type": "int",
@@ -1971,8 +2030,16 @@
       "hidden": false,
       "group": "release",
       "block": "people",
-      "sentence": "Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
-      "flags": []
+      "sentence": "Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd embargo check",
@@ -2686,7 +2753,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd implement check",
@@ -3210,7 +3285,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List the reports managed repositories filed back to abcd, newest first: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd inbox promote",
@@ -3609,8 +3692,16 @@
       "hidden": false,
       "group": "checks",
       "block": "people",
-      "sentence": "List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd lab harvest",
@@ -4141,6 +4232,13 @@
           "type": "string",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -4485,6 +4583,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "release-gate",
           "shorthand": "",
           "type": "bool",
@@ -4493,6 +4598,13 @@
         },
         {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -4630,7 +4742,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Print or set whose answer the agent loop is waiting on: Writes the state only when setting it; refuses an unknown state or a checkout with no local tier.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd mode autonomous",
@@ -4929,6 +5049,13 @@
           "name": "fill",
           "shorthand": "",
           "type": "float64",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

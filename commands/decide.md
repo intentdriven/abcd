@@ -1,7 +1,7 @@
 ---
 name: decide
 description: "Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able."
-argument-hint: "[\"<the decision>\" | --adr \"<title>\" | --list | accept <adr-id>]"
+argument-hint: "[\"<the decision>\" | --adr \"<title>\" | --list [--all] | accept <adr-id>]"
 block: people
 ---
 
@@ -16,7 +16,8 @@ One verb, five forms:
 - `abcd decide "<text>"` **records a decision**: one new file in
   `.abcd/work/decisions/`, the repository's decision log.
 - `abcd decide`, with no operand, **counts the decisions recorded** by period
-  and shows the newest; `abcd decide --list` lists every one, newest first.
+  and shows the newest; `abcd decide --list` lists the newest twenty, and
+  `--all` every one, newest first.
 - `abcd decide --adr "<title>"` **mints an architecture decision record**: the
   id, the date, the filename, and the four empty sections the ADR store
   specifies.
@@ -130,17 +131,31 @@ with its date in grey, and `abcd decide --list` as the command to run next:
 
       Run abcd decide --list
 
-`abcd decide --list` is every decision recorded, newest first, one row each: the
-id, then the decision without its date, cut at a word to 52 columns. `--list`
-takes no operand, no `--adr`, no `--reviewed` and none of a recording's flags
-(exit 2). `--json` returns `[{id, date, slug, path, text}]` with or without
-`--list`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
+`abcd decide --list` counts the decisions recorded, then lists the newest twenty,
+one row each: the id, then the decision without its date, cut at a word to 52
+columns. With more than twenty, a grey line under the count says how many are
+shown, and `abcd decide --list --all` is the command to run next:
+
+      abcd decide list
+
+      1,803 decisions
+      Newest 20 shown
+
+      dcn-2612071450112233  Rules show a summary at a…
+      …
+
+      Run abcd decide --list --all
+
+`--all`, alone or with `--list`, lists every decision under the count. `--list`
+and `--all` take no operand, no `--adr`, no `--reviewed` and none of a
+recording's flags (exit 2). `--json` returns `[{id, date, slug, path, text}]`,
+every decision, with or without `--list` or `--all`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
 `agent`, `intent`, `on_auto`, `held_for`, `reviewed_by` and `reviewed_at` the
 record carries; a record written before those fields existed reads with none of
 them. A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
 before the folder still has it as history: `--list` ends by naming it, and does
 not list its entries. A file in the folder that cannot be read as a record is
-named on stderr; relay it. Neither form writes anything.
+named on stderr; relay it. No form of the listing writes anything.
 
 ## Marking a decision reviewed is the person's
 
@@ -279,7 +294,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list | --reviewed <dcn-id>] [flags]`
+- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
   - An example call is `abcd decide "Decisions are one flat file each"`.
   - What usually follows:
     - `abcd decide "<text>"`, to record the next decision.

@@ -268,8 +268,10 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--config` | string |
+| `--list` | bool |
 | `--release-gate` | bool |
 | `--root` | string |
+| `--show` | string |
 
 ### `abcd lint identity`
 

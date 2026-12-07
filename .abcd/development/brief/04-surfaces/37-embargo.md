@@ -100,9 +100,9 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   the list. Nothing else links a cut release to the advisories it fixes, so
   without it publishing each one after a release is a match a person makes by
   hand.
-- **bare** `abcd embargo` lists each advisory judged a vulnerability and
+- **bare** `abcd embargo` counts each advisory judged a vulnerability and
   neither closed nor published as ready to publish, waiting, or with no fix
-  recorded. It is ready when a published release holds every fix commit
+  recorded, naming none; its listing names each by its ids under its state. It is ready when a published release holds every fix commit
   recorded for it (or, with none recorded, the fix commit its private record,
   resolved in the store, names), and the listing names the first such release
   and the publish command that shows its plan. Which tags hold a commit is
@@ -194,7 +194,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd embargo check`, `abcd embargo close`, `abcd embargo fixed`, `abcd embargo intake`, `abcd embargo publish`, `abcd embargo queue`, `abcd embargo triage`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd embargo check`
 

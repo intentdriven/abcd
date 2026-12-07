@@ -71,7 +71,7 @@ func TestSessionStartTellsThePersonTheCopyIsOlder(t *testing.T) {
 	if err := dec.Decode(&obj); err != nil || dec.More() {
 		t.Fatalf("stdout is not one hook object (%v):\n%s", err, stdout)
 	}
-	for _, want := range []string{"v0.17.1", "user scope", "v0.18.1", "project scope", "abcd update"} {
+	for _, want := range []string{"v0.17.1", "this session's plugin", "v0.18.1", "abcd update", "/plugin updates one scope", "new session"} {
 		if !strings.Contains(obj.SystemMessage, want) {
 			t.Errorf("the person's line %q lacks %q", obj.SystemMessage, want)
 		}

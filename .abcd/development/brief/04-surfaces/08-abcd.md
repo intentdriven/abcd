@@ -67,14 +67,24 @@ board is drawn without colour at 80 columns. One core renderer,
 `internal/core/board`, draws both views in both forms; the JSON form carries
 every field whichever view it names, with `view` naming it.
 
-With no form named the facilitator's view is drawn as a summary (Design labs,
-CLI output) rather than as the rows below, which naming the text form keeps: building, ready to build (the next intent
-up in grey beneath) and parked, the model roles and the facilitator mode with
-where each is set, a count line for each thing waiting on someone with the
-command that clears it, a short warning for a review out of date, a facilitator
-mode or a readiness not read, or no record, and the build of the next intent up
-as the command to run. The text form named, the markdown form and the JSON form
-carry the rows.
+With no form named either view is drawn as a summary (Design labs, CLI
+output) rather than as its rows, which naming the text form keeps. Both open
+on building, grouped into issues and intents rather than a row each (a
+drive's state in grey beneath), ready to build (the next intent up in grey
+beneath) and parked, and close their counts on the copy of abcd in use (a
+build from source as `dev`, its commit left to the JSON form). The product
+thinker's adds the facilitator mode with where it is set, and the command
+that lists the items as the one to run, with no record id and no other
+command. The
+facilitator's adds the model roles and the facilitator mode with where each
+is set, a count line for each thing waiting on someone with the command that
+clears it, a short warning for a review out of date, and the build of the
+next intent up as the command to run. Both warn, in a few words, of copies
+that differ, a facilitator mode or a readiness not read, or no record.
+Asked for the list, either view draws the items themselves, each record
+being built and then each intent ready to build in pick order, its title
+over its id and state; the list is refused beside a form or a record id. The text form named, the
+markdown form and the JSON form carry the rows.
 
 The full board, the facilitator's view, is a snapshot of the current
 directory: the directory itself, whether it is a git repo, whether an abcd
@@ -639,15 +649,24 @@ the only rows at column 0, and in the product view under the label: `abcd
 v0.17.1 · plugin, user scope`, naming the copy answering (the plugin at user
 or project scope, the binary on the command path, a build from source as `dev`
 and its commit), read from `internal/core/copies`. When the copies on the
-computer stand at more than one version, one warning line follows, `! Plugin
-copies differ`, with `abcd update` beneath it in grey; a plugin copy at
+computer stand at more than one version, one warning follows, said as the ahoy
+copies list and the session-start line say it (dcn-2612071545079102): the copy
+behind in plain words with its version (`! This session's plugin behind:
+v0.18.1`, or `! 2 copies behind v0.18.2` with each copy beneath, its version
+first), then in grey `abcd update` when it levels a copy behind, `levels every
+copy; /plugin updates one scope` when a plugin copy is behind and plugin copies sit at more than one scope,
+and `then start a new session` when the copy answering is a plugin the host
+loaded and it is behind; a session's plugin behind copies that already agree is
+told only to start a new session. A plugin copy at
 project scope for this project adds `! A second plugin copy` with the host
 command that removes it beneath, whole on one grey line so it can be copied in one, and never
-run (dcn-2612041814302005). In the text form the in-use line, the warning and `abcd update` keep to 52 columns with their indent; a removal command stands whole on its line, past that width where it must.
+run (dcn-2612041814302005); a copy the project's committed settings enable is
+the repository's own and adds none (dcn-2612071544547822). In the text form the in-use line, the warning and its grey lines keep to 52 columns with their indent; a command stands whole on its line, past that width where it must.
 The Markdown form draws each as one list item instead, the in-use line as
-`- abcd v0.17.1 (plugin, user scope)`, the warning with `abcd update` on its
-own item, and each removal command on its gap's item. The JSON form
-carries the same as `in_use`: `version`, `what`, `differ` and `gaps`.
+`- abcd v0.17.1 (plugin, user scope)`, the warning as an item with its grey
+lines as items beneath it, and each removal command on its gap's item. The JSON form
+carries the same as `in_use`: `version`, `what`, `differ`, `behind`, `context`,
+`step`, `notes` and `gaps`.
 
 The full answer is a flag on the root, where every tool keeps its version, and
 not a verb (itd-2609212130136102); the appendix below lists it. It tells
@@ -880,6 +899,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 | `--edit` | bool |
 | `--format` | string |
 | `--json` | bool |
+| `--list` | bool |
 | `--no-color` | bool |
 | `--version` | bool |
 | `--view` | string |

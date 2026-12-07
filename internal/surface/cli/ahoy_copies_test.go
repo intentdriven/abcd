@@ -36,7 +36,9 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 	for _, want := range []string{
 		"v0.17.1 · plugin, user scope · answering",
 		"v0.18.1 · plugin, project scope",
-		"\n  claude plugin update abcd@abcd-marketplace --scope user\n",
+		"! This session's plugin behind: v0.17.1",
+		"\n  abcd update\n",
+		"/plugin updates one scope",
 		"new session",
 		"\n  claude plugin uninstall abcd@abcd-marketplace --scope project --keep-data\n",
 		"No release was looked for",
@@ -44,6 +46,10 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 		if !strings.Contains(block, want) {
 			t.Errorf("the list lacks %q:\n%s", want, block)
 		}
+	}
+	// One step levels every copy: no host command under each copy.
+	if strings.Contains(block, "claude plugin update") || strings.Count(block, "abcd update") != 1 {
+		t.Errorf("the list does not give abcd update once and alone:\n%s", block)
 	}
 	for _, l := range strings.Split(strings.TrimRight(block, "\n"), "\n") {
 		// A command stands whole on its line, so it can be copied in one.
@@ -79,21 +85,37 @@ func TestAhoyListsEveryCopyUnderItsVersionBlock(t *testing.T) {
 }
 
 // TestAhoyWithNoScopedHostCommandSaysTheStepInWords: where the host's help
-// shows no update command that takes a scope, no command is printed.
+// shows no update command that takes a scope, no host command is printed,
+// the list still gives abcd update, and --json says each copy's step in
+// words.
 func TestAhoyWithNoScopedHostCommandSaysTheStepInWords(t *testing.T) {
 	repo := hermeticRepo(t)
 	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
 	t.Setenv("ABCD_PLUGIN_ROOT", user)
 	t.Cleanup(ahoy.SetHostHelpForTest(copies.HostHelp{Found: true}))
 	out := string(runCLI(t, "ahoy"))
-	if strings.Contains(out, "claude plugin update") || !strings.Contains(out, "plugin manager") {
-		t.Fatalf("the step is not said in words:\n%s", out)
+	if strings.Contains(out, "claude plugin update") || !strings.Contains(out, "\n  abcd update\n") {
+		t.Fatalf("the list names a host command or lacks abcd update:\n%s", out)
+	}
+	var env struct {
+		Copies struct {
+			Copies []struct {
+				Step string `json:"step"`
+			} `json:"copies"`
+		} `json:"copies"`
+	}
+	if err := json.Unmarshal(runCLI(t, "ahoy", "--json"), &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Copies.Copies) == 0 || !strings.Contains(env.Copies.Copies[0].Step, "plugin manager") {
+		t.Fatalf("--json does not say the step in words: %+v", env.Copies.Copies)
 	}
 }
 
 // TestTheBoardNamesTheCopyInUse is dcn-2612041812481804 at the front door:
 // the bare board, both views, markdown and --json, names the copy answering
-// and its version near its top, with the warning when the copies differ.
+// and its version, with the warning when the copies differ near its top; the
+// terminal summary names the copy as its last count (dcn-2612071607407372).
 func TestTheBoardNamesTheCopyInUse(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
@@ -101,11 +123,38 @@ func TestTheBoardNamesTheCopyInUse(t *testing.T) {
 	t.Setenv("ABCD_PLUGIN_ROOT", user)
 	setBoardWidth(t, 80)
 	t.Setenv("NO_COLOR", "1")
-	for _, args := range [][]string{nil, {"--view", "facilitator"}, {"--format", "markdown"}, {"--view", "facilitator", "--format", "markdown"}} {
+	for _, args := range [][]string{{"--format", "markdown"}, {"--view", "facilitator", "--format", "markdown"}} {
 		lines := strings.Split(string(runCLI(t, args...)), "\n")
-		top := strings.Join(lines[:min(len(lines), 5)], "\n")
-		if !strings.Contains(top, "v0.17.1") || !strings.Contains(top, "plugin, user scope") || !strings.Contains(top, "! Plugin copies differ") {
+		top := strings.Join(lines[:min(len(lines), 9)], "\n")
+		if !strings.Contains(top, "v0.17.1") || !strings.Contains(top, "plugin, user scope") {
 			t.Errorf("%v: the top of the board does not name the copy in use:\n%s", args, top)
+		}
+		// The copies differ: the warning names the copy behind, the one step
+		// that levels every copy, that the host's /plugin updates one scope,
+		// and the new session the running copy needs (dcn-2612071545079102).
+		for _, want := range []string{"! This session's plugin behind: v0.17.1", "abcd update", "/plugin updates one scope", "start a new session"} {
+			if !strings.Contains(top, want) {
+				t.Errorf("%v: the top of the board lacks %q:\n%s", args, want, top)
+			}
+		}
+		if strings.Contains(top, "Plugin copies differ") {
+			t.Errorf("%v: the bare warning stands beside the notice:\n%s", args, top)
+		}
+	}
+	for _, args := range [][]string{nil, {"--view", "facilitator"}} {
+		text := string(runCLI(t, args...))
+		lines := strings.Split(text, "\n")
+		top := strings.Join(lines[:min(len(lines), 5)], "\n")
+		if !strings.Contains(text, "v0.17.1  in use\n") || !strings.Contains(text, "  plugin, user scope\n") {
+			t.Errorf("%v: the summary does not name the copy in use:\n%s", args, text)
+		}
+		// The summary's warning is the notice naming the copy behind, never
+		// the bare warning beside it (dcn-2612071545079102).
+		if !strings.Contains(top, "! This session's plugin behind: v0.17.1") || strings.Contains(text, "Plugin copies differ") {
+			t.Errorf("%v: the summary does not lead with the notice:\n%s", args, text)
+		}
+		if !strings.Contains(text, "abcd update") {
+			t.Errorf("%v: the summary lacks the one step:\n%s", args, text)
 		}
 	}
 	var env struct {

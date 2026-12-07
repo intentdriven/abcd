@@ -33,22 +33,32 @@ func executedHelp(t *testing.T, args ...string) (string, *cobra.Command) {
 	return out.String(), root
 }
 
-// helpEntryRe reads one listed verb: two spaces of indent, the verb's path (one
-// or more words), then at least two spaces of padding before its summary.
-var helpEntryRe = regexp.MustCompile(`^  ([a-z][a-z-]*(?: [a-z][a-z-]*)*)  +\S`)
+// helpEntryRe reads one listed verb: two spaces of indent (four in the plain
+// help, whose titles sit at the margin), the verb's path (one or more words),
+// then at least two spaces of padding before its summary.
+var helpEntryRe = regexp.MustCompile(`^(?:  ){1,2}([a-z][a-z-]*(?: [a-z][a-z-]*)*)  +\S`)
+
+// helpTitleRe reads one section title in either help: at column 0 with a colon
+// (`abcd --help --agent`, cobra's layout), or at the two-space margin without
+// one (the plain help). The title is returned in the colon form.
+var helpTitleRe = regexp.MustCompile(`^(?:([A-Z][^:]*:)|  ([A-Z][A-Za-z-]*))$`)
 
 // helpSections splits a rendered help into its titled sections, keeping only the
-// entry lines under each title and stopping at the flags.
+// entry lines under each title and stopping at the flags. Titles are returned
+// in the colon form whichever help drew them.
 func helpSections(help string) (titles []string, entries map[string][]string) {
 	entries = map[string][]string{}
 	current := ""
 	for _, line := range strings.Split(help, "\n") {
-		if line == "Flags:" {
+		if line == "Flags:" || line == "  Flags" {
 			break
 		}
-		if strings.HasSuffix(line, ":") && !strings.HasPrefix(line, " ") {
-			current = line
-			titles = append(titles, line)
+		if m := helpTitleRe.FindStringSubmatch(line); m != nil {
+			current = m[1]
+			if current == "" {
+				current = m[2] + ":"
+			}
+			titles = append(titles, current)
 			continue
 		}
 		if m := helpEntryRe.FindStringSubmatch(line); m != nil && current != "" && current != "Usage:" {
@@ -61,8 +71,9 @@ func helpSections(help string) (titles []string, entries map[string][]string) {
 var peopleGroupTitles = []string{"Set-up:", "Records:", "Checks:", "Portability:", "Release:"}
 
 // TestRootHelpListsThePersonsGroups is criterion 1: the default help shows the
-// person's verbs under the five labelled groups, in order, with the one line
-// above them that says `--agent` expands the list — and shows no agent entry.
+// person's verbs under the five labelled groups, in order, with a line below
+// them that names `abcd --help --agent` (iss-2612071542595793 moved it from
+// above the groups to the close of the help) — and shows no agent entry.
 func TestRootHelpListsThePersonsGroups(t *testing.T) {
 	help, _ := executedHelp(t, "--help")
 
@@ -77,10 +88,10 @@ func TestRootHelpListsThePersonsGroups(t *testing.T) {
 		t.Fatalf("default help sections = %v, want exactly the person's groups %v\n%s", groups, peopleGroupTitles, help)
 	}
 
-	expand := strings.Index(help, helpExpandLine)
-	first := strings.Index(help, "\nSet-up:\n")
-	if expand < 0 || first < 0 || expand > first {
-		t.Fatalf("the line saying --agent expands the list must sit above the first group\n%s", help)
+	expand := strings.LastIndex(help, "abcd --help --agent")
+	last := strings.Index(help, "\n  Release\n")
+	if expand < 0 || last < 0 || expand < last {
+		t.Fatalf("a line naming abcd --help --agent must close the help, below the groups\n%s", help)
 	}
 
 	// The product thinker's placements of 2026-10-09 (P1 to P6 in
@@ -301,17 +312,38 @@ func helpPeopleBlock(help string) string {
 // TestPeopleBlockIsTheSameUnderBothHelps is iss-2609251645374557: the name
 // column was sized over both blocks, so the person's groups padded to 12 under
 // --help and to the agent block's longest path under --help --agent. Each block
-// is sized over its own names, so the person's block reads byte for byte the
-// same in both forms.
+// is sized over its own names. Since iss-2612071542595793 the plain help lists
+// a short phrase per verb and --help --agent the whole sentence, so the two
+// forms list the same verbs in the same groups and order, and the person's
+// block under --help --agent pads its names to its own longest.
 func TestPeopleBlockIsTheSameUnderBothHelps(t *testing.T) {
 	plain, _ := executedHelp(t, "--help")
 	agent, _ := executedHelp(t, "--help", "--agent")
-	p, a := helpPeopleBlock(plain), helpPeopleBlock(agent)
-	if p == "" {
-		t.Fatalf("no person's block in the plain help:\n%s", plain)
+	_, p := helpSections(plain)
+	_, a := helpSections(agent)
+	for _, group := range peopleGroupTitles {
+		if len(p[group]) == 0 {
+			t.Fatalf("no %s in the plain help:\n%s", group, plain)
+		}
+		if strings.Join(p[group], " ") != strings.Join(a[group], " ") {
+			t.Errorf("%s lists %v under --help and %v under --help --agent", group, p[group], a[group])
+		}
 	}
-	if p != a {
-		t.Errorf("the person's block differs between --help and --help --agent:\n--- --help\n%s\n--- --help --agent\n%s", p, a)
+	block := helpPeopleBlock(agent)
+	longest := 0
+	for _, line := range strings.Split(block, "\n") {
+		if m := helpEntryRe.FindStringSubmatch(line); m != nil {
+			longest = max(longest, len(m[1]))
+		}
+	}
+	for _, line := range strings.Split(block, "\n") {
+		m := helpEntryRe.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		if pad := len(line) - len(strings.TrimLeft(line[2+len(m[1]):], " ")) - 2 - len(m[1]); pad != longest-len(m[1])+2 {
+			t.Errorf("under --help --agent %q is padded to %d columns, want its block's longest name, %d, and two", m[1], len(m[1])+pad, longest+2)
+		}
 	}
 }
 

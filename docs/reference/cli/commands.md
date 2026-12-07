@@ -37,8 +37,9 @@ and staleness it reports are unchanged.
 ```
       --agent[=true|false]      with --help, list the verbs agents and hosts call as well, each naming the page to read next
       --edit[=true|false]       with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler
-      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows
+      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; with no form named either view is a summary, and text names its full rows
       --json[=true|false]       emit machine-readable JSON on stdout; a refusal is a {"abcd":"error","error":…,"exit_code":…} object on stdout too, with "code", "hint" and "next" once the refusal is coded (abcd explain <code>), and exits non-zero
+      --list[=true|false]       list the board's items, one row each: what is building, then what is ready to build in pick order, by id and title
       --no-color[=true|false]   render the banner and the board without color
       --version[=true|false]    print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)
       --view string             the board's view: product | facilitator (default product)
@@ -57,9 +58,10 @@ List the agents abcd started for this session and add them up: Writes nothing; r
 **Usage:** `abcd agents [flags]`
 
 List the agents abcd started and add them up, from the launch ledger on this
-computer (`~/.abcd.noindex/agents/`): one line per launch naming the session or run that
-asked for it, the work, the billing route, the model, the tokens, the cost, the API
-time and how it ended.
+computer (`~/.abcd.noindex/agents/`): the launches by how they ended, the money spent
+per key, the estimate, the tokens and the API time. --list shows one row per launch
+naming the session or run that asked for it, the work, the billing route, the model,
+the tokens, the cost, the API time and how it ended.
 
 Bare, it lists this session's launches; --run <id> lists one run's, --session <id>
 one session's and --all every one. Money is counted for launches billed to a named
@@ -74,9 +76,10 @@ refusal: launches on record and no session or scope to say whose, or two scopes 
 **Flags:**
 
 ```
-      --all[=true|false]   list every launch the ledger holds
-      --run string         list the launches of this run
-      --session string     list the launches this session asked for
+      --all[=true|false]    list every launch the ledger holds
+      --list[=true|false]   one row per launch: its id, how it ended, its work, route, model and figures; --json carries the same listing either way
+      --run string          list the launches of this run
+      --session string      list the launches this session asked for
 ```
 
 **Example:**
@@ -472,7 +475,7 @@ abcd announce merging iss-2609010000000001
 
 ### `abcd banlist`
 
-Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.
+Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.
 
 **Usage:** `abcd banlist`
 
@@ -1150,15 +1153,18 @@ abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" 
 
 ### `abcd checklist`
 
-List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout.
+Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd checklist`
+**Usage:** `abcd checklist [flags]`
 
 The working copy's checklist: what the session is working on, what it waits on
 and what it has promised, kept in .abcd/.work.local/checklist.json so it
 survives compaction and crashes. One file per working copy.
 
-Bare `abcd checklist` lists every item with every field and writes nothing.
+Bare `abcd checklist` counts the items by state and names the few whose next
+look has passed or that have been working longest; --list lists every item,
+its id, state and title, --state <state> those in one state, and `show <id>`
+every field of one. None of them writes anything.
 The reader validates and scans the file; one that fails is passed over for the
 last copy a checked write produced, and the first line says why. `add`, `set`
 and the bare list are the session's verbs; edit the file by hand and the reader
@@ -1169,6 +1175,13 @@ field for secrets. A refusal names the field and the rule or the pattern kind,
 never the value, exits 2 and writes nothing. updated_by is the host's session
 id where the host exports one, otherwise the name the away record would give
 the writer. No verb makes a network request.
+
+**Flags:**
+
+```
+      --list[=true|false]   list every item, its id, state and title, one row each; writes nothing
+      --state string        list only the items in one state: working | waiting | done | dropped
+```
 
 **Example:**
 
@@ -1392,7 +1405,7 @@ You will need to start a new shell for this setup to take effect.
 
 Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.
 
-**Usage:** `abcd dashboard`
+**Usage:** `abcd dashboard [flags]`
 
 Start, stop and report the product thinker's dashboard: one server on this
 computer, listening only on this computer's own Tailscale addresses, over plain
@@ -1409,6 +1422,12 @@ dashboard stop`, and never starts by itself. Its run file and the devices that
 opened it live in `~/.abcd.noindex/dashboard/`.
 
 Exit 2 on a refusal, with nothing started or stopped.
+
+**Flags:**
+
+```
+      --list[=true|false]   list the addresses it listens on and one row per device that opened it in this run; --json carries the same either way
+```
 
 **Example:**
 
@@ -1447,13 +1466,20 @@ abcd dashboard start
 
 Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.
 
-**Usage:** `abcd dashboard status`
+**Usage:** `abcd dashboard status [flags]`
 
-Report whether the dashboard runs, where, since when, and the devices that
-opened it in this run, each by its Tailscale device name and person, marking
+Report whether the dashboard runs, where, since when, and how many devices
+opened it in this run. --list names each device by its Tailscale device name
+and person, and the addresses it listens on, marking
 each the server checked as this computer's owner's: a person whose stable
 Tailscale user id is this computer's own user's, never judged by a login name.
 Writes nothing, and asks Tailscale nothing.
+
+**Flags:**
+
+```
+      --list[=true|false]   list the addresses it listens on and one row per device that opened it in this run; --json carries the same either way
+```
 
 **Example:**
 
@@ -1483,7 +1509,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list | --reviewed <dcn-id>] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1494,10 +1520,10 @@ to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` la
 
 abcd decide with no operand counts the decisions recorded, read from the folder each time, by
 period (this week, this month, last month, earlier), counts the ADRs, and shows the newest
-decision. abcd decide --list lists every decision, newest first, one row each: the id, then the
-decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by
-naming it as earlier history it does not list. Neither writes anything, and --json is the
-same listing with or without --list.
+decision. abcd decide --list counts the decisions and lists the newest 20, one row each: the id,
+then the decision cut to the width; --all lists every one. Where a frozen .abcd/work/DECISIONS.md
+also exists, the list ends by naming it as earlier history it does not list. None writes
+anything, and --json is the same listing, every decision, with or without --list or --all.
 
 abcd decide --adr "<title>" mints an architecture decision record: its id is
 `adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under
@@ -1524,9 +1550,10 @@ No flag answers for the person. The mark records the git author name and the ins
 
 ```
       --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
+      --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
       --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
       --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
-      --list[=true|false]   list every decision, newest first, one row each; writes nothing
+      --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
       --reverse string      the steps that reverse the decision, in one line
       --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
       --risk string         the decision's risk: high | low
@@ -1839,7 +1866,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
 
-**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
 Work the open issue ledger unattended: fix the issues that need no decision, and
 hand the rest back by kind. Which issues need no decision is this repository's own
@@ -2179,10 +2206,18 @@ list clears when the drain ends, except that a drive carries it into each next d
 it begins and clears it as the drive ends over an ended drain; a drive that ends with
 a drain still in progress leaves the list on that drain until that drain ends.
 
+A move's text is a short summary: the move it made beside the title, each warning in a few words
+with the command that clears it beneath, what the move did, the drain's pull requests and hand-backs
+so far, the hand-backs in one row per command that clears them, largest first, and the one command
+to run next. --full prints instead the whole of what the move read and did: the rule, the order, the
+cap and the pace, every lane with its outcome, every hand-back with its route, the rule's flags, the
+pull requests, the counts and the next step in words. --json carries every field either says.
+
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
-session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
-naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not
-change. In the managed mode and on --dry-run nothing prints. abcd reads one setting in the session's environment, and every doubt reads as off a profile, a host
+session whose setting reads as off a profile warns, after the move: its summary carries the line
+"! Session off a profile" with abcd start beneath, and with --full or --json one line on stderr opening
+WARNING: names what abcd cannot check and is addressed to the person; it never refuses and the exit
+code does not change. In the managed mode and on --dry-run nothing prints. abcd reads one setting in the session's environment, and every doubt reads as off a profile, a host
 reporting no such setting included. This reads one setting and proves no wall, and the setting's value
 changes nothing the session holds. abcd start, typed by the person in a plain
 terminal, starts a session on a profile. A profile is a separate login and settings on one operating-system
@@ -2202,6 +2237,7 @@ passes that issue over as held.
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
+      --full[=true|false]             a move's whole text instead of its summary: the rule, pace and lanes, every lane and hand-back, the rule's flags and the next step, with the session's warnings in full
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
       --judgement string              the host's answer to the judgement the drain awaits, at the path its request names
       --list[=true|false]             the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing
@@ -2229,15 +2265,16 @@ abcd drain --drive
   abcd drain --show notes
   abcd drain --dry-run --json
   abcd drain --max 3
+  abcd drain --full
   abcd drain --json
   abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json
 ```
 
 ### `abcd embargo`
 
-Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.
+Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.
 
-**Usage:** `abcd embargo`
+**Usage:** `abcd embargo [flags]`
 
 Keep this repository's private security advisories private until their fix
 ships. Each advisory GitHub holds in triage or draft becomes a private record
@@ -2252,17 +2289,24 @@ token. close and publish each act on GitHub only with --approve naming the
 digest of exactly the text or plan they showed, and a host passes it only
 after the person, in that session, has seen it and said yes.
 
-Bare, it lists each advisory judged a vulnerability and not yet closed or
-published: ready to publish when a published release holds every fix commit
-recorded for it (`abcd embargo fixed`, or the fix commit its private record,
-resolved in the store, names), naming that release and the publish command
-that shows its plan; waiting, with why, when its fix is recorded and not yet
-in one; or with no fix recorded. Which release holds a fix is read from the
+Bare, it counts each advisory judged a vulnerability and not yet closed or
+published by its state, and --list lists each by its record and advisory id:
+ready to publish when a published release holds every fix commit recorded for
+it (`abcd embargo fixed`, or the fix commit its private record, resolved in
+the store, names), with the publish command that shows its plan, naming that
+release; waiting, with why, when its fix is recorded and not yet in one; or
+with no fix recorded. Which release holds a fix is read from the
 commits as stored; origin's tags and GitHub's release are read only for a
 release tag that holds one. Bare writes nothing and publishes nothing; `abcd
 embargo queue` is the act that queues a step for the person's return.
 
 Exit 2 on a refusal (nothing written) and on a check finding.
+
+**Flags:**
+
+```
+      --list[=true|false]   list each advisory held, by state, with its record and advisory id; writes nothing
+```
 
 **Example:**
 
@@ -3440,14 +3484,16 @@ abcd identity render
 
 Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb.
 
-**Usage:** `abcd implement`
+**Usage:** `abcd implement [flags]`
 
 The run machinery an autonomous run calls. The shared run lives in the machine-scoped run
 state, `~/.abcd.noindex/runs/<root-sha>/`, keyed on the repository's root commit, so sessions
 in different worktrees of one repository share one run and no repository file.
 
-Bare `abcd implement` is read-only: the sessions that have joined, the claims and
-whether each lease still holds, and the window's division mode. It creates nothing.
+Bare `abcd implement` is read-only: the window's division mode, the sessions that
+have joined by role, and the claims by whether each lease still holds; --list shows
+each claim's record, lane, session and lease, the window and each session. It
+creates nothing.
 
 A session joins (`join`), which writes its record and a session_open line; nothing
 signals any other session. The first session opens each window with its mode
@@ -3467,6 +3513,12 @@ and `receipt` completes that stage once the receipt verifies.
 Exit 2 on a refusal (an unrecognised input, a session that has not joined, a bound
 the session's role does not permit), exit 3 on contention (the record is claimed by
 another session, or the run state is locked): back off and take other work.
+
+**Flags:**
+
+```
+      --list[=true|false]   list each claim (record, lane, session, lease), the window and each session; --json carries the same either way
+```
 
 **Example:**
 
@@ -4795,14 +4847,16 @@ abcd implement widen internal/widget/b.go --lane lane-1 --run run-26090100000000
 
 List the reports managed repositories filed back to abcd, newest first: Writes nothing; refuses any argument.
 
-**Usage:** `abcd inbox`
+**Usage:** `abcd inbox [flags]`
 
 Read the reports repositories abcd manages filed with `abcd report`, from the
 inbox in the user account's machine store (`~/.abcd.noindex/inbox/`).
 
-Bare `abcd inbox` lists the waiting reports newest first, naming each sender
-repository plainly: the newest 200 read whole, and a line counting any older
-ones it leaves unlisted; the tally counts every waiting report. `abcd inbox
+Bare `abcd inbox` counts the waiting reports by kind, and the repositories that
+sent them, printing no word a report wrote. --list lists them newest first,
+naming each sender repository plainly: the newest 200 read whole, and a line
+counting any older ones it leaves unlisted; the tally counts every waiting
+report. `abcd inbox
 show <id>` renders one whole, reading only the files that carry its id. Both are
 read-only and file nothing. A report written to a template version this abcd
 does not know is listed as unreadable, naming the version, and is never
@@ -4819,6 +4873,12 @@ sender's, and is written as one word so it cites nothing in abcd's record. The
 report is kept, marked promoted.
 
 Exit 2 on a refusal, with nothing written.
+
+**Flags:**
+
+```
+      --list[=true|false]   list the waiting reports, newest first, one row each: id, severity, title, sender and kind; --json carries the same listing either way
+```
 
 **Example:**
 
@@ -5164,9 +5224,9 @@ abcd intent unhold itd-2609010000000001
 
 ### `abcd lab`
 
-List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.
+Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd lab`
+**Usage:** `abcd lab [flags]`
 
 A lab is a throwaway world pinned at one commit of this repository, run to
 answer one question. Its evidence lives at the operator level, in
@@ -5174,8 +5234,9 @@ answer one question. Its evidence lives at the operator level, in
 store uses), and its knowledge enters the record only through capture:
 nothing any lab verb does writes into the repository.
 
-Bare `abcd lab` lists this repository's labs, read-only: each lab's pin,
-probe count, and whether a gate holds it halted.
+Bare `abcd lab` counts this repository's labs by what moves each on, read-only;
+--list lists each lab, its probe count, its question and whether a gate holds
+it halted, and --json adds its pin.
 
 A gate refusal halts the lab and is recorded as a finding in its findings
 log rather than adapted around: the preflight and the retraction sweep exit 1
@@ -5184,6 +5245,12 @@ recorded — until the same gate passes again. The finding stays.
 
 Exit 2 on a refusal of the request itself (no checkout, an unknown lab, a bad
 name or question); nothing is written on any of them.
+
+**Flags:**
+
+```
+      --list[=true|false]   list every lab, its probe count, question and halts; writes nothing
+```
 
 **Example:**
 
@@ -6266,7 +6333,7 @@ abcd launch ship --dry-run
 
 Render the sources corpus and the checkout's memory store, read-only: Writes nothing; refuses only when neither store can be read.
 
-**Usage:** `abcd library`
+**Usage:** `abcd library [flags]`
 
 Two stores under one verb, never connected to each other.
 
@@ -6287,13 +6354,17 @@ The checkout's memory store (.abcd/memory/): cited pages distilled from a source
 ingest, queried with ask, and health-checked with lint. Its verbs refuse outside a
 checkout.
 
-Bare `abcd library` is read-only and renders both: a store that cannot be read is one
-line naming what would create it, and the verb refuses only when neither can be read.
+Bare `abcd library` is read-only and counts both: the sources by class, the ledger
+lines and the memory pages by class, with a warning for a store that cannot be read
+(naming what would create it), memory drift, a contradiction or a corpus problem.
+--list names each ledger, problem, class, contradiction and the quotation-budget
+headroom. The verb refuses only when neither store can be read.
 
 **Flags:**
 
 ```
-      --corpus string   the sources corpus directory (absolute; default ~/.abcd.noindex/sources)
+      --corpus string       the sources corpus directory (absolute; default ~/.abcd.noindex/sources)
+      --list[=true|false]   name each ledger, corpus problem, memory class, contradiction and the quotation-budget headroom; --json carries the same either way
 ```
 
 **Example:**
@@ -6562,14 +6633,28 @@ abcd lint
 
 Lint the docs for change-narration, broken links, citations, and stray root markdown: Writes nothing; refuses a tree with a blocker finding.
 
-**Usage:** `abcd lint docs [flags]`
+**Usage:** `abcd lint docs [--list | --show <family>] [flags]`
+
+Check the documentation against .abcd/docs-lint.json: change-narration, broken links,
+banned words and the other rules it arms, over the roots it names.
+
+At a terminal the text counts the findings by severity, each broken into rule families,
+largest first, with the command that lists a family's locations under it.
+--show <family> lists those locations; --list prints every finding, one
+`path:line: [SEVERITY rule] message` row each, then the count, which is what it prints
+whenever its output is not a terminal, so the gate's log in CI names each finding.
+--json carries every finding whichever is asked.
+
+Exit 0 when no blocker survives, 1 on a blocker, 2 when the lint could not run.
 
 **Flags:**
 
 ```
       --config string               path to docs-lint.json (default: <root>/.abcd/docs-lint.json)
+      --list[=true|false]           print every finding, one row each, then the count: the text a pipe or CI always gets
       --release-gate[=true|false]   run as the release gate: a citation past its staleness threshold blocks instead of warning (release-time only)
       --root string                 repo root to lint (default: current working directory)
+      --show string                 list the locations of one rule family's findings, named as the summary's commands name it
 ```
 
 **Example:**
@@ -6653,10 +6738,10 @@ relearn them. Personal notes live in the machine layer, `~/.abcd.noindex/memory.
 notes a person promoted into the project live in its `.abcd/memory.json`, beside each
 rules.json. Both are read with the trust checks the rules layers get.
 
-Bare `abcd memory` counts the personal notes tied to this repository and those
-recalled everywhere, and the notes in the project's file, and names any layer
-that could not be read and why. `abcd memory add` writes one note to the machine
-layer and nothing else, after a gate refuses any note holding a secret, a
+Bare `abcd memory` counts the notes, broken down by reach: personal notes tied to
+this repository, recalled everywhere or tied to other repositories, and the notes
+in the project's file; it names any layer that could not be read and why.
+`abcd memory add` writes one note to the machine layer and nothing else, after a gate refuses any note holding a secret, a
 network address or a name this checkout's private banlist holds. `abcd memory
 list` shows every note with its body, recall words, stamps and reach; `abcd
 memory remove <mem-id>` removes any personal note. A note in the project's file
@@ -6743,21 +6828,21 @@ abcd memory remove mem-2609010000000001
 
 Print or set whose answer the agent loop is waiting on: Writes the state only when setting it; refuses an unknown state or a checkout with no local tier.
 
-**Usage:** `abcd mode [<state>]`
+**Usage:** `abcd mode [<state>] [flags]`
 
 Print or set the waiting-on state behind the status line's badge.
 
-Bare `abcd mode` prints the stored state: `managed` (abcd is here and nobody
+Bare `abcd mode` shows the stored state: `managed` (abcd is here and nobody
 is waiting), `facilitator` (the loop is parked on the facilitator, the person
 at the terminal running the agents), or `product-thinker` (the loop is parked
 on the product thinker, who answers on a surface of their own). An absent
-store reads as `managed`. While an away record holds, a second line says when
-the away mode ends and how many steps are queued; --json carries both under
-`away`, absent otherwise. Below that, it lists the host's approval prompts that
-met nobody at the terminal in the last 24 hours, newest first, one line each:
-which session, what it wanted, since when, and whether abcd refused it and the
-agent went on or it was left waiting. --json carries them under `prompts`,
-absent when there are none.
+store reads as `managed`. While an away record holds, it says when the away
+mode ends, with how many steps are queued beneath; --json carries both under
+`away`, absent otherwise. Below that, it counts the host's approval prompts that
+met nobody at the terminal in the last 24 hours, by whether abcd refused them
+and the agent went on or they waited for an answer. --list shows one line each,
+newest first: whether it was refused or waited, what it wanted, since when and
+which session. --json carries them under `prompts`, absent when there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
 when it stops for a verdict or before it asks a question, naming whom it is
@@ -6794,6 +6879,12 @@ and prints what was queued and recorded. While it holds, setting
 `product-thinker` or `facilitator` is refused (exit 2), naming `abcd decide`:
 a stop parked on a person who is away is a question nobody answers. The away
 mode grants no rights; the person's standing instruction decides what is pushed.
+
+**Flags:**
+
+```
+      --list[=true|false]   list the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries them either way
+```
 
 **Example:**
 
@@ -7021,7 +7112,9 @@ table names what may travel, fields are projected out of records rather than fil
 whole, and a hashed manifest records what was passed so a reader can judge contamination
 rather than accept a disclosure on trust.
 
-Bare `abcd reading` renders the assembler's state and writes nothing.
+Bare `abcd reading` renders the assembler's state and writes nothing: the table's
+rows, the definitions that resolved, the runs staged, and each interrupted ingest
+or leftover stage by name. --json names each staged run, definition and position.
 
 **Example:**
 
@@ -7454,7 +7547,7 @@ abcd reserve iss-2609010000000001 --footprint internal/core/example/example.go
 
 Render the active rule set, or the one domain named: Writes nothing; refuses an unknown domain.
 
-**Usage:** `abcd rules [domain] [flags]`
+**Usage:** `abcd rules [domain] [--full] [flags]`
 
 Render the rule set the modular-rules loader injects: the bundled default
 domains, overridden by this machine's ~/.abcd.noindex/rules.json and then by this repo's
@@ -7462,6 +7555,13 @@ domains, overridden by this machine's ~/.abcd.noindex/rules.json and then by thi
 Either file may be absent. Bare, it renders every active domain; a positional
 DOMAIN (case-insensitive) renders that one domain regardless of its state or the
 kill switch, so a dormant domain is still inspectable.
+
+At a terminal, bare it counts the domains active and dormant and the overrides
+by layer, with a tree of the domains and each one's rule count; with a DOMAIN
+it counts that domain's rules and shows each rule's first line. --full prints
+the whole listing there instead, every rule's full text, which is what it
+prints whenever its output is not a terminal: an agent reads it, and the hook
+names this command for the rules it could not send.
 
 Every domain says which layer it came from. A domain an override names — its
 rules replaced, its state changed, or a custom domain declared — renders as
@@ -7542,15 +7642,16 @@ the share of the window still free, are the loader's one table:
   and pages as one line each, the top-ranked lines within 2 KiB and always
   at least the top-ranked one.
 
---prompt and a DOMAIN are two forms and are refused together, exit 2, as is
---fill without --prompt or outside 0 to 100.
+--prompt and a DOMAIN are two forms and are refused together, exit 2, as are
+--prompt and --full, and --fill without --prompt or outside 0 to 100.
 Read-only.
 
 **Flags:**
 
 ```
-      --fill float      with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown
-      --prompt string   show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls
+      --fill float          with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown
+      --full[=true|false]   print every rule's full text, as an agent or a pipe reads it, instead of the summary a terminal shows
+      --prompt string       show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls
 ```
 
 **Example:**

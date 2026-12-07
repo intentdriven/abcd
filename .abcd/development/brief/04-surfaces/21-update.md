@@ -315,6 +315,9 @@ named `! A second plugin copy` with
 `claude plugin uninstall <plugin> --scope project --keep-data`, printed and
 never run, since abcd keeps one copy, at user scope (dcn-2612041814302005);
 a copy at local scope is such a gap too, its command naming `--scope local`.
+A copy whose project's committed settings enable it is declared by the
+repository and is no gap: no removal is printed, and the run levels it like
+every other copy (dcn-2612071544547822).
 The JSON form carries the same as `copies`: the target, the steps, whether the
 person declined, what the second read showed, and the gaps. When more than
 one copy was found and they all stand at one release, the receipt says so in

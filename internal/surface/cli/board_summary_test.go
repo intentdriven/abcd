@@ -101,17 +101,17 @@ func TestFacilitatorBoardWaitingLines(t *testing.T) {
 }
 
 // TestFacilitatorBoardNamesTheCopyInUse: the facilitator's summary names the
-// copy of abcd answering near its top, as the board's own render does: the
-// version and what it is beside the mode, then copies that differ with the
-// command that levels them and a copy abcd does not keep with the command
-// that removes it, ahead of the other warnings.
+// copy of abcd answering: copies that differ with the command that levels
+// them and a copy abcd does not keep with the command that removes it, ahead
+// of the other warnings, and as the last fact the version, with what the
+// copy is on the grey line beneath; the title stays the view alone.
 func TestFacilitatorBoardNamesTheCopyInUse(t *testing.T) {
 	st, b := labBoard()
 	b.InUse = &board.InUse{Version: "v0.18.1", What: "plugin, user scope", Differ: true, Gaps: []string{"claude plugin uninstall abcd@abcd-marketplace --scope project"}}
 	got := summary.Render(facilitatorSummary(st, b), summary.Frame{Width: 80, Mode: term.Mono})
 	want := []string{
 		"",
-		"  abcd facilitator · v0.18.1 · plugin, user scope",
+		"  abcd facilitator",
 		"",
 		"  ! Plugin copies differ",
 		"    abcd update",
@@ -121,9 +121,30 @@ func TestFacilitatorBoardNamesTheCopyInUse(t *testing.T) {
 		"    abcd intent consistency",
 	}
 	sameLines(t, "the top of the board", got[:min(len(got), len(want))], want)
+	if tail := got[len(got)-4 : len(got)-2]; strings.Join(tail, "|") != "    v0.18.1  in use|             plugin, user scope" {
+		t.Errorf("the copy in use after the table: %q", tail)
+	}
+	// The notice names the copy behind, the one step and its notes, ahead
+	// of every other warning (dcn-2612071545079102).
+	b.InUse = &board.InUse{Version: "v0.18.1", What: "plugin, user scope", Differ: true,
+		Behind: "2 copies behind v0.18.2", Context: []string{"v0.18.1 · project-scope plugin", "v0.17.1 · binary on the command path"},
+		Step: "abcd update", Notes: []string{"levels every copy; /plugin updates one scope"}}
+	got = summary.Render(facilitatorSummary(st, b), summary.Frame{Width: 80, Mode: term.Mono})
+	want = []string{
+		"",
+		"  abcd facilitator",
+		"",
+		"  ! 2 copies behind v0.18.2",
+		"    v0.18.1 · project-scope plugin",
+		"    v0.17.1 · binary on the command path",
+		"    abcd update",
+		"    levels every copy; /plugin updates one scope",
+		"  ! 1 review out of date",
+	}
+	sameLines(t, "the notice at the top of the board", got[:min(len(got), len(want))], want)
 	b.InUse = nil
-	if m := facilitatorSummary(st, b); m.Title.Mode != "facilitator" || len(m.Warnings) != 1 {
-		t.Errorf("no copy answering changes the board: %q %+v", m.Title.Mode, m.Warnings)
+	if m := facilitatorSummary(st, b); m.Title.Mode != "facilitator" || len(m.Warnings) != 1 || m.Facts[len(m.Facts)-1].Noun == "in use" {
+		t.Errorf("no copy answering changes the board: %q %+v %+v", m.Title.Mode, m.Warnings, m.Facts)
 	}
 }
 

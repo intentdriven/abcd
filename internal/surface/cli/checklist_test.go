@@ -158,10 +158,18 @@ func TestChecklistBareListsEveryItemAndWritesNothing(t *testing.T) {
 	}
 
 	mustChecklist(t, "add", "Wait for the review", "--waits-on", "pr:42", "--promise", "pr:42 merged => add the wrapper")
-	out := mustChecklist(t)
+	// Bare counts the item by its state, --list names it by id, and show
+	// prints its every field.
+	if out := mustChecklist(t); !strings.Contains(out, "1 open item") || !strings.Contains(out, "Waiting") {
+		t.Errorf("bare lacks the waiting item's count:\n%s", out)
+	}
+	if out := mustChecklist(t, "--list"); !strings.Contains(out, "wait-for-the-review  waiting") {
+		t.Errorf("--list lacks the item:\n%s", out)
+	}
+	out := mustChecklist(t, "show", "wait-for-the-review")
 	for _, want := range []string{"wait-for-the-review", "waiting", "Wait for the review", "pr:42", "pr:42 merged => add the wrapper"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("bare list lacks %q:\n%s", want, out)
+			t.Errorf("show lacks %q:\n%s", want, out)
 		}
 	}
 	list := decodeJSON[checklistListOutput](t, mustChecklist(t, "--json"))

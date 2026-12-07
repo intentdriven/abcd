@@ -55,10 +55,7 @@ var helpPeopleGroups = []*cobra.Group{
 
 // The lines the root help renders around the groups.
 const (
-	// helpExpandLine is the one line above the person's groups that says the
-	// list expands (criterion 1).
-	helpExpandLine = `Run "abcd --help --agent" to expand this list with the verbs agents and hosts call.`
-	// helpPeopleTitle heads the person's block when both blocks render.
+	// helpPeopleTitle heads the person's block in `abcd --help --agent`.
 	helpPeopleTitle = "For people:"
 	// helpAgentsTitle heads the agents-and-hosts block. It is also the cobra
 	// title of groupAgents, so the one list has one name.
@@ -224,7 +221,13 @@ func applyHelpPlacement(root *cobra.Command, agent *bool) {
 			defaultHelp(cmd, args)
 			return
 		}
-		renderRootHelp(cmd.OutOrStdout(), root, *agent)
+		w := cmd.OutOrStdout()
+		if *agent {
+			renderRootHelp(w, root)
+			return
+		}
+		noColor, _ := root.Flags().GetBool("no-color")
+		renderPlainRootHelp(w, root, summaryFrame(w, noColor))
 	})
 }
 
@@ -335,25 +338,16 @@ func agentEntries(root *cobra.Command) []helpEntry {
 	return out
 }
 
-// renderRootHelp writes the root's help: the sentence, the description and the
-// usage, then the person's groups under the line that says --agent expands
-// them, or — with --agent — the person's block and then the agents-and-hosts
-// block, then the flags. The layout follows cobra's own template, so everything but the list
-// reads as it always has.
-func renderRootHelp(w io.Writer, root *cobra.Command, agent bool) {
-	groups := map[string][]helpEntry{}
-	for _, sub := range root.Commands() {
-		if listed(sub) && helpBlock(sub) == blockPeople {
-			groups[sub.GroupID] = append(groups[sub.GroupID], helpEntry{name: sub.Name(), short: sub.Short})
-		}
-	}
-	var agents []helpEntry
-	if agent {
-		agents = agentEntries(root)
-	}
-	// Each block is sized over its own names, so the person's block reads byte
-	// for byte the same whether or not --agent adds the second one
-	// (iss-2609251645374557).
+// renderRootHelp writes the root's long help, `abcd --help --agent`: the
+// sentence, the description and the usage, the person's block and then the
+// agents-and-hosts block, each verb with its whole sentence, then the flags
+// with their whole help. The layout follows cobra's own template. The plain
+// `abcd --help` is renderPlainRootHelp, which leads here for the long text.
+func renderRootHelp(w io.Writer, root *cobra.Command) {
+	groups := personGroups(root)
+	agents := agentEntries(root)
+	// Each block is sized over its own names, so the person's block is never
+	// padded to the agents block's longest path (iss-2609251645374557).
 	width, agentWidth := 0, 0
 	for _, e := range agents {
 		agentWidth = max(agentWidth, len(e.name))
@@ -373,11 +367,7 @@ func renderRootHelp(w io.Writer, root *cobra.Command, agent bool) {
 		fmt.Fprintf(w, "%s\n\n", long)
 	}
 	fmt.Fprintf(w, "Usage:\n  %s\n  %s [command]\n\n", root.UseLine(), root.CommandPath())
-	if agent {
-		fmt.Fprintf(w, "%s\n\n", helpPeopleTitle)
-	} else {
-		fmt.Fprintf(w, "%s\n\n", helpExpandLine)
-	}
+	fmt.Fprintf(w, "%s\n\n", helpPeopleTitle)
 	for _, g := range helpPeopleGroups {
 		entries := groups[g.ID]
 		if len(entries) == 0 {
@@ -389,15 +379,25 @@ func renderRootHelp(w io.Writer, root *cobra.Command, agent bool) {
 		}
 		fmt.Fprintln(w)
 	}
-	if agent {
-		fmt.Fprintf(w, "%s\n", helpAgentsTitle)
-		for _, e := range agents {
-			fmt.Fprintf(w, "  %-*s  %s (read %s)\n", agentWidth, e.name, e.short, e.page)
-		}
-		fmt.Fprintln(w)
+	fmt.Fprintf(w, "%s\n", helpAgentsTitle)
+	for _, e := range agents {
+		fmt.Fprintf(w, "  %-*s  %s (read %s)\n", agentWidth, e.name, e.short, e.page)
 	}
+	fmt.Fprintln(w)
 	if flags := strings.TrimRight(root.LocalFlags().FlagUsages(), " \n"); flags != "" {
 		fmt.Fprintf(w, "Flags:\n%s\n\n", flags)
 	}
 	fmt.Fprintf(w, "Use \"%s [command] --help\" for more information about a command.\n", root.CommandPath())
+}
+
+// personGroups is the person's block, by group id, each entry with its whole
+// sentence, in the order the root registers the verbs.
+func personGroups(root *cobra.Command) map[string][]helpEntry {
+	groups := map[string][]helpEntry{}
+	for _, sub := range root.Commands() {
+		if listed(sub) && helpBlock(sub) == blockPeople {
+			groups[sub.GroupID] = append(groups[sub.GroupID], helpEntry{name: sub.Name(), short: sub.Short})
+		}
+	}
+	return groups
 }

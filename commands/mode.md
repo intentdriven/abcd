@@ -32,9 +32,10 @@ Then tell the user the `state`. An absent store reads as `managed`; outside any 
 
 While an away record holds (below), the JSON also carries `away`: `until`,
 the time the away mode ends, `open_ended`, and `queued`, how many steps wait
-for the person's return; the plain form prints them on a second line, as
-`away until 2026-10-19 09:00 BST, 2 queued`. Tell the user both. With no away
-record holding, `away` is absent and the plain form prints the state alone.
+for the person's return; the plain form shows them beneath the state, as
+`away until Mon 19 Oct 09:00` with `2 steps queued` under it. Tell the user
+both. With no away record holding, `away` is absent and the plain form shows
+the state alone.
 
 When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
@@ -43,8 +44,8 @@ command, the program and up to two plain words after it, as below; for a
 waiting prompt, the host's message only in its known shape, empty otherwise),
 `reason` (`away`, or `unattended` for a build or drain running) and `outcome`
 (`refused`: abcd refused it and the agent went on; `waiting`: the host showed it
-and it waited for an answer abcd does not see). The plain form prints a heading
-and one line per prompt after the state. Tell the user each one: which session,
+and it waited for an answer abcd does not see). The plain form counts them by
+outcome, and `abcd mode --list` prints one line per prompt, newest first. Tell the user each one: which session,
 what it wanted, since when, and whether it was refused or is waiting. With none,
 `prompts` is absent. The status line counts the same prompts as its `prompts`
 element (`2 prompts waited, 1 refused`: what was recorded, not that a prompt

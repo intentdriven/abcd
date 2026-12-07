@@ -37,7 +37,9 @@ Bare invocation is read-only and creates nothing:
 
 Report the `window` (the division mode in force, or none), the joined
 `sessions` with their roles, and the `claims` — each with its holder, its lane,
-when its lease ends, and whether it is still `live`.
+when its lease ends, and whether it is still `live`. The plain form counts the
+sessions by role and the claims by lease; `--list` shows each claim, the window
+and each session.
 
 ## Join, and open a window
 

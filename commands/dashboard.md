@@ -35,7 +35,9 @@ nothing of the project yet.
 
 ## Status
 
-Bare invocation is read-only and equals `status`. Run:
+Bare invocation is read-only and equals `status`; its plain form says whether it
+runs and since when, where to open it and how many devices opened it, and
+`--list` names each device and address. Run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" dashboard status --json

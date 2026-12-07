@@ -341,6 +341,27 @@ resolved. The detail stays in the full listing and in a narrowed one, which
 lists the open issues of one kind; the payload is the same under every one of
 them.
 
+## The move's summary
+
+A move draws its text through the same renderer
+(dcn-2612071542147209): the move it made beside the title, each warning in a
+few words with the command that clears it beneath (a session off a profile, a
+loosened rule), what the move did in one or two lines (the drain ended and why,
+a lane opened, a judgement taken or awaited, hand-backs routed, lanes finished,
+the lanes in work, pull requests waiting, issues passed over, or nothing due
+and until when), the drain's pull requests and hand-backs so far, the
+hand-backs broken into one row per command that clears them, largest first,
+and the one command to run next. A hand-back's row is read from its route and
+kind: a promotion is an intent to plan; a user-visible change this checkout
+could not promote is promoted where the record is held; a trust rule needs a
+decision record; a design finding or a second package needs a reviewed build;
+a lane out of fix rounds and a pull request closed unmerged need the remedy
+rewritten, which re-admits the issue; a
+stuck lane is discarded; and an issue whose `found_at` names no file has no
+command. The whole of what the move read and did, every lane, hand-back and
+flag the rule raises, with the next step in words, is the full text a flag
+asks for, and the payload is the same under both.
+
 ## Loud loosening
 
 Every floor a repository's record loosens is named, measured against the
@@ -1870,9 +1891,12 @@ says so once, on stderr.
 A drive's moves print no such line: it starts from a plain terminal, not from a session
 of the person's (dcn-2611050931219213). Otherwise:
 
-While the away mode holds, every move of a drain prints the off-profile line after
-the move, on the terms [`26-mode.md`](26-mode.md#a-session-off-a-profile) sets out
-(dcn-2611041550129278). Every move, rather than the first as with the approval
+While the away mode holds, every move of a drain warns off a profile after the
+move, on the terms [`26-mode.md`](26-mode.md#a-session-off-a-profile) sets out
+(dcn-2611041550129278): its summary in one short line with the command that
+starts a session on a profile beneath, and the full text and the
+machine-readable payload with the whole line on stderr. A safety notice is
+shortened in the summary, never dropped. Every move, rather than the first as with the approval
 prompts' notice, because a later move may be another session's. In the managed
 mode and on a dry run nothing prints.
 
@@ -1928,6 +1952,7 @@ Sub-verbs: none.
 | `--drive-counts` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
+| `--full` | bool |
 | `--in-work` | int |
 | `--judgement` | string |
 | `--list` | bool |

@@ -27,6 +27,39 @@ Run:
 
 Paste its output to the user unchanged, in one fenced block: add nothing inside the fence, and retell none of it outside the fence. The output is the view for the product thinker, a few plain lines: what is being built, the next three things to build, and how many more are ready or parked. It is drawn for a person to read as it stands.
 
+## In a terminal
+
+Bare `abcd` in a terminal, with no `--format`, draws the product thinker's
+view as a summary instead of the rows: what is building, grouped into
+issues and intents rather than a row each, what is ready to build with the
+next one up in grey, what is parked, the facilitator mode with where it is
+set, and the copy of abcd in use, then `abcd --list` as the command to run:
+
+      abcd product
+
+      ●    3  building
+         ├─ Issues                    2
+         └─ Intents                   1
+      ✓   40  ready to build
+              next: Setting abcd up is short, plain, an…
+      ✗  268  parked
+        auto  facilitator
+              set by the project
+         dev  in use
+              build from source
+
+      Run abcd --list
+
+It is never wider than 52 columns, plain in a pipe, and carries no record id
+and no other command. A doubt stands under the title as a few words with
+the command that clears it (`! Plugin copies differ`, `! Facilitator mode not
+read`). `abcd --list` draws the items themselves, in either view: each record
+being built, then each intent ready to build in pick order, its title over
+its id and state in grey, and the first one's record as the command to run.
+`--list` beside `--format`, a record id or `--version` is refused (exit 2);
+`--json` carries every item whichever is asked. `--format text` draws the rows
+this page describes below.
+
 ## Who merges
 
 In a repository abcd manages the board also draws a `facilitator:` line: the
@@ -39,8 +72,9 @@ neither. The board reads the default branch as this checkout last fetched it
 and asks the network nothing, while the gate fetches it first, so after the
 mode changes on origin the two can disagree until the next fetch. Under `human` the gate merges once
 the technical facilitator approves the head; under `auto` it merges
-autonomously once a review pair has passed the head. The product view draws one
-line above the version (`facilitator: human (left to each contributor: not set,
+autonomously once a review pair has passed the head. The product view's rows
+(`--format text` and `--format markdown`; the terminal summary draws the mode
+and where it is set) draw one line above the version (`facilitator: human (left to each contributor: not set,
 the bundled default): merges once the technical facilitator approves`, or
 `facilitator: auto (the project enforces it, set in .abcd/config.json at
 origin/main): merges autonomously, once a review pair passes`, or `facilitator: human (left to each contributor: this
@@ -64,18 +98,28 @@ state, which says whose answer the loop is waiting on right now;
 
 ## The version
 
-The board's last line is the installed abcd version, in both views and both
-forms (`abcd vX.Y.Z`, a list item in the markdown form), and `--json` carries
-it as `version`. The version in use also stands near the top, under the checkout's heading
-(under the view label in the product view):
-`abcd v0.17.1 · plugin, user scope` names the copy answering and its version,
-and `--json` carries it as `in_use` (`version`, `what`, `differ`, `gaps`).
+The last line of the board's rows is the installed abcd version, in both
+views and both forms (`abcd vX.Y.Z`, a list item in the markdown form), and
+`--json` carries it as `version`. The version in use also stands near the top
+of the rows, under the checkout's heading (under the view label in the
+product view): `abcd v0.17.1 · plugin, user scope` names the copy answering
+and its version, and `--json` carries it as `in_use` (`version`, `what`,
+`differ`, `behind`, `context`, `step`, `notes`, `gaps`). The terminal summary
+of either view names it as its last count, the version as the key
+(`v0.17.1  in use`) and what the copy is in grey beneath; a build from source
+is `dev`, its commit left to `--json`.
 Relay it when the person asks which abcd they are running. When the copies on
-the computer differ, the board adds `! Plugin copies differ` with `abcd update`
-beneath it: relay both, and offer to run `abcd update`, which levels them on
-the person's yes. A `! A second plugin copy` line names the host command that
-removes a plugin copy at project scope; give it to the person to run, and
-never run it yourself. It is the version `abcd --version` reports, read off the
+the computer differ, the board adds one warning naming the copy behind
+(`! This session's plugin behind: v0.18.1`, or `! 2 copies behind v0.18.2`
+with each copy beneath), then `abcd update`, the one step that levels every
+copy, and grey notes: that the host's `/plugin` updates one scope, and to start
+a new session when the session's own plugin is behind. Relay them as printed,
+and offer to run `abcd update`, which levels every copy on the person's yes.
+When the session's plugin is behind copies that already agree, the warning
+says only to start a new session. A `! A second plugin copy` line names the
+host command that removes a plugin copy at project scope; give it to the
+person to run, and never run it yourself. A project copy that the project's
+committed settings enable is the repository's own, and gets no such line. It is the version `abcd --version` reports, read off the
 binary with no network. When the user asks how abcd was installed, how old it
 is, or whether it has drifted from the reference it should match, run:
 
@@ -125,7 +169,8 @@ with where each is set, a count line for each thing waiting on someone (records
 that differ at peers, worktrees to clear, reports in the inbox, dependency bumps,
 findings owed) with the command that clears it, a short warning for each doubt
 (a review out of date, the facilitator mode or the readiness not read, no abcd
-record), and the build of the next intent up as the command to run:
+record), the copy of abcd in use after the counts, and the build of the next
+intent up as the command to run:
 
       abcd facilitator
 

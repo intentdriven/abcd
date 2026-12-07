@@ -248,8 +248,11 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 	if out := runOut(t, "--view", "facilitator", "--format", "text"); !strings.Contains(out, "\n  drive:      "+terminal+"\n") {
 		t.Fatalf("the facilitator view's drive: row is not the drive's line %q:\n%s", terminal, out)
 	}
-	if out := runOut(t); !strings.Contains(out, "\n● building: drive waiting\n") || strings.Contains(out, "iss-1") {
+	if out := runOut(t, "--format", "text"); !strings.Contains(out, "\n● building: drive waiting\n") || strings.Contains(out, "iss-1") {
 		t.Fatalf("the product view does not show the drive's word alone:\n%s", out)
+	}
+	if out := runOut(t); !strings.Contains(out, "  building\n") || !strings.Contains(out, " drive waiting\n") || strings.Contains(out, "iss-1") {
+		t.Fatalf("the product summary does not show the drive's word alone under building:\n%s", out)
 	}
 	for _, args := range [][]string{{"--json"}, {"implement", "status", "--json"}} {
 		var got struct {

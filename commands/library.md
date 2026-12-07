@@ -69,7 +69,9 @@ The envelope carries each store, or a note saying why it could not be read:
   `memory_note` says why: outside a checkout there is no memory store.
 
 The command exits 2 only when neither store can be read. The bare render never
-rebuilds or mutates the memory store's coverage index.
+rebuilds or mutates the memory store's coverage index. Its plain form counts
+the sources, ledger lines and memory pages and warns of what to act on; `--list`
+names each ledger, problem, class, contradiction and the headroom.
 
 ## The sources corpus
 

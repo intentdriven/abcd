@@ -155,10 +155,10 @@ func newMemoryCommand(asJSON *bool) *cobra.Command {
 			"relearn them. Personal notes live in the machine layer, `" + memnote.MachineDisplayPath + "`;\n" +
 			"notes a person promoted into the project live in its `" + memnote.RepoRelPath + "`, beside each\n" +
 			"rules.json. Both are read with the trust checks the rules layers get.\n\n" +
-			"Bare `abcd memory` counts the personal notes tied to this repository and those\n" +
-			"recalled everywhere, and the notes in the project's file, and names any layer\n" +
-			"that could not be read and why. `abcd memory add` writes one note to the machine\n" +
-			"layer and nothing else, after a gate refuses any note holding a secret, a\n" +
+			"Bare `abcd memory` counts the notes, broken down by reach: personal notes tied to\n" +
+			"this repository, recalled everywhere or tied to other repositories, and the notes\n" +
+			"in the project's file; it names any layer that could not be read and why.\n" +
+			"`abcd memory add` writes one note to the machine layer and nothing else, after a gate refuses any note holding a secret, a\n" +
 			"network address or a name this checkout's private banlist holds. `abcd memory\n" +
 			"list` shows every note with its body, recall words, stamps and reach; `abcd\n" +
 			"memory remove <mem-id>` removes any personal note. A note in the project's file\n" +
@@ -185,16 +185,7 @@ func newMemoryCommand(asJSON *bool) *cobra.Command {
 					out.OtherRepositories++
 				}
 			}
-			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd memory — %d personal note(s) for this repository, %d recalled everywhere; %d in the project's file\n",
-					out.ThisRepository, out.Everywhere, out.Project)
-				if out.OtherRepositories > 0 {
-					fmt.Fprintf(w, "  %d personal note(s) are tied to other repositories (`abcd memory list` shows them)\n", out.OtherRepositories)
-				}
-				for _, u := range out.Unreadable {
-					fmt.Fprintf(w, "  unreadable: %s — %s\n", u.File, u.Reason)
-				}
-			})
+			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { writeSummary(w, memorySummary(out), false) })
 		},
 	}
 

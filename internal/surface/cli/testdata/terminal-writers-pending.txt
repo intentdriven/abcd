@@ -12,8 +12,6 @@ abcd ahoy install --outbound	cli.go newAhoyCommand
 abcd ahoy install --readme-parts	cli.go newAhoyCommand
 abcd ahoy uninstall	cli.go newAhoyCommand
 abcd ahoy worktree prune	ahoy_worktree.go newAhoyWorktreePruneCommand
-abcd banlist list --private	banlist.go newBanlistListCommand
-abcd banlist list --public	banlist.go newBanlistListCommand
 abcd build	build.go newBuildCommand
 abcd capture list	cli.go newCaptureCommand
 abcd capture list --resolved	cli.go newCaptureCommand
@@ -39,6 +37,9 @@ abcd embark lessons	embark_lessons.go newEmbarkLessonsCommand
 abcd embark probe	cli.go newEmbarkCommand
 abcd ideate record	ideate.go newIdeateCommand
 abcd identity init	identity.go newIdentityCommand
+abcd implement outage	implement_outage.go newImplementOutageCommand
+abcd implement step --discard	build.go newImplementStepCommand
+abcd implement step --run	build.go newImplementStepCommand
 abcd intent audit	cli.go newIntentAuditCommand
 abcd intent consistency	intent_consistency.go newIntentConsistencyCommand
 abcd intent interview	intent_interview.go newIntentInterviewCommand
@@ -48,6 +49,7 @@ abcd launch ship	ship.go newLaunchShipCommand
 abcd lint identity	identity.go newLintIdentityCommand
 abcd lint outbound	lint_outbound.go newLintOutboundCommand
 abcd lint site	site.go newLintSiteCommand
+abcd mode queue	mode_away.go newModeQueueCommand
 abcd reading	reading.go newReadingCommand
 abcd scribe assemble --run	scribe.go newScribeCommand
 abcd scribe ingest --scribe-json	scribe.go newScribeCommand

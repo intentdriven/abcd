@@ -145,13 +145,20 @@ surface is for, and let the appendix say how it is spelled.
 
 ## How the help lists the verbs
 
-`abcd --help` lists the verbs a person runs under five labelled groups, with one
-line above them saying that `abcd --help --agent` expands the list. With
-`--agent` the help renders two blocks: the person's groups, then the verbs agents
-and hosts call, each line naming the command page an agent reads next (itd-146).
-Each block sizes its own name column, so the person's groups read the same in
-both forms, and asking for the expanded list any other way, on the bare call or
-through the help verb, is refused naming the one spelling that works.
+`abcd --help` lists the verbs a person runs under five labelled groups, in the
+CLI output style: a title, one line on what abcd is, the usage, each verb with a
+short phrase, each flag with a short phrase, and two closing lines naming a
+verb's own `--help` and `abcd --help --agent`, all within 52 columns
+(iss-2612071542595793). The phrases are the listing's alone, declared in the
+surface manifest (`internal/core/surface/phrases.go`) beside the sentences, and
+a test fails on a listed verb or a root flag without one. With `--agent` the
+help is the long text: the root's sentence and its prose, two blocks, the
+person's groups with each verb's whole sentence, then the verbs agents and hosts
+call, each line naming the command page an agent reads next (itd-146), and each
+flag's whole help. The two forms list the same verbs in the same groups; each
+block sizes its own name column, and asking for the expanded list any other
+way, on the bare call or through the help verb, is refused naming the one
+spelling that works.
 Every other command's help is the framework's own, except that it opens with
 the command's sentence (the section below).
 
@@ -257,8 +264,8 @@ a refusing clause opening with "refuses" or "never refuses", at most 160
 characters, under the [writing-style guide](../../../../docs/reference/writing-style.md)
 (itd-2609212113220149). The sentence is declared once, in the surface manifest
 (`internal/core/surface/sentences.go`), and rendered from there byte for byte:
-it is the line every command list prints (a parent's list, the root's groups
-and the agents block), the first line of the verb's own `--help`, and, for a
+it is the line every command list prints (a parent's list, and the root's
+groups and agents block under `abcd --help --agent`), the first line of the verb's own `--help`, and, for a
 top-level verb with a plugin page, that page's `description:`. The committed
 command-tree snapshot records it, `go generate ./internal/surface/cli` writes
 the pages' descriptions from it, and the generated CLI reference carries it,
@@ -364,7 +371,15 @@ the bundled default domains, then the machine's `~/.abcd.noindex/rules.json`, th
 checkout's `.abcd/rules.json`, each layer replacing a field wholesale, and reads
 the checkout from the root the loader resolves for the working directory.
 
-- **Bare**, it renders every domain whose state is not dormant, under a
+- **At a terminal**, bare, it draws a summary: the domains counted active and
+  dormant, each a tree row with its rule count, largest first, and the
+  overrides counted by layer; with a `DOMAIN`, that domain's rule count (split
+  into those sent ahead and those the guard carries, where it carries any) and
+  each rule's first line, numbered. `--full` prints the listing below there
+  instead. Off a terminal it always prints the listing, byte for byte, since an
+  agent reads it: the hook names `abcd rules <DOMAIN>` for the rules it could
+  not send. `--full` beside `--prompt` exits 2.
+- **Bare**, the listing renders every domain whose state is not dormant, under a
   `# abcd rules — N domain(s) active` heading, one `## NAME` block per domain. A
   domain an override names reads `## NAME (user override)` or
   `## NAME (repo override)`. With the kill switch set it prints one line naming

@@ -40,7 +40,9 @@ Summarise the JSON for the user: `assembler_version`, `include_rows` and
 (the reading definitions the locator RESOLVED), `staged_runs` (runs an
 assembly has parked in the local tier that no ingest has yet committed or
 refused), `orphaned_ingests`, and
-`leftover_stages`. Zero writes.
+`leftover_stages`. Zero writes. The plain form counts these and warns of each
+orphaned ingest and leftover stage by name; the names of the rest are in the
+JSON alone.
 
 **`definitions` is what resolved, not what is present.** A definition is
 resolved by the position its filename holds, and it must state that same

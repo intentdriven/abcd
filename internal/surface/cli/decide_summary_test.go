@@ -96,7 +96,7 @@ func TestDecideListFront(t *testing.T) {
 		}
 	}
 	list := string(runCLI(t, "decide", "--list"))
-	if !strings.HasPrefix(list, "\n  abcd decide list\n\n  dcn-") || !strings.Contains(list, "the board keeps its last") {
+	if !strings.HasPrefix(list, "\n  abcd decide list\n\n  1 decision\n\n  dcn-") || !strings.Contains(list, "the board keeps its last") {
 		t.Errorf("decide --list:\n%s", list)
 	}
 	if a, b := runCLI(t, "decide", "--json"), runCLI(t, "decide", "--list", "--json"); !bytes.Equal(a, b) {

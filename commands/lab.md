@@ -1,6 +1,6 @@
 ---
 name: lab
-description: "List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout."
+description: "Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout."
 block: people
 ---
 
@@ -24,7 +24,10 @@ Pick the sub-verb from the user's input; with none, list the labs:
 
 The payload's `labs` each carry `id`, `pin`, `question`, `created`, `home`
 (tilde form), `probes` and `halted` (the gates holding the lab halted). An
-absent store is an empty list and is not created.
+absent store is an empty list and is not created. In a terminal, bare `abcd
+lab` counts the labs by what moves each on, and
+`abcd lab --list` lists each lab's id, probe count, question and halting
+gates, then the store; the pin is in the payload only.
 
 **Mint** a lab for one question, pinned at HEAD or at `--pin <commit>`:
 

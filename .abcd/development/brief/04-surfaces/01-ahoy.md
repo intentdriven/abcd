@@ -1735,13 +1735,21 @@ lists the copies in the approved CLI style, under the title `Copies of abcd`:
 first how many there are and whether they agree or differ, then one line per
 copy with its version, what it is (the plugin at user, project, local or
 managed scope, a plugin loaded from its folder, the binary on the command path,
-a build from source, the dogfood build) and `answering` on the one answering,
-and beneath a copy that differs the step that mends it, in grey: the host's own
+a build from source, the dogfood build) and `answering` on the one answering.
+When they differ, one warning follows the copies (dcn-2612071545079102): the
+copy behind in plain words with its version (`! This session's plugin behind:
+v0.18.1`; several are counted, `! 2 copies behind v0.18.2`, each beneath with
+its version first), then `abcd update`, whole on its grey line, when it levels
+a copy behind (a plugin copy the host recorded, or the binary on the command
+path), then grey notes: `levels every copy; /plugin updates one scope` when
+a plugin copy is behind and plugin copies sit at more than one scope, and `then start a new session` when
+the copy answering is a plugin the host loaded and it is behind. A session's
+plugin behind copies that already agree is told only `start a new session to
+load v0.18.2`. Each copy's own step stays in the JSON form: the host's own
 `claude plugin update <id> --scope <scope>` for a plugin copy of abcd's own
-marketplace, as the installed host's help gives it, with the note that a new
-session loads it (said in words where the help shows no scoped update command,
-and always in words for a copy from another marketplace, which the step names
-as such), and `abcd update` for the
+marketplace, as the installed host's help gives it (said in words where the
+help shows no scoped update command, and always in words for a copy from
+another marketplace, which the step names as such), and `abcd update` for the
 binary on the command path. A plugin root whose binary is another release than
 its manifest names is said to differ from itself, with no step. Builds from
 source are named, with the commit their checkout stands at, and left out of the
@@ -1749,7 +1757,13 @@ comparison. Copies at project scope for other projects are counted, never
 named. A copy at project or local scope for this project is a gap: abcd keeps
 one copy per computer, at user scope (dcn-2612041814302005), so the list prints
 the host command that removes it, `claude plugin uninstall <id> --scope
-<scope> --keep-data` with the copy's own scope, and never runs it. What could not be read is named under `!
+<scope> --keep-data` with the copy's own scope, and never runs it. A copy the
+project declares is no gap (dcn-2612071544547822): one whose settings file for
+its scope (`.claude/settings.json`, or `.claude/settings.local.json` at local
+scope), as committed at `HEAD` and read through git, enables its plugin id. The
+host recreates such a copy and its removal would edit a tracked file; the list
+marks it `enabled by the project's committed settings`, and `abcd update`
+levels it like any other copy. What could not be read is named under `!
 Partial`, and the list closes on `No release was looked for`, with the host
 record it read. `internal/core/copies` takes the inventory from the disk alone:
 the host's `plugins/installed_plugins.json` under its configuration folder
@@ -1759,8 +1773,8 @@ matched against the download records that name a release; a binary is read,
 never run, and nothing is guessed from a folder's name. The host's help is
 read only when a plugin copy differs. The JSON form carries the same list as
 `copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
-`differs` and its `step`, the `verdict`, `other_projects`, `partial` and
-`gaps`.
+`differs`, `declared` and its `step`, the `verdict`, `other_projects`,
+`partial` and `gaps`.
 
 **The dry run** renders the detection envelope as JSON and nothing else, so the
 plugin command can summarise state off the folder kind and the gaps and name
