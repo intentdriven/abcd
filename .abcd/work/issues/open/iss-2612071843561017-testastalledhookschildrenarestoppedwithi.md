@@ -9,7 +9,7 @@ found_during: "preflight of driveclose-1207"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/pickgit_descendants_unix_test.go"
-remedy: "Have the test wait, with a bounded poll, until the hook has written its pgid file before reading it, instead of reading it once after a fixed delay"
+remedy: "Give the hook time to record itself before the stop can land: have the hook write its pgid and child pid before anything else and signal readiness, and start the one-second deadline only once that signal is seen, or raise the forced timeout in this test so a loaded machine still lets the hook's first lines run"
 ---
 
-TestAStalledHooksChildrenAreStoppedWithIt failed once inside a whole preflight because the hook's pgid file was not yet written when the test read it, so the hook's process group read empty; it passed three of three runs alone through the narrow load gate
+TestAStalledHooksChildrenAreStoppedWithIt failed once inside a whole preflight: the hook's pgid file was empty or missing when the test read it, so the hook's process group read empty. The test forces a one-second commit timeout and reads the file only after that stop, so under load the stop can kill the hook before its first line writes the file; the child pid file read just after it shares the same race. It passed three of three runs alone through the narrow load gate.

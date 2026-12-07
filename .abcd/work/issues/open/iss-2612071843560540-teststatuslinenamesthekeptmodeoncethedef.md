@@ -9,7 +9,7 @@ found_during: "preflight of driveclose-1207"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/statusline_merging_test.go"
-remedy: "Make the test wait for the status line's cached tip read to settle before counting git starts, or count only starts after the tip moved, so a background refresh under load is not counted"
+remedy: "Find what starts the extra gits under load first, by logging each git start's caller in the test; then either hold that background read out of the counted window or count only the starts the moved tip itself causes"
 ---
 
-TestStatuslineNamesTheKeptModeOnceTheDefaultBranchMoved failed once inside a whole preflight at load about 11, with the row starting 3 git processes over a moved tip where it wants none; the same test passed three of three runs alone through the narrow load gate, so the assertion depends on timing under load
+TestStatuslineNamesTheKeptModeOnceTheDefaultBranchMoved failed once inside a whole preflight at load about 11: over a moved tip the row started 3 git processes more than it had before the tip moved, where the test wants the count unchanged (`after != before`). The same test passed three of three runs alone through the narrow load gate. The likely cause, not yet proven, is a read the status line makes in the background that lands inside the window the test counts under load.
