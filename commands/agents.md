@@ -23,8 +23,10 @@ changes no entry.
 ```
 
 Bare, it lists the session the command runs under: the one the host exports, or
-one whose host process the command descends from. With nothing on record it says
-so in one line, under a session or not, and `--json` gives the same listing with
+one whose host process the command descends from. The plain form totals the
+launches by how they ended, with the spend per key, the estimate, the tokens and
+the API time; `--list` shows one row per launch. With nothing on record it shows
+`0 launches`, under a session or not, and `--json` gives the same listing with
 nothing in it. Under neither session, as in a plain terminal, with launches on
 record, it refuses (exit 2) and names the flags, since it cannot say whose to list.
 Two scopes at once are refused the same way.
