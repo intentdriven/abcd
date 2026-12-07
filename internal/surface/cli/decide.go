@@ -46,10 +46,10 @@ import (
 // verb's bare render. It registers one sub-command, `accept`, the lifecycle move
 // the mint leaves to a person or an agent (iss-2610040758569116).
 func newDecideCommand(asJSON *bool) *cobra.Command {
-	var adr, list bool
+	var adr, list, all bool
 	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list | --reviewed <dcn-id>]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
@@ -57,10 +57,10 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` lays.\n\n" +
 			"abcd decide with no operand counts the decisions recorded, read from the folder each time, by\n" +
 			"period (this week, this month, last month, earlier), counts the ADRs, and shows the newest\n" +
-			"decision. abcd decide --list lists every decision, newest first, one row each: the id, then the\n" +
-			"decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by\n" +
-			"naming it as earlier history it does not list. Neither writes anything, and --json is the\n" +
-			"same listing with or without --list.\n\n" +
+			"decision. abcd decide --list counts the decisions and lists the newest 20, one row each: the id,\n" +
+			"then the decision cut to the width; --all lists every one. Where a frozen .abcd/work/DECISIONS.md\n" +
+			"also exists, the list ends by naming it as earlier history it does not list. None writes\n" +
+			"anything, and --json is the same listing, every decision, with or without --list or --all.\n\n" +
 			"abcd decide --adr \"<title>\" mints an architecture decision record: its id is\n" +
 			"`adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under\n" +
 			".abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches\n" +
@@ -80,6 +80,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
 			"No flag answers for the person. The mark records the git author name and the instant.",
 		Args: func(cmd *cobra.Command, args []string) error {
+			// --all is the listing with every row, so it asks for --list.
+			list = list || all
 			recording := f.recording(cmd)
 			if cmd.Flags().Changed("reviewed") {
 				switch {
@@ -140,13 +142,14 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				return mintADR(cmd, *asJSON, args[0])
 			}
 			if len(args) == 0 {
-				return listDecisions(cmd, *asJSON, list)
+				return listDecisions(cmd, *asJSON, list, all)
 			}
 			return recordDecision(cmd, *asJSON, args[0], f)
 		},
 	}
 	cmd.Flags().BoolVar(&adr, "adr", false, "mint an architecture decision record from the operand as its title, instead of recording a decision")
-	cmd.Flags().BoolVar(&list, "list", false, "list every decision, newest first, one row each; writes nothing")
+	cmd.Flags().BoolVar(&list, "list", false, "count the decisions and list the newest 20, one row each; writes nothing")
+	cmd.Flags().BoolVar(&all, "all", false, "with --list, or alone, list every decision, newest first, one row each; writes nothing")
 	enumFlag(cmd.Flags(), &f.door, "door", "", "whether the decision can be undone: ", decisions.Doors(), "; on auto a one-way door is held for the technical facilitator")
 	enumFlag(cmd.Flags(), &f.risk, "risk", "", "the decision's risk: ", decisions.Risks(), "")
 	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
@@ -289,7 +292,7 @@ func recordDecision(cmd *cobra.Command, asJSON bool, text string, f decideFlags)
 // rows the folder newest first, one row each (decide_summary.go). A file the
 // reader skipped is named on stderr, so a malformed record is never dropped in
 // silence.
-func listDecisions(cmd *cobra.Command, asJSON, rows bool) error {
+func listDecisions(cmd *cobra.Command, asJSON, rows, all bool) error {
 	repoRoot, err := decideStoreRoot(cmd, decisions.RelDir, "decisions folder")
 	if err != nil {
 		return err
@@ -304,7 +307,7 @@ func listDecisions(cmd *cobra.Command, asJSON, rows bool) error {
 	}
 	return render(cmd.OutOrStdout(), asJSON, l.Entries(), func(w io.Writer) {
 		if rows {
-			writeSummary(w, decideRowsSummary(l), false)
+			writeSummary(w, decideRowsSummary(l, all), false)
 			return
 		}
 		adrs, err := decide.Count(repoRoot)
