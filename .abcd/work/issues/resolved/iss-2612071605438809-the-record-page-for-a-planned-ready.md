@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/record/record.go"
 remedy: "read the open spec's steps in internal/core/record (spec.ReadSteps, spec.Unlanded): while any step lacks landed:, name the first such step and give abcd build <itd-N> as the next command; give spec close only when every step carries landed: or the spec lists none"
-resolution: "The record page names the first step not marked landed and gives abcd build <itd-N> until every step carries landed:, and gives spec close only then."
+resolution: "For a ready intent and its one open spec, the record page names the first step not marked landed and gives abcd build <itd-N> while one is left, gives spec close only once every step carries landed: or the spec lists none, and, when the steps cannot be read or parsed, gives abcd intent ready <itd-N> instead of the close (dcn-2612071720463816). A bundle's shared spec is not covered: its page still gives spec close whatever its steps say (iss-2612071721156877)."
 impact: fix
 resolved_by:
   commit: "54e1048ce"
