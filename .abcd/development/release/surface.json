@@ -1853,6 +1853,13 @@
           "hidden": false
         },
         {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "in-work",
           "shorthand": "",
           "type": "int",

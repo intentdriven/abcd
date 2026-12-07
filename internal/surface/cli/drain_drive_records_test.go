@@ -184,7 +184,7 @@ func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {
 	}
 	out.Reset()
 	errb.Reset()
-	if code := Run([]string{"drain"}, &out, &errb); code != 0 {
+	if code := Run([]string{"drain", "--full"}, &out, &errb); code != 0 {
 		t.Fatalf("the typed drain exits %d:\n%s%s", code, out.String(), errb.String())
 	}
 	text := out.String()
