@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
@@ -562,6 +564,10 @@ func resolveProvenance(req ResolveRequest) (*ResolvedBy, error) {
 // maxCommitAnswer bounds what git may answer about one stamped commit.
 const maxCommitAnswer = 1 << 16
 
+// commitCheckTimeout bounds the whole reachability check, since a hook can
+// reach resolve and a hook runs on the host's clock.
+const commitCheckTimeout = 30 * time.Second
+
 // commitReachable refuses a --commit stamp RS003 would refuse later, at
 // preflight or CI, on every branch carrying the record
 // (iss-2612061106219727): one that names no commit in this repository, and one
@@ -575,7 +581,9 @@ func commitReachable(repoRoot, sha string) error {
 	if !gitutil.RepoShaped(repoRoot) {
 		return nil
 	}
-	_, missing, err := gitutil.RunCappedExitOneAsStored(repoRoot, maxCommitAnswer, "rev-parse", "--verify", "-q", sha+"^{commit}")
+	ctx, cancel := context.WithTimeout(context.Background(), commitCheckTimeout)
+	defer cancel()
+	_, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "rev-parse", "--verify", "-q", sha+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("resolve: --commit %s: reading the commit: %w; nothing written", sha, err)
 	}
@@ -585,7 +593,7 @@ func commitReachable(repoRoot, sha string) error {
 	if storepath.HasStoreShape(repoRoot) {
 		return nil
 	}
-	_, off, err := gitutil.RunCappedExitOneAsStored(repoRoot, maxCommitAnswer, "merge-base", "--is-ancestor", sha, "HEAD")
+	_, off, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "merge-base", "--is-ancestor", sha, "HEAD")
 	if err != nil {
 		return fmt.Errorf("resolve: --commit %s: reading whether HEAD reaches it: %w; nothing written", sha, err)
 	}
@@ -593,7 +601,7 @@ func commitReachable(repoRoot, sha string) error {
 		return nil
 	}
 	held := "no branch"
-	if out, err := gitutil.RunCapped(repoRoot, maxCommitAnswer, "branch", "--all", "--contains", sha, "--format=%(refname:short)"); err == nil {
+	if out, err := gitutil.RunCappedContext(ctx, repoRoot, maxCommitAnswer, "branch", "--all", "--contains", sha, "--format=%(refname:short)"); err == nil {
 		if names := strings.Fields(out); len(names) > 0 {
 			held = termsafe.SanitizeLine(strings.Join(names, ", "))
 		}
