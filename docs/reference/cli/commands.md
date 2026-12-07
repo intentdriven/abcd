@@ -1839,7 +1839,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
 
-**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
 Work the open issue ledger unattended: fix the issues that need no decision, and
 hand the rest back by kind. Which issues need no decision is this repository's own
@@ -2179,10 +2179,18 @@ list clears when the drain ends, except that a drive carries it into each next d
 it begins and clears it as the drive ends over an ended drain; a drive that ends with
 a drain still in progress leaves the list on that drain until that drain ends.
 
+A move's text is a short summary: the move it made beside the title, each warning in a few words
+with the command that clears it beneath, what the move did, the drain's pull requests and hand-backs
+so far, the hand-backs in one row per command that clears them, largest first, and the one command
+to run next. --full prints instead the whole of what the move read and did: the rule, the order, the
+cap and the pace, every lane with its outcome, every hand-back with its route, the rule's flags, the
+pull requests, the counts and the next step in words. --json carries every field either says.
+
 While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a
-session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,
-naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not
-change. In the managed mode and on --dry-run nothing prints. abcd reads one setting in the session's environment, and every doubt reads as off a profile, a host
+session whose setting reads as off a profile warns, after the move: its summary carries the line
+"! Session off a profile" with abcd start beneath, and with --full or --json one line on stderr opening
+WARNING: names what abcd cannot check and is addressed to the person; it never refuses and the exit
+code does not change. In the managed mode and on --dry-run nothing prints. abcd reads one setting in the session's environment, and every doubt reads as off a profile, a host
 reporting no such setting included. This reads one setting and proves no wall, and the setting's value
 changes nothing the session holds. abcd start, typed by the person in a plain
 terminal, starts a session on a profile. A profile is a separate login and settings on one operating-system
@@ -2202,6 +2210,7 @@ passes that issue over as held.
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
       --dry-run[=true|false]          count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
+      --full[=true|false]             a move's whole text instead of its summary: the rule, pace and lanes, every lane and hand-back, the rule's flags and the next step, with the session's warnings in full
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
       --judgement string              the host's answer to the judgement the drain awaits, at the path its request names
       --list[=true|false]             the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing
@@ -2229,6 +2238,7 @@ abcd drain --drive
   abcd drain --show notes
   abcd drain --dry-run --json
   abcd drain --max 3
+  abcd drain --full
   abcd drain --json
   abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json
 ```

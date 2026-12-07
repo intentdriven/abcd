@@ -88,6 +88,54 @@ Then run the drain, one move at a time:
 "${CLAUDE_PLUGIN_ROOT}/abcd" drain --max 3 --json    # at most three lanes
 ```
 
+In a terminal, a move without `--json` draws a summary in the same style: the
+move it made beside the title (`lane opened`, `judgement asked`, `waiting`,
+`waiting on origin`, `ended` or `one move`), each warning in a few words with the
+command that clears it beneath, what the move did in one or two lines, the
+drain's pull requests and hand-backs so far, the hand-backs in one row per
+command that clears them, largest first, and the one command to run next:
+
+      abcd drain lane opened
+
+      ! Session off a profile
+        abcd start
+
+      1 lane opened
+      iss-2612071200000188
+
+      ✓ Pull requests  120
+      ✗ Handed back     61
+         ├─ Intents to plan      22
+         │  abcd intent interview <id>
+         ├─ Needs a decision     14
+         │  abcd decide --adr "<title>"
+         ├─ Needs a build        12
+         │  abcd build <id>
+         ├─ Remedy to rewrite     8
+         │  abcd capture remedy <id>
+         ├─ Stuck lanes           3
+         │  abcd implement step --discard <lane>
+         └─ No file named         2
+
+      Run abcd implement step --run run-2612071200000188
+
+A hand-back counts under the row that clears it: an intent a lane promoted is
+planned (`abcd intent interview <id>`); a user-visible change this checkout
+could not promote is promoted where the record is held (`abcd capture promote
+<id>`); a trust rule takes a decision record; a design finding or a second
+package takes a reviewed build; a lane out of fix rounds and a pull request closed
+unmerged take a rewritten remedy, which re-admits the issue; a stuck lane is discarded; an issue whose `found_at` names
+no file has no command. The Run line is the host's answer to a judgement
+awaited, the step that drives a lane in work, `abcd drain` again at the time a
+waiting drain looks again, and, once a drain has ended, the largest row's
+command (`abcd implement outage` after a lost connection). The issues the rule
+hands back are the dry run's to show (`abcd drain --dry-run`, `--show <kind>`).
+`abcd drain --full` makes the same move and prints instead the whole of what it
+read and did: the rule, the order, the cap and the pace, every lane with its
+outcome, every hand-back with its route, the rule's flags, the pull requests,
+the counts and the next step in words, with the session's warnings in full on
+stderr. `--full` takes no `--json`, `--dry-run`, `--list` or `--show`.
+
 ## From a plain terminal
 
 This page always calls the drain one move at a time, and an agent never drives
@@ -1523,9 +1571,11 @@ from a plain terminal. Otherwise:
 
 **A session whose setting reads as off a profile is warned while the away mode
 holds.** While `abcd mode autonomous` holds, or its record cannot be read, every
-move of a drain, not only the first, prints, after the move, one line on stderr
-opening `WARNING:` when the setting `/abcd:mode` describes reads as off a profile,
-and says why when the record was the doubt: a later move may be another session's.
+move of a drain, not only the first, warns after the move when the setting
+`/abcd:mode` describes reads as off a profile: a later move may be another
+session's. The summary carries it as `! Session off a profile` with `abcd start`
+beneath; with `--full` or `--json` it is one line on stderr opening `WARNING:`,
+which says why when the record was the doubt.
 Pass the line on to the person, as it asks. Nothing is refused and the exit code
 does not change. In the managed mode and on `--dry-run` it prints nothing.
 This reads one setting and proves no wall, and the setting's value changes nothing
@@ -1791,7 +1841,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain drain` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
   - The example calls are these:
     - `abcd drain --drive`
     - `abcd drain --drive --yes --max 3`
@@ -1800,6 +1850,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
     - `abcd drain --show notes`
     - `abcd drain --dry-run --json`
     - `abcd drain --max 3`
+    - `abcd drain --full`
     - `abcd drain --json`
     - `abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json`
   - What usually follows:
