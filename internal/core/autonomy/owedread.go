@@ -714,10 +714,12 @@ func runDriver(rt *os.Root, runDir string) runDriverRec {
 	}
 	var c struct {
 		Driver *struct {
-			Session   string `json:"session"`
-			PID       int    `json:"pid"`
-			StartUnix int64  `json:"start_unix"`
-			SlackMS   int64  `json:"slack_ms"`
+			Session    string `json:"session"`
+			PID        int    `json:"pid"`
+			StartUnix  int64  `json:"start_unix"`
+			SlackMS    int64  `json:"slack_ms"`
+			StartTicks int64  `json:"start_ticks"`
+			BootID     string `json:"boot_id"`
 		} `json:"driver"`
 	}
 	if json.Unmarshal(raw, &c) != nil || c.Driver == nil {
@@ -728,7 +730,11 @@ func runDriver(rt *os.Root, runDir string) runDriverRec {
 		d.session = c.Driver.Session
 	}
 	if c.Driver.PID > 1 && c.Driver.StartUnix > 0 && c.Driver.SlackMS >= 0 {
-		d.host = sessionname.Host{PID: c.Driver.PID, StartUnix: c.Driver.StartUnix, Slack: time.Duration(c.Driver.SlackMS) * time.Millisecond}
+		// The driver's start on the boot clock is read where the record keeps one, so
+		// the process is judged as the loop judges it: by that start where the table
+		// holds one too.
+		d.host = sessionname.Host{PID: c.Driver.PID, StartUnix: c.Driver.StartUnix, Slack: time.Duration(c.Driver.SlackMS) * time.Millisecond,
+			StartTicks: c.Driver.StartTicks, BootID: c.Driver.BootID}
 	}
 	return d
 }
@@ -2062,7 +2068,7 @@ func (r *owedReader) waitForCut() {
 			prList(armed), showTime(fetched), int(holdViewWindow/time.Hour))
 		return
 	}
-	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking)
+	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking, claim.LegacyReleaseTracking)
 	if err != nil {
 		if !r.cutShort(true) {
 			r.note("the release reservations as last fetched could not be listed (%s), so the arming of %s is owed as before",
@@ -2071,7 +2077,7 @@ func (r *owedReader) waitForCut() {
 		return
 	}
 	if len(strings.Fields(refs)) > holdRefCap {
-		r.note("whether a release cut holds the arming of %s is not read: more than %d release reservations are listed as last fetched, more than cuts leave, so the stop check does not judge them and the arming is owed as before; abcd peers names them",
+		r.note("whether a release cut holds the arming of %s is not read: more than %d release reservations are listed as last fetched, more than cuts leave, so the stop check does not judge them and the arming is owed as before; abcd peers --list names them",
 			prList(armed), holdRefCap)
 		return
 	}

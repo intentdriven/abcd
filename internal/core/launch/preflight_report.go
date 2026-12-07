@@ -10,10 +10,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Report modes: which run wrote the report.
@@ -55,7 +59,54 @@ type PreflightReport struct {
 	// and has not shipped (itd-2609212103572513). It is a report, not a gate:
 	// it never changes the verdict.
 	Targets []TargetedIntent `json:"targets,omitempty"`
+	// Cut is the release cut the preview read beside the bundle: the next
+	// tag, the base tag and the guard's findings (spc-2610040741034208 step
+	// 4). A preview's report carries it once the front door hands it in; a
+	// cut's report, and a report written before it was kept, carry none.
+	Cut *ReleaseCut `json:"cut,omitempty"`
 }
+
+// ReleaseCut is the release cut a preview reads beside its bundle, as the
+// pre-flight report keeps it (spc-2610040741034208 step 4, D25): the tag the
+// next release would carry, the tag the cut is measured from, and every
+// finding the unfixed-findings guard names, each by its record id and
+// severity. It is the source of the dashboard's Next release and Next release
+// cut tiles, so the dashboard reads a record `abcd launch --dry-run` owns
+// rather than cutting a release itself. The cut is read above this package
+// (internal/core/release reaches it through the changelog), so the front door
+// hands it in as data. Every field is optional: a report written before the
+// cut was kept reads with Cut nil, and a cut that could not be read keeps
+// only why.
+type ReleaseCut struct {
+	// NextTag is the derived version as a git tag, empty when the cut
+	// releases nothing or refused before deriving one.
+	NextTag string `json:"next_tag,omitempty"`
+	// BaseTag is the release tag the cut is measured from, empty when none
+	// resolved.
+	BaseTag string `json:"base_tag,omitempty"`
+	// Findings is every finding the guard names: the unfixed ones that
+	// block, the waived ones it lets through, and the ones deleted instead
+	// of answered.
+	Findings []CutFinding `json:"findings,omitempty"`
+	// Error says why the cut could not be read, in place of the rest.
+	Error string `json:"error,omitempty"`
+}
+
+// CutFinding is one finding the guard names: its record id, its severity as
+// the record states it ("" when it states none), and which of the guard's
+// lists named it.
+type CutFinding struct {
+	ID       string `json:"id"`
+	Severity string `json:"severity"`
+	Status   string `json:"status"`
+}
+
+// The guard's lists a CutFinding comes from.
+const (
+	CutFindingUnfixed = "unfixed"
+	CutFindingWaived  = "waived"
+	CutFindingDeleted = "deleted"
+)
 
 // PreflightReport is the preview's pre-flight record. The clock is the
 // caller's: a report is a durable artefact, and a core that read the clock
@@ -172,6 +223,9 @@ func (rep PreflightReport) Markdown() string {
 		}
 		section("Targeted, not shipped", lines)
 	}
+	if rep.Cut != nil {
+		b.WriteString(rep.Cut.Markdown())
+	}
 	if rep.Parity != nil {
 		b.WriteString(rep.Parity.Markdown())
 	}
@@ -180,6 +234,201 @@ func (rep PreflightReport) Markdown() string {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", g.Name, orDash(g.Tier), g.Status, strings.ReplaceAll(g.Detail, "|", "\\|"))
 	}
 	return b.String()
+}
+
+// Markdown renders the cut's section of the report: the tags, and each
+// finding the guard names by its record id, severity and list; or why the cut
+// was not read.
+func (c ReleaseCut) Markdown() string {
+	var b strings.Builder
+	b.WriteString("\n## Release cut\n\n")
+	if c.Error != "" {
+		fmt.Fprintf(&b, "- not read: %s\n", c.Error)
+		return b.String()
+	}
+	fmt.Fprintf(&b, "- next tag: %s\n", orDash(c.NextTag))
+	fmt.Fprintf(&b, "- base tag: %s\n", orDash(c.BaseTag))
+	if len(c.Findings) == 0 {
+		b.WriteString("- findings the guard names: none\n")
+	}
+	for _, f := range c.Findings {
+		sev := f.Severity
+		if sev == "" {
+			sev = "no severity"
+		}
+		fmt.Fprintf(&b, "- %s (%s, %s)\n", f.ID, sev, f.Status)
+	}
+	return b.String()
+}
+
+// CutUnreadReason is what a report keeps for a cut that could not be read:
+// one fixed sentence, never the error itself, which can name a path or quote
+// a record. The dry run prints the error on the terminal that ran it.
+const CutUnreadReason = "the release cut could not be read; the dry run's own output says why"
+
+// The shapes a kept cut's fields may take. A tag is a release tag as the cut
+// derives one; a finding's id is an issue record's; a severity is one of the
+// capture schema's, or "" for a record that states none or one no reader can
+// grade; a status is one of the guard's three lists.
+var (
+	cutTagRe       = regexp.MustCompile(`^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:-[0-9A-Za-z.-]{1,64})?$`)
+	cutFindingIDRe = regexp.MustCompile(`^iss-[0-9A-Za-z]{1,40}$`)
+)
+
+// maxCutFindings bounds the findings a kept cut carries, and maxCutErrorRunes
+// the reason it keeps in their place.
+const (
+	maxCutFindings   = 256
+	maxCutErrorRunes = 200
+)
+
+// NormaliseReleaseCut is c as a report keeps it and a reader returns it: a
+// tag that is not a release tag's shape is dropped; a finding is kept only
+// when its id is an issue record's and its status one of the guard's lists,
+// its severity kept only when it is one the capture schema names, and at most
+// maxCutFindings of them; the reason a cut was not read is masked to one line
+// and cut. The writer (the dry run's front door) and the reader both pass the
+// cut through it, so a report laid by another hand reads in the same shapes
+// the dry run writes. Nil stays nil.
+func NormaliseReleaseCut(c *ReleaseCut) *ReleaseCut {
+	if c == nil {
+		return nil
+	}
+	out := &ReleaseCut{}
+	if cutTagRe.MatchString(c.NextTag) {
+		out.NextTag = c.NextTag
+	}
+	if cutTagRe.MatchString(c.BaseTag) {
+		out.BaseTag = c.BaseTag
+	}
+	for _, f := range c.Findings {
+		if len(out.Findings) == maxCutFindings {
+			break
+		}
+		if !cutFindingIDRe.MatchString(f.ID) {
+			continue
+		}
+		switch f.Status {
+		case CutFindingUnfixed, CutFindingWaived, CutFindingDeleted:
+		default:
+			continue
+		}
+		sev := ""
+		for _, known := range issueschema.Severities {
+			if f.Severity == known {
+				sev = known
+			}
+		}
+		out.Findings = append(out.Findings, CutFinding{ID: f.ID, Severity: sev, Status: f.Status})
+	}
+	if r := []rune(strings.TrimSpace(termsafe.SanitizeLine(c.Error))); len(r) > 0 {
+		if len(r) > maxCutErrorRunes {
+			r = r[:maxCutErrorRunes]
+		}
+		out.Error = string(r)
+	}
+	return out
+}
+
+// maxPreflightReportBytes caps a report on read. A report is a few gate rows
+// and their findings; one near this size is not one the launch verbs wrote.
+const maxPreflightReportBytes = 2 << 20
+
+// maxPreviewDirs bounds how many report directories readLatestPreview looks
+// in, newest first, for a preview: cuts write reports too, and a run of cuts
+// with no preview between them is short.
+const maxPreviewDirs = 16
+
+// reportDirStamp is the name WritePreflightReport gives a report's directory:
+// the report's instant, and a suffix for a later run in the same second.
+var reportDirStamp = regexp.MustCompile(`^([0-9]{8}T[0-9]{6}Z)(?:-[0-9]{3,})?$`)
+
+// readLatestPreview reads the newest preview's pre-flight report in the
+// checkout at repoRoot: the report `abcd launch --dry-run` last left in the
+// local tier, which the dashboard's Next release and Next release cut tiles
+// read (spc-2610040741034208 step 4; step 11 exports it when the dashboard's
+// tiles call it, since an exported function nothing outside its package
+// reaches fails the reach audit until then). It writes nothing.
+//
+// Every level from the checkout down to each report's own directory is
+// walked as a real directory and never through a symlink, and each report is
+// read as a regular file within its cap, never through a symlinked leaf. Only
+// a directory named as the writer names one is read, and only a report whose
+// own recorded instant is the one its directory is named for, so a report
+// laid under a later name than its time cannot stand above the dry runs that
+// follow it. The cut it returns has passed NormaliseReleaseCut. ok is false,
+// with no error, when no preview's report is there; a report written before
+// the cut was kept reads with Cut nil, and a directory or report that cannot
+// be read is skipped for the next newest. An error means the reports'
+// directory is there and could not be read, and names no path.
+func readLatestPreview(repoRoot string) (PreflightReport, bool, error) {
+	repoRoot = fsutil.RealExistingPath(repoRoot)
+	if ok, err := fsutil.ProbeRealDirAll(repoRoot, preflightReportRelDir); err != nil {
+		return PreflightReport{}, false, errors.New("the pre-flight reports' directory is not a real directory, so no report was read")
+	} else if !ok {
+		return PreflightReport{}, false, nil
+	}
+	dir, err := fsutil.OpenRealDirIn(repoRoot, preflightReportRelDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return PreflightReport{}, false, nil
+		}
+		return PreflightReport{}, false, errors.New("the pre-flight reports' directory could not be opened, so no report was read")
+	}
+	f, err := dir.Open(".")
+	dir.Close()
+	if err != nil {
+		return PreflightReport{}, false, errors.New("the pre-flight reports' directory could not be listed")
+	}
+	entries, err := f.ReadDir(-1)
+	f.Close()
+	if err != nil {
+		return PreflightReport{}, false, errors.New("the pre-flight reports' directory could not be listed")
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() && e.Type()&os.ModeSymlink == 0 && reportDirStamp.MatchString(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	// A directory is named for its report's instant (and a suffix for a
+	// second run in the same second), so the names sort by age.
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	if len(names) > maxPreviewDirs {
+		names = names[:maxPreviewDirs]
+	}
+	for _, name := range names {
+		rep, ok := readPreviewIn(repoRoot, name)
+		if ok {
+			return rep, true, nil
+		}
+	}
+	return PreflightReport{}, false, nil
+}
+
+// readPreviewIn reads the report in the directory name under the reports'
+// directory, walked afresh from the checkout as real directories, and
+// returns it when it is a preview whose recorded instant names that
+// directory, with its cut normalised.
+func readPreviewIn(repoRoot, name string) (PreflightReport, bool) {
+	run, err := fsutil.OpenRealDirIn(repoRoot, preflightReportRelDir+"/"+name)
+	if err != nil {
+		return PreflightReport{}, false
+	}
+	defer run.Close()
+	data, err := fsutil.ReadGuardedInRoot(run, "preflight.json", maxPreflightReportBytes)
+	if err != nil {
+		return PreflightReport{}, false
+	}
+	var rep PreflightReport
+	if err := json.Unmarshal(data, &rep); err != nil || rep.Mode != ModePreview {
+		return PreflightReport{}, false
+	}
+	if m := reportDirStamp.FindStringSubmatch(name); m == nil || m[1] != rep.At.UTC().Format("20060102T150405Z") {
+		return PreflightReport{}, false
+	}
+	rep.Cut = NormaliseReleaseCut(rep.Cut)
+	return rep, true
 }
 
 func orDash(s string) string {

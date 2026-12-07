@@ -26,8 +26,10 @@ package sweep
 //     of abcd's coordination branches.
 //
 // Never deleted: the default branch, a release branch, a reservation branch
-// (abcd-reserved/*, which only the reservation sweep's workflow deletes), a
-// status branch, origin's HEAD, and a branch the sweep cannot show merged.
+// (abcd/reserve/*, or abcd-reserved/* as an older release named it, which only
+// the reservation sweep's workflow deletes), a status branch, the spot-check's
+// store, any other branch in abcd's folder abcd/, origin's HEAD, and a branch
+// the sweep cannot show merged.
 // Only refs under refs/heads/ are ever named in a delete, so a tag never is.
 //
 // The judgement reaches no remote: it reads origin's branches as the
@@ -442,10 +444,14 @@ func neverDeleted(name, defName string) string {
 		return "origin's HEAD"
 	case defName != "" && name == defName:
 		return "the default branch"
-	case strings.HasPrefix(ref, claim.RefPrefix):
+	case strings.HasPrefix(ref, claim.RefPrefix), strings.HasPrefix(ref, claim.LegacyRefPrefix):
 		return "a reservation branch, which only the reservation sweep's workflow deletes"
-	case strings.HasPrefix(ref, claim.StatusRefPrefix):
+	case strings.HasPrefix(ref, claim.StatusRefPrefix), strings.HasPrefix(ref, claim.LegacyStatusRefPrefix):
 		return "a status branch, which holds a person's announcements"
+	case name == claim.SpotcheckBranch, name == claim.LegacySpotcheckBranch:
+		return "the spot-check's store, which is kept for ever"
+	case strings.HasPrefix(ref, claim.FolderRefPrefix):
+		return "a branch in abcd's own folder, abcd/, which only abcd writes"
 	case strings.HasPrefix(strings.ToLower(name), "release"):
 		return "a release branch"
 	}
@@ -465,6 +471,7 @@ func (rj *remoteJudge) row(b remoteBranch) Row {
 		return row
 	}
 	if why := neverDeleted(b.name, rj.defName); why != "" {
+		row.Why = WhyProtected
 		return keep("never deleted: "+why, Evidence{Kind: KindProtected, Strength: Proven, Detail: why})
 	}
 	if rj.def == "" {
@@ -476,6 +483,7 @@ func (rj *remoteJudge) row(b remoteBranch) Row {
 	}
 	merged, by := store.Merged(rj.root, rj.def, b.tracking, b.tip, rj.merged)
 	if !merged {
+		row.Why = WhyUnmerged
 		return keep("never deleted: the sweep cannot show it is merged into "+displayRef(rj.def),
 			Evidence{Kind: KindMerged, Strength: Proven, Detail: "unmerged"})
 	}
@@ -514,7 +522,7 @@ func (rj *remoteJudge) holds(b remoteBranch, open, bases map[string][]string, op
 		}
 	}
 	ev = append(ev, rj.reservationsHoldingEvery()...)
-	if pr, bad := branchHazard(rj.def, rj.wts, rj.held, b.name); bad {
+	if pr, bad := branchHazard(rj.def, rj.wts, rj.held, b.name, true); bad {
 		ev = append(ev, Evidence{Kind: KindDeleteProof, Strength: Proven, Detail: pr.Failed})
 	}
 	for _, wt := range rj.wts {

@@ -107,7 +107,7 @@ func TestLaunchDryRunReportsUncommittedRecords(t *testing.T) {
 	r.Write(".abcd/config/artefact.json", `{"kind": "plugin"}`+"\n")
 	r.Write(".abcd/config/launch-payload.json", `{"includes": [".claude-plugin", "CHANGELOG.md"]}`+"\n")
 
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s\n%v", code, out, err)
 	}

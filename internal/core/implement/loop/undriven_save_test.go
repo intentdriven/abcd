@@ -799,11 +799,15 @@ func TestADrivesTakeUpOfARunLeftAtItsVersionPassesTheLaneOver(t *testing.T) {
 	if strings.Contains(said[0], "another drive took the issue up") {
 		t.Fatalf("the drive says another drive took the issue up: %s", said[0])
 	}
-	for _, part := range []string{left.Reason, left.Remedy} {
-		if !strings.Contains(said[0], fsutil.RedactHome(part)) {
+	// The remedy's step is a host session's, so the line keeps the judge's
+	// reason and the take-over and leaves the step to the Host detail
+	// (hostFreeNoteEvent).
+	for _, part := range []string{fsutil.RedactHome(left.Reason), "`abcd implement resume --take " + runID + "` takes it over"} {
+		if !strings.Contains(said[0], part) {
 			t.Fatalf("the line does not keep the judge's %q: %s", part, said[0])
 		}
 	}
+	noHostVerb(t, said[0])
 	if !slices.Equal(drive.o.Drain.PassedLanes, []string{runID}) || len(drive.passedLanes) != 1 || drive.passedLanes[0].Run != runID {
 		t.Fatalf("the moves after are not given the lane to leave: %v %+v", drive.o.Drain.PassedLanes, drive.passedLanes)
 	}

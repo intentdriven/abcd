@@ -1,12 +1,15 @@
 package ahoy
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 
 	"github.com/intentdriven/abcd/internal/abcdrepo"
 	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/vintage"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -42,15 +45,15 @@ const VintageSourceCheckoutTip = "checkout tip"
 type VintageStatus struct {
 	Mode     string         // install mode ("dev (tip build)" / "pinned" / "" / shadowed)
 	Report   vintage.Report // outcome + current + expected
-	Source   string         // reference name: "checkout tip" / "plugin manifest pin"; "" when the current vintage is undeterminable
+	Source   string         // reference name: "checkout tip" / "plugin manifest" / "download record"; "" when the current vintage is undeterminable
 	RepoRoot string         // the source checkout root, when the tip was the reference
 }
 
 // Vintage assembles the running binary's vintage picture for cwd. It resolves the
 // install mode and the plugin root, reads the binary's own build vintage, and
 // picks the applicable disk reference: the source checkout tip when cwd is
-// abcd's own checkout (the dogfood case), otherwise the plugin-cache manifest
-// pin. It never touches the network.
+// abcd's own checkout (the dogfood case), otherwise the version the plugin
+// root's own manifest names. It never touches the network.
 func Vintage(cwd string) VintageStatus {
 	abs, err := filepath.Abs(cwd)
 	if err != nil {
@@ -58,17 +61,54 @@ func Vintage(cwd string) VintageStatus {
 	}
 	pluginRoot, pluginOK := resolvePluginRoot()
 	mode := detectInstallMode(pluginRoot, pluginOK)
-	pinTag := ""
+	ref, source := "", VintageSourceManifest
 	if pluginOK {
-		pinTag = readPinnedTag(pluginRoot, abs)
+		ref, source = rootReference(pluginRoot)
 	}
-	return vintageFrom(currentVintage(), mode, abs, core.Version, pinTag)
+	return vintageFromRef(currentVintage(), mode, abs, core.Version, ref, source)
+}
+
+// VintageSourceManifest and VintageSourceDownloadRecord name the two
+// references a plugin root is judged against.
+const (
+	VintageSourceManifest       = "plugin manifest"
+	VintageSourceDownloadRecord = "download record"
+)
+
+// rootReference is the release a plugin root is judged against, and its name:
+// the version the root's own manifest names, which one root has whichever
+// session asks (iss-2611251806207803); without a readable manifest, the
+// root's own download record, called what it is. The plugin data folder the
+// environment names is never the reference: a root provisioned under one
+// folder was judged against another's record, and one binary gave three
+// answers about itself.
+func rootReference(pluginRoot string) (string, string) {
+	raw, err := fsutil.ReadGuarded(filepath.Join(pluginRoot, filepath.FromSlash(copies.ManifestRel)), maxPathEntryBytes)
+	if err == nil {
+		var m struct {
+			Version string `json:"version"`
+		}
+		if json.Unmarshal(raw, &m) == nil {
+			if v := copies.Normalize(m.Version); v != "" {
+				return v, VintageSourceManifest
+			}
+		}
+	}
+	if tag := metaReleaseTag(filepath.Join(pluginRoot, ".binary-meta")); tag != "" {
+		return tag, VintageSourceDownloadRecord
+	}
+	return "", VintageSourceManifest
 }
 
 // vintageFrom is the pure assembly, split from Vintage so its branch selection
 // can be exercised with an explicit current vintage, a fixture checkout, and an
 // explicit version/pin — no rebuild of the test binary required.
 func vintageFrom(cur vintage.Current, mode, cwd, version, pinTag string) VintageStatus {
+	return vintageFromRef(cur, mode, cwd, version, pinTag, VintageSourceManifest)
+}
+
+// vintageFromRef is vintageFrom with the reference's name.
+func vintageFromRef(cur vintage.Current, mode, cwd, version, pinTag, source string) VintageStatus {
 	// An undeterminable current vintage is terminal: no reference can make an
 	// unknown binary fresh, so report it directly. The rebuild fix — not a disk
 	// reference — is the out, so no Source is named.
@@ -82,13 +122,13 @@ func vintageFrom(cur vintage.Current, mode, cwd, version, pinTag string) Vintage
 	if rep := vintage.Compare(cur, vintage.CheckoutTip(cwd, cur.Revision)); rep.Outcome != vintage.Unknown {
 		return VintageStatus{Mode: mode, Report: rep, Source: VintageSourceCheckoutTip, RepoRoot: cwd}
 	}
-	// Everywhere else: the stamped version against the plugin-cache manifest pin.
+	// Everywhere else: the stamped version against the root's own reference.
 	// A "dev"/empty version is itself undeterminable as a pinned vintage.
 	pinCur := vintage.Current{Revision: version, Known: version != "" && version != "dev"}
 	return VintageStatus{
 		Mode:   mode,
 		Report: vintage.Compare(pinCur, vintage.PinnedVersion(pinTag)),
-		Source: "plugin manifest pin",
+		Source: source,
 	}
 }
 
@@ -250,30 +290,6 @@ func (v VintageStatus) renderRef() string {
 // recorded, or a local dev build's (detect's version.upgrade gap,
 // iss-2608241115259170).
 func isDevOrUnknown(v string) bool { return v == "" || v == "dev" }
-
-// readPinnedTag reads the release tag the bootstrap's provenance record pins,
-// or "" when no record answers. The root-local .binary-meta wins when present —
-// it is written only by the degraded per-root fetch, so it describes exactly
-// this root's binary (a migrated pre-cache root included, whose binary stays
-// put while the shared cache moves on). A cache-provisioned root carries no
-// root-local record; for it the tag comes from the persistent data dir's
-// cache/binary-meta (spc-35), reached through the hook's environment or the
-// root's .data-dir stamp (pluginDataDir). The same precedence lives in
-// internal/surface/cli/skew.go's readSkewMeta; the two readers should be
-// consolidated if either record changes shape again.
-func readPinnedTag(pluginRoot, cwd string) string {
-	if tag := metaReleaseTag(filepath.Join(pluginRoot, ".binary-meta")); tag != "" {
-		return tag
-	}
-	// The data directory passes the same shape check as every other reader of
-	// it (dataDirHazard): a relative, in-repository or world-writable one is a
-	// value the harness never produces, and its record would otherwise supply
-	// the tag staleBinaryRefusal trusts (iss-2609020630242279).
-	if data := pluginDataDir(pluginRoot).dir; data != "" && dataDirHazard(data, cwd) == "" {
-		return metaReleaseTag(filepath.Join(data, "cache", "binary-meta"))
-	}
-	return ""
-}
 
 // metaReleaseTag extracts release_tag from one bootstrap-written key=value
 // record, or "" when the file is absent, unreadable, or carries no tag.

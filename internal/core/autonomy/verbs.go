@@ -183,6 +183,9 @@ type BackResult struct {
 	Record *Record
 	// Lines are the record's lines, printed one each.
 	Lines []string
+	// Queued are the queued steps those lines print, as read, before the
+	// record kept is fitted (Record.Fit can let the oldest go).
+	Queued []QueuedStep
 	// Notes say what could not be read or done as usual on the way to
 	// ending the mode (a record past its bound, unparsable or not safely
 	// this account's; a lock held past its timeout), one line each.

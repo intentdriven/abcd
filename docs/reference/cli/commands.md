@@ -36,7 +36,8 @@ and staleness it reports are unchanged.
 
 ```
       --agent[=true|false]      with --help, list the verbs agents and hosts call as well, each naming the page to read next
-      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged
+      --edit[=true|false]       with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler
+      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows
       --json[=true|false]       emit machine-readable JSON on stdout; a refusal is a {"abcd":"error","error":…,"exit_code":…} object on stdout too, with "code", "hint" and "next" once the refusal is coded (abcd explain <code>), and exits non-zero
       --no-color[=true|false]   render the banner and the board without color
       --version[=true|false]    print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)
@@ -88,15 +89,26 @@ abcd agents --all
 
 Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once.
 
-**Usage:** `abcd ahoy [flags]`
+**Usage:** `abcd ahoy [--list | --show <part>] [flags]`
+
+Detect abcd's install state in this folder and list its gaps.
+
+The text is a summary: a short warning for what was not checked or is out of date,
+how far this binary is behind what it is compared with, and the gaps by what
+clears them, largest first: every gap an install closes in one row under
+`abcd ahoy install`, every other gap in a row with its own step. --show gaps lists
+every gap with its step, --show banlist the banlist's hooks, layers and reach, and
+--list prints the whole detection. --json carries everything whichever is asked.
 
 **Flags:**
 
 ```
       --dry-run[=true|false]     print the detection result as its JSON envelope, whether or not --json is passed
       --identity[=true|false]    check git's commit author and committer against the identity you recorded on this machine, exiting non-zero when either diverges or is a machine identity (for a pre-commit hook or CI)
+      --list[=true|false]        print the whole detection: plugin root, vintage, every gap, the guard and the banlist
       --providers[=true|false]   explain the optional OpenAI-compatible provider adapter, list the providers configured on this machine and where a key can live
       --remote[=true|false]      audit this repository's GitHub settings against abcd's baseline, one line per setting, and say what the remote apply sub-verb would change
+      --show string              list one part of the detection: gaps, banlist
 ```
 
 **Example:**
@@ -415,7 +427,8 @@ long it stands (default 30m, from 1m to 24h). An announcement carries no free te
 question points at the item, and the conversation happens there.
 
 The announcement is one commit that changes no file on your own status branch,
-abcd-status/<your holder id> on the remote named origin, carrying the kind,
+abcd/status/<your holder id> on the remote named origin (carrying on from
+abcd-status/<your holder id> where an older release made only that), carrying the kind,
 the item, you as sender (your holder id), this working copy, the time sent and
 the expiry. The verb lists the status branches on origin (git ls-remote),
 fetches each one named by a holder id or a lower-case GitHub username (the
@@ -813,6 +826,17 @@ File an issue from quoted text, or render the ledger's status bare: Writes one r
 
 **Usage:** `abcd capture [text] [flags]`
 
+File an issue from quoted text, or show the ledger bare.
+
+Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and
+the wontfix, and the reading items nobody has answered, with a short warning for records the
+reader refused or that are not committed. abcd capture list --open (or --major, …) lists the
+rows, abcd capture list --skipped the refused records, and abcd capture --show reading the
+reading items; --json carries every count, recent issue and outstanding item.
+
+which ledger? half-formed observation, question, or nitpick -> `abcd capture "…" --remedy "…"`; a user-facing change you want to ship -> `abcd intent "…"`
+a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way
+
 **Flags:**
 
 ```
@@ -826,6 +850,7 @@ File an issue from quoted text, or render the ledger's status bare: Writes one r
       --production-mode string       how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: the repo's declared mode, else hand-written)
       --remedy abcd capture remedy   the proposed fix, one line (required); abcd capture remedy rewrites it later
       --severity string              severity: nitpick | minor | major | critical (default minor)
+      --show string                  bare, list what the board counts: reading names each reading item nobody has answered, each held one and each tree not read
       --slug string                  override the slug derived from the text
       --source string                surfacing channel: plan-review | impl-review | manual-test | review-followup | agent-finding | agent-observation | user-observation | drift-detection | memory-curation | managed-repo | security-advisory (default user-observation)
 ```
@@ -920,15 +945,20 @@ abcd capture link iss-2609010000000001 --blocked-by iss-2609010000000002
 
 List the issues in one status folder or all three: Writes nothing; refuses when no status flag is given.
 
-**Usage:** `abcd capture list [flags]`
+**Usage:** `abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]`
 
 **Flags:**
 
 ```
-      --all[=true|false]        issues across all three states
-      --open[=true|false]       issues currently in open/
-      --resolved[=true|false]   issues currently in resolved/
-      --wontfix[=true|false]    issues currently in wontfix/
+      --all[=true|false]        issues across all three states, one row each
+      --critical[=true|false]   list the critical issues, one row each (alone: the open ones); combines with the other severities and a state
+      --major[=true|false]      list the major issues, one row each (alone: the open ones); combines with the other severities and a state
+      --minor[=true|false]      list the minor issues, one row each (alone: the open ones); combines with the other severities and a state
+      --nitpick[=true|false]    list the nitpick issues, one row each (alone: the open ones); combines with the other severities and a state
+      --open[=true|false]       issues currently in open/, one row each
+      --resolved[=true|false]   issues currently in resolved/, one row each
+      --skipped[=true|false]    the records the reader refused, each with its path, the layer that refused it and the error
+      --wontfix[=true|false]    issues currently in wontfix/, one row each
 ```
 
 **Example:**
@@ -941,12 +971,14 @@ abcd capture list --open
 
 List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd capture mentions [--ref <branch>] [flags]`
+**Usage:** `abcd capture mentions [--ref <branch>] [--code | --record] [flags]`
 
 **Flags:**
 
 ```
-      --ref string   history to walk (default: the repository's default branch)
+      --code[=true|false]     list the issues a commit named while changing something outside the ledger, one row each
+      --record[=true|false]   list the issues named only by commits that touched the record, one row each
+      --ref string            history to walk (default: the repository's default branch)
 ```
 
 **Example:**
@@ -1061,7 +1093,7 @@ Move an open issue to resolved/, naming what fixed it: Writes the moved record; 
 **Flags:**
 
 ```
-      --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)
+      --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, a commit HEAD reaches)
       --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --grounds string           optional; recorded when given — the conjecture being acted on, not the route taken: "<pursued|deferred|declined>: <what is expected, and what would show it wrong>"
       --impact string            product impact: additive | breaking | fix | internal (required)
@@ -1418,8 +1450,10 @@ Report whether the dashboard runs, where, and the devices that opened it: Writes
 **Usage:** `abcd dashboard status`
 
 Report whether the dashboard runs, where, since when, and the devices that
-opened it in this run, each by its Tailscale device name and person. Writes
-nothing.
+opened it in this run, each by its Tailscale device name and person, marking
+each the server checked as this computer's owner's: a person whose stable
+Tailscale user id is this computer's own user's, never judged by a login name.
+Writes nothing, and asks Tailscale nothing.
 
 **Example:**
 
@@ -1449,7 +1483,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" | --adr "<title>"] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list | --reviewed <dcn-id>] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1458,9 +1492,12 @@ whose id is minted through the shared record-id seam and whose body is `<date> �
 Nothing is appended anywhere, so two branches that each record a decision merge with nothing
 to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` lays.
 
-abcd decide with no operand lists every decision recorded, newest first, read from the folder
-each time: the id, then the decision. Where a frozen .abcd/work/DECISIONS.md also exists, the
-listing ends by naming it as earlier history it does not list. It writes nothing.
+abcd decide with no operand counts the decisions recorded, read from the folder each time, by
+period (this week, this month, last month, earlier), counts the ADRs, and shows the newest
+decision. abcd decide --list lists every decision, newest first, one row each: the id, then the
+decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by
+naming it as earlier history it does not list. Neither writes anything, and --json is the
+same listing with or without --list.
 
 abcd decide --adr "<title>" mints an architecture decision record: its id is
 `adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under
@@ -1470,10 +1507,29 @@ deciding on the same day cannot allocate the same number. The hand-numbered reco
 date, the filename and the four sections, and states nothing; it lands `proposed` until
 `abcd decide accept <adr-id>` accepts it.
 
+A recording may also keep the decision's door (--door one-way|two-way: whether it can be
+undone), its risk (--risk high|low), the steps that reverse it (--reverse) and the files it
+touched (--file, repeatable, each a path relative to the repository's root). One recorded
+inside a run in progress is stamped with the run, its intent and the agent; one recorded
+while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is
+held for the technical facilitator rather than acted on.
+
+abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
+terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
+abcd launched or an agent host's session, and when standard input or output is not a
+terminal; it shows the decision's line and writes the mark only once its id is typed back.
+No flag answers for the person. The mark records the git author name and the instant.
+
 **Flags:**
 
 ```
-      --adr[=true|false]   mint an architecture decision record from the operand as its title, instead of recording a decision
+      --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
+      --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
+      --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
+      --list[=true|false]   list every decision, newest first, one row each; writes nothing
+      --reverse string      the steps that reverse the decision, in one line
+      --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
+      --risk string         the decision's risk: high | low
 ```
 
 **Example:**
@@ -1627,12 +1683,19 @@ abcd disembark principles ../lifeboat
 
 Report which brief sections a lifeboat could ground from a repository: Writes nothing; refuses a repository path that is not a directory.
 
-**Usage:** `abcd disembark probe [repo] [flags]`
+**Usage:** `abcd disembark probe [repo] [--list] [flags]`
+
+Probe a repository for what a lifeboat would carry: how many brief sections its
+git history, conventions and abcd record ground, leave partial or leave blank. The
+text counts the sections and the commits, says where they were read from, and names
+the plan as the command to run next; --list prints every section with its status,
+tier, confidence and evidence. --json is the coverage report, whichever is asked.
 
 **Flags:**
 
 ```
       --include-ignored[=true|false]   also read files git ignores (widens the scan; the report says so)
+      --list[=true|false]              print every section with its status, tier, confidence and evidence
 ```
 
 **Example:**
@@ -1776,7 +1839,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
 
-**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+**Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
 Work the open issue ledger unattended: fix the issues that need no decision, and
 hand the rest back by kind. Which issues need no decision is this repository's own
@@ -1816,12 +1879,19 @@ A probe that fails eight hours into the hourly stage gives up, as the outage gat
 does: the drain ends (stopped "origin"), and the next abcd drain begins a new
 drain, waiting again if origin still cannot be read.
 
---dry-run shows every open issue's disposition, the eligible ones first in the
+--dry-run counts the open issues a drain can fix and those it cannot, with each
+one's share, the second broken into one row per command that clears a kind, largest
+first (notes and ideas, planned, serious, waiting on a ruling, needing a decision,
+not ready yet, deferred, unreadable; under facilitator.mode auto a serious issue is
+built as a planned one is, so the two share a row), a short warning for each thing
+that makes the count doubtful, and the command to run next. --list is its detail:
+every open issue's disposition, the eligible ones first in the
 order a drain takes them (by category, then severity, then the issues naming a
 file before the rest, then each account's own order on origin, drawn from the
 holder git's identity names, when it names one, and the copy's key), and
 writes nothing; on a copy with no key yet it takes each group oldest first and
-says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as
+says the copy's own order is drawn at its first move. --show <kind> lists the open
+issues of one kind (can-fix or a row's kind). None of the three fetches anything: it plans from origin's default branch as
 last fetched, and says how old that view is, how many commits the checkout is
 behind it, and which issues open in the checkout it has already finished; when that
 branch cannot be read, it plans from the checkout's own ledger and says why. The host
@@ -1838,10 +1908,14 @@ wall does not hold or no git identity resolves, when a credential variable the h
 (a drive runs on a subscription alone, for now), when the judge is routed
 to opencode, when a role is pinned to the host, when a reviewer's model in the review set is
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
-agent's own session. It shows its cap (none unless --max names one), an estimate
-of the agent runs (a lane's, with no cap), the drain it finds with when that began and
-last moved, the runner and the route, and asks once; --yes is the scripted
-answer, and with no terminal nothing else answers. A profile is a separate login and
+agent's own session. Its start is at most seven short lines, cut to fit a window of
+50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
+runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
+check, then the question. ? there shows the full plan, wrapped at word breaks to the
+window, with the drain it finds, when that began and last moved, the runner and the
+route, and the models and efforts the review runs, and asks again; --yes is the
+scripted answer, shows the short lines and asks nothing, and with no terminal nothing
+else answers. A profile is a separate login and
 settings on this one account, not a boundary: a stage's shell reads what this account
 can. With one directory there it runs on that one. With several it refuses, naming them,
 until --profile <name> names the one to run on: letters and digits, with '.', '_' or '-'
@@ -1853,8 +1927,9 @@ from one profile to another. It then judges each eligible issue,
 drives each lane to its landing, every role on that separate login, and runs each
 landing's preflight behind the load gate, in a checkout of the lane's head the drive
 makes itself and removes after, never in the lane's worktree, printing one line per
-step and logging them
-under .abcd/.work.local/logs/. A lane that changes the Makefile, scripts/, the active
+step and logging them in one log under .abcd/.work.local/logs/, whose path it says
+once after the yes, under a header naming the issues the drain counts eligible and
+the time it started. A lane that changes the Makefile, scripts/, the active
 hooks, the forge's workflow folder (.github/) or abcd's configuration, receipts or
 approvals is handed back at its landing, and an issue that names one is passed over,
 whatever the case of the name: that change needs a person's own session. The driver's
@@ -1883,11 +1958,12 @@ would run, past eight hours, and when a run gives up on a lost connection or the
 drain gives up waiting on origin. With no --until the end time is seven
 days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at
 origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a date (the end of that
-day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and
-its source, and the one command that carries the drive on to it after a reboot, a logout
+day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and
+its source, and the full plan the one command that carries the drive on to it after a reboot, a logout
 or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>
-when the drive has a cap, printed again
-after the yes; the whole plan heads the drive's log. Until the end the run waits through
+when the drive has a cap, printed once
+after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes
+where no log can be opened. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
@@ -1921,10 +1997,10 @@ again, with one line each time. A release that starts and cannot go on is tried 
 about three minutes, and if it still cannot, before its first move, it goes back
 to the kept copy, which carries on and does not try that release again. --no-self-update
 turns all of this off. A source build, a plugin root's binary, a package manager's and
-the track-latest shim never self-update, and the question says so. A drive still
+the track-latest shim never self-update, and the full plan says so. A drive still
 compares the binary and the settings with what it started on before every stage, so a
-swap ends any other drive on this account, whatever flags that other drive has, and a
-start that may take a release says so in a line.
+swap ends any other drive on this account, whatever flags that other drive has, and the
+full plan of a start that may take a release says so in a line.
 
 --take-over moves your own live reservation of an issue from another copy to this one
 as the move reaches it, as `abcd build --take-over` does: a hosted session that
@@ -1941,7 +2017,9 @@ found_at names no path, to be given one naming the file the fix changes), then w
 a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the
 remedy changes what a user sees or a trust boundary, and opens nothing. The host
 writes its answer where the request says and hands it back with --judgement <file>,
-which is validated strictly; a refused answer changes nothing. When your machine's
+which is validated strictly; a refused answer changes nothing. Each answer it takes is
+one line of the answers log (.abcd/.work.local/answers.jsonl in the main checkout):
+the issue, the role, the time and the outcome, never the reason. When your machine's
 config routes the drain-judge role to the claude runner (roles.drain-judge.runner), the
 same move asks that runner instead, on a brief of its own in a private directory
 outside every working tree, and takes its answer as
@@ -2120,16 +2198,19 @@ passes that issue over as held.
 **Flags:**
 
 ```
+      --accessible string             with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe) (default "standard")
       --drive[=true|false]            make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)
-      --dry-run[=true|false]          show every open issue's disposition and the order a drain takes them; writes nothing
+      --dry-run[=true|false]          count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing
       --fix-rounds string             the fix rounds a lane may take before its cap is judged; wins over every configured layer
       --in-work int                   the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)
       --judgement string              the host's answer to the judgement the drain awaits, at the path its request names
+      --list[=true|false]             the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing
       --max int                       cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all
       --no-self-update[=true|false]   with --drive: take no new release of abcd during the run, and ask the release origin nothing
       --pace string                   the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer
       --profile string                with --drive: the profile directory to run on, by name; needed when there are several
       --reason string                 why --skip holds its issues back, shown in each pass-over
+      --show string                   the dry run's open issues of one kind: can-fix, notes, planned, serious, ruling, decision, not-ready, deferred, unreadable; writes nothing
       --skip stringArray              hold an issue (iss-N), or every issue whose found_at lies in a path, back for now; needs --reason; cleared when the drain ends
       --sub-agents string             the ceiling on lanes and validators alive at once; wins over every configured layer
       --take-over[=true|false]        move your own live reservation of each issue this move reaches from another copy to this one; never another person's
@@ -2144,6 +2225,8 @@ passes that issue over as held.
 abcd drain --drive
   abcd drain --drive --yes --max 3
   abcd drain --dry-run
+  abcd drain --list
+  abcd drain --show notes
   abcd drain --dry-run --json
   abcd drain --max 3
   abcd drain --json
@@ -3477,6 +3560,12 @@ An autonomous run's periodic check, in one command:
      numbers (N or #N) named, alone.
   3. Disk: reports the free space against the load gate's disk floor, read as
      abcd implement load reads it.
+  4. Forge listing: lists the repository's open pull requests, drafts included,
+     your own marked, and the merge queue's entries in order with their checks'
+     state, and keeps them with the time the forge answered. A title is anyone's
+     words: each is cut to a fixed length and made safe before it is kept, and only
+     the counts are printed, in the summary and in --json's forge_listing. A listing
+     the forge does not answer is kept as not answered.
 
 It keeps what it read in .abcd/.work.local/heartbeat.json and prints one line when
 nothing changed since the last heartbeat, and otherwise one line for each change: a
@@ -3669,8 +3758,9 @@ another `go test -race` run is live, a race waiter is ahead of it (by the same
 rule) or running its command, the load is at the wait limit, memory holds it
 (below), or the race gate's own hold is in force (each gate is shut only by its
 own gate's hold). That keeps
-race stages apart among the preflights whose checkouts have the race gate: one
-at a time within an account, and across accounts all but a narrow window (a
+race stages apart among the preflights whose checkouts have the race gate: as
+many at a time within an account as `load.race_runs` allows (below; one by
+default), and one at a time across accounts all but a narrow window (a
 race waiter gone before its race run shows, or, after a pid wrap, two waiters
 whose start and pid disagree: one running v0.15.1, which counts a waiter ahead
 only with the lower pid as well, or two of the start order whose whole-second
@@ -3681,7 +3771,7 @@ stage ungated, so set more than 1 only once no such checkout runs a preflight. A
 first gate's waiter never queues behind a race waiter. A preflight whose race
 waiter is queued runs nothing: at 1 it still takes its slot, and
 above 1 it takes no slot until its race run starts, which the race gate keeps
-to one at a time. A waiter that has opened stands back only from a waiter that
+to `load.race_runs` at a time. A waiter that has opened stands back only from a waiter that
 opened in the same moment at its own gate, never from one at the other gate.
 
 How many preflights the first gate admits at once, each a whole run, is your
@@ -3699,6 +3789,32 @@ that cannot be read for it (writable by others, not valid JSON, or a `load`
 that is not an object) is read past instead: one preflight at a time applies,
 and one line on stderr names the file, the cause and how to fix it; so does a
 key under `load` that nothing reads.
+
+How many race runs of your account the race gate admits at once is your own
+machine's setting too: `load.race_runs` in `~/.abcd.noindex/config.json`, or ABCD_LOAD_RACE_RUNS in the
+environment, which wins, for a trial; a whole number from 1 to 2, 1 by default,
+never read from a repository file, read and refused as `load.preflights` is. It counts only
+above one preflight at a time. At 1 the race gate reads as before the setting
+existed. At 2 a race gate, or a `--wait -- go test -race` waiter, is shut on race
+runs only while two race runs of your account are live (each counted once
+however many go test processes it runs) or another account's race run is live;
+the load, memory, a race waiter queued ahead and the race gate's hold still shut
+it, and the hold keeps two openings of your account at least 2m0s apart.
+Each race stage's -p is then at most the cores divided among the live race runs
+it joins as the stage starts (`go run ./cmd/test-parallelism -race`): the later of
+two shares the cores, the first keeps its -p, and the load limit and the spacing
+bound the pair. A waiting line held by your own race runs names the setting.
+
+`make preflight` passes both of its waiters the state it recorded as it began,
+with --preflight-state="<HEAD> clean" (as scripts/preflight-receipt.sh state
+prints it). A preflight's waiter, the race gate or the first gate's waiter for
+the preflight's stages, then reads its checkout's HEAD and status at every look,
+read-only through git's isolated environment (no hook runs, no global or system
+config is read), and once HEAD has moved or the tree differs from it, gives
+up its place at once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that
+names the old and new HEAD, or the first differing path, and says the run could
+not mint a receipt. A run that began dirty is not watched, and a narrow run or
+another command ignores the flag.
 
 Both gates refuse, exiting 1 without waiting, while the volume holding the Go
 build cache (`go env GOCACHE`) or the one holding the worktree store
@@ -3862,11 +3978,12 @@ code still shows it; with --json that line is the last on stderr.
 **Flags:**
 
 ```
-      --narrow[=true|false]      with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --race-gate[=true|false]   wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
-      --site string              where the check runs: preflight | eval-harness
-      --timeout duration         with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
-      --wait[=true|false]        wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
+      --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
+      --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
+      --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
+      --site string                      where the check runs: preflight | eval-harness
+      --timeout duration                 with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to 6 times this in all (default 6h0m0s)
+      --wait[=true|false]                wait at the first gate until the load, memory pressure, your account's hold and other go test -race runs, make preflights and waiters (any account) let it open, then run the command after -- if given; refuses while the disk is below its floor (the long help has the full rule)
 ```
 
 **Example:**
@@ -4279,11 +4396,23 @@ driver works (a lane it set aside, or the kept hold of a run its stop could not 
 applied to), even when it is due; where only some of a run's holds were left, a
 renewal of the run keeps every one. It writes nothing else and creates nothing.
 Above the runs, --run included, it prints the drive's state as one line
-(drive: <line>), the line the drive's terminal and the board's facilitator view
+(drive: <line>), the line the drive's log, its plain lines and the board's facilitator view
 show (the default board shows only its state and until), read from
 the state a drive stores in this checkout: a drive whose process is gone reads
 stopped. With no state file it says nothing; a file that cannot be read, is
-newer or holds a control code shows no line, and it says why on stderr.
+newer, holds a control code or is tracked by git shows no line, and it says why
+on stderr.
+Under that line it prints what the last drive left you, from the list a drive keeps
+in .abcd/.work.local/logs/drive-yours.json: the drive's log, and each issue handed
+back or held with its whole id, its title, what is asked led by handed back or
+held, wrapped at word breaks, and the command, which the list never holds: it is
+composed from the issue's, the intent draft's or the run's whole id; --json
+carries them under yours. Every word read from the list is masked and cut; an
+entry whose id or route is not whole, or whose ask is not one the drive words,
+and a log not named as the drive names its logs, or tracked by git, are not
+shown, and stderr names each; only the list's first 100 entries are read. With
+no list it says nothing; a list that cannot be read, is newer or is tracked by
+git shows nothing, and it says why on stderr.
 Exit 2 when --run names no run.
 
 **Flags:**
@@ -4727,6 +4856,16 @@ File a draft intent from quoted text, or render the intent store's status bare: 
 
 **Usage:** `abcd intent [text] [flags]`
 
+File a draft intent from quoted text, or show the intent store bare.
+
+Bare, abcd intent writes nothing: it counts the intents ready to build and those parked
+(drafts not yet planned, planned intents not yet ready), each with its share, any a lane is
+building, and the shipped ones with the reviews owed, and names the build of the next intent
+up as the command to run. --json carries the buckets, the links and every intent.
+
+which ledger? half-formed observation, question, or nitpick -> `abcd capture "…" --remedy "…"`; a user-facing change you want to ship -> `abcd intent "…"`
+a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way
+
 **Flags:**
 
 ```
@@ -4752,7 +4891,7 @@ List or drain owed fidelity reviews, emit an intent's request, or check issue dr
 ```
       --issue-drift[=true|false]   walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0
       --max int                    with --owed: list at most n owed reviews (0: no cap); the summary names how many remain
-      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer
+      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested
       --route stringArray          route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
       --strict[=true|false]        with --issue-drift: exit 1 when any finding is reported (the CI mode)
 ```
@@ -5845,12 +5984,19 @@ abcd landings --since v0.11.0
 
 Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.
 
-**Usage:** `abcd launch [flags]`
+**Usage:** `abcd launch [--dry-run [--list | --show <part>]] [flags]`
 
 Preview the release bundle and run the release gates with --dry-run; nothing is
 published. The preview also renders the release cut the next `launch ship` would
 make: the derived version, the deciding impact, the records, and the guard verdict.
 A refused cut is reported, and changes nothing about the preview's exit.
+
+The text is a summary: a short warning for each gate not run or verdict not known,
+then the secret or PII hits and the other refusals a cut would meet, the checks
+that passed, the stale markers and the records in the next cut, each with the
+command that shows it, and the command to run next. --show <part> lists one part
+(scan, refusals, markers, warnings, blockers, cut); --list prints the whole bundle
+report and the cut. --json carries everything whichever is asked.
 
 The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's
 content filters (filter.<name>.clean, .smudge and .process) are switched off for that
@@ -5871,6 +6017,8 @@ configuration names runs; a submodule moved to a different commit still does.
       --deep-smoke[=true|false]       also run the installability smoke's deep tier: render every command, skill and agent page's help in an isolated subprocess (always on in the cut)
       --dry-run[=true|false]          preview the launch bundle, its gates and the release cut without publishing
       --fetch-baseline[=true|false]   read the parity baseline from the tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
+      --list[=true|false]             with --dry-run, print the whole bundle report and the release cut
+      --show string                   with --dry-run, list one part of the preview: scan, refusals, markers, warnings, blockers, cut
 ```
 
 **Example:**
@@ -5932,6 +6080,35 @@ line per field), 2 unreadable. Nothing is written.
 
 ```
 abcd launch manifests --tree public
+```
+
+#### `abcd launch pin`
+
+Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.
+
+**Usage:** `abcd launch pin [--tag <vX.Y.Z>] [flags]`
+
+Move the plugin marketplace entry to a release's archive, once the release
+serves it. The archive is first rendered from the tree the release's tag
+names, in a private clone, as the release gate renders it; the served archive
+and the release's checksums.txt, fetched from the repository plugin.json names,
+must both match that render, and the entry is pinned to the archive's address
+and the render's digest. The tag must be in this checkout. Run it
+after the release is published, then land the change: until then the entry
+keeps naming the previous release's archive, which exists.
+
+Without --tag the release is the one CHANGELOG.md dates newest.
+
+**Flags:**
+
+```
+      --tag string   the release to pin (default: the one CHANGELOG.md dates newest)
+```
+
+**Example:**
+
+```
+abcd launch pin --tag v1.2.3
 ```
 
 #### `abcd launch receipts`
@@ -6033,7 +6210,7 @@ abcd launch scaffold
 
 #### `abcd launch ship`
 
-Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.
+Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.
 
 **Usage:** `abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]`
 
@@ -6056,7 +6233,7 @@ With --changelog-json, --dry-run is a practice run: the composed changelog is ju
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a
 payload, and the report names every file the cut would write and the tag, push and release
 the release workflow makes after it. Nothing is written: no pre-flight report, no release
-record, no archive pin and no staged payload. It reads the parity baseline already in the
+record, no rendered archive and no staged payload. It reads the parity baseline already in the
 checkout, so --fetch-baseline is refused beside it.
 
 A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the
@@ -6070,7 +6247,7 @@ holds no freeze for the release says so (freeze_unrecorded) and judges the cut a
 **Flags:**
 
 ```
-      --allow-dirty[=true|false]      cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
+      --allow-dirty[=true|false]      cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried (waives the dirty-tree gate only — never lockstep, the archive render's clean-payload refusal, the cut's uncommitted-records refusal, or the findings gate's refusal of an uncommitted open/ issue record)
       --changelog-json string         path to the host-composed changelog JSON (or - for stdin); absent runs the deterministic emit step
       --dry-run[=true|false]          check the input and report what would be written; write nothing
       --fetch-baseline[=true|false]   read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt (a network fetch; default: a fresh render at the tag)
@@ -6354,12 +6531,25 @@ abcd library sync-banlist
 
 Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.
 
-**Usage:** `abcd lint [flags]`
+**Usage:** `abcd lint [--list | --show <group>] [flags]`
+
+Check this repository against the conventions, every target but outbound.
+
+The text counts the errors and the warnings, each broken into groups by what
+clears them, largest first (local paths, network addresses, host names, docs
+wording, ...), with the command that shows or clears each group under it, and the
+command to run next. --show <group> lists the locations of one group's findings;
+--list prints every finding with its rule, location, message and fix, and the
+rules skipped as not applicable. --json carries every finding whichever is asked.
+
+Exit 0 clean, 1 on warnings alone, 2 on any error finding or a rule that cannot run.
 
 **Flags:**
 
 ```
-      --root string   repo root to lint (default: current working directory)
+      --list[=true|false]   print every finding with its rule, location, message and fix, and the rules skipped
+      --root string         repo root to lint (default: current working directory)
+      --show string         list the locations of one group's findings: local-paths, addresses, hostnames, secrets, tool-traces, not-scanned, docs, positioning, site, layout, router, decisions, other
 ```
 
 **Example:**
@@ -6410,7 +6600,10 @@ Judge one outbound artefact — a commit message, a pull-request body, an issue,
 comment, a release note — against abcd's outbound policy: never a live
 agent-session URL, never a tool's own attribution footer, and never a
 quotation of a person (the product thinker, the technical facilitator or
-the person given a quoting word and then a quoted span).
+the person given a quoting word and then a quoted span). With --label pr-body
+it also holds the body to RS004, refusing an issue id no Resolves: or Refs:
+line declares, and warns, without refusing, of an HTML comment, which the
+rendered page hides and every gate reads.
 
 Reads FILE, or standard input when FILE is absent or `-`. It REPORTS and REFUSES;
 it never rewrites the text it was given, because the text belongs to whoever
@@ -6675,6 +6868,9 @@ whatever state the record is in: one past its 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
 safely this account's, is replaced by a closed record, printing nothing from
 it; and a lock not had in time is gone around. Each is named on its own line.
+Each queued step it hands back is one line of the answers log
+(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from
+the step's time and words, never by its words.
 No network request.
 
 **Example:**
@@ -6713,10 +6909,16 @@ abcd mode queue "approve the embargo close for the example advisory"
 
 List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.
 
-**Usage:** `abcd peers`
+**Usage:** `abcd peers [--list | --show <kind>] [flags]`
 
-List what this checkout's peers hold that it does not, before capturing, fixing or
-filing anything. A peer is a linked worktree sharing this repository's git
+Count what this checkout's peers hold that it does not, before capturing, fixing or
+filing anything: the peers read and those skipped, the reservations held, and
+the records that differ here, one row per way they differ, each record counted
+once however many peers carry it: open there and not here, closed there and open
+here, drafted there and not here. --show open, closed or drafted lists one way's
+records, by id and title; --list lists each peer with its rows, then every
+reservation with its record, state, holder, effective expiry and footprint. A
+peer is a linked worktree sharing this repository's git
 common dir, read off its disk so an uncommitted capture is seen, or a local
 branch no worktree has checked out, read from the object store.
 
@@ -6730,7 +6932,9 @@ two status folders is named with the reason and not read; a gone or refused
 worktree's branch is then read from the object store instead.
 
 Then the reservations on the shared remote: one fetch from origin of every
-abcd-reserved/ branch, with pruning, and of the default branch, then every
+abcd/reserve/ branch (and every abcd-reserved/ branch an older release
+wrote, a subject held under both shown once), with pruning, and of the
+default branch, then every
 reservation with its record, holder, footprint, effective expiry and state
 (live, expired, released, or unreadable with its reason and the end of its
 hold), a live drain lane's stage when its renewal names one, the worktree of
@@ -6790,6 +6994,13 @@ contents (holder_id_refused in --json).
 A worktree is named home-relative (~/...), or by its directory name when it
 sits outside HOME, on every stream. Exit 0 whatever the peers hold; exit 1 when
 the reservations could not be fetched; exit 2 outside a git checkout.
+
+**Flags:**
+
+```
+      --list[=true|false]   list each peer with something to say and its rows, then every reservation with its holder, footprint and expiry; --json is the same report
+      --show string         list the records of one kind, each once, by id and title: open, closed, drafted
+```
 
 **Example:**
 
@@ -7046,7 +7257,8 @@ abcd reserve --sweep [--apply] [--older-than <days>]
 
 Reserve an issue or an intent on the shared remote before starting work on it, so
 every other participant sees it is taken. The reservation is the branch
-abcd-reserved/<record-id> on the remote named origin: a chain of empty-tree commits
+abcd/reserve/<record-id> on the remote named origin (one an older release wrote
+as abcd-reserved/<record-id> is read too, and carried on): a chain of empty-tree commits
 naming the record, the holder (your holder id, below), this working copy, the files
 the work will change (--footprint, once per repository-relative path) and the
 lease (--lease, from 1m to 24h; default 2h, or 24h for a release).
@@ -7177,8 +7389,8 @@ reservation made before the holder id names that username, and is still yours.
 When git's identity is not a person's (unset, or a machine's), the token alone
 names the account, that account authors the reservation commit, and the
 identity git had is shown nowhere. The checkout must have its local tier
-(.abcd/.work.local/), where this copy's key is kept. `abcd peers` lists every
-reservation.
+(.abcd/.work.local/), where this copy's key is kept. `abcd peers --list` lists
+every reservation.
 
 --holder prints the account an act from this checkout would reserve as and the
 source that named it (git, config or token), then your holder id, where it
@@ -7463,7 +7675,8 @@ hour; it writes nothing to disk and logs nothing. abcd runs no relay of its own:
 the team runs it, on the host's computer reached over Tailscale Serve
 (`abcd session start`), or on the team's own relay (`abcd session serve`).
 
-Bare `abcd session` prints this help and writes nothing.
+Bare `abcd session` shows where live sessions may run and its sub-verbs, and
+writes nothing; --help prints this help.
 
 **Example:**
 
@@ -7884,20 +8097,26 @@ abcd start
 
 List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.
 
-**Usage:** `abcd status`
+**Usage:** `abcd status [--list] [flags]`
 
-List everyone's status on the shared remote: the announcements every session
-posted (abcd announce), newest first, each with its sender, kind, item, the
-time sent and how long it still stands, then who holds which reservation and
-each release being cut, which holds every other session's merge, with a live
-drain lane's stage and each holder's hand-backs from the last day.
+Count everyone's status on the shared remote: the announcements standing, the
+releases being cut, the reservations held and those spent, with a short warning
+for anything not read or unknown (the scheduled CI's state among them). --list
+lists them: the announcements every session posted (abcd announce), newest
+first, each with its sender, kind, item, the time sent and how long it still
+stands, then who holds which reservation and each release being cut, which
+holds every other session's merge, with a live drain lane's stage and each
+holder's hand-backs from the last day. `abcd peers` counts the reservations
+held and leaves the listing to this verb.
 
 It reads the remote once: it lists the status branches on origin (git
 ls-remote), then fetches, in one command, the reservations with origin's
 release tags, the first 500 status branches whose names are holder ids or
 GitHub usernames in lower case (the names before the holder id), and
 origin's default branch, and stamps when in
-the local tier. A branch under abcd-status/ by any other name is counted,
+the local tier. The status branches sit under abcd/status/, and those an
+older release wrote under abcd-status/ are read too, each announcement
+shown once. A branch under either by any other name is counted,
 never named, and not fetched; branches past the 500 are counted and not
 fetched. Before the fetch, this checkout's copy of each status branch that
 is not among the names it fetches is deleted, so a branch deleted on
@@ -7966,6 +8185,12 @@ succeeded and with no remote named origin; exit 1 when it failed, when
 what it fetched could not be read, or in a checkout without its local
 tier; exit 2 outside a git checkout or with an operand.
 
+**Flags:**
+
+```
+      --list[=true|false]   list every announcement, reservation and release being cut, with what was not read; --json is the same document
+```
+
 **Example:**
 
 ```
@@ -8015,7 +8240,10 @@ working directory). Empty stdin is an empty payload. It writes one file
 only: when it renders abcd's own row for a payload carrying the session id
 and the context percentage, it records that percentage and the time in the
 session's fill file, `~/.abcd.noindex/fill/<sha256 of the session id>.json`,
-where abcd's prompt hook reads how full the session is. It writes there only
+where abcd's prompt hook reads how full the session is, and beside them the
+rest of the last payload: the model, its effort, the five-hour and seven-day
+usage with when each starts again, and the checkout's root commit, which the
+dashboard reads. No path and no project text is kept. It writes there only
 when that folder already exists (abcd's session-start hook makes it), creates
 no folder, and writes nothing else, nor anything at all when it runs the
 recorded command. Nothing here prompts, reads a terminal, or touches the
@@ -8038,15 +8266,28 @@ abcd statusline < payload.json
 
 List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.
 
-**Usage:** `abcd sweep [flags]`
+**Usage:** `abcd sweep [--apply | --show <group>] [flags]`
 
 List everything this repository has left lying around, and with --apply clear
 what is provably spent. It fetches origin first, its branches and the
-reservations, then lists one row per worktree of the repository (in the
-worktree store and outside it, the store's strays and the embargo store among
-them), per local branch, per branch on origin, per reservation branch and per
-report waiting in abcd's inbox, each with what --apply would do (remove,
-save-patch, delete, dispatch or promote) or why it would keep the item.
+reservations, then judges each worktree of the repository (in the worktree
+store and outside it, the store's strays and the embargo store among them),
+each local branch, each branch on origin, each reservation and each report
+waiting in abcd's inbox: what --apply would do (remove, save-patch, delete,
+dispatch or promote) or why it would keep the item. A reservation branch on
+origin is one item, the reservation.
+
+It prints how many items can be cleared and how many are kept, the kept ones
+in one row per thing that clears them, largest first (branches not merged,
+reservations whose record is open or that were touched lately, branches on
+origin, a merged branch the local default branch is behind, worktrees, other
+branches, other reservations, inbox reports), a short warning for each check
+that could not be made, and the command to run next. The default branch, a
+release or status branch and origin's HEAD are never cleared, and not counted.
+--show <group> lists one group's items, one short row each: clear (what --apply
+acts on), unmerged (local branches not merged), worktrees, branches, origin,
+reservations or inbox. --json carries every item with its state, reason and
+evidence.
 
 --apply removes a merged, clean worktree through the store's prune, which
 archives its notes first, saves a dirty one's uncommitted work as a patch in
@@ -8073,6 +8314,7 @@ git checkout or when the fetch fails among them.
 
 ```
       --apply[=true|false]   act on what is provably spent, after the bare sweep (its dry run) from within the last 30 minutes; without it the sweep changes nothing but the fetch and its receipt
+      --show string          list one group's items, one short row each: clear, unmerged, worktrees, branches, origin, reservations, inbox; changes nothing but the fetch and writes no receipt
 ```
 
 **Example:**
@@ -8113,11 +8355,26 @@ With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.
 
+A binary already at the release is reported up to date with no question;
+at a terminal a bare update asks only when a swap would happen, naming
+both versions. The plain receipt is one line and a grey line beneath;
+--verbose adds the path, origin, digest and provenance signer, which
+--json always carries.
+
+With the binary at the release, each plugin copy the host recorded at an
+older release is levelled by the host's own plugin update command for
+that copy's scope, as the host's help shows it, run only on the person's
+yes (asked at a terminal, or --yes), with the terminal attached and no yes
+of abcd's own passed to the host; the host's record is then read again
+and each copy drawn as it stands. Without a yes the command is printed.
+A project-scope copy is named with the command that removes it, never run.
+
 **Flags:**
 
 ```
-      --check[=true|false]   fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
-      --yes[=true|false]     skip the TTY confirmation of a freshly resolved tag
+      --check[=true|false]     fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update
+      --verbose[=true|false]   add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)
+      --yes[=true|false]       skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command
 ```
 
 **Example:**

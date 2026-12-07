@@ -20,6 +20,8 @@ import (
 // not repeat, so the race steps' go test may carry -race, -timeout and the
 // -count=1 every hosted test step passes, which testshard does repeat: another
 // flag would run each package as one process with the count still set.
+// The ubuntu loop job's race pass, which runs internal/core/implement/loop on a
+// runner of its own, carries it too: that package is the one it exists to split.
 // A macOS shard's race pass carries the count like the rest: splitting the suite
 // across runners does not make a package shorter on the runner it lands on. The
 // check job's plain pass on an inert change, its only test pass there, shards the
@@ -41,7 +43,8 @@ func TestCIRacePassesShardLikePreflight(t *testing.T) {
 	const ci = ".github/workflows/ci.yml"
 	const skipFlush = `ABCD_TEST_SKIP_FLUSH: "1"`
 	for _, pass := range []struct{ file, name string }{
-		{ci, "Test (race, internal)"},
+		{ci, ubuntuRaceStep},
+		{ci, ubuntuLoopRaceStep},
 		{macOSSuiteWorkflow, macOSRaceStep},
 		{ci, "Test"},
 	} {

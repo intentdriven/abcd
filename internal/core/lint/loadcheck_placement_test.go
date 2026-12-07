@@ -225,6 +225,10 @@ const loadGateCall = "go run ./cmd/abcd implement load --wait"
 // parallelismCall derives each test stage's go test -p.
 const parallelismCall = `p=$$(go run ./cmd/test-parallelism) && \`
 
+// raceParallelismCall derives the race stage's -p, which above one race run at
+// a time divides the cores among the live race runs (iss-2612050804534648).
+const raceParallelismCall = `p=$$(go run ./cmd/test-parallelism -race) && \`
+
 // timeoutCall derives each test stage's go test -timeout from its base budget,
 // scaled with the load as the stage starts (iss-2610241911052191); the base is
 // what CI's steps declare (TestRaceLaneBudgetIsDeclaredAndFitsItsJob).
@@ -244,8 +248,14 @@ const stagesMakeVar = "PREFLIGHT_STAGES_MAKE"
 // (iss-2611232155447855, cmd/precheck-audits).
 const earlyAuditsCall = "go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' --"
 
+// mergeCheckCall is preflight's first line: the default branch fetched and
+// HEAD merged against it, refusing a branch that no longer merges before the
+// queue (iss-2612060710383977, cmd/merge-check).
+const mergeCheckCall = "@go run ./cmd/merge-check"
+
 // TestPreflightWaitsAsOneWholeRun: `make preflight` has no prerequisite and
-// runs nothing before the load gate's command form, which runs every stage
+// runs nothing before the load gate's command form but the merge check
+// (mergeCheckCall), which takes seconds; the gate runs every stage
 // (preflightStages) as its command, so a queued preflight does no lint, eval,
 // build, vet or whole test stage; beside the gate it runs precheck's audit
 // tests through the narrow gate (earlyAuditsCall), whose first failure stops
@@ -277,9 +287,10 @@ func TestPreflightWaitsAsOneWholeRun(t *testing.T) {
 			lines = append(lines, l)
 		}
 	}
-	if len(lines) != 2 || !strings.HasPrefix(lines[1], "@scripts/preflight-receipt.sh mint ") {
-		t.Fatalf("preflight's recipe is %q; want the early audits beside the gate's command form, then the receipt's mint, and nothing else", lines)
+	if len(lines) != 3 || lines[0] != mergeCheckCall || !strings.HasPrefix(lines[2], "@scripts/preflight-receipt.sh mint ") {
+		t.Fatalf("preflight's recipe is %q; want the merge check, the early audits beside the gate's command form, then the receipt's mint, and nothing else", lines)
 	}
+	lines = lines[1:]
 	command, ok := strings.CutPrefix(lines[0], earlyAuditsCall+" ")
 	if !ok {
 		t.Fatalf("preflight's first line is %q; want it to start %s, so precheck's audit tests fail before the queue does", lines[0], earlyAuditsCall)
@@ -336,8 +347,12 @@ func TestPreflightStagesHaveNoGateOfTheirOwn(t *testing.T) {
 		for first > 0 && strings.HasSuffix(strings.TrimSpace(lines[first-1]), `\`) {
 			first--
 		}
-		if i < first+2 || strings.TrimSpace(lines[first]) != parallelismCall || !strings.Contains(l, ` -p "$$p" `) {
-			t.Errorf("%s's %q does not take the -p derived as it starts (%s)", preflightStages, l, parallelismCall)
+		want := parallelismCall
+		if strings.HasPrefix(l, "go test -race ") {
+			want = raceParallelismCall
+		}
+		if i < first+2 || strings.TrimSpace(lines[first]) != want || !strings.Contains(l, ` -p "$$p" `) {
+			t.Errorf("%s's %q does not take the -p derived as it starts (%s)", preflightStages, l, want)
 		}
 		if i < first+2 || !timeoutCall.MatchString(strings.TrimSpace(lines[first+1])) || !strings.Contains(l, ` -timeout "$$t" `) {
 			t.Errorf("%s's %q does not take the -timeout scaled as it starts (%s)", preflightStages, l, timeoutCall)
@@ -377,7 +392,7 @@ func TestPreflightGatesItsRaceStage(t *testing.T) {
 			unit = i
 		}
 	}
-	if unit < 0 || gate < 0 || race < 0 || !(unit < gate && gate < race) || strings.TrimSpace(lines[race-2]) != parallelismCall || gate != race-3 {
+	if unit < 0 || gate < 0 || race < 0 || !(unit < gate && gate < race) || strings.TrimSpace(lines[race-2]) != raceParallelismCall || gate != race-3 {
 		t.Fatalf("preflight's recipe has the unit stage at line %d, the race gate %q at %d and the race stage at %d; want the gate straight before the race stage's -p and -timeout:\n%s",
 			unit, raceGateCall, gate, race, recipe)
 	}

@@ -86,6 +86,28 @@ func runSweepCLI(t *testing.T, asJSON bool, args ...string) (string, int) {
 	return out.String(), code
 }
 
+// hasShowRow reports whether a --show listing has a row naming name with the
+// short field word.
+func hasShowRow(text, name, word string) bool {
+	for _, l := range strings.Split(text, "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == name && strings.Join(f[1:], " ") == word {
+			return true
+		}
+	}
+	return false
+}
+
+// headlineCount is the count a summary's headline labelled label draws, ""
+// when no headline carries it; the mark before the label is either glyph.
+func headlineCount(text, label string) string {
+	for _, l := range strings.Split(text, "\n") {
+		if f := strings.Fields(l); len(f) == 3 && f[1] == label {
+			return f[2]
+		}
+	}
+	return ""
+}
+
 func sweepRow(t *testing.T, res sweep.Result, kind sweep.RowKind, name string) sweep.Row {
 	t.Helper()
 	for _, r := range res.Rows {
@@ -109,10 +131,14 @@ func TestSweepVerbRowsJSONAndExitCodes(t *testing.T) {
 	if code != sweep.ExitActed {
 		t.Fatalf("a dry run with work for --apply: exit %d, want 0:\n%s", code, text)
 	}
-	for _, want := range []string{"dry run", "remove  worktree  done", "delete  branch  loc"} {
+	for _, want := range []string{"\n  abcd sweep dry run\n", "Worktrees to remove", "Branches to delete", "\n  Run abcd sweep --apply\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the dry run does not say %q:\n%s", want, text)
 		}
+	}
+	shown, code := runSweepCLI(t, false, "--show", "clear")
+	if code != sweep.ExitActed || !hasShowRow(shown, "done", "remove") || !hasShowRow(shown, "loc", "delete") {
+		t.Errorf("--show clear does not list the worktree and the branch: exit %d\n%s", code, shown)
 	}
 	if _, err := os.Stat(done); err != nil {
 		t.Fatalf("the dry run removed the worktree: %v", err)
@@ -155,12 +181,14 @@ func TestSweepVerbRowsJSONAndExitCodes(t *testing.T) {
 	if r := sweepRow(t, applied, sweep.RowBranch, "done"); r.Outcome != sweep.OutcomeKept || !strings.Contains(r.Reason, "not in the dry run") {
 		t.Fatalf("the branch the bare sweep did not show was acted on: %+v", r)
 	}
-	if text, code = runSweepCLI(t, false, "--apply"); code != sweep.ExitActed || !strings.Contains(text, "deleted  branch  done") {
+	if text, code = runSweepCLI(t, false, "--apply"); code != sweep.ExitActed || !strings.Contains(text, "Branches deleted") {
 		t.Fatalf("a second --apply after its own bare sweep: exit %d, want 0 deleting done:\n%s", code, text)
 	}
 
+	// The title is fitted to the table's width (the summary renderer's rule),
+	// so a table this narrow cuts the mode; the headline says what was done.
 	text, code = runSweepCLI(t, false, "--apply")
-	if code != sweep.ExitNothing || !strings.Contains(text, "--apply") {
+	if code != sweep.ExitNothing || !strings.Contains(text, "\n  abcd sweep") || headlineCount(text, "Cleared") != "0" {
 		t.Fatalf("a third --apply with nothing spent: exit %d, want 1:\n%s", code, text)
 	}
 }

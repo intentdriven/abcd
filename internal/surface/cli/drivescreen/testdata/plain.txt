@@ -1,0 +1,148 @@
+2026-11-28T08:00:00Z state: working 0m - you: nothing to do
+2026-11-28T08:00:04Z judged: 10 eligible
+2026-11-28T08:00:05Z iss-2611201130458812 handed back: the issue needs a decision before a lane can open
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+2026-11-28T08:00:20Z iss-2611261007224410 lane-1 opened, run-2611280800202981: The board drops its last row when the list is exactly full
+2026-11-28T08:00:20Z state: working 0m - on iss-2611261007224410 - you: nothing to do
+2026-11-28T08:00:20Z iss-2611261007224410 worktree round 1 started
+2026-11-28T08:00:27Z iss-2611261007224410 worktree round 1 done: worktree ready
+2026-11-28T08:00:27Z iss-2611261007224410 brief round 1 started
+2026-11-28T08:00:41Z iss-2611261007224410 brief round 1 done: brief written
+2026-11-28T08:00:41Z iss-2611261007224410 implement round 1 started
+2026-11-28T08:02:10Z iss-2611261007224410 implement: read a file
+2026-11-28T08:03:30Z iss-2611261007224410 implement: edited a file
+2026-11-28T08:04:41Z iss-2611261007224410 implement round 1 still running: the implementer is still working
+2026-11-28T08:05:02Z iss-2611261007224410 implement: ran a command
+2026-11-28T08:07:15Z iss-2611261007224410 implement round 1 done: the board keeps its last row, with a test
+2026-11-28T08:07:15Z iss-2611261007224410 validate round 1 started
+2026-11-28T08:08:02Z iss-2611261007224410 validate round 1 done: both reviewers passed it
+2026-11-28T08:08:02Z iss-2611261007224410 land round 1 started
+2026-11-28T08:24:30Z iss-2611261007224410 land round 1 done: every gate passed
+2026-11-28T08:24:31Z iss-2611261007224410 landed: pull request #1902 queued to merge
+ok done The board drops its last row when the list is exactly full
+        PR #1902: landed in 24m
+2026-11-28T08:24:40Z iss-2611230845113356 lane-2 opened, run-2611280824406613: A blank profile name crashes the start
+2026-11-28T08:24:40Z state: working 24m - on iss-2611230845113356 - you: nothing to do
+2026-11-28T08:24:40Z iss-2611230845113356 worktree round 1 started
+2026-11-28T08:24:46Z iss-2611230845113356 worktree round 1 done: worktree ready
+2026-11-28T08:24:46Z iss-2611230845113356 brief round 1 started
+2026-11-28T08:24:58Z iss-2611230845113356 brief round 1 done: brief written
+2026-11-28T08:24:58Z iss-2611230845113356 implement round 1 started
+2026-11-28T08:26:59Z iss-2611230845113356 implement round 1 did not run: the implementer of run-2611280824406613 did not run
+2026-11-28T08:27:29Z iss-2611230845113356 implement resumed
+2026-11-28T08:27:30Z iss-2611230845113356 implement round 1 started
+2026-11-28T08:29:00Z iss-2611230845113356 implement: edited a file
+2026-11-28T08:31:40Z iss-2611230845113356 implement round 1 done: a blank profile name is refused with exit 2
+2026-11-28T08:31:40Z iss-2611230845113356 validate round 1 started
+2026-11-28T08:32:30Z iss-2611230845113356 validate round 1 done: both reviewers passed it
+2026-11-28T08:32:30Z iss-2611261007224410 merged: pull request #1902
+2026-11-28T08:32:30Z iss-2611230845113356 land round 1 started
+2026-11-28T08:49:00Z iss-2611230845113356 land round 1 done: every gate passed
+2026-11-28T08:49:01Z iss-2611230845113356 landed: pull request #1905 queued to merge
+r retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+2026-11-28T08:49:10Z iss-2611271403520417 lane-3 opened, run-2611280849156220: The status line shows a stale count?[2J after a ?reset
+2026-11-28T08:49:10Z state: working 49m - on iss-2611271403520417 - you: nothing to do
+2026-11-28T08:49:10Z iss-2611271403520417 worktree round 1 started
+2026-11-28T08:49:16Z iss-2611271403520417 worktree round 1 done: worktree ready
+2026-11-28T08:49:16Z iss-2611271403520417 brief round 1 started
+2026-11-28T08:49:30Z iss-2611271403520417 brief round 1 done: brief written
+2026-11-28T08:49:30Z iss-2611271403520417 implement round 1 started
+2026-11-28T08:55:10Z iss-2611271403520417 implement round 1 done: the count is reread after a reset
+2026-11-28T08:55:10Z iss-2611271403520417 validate round 1 started
+2026-11-28T08:56:40Z iss-2611271403520417 validate round 1 failed: a reviewer found the reset path untested
+2026-11-28T08:56:40Z iss-2611271403520417 implement round 2 started
+2026-11-28T09:01:00Z iss-2611271403520417 implement round 2 done
+2026-11-28T09:01:00Z iss-2611271403520417 validate round 2 started
+2026-11-28T09:02:05Z iss-2611271403520417 validate round 2 done: both reviewers passed it
+2026-11-28T09:02:05Z iss-2611230845113356 merged: pull request #1905
+2026-11-28T09:02:05Z iss-2611271403520417 land round 1 started
+2026-11-28T09:19:40Z iss-2611271403520417 land round 1 done: every gate passed
+2026-11-28T09:19:41Z iss-2611271403520417 landed: pull request #1911 queued to merge
+r retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+2026-11-28T09:19:50Z iss-2611241712098045 lane-4 opened, run-2611280919509124: The changelog cut repeats a heading
+2026-11-28T09:19:50Z state: working 1h19m - on iss-2611241712098045 - you: nothing to do
+2026-11-28T09:19:50Z iss-2611241712098045 worktree round 1 started
+2026-11-28T09:19:58Z iss-2611241712098045 worktree round 1 done: worktree ready
+2026-11-28T09:19:58Z iss-2611241712098045 brief round 1 started
+2026-11-28T09:20:15Z iss-2611241712098045 brief round 1 done: brief written
+2026-11-28T09:20:15Z iss-2611241712098045 implement round 1 started
+2026-11-28T09:23:00Z iss-2611241712098045 implement paused: the provider's rate limit resets at a named time; resumes about 2026-11-28T09:41:00Z
+2026-11-28T09:23:00Z state: waiting 0m - on iss-2611241712098045 implement - you: nothing to do
+2026-11-28T09:35:00Z iss-2611271403520417 merged: pull request #1911
+2026-11-28T09:41:00Z iss-2611241712098045 implement resumed
+2026-11-28T09:41:00Z state: working 0m - on iss-2611241712098045 - you: nothing to do
+2026-11-28T09:46:30Z iss-2611241712098045 implement round 1 done: the cut writes each heading once
+2026-11-28T09:46:30Z iss-2611241712098045 validate round 1 started
+2026-11-28T09:47:20Z iss-2611241712098045 validate round 1 done: both reviewers passed it
+2026-11-28T09:47:20Z iss-2611241712098045 land round 1 started
+2026-11-28T10:04:00Z iss-2611241712098045 land round 1 done: every gate passed
+2026-11-28T10:04:01Z iss-2611241712098045 landed: pull request #1918 queued to merge
+ok done The changelog cut repeats a heading
+        PR #1918: landed in 44m
+2026-11-28T10:04:10Z iss-2611220630447729 lane-5 opened, run-2611281004159960: The inbox lists a report twice after a retry
+2026-11-28T10:04:10Z state: working 23m - on iss-2611220630447729 - you: nothing to do
+2026-11-28T10:04:10Z iss-2611220630447729 worktree round 1 started
+2026-11-28T10:04:20Z iss-2611220630447729 worktree round 1 done: worktree ready
+2026-11-28T10:04:20Z iss-2611220630447729 brief round 1 started
+2026-11-28T10:04:35Z iss-2611220630447729 brief round 1 done: brief written
+2026-11-28T10:04:35Z iss-2611220630447729 implement round 1 started
+2026-11-28T10:06:00Z iss-2611220630447729 implement paused: the provider is not answering; looks again in 5m
+2026-11-28T10:06:00Z state: waiting 0m - on iss-2611220630447729 implement - you: nothing to do
+2026-11-28T10:30:00Z iss-2611241712098045 merged: pull request #1918
+2026-11-28T11:06:00Z state: stalled 1h00m - on iss-2611220630447729 implement - you: needs a look
+2026-11-28T11:21:00Z iss-2611220630447729 implement resumed
+2026-11-28T11:21:00Z state: working 0m - on iss-2611220630447729 - you: nothing to do
+2026-11-28T11:25:00Z iss-2611220630447729 implement round 1 done: a retried report is listed once
+2026-11-28T11:25:00Z iss-2611220630447729 validate round 1 started
+2026-11-28T11:26:00Z iss-2611220630447729 validate round 1 done: both reviewers passed it
+2026-11-28T11:26:00Z iss-2611220630447729 land round 1 started
+2026-11-28T11:43:00Z iss-2611220630447729 land round 1 done: every gate passed
+2026-11-28T11:43:01Z iss-2611220630447729 landed: pull request #1925 queued to merge
+ok done The inbox lists a report twice after a retry
+        PR #1925: landed in 1h38m
+2026-11-28T11:43:10Z iss-2611250918330417 lane-6 opened, run-2611281143206118: Two reviewers disagree on the bundle size limit
+2026-11-28T11:43:10Z state: working 22m - on iss-2611250918330417 - you: nothing to do
+2026-11-28T11:43:10Z iss-2611250918330417 worktree round 1 started
+2026-11-28T11:43:20Z iss-2611250918330417 worktree round 1 done: worktree ready
+2026-11-28T11:43:20Z iss-2611250918330417 brief round 1 started
+2026-11-28T11:43:35Z iss-2611250918330417 brief round 1 done: brief written
+2026-11-28T11:43:35Z iss-2611250918330417 implement round 1 started
+2026-11-28T11:48:00Z iss-2611250918330417 implement round 1 done: the limit is read once
+2026-11-28T11:48:00Z iss-2611250918330417 validate round 1 started
+2026-11-28T11:49:10Z iss-2611250918330417 validate round 1 failed: the reviewers found the limit applied twice
+2026-11-28T11:49:10Z iss-2611250918330417 implement round 2 started
+2026-11-28T11:53:30Z iss-2611250918330417 implement round 2 done
+2026-11-28T11:53:30Z iss-2611250918330417 validate round 2 started
+2026-11-28T11:54:40Z iss-2611250918330417 validate round 2 failed: a reviewer found the limit still applied twice on a merge
+2026-11-28T11:54:41Z iss-2611250918330417 handed back: validate failed twice
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+2026-11-28T11:54:50Z iss-2611211455306671 lane-7 opened, run-2611281154507734: Which folder should the drive's yours file live in
+2026-11-28T11:56:00Z iss-2611220630447729 merged: pull request #1925
+2026-11-28T11:56:10Z state: working 35m - on iss-2611211455306671 - you: nothing to do
+2026-11-28T11:56:10Z iss-2611211455306671 worktree round 1 started
+2026-11-28T11:56:20Z iss-2611211455306671 worktree round 1 done: worktree ready
+2026-11-28T11:56:20Z iss-2611211455306671 brief round 1 started
+2026-11-28T11:56:35Z iss-2611211455306671 brief round 1 done: brief written
+2026-11-28T11:56:35Z iss-2611211455306671 implement round 1 started
+2026-11-28T11:58:00Z iss-2611211455306671 handed back: the implementer asked a question it cannot settle
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+2026-11-28T11:58:10Z iss-2611190802254493 held back: a major issue is not worked unattended
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+2026-11-28T11:58:20Z iss-2611180911402268 lane-8 opened, run-2611281158207905: The lab index rejects a probe with no pin
+2026-11-28T11:58:20Z state: working 37m - on iss-2611180911402268 - you: nothing to do
+2026-11-28T11:58:20Z iss-2611180911402268 worktree round 1 started
+2026-11-28T11:58:50Z iss-2611180911402268 worktree round 1 failed: the checkout's hook failed
+2026-11-28T11:58:51Z iss-2611180911402268 worktree round 2 started
+2026-11-28T11:59:20Z iss-2611180911402268 worktree round 2 failed: the checkout's hook failed
+2026-11-28T11:59:30Z iss-2611180911402268 set aside: its worktree failed to start twice; tried again within the hour
+.. waiting The lab index rejects a probe with no pin
+           set aside: its worktree failed to start twice; tried again within the hour
+2026-11-28T11:59:40Z stopping: every eligible issue was taken
+2026-11-28T11:59:40Z state: stopped 0m - you: needs a look
+2026-11-28T11:59:41Z the drive ended after 3h59m

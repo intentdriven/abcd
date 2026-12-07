@@ -74,6 +74,10 @@ func TestPrecheckAuditPatternCatchesTheLateFailures(t *testing.T) {
 		"TestGuardApproveDocsQuoteTheBashCall", // quotes sentences in the guard, build and implement pages
 		"TestBakedIdentityInSync",              // the identity block against its generated copy
 		"TestInstallSurfacesAgree",             // the site package's install pages
+		// Two audits of the command tree that read no file and lost a preflight
+		// on 5 December after a clean precheck (iss-2612052215167256).
+		"TestEnumFlagAnnotationsAreTheReadersSlices",
+		"TestListFlagAnnotationsAreTheReadersSlices",
 	} {
 		if !re.MatchString(name) {
 			t.Errorf("PRECHECK_AUDIT_TESTS does not match %s", name)
@@ -96,7 +100,7 @@ func TestPrecheckRunsTheAuditTests(t *testing.T) {
 		"go vet ./...",
 		"go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)",
 		"go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)",
-		"go run ./cmd/precheck-audits $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)",
+		"go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)",
 	} {
 		if !strings.Contains(recipe, want) {
 			t.Errorf("the precheck recipe does not run %q:\n%s", want, recipe)

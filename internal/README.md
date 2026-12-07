@@ -483,7 +483,10 @@ plugin surface, and a future MCP server share one engine.
   context-bound runners, the forge clients, lsof, tailscale and the status
   line's previous command read through it.
 - **`textwidth/`** — the one display-width measure, word wrap, fit to width
-  and break by width (East Asian wide runes count two), a pure leaf with no
+  and break by width (East Asian wide runes count two, the first two marks on
+  a rune none and any other mark one, every other rune one, and the emoji
+  selector the column an emoji picture adds; `WideColumns` counts an ambiguous
+  rune two, for a terminal that draws them wide), a pure leaf with no
   terminal I/O. It sits outside
   `core/` and `term/` so the banner and the core's question row estimate measure
   text the same way without the core importing raw-mode terminal code.
@@ -504,6 +507,27 @@ plugin surface, and a future MCP server share one engine.
   width and a colour rung, and the sanitising every part passes first. The
   width comes from `term.Size`; text is measured and wrapped through
   `textwidth`.
+- **`surface/cli/drivescreen/`** — the drawing of `abcd drain --drive`
+  (spc-2611251805244246): the model of a drive built from the loop's events
+  and states as values of its own, and from it the start, the card, the key and
+  status bars, the outcomes, the closing summary and the plain lines, at a
+  frame's width, look and colour rung, and `Live`, which redraws one region in
+  place. It reads no environment, clock or file descriptor and imports nothing
+  of the loop; `surface/cli`'s `driveScreen` maps the loop's values onto it and
+  writes what it draws.
+- **`surface/cli/summary/`** — the CLI's one summary renderer: a command's
+  plain output as a title block, short warnings, facts (a count, then its
+  noun), headline counts and a tree of groups, each line with an optional grey
+  sub-line beneath it (the command that clears it, or context), and the one
+  command to run next. Pure, like `ask`: a typed model and a frame (width,
+  colour rung, locale) in, lines out, every string through `termsafe`, painted
+  through the one palette (`term.Role`, on the colour ladder), ASCII glyphs
+  without a UTF-8 locale, and cut with an ellipsis rather than wrapped: never
+  wider than 52 columns, nor than the table it draws. One number per line:
+  each fact, headline and row carries exactly one count, and context goes on
+  its own grey line, never beside a value.
+  `surface/cli`'s `summaryFrame` reads the frame; the drain dry run is its
+  first user.
 - **`surface/session/`** — the relay's HTTP front door, behind `abcd session
   serve`: the WebSocket at `/session` speaking `core/session`'s messages, the
   web sign-in's callback at `/auth/callback` and its exchange at

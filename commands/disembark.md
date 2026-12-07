@@ -1,7 +1,7 @@
 ---
 name: disembark
 description: "Pack a repository into a lifeboat, probing and planning first: Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb."
-argument-hint: "pack <source-repo> <dest> | plan [<source-repo>] | probe [<source-repo>] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
+argument-hint: "pack <source-repo> <dest> | plan [<source-repo>] | probe [<source-repo>] [--list] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
 block: people
 ---
 
@@ -15,6 +15,14 @@ Mine a repository's record into a portable lifeboat at `<dest>`. The source is
 **never written** — a probe and plan read it read-only, and the pack writes only
 to the destination. This is the out-of-tree model (adr-35): point it at any repo,
 touch nothing, write elsewhere.
+
+## Bare — the sub-verbs
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" disembark` lists the eight sub-verbs, each with
+one command, and names `abcd disembark probe .` to run first. A lifeboat sits
+wherever it was packed and nothing records where, so there is no state to
+count. It writes nothing. `--help` prints the usage; `--json` prints the same
+help.
 
 ## Probe first (coverage readout)
 
@@ -30,6 +38,28 @@ back marked `grounded`, `partial`, or `blank`, alongside what was searched, and
 every `partial` carries a `reason` naming what was found and what would ground
 it. It writes nothing into the source and runs in a small fraction of a full pack's time
 (no delegated model work). `coverage.{json,md}` are written only by `pack`.
+
+In a terminal, `abcd disembark probe` without `--json` draws a summary: the
+sections grounded (with their share), partial and blank, number first, then the
+repository's commits with where the probe read from on a grey line beneath, and
+the plan as the command to run next:
+
+      abcd disembark probe
+
+      ✓     24  sections grounded (100%)
+             0  partial
+             0  blank
+        16,378  commits
+                From git, conventions and abcd's record
+
+      Run abcd disembark plan .
+
+A partial or blank count above zero is marked and points at `abcd disembark
+probe --list`, which prints every section with its status, tier, confidence and
+evidence (`scope: WIDE` heads it after `--include-ignored`, which the summary
+says as a warning). A repository named by path is `<repo>` in the Run line,
+since the path typed is never repeated. The summary is never wider than 52
+columns, and `--json` is the same report with or without `--list`.
 
 ## Dry run next (recommended)
 
@@ -71,7 +101,7 @@ honoured `.gitignore`, and ask the technical facilitator, under a `Tech` chip,
 whether to widen — do not re-run wide on your own judgement.
 
 The wide scan declares itself: the report carries `included_ignored: true`
-(`scope: WIDE` in the text rendering), and, when the marker scan finds no
+(`scope: WIDE` in the `--list` rendering, a warning in the summary), and, when the marker scan finds no
 markers, its `searched` line says which scope it ran at. A default report says nothing, because the narrow scan is
 what every reader already assumes. This flag reports the tree scan's scope only —
 it does not track the record-family copy above, which runs the same either way.
@@ -359,7 +389,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd disembark principles ../lifeboat`.
   - What usually follows:
     - `abcd disembark press-release <lifeboat-dir>`, to compose the lifeboat's press release.
-- `abcd disembark probe [repo] [flags]`
+- `abcd disembark probe [repo] [--list] [flags]`
   - An example call is `abcd disembark probe .`.
   - What usually follows:
     - `abcd disembark plan <repo>`, to see the file set a pack would write.

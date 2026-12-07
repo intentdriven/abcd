@@ -297,6 +297,7 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 			list := waiting.Reports
 			out := inboxListOutput{Notice: inboxUntrustedNotice, Tally: waiting.Tally, Reports: list, Left: waiting.Left}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				wf := summaryFrame(w, false)
 				if len(list) == 0 {
 					fmt.Fprintln(w, "abcd inbox — nothing waits")
 					return
@@ -305,26 +306,26 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 				if out.Tally.Senders == 1 {
 					where = "repository"
 				}
-				fmt.Fprintf(w, "abcd inbox — %d waiting from %d %s\n", out.Tally.Reports, out.Tally.Senders, where)
-				fmt.Fprintf(w, "  %s\n", inboxUntrustedNotice)
+				fmt.Fprintf(w, "abcd inbox — %d waiting from %d %s\n", out.Tally.Reports, out.Tally.Senders, wholeField(wf, where))
+				fmt.Fprintf(w, "  %s\n", wholeField(wf, inboxUntrustedNotice))
 				for _, e := range list {
 					if e.State == report.StateUnreadable {
 						from := "key " + e.SenderKey[:12]
 						if e.SenderName != "" {
 							from = termsafe.Sanitize(e.SenderName) + " (" + from + ")"
 						}
-						fmt.Fprintf(w, "  %s  %s  %s  UNREADABLE: %s\n", e.ID, e.ReceivedAt, from, termsafe.Sanitize(e.Unreadable))
+						fmt.Fprintf(w, "  %s  %s  %s  UNREADABLE: %s\n", wholeField(wf, e.ID), wholeField(wf, e.ReceivedAt), wholeField(wf, from), wholeField(wf, e.Unreadable))
 						continue
 					}
-					fmt.Fprintf(w, "  %s  %s  %s  %s/%s  %s\n", e.ID, e.ReceivedAt, termsafe.Sanitize(e.SenderName),
-						e.Kind, e.Severity, termsafe.Sanitize(e.Title))
+					fmt.Fprintf(w, "  %s  %s  %s  %s/%s  %s\n", wholeField(wf, e.ID), wholeField(wf, e.ReceivedAt), wholeField(wf, e.SenderName),
+						wholeField(wf, e.Kind), wholeField(wf, e.Severity), wholeField(wf, e.Title))
 				}
 				if out.Left > 0 {
 					older := "older reports wait"
 					if out.Left == 1 {
 						older = "older report waits"
 					}
-					fmt.Fprintf(w, "  %d %s unlisted: the listing reads the newest %d\n", out.Left, older, report.ListLimit)
+					fmt.Fprintf(w, "  %d %s unlisted: the listing reads the newest %d\n", out.Left, wholeField(wf, older), report.ListLimit)
 				}
 			})
 		},
@@ -338,7 +339,8 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 				return reportRefusal("inbox show", err, "nothing read")
 			}
 			return render(cmd.OutOrStdout(), *asJSON, inboxShowOutput{Notice: inboxUntrustedNotice, Entry: e}, func(w io.Writer) {
-				fmt.Fprintln(w, inboxUntrustedNotice)
+				wf := summaryFrame(w, false)
+				fmt.Fprintln(w, wholeField(wf, inboxUntrustedNotice))
 				renderReport(w, e)
 			})
 		},
@@ -366,7 +368,8 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 				p.Match = matchRefused
 			}
 			return render(cmd.OutOrStdout(), *asJSON, p, func(w io.Writer) {
-				fmt.Fprintf(w, "promoted %s to %s — %s\n", p.Report, p.Capture, termsafe.Sanitize(p.Path))
+				wf := summaryFrame(w, false)
+				fmt.Fprintf(w, "promoted %s to %s — %s\n", wholeField(wf, p.Report), wholeField(wf, p.Capture), wholeField(wf, p.Path))
 				if p.Resumed {
 					fmt.Fprintln(w, "  finished an earlier promotion that filed this capture; nothing new was filed")
 				}
@@ -376,7 +379,7 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 					fmt.Fprintf(w, "  redacted %d span(s) before writing (home paths and identifiers are never committed)\n", p.Redacted)
 				}
 				if p.Degraded != "" {
-					fmt.Fprintf(w, "  WARNING: %s\n", termsafe.Sanitize(p.Degraded))
+					fmt.Fprintf(w, "  WARNING: %s\n", wholeField(wf, p.Degraded))
 				}
 			})
 		},
@@ -387,32 +390,33 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 // renderReport is the text form of `abcd inbox show`. Every value came from
 // another repository, so every value is sanitised.
 func renderReport(w io.Writer, e report.Entry) {
+	wf := summaryFrame(w, false)
 	who := termsafe.Sanitize(e.SenderName)
 	if who == "" {
 		who = "an unnamed repository"
 	}
-	fmt.Fprintf(w, "%s (%s) from %s, root commit %s\n", e.ID, e.State, who, e.SenderKey)
-	fmt.Fprintf(w, "  received:  %s\n", termsafe.Sanitize(e.ReceivedAt))
+	fmt.Fprintf(w, "%s (%s) from %s, root commit %s\n", wholeField(wf, e.ID), wholeField(wf, e.State), wholeField(wf, who), wholeField(wf, e.SenderKey))
+	fmt.Fprintf(w, "  received:  %s\n", wholeField(wf, e.ReceivedAt))
 	if e.PromotedTo != "" {
-		fmt.Fprintf(w, "  promoted:  %s\n", termsafe.Sanitize(e.PromotedTo))
+		fmt.Fprintf(w, "  promoted:  %s\n", wholeField(wf, e.PromotedTo))
 	}
 	if e.Unreadable != "" {
-		fmt.Fprintf(w, "  UNREADABLE: %s\n", termsafe.Sanitize(e.Unreadable))
+		fmt.Fprintf(w, "  UNREADABLE: %s\n", wholeField(wf, e.Unreadable))
 		return
 	}
 	r := e.Report
 	if r == nil {
 		return
 	}
-	fmt.Fprintf(w, "  kind:      %s / %s / %s\n", r.Kind, r.Severity, r.Category)
-	fmt.Fprintf(w, "  title:     %s\n", termsafe.Sanitize(r.Title))
-	fmt.Fprintf(w, "  abcd:      %s\n", termsafe.Sanitize(r.AbcdVersion))
-	fmt.Fprintf(w, "  surface:   %s\n", termsafe.Sanitize(r.Surface))
+	fmt.Fprintf(w, "  kind:      %s / %s / %s\n", wholeField(wf, r.Kind), wholeField(wf, r.Severity), wholeField(wf, r.Category))
+	fmt.Fprintf(w, "  title:     %s\n", wholeField(wf, r.Title))
+	fmt.Fprintf(w, "  abcd:      %s\n", wholeField(wf, r.AbcdVersion))
+	fmt.Fprintf(w, "  surface:   %s\n", wholeField(wf, r.Surface))
 	if r.Remedy != "" {
-		fmt.Fprintf(w, "  remedy:    %s\n", termsafe.Sanitize(r.Remedy))
+		fmt.Fprintf(w, "  remedy:    %s\n", wholeField(wf, r.Remedy))
 	}
 	for _, ev := range r.Evidence {
-		fmt.Fprintf(w, "  evidence:  %s\n", termsafe.Sanitize(ev))
+		fmt.Fprintf(w, "  evidence:  %s\n", wholeField(wf, ev))
 	}
-	fmt.Fprintf(w, "\n%s\n", termsafe.SanitizeBlock(r.Prose))
+	fmt.Fprintf(w, "\n%s\n", wholeLines(wf, r.Prose))
 }

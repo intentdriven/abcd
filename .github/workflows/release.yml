@@ -272,13 +272,16 @@ jobs:
         run: bash scripts/check-reviews.sh
 
       # --- The pinned plugin archive (adr-2609231048308186; ruling E1) --------
-      # The ship committed the release's plugin archive — its download address
-      # and SHA-256 — into .claude-plugin/marketplace.json, and every install or
-      # update follows that pin; the harness refuses a download whose digest
-      # differs. Re-render the archive from THIS commit, reproducibly, and refuse
-      # the release unless it yields exactly the pinned digest: a pin the release
-      # could not reproduce would name a zip nobody can publish, and every install
-      # would fail. Refusing here, in verify, builds and publishes nothing, and on
+      # Every install or update follows the pin in .claude-plugin/marketplace.json;
+      # the harness refuses a download whose digest differs. The ship leaves that
+      # pin on the PREVIOUS release's archive, which exists, and `abcd launch pin`
+      # moves it only once this release serves its archive, and only to the
+      # digest a render of the tagged tree produces (iss-2612040956085416), so
+      # the catalog never lists a zip that is not there. Render the archive from
+      # THIS commit, reproducibly, and refuse the release unless the committed
+      # pin names the previous release's archive of this repository (the release
+      # CHANGELOG.md dates before this one), or exactly this archive's digest.
+      # Refusing here, in verify, builds and publishes nothing, and on
       # the auto-release path it makes no tag either: the tag job needs verify,
       # so the version stays free. Skipped on the rehearsal path: a workflow_dispatch has
       # no release tag to bind (TAG is the branch name), and main between releases
@@ -756,9 +759,10 @@ jobs:
 
       - name: Render the plugin archive and prove it matches the committed pin
         # The plugin archive (abcd-plugin-<tag>.zip) is rendered HERE, from the
-        # same commit as the binaries, and --verify refuses unless its digest is
-        # the one the ship pinned in .claude-plugin/marketplace.json — the check
-        # verify already made, repeated on the exact bytes that ship. It lands in
+        # same commit as the binaries, and --verify refuses unless
+        # .claude-plugin/marketplace.json still names the previous release's
+        # archive (or exactly this one) — the check verify already made,
+        # repeated on the exact bytes that ship. It lands in
         # bin/ AFTER the VCS-stamp check (it is not a binary), so the abcd-* globs
         # below checksum, attest and upload it with the binaries. A refusal
         # removes the archive, so nothing unpinned can be published.
@@ -821,17 +825,15 @@ jobs:
         # --notes is prepended to the generated notes: it states the harness floor
         # the archive-sourced plugin needs (ruling E3).
         #
-        # THE WINDOW: the ship's merge to main already names this release's
-        # archive in the catalog, and the archive is downloadable only once the
-        # Release is published — after this job and the site render — and later
-        # still when the release environment carries a reviewer and its approval
-        # waits. An install or update in between fails closed: the download 404s,
-        # the harness refuses, and an installed plugin stays on its previous
-        # release. Nothing wrong can be installed, because the pinned digest
-        # refuses any other bytes. The window cannot be closed from this side (the
-        # pin must be in the tagged tree, so it lands before the tag), so it is
-        # kept short: where the environment carries a reviewer, approve the
-        # release deployment promptly once the ship merges.
+        # NO WINDOW (iss-2612040956085416): the catalog on main still names the
+        # previous release's archive, which exists, so an install or update while
+        # this run works, or after it fails, gets the previous release rather
+        # than a 404. Once the Release is published, `abcd launch pin` moves the
+        # catalog to this release's archive in a checkout — refusing unless the
+        # served archive is the one a render of the tagged tree produces — and
+        # that change lands through the merge queue: this job pushes to no
+        # branch (the tripwire below), and a commit it made would carry a bot
+        # author the attribution gate refuses.
         #
         # The draft's numeric id is read back straight after it is created: the
         # one Release carrying the tag must be this draft, and every later read

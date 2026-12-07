@@ -1,0 +1,28 @@
+{
+  "bypass_actors": [
+    {
+      "actor_id": 5456387,
+      "actor_type": "Integration",
+      "bypass_mode": "always"
+    }
+  ],
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/heads/abcd/reserve/**"
+      ]
+    }
+  },
+  "enforcement": "active",
+  "name": "abcd: reserve branches",
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    }
+  ],
+  "target": "branch"
+}

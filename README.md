@@ -115,6 +115,8 @@ Wait for the confirmation that the marketplace was added, then:
 /plugin install abcd@abcd-marketplace
 ```
 
+Choose user scope if you are asked: abcd keeps one copy of its plugin per computer.
+
 Restart the session afterwards so the hooks load, then check what you got: the board's last line names the installed version.
 
 ```

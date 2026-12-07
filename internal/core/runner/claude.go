@@ -337,7 +337,17 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 			StageRoleEnv+"="+req.Role)
 		launch.carry = stageEnv
 	}
+	// What the agent last did is read from its stream as it arrives, only for
+	// a caller that asked (activity.go).
+	tap := newActivityTap(req.OnActivity, time.Now)
+	if tap != nil {
+		launch.stdoutTap = tap
+	}
 	res, err := launch.run(ctx, Claude, bin, c.args(req), seal, req.Dir, req.timeout())
+	tap.Close()
+	if tap != nil && req.ActivityLost != nil {
+		*req.ActivityLost = tap.loss()
+	}
 	transcript := res.transcript()
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that

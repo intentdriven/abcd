@@ -10,14 +10,16 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/record/match"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/sweep"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -68,18 +70,31 @@ func sweepOnOwn(ctx context.Context, repoRoot string) string {
 	return sweep.Automatic(ctx, repoRoot, sweep.AutoOptions{Options: o}).Text()
 }
 
-// newSweepCommand builds `abcd sweep [--apply]`.
+// newSweepCommand builds `abcd sweep [--apply | --show <group>]`.
 func newSweepCommand(asJSON *bool) *cobra.Command {
 	var apply bool
+	var show string
 	cmd := &cobra.Command{
-		Use: "sweep",
+		Use: "sweep [--apply | --show <group>]",
 		Long: "List everything this repository has left lying around, and with --apply clear\n" +
 			"what is provably spent. It fetches origin first, its branches and the\n" +
-			"reservations, then lists one row per worktree of the repository (in the\n" +
-			"worktree store and outside it, the store's strays and the embargo store among\n" +
-			"them), per local branch, per branch on origin, per reservation branch and per\n" +
-			"report waiting in abcd's inbox, each with what --apply would do (remove,\n" +
-			"save-patch, delete, dispatch or promote) or why it would keep the item.\n\n" +
+			"reservations, then judges each worktree of the repository (in the worktree\n" +
+			"store and outside it, the store's strays and the embargo store among them),\n" +
+			"each local branch, each branch on origin, each reservation and each report\n" +
+			"waiting in abcd's inbox: what --apply would do (remove, save-patch, delete,\n" +
+			"dispatch or promote) or why it would keep the item. A reservation branch on\n" +
+			"origin is one item, the reservation.\n\n" +
+			"It prints how many items can be cleared and how many are kept, the kept ones\n" +
+			"in one row per thing that clears them, largest first (branches not merged,\n" +
+			"reservations whose record is open or that were touched lately, branches on\n" +
+			"origin, a merged branch the local default branch is behind, worktrees, other\n" +
+			"branches, other reservations, inbox reports), a short warning for each check\n" +
+			"that could not be made, and the command to run next. The default branch, a\n" +
+			"release or status branch and origin's HEAD are never cleared, and not counted.\n" +
+			"--show <group> lists one group's items, one short row each: clear (what --apply\n" +
+			"acts on), unmerged (local branches not merged), worktrees, branches, origin,\n" +
+			"reservations or inbox. --json carries every item with its state, reason and\n" +
+			"evidence.\n\n" +
 			"--apply removes a merged, clean worktree through the store's prune, which\n" +
 			"archives its notes first, saves a dirty one's uncommitted work as a patch in\n" +
 			"the notes archive and keeps it, deletes a merged local branch with git branch\n" +
@@ -98,18 +113,31 @@ func newSweepCommand(asJSON *bool) *cobra.Command {
 			"Exit 0 when the run acted on something (a dry run: when --apply would), 1 when\n" +
 			"it completed and acted on nothing, and 2 on a refusal or a fault, outside a\n" +
 			"git checkout or when the fetch fails among them.",
-		Args: cobra.NoArgs,
+		Example: "  abcd sweep\n  abcd sweep --show unmerged\n  abcd sweep --apply\n  abcd sweep --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runSweepVerb(cmd, *asJSON, apply)
+			if cmd.Flags().Changed(sweepShowFlag) {
+				switch {
+				case apply:
+					return refused(2, refusal.UsageFlagConflict, "abcd sweep: --show lists one group of the dry run and --apply acts; give one of them (nothing swept)")
+				case *asJSON:
+					return refused(2, refusal.UsageFlagConflict, "abcd sweep: --show narrows the text to one group, and --json already carries every item; leave one out (nothing swept)")
+				case !slices.Contains(sweepShowKeys(), show):
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd sweep: --show takes "+strings.Join(sweepShowKeys(), ", ")+" (the value given is not repeated here; nothing swept)")
+				}
+			}
+			return runSweepVerb(cmd, *asJSON, apply, show)
 		},
 	}
+	cmd.Flags().StringVar(&show, sweepShowFlag, "", "list one group's items, one short row each: "+strings.Join(sweepShowKeys(), ", ")+"; changes nothing but the fetch and writes no receipt")
 	cmd.Flags().BoolVar(&apply, "apply", false, "act on what is provably spent, after the bare sweep (its dry run) from within the last "+receipt.BoundText+"; without it the sweep changes nothing but the fetch and its receipt")
 	return cmd
 }
 
 // runSweepVerb runs one sweep from the working directory's checkout and
-// renders it, exiting with the result's code.
-func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
+// renders it, exiting with the result's code; show, when set, lists that
+// group of a dry run and records no receipt, so it admits no --apply.
+func runSweepVerb(cmd *cobra.Command, asJSON, apply bool, show string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return &exitError{Code: 2, Msg: "abcd sweep: " + termsafe.Sanitize(err.Error()) + "; nothing was swept"}
@@ -138,8 +166,13 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 		runErr error
 		doc    any
 	)
-	text := func(w io.Writer) { renderSweepRows(w, res) }
-	if apply {
+	text := func(w io.Writer) { writeSummary(w, sweepSummary(res, ""), false) }
+	switch {
+	case show != "":
+		res, runErr = sweep.Run(ctx, root, o, false)
+		doc = res
+		text = func(w io.Writer) { renderSweepShow(w, res, show) }
+	case apply:
 		var refusal error
 		res, runErr = sweep.RunAdmitted(ctx, root, o, func(dry sweep.Result) error {
 			gate, err := newItemsPreviewGate(cmd, nil, root, sweepItems(dry))
@@ -153,7 +186,7 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 			return refusal
 		}
 		doc = res
-	} else {
+	default:
 		res, runErr = sweep.Run(ctx, root, o, false)
 		doc = res
 		if runErr == nil {
@@ -166,7 +199,7 @@ func runSweepVerb(cmd *cobra.Command, asJSON, apply bool) error {
 				return err
 			}
 			doc = withMember{v: res, key: "real_run", val: gate.realRun(r)}
-			text = func(w io.Writer) { renderSweepRows(w, res); previewAdmits(w, gate, r) }
+			text = func(w io.Writer) { writeSummary(w, sweepSummary(res, gate.again), false) }
 		}
 	}
 	if err := render(cmd.OutOrStdout(), asJSON, doc, text); err != nil {
@@ -204,32 +237,4 @@ func sweepMatch(stderr io.Writer, cwd string) *match.Config {
 	}
 	mc, _ := resolveMatch(stderr, "sweep", ledger)
 	return mc
-}
-
-// renderSweepRows lays out the notes once, then one line a row: what --apply
-// would do (or, applied, what it did), the kind, the name, the path where
-// there is one, the state read, and the reason.
-func renderSweepRows(w io.Writer, res sweep.Result) {
-	head := "abcd sweep"
-	if res.Applied {
-		head += " --apply"
-	} else {
-		head += " (dry run: nothing changed but the fetch; --apply acts on the rows that do not say keep)"
-	}
-	if res.Lane != "" {
-		head += ", lane " + res.Lane
-	}
-	fmt.Fprintln(w, termsafe.Sanitize(head))
-	for _, n := range res.Notes() {
-		fmt.Fprintln(w, "note: "+termsafe.Sanitize(n))
-	}
-	if len(res.Rows) == 0 {
-		fmt.Fprintln(w, "  (nothing to sweep)")
-	}
-	for _, r := range res.Rows {
-		fmt.Fprintln(w, termsafe.Sanitize("  "+sweep.RowLine(r, res.Applied)))
-	}
-	if res.Refusal != "" {
-		fmt.Fprintln(w, "refused: "+termsafe.Sanitize(res.Refusal))
-	}
 }

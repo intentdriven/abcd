@@ -37,7 +37,8 @@ kinds. The flag is in the appendix below.
 ## What it writes
 
 The announcement is one empty-tree commit on the sender's own status branch,
-`refs/heads/abcd-status/<holder id>` on `origin` (the holder id a reservation
+`refs/heads/abcd/status/<holder id>` on `origin`, in the one folder, `abcd/`,
+that holds every branch abcd writes (the holder id a reservation
 names, `h_` and 32 lower-case hex characters, kept in
 `~/.abcd.noindex/holder-id`; iss-2610290809526033), one branch per person, written with `git commit-tree` and pushed with one plain
 fast-forward push, the repository's hooks running. Its subject is
@@ -54,6 +55,12 @@ lower case and carries it as `Abcd-Sender`; such a branch is still read, and
 none is pushed any more. A copy on an older release reads only the
 login-named branches, so it does not see an announcement on a holder-id branch
 until it updates; a person running two versions sends from the new one.
+The release that moved the status branches into `abcd/` reads the branches an
+older release wrote under `abcd-status/` as well, keeping each announcement by
+its commit so one held under both names is shown once; while only the old name
+holds the sender's branch, the announcement is written on its tip, so
+`abcd/status/<holder id>` carries its history on. Nothing writes the old name,
+and a later release stops reading it.
 Pushing no login has one cost, and it is a stated limitation: the forge's
 record of who pushed names an account, and a holder id names none it could be
 matched against, so the sender of an announcement on a holder-id branch is
@@ -70,7 +77,7 @@ sender's own among them, those past the 500 counted and not fetched, each by
 its own refspec, with origin's default branch in one fetch, and the status branches
 alone in a second when the default branch cannot be read. It never fetches the
 namespace by a glob: a branch whose name differs from another only in case
-(`abcd-status/Octo` beside `abcd-status/octo`) would break such a fetch on a
+(`abcd/status/Octo` beside `abcd/status/octo`) would break such a fetch on a
 case-insensitive filesystem, so a name that is neither a holder id nor a
 lower-case username is not fetched at all; and it never names a branch the listing did not show,
 since a fetch of a branch origin does not hold fails. Each refused push is
@@ -79,12 +86,14 @@ now holds landed, and is reported sent. A push that lost a race to another of
 the same person's sessions is rebuilt on the tip that won and pushed again, up
 to three times, and then refused as `not sent:` with the reason; a push refused
 while the tip stands is refused at once. Nothing is
-ever forced. The committed pre-push hook lets a push under `abcd-status/`
+ever forced. The committed pre-push hook lets a push under `abcd/status/` (or
+`abcd-status/`, a row kept while a release reads the old names)
 through without a preflight receipt only as a fast-forward of commits that
 change no file, refuses a deletion, and gates every other push as any branch
 is; a hosted session abcd's cloud setup prepared runs the hook too, and where
 no hook runs (a hosted session that skipped that setup) the ruleset on
-`refs/heads/abcd-status/**` and abcd's reader are the guards
+`refs/heads/abcd/status/**` (`abcd: status branches`, the ruleset abcd's remote
+baseline holds) and abcd's reader are the guards
 (adr-2610150729333337).
 
 ## What it refuses
@@ -158,7 +167,7 @@ it was not sent. The JSON document carries `kind`, `item`, `sender`, `branch`,
   spc-2610150728396006; the reader, `abcd status` and the prompt hook's
   block: [`39-status.md`](39-status.md).
 - The trust rule: adr-2610150729333337; the ruleset mirror:
-  `.abcd/work/rulesets/status-protection.json`.
+  `.abcd/work/rulesets/abcd-status-branches.json`.
 - The plugin surface: `commands/announce.md`.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->

@@ -188,7 +188,7 @@ func TestATaggedCutHoldsNoLanding(t *testing.T) {
 // TestAnEndedCutHoldsNoLanding: a cut ends without a tag too. Q's release
 // reservation, never renewed, holds nothing once its day is out, and one Q
 // released (its tombstone) holds nothing at once; either way land pushes and
-// arms though the branch abcd-reserved/rel-v0.16.0 is still on origin.
+// arms though the branch abcd/reserve/rel-v0.16.0 is still on origin.
 func TestAnEndedCutHoldsNoLanding(t *testing.T) {
 	for _, end := range []string{"its day ran out", "its tombstone"} {
 		t.Run(end, func(t *testing.T) {

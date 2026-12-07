@@ -253,6 +253,14 @@
     "URL": "https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions"
   },
   {
+    "id": "openbsdsafepath",
+    "type": "software",
+    "author": [{"literal": "OpenBSD Project"}],
+    "title": "safe_path() in misc.c: the path-ownership walk behind sshd's StrictModes",
+    "container-title": "OpenSSH",
+    "URL": "https://github.com/openssh/openssh-portable/blob/master/misc.c"
+  },
+  {
     "id": "parecki2026browserapps",
     "type": "report",
     "author": [
@@ -365,6 +373,14 @@
     "issued": {"date-parts": [[2025]]},
     "DOI": "10.48550/arXiv.2506.11022",
     "URL": "https://arxiv.org/abs/2506.11022"
+  },
+  {
+    "id": "sudosecurepath",
+    "type": "software",
+    "author": [{"literal": "Sudo Project"}],
+    "title": "sudo_secure_path() in lib/util/secure_path.c and sudo_edit_open_nonwritable() in src/edit_open.c",
+    "container-title": "sudo",
+    "URL": "https://github.com/sudo-project/sudo"
   },
   {
     "id": "uscopyright2025part2",

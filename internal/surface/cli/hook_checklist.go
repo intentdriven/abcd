@@ -1,15 +1,19 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/checklist"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -57,12 +61,60 @@ var sessionStartBudget = time.Minute
 // text the hook gathered, then the checklist within what composed leaves of
 // the cap, read under the hook's deadline (ctx). The rest is never cut; a
 // checklist that cannot be read becomes the reader's one line, never an error
-// or a non-zero exit.
-func emitSessionStart(ctx context.Context, cmd *cobra.Command, composed, cwd string) {
-	text := composed + sessionStartChecklist(ctx, cmd.ErrOrStderr(), cwd, checklistRenderBudget-len(composed))
-	if text != "" {
-		io.WriteString(cmd.OutOrStdout(), text)
+// or a non-zero exit. With a line for the person, the output is instead one
+// object: the line as systemMessage, which the host shows the person and not
+// the model, beside the same text as the additional context.
+func emitSessionStart(ctx context.Context, cmd *cobra.Command, composed, person, cwd string) {
+	budget := checklistRenderBudget - len(composed) - len(person)
+	text := composed + sessionStartChecklist(ctx, cmd.ErrOrStderr(), cwd, budget)
+	if person == "" {
+		if text != "" {
+			io.WriteString(cmd.OutOrStdout(), text)
+		}
+		return
 	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(sessionStartOutput{
+		SystemMessage:      termsafe.CleanProseLine(person, 1024),
+		HookSpecificOutput: sessionStartFields{HookEventName: "SessionStart", AdditionalContext: text},
+	})
+	if err == nil {
+		_, err = io.Copy(cmd.OutOrStdout(), &b)
+	}
+	if err != nil {
+		diagnosticLine(cmd.ErrOrStderr(), "abcd: the session-start output was not written (%s)", err.Error())
+	}
+}
+
+// sessionStartOutput is the session-start hook's object when it shows the
+// person a line.
+type sessionStartOutput struct {
+	SystemMessage      string             `json:"systemMessage"`
+	HookSpecificOutput sessionStartFields `json:"hookSpecificOutput"`
+}
+
+type sessionStartFields struct {
+	HookEventName     string `json:"hookEventName"`
+	AdditionalContext string `json:"additionalContext"`
+}
+
+// sessionStartCopiesLine is the person's line about the copies of abcd: the
+// copy answering is older than another installed one, or this project's copy
+// is older than the user-scope copy, with abcd update; "" otherwise, on a
+// walled stage, and wherever the copies could not be read. It reads the disk
+// and writes nothing, and a panic in it is no line rather than a failed start.
+var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string) {
+	defer func() {
+		if recover() != nil {
+			line = ""
+		}
+	}()
+	if stageActive() || cwd == "" {
+		return ""
+	}
+	return copies.StartLine(ahoy.CopiesContext(ctx, cwd))
 }
 
 // sessionStartChecklist is the checklist's render for the managed checkout at

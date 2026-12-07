@@ -113,11 +113,12 @@ func absPathRule(p string) string {
 // RoutedJudgementAnswer is the routed judge's answer, read strictly: the
 // host's shape less the digest, which abcd computes itself.
 type RoutedJudgementAnswer struct {
-	SchemaVersion int    `json:"schema_version"`
-	Issue         string `json:"issue"`
-	Answer        string `json:"answer"`
-	Kind          string `json:"kind,omitempty"`
-	Reason        string `json:"reason"`
+	SchemaVersion int      `json:"schema_version"`
+	Issue         string   `json:"issue"`
+	Answer        string   `json:"answer"`
+	Kind          string   `json:"kind,omitempty"`
+	Reason        string   `json:"reason"`
+	Wordings      []string `json:"wordings,omitempty"`
 }
 
 // judgeRouted reports whether the drain's judge is routed to a runner this
@@ -314,7 +315,7 @@ func readRoutedAnswer(root *os.Root, j DrainJudging, plan capture.DrainPlan, now
 		return DrainJudgement{}, fmt.Errorf("the answer %s does not parse as a judgement: %s", drainJudgeAnswerName, termsafe.Sanitize(err.Error()))
 	}
 	a := JudgementAnswer{SchemaVersion: ra.SchemaVersion, Issue: ra.Issue, RemedySHA256: j.RemedySHA256,
-		Answer: ra.Answer, Kind: ra.Kind, Reason: ra.Reason}
+		Answer: ra.Answer, Kind: ra.Kind, Reason: ra.Reason, Wordings: ra.Wordings}
 	if gaps := judgementGaps(a, j); len(gaps) > 0 {
 		return DrainJudgement{}, fmt.Errorf("the answer %s is missing %s", drainJudgeAnswerName, strings.Join(gaps, "; "))
 	}

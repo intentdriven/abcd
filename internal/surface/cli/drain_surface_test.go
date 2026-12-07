@@ -68,7 +68,7 @@ func TestDrainDryRunRendersEveryDispositionAndWritesNothing(t *testing.T) {
 	major := captureWithRemedy(t, "the parser drops a whole record", "--category", "bug", "--severity", "major", "--remedy", "rewrite it")
 
 	before := ledgerIssueCount(t, repo)
-	text := string(runCLI(t, "drain", "--dry-run"))
+	text := string(runCLI(t, "drain", "--list"))
 	for _, want := range []string{eligible, bare, major, "eligible", "ineligible", "handback",
 		"tech-debt, documentation, inconsistency, drift, bug, ux", "adr-", "writes nothing"} {
 		if !strings.Contains(text, want) {
@@ -286,7 +286,7 @@ func TestDrainNamesEveryLoosenedFloor(t *testing.T) {
 	major := captureWithRemedy(t, "the parser drops a whole record", "--category", "bug", "--severity", "major", "--remedy", "rewrite it")
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"LOOSENED", "severity major", "security", "adr-2609300000000002", major} {
@@ -340,7 +340,7 @@ func TestDrainOnTheStrictRuleNamesNoLoosening(t *testing.T) {
 	drainRuleRepo(t, drainrule.ProposalFrontmatter())
 	captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "loosens none of abcd's floors") || strings.Contains(stdout.String(), "LOOSENED") {
@@ -465,7 +465,7 @@ func TestDrainHandsBackADeferralPastATagTheCheckoutLacks(t *testing.T) {
 	before := ledgerIssueCount(t, repo)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"anchor: v0.1.0 is stale", "handback", id, "anchor stale", "git fetch --tags"} {
@@ -940,7 +940,7 @@ func TestDrainDryRunShowsTheMembersEachLeadWouldTake(t *testing.T) {
 		BundleNote string `json:"bundle_note"`
 	}
 	read := func() (string, preview, []byte) {
-		text := string(runCLI(t, "drain", "--dry-run"))
+		text := string(runCLI(t, "drain", "--list"))
 		out := runCLI(t, "drain", "--dry-run", "--json")
 		var pv preview
 		if err := json.Unmarshal(out, &pv); err != nil {

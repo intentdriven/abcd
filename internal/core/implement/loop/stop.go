@@ -157,18 +157,23 @@ func readingNote(r runstop.Reading) string {
 }
 
 // runControl is the run's control record, read without the lock; an empty one for
-// a run with none. One that cannot be read is a refusal, never an empty record: it
-// names the folder the run reads a stop from.
+// a run with none, and for an id that names no run. One that cannot be read is an
+// error, never an empty record, and so is a checkout whose root cannot be opened to
+// read it (controlRead): the record names the folder the run reads a stop from, the
+// stop that marks the run and the driver that holds it, and a read that failed shows
+// none of the three to be absent.
 func runControl(repoRoot, runID string) (control, error) {
 	if !ValidRunID(runID) {
 		return control{}, nil
 	}
-	root, err := os.OpenRoot(repoRoot)
-	if err != nil {
-		return control{}, nil
-	}
-	defer root.Close()
-	return readControl(root, runID)
+	return controlRead(repoRoot, runID)
+}
+
+// controlUnread says that nothing is done for a run whose control record could not be
+// read, for err, the read's failure: whether a stop marks the run, and who drives it,
+// cannot be told from a record that was not read.
+func controlUnread(runID string, err error) string {
+	return fmt.Sprintf("the control record of run %s cannot be read, so nothing is done for it: %s", termsafe.Sanitize(runID), safeCause(err.Error()))
 }
 
 // heldRefusal is the answer a move gets while the read cannot be trusted.
@@ -353,7 +358,7 @@ func waitsForItsTakeOver(repoRoot, runID string, drive bool) string {
 	id := termsafe.Sanitize(runID)
 	switch {
 	case err != nil:
-		return fmt.Sprintf("the control record of run %s cannot be read, so nothing is done for it: %s", id, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return controlUnread(runID, err)
 	case c.Stop == nil || c.Stop.HaltedAt == nil:
 		return ""
 	case c.Stop.FromFile && drive:
@@ -377,7 +382,10 @@ func stopMarkNoteTo(repoRoot, runID string, drive bool) string {
 		return note
 	}
 	c, err := runControl(repoRoot, runID)
-	if err != nil || c.Stop == nil {
+	if err != nil {
+		return controlUnread(runID, err)
+	}
+	if c.Stop == nil {
 		return ""
 	}
 	id := termsafe.Sanitize(runID)

@@ -113,9 +113,10 @@ func sweepReservations(ctx context.Context, repoRoot string, o Options, apply bo
 		}
 		return refused(fmt.Errorf("judging the reservations: %w", err))
 	}
-	res := Result{Rows: make([]Row, 0, len(rep.Branches))}
+	res := Result{Rows: make([]Row, 0, len(rep.Branches)), reservationRefs: map[string]bool{}}
 	for _, b := range rep.Branches {
 		res.Rows = append(res.Rows, heldToShown(reservationRow(b, rep.DefaultUnread), o.shown))
+		res.reservationRefs[b.Ref] = true
 	}
 	if !apply {
 		return res, nil
@@ -191,6 +192,12 @@ func reservationRow(b reservesweep.Branch, defaultUnread string) Row {
 		switch b.Reason {
 		case reservesweep.KeptUnknown, reservesweep.KeptHistory, reservesweep.KeptUnreadable:
 			strength = Hint
+		}
+		switch b.Reason {
+		case reservesweep.KeptHandBack:
+			row.Why = WhyHandBack
+		case reservesweep.KeptRecent:
+			row.Why = WhyRecent
 		}
 		row.Reason = clean("kept by the reservation sweep's judgement: " + words)
 		row.Evidence = append(row.Evidence, Evidence{Kind: KindReservationSweep, Strength: strength, Detail: clean("kept: " + words)})

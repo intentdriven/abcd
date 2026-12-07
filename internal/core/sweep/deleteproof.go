@@ -227,21 +227,52 @@ func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 	return unproven("the delete is of a kind the proof does not know", "")
 }
 
+// strayBranchSettle is the settle line for a branch standing where abcd's
+// folder or a record's branch stands: a person deletes it from their own
+// terminal, a local branch with git branch -D and origin's with a push the
+// committed pre-push hook lets through. Below a record's branch, origin's
+// ruleset for that family refuses the delete to everyone it does not let
+// through, so the person has a repository administrator let that one delete
+// through first.
+func strayBranchSettle(branch string, remote bool) string {
+	if !remote {
+		return "A person deletes it from their own terminal (`git branch -D " + branch + "`); an agent leaves it to them."
+	}
+	s := "A person deletes it from their own terminal (`git push origin --delete " + branch + "`, which the committed pre-push hook lets through)"
+	if claim.BelowRecord(branch) {
+		s += ", once a repository administrator lets that delete past origin's ruleset for the family, which refuses a delete under it to everyone it does not let through"
+	}
+	return s + "; an agent leaves it to them."
+}
+
 // branchHazard is the check every branch delete passes first: not the default
 // branch, not one of abcd's coordination branches, and checked out in no
 // worktree, a rebase or bisect stopped in one included (held, which git lists
 // detached and `git branch -d` still refuses); a state file held could not
 // read names no branch for certain, so no branch is proven free.
-func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch string) (guard.DeleteProof, bool) {
+// remote is whether the delete is of origin's branch, and decides the
+// command a settle line names for a branch left to a person.
+func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch string, remote bool) (guard.DeleteProof, bool) {
 	switch {
 	case branch == strings.TrimPrefix(def, "refs/remotes/"+claim.Remote+"/"):
 		return unproven("it is the default branch", "Leave the default branch in place."), true
-	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix):
+	case claim.FolderClash(branch), claim.BelowRecord(branch):
+		// No verb of abcd's writes or ends such a branch, and while it stands
+		// origin refuses the branches abcd writes where it stands.
+		return unproven("it stands where abcd's own folder of branches or a record's branch stands, and is no branch abcd writes",
+			strayBranchSettle(branch, remote)), true
+	case strings.HasPrefix("refs/heads/"+branch, claim.RefPrefix), strings.HasPrefix("refs/heads/"+branch, claim.LegacyRefPrefix):
 		return unproven("it is a reservation branch, which says a record is being worked on",
 			"Clear spent reservations with `abcd reserve --sweep`, then `abcd reserve --sweep --apply`, which deletes only the spent ones its dry run listed."), true
-	case strings.HasPrefix("refs/heads/"+branch, claim.StatusRefPrefix):
+	case strings.HasPrefix("refs/heads/"+branch, claim.StatusRefPrefix), strings.HasPrefix("refs/heads/"+branch, claim.LegacyStatusRefPrefix):
 		return unproven("it is a status branch, which holds a person's announcements",
 			"Leave status branches to abcd."), true
+	case branch == claim.SpotcheckBranch, branch == claim.LegacySpotcheckBranch:
+		return unproven("it is the spot-check's store, which is kept for ever",
+			"Leave the spot-check's store to abcd."), true
+	case strings.HasPrefix("refs/heads/"+branch, claim.FolderRefPrefix):
+		return unproven("it is a branch in abcd's own folder, abcd/, which only abcd writes",
+			"Leave abcd's own branches to abcd."), true
 	}
 	for _, wt := range wts {
 		if wt.Branch == "refs/heads/"+branch {
@@ -283,7 +314,7 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 		return unproven("the delete is on the remote "+t.Remote+", and only a delete on "+claim.Remote+" can be proven",
 			"Delete it on "+claim.Remote+", or keep it.")
 	}
-	if pr, bad := branchHazard(def, wts, wtHeld, t.Branch); bad {
+	if pr, bad := branchHazard(def, wts, wtHeld, t.Branch, true); bad {
 		return pr
 	}
 	if p.o.Forge == nil {
@@ -326,7 +357,7 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 	}
 	tip := tips[held[0]]
 	if b := strings.TrimPrefix(held[0], "refs/heads/"); b != t.Branch {
-		if pr, bad := branchHazard(def, wts, wtHeld, b); bad {
+		if pr, bad := branchHazard(def, wts, wtHeld, b, true); bad {
 			return pr
 		}
 		t.Branch = b
@@ -361,7 +392,7 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 // localBranch proves a forced local branch delete, offline: merged into
 // origin's default branch as last fetched.
 func (p deleteProver) localBranch(root, def string, wts []gitutil.Worktree, held gitutil.Held, t guard.DeleteTarget) guard.DeleteProof {
-	if pr, bad := branchHazard(def, wts, held, t.Branch); bad {
+	if pr, bad := branchHazard(def, wts, held, t.Branch, false); bad {
 		return pr
 	}
 	ref := "refs/heads/" + t.Branch

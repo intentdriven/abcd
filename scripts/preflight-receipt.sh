@@ -58,6 +58,12 @@
 #                                       make preflight named one (clock_report),
 #                                       and a receipt it mints records the same
 #                                       times on its last lines (receipt_times)
+#   preflight-receipt.sh still "<state>"
+#                                       between a preflight's stages: exit 1,
+#                                       saying why on stderr, when the run began
+#                                       clean at <state> and HEAD has moved or
+#                                       the tree no longer matches it; exit 0
+#                                       otherwise, an empty <state> included
 #   preflight-receipt.sh check <commit> exit 0 when a receipt for <commit> exists
 #                                       in any worktree of this repository
 #   preflight-receipt.sh clock new      print a new clock's path for a run starting
@@ -165,6 +171,34 @@ stage_counts() {
 	done
 	[ "$found" = true ] || return 1
 	echo "$reused $total $mode"
+}
+
+# still <state>: between a preflight's stages, stop the run (exit 1) when its
+# checkout's HEAD moved or its tree stopped matching HEAD since the run began
+# clean at <state>, since that run can no longer mint a receipt
+# (iss-2612050806308979). A state that is empty (the stages run alone) or did
+# not begin clean checks nothing, as the load gate's own watch does
+# (--preflight-state), so a run kept for the gates' verdict alone goes on.
+still() {
+	local began="$1" began_head began_tree now now_head first
+	began_head="${began%% *}"
+	began_tree="${began##* }"
+	if [ -z "$began" ] || [ "$began_tree" != "clean" ] || [ "$began_head" = "none" ]; then
+		return 0
+	fi
+	now="$(state)"
+	now_head="${now%% *}"
+	if [ "$now_head" != "$began_head" ]; then
+		echo "preflight: GAVE UP before the next stage: the checkout's HEAD moved from ${began_head:0:12} to ${now_head:0:12} since the run began, so this run could not mint a receipt" >&2
+		return 1
+	fi
+	if [ "${now##* }" != "clean" ]; then
+		# core.quotePath keeps git's C-quoting of control and non-ASCII bytes,
+		# so the path printed on stderr cannot carry a raw terminal sequence.
+		first="$(git -c core.quotePath=true status --porcelain --untracked-files=normal 2>/dev/null | sed -n '1s/^...//p' | cut -c1-300)" || first=""
+		echo "preflight: GAVE UP before the next stage: the checkout's tree no longer matches HEAD ${began_head:0:12}${first:+ (first differing path: $first)}, so this run could not mint a receipt" >&2
+		return 1
+	fi
 }
 
 mint() {
@@ -517,6 +551,10 @@ check)
 	[ $# -eq 2 ] || exit 2
 	check "$2"
 	;;
+still)
+	[ $# -eq 2 ] || exit 2
+	still "$2"
+	;;
 clock)
 	case "$#:${2:-}" in
 	2:new | 2:opened) ;;
@@ -530,7 +568,7 @@ clock)
 	clock "$2" "${3:-}"
 	;;
 *)
-	echo "usage: preflight-receipt.sh state | mint \"<state>\" [records-only] | check <commit> | clock new|opened | clock mark|since <name>" >&2
+	echo "usage: preflight-receipt.sh state | mint \"<state>\" [records-only] | check <commit> | still \"<state>\" | clock new|opened | clock mark|since <name>" >&2
 	exit 2
 	;;
 esac

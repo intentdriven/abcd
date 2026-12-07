@@ -25,7 +25,7 @@ func TestAhoyStatusStatesThePrivateBanlistReach(t *testing.T) {
 	}
 	t.Chdir(repo)
 
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "banlist:") {
 		t.Fatalf("bare ahoy does not report the name-banlist layers:\n%s", out)
 	}
@@ -53,7 +53,7 @@ func TestAhoyStatusReportsEachScaffoldedArtefact(t *testing.T) {
 	repo := newRepo(t).Root()
 	t.Chdir(repo)
 
-	bare := string(runCLI(t, "ahoy"))
+	bare := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(bare, "INACTIVE") {
 		t.Errorf("an absent private store must read as inactive, never as silence:\n%s", bare)
 	}
@@ -63,7 +63,7 @@ func TestAhoyStatusReportsEachScaffoldedArtefact(t *testing.T) {
 		"--oracle-backend", "host-delegated", "--scan-deep", "false"); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	after := string(runCLI(t, "ahoy"))
+	after := string(runCLI(t, "ahoy", "--list"))
 	for _, want := range []string{"pre-commit hook committed", "pre-merge-commit hook committed", "public family", "private store"} {
 		if !strings.Contains(after, want) {
 			t.Errorf("the banlist line omits %q after scaffolding:\n%s", want, after)
@@ -103,7 +103,7 @@ func TestAhoyStatusNeverAdvisesOverridingAGlobalDispatcher(t *testing.T) {
 	// Control: with no hooks path anywhere the advice IS given, so its absence below
 	// is the global dispatcher's doing and not a fixture that never earns it.
 	const advice = "arm this clone"
-	if out := string(runCLI(t, "ahoy")); !strings.Contains(out, advice) {
+	if out := string(runCLI(t, "ahoy", "--list")); !strings.Contains(out, advice) {
 		t.Fatalf("an unarmed clone with the guard committed is not told how to arm it:\n%s", out)
 	}
 
@@ -115,7 +115,7 @@ func TestAhoyStatusNeverAdvisesOverridingAGlobalDispatcher(t *testing.T) {
 	if err := os.WriteFile(global, []byte("[core]\n\thooksPath = \""+dispatcher+"\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if strings.Contains(out, advice) {
 		t.Errorf("the board advises a local core.hooksPath over a global dispatcher:\n%s", out)
 	}

@@ -335,3 +335,14 @@ Commit.oid GitObjectID SCALAR
 # {__type(name:"Repository"){fields{name type{name kind ofType{name kind}}}}}
 # (a non-null String).
 Repository.nameWithOwner String SCALAR
+# The heartbeat's forge listing (spc-2610040741034208 step 5,
+# internal/core/landing/prstate.go's OpenPullRequestsQuery) selects, beside
+# fields pinned above, the checks on a merge queue entry's own commit,
+# Commit.statusCheckRollup, read 2026-12-04 by
+# {__type(name:"Commit"){fields(includeDeprecated:true){name args{name}
+# type{name kind ofType{name kind}}}}} (a nullable StatusCheckRollup taking no
+# argument). The same day {__type(name:"StatusState"){enumValues{name}}} read
+# EXPECTED, ERROR, FAILURE, PENDING and SUCCESS, and
+# {__type(name:"MergeQueueEntryState"){enumValues{name}}} read QUEUED,
+# AWAITING_CHECKS, MERGEABLE, UNMERGEABLE and LOCKED.
+Commit.statusCheckRollup StatusCheckRollup OBJECT

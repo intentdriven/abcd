@@ -56,6 +56,13 @@
 // may carry (make preflight exports -trimpath); otherwise the command runs alone
 // and says so.
 //
+// Run alone, it also runs the golden tests of every package the change since
+// the default branch touches (goldens.go, iss-2612052312590004), and every test
+// of each such package outside the ones it is handed and those -long names,
+// the packages whose tests take minutes (iss-2612052215167256):
+//
+//	go run ./cmd/precheck-audits -long '<packages>' ./internal/already/run
+//
 // It is developer tooling, never part of a release.
 package main
 
@@ -65,6 +72,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -146,12 +156,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	whole := fset.String("whole", "", "beside a command: the packages precheck runs in full")
 	named := fset.String("named", "", "beside a command: the packages precheck runs the -run pattern's tests of")
 	pattern := fset.String("run", "", "beside a command: the pattern of the named packages' audit tests")
+	long := fset.String("long", "", "run alone: the packages whose tests take minutes, never run whole for a change")
 	if err := fset.Parse(args); err != nil {
 		return 2
 	}
 	rest := fset.Args()
 	dash := slices.Contains(args, "--")
 	if dash {
+		if *long != "" {
+			fmt.Fprintln(stderr, "precheck-audits: -long is for a run alone, not beside a command")
+			return 2
+		}
 		if len(rest) == 0 {
 			fmt.Fprintln(stderr, "precheck-audits: nothing to run after --")
 			return 2
@@ -167,13 +182,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "precheck-audits: -whole, -named and -run are for a run beside a command, after --")
 		return 2
 	}
-	for _, arg := range rest {
+	for _, arg := range append(slices.Clone(rest), strings.Fields(*long)...) {
 		if !strings.HasPrefix(arg, "./") {
 			fmt.Fprintf(stderr, "precheck-audits: %q is not a package path starting ./\n", arg)
 			return 2
 		}
 	}
-	got, err := selectAudits(".", rest)
+	got, note, err := precheckSelection(".", rest, strings.Fields(*long))
 	if err == nil && len(got.names) == 0 {
 		err = errors.New("found no audit test at all, so the detector has stopped working")
 	}
@@ -181,7 +196,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
 		return 2
 	}
-	fmt.Fprintf(stdout, "precheck-audits: %d audit tests in %d packages\n", len(got.names), len(got.packages))
+	if note != "" {
+		fmt.Fprintln(stderr, "precheck-audits: "+note)
+	}
+	fmt.Fprintf(stdout, "precheck-audits: %d audit, golden and changed-package tests in %d packages\n", len(got.names), len(got.packages))
 	goArgs := []string{"test", "-timeout", timeout, "-run", "^(" + strings.Join(got.names, "|") + ")$"}
 	cmd := exec.CommandContext(ctx, "go", append(goArgs, got.packages...)...)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -703,4 +721,104 @@ func coverageGaps(root string, whole, named []string, pattern string, exempt map
 	}
 	slices.Sort(gaps)
 	return gaps, nil
+}
+
+// treeReaders are the functions of the command package that read the whole
+// command tree: a test that calls one, itself or through a function of its
+// package it names, audits that tree.
+var treeReaders = []string{"allCommands", "CommandFacts"}
+
+// treeAuditGaps names, as package.name, each test of the named packages that
+// the pattern does not match although it is an audit of the command tree or of
+// a set against its source: a test whose name says one thing is the other
+// (Test...AreThe...), or one that reads the whole command tree (treeReaders).
+// Neither reaches the repository tree, so coverageGaps cannot see them; both
+// shapes lost preflights after a clean precheck (iss-2612052215167256).
+func treeAuditGaps(root string, named []string, pattern string) ([]string, error) {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	var gaps []string
+	for _, pkg := range named {
+		dir := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(pkg, "./")))
+		files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+		if err != nil {
+			return nil, err
+		}
+		names, err := treeAudits(files)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", pkg, err)
+		}
+		for _, name := range names {
+			if !re.MatchString(name) {
+				gaps = append(gaps, pkg+"."+name)
+			}
+		}
+	}
+	slices.Sort(gaps)
+	return gaps, nil
+}
+
+// treeAudits names the tests in one package's test files that treeAuditGaps
+// holds to the pattern.
+func treeAudits(files []string) ([]string, error) {
+	fset := token.NewFileSet()
+	funcs := map[string]*ast.FuncDecl{}
+	for _, f := range files {
+		file, err := parser.ParseFile(fset, f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil {
+				funcs[fn.Name.Name] = fn
+			}
+		}
+	}
+	callsReader := func(body *ast.BlockStmt) bool {
+		found := false
+		ast.Inspect(body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if id, ok := call.Fun.(*ast.Ident); ok && slices.Contains(treeReaders, id.Name) {
+					found = true
+				}
+			}
+			return !found
+		})
+		return found
+	}
+	var out []string
+	for name, fn := range funcs {
+		if !isTestFunc(fn) {
+			continue
+		}
+		if namesASetAgainstItsSource(name) || callsReader(fn.Body) {
+			out = append(out, name)
+			continue
+		}
+		hop := false
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && !hop {
+				if id, ok := call.Fun.(*ast.Ident); ok && id.Name != name {
+					if h, ok := funcs[id.Name]; ok && callsReader(h.Body) {
+						hop = true
+					}
+				}
+			}
+			return !hop
+		})
+		if hop {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// namesASetAgainstItsSource reports whether a test's name says one set is
+// another: Test<...>AreThe<Word>, as TestEnumFlagAnnotationsAreTheReadersSlices.
+func namesASetAgainstItsSource(name string) bool {
+	i := strings.Index(name, "AreThe")
+	return i > len("Test") && i+len("AreThe") < len(name)
 }

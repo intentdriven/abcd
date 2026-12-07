@@ -11,6 +11,10 @@
           "type": "bool"
         },
         {
+          "name": "edit",
+          "type": "bool"
+        },
+        {
           "name": "format",
           "type": "string",
           "allowed": [

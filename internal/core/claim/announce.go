@@ -19,7 +19,7 @@ import (
 // short fixed-form notice to every other participant: a kind from a fixed
 // list, the record or pull request it concerns, and an expiry, with no free
 // text. It is one empty-tree commit on the sender's own status branch,
-// refs/heads/abcd-status/<holder id> on origin (holderid.go; a branch made
+// refs/heads/abcd/status/<holder id> on origin (holderid.go; a branch made
 // before the holder id is named by the sender's username in lower case, and
 // is still read, never written), pushed with one plain push, so it reuses
 // the reservation's writer, fetch, push and reader rather than copying them
@@ -29,8 +29,10 @@ const (
 	// StatusRefPrefix is where the status branches sit on the remote, one per
 	// person, and StatusTrackingPrefix where this checkout keeps what it last
 	// fetched of them.
-	StatusRefPrefix      = "refs/heads/abcd-status/"
-	StatusTrackingPrefix = "refs/remotes/" + Remote + "/abcd-status/"
+	// Both sit in abcd's folder of branches (folder.go), which also names the
+	// old prefix a release before the folder wrote and this one still reads.
+	StatusRefPrefix      = FolderRefPrefix + "status/"
+	StatusTrackingPrefix = "refs/remotes/" + Remote + "/" + Folder + "/status/"
 
 	// DefaultAnnouncementLife is how long an announcement stands when no
 	// expiry is asked for, and MinAnnouncementLife and MaxAnnouncementLife the
@@ -66,13 +68,32 @@ var announcementFamily = &family{
 }
 
 // statusBranches is the status branches' namespace. It is never fetched by a
-// glob: two names that differ only in case (abcd-status/octo and
-// abcd-status/Octo) break a globbed fetch on a case-insensitive filesystem.
+// glob: two names that differ only in case (abcd/status/octo and
+// abcd/status/Octo) break a globbed fetch on a case-insensitive filesystem.
 // Nor is a branch named blind, since a fetch naming a branch origin does not
 // hold yet (a person's first announcement) fails. Origin is listed first, and
 // each branch it holds whose name is a holder id or a lower-case username is
 // fetched by its own refspec (fetchStatus).
 var statusBranches = namespace{remote: StatusRefPrefix, tracking: StatusTrackingPrefix, stateDir: tierRelDir + "/status", noun: "the status branches"}
+
+// legacyStatusBranches is the status branches under their old names
+// (folder.go), read as statusBranches is and never written. It shares the
+// status state: an announcement is kept by its commit, so one read under
+// both names is kept, and shown, once.
+var legacyStatusBranches = namespace{remote: LegacyStatusRefPrefix, tracking: LegacyStatusTrackingPrefix, stateDir: statusBranches.stateDir, noun: statusBranches.noun}
+
+// statusSpaces is the status namespace a tracking ref is under, the new
+// name's for any other ref, and the branch's name after its prefix.
+func statusSpaceOf(ref string) (namespace, string) {
+	if name, ok := strings.CutPrefix(ref, LegacyStatusTrackingPrefix); ok {
+		return legacyStatusBranches, name
+	}
+	return statusBranches, strings.TrimPrefix(ref, StatusTrackingPrefix)
+}
+
+// ownStatus is whether origin's listing named the sender's own status branch
+// under the new name (cur) and under the old (old).
+type ownStatus struct{ cur, old bool }
 
 // fetchStatus is announce's read of the remote: it lists the status branches
 // on origin (listStatusBranches, the listing `abcd status` makes), then
@@ -86,20 +107,21 @@ var statusBranches = namespace{remote: StatusRefPrefix, tracking: StatusTracking
 // longer holds as fetched now. listed reports whether origin holds the
 // sender's own branch, so a copy of it this checkout kept from before is
 // never taken for its tip.
-func fetchStatus(root string, now time.Time, ref, branch string) (gap string, listed bool, err error) {
-	names, skipped, past, err := listStatusBranches(root, branch)
+func fetchStatus(root string, now time.Time, ref, branch string) (gap string, listed ownStatus, err error) {
+	l, err := listStatusBranches(root, branch)
 	if err != nil {
 		noteFetchFailure(root, statusBranches, now, redacted(err).text)
-		return "", false, &FetchError{Reason: redacted(err).text, cause: redacted(err).notRun, what: statusBranches.noun, outcome: noAnnouncement}
+		return "", ownStatus{}, &FetchError{Reason: redacted(err).text, cause: redacted(err).notRun, what: statusBranches.noun, outcome: noAnnouncement}
 	}
-	keepSkipped(root, skipped, past, now)
-	statusBranches.dropUnlisted(root, names)
-	ns := statusBranches
-	ns.only = names
-	if gap, err = fetchWith(root, now, noAnnouncement, ref, ns); err != nil {
-		return "", false, err
+	keepSkipped(root, l.skipped, l.past, now)
+	statusBranches.dropUnlisted(root, l.names)
+	legacyStatusBranches.dropUnlisted(root, l.legacy)
+	ns, old := statusBranches, legacyStatusBranches
+	ns.only, old.only = l.names, l.legacy
+	if gap, err = fetchWith(root, now, noAnnouncement, ref, ns, old); err != nil {
+		return "", ownStatus{}, err
 	}
-	return gap, slices.Contains(names, branch), nil
+	return gap, ownStatus{cur: slices.Contains(l.names, branch), old: slices.Contains(l.legacy, branch)}, nil
 }
 
 // noAnnouncement ends a refusal met reading or writing the remote.
@@ -153,7 +175,7 @@ type AnnounceResult struct {
 	// Item is in its canonical form: a record's canonical id, or "#N".
 	Item string
 	// Sender is the person's holder id (holderid.go), never their login, and
-	// Branch their status branch, abcd-status/<Sender>.
+	// Branch their status branch, abcd/status/<Sender>.
 	Sender    string
 	Branch    string
 	SentAt    time.Time
@@ -493,7 +515,7 @@ func Announce(root string, req AnnounceRequest, o Options) (_ AnnounceResult, er
 		return AnnounceResult{}, err
 	}
 	ref := statusBranches.ref(p.branch)
-	branch = "abcd-status/" + p.branch
+	branch = gitutil.ShortRef(ref)
 	standing := func(live liveFound) AnnounceResult {
 		return AnnounceResult{Kind: live.Kind, Item: live.Item, Sender: live.Sender, Branch: branch,
 			SentAt: live.SentAt, ExpiresAt: live.ExpiresAt, Commit: live.commit, Live: true}
@@ -568,12 +590,12 @@ func Announce(root string, req AnnounceRequest, o Options) (_ AnnounceResult, er
 			if attempt == 1 {
 				return AnnounceResult{}, &NotSentError{Reason: refused}
 			}
-			return AnnounceResult{}, &NotSentError{Reason: fmt.Sprintf("%s; abcd-status/%s had not moved, so this push lost no race (the %d before it each did)",
-				refused, p.branch, attempt-1)}
+			return AnnounceResult{}, &NotSentError{Reason: fmt.Sprintf("%s; %s had not moved, so this push lost no race (the %d before it each did)",
+				refused, branch, attempt-1)}
 		}
 		if attempt > maxAnnounceRetries {
-			return AnnounceResult{}, &NotSentError{Reason: fmt.Sprintf("abcd-status/%s moved under this push and each of %d retries; %s",
-				p.branch, maxAnnounceRetries, refused)}
+			return AnnounceResult{}, &NotSentError{Reason: fmt.Sprintf("%s moved under this push and each of %d retries; %s",
+				branch, maxAnnounceRetries, refused)}
 		}
 		// The race was lost to another session of this sender, which may have
 		// sent this very announcement: the check made before the first push
@@ -661,12 +683,20 @@ func withoutOutcome(err error) string {
 }
 
 // statusTip is the commit the person's status branch ends in as just fetched,
-// "" when origin holds none yet: listed is whether origin's listing named it.
-func statusTip(root, branch string, listed bool) (string, error) {
-	if !listed {
+// "" when origin holds none yet: listed is whether origin's listing named it,
+// under the new name and the old. The new name's tip is the one an
+// announcement is added to; while only the old name holds the branch, its tip
+// is, so the first announcement under the new name carries the branch's
+// history on (folder.go).
+func statusTip(root, branch string, listed ownStatus) (string, error) {
+	if !listed.cur && !listed.old {
 		return "", nil
 	}
-	ref := statusBranches.track(branch)
+	ns := statusBranches
+	if !listed.cur {
+		ns = legacyStatusBranches
+	}
+	ref := ns.track(branch)
 	name, typ, ok, err := resolveRef(root, ref)
 	if err != nil {
 		return "", refuse("could not read %s: %s; %s", gitutil.ShortRef(ref), redacted(err), noAnnouncement)
@@ -675,7 +705,7 @@ func statusTip(root, branch string, listed bool) (string, error) {
 		return "", nil
 	}
 	if typ != "commit" {
-		return "", refuse("abcd-status/%s on %s does not end in a commit, so nothing can be added to it; %s", branch, Remote, noAnnouncement)
+		return "", refuse("%s on %s does not end in a commit, so nothing can be added to it; %s", gitutil.ShortRef(ns.ref(branch)), Remote, noAnnouncement)
 	}
 	return name, nil
 }

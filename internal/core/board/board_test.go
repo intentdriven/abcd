@@ -511,3 +511,16 @@ func TestTheFacilitatorRowCarriesTheWholeDriveLine(t *testing.T) {
 		t.Fatalf("the wrapped row lost its act or its mask: %q", got)
 	}
 }
+
+// TestARunOfMarksInATitleIsCut: a title of one letter under 400,000 marks is
+// fitted to the room like any other, in a handful of bytes, and not written
+// whole as a title of one column (dcn-2612021739058762).
+func TestARunOfMarksInATitleIsCut(t *testing.T) {
+	s := "x" + strings.Repeat("́", 400000)
+	for _, f := range []Frame{{Form: Text, Width: 80}, {Form: Text, Width: 80, ASCII: true}} {
+		got := title(f, s, 40, symbolsFor(f))
+		if n := textwidth.Columns(got); n > 40 || len(got) > 200 {
+			t.Errorf("ascii %v: the title takes %d columns in %d bytes", f.ASCII, n, len(got))
+		}
+	}
+}

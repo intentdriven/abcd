@@ -26,6 +26,14 @@ context a scribe session is handed, and dispatching that session is host work.
 And it never judges what it transcribes: a state, a ground or a resolution the
 researcher's text does not carry is refused, never supplied.
 
+## Bare — reading runs and their items
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" scribe` counts the reading runs filed in the
+issue ledger and their items, answered (a disposition is filed for the item) or
+waiting, and names `abcd scribe assemble --run <id>` while any wait. With no
+run filed it names `abcd reading` and lists the two sub-verbs. It writes
+nothing. `--help` prints the sub-verbs; `--json` prints the same help.
+
 ## The host obligation
 
 **Hand the scribe session the context file and nothing else.** No repository

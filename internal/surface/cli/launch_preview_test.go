@@ -2,10 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -89,7 +93,7 @@ func TestLaunchDryRunRendersTheCut(t *testing.T) {
 			"---\nid: itd-73\nimpact: additive\n---\n\n# A Version Is A Fact\n\nthe version is derived.\n")
 		r.Commit("ship an intent")
 
-		out, err := shipIn(t, r, "launch", "--dry-run")
+		out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 		if code := exitCodeOf(err); code != 0 {
 			t.Fatalf("exit = %d, want 0\n%s\n%v", code, out, err)
 		}
@@ -126,7 +130,7 @@ func TestLaunchDryRunRendersTheCut(t *testing.T) {
 	t.Run("refused", func(t *testing.T) {
 		r := previewFixture(t)
 
-		out, err := shipIn(t, r, "launch", "--dry-run")
+		out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 		if code := exitCodeOf(err); code != 0 {
 			t.Fatalf("a refused cut changed the dry run's exit: %d, want 0\n%s\n%v", code, out, err)
 		}
@@ -186,5 +190,102 @@ func TestPreviewCutOutsideACheckoutNamesTheCheckout(t *testing.T) {
 	}
 	if strings.Contains(reason, dir) {
 		t.Errorf("reason leaks an absolute path: %q", reason)
+	}
+}
+
+// dryRunReportOf runs the dry run in the fixture and reads the pre-flight
+// report it left in the local tier, at the directory its --json names.
+func dryRunReportOf(t *testing.T, r *gittest.Repo) launch.PreflightReport {
+	t.Helper()
+	out, err := shipIn(t, r, "launch", "--dry-run", "--json")
+	if exitCodeOf(err) != 0 {
+		t.Fatalf("dry run: %v\n%s", err, out)
+	}
+	var got struct {
+		ReportPath  string `json:"report_path"`
+		ReportError string `json:"report_error"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil || got.ReportPath == "" {
+		t.Fatalf("the dry run names no report (%v, %q):\n%s", err, got.ReportError, out)
+	}
+	data, err := os.ReadFile(filepath.Join(r.Root(), filepath.FromSlash(got.ReportPath), "preflight.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rep launch.PreflightReport
+	if err := json.Unmarshal(data, &rep); err != nil {
+		t.Fatalf("the report is not JSON: %v\n%s", err, data)
+	}
+	return rep
+}
+
+// TestDryRunReportCarriesTheCutFromTheLedger: the dry run's pre-flight report
+// in the local tier keeps the cut the release would make, read from the
+// fixture's tags and ledger: the next tag, the base tag, and each finding the
+// guard names by its record id and severity, a waived one among them; and a
+// cut the guard refuses keeps its blocking finding with no next tag.
+func TestDryRunReportCarriesTheCutFromTheLedger(t *testing.T) {
+	t.Run("waived", func(t *testing.T) {
+		r := previewFixture(t)
+		r.Write(".abcd/development/intents/shipped/itd-73-x.md", "---\nid: itd-73\nimpact: additive\n---\n# x\n")
+		r.Write(".abcd/work/issues/open/iss-90-found-while-shipping.md",
+			"---\nid: \"iss-90\"\nseverity: \"major\"\ndeferred_after: \"v0.4.0\"\n"+
+				"deferral_reason: \"the fix needs a schema migration\"\n---\n\nheld over.\n")
+		r.Commit("ship an intent and defer what shipping it turned up")
+
+		rep := dryRunReportOf(t, r)
+		if rep.Cut == nil {
+			t.Fatalf("the report keeps no cut: %+v", rep)
+		}
+		want := launch.ReleaseCut{NextTag: "v0.4.1", BaseTag: "v0.4.0",
+			Findings: []launch.CutFinding{{ID: "iss-90", Severity: "major", Status: launch.CutFindingWaived}}}
+		if rep.Cut.NextTag != want.NextTag || rep.Cut.BaseTag != want.BaseTag || rep.Cut.Error != "" ||
+			len(rep.Cut.Findings) != 1 || rep.Cut.Findings[0] != want.Findings[0] {
+			t.Errorf("the report's cut = %+v, want %+v", *rep.Cut, want)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		r := previewFixture(t)
+		r.Write(".abcd/development/intents/shipped/itd-73-x.md", "---\nid: itd-73\nimpact: additive\n---\n# x\n")
+		r.Write(".abcd/work/issues/open/iss-91-found-while-shipping.md",
+			"---\nid: \"iss-91\"\nseverity: \"critical\"\n---\n\nnot answered.\n")
+		r.Commit("ship an intent past what shipping it turned up")
+
+		rep := dryRunReportOf(t, r)
+		if rep.Cut == nil {
+			t.Fatalf("the report keeps no cut: %+v", rep)
+		}
+		if rep.Cut.BaseTag != "v0.4.0" || len(rep.Cut.Findings) != 1 ||
+			rep.Cut.Findings[0] != (launch.CutFinding{ID: "iss-91", Severity: "critical", Status: launch.CutFindingUnfixed}) {
+			t.Errorf("the refused cut's report = %+v, want v0.4.0 and iss-91 unfixed", *rep.Cut)
+		}
+	})
+}
+
+// TestDryRunReportCutKeepsOnlyItsShapes: the cut the report keeps holds the
+// record's words only in the shapes a cut's fields take, however the ledger
+// spells them: a tag carrying a control sequence is dropped, a finding whose
+// id carries one is dropped, a severity carrying a bidi override reads as
+// none; and a cut that could not be read keeps the one fixed reason, never
+// the error, which can name a path.
+func TestDryRunReportCutKeepsOnlyItsShapes(t *testing.T) {
+	got := reportCut(&release.Cut{
+		NextTag: "v1.0.0\x1b[2J", BaseTag: "v0.9.0",
+		Findings: changelog.FindingGuard{
+			Unfixed: []changelog.Finding{{ID: "iss-1\x1b]8;;", Severity: "major"}, {ID: "iss-2", Severity: "major\u202e"}},
+			Waived:  []changelog.Finding{{ID: "iss-3", Severity: "minor"}},
+		},
+	})
+	want := launch.ReleaseCut{BaseTag: "v0.9.0", Findings: []launch.CutFinding{
+		{ID: "iss-2", Severity: "", Status: launch.CutFindingUnfixed},
+		{ID: "iss-3", Severity: "minor", Status: launch.CutFindingWaived},
+	}}
+	if got.NextTag != "" || got.BaseTag != want.BaseTag || len(got.Findings) != 2 ||
+		got.Findings[0] != want.Findings[0] || got.Findings[1] != want.Findings[1] {
+		t.Errorf("reportCut = %+v, want %+v", *got, want)
+	}
+	if unread := reportCut(nil); unread.Error != launch.CutUnreadReason || unread.NextTag != "" || len(unread.Findings) != 0 {
+		t.Errorf("an unread cut keeps %+v, want the fixed reason alone", *unread)
 	}
 }

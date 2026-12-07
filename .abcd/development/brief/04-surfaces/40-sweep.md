@@ -100,10 +100,15 @@ once, at the top.
 
 ## What it answers
 
-The rows render as text, or as the core's own result for an agent, each row
-with its kind, name, path, the state read, the action, the reason, and each
-piece of evidence marked proven or a hint; applied, each row also carries what
-was done. It exits 0 when the run acted on something (bare: when the applying
+The text is a summary in the CLI's output style: what can be cleared (applied:
+what was), what is kept, one row per thing that clears the kept items, largest
+first, a short warning for each check that could not be made, and the command
+to run next; the default branch, release and status branches and origin's HEAD
+are not counted, and a reservation is one item, its branch on origin not listed
+again. A narrowing flag lists one group's items, one short row each. The core's
+own result, for an agent, carries each row with its kind, name, path, the state
+read, the action, the reason, and each piece of evidence marked proven or a
+hint; applied, each row also carries what was done. It exits 0 when the run acted on something (bare: when the applying
 form would), 1 when it completed and acted on nothing, and 2 on a refusal or a
 fault. Bare, it writes only under the machine's abcd home and the local tier,
 the fetch aside; applied, it also removes worktrees and local branches, deletes
@@ -188,5 +193,6 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--apply` | bool |
+| `--show` | string |
 
 <!-- surface-appendix:end -->

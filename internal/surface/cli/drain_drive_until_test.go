@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // The bound a person sets on a drive (iss-2611050753557564): --until reaches the
@@ -70,12 +71,18 @@ func TestTheYesNamesTheBound(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
-	out, err := runCLIPipedStdin(t, "n\n", "drain", "--drive", "--until", at.Format(time.RFC3339))
+	out, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive", "--until", at.Format(time.RFC3339))
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "bound:") || !strings.Contains(string(out), at.Format(time.RFC3339)+", --until;") {
-		t.Fatalf("the consent names the bound and its source:\n%s", out)
+	// The start's ends line names the end and its source in one word; the full
+	// plan on `?` names it with its source in full.
+	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
+	if !strings.Contains(start, "\n  ends     at "+at.Format(time.RFC3339)+" (--until)\n") {
+		t.Fatalf("the start's ends line names the end and its source:\n%s", out)
+	}
+	if !strings.Contains(plan, "bound:") || !strings.Contains(plan, at.Format(time.RFC3339)+", --until;") {
+		t.Fatalf("the full plan names the bound and its source:\n%s", out)
 	}
 }
 
@@ -102,27 +109,33 @@ func TestADriveWithNoUntilPassesTheLoopABound(t *testing.T) {
 	}
 }
 
-// TestAStartWithNoUntilShowsAnEndSevenDaysOnBeforeTheQuestion: the consent
-// names the end as an instant with its source, why no repository figure was
-// read, the command that carries the drive on and what it holds, all before
-// the question; the estimate carries the retry wording, since the drive waits.
+// TestAStartWithNoUntilShowsAnEndSevenDaysOnBeforeTheQuestion: the start's
+// ends line names the end as an instant with its source in one word before
+// the question; the full plan on `?` names it with its source in full, why no
+// repository figure was read, the command that carries the drive on and what
+// it holds; the estimate carries the retry wording, since the drive waits.
 func TestAStartWithNoUntilShowsAnEndSevenDaysOnBeforeTheQuestion(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
 	before := time.Now()
-	out, err := runCLIPipedStdin(t, "n\n", "drain", "--drive")
+	out, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
 	after := time.Now()
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
-	plan, _, asked := strings.Cut(string(out), "Start? [y/N]")
+	start, rest, asked := strings.Cut(string(out), drivescreen.Question)
 	if !asked {
 		t.Fatalf("the question was not asked:\n%s", out)
 	}
+	plan, _, _ := strings.Cut(rest, drivescreen.Question)
+	ends := regexp.MustCompile(`(?m)^  ends     at (\S+) \(default\)$`).FindStringSubmatch(start)
+	if ends == nil {
+		t.Fatalf("the start's ends line names the end and its source before the question:\n%s", out)
+	}
 	m := regexp.MustCompile(`(?m)^  bound:    ends at (\S+), seven days on, abcd's default;`).FindStringSubmatch(plan)
-	if m == nil {
-		t.Fatalf("the bound line names the end and its source before the question:\n%s", out)
+	if m == nil || m[1] != ends[1] {
+		t.Fatalf("the full plan's bound line names the same end and its source in full:\n%s", out)
 	}
 	end, err := time.Parse(time.RFC3339, m[1])
 	if err != nil || !sevenDaysOn(end, before, after) {
@@ -136,11 +149,11 @@ func TestAStartWithNoUntilShowsAnEndSevenDaysOnBeforeTheQuestion(t *testing.T) {
 		"retries through failures",
 	} {
 		if !strings.Contains(plan, want) {
-			t.Errorf("before the question the start says %q:\n%s", want, plan)
+			t.Errorf("the full plan on `?` says %q:\n%s", want, plan)
 		}
 	}
-	if strings.Contains(plan, "eight hours") || strings.Contains(plan, "at most") {
-		t.Errorf("the start no longer names an eight-hour wait or a ceiling on runs:\n%s", plan)
+	if strings.Contains(start+plan, "eight hours") || strings.Contains(start+plan, "at most") {
+		t.Errorf("the start no longer names an eight-hour wait or a ceiling on runs:\n%s", out)
 	}
 }
 
@@ -177,7 +190,7 @@ func TestTheRestartCommandIsPrintedOnceAfterTheYes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("exit: %v\n%s", err, out)
 	}
-	_, after, asked := strings.Cut(string(out), "Start? [y/N]")
+	_, after, asked := strings.Cut(string(out), drivescreen.Question)
 	if !asked || w.terminalCalls != 1 {
 		t.Fatalf("asked %v, %d calls:\n%s", asked, w.terminalCalls, out)
 	}
@@ -210,8 +223,9 @@ func driveLogLines(t *testing.T, repo string) []string {
 }
 
 // TestWithYesTheFullPlanIsTheLogsFirstLines: a drive started with --yes,
-// which nobody may be watching, writes the full plan it showed, line for line,
-// at the head of its log, the note on the default among them.
+// which nobody may be watching, shows the six lines of its start and writes
+// the full plan, line for line and whole, at the head of its log, the note on
+// the default among them.
 func TestWithYesTheFullPlanIsTheLogsFirstLines(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
@@ -219,20 +233,19 @@ func TestWithYesTheFullPlanIsTheLogsFirstLines(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	shown := strings.Split(out.String(), "\n")
-	n := 1
-	for n < len(shown) && strings.HasPrefix(shown[n], "  ") {
-		n++
-	}
-	plan := shown[:n]
-	if !strings.HasPrefix(plan[0], "abcd drain --drive works through") || !strings.Contains(strings.Join(plan, "\n"), "  restart:  ") {
-		t.Fatalf("the plan is the output's first lines:\n%s", out.String())
+	if shown := strings.Split(out.String(), "\n"); shown[0] != "abcd drain --drive: works through the issues" || strings.Contains(out.String(), "  restart:  ") {
+		t.Fatalf("the output shows the start, and not the full plan:\n%s", out.String())
 	}
 	logged := driveLogLines(t, w.repo)
-	if len(logged) < n || !slices.Equal(logged[:n], plan) {
-		t.Fatalf("the log's first lines are the plan:\nplan:\n%s\nlog:\n%s", strings.Join(plan, "\n"), strings.Join(logged, "\n"))
+	n := 1
+	for n < len(logged) && strings.HasPrefix(logged[n], "  ") {
+		n++
 	}
-	if !strings.Contains(strings.Join(logged[:n], "\n"), "no repository figure for drive.until_days was read") {
+	plan := logged[:n]
+	if !slices.Equal(plan[:1], []string{"abcd drain --drive works through this repository's issues with no further input:"}) || !strings.Contains(strings.Join(plan, "\n"), "  restart:  ") {
+		t.Fatalf("the log's first lines are the full plan:\n%s", strings.Join(logged, "\n"))
+	}
+	if !strings.Contains(strings.Join(plan, "\n"), "no repository figure for drive.until_days was read") {
 		t.Fatalf("the log names why no repository figure was read:\n%s", strings.Join(logged, "\n"))
 	}
 }
@@ -251,7 +264,7 @@ func TestThePrintedCommandCarriesOnToTheFirstEndTime(t *testing.T) {
 	var out, errb strings.Builder
 	Run([]string{"drain", "--drive", "--yes", "--profile", "walled"}, &out, &errb)
 	first := w.terminal.Until
-	m := regexp.MustCompile(`(?m)^  to resume: (.+)$`).FindStringSubmatch(out.String() + errb.String())
+	m := regexp.MustCompile(`(?m)^  to resume, type:\n    (.+)$`).FindStringSubmatch(out.String() + errb.String())
 	if m == nil {
 		t.Fatalf("the end names no way on:\n%s%s", out.String(), errb.String())
 	}
@@ -317,14 +330,15 @@ func TestUnderABoundTheEstimateSaysItIsNoCeiling(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
-	out, err := runCLIPipedStdin(t, "n\n", "drain", "--drive", "--until", at)
+	// The full plan, on `?`, says so.
+	out, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive", "--until", at)
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
 	if strings.Contains(string(out), "at most") || !strings.Contains(string(out), "not a limit on what it spends") {
 		t.Fatalf("the consent says the estimate holds no longer:\n%s", out)
 	}
-	out, err = runCLIPipedStdin(t, "n\n", "drain", "--drive")
+	out, err = runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
 	if err != nil {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
@@ -530,7 +544,7 @@ func TestAnEndAlreadyPastNamesAWayOnThatStarts(t *testing.T) {
 	at := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	var out, errb strings.Builder
 	Run([]string{"drain", "--drive", "--yes", "--until", at, "--profile", "walled"}, &out, &errb)
-	m := regexp.MustCompile(`(?m)^  to resume: (.+)$`).FindStringSubmatch(out.String() + errb.String())
+	m := regexp.MustCompile(`(?m)^  to resume, type:\n    (.+)$`).FindStringSubmatch(out.String() + errb.String())
 	if m == nil {
 		t.Fatalf("the end names no way on:\n%s%s", out.String(), errb.String())
 	}
@@ -570,8 +584,8 @@ func TestAStopDuringTheReadOfTheDefaultEndsTheStart(t *testing.T) {
 	if code != driveKilledExit || w.terminalCalls != 0 || !strings.Contains(text, "nothing started") {
 		t.Fatalf("exit %d, %d calls:\n%s", code, w.terminalCalls, text)
 	}
-	if strings.Contains(text, "works through this repository") {
-		t.Fatalf("the plan was shown after the stop:\n%s", text)
+	if strings.Contains(text, "works through the issues") || strings.Contains(text, "works through this repository") {
+		t.Fatalf("the start was shown after the stop:\n%s", text)
 	}
 	noDrainBegun(t, w.repo)
 }

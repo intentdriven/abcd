@@ -122,7 +122,7 @@ func TestTheFoldedDoubtsCountTheAnnouncementsToo(t *testing.T) {
 	w.pushStatus("cal", announcementMsg("merging", "#2", "cal", t0, 30*time.Minute), "", tip, side)
 	pat.status(nil)
 	got := pat.notes()
-	want := "- 3 doubts about the status branches and their announcements, not shown one by one; `abcd status` lists them\n"
+	want := "- 3 doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them\n"
 	if !strings.Contains(got, want) {
 		t.Fatalf("the block:\n%s\nwant %q", got, want)
 	}

@@ -7,8 +7,8 @@ package loop
 // decides whether a drive is still there is the loop, as for a run's driver
 // (claimDriverMade).
 //
-// A file that is not there, cannot be read, states a newer version, or carries
-// a control code shows no line. A file that is not there returns
+// A file that is not there, cannot be read, states a newer version, carries
+// a control code or is tracked by git shows no line. A file that is not there returns
 // ErrNoDriveState, and the surface says nothing for it, since a checkout that
 // never ran a drive is the ordinary case (dcn-2611280725158656); for the others
 // ReadDriveState returns an error that says why, and the surface prints it on
@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/localtier"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -43,7 +44,10 @@ var ErrNoDriveState = errors.New("no drive has written its state in this checkou
 // drive that wrote it is gone (driveGone): then it reads stopped, since it was
 // written, on the drive not heard from since then, with no act, which the line shows
 // as needing a look. A value the drive stored as stopped is its own last line and is
-// kept. Where there is no line to show the error says why: ErrNoDriveState for no
+// kept. A drive that reads stopped, either way, comes back with no checkout block: the
+// block is only as current as the drive's last fast-forward, and nothing refreshes it
+// once the drive no longer runs, so a person who has pulled since would read a checkout
+// behind that is not (iss-2612051001121350). Where there is no line to show the error says why: ErrNoDriveState for no
 // file, or a refusal naming the file and what is wrong with it.
 func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	root, err := os.OpenRoot(repoRoot)
@@ -51,8 +55,13 @@ func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 		return DriveState{}, fmt.Errorf("the checkout cannot be opened to read %s: %w", DriveStateRel, err)
 	}
 	defer root.Close()
-	data, err := fsutil.ReadGuardedInRoot(root, DriveStateRel, maxDriveStateBytes)
+	// A drive keeps its state for this checkout alone and never commits it, so a
+	// file git tracks came with a commit and is refused, not read as a drive's.
+	data, err := localtier.ReadInRoot(root, DriveStateRel, maxDriveStateBytes)
+	var tracked *localtier.Refused
 	switch {
+	case errors.As(err, &tracked):
+		return DriveState{}, errors.New(tracked.Reason())
 	case errors.Is(err, fs.ErrNotExist):
 		return DriveState{}, ErrNoDriveState
 	case errors.Is(err, fsutil.ErrNotRegular):
@@ -68,6 +77,9 @@ func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	}
 	if s.State != DriveStopped && driveGone(s.Process, s.Next, now) {
 		s = stoppedUnheard(s)
+	}
+	if s.State == DriveStopped {
+		s.Checkout, s.CheckoutNote = nil, ""
 	}
 	return s, nil
 }
@@ -108,6 +120,11 @@ func parseDriveState(data []byte) (DriveState, error) {
 		return DriveState{}, fmt.Errorf("%s names no time it was written, so it is not one a drive wrote", DriveStateRel)
 	}
 	s.On, s.Do = driveText(s.On), driveText(s.Do)
+	c, note, err := readCheckout(s.Checkout, head.Version)
+	if err != nil {
+		return DriveState{}, err
+	}
+	s.Checkout, s.CheckoutNote = c, note
 	return s, nil
 }
 
@@ -121,7 +138,7 @@ func parseDriveState(data []byte) (DriveState, error) {
 func driveGone(p DriveProcess, next, now time.Time) bool {
 	if p.PID > 0 && p.StartUnix > 0 {
 		if tab, err := readProcs(); err == nil {
-			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS}.host())
+			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS, StartTicks: p.StartTicks, BootID: p.BootID}.host())
 		}
 	}
 	return next.IsZero() || now.After(next)

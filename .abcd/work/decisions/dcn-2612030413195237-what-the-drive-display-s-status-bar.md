@@ -1,0 +1,6 @@
+---
+id: dcn-2612030413195237
+slug: what-the-drive-display-s-status-bar
+date: 2026-12-03
+---
+2026-12-03 — What the drive display's status bar holds and the order it sheds, for itd-2611141610192096 and step 7 of spc-2611251805244246. Its state part is the state's word and elapsed time as Frame.StateLine (loop.DriveLine's form) composes them, the on part left out, then 'resumes about <clock>' in a wait that names its end, then 'you: <act>' only where the state names an act, so with an act and no on part the state part is the state line whole; the mark is the glyph alone, the state's word standing beside it in every look. The middle is taken/total, landed, in hand and queued, each shown at none too, so the bar does not change shape as counts move; total is the larger of the latest judgement's eligible count and the issues taken. When narrow it sheds the middle from its right end, then the wall clock, then the wait's end, and then cuts the state; the yours count, shown only when any, is never shed. Grounds: the intent's drawings at 50 and 80 columns, which the tests reproduce byte for byte. Alternative and its cost: the whole state line with its on part, which at 80 columns sheds every count. To reverse: a ruling that the on part belongs in the bar.

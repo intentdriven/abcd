@@ -94,8 +94,14 @@ const (
 	Branch = claim.SpotcheckBranch
 	// BranchRef is the branch as a full ref on origin.
 	BranchRef = "refs/heads/" + Branch
-	// TrackingRef is where a fetch keeps origin's copy.
+	// TrackingRef is where a fetch keeps origin's copy, read from Branch, or
+	// while origin holds none there from LegacyBranchRef.
 	TrackingRef = "refs/remotes/" + claim.Remote + "/" + Branch
+	// LegacyBranchRef is the store's branch under its name before abcd's
+	// folder of branches (claim's folder.go): read while Branch is absent,
+	// never pushed. The first push after builds on it, so Branch carries its
+	// history on.
+	LegacyBranchRef = claim.LegacySpotcheckBranchRef
 	// LocalRef is this checkout's local copy: every record this checkout
 	// wrote, and nothing another writer wrote.
 	LocalRef = "refs/abcd/spotcheck"
@@ -1295,6 +1301,11 @@ func push(ctx context.Context, root string) (PushResult, error) {
 // ref of a gone branch is kept, and nothing is written over either.
 func fetchTracking(ctx context.Context, root string) (string, error) {
 	found, err := claim.FetchBranch(ctx, root, BranchRef, TrackingRef)
+	if err == nil && !found {
+		// Origin holds no branch under the name: an older release's, under
+		// the old name, is origin's copy until the name holds one.
+		found, err = claim.FetchBranch(ctx, root, LegacyBranchRef, TrackingRef)
+	}
 	if err != nil {
 		return "", fmt.Errorf("the spot-check's branch was not fetched: %w", stopped("push", err))
 	}

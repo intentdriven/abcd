@@ -214,7 +214,7 @@ func TestVersionStillNamesASupersededRootWhenTheSessionIsASourceCheckout(t *test
 // reads, so the note is in the plain render too, not only in the envelope.
 func TestAhoyPlainRenderCarriesTheNote(t *testing.T) {
 	twoRoots(t)
-	out := string(runCLI(t, "ahoy"))
+	out := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(out, "0e22abfd6739") || !strings.Contains(out, "8f68ffb34558") {
 		t.Errorf("the plain ahoy render does not name the two roots:\n%s", out)
 	}
@@ -237,7 +237,7 @@ func TestSupersededRootNoteIsSanitised(t *testing.T) {
 	t.Chdir(t.TempDir())
 	setExecutable(t, filepath.Join(superseded, "abcd"))
 
-	for _, args := range [][]string{{"--version"}, {"ahoy"}} {
+	for _, args := range [][]string{{"--version"}, {"ahoy", "--list"}} {
 		out := string(runCLI(t, args...))
 		if !strings.Contains(out, "0e22abfd?[31m?6739") {
 			t.Errorf("%v: the note does not carry the sanitised root name:\n%q", args, out)

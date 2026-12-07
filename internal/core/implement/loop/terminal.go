@@ -236,11 +236,23 @@ type TerminalOptions struct {
 	AtBoundary func(ctx context.Context) bool
 	// Say prints one line, already plain; nil says nothing.
 	Say func(string)
+	// Event, when set, is handed each line the drive says as a typed event
+	// (driveevent.go), one call at a time, and Say is handed none; nil hands Say
+	// each event's Sentence instead, as the line it has always been. It must
+	// return at once: the drive's next line, and the renewal tick's, wait on it,
+	// and an agent's activity is handed on from the runner's goroutine.
+	Event func(DriveEvent)
 	// State is handed the drive's state each time the drive writes it (drivestate.go),
 	// as it is stored, and one call at a time: at each look of a wait, at each renewal
 	// tick of an agent's call or a preflight, at each movement and at the end. Nil is
 	// handed nothing; the file is written either way.
 	State func(DriveState)
+	// Guard, when set, is deferred first in each goroutine the terminal starts
+	// beside its work (the renewal and state ticks, the preflight's watcher), so
+	// a panic there reaches the surface, which restores what it must (the
+	// terminal's mode) and lets the panic go on. It is called as a deferred
+	// function, so its own recover sees the panic.
+	Guard func()
 	// Sleep waits; nil sleeps until the time passes or the stop or the
 	// context ends it.
 	Sleep func(ctx context.Context, d time.Duration)
@@ -412,6 +424,9 @@ type terminal struct {
 	// said once while its reason stands; a fast-forward that moved, or a
 	// checkout found level, clears it.
 	ffNoted string
+	// ffBlock is the checkout's block every state the drive writes carries
+	// (noteCheckout), nil where none stands. Guarded by stateMu.
+	ffBlock *DriveCheckout
 	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
 	// is said once.
 	ffLetGo []string
@@ -523,6 +538,8 @@ type terminal struct {
 	// nothing still reports what it did.
 	endedCounts DrainCounts
 	lastFolded  bool
+	// ev is what the drive keeps for the typed events it hands (driveevent.go).
+	ev driveEvents
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -668,6 +685,12 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 		}
 		t.showWorking(on)
 	}
+	// What a lane's agent does is asked of its runner only for a surface that
+	// takes typed events.
+	if o.Event != nil {
+		t.o.Options.RunnerActivity = t.activity
+		t.o.Options.RunnerActivityLost = t.activityLost
+	}
 	t.waited = terminalRenewEvery
 	t.series = newDriveSeries(o.MaxLanes, o.Opened)
 	// The drains a drive went on past before this process count as its own.
@@ -699,7 +722,8 @@ func (t *terminal) pastBound() bool {
 	if !t.bounded() || t.now().Before(t.o.Until) {
 		return false
 	}
-	t.say("stopping: --until named %s, and that has passed", t.o.Until.UTC().Format(time.RFC3339))
+	cause := fmt.Sprintf("--until named %s, and that has passed", t.o.Until.UTC().Format(time.RFC3339))
+	t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Sentence: "stopping: " + cause})
 	return true
 }
 
@@ -747,11 +771,9 @@ func failureKind(fl *runner.Failure) string {
 // statusWord is an API status plain enough to name a file by.
 var statusWord = regexp.MustCompile(`^[0-9]{3}$`)
 
-// say prints one line.
+// say prints one line, a note (driveevent.go).
 func (t *terminal) say(format string, args ...any) {
-	if t.o.Say != nil {
-		t.o.Say(termsafe.Sanitize(fsutil.RedactHome(fmt.Sprintf(format, args...))))
-	}
+	t.emit(DriveEvent{Kind: EventNote, Sentence: fmt.Sprintf(format, args...)})
 }
 
 func (t *terminal) stopped() bool {
@@ -790,8 +812,24 @@ func (t *terminal) wallHeld() bool {
 
 // stoppedBy says what stopped the run and keeps it for the end.
 func (t *terminal) stoppedBy(err error) {
-	t.why = err.Error()
-	t.say("stopping: %s", t.why)
+	r, _ := AsRefusal(err)
+	t.stopOn(r, err.Error())
+}
+
+// stopOn says a stop and keeps why for the end. A refusal r, where there is
+// one, is taken apart as haltedBy takes one: its reason the cause, its remedy
+// the detail, left out of the line where it names a host session's command.
+func (t *terminal) stopOn(r *Refusal, why string) {
+	t.why = why
+	e := DriveEvent{Kind: EventStopping, Cause: why, Acts: true, Sentence: "stopping: " + why}
+	if r != nil {
+		e.Cause, e.Detail, e.Host = r.Reason, r.Remedy, hostDetail(driveAct{Words: r.Remedy, Person: true})
+		if e.Host {
+			// The refusal as it renders, its stage and lane kept, short of its remedy.
+			e.Sentence = "stopping: " + strings.TrimSuffix(r.Error(), "; remedy: "+r.Remedy)
+		}
+	}
+	t.emit(e)
 }
 
 // stoppedOnChange stops the run over a state changed or unreadable, keeping that where a
@@ -800,7 +838,17 @@ func (t *terminal) stoppedOnChange(runID string, cause error) {
 	if err := recordDriveStop(runID); err != nil {
 		t.say("%s: the stop could not be kept, so do not start another drive on it: %s", runID, err.Error())
 	}
-	t.stoppedBy(fmt.Errorf("%w; nothing goes on from %s. %s", cause, runID, driveStopRemedy(runID)))
+	// The remedy is kept for the end (why); a line leaves it out where it names a
+	// host session's command (driveevent.go).
+	remedy := driveStopRemedy(runID)
+	t.why = fmt.Errorf("%w; nothing goes on from %s. %s", cause, runID, remedy).Error()
+	said := fmt.Sprintf("%s; nothing goes on from %s", cause, runID)
+	e := DriveEvent{Kind: EventStopping, Run: runID, Cause: said, Detail: remedy, Host: hostDetail(driveAct{Words: remedy, Person: true}), Acts: true,
+		Sentence: "stopping: " + t.why}
+	if e.Host {
+		e.Sentence = "stopping: " + said
+	}
+	t.emit(e)
 }
 
 // haltedBy reports whether err is a stop set from outside this terminal, saying
@@ -812,7 +860,14 @@ func (t *terminal) haltedBy(err error) bool {
 		return false
 	}
 	t.why = termsafe.Sanitize(fsutil.RedactHome(r.Reason + "; " + r.Remedy))
-	t.say("stopping: %s", t.why)
+	// A remedy naming a host session's command is kept for the end (why) and
+	// left out of the line (driveevent.go).
+	e := DriveEvent{Kind: EventStopping, Cause: r.Reason, Detail: r.Remedy, Host: hostDetail(driveAct{Words: r.Remedy, Person: true}), Acts: true,
+		Sentence: "stopping: " + t.why}
+	if e.Host {
+		e.Sentence = "stopping: " + r.Reason
+	}
+	t.emit(e)
 	return true
 }
 
@@ -879,7 +934,9 @@ func (t *terminal) haltOnSignal() {
 		rec, err := haltRun(t.repoRoot, id, s, t.o.Stages, t.o.Options)
 		switch {
 		case err != nil:
-			t.say("%s: the stop could not be applied, so its reservation is kept: %s", id, err.Error())
+			said, detail, host := hostFreeErr(err)
+			t.emit(DriveEvent{Kind: EventNote, Run: id, Detail: detail, Host: host,
+				Sentence: fmt.Sprintf("%s: the stop could not be applied, so its reservation is kept: %s", id, said)})
 			t.unstopped = append(t.unstopped, id)
 		case rec != nil && rec.HaltedAt == nil:
 			t.say("%s: an agent is still in its call, so the next drive settles what it left", id)
@@ -910,7 +967,7 @@ func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
 	w := t.wait
 	t.wait = driveWait{}
 	t.still(now)
-	t.sayWait(d, why)
+	t.sayWait(d, why, w)
 	t.renewHeld()
 	t.showWait(w, min(d, terminalRenewEvery))
 	for d > 0 {
@@ -927,15 +984,24 @@ func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
 		if !t.now().Before(end) {
 			break
 		}
-		t.sayWait(d, why)
+		t.sayWait(d, why, w)
 		t.showWait(w, min(d, terminalRenewEvery))
 	}
 }
 
 // sayWait prints a wait's line when its reason changed and every so often while it
 // stands, so a wait of days shows it is alive and a thirty-second poll is no flood.
-func (t *terminal) sayWait(d time.Duration, why string) {
+//
+// The event carries w's named end, and what the wait's site noted of it
+// (waitEvent): its kind, what it is about, and a host session's detail, which
+// the reason never holds.
+func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 	now := t.now()
+	p := t.ev.pending
+	t.ev.pending = nil
+	if p != nil && p.Cause != "" && !strings.Contains(why, p.Cause) {
+		p = nil
+	}
 	if !t.holdToSay && why == t.lastWhy && now.Sub(t.lastSaid) < terminalSayEvery {
 		return
 	}
@@ -945,7 +1011,18 @@ func (t *terminal) sayWait(d time.Duration, why string) {
 		t.holdToSay = false
 		held = fmt.Sprintf("; a new release, if there is one, waits for this, %s at most", t.o.BoundaryCeiling.Round(time.Second))
 	}
-	t.say("waiting %s: %s%s", d.Round(time.Second), why, held)
+	e := DriveEvent{Kind: EventWait, Wait: d.Round(time.Second), Until: w.Until, Cause: why,
+		Sentence: fmt.Sprintf("waiting %s: %s%s", d.Round(time.Second), why, held)}
+	if p != nil {
+		e.Kind, e.Issue, e.Run, e.Lane, e.Stage, e.Round, e.Role, e.Detail, e.Host = p.Kind, p.Issue, p.Run, p.Lane, p.Stage, p.Round, p.Role, p.Detail, p.Host
+		if p.Full != "" {
+			// The reason said leaves out a host session's words: the log
+			// keeps the whole of what it was made from (drainNext).
+			e.Full = fmt.Sprintf("waiting %s: %s%s", d.Round(time.Second), p.Full, held)
+		}
+	}
+	t.ev.waited = true
+	t.emit(e)
 }
 
 // renewHeld renews each due reservation of a run in progress, but one a drive
@@ -980,7 +1057,8 @@ func (t *terminal) idle(ctx context.Context, d time.Duration, why string) bool {
 		return false
 	}
 	if now.Sub(t.idleSince) >= terminalOutageLimit {
-		t.say("stopping: nothing has moved for eight hours, as long as a drive waits: %s", why)
+		cause := "nothing has moved for eight hours, as long as a drive waits: " + why
+		t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Acts: true, Sentence: "stopping: " + cause})
 		return true
 	}
 	t.sleep(ctx, d, why)
@@ -1202,7 +1280,7 @@ func (t *terminal) process() DriveProcess {
 	p := DriveProcess{PID: os.Getpid()}
 	if tab, err := readProcs(); err == nil {
 		if h, _, err := selfDriver(tab); err == nil {
-			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds()}
+			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds(), StartTicks: h.StartTicks, BootID: h.BootID}
 		}
 	}
 	t.proc = &p
@@ -1216,6 +1294,7 @@ func (t *terminal) writeState(st DriveState, now time.Time, next time.Duration) 
 	t.stateMu.Lock()
 	defer t.stateMu.Unlock()
 	st.Process = t.process()
+	st.Checkout = t.ffBlock
 	t.state = st
 	t.storeState(now, next)
 }
@@ -1539,8 +1618,8 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			}
 			t.waitFor(moveWaitOn(res))
 			if res.WaitingUntil == nil {
-				t.sleep(ctx, d, res.Next)
-			} else if t.idle(ctx, d, res.Next) {
+				t.sleep(ctx, d, t.drainNext(res, moveCause(res)))
+			} else if t.idle(ctx, d, t.drainNext(res, moveCause(res))) {
 				return t.ended(TerminalWaited), nil
 			} else {
 				// The wait on held work is over: a bundle's lead another held
@@ -1576,7 +1655,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		}
 		if res.Lane == nil {
 			t.waitFor(driveOnNextMove, time.Time{}, driveAct{})
-			if t.idle(ctx, TerminalWaitFloor, res.Next) {
+			if t.idle(ctx, TerminalWaitFloor, t.drainNext(res, "the drain waits on its next move")) {
 				return t.ended(TerminalWaited), nil
 			}
 			continue
@@ -1857,6 +1936,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
@@ -2021,6 +2101,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 			"the drive stops: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" between lanes did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
@@ -2196,7 +2277,17 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 		issue, clause string
 		lapse         *claim.Reservation
 	}
+	// What ends the run for good names a host session's step where it is
+	// the discard of its lanes, so the line keeps it as its Host detail.
 	line := r.why
+	detail, host := "", false
+	if r.ends != "" {
+		if hostDetail(driveAct{Words: r.ends, Person: true}) {
+			detail, host = r.ends, true
+		} else {
+			line += ", and " + r.ends
+		}
+	}
 	var gone []letGone
 	var holds []held
 	if run := r.run; run.holdsAny() && !letItsReservationGo(run) && !letGoByDrive(run) {
@@ -2239,7 +2330,7 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	} else {
 		line += "; " + t.ffWhoseNext(r)
 	}
-	t.say("%s", line)
+	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Sentence: line})
 	return false
 }
 
@@ -2262,10 +2353,10 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 // where this drive passed it over (a list it keeps in memory alone), by the
 // next. Any other run, an unmarked unlisted run, an unmarked halted lane and
 // an intent's build among them, stays let go, taken up by no drive and renewed
-// by nothing, until a person steps it or takes it over.
+// by nothing, until a person takes it over.
 func (t *terminal) ffWhoseNext(r ffRun) string {
 	id := termsafe.Sanitize(r.run.RunID)
-	acts := "a person steps it (`abcd implement step --run " + id + "`) or takes it over (`abcd implement resume --take " + id + "`)"
+	acts := "a person takes it over (`abcd implement resume --take " + id + "`)"
 	st, live, err := readDrain(t.repoRoot)
 	if err != nil {
 		return "the drain's state could not be read, so this drive takes nothing up; once it can be read a drive judges the run again, or " + acts
@@ -2374,7 +2465,10 @@ func (t *terminal) holdBack(issue string) bool {
 		return false
 	}
 	delete(t.unanswered, issue)
-	t.say("holding %s back: its judge did not answer %d times", issue, terminalJudgeAsks)
+	cause := fmt.Sprintf("its judge did not answer %d times", terminalJudgeAsks)
+	t.emit(DriveEvent{Kind: EventHeldBack, Issue: issue, Title: planTitle(t.last, issue), Cause: cause,
+		Ask: askUnjudged, Command: issueCommand(issue), Acts: true,
+		Sentence: fmt.Sprintf("holding %s back: %s", issue, cause)})
 	t.o.Drain.Skip, t.o.Drain.SkipReason = []string{issue}, heldBackReason
 	t.heldBack = append(t.heldBack, issue)
 	t.keepHeldBack(issue)
@@ -2412,35 +2506,77 @@ func (t *terminal) keepHeldBack(issue string) {
 }
 
 // sayMove prints what a move did, one line for each thing.
+//
+// Each line is an event (driveevent.go): a title is read from the move's own
+// plan, and an opening's, where the plan does not hold it, from its run's lane.
 func (t *terminal) sayMove(res DrainResult) {
+	if drainMoved(res) {
+		t.resumed(DriveEvent{Kind: EventResumed})
+	}
+	eligible := eligibleOf(res)
 	if j := res.Judged; j != nil {
-		t.say("judged %s: %s", j.Issue, JudgementSummary(*j))
+		t.emit(DriveEvent{Kind: EventJudged, Issue: j.Issue, Title: planTitle(res, j.Issue), Eligible: eligible, Opened: res.Counts.LanesOpened,
+			Cause: judgedCause(*j), Sentence: fmt.Sprintf("judged %s: %s", j.Issue, JudgementSummary(*j))})
 	}
 	for _, r := range res.Routed {
-		t.say("handed back: %s", DrainSummaryLine(r))
+		ask, cmd := handBackAsk(r)
+		run := laneRunOf(res, r.Issue)
+		t.roundsFailed(run)
+		// A route's words that name a host session's command are its detail,
+		// and the line says the route without them.
+		// The kind and the source are said only as words of the loop's own.
+		from, kind := routeWord(r.From, "loop"), routeWord(r.Kind, "hand-back")
+		said, detail, host := hostWords(DrainSummaryLine(r))
+		if host {
+			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
+		}
+		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
+			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
+			Detail: detail, Host: host, Sentence: "handed back: " + said})
 	}
 	for _, p := range res.Passed {
 		if p.Check == CheckNeedsPerson {
 			t.notePassedOver(p)
 		}
 	}
-	for _, f := range res.Finished {
+	t.sayFinished(res.Finished)
+	t.sayParked(res.Parked)
+	if res.Start != nil && res.Lane != nil {
+		e := DriveEvent{Kind: EventOpened, Issue: res.Lane.Issue, Run: res.Lane.RunID, Title: planTitle(res, res.Lane.Issue), Eligible: eligible,
+			Opened: res.Counts.LanesOpened, Sentence: fmt.Sprintf("opened the lane of %s: run %s", res.Lane.Issue, res.Lane.RunID)}
+		if run, ok := t.typedRun(res.Lane.RunID); ok {
+			if i := run.current(); i >= 0 {
+				e.Lane = run.Lanes[i].ID
+				if e.Title == "" {
+					e.Title = titleOf(run.Lanes[i].StepTitle, res.Lane.Issue)
+				}
+			}
+		}
+		t.emit(e)
+	}
+	t.noteHandBacks(res)
+}
+
+// sayFinished says each of a move's finished lanes: a merge, or a note once
+// while it stands.
+func (t *terminal) sayFinished(finished []DrainFinished) {
+	for _, f := range finished {
 		switch {
 		case f.Done:
-			t.say("finished %s", laneIssues(f.Issue, f.RunID, f.Bundle))
+			t.emit(DriveEvent{Kind: EventMerged, Issue: f.Issue, Run: f.RunID, PR: f.PR, Sentence: "finished " + laneIssues(f.Issue, f.RunID, f.Bundle)})
 		case f.Note != "" && t.notedFinish[f.RunID] != f.Note:
 			if t.notedFinish == nil {
 				t.notedFinish = map[string]string{}
 			}
 			t.notedFinish[f.RunID] = f.Note
-			t.say("%s: %s", f.Issue, f.Note)
+			said, detail, host := hostFreeNote(f.Note)
+			e := DriveEvent{Kind: EventNote, Issue: f.Issue, Run: f.RunID, Detail: detail, Host: host, Sentence: f.Issue + ": " + said}
+			if host {
+				e.Full = f.Issue + ": " + f.Note
+			}
+			t.emit(e)
 		}
 	}
-	t.sayParked(res.Parked)
-	if res.Start != nil && res.Lane != nil {
-		t.say("opened the lane of %s: run %s", res.Lane.Issue, res.Lane.RunID)
-	}
-	t.noteHandBacks(res)
 }
 
 // sayParked says two notes of a move's parked lanes, and no other: the line of
@@ -2459,7 +2595,17 @@ func (t *terminal) sayParked(parked []DrainParked) {
 			t.notedParked = map[string]string{}
 		}
 		t.notedParked[p.RunID] = p.Note
-		t.say("%s: %s", laneIssues(p.Issue, p.RunID, p.Bundle), p.Note)
+		// A note can carry a hand-back's home, which names the discard of the
+		// lane (handBackClosed), or a remedy naming a step: a host session's
+		// words, kept as the Host detail, the rest of the note said.
+		said, detail, host := hostFreeNote(p.Note)
+		e := DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
+			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said}
+		if host {
+			// The log keeps the whole note, as for every note emit filters.
+			e.Full = laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + p.Note
+		}
+		t.emit(e)
 	}
 }
 
@@ -2617,10 +2763,12 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		}
 		switch {
 		case res.Paused != nil:
+			t.waitEvent(t.notRun(runID, res.Lane, res.Paused.Role))
 			if t.failed(ctx, false, fmt.Sprintf("the %s of %s did not run: %s", res.Paused.Role, runID, pauseWhy(res.Paused))) {
 				return TerminalOutage, nil
 			}
 		case res.Retried != nil && res.Retried.Paused != nil:
+			t.waitEvent(t.notRun(runID, res.Lane, res.Retried.Role))
 			if t.failed(ctx, false, fmt.Sprintf("the %s of %s did not run: %s", res.Retried.Role, runID, res.Retried.Paused.Why())) {
 				return TerminalOutage, nil
 			}
@@ -2635,8 +2783,11 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			}
 		case res.NextEligibleAt != nil:
 			t.waitFor(driveOnPace, *res.NextEligibleAt, driveAct{})
-			t.sleep(ctx, max(res.NextEligibleAt.Sub(t.now()), TerminalWaitFloor), res.Next)
-		case res.Route != nil || res.PerformedStage != "" || res.stepNote != "":
+			// The step's Next is a host session's; the line says the wait in the
+			// drive's own words (driveevent.go).
+			t.sleep(ctx, max(res.NextEligibleAt.Sub(t.now()), TerminalWaitFloor), t.stepNext(runID, res,
+				fmt.Sprintf("the run's window has elapsed, and no stage is taken before %s", res.NextEligibleAt.UTC().Format(time.RFC3339))))
+		case res.Route != nil || res.PerformedStage != "" || res.stepNote != "" || res.fixRound > 0:
 			t.idleSince = time.Time{}
 			t.moved()
 			t.sayStep(runID, res)
@@ -2649,7 +2800,7 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			if t.cannotMove(runID, res) {
 				return "", nil
 			}
-			if t.failed(ctx, false, fmt.Sprintf("%s did not move: %s", runID, res.Next)) {
+			if t.failed(ctx, false, t.stepNext(runID, res, runID+" did not move")) {
 				return TerminalOutage, nil
 			}
 		}
@@ -3015,7 +3166,8 @@ func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time
 		}
 		if at.After(now) {
 			if !t.bounded() && at.Sub(t.limit.since) > terminalOutageLimit {
-				t.say("stopping: the subscription's rate limit resets at %s, later than a drive waits; run %s then", at.UTC().Format(time.RFC3339), t.resumeCommand())
+				cause := fmt.Sprintf("the subscription's rate limit resets at %s, later than a drive waits; run %s then", at.UTC().Format(time.RFC3339), t.resumeCommand())
+				t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Acts: true, Sentence: "stopping: " + cause})
 				return TerminalLimited
 			}
 			left, look := at.Sub(now), terminalNamedProbeEvery
@@ -3039,7 +3191,8 @@ func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time
 			t.sleep(ctx, look, why+"; it is asked again after this wait")
 		} else {
 			if up {
-				t.say("stopping: the subscription has met its rate limit for eight hours and nothing says when it resets; run %s later", t.resumeCommand())
+				cause := fmt.Sprintf("the subscription has met its rate limit for eight hours and nothing says when it resets; run %s later", t.resumeCommand())
+				t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Acts: true, Sentence: "stopping: " + cause})
 				return TerminalLimited
 			}
 			if t.bounded() {
@@ -3199,6 +3352,9 @@ func (t *terminal) peerTook(runID string) bool {
 func (t *terminal) renewing(work func()) {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(done)
 		tick := time.NewTicker(terminalRenewTick)
 		defer tick.Stop()
@@ -3226,6 +3382,9 @@ func (t *terminal) renewing(work func()) {
 func (t *terminal) ticking(work func()) {
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(done)
 		tick := time.NewTicker(terminalRenewTick)
 		defer tick.Stop()
@@ -3245,9 +3404,25 @@ func (t *terminal) ticking(work func()) {
 
 // startCall says something is starting that may take a long while, which from
 // outside looks just like a hang unless it says so.
+//
+// what is "the <role>", as the drive names a role: the event carries the role,
+// and for a lane's agent the lane's run, stage and round (driveevent.go); the
+// drain's judge is no lane's, and its line is a note.
 func (t *terminal) startCall(what string) {
 	t.beginCall(what)
-	t.say("starting %s", what)
+	role := strings.TrimPrefix(what, "the ")
+	e := DriveEvent{Kind: EventStageStarted, Role: role, Sentence: "starting " + what}
+	if strings.HasPrefix(role, RoleDrainJudge) {
+		e = DriveEvent{Kind: EventNote, Role: role, Sentence: "starting " + what}
+	} else if run, ok := t.typedRun(t.laneInHand); ok {
+		e.Run, e.Issue = run.RunID, run.Key
+		if i := run.current(); i >= 0 {
+			l := run.Lanes[i]
+			e.Lane, e.Stage, e.Round = l.ID, string(l.Stage), laneRound(l, l.Stage)
+		}
+	}
+	t.setCall(e)
+	t.emit(e)
 }
 
 // beginCall notes what is in flight, with no line of its own.
@@ -3269,7 +3444,11 @@ func (t *terminal) sayCallStill() {
 	}
 	t.call.mu.Unlock()
 	if due {
-		t.say("%s is still running, %s so far", what, now.Sub(since).Round(time.Minute))
+		t.ev.mu.Lock()
+		call := t.ev.call
+		t.ev.mu.Unlock()
+		t.emit(DriveEvent{Kind: EventStillRunning, Issue: call.Issue, Run: call.Run, Lane: call.Lane, Stage: call.Stage, Round: call.Round, Role: call.Role,
+			Sentence: fmt.Sprintf("%s is still running, %s so far", what, now.Sub(since).Round(time.Minute))})
 	}
 }
 
@@ -3289,15 +3468,40 @@ func pauseWhy(a *Await) string {
 }
 
 // sayStep prints what one step did.
+//
+// Each line is an event (driveevent.go); a drive handing typed events reads the
+// run once more for the issue, the round, a landing's pull request and a review
+// round that did not pass.
 func (t *terminal) sayStep(runID string, res StepResult) {
+	run, read := t.typedRun(runID)
+	lane, _ := laneOf(run, res.Lane)
+	t.resumed(DriveEvent{Kind: EventResumed, Issue: run.Key, Run: runID, Lane: res.Lane})
 	if res.Route != nil {
-		t.say("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)
+		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
+	}
+	// A round recorded on any step the drive says is said, once, whether or not
+	// an agent ran on this one; one recorded on a step it did not say is said
+	// at its next said step or at its hand-back (roundsFailed).
+	if read {
+		t.sayRoundFailed(runID, lane)
 	}
 	if res.PerformedStage != "" {
-		t.say("%s %s: %s done", runID, res.Lane, res.PerformedStage)
+		said := fmt.Sprintf("%s %s: %s done", runID, res.Lane, res.PerformedStage)
+		if res.PerformedStage == StageLand {
+			t.emit(DriveEvent{Kind: EventLanded, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(res.PerformedStage), PR: lane.PR, Sentence: said})
+		} else {
+			t.emit(DriveEvent{Kind: EventStageDone, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(res.PerformedStage),
+				Round: laneRound(lane, res.PerformedStage), Sentence: said})
+		}
+	}
+	if res.fixRound > 0 {
+		// The end of what startCall began for a fresh implementer of a
+		// repeating stage: the same role, stage and round.
+		t.emit(DriveEvent{Kind: EventStageDone, Issue: run.Key, Run: runID, Lane: res.Lane, Role: RoleImplementer, Stage: string(res.Stage),
+			Round: res.fixRound, Quiet: true, Sentence: fmt.Sprintf("%s %s: the %s after %s round %d done", runID, res.Lane, RoleImplementer, res.Stage, res.fixRound)})
 	}
 	if res.stepNote != "" {
-		t.say("%s %s: %s", runID, res.Lane, res.stepNote)
+		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: %s", runID, res.Lane, res.stepNote)})
 	}
 }
 
@@ -3377,6 +3581,9 @@ func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
 	defer cancel()
 	looked := make(chan struct{})
 	go func() {
+		if g := t.o.Guard; g != nil {
+			defer g()
+		}
 		defer close(looked)
 		look := time.NewTicker(wallLookEvery)
 		defer look.Stop()
@@ -3437,7 +3644,18 @@ func (t *terminal) takeUp(ctx context.Context, runID string) (bool, string) {
 	// a mark not yet settled takes the check first (settleMark), and the take-over
 	// reserves the run again and clears the mark in that order. A run the drive may not
 	// take is named and passed over, and the drain goes on to other work.
-	if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+	//
+	// A control record that cannot be read may carry a mark, so nothing is reserved on
+	// it either: the lane waits, and its next look reads the record again.
+	c, err := runControl(t.repoRoot, runID)
+	if err != nil {
+		t.waitFor(run.Key+"'s control record, which could not be read", time.Time{}, driveAct{})
+		if t.idle(ctx, TerminalWaitFloor, controlUnread(runID, err)) {
+			return true, TerminalWaited
+		}
+		return true, ""
+	}
+	if c.Stop != nil {
 		if t.stopHolds() {
 			_, checked := stopCheck(t.repoRoot, runID, t.o.Stages, t.o.Options)
 			if t.haltedBy(checked) {
@@ -3807,7 +4025,7 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		}
 		c, err := runControl(t.repoRoot, run.RunID)
 		if err != nil {
-			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: waitsForItsTakeOver(t.repoRoot, run.RunID, true)})
+			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: controlUnread(run.RunID, err)})
 			continue
 		}
 		if c.Stop == nil {
@@ -3984,7 +4202,7 @@ func (t *terminal) stopOver(runID string, c control) string {
 // end let go with no mark is judged the same way, so one that names no driver is taken
 // only where its release did not reach origin and that tip has lapsed: a release that
 // reached origin reads as released, never as lapsed, so no start takes such a run, and
-// the step that claims it (`abcd implement step --run`) is the way on. Otherwise it
+// the person's take-over (`abcd implement resume --take`) is the way on. Otherwise it
 // says who holds the run and the act that frees it: a live driver in another terminal or a
 // host session keeps it, and a process table that cannot be read leaves it, since whether
 // its driver lives cannot be told and a take-over resets the run's worktrees.
@@ -3998,7 +4216,7 @@ func (t *terminal) mayTake(run State, c control) string {
 			return ""
 		}
 		if c.Stop == nil {
-			return fmt.Sprintf("run %s names no driver and carries no mark, so whether the session that let it go has ended cannot be told, and it is left as it stands; `abcd implement step --run %s` claims it and steps it on", id, id)
+			return fmt.Sprintf("run %s names no driver and carries no mark, so whether the session that let it go has ended cannot be told, and it is left as it stands; the person takes it over with `abcd implement resume --take %s`", id, id)
 		}
 		return fmt.Sprintf("run %s names no driver and its mark has not settled, so whether the session that drove it has ended cannot be told, and it is left as it stands; once its reservation lapses, a drive's next start takes it up, or the person takes it over with `abcd implement resume --take %s`", id, id)
 	}
@@ -4059,12 +4277,14 @@ func (t *terminal) lapsed(run State) bool {
 // the run whole, which a file stating another version allows its driver alone, so the
 // drive claims the run first, over the driver mayTake has judged it may replace. A mark
 // that stays unsettled is said as the check said it, with then, what takes it up after.
+// A control record that cannot be read is said as the read that failed said it, never
+// from a second read, which could find no mark and so pass for a mark that settled.
 func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	id := termsafe.Sanitize(runID)
 	c, err := runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:
@@ -4077,7 +4297,7 @@ func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	c, err = runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:
@@ -4191,9 +4411,11 @@ func (t *terminal) setLaneAside(s SetAsideLane, again bool) {
 	}
 	t.setAside = append(slices.DeleteFunc(t.setAside, func(o SetAsideLane) bool { return o.Run == s.Run }), s)
 	t.syncSetAside()
+	reason, detail, host := hostWords(s.Reason)
 	if again {
-		t.say("set aside %s's lane, run %s, again: it is blocked where it was, with no stage done since: %s; the drive tries it again at %s",
-			s.Issue, s.Run, s.Reason, stamp(t.nextRetry))
+		t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: reason, Detail: detail, Host: host, Until: t.nextRetry,
+			Sentence: fmt.Sprintf("set aside %s's lane, run %s, again: it is blocked where it was, with no stage done since: %s; the drive tries it again at %s",
+				s.Issue, s.Run, reason, stamp(t.nextRetry))})
 		return
 	}
 	t.idleSince = time.Time{}
@@ -4205,8 +4427,9 @@ func (t *terminal) setLaneAside(s SetAsideLane, again bool) {
 	case !s.LeftToLapse:
 		hold = "its reservation is left to the driver that holds the run, whose renewals keep it"
 	}
-	t.say("set aside %s's lane, run %s, after waiting %s, and going on with the drain's other work: %s; %s, and the drive tries the lane again once no other lane is in progress",
-		s.Issue, s.Run, s.At.Sub(s.Since).Round(time.Second), s.Reason, hold)
+	t.emit(DriveEvent{Kind: EventSetAside, Issue: s.Issue, Run: s.Run, Cause: reason, Detail: detail, Host: host,
+		Sentence: fmt.Sprintf("set aside %s's lane, run %s, after waiting %s, and going on with the drain's other work: %s; %s, and the drive tries the lane again once no other lane is in progress",
+			s.Issue, s.Run, s.At.Sub(s.Since).Round(time.Second), reason, hold)})
 }
 
 // setAsideAmong reports whether a lane of lanes is one the drive set aside.
@@ -4463,7 +4686,9 @@ func (t *terminal) notePassedOver(p Excluded) {
 		return
 	}
 	t.passedOver = append(t.passedOver, p)
-	t.say("passed over %s: %s", p.ID, p.Reason)
+	reason, detail, host := hostWords(p.Reason)
+	t.emit(DriveEvent{Kind: EventPassedOver, Issue: p.ID, Title: planTitle(t.last, p.ID), Cause: reason, Detail: detail, Host: host,
+		Ask: askPassedOver, Command: issueCommand(p.ID), Acts: true, Sentence: fmt.Sprintf("passed over %s: %s", p.ID, reason)})
 }
 
 // takeOver takes a run a stop halted over, as takeUp reports: a stop that still holds ends
@@ -4473,7 +4698,7 @@ func (t *terminal) takeOver(ctx context.Context, run State) (bool, string) {
 	res, err := TakeRun(t.repoRoot, run.RunID, t.takeUpOptions())
 	if err == nil {
 		t.cleared(run.RunID, blockTakeOver)
-		t.say("took over %s, run %s: its reservation is held again", run.Key, run.RunID)
+		t.sayTook(run, true)
 		for _, line := range res.Left {
 			t.say("%s", line)
 		}
@@ -4489,7 +4714,7 @@ func (t *terminal) takeOver(ctx context.Context, run State) (bool, string) {
 		case r.leftAtVersion:
 			return t.tookUp(ctx, run, err)
 		case r.Stage == StageResume:
-			t.stoppedBy(fmt.Errorf("%s; %s", r.Reason, r.Remedy))
+			t.stopOn(r, fmt.Sprintf("%s; %s", r.Reason, r.Remedy))
 			return true, TerminalWall
 		case r.Stage == StageDriver:
 			if t.blocked(run.RunID, blockTakeOver, r.Reason) {
@@ -4510,7 +4735,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 	runID := run.RunID
 	if err == nil {
 		t.cleared(runID, blockTakeUp)
-		t.say("took up %s, run %s: its reservation is held again", run.Key, runID)
+		t.sayTook(run, false)
 		return false, ""
 	}
 	r, ok := AsRefusal(err)
@@ -4803,8 +5028,17 @@ func (t *terminal) letGo() {
 			if err != nil || !run.holdsAny() || letGoByDrive(run) {
 				continue
 			}
+			// A run whose control record cannot be read may carry a stop's mark or name
+			// a driver at work on it elsewhere, so it keeps what it holds, named for
+			// that. This read decides it before anything else is asked of the run: a
+			// later read that succeeds does not show there was no mark at this one.
+			c, cerr := runControl(t.repoRoot, runID)
+			if cerr != nil {
+				t.sayUnread(run, cerr, now)
+				continue
+			}
 			// A stop that could not settle the lane holds its claims with its work.
-			if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+			if c.Stop != nil {
 				continue
 			}
 			// So does a run the signal's stop could not be applied to, which no mark
@@ -4966,7 +5200,14 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 		if err != nil || !run.holdsAny() || letGoByDrive(run) {
 			continue
 		}
-		if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+		// A run whose control record cannot be read is named as kept for that, as the
+		// let-go names it and before anything else is asked of the run (letGo).
+		c, cerr := runControl(t.repoRoot, runID)
+		if cerr != nil {
+			t.sayUnread(run, cerr, now)
+			continue
+		}
+		if c.Stop != nil {
 			continue
 		}
 		// A run the signal's stop could not be applied to keeps its holds on purpose, so
@@ -4994,10 +5235,10 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 			r, _ = snap.Lookup(l.id)
 		}
 		// A run no drain lists is not taken up by a start while it is reserved, so its way
-		// on is the step that claims it.
+		// on is the person's take-over (never a host session's step, hostOnlyVerbs).
 		again := "start the drive again, which takes the run up"
 		if l.unlisted {
-			again = "step the run on with `abcd implement step --run " + termsafe.Sanitize(l.runID) + "`"
+			again = "take the run over with `abcd implement resume --take " + termsafe.Sanitize(l.runID) + "`"
 		}
 		t.say("%s: its reservation was not released and %s; once what the drive holds is as it should be, release it with `abcd reserve %s --release`, or %s",
 			termsafe.Sanitize(l.id), lapse(r, read, l.renewers, l.forming), termsafe.Sanitize(l.id), again)
@@ -5008,8 +5249,9 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 // and reports whether it left them to lapse: a run a live driver other than this drive
 // holds is being worked, so its holds keep that driver's renewals and no note is written;
 // any other run is no one's work once the drive ends, and its holds are left to lapse
-// (leaveToLapse). A process table that cannot be read is read as a live driver, since a
-// hold lost under a working session costs more than one kept a lease too long.
+// (leaveToLapse). A process table that cannot be read is read as a live driver, and so is
+// a control record that cannot be read, since a hold lost under a working session costs
+// more than one kept a lease too long.
 func (t *terminal) keepUnstopped(runID string) bool {
 	if t.drivenElsewhere(runID) {
 		return false
@@ -5018,11 +5260,16 @@ func (t *terminal) keepUnstopped(runID string) bool {
 	return all
 }
 
-// drivenElsewhere reports whether the control of runID names a driver other than this
-// drive that is alive, or whose life cannot be read.
+// drivenElsewhere reports whether a driver other than this drive may be at work on runID:
+// its control record names one that is alive or whose life cannot be read, or the record
+// itself cannot be read (controlRead). Only a record that was read and names no driver, or
+// names this drive or one that is gone, says the run is no one else's.
 func (t *terminal) drivenElsewhere(runID string) bool {
-	c, err := runControl(t.repoRoot, runID)
-	if err != nil || c.Driver == nil {
+	c, err := controlRead(t.repoRoot, runID)
+	if err != nil {
+		return true
+	}
+	if c.Driver == nil {
 		return false
 	}
 	tab, err := readProcs()
@@ -5040,13 +5287,34 @@ func (t *terminal) unstoppedRun(runID string) bool {
 	return slices.Contains(t.unstopped, runID)
 }
 
+// sayUnread names each issue run holds, the lead's and every member's, as kept because the
+// run's control record could not be read, for err, the read's failure: a stop's mark may
+// stand on the run, which holds its claims with its work, or a driver elsewhere may be at
+// work on it, so nothing it holds is released or left to lapse on a read that failed. Each
+// hold keeps the renewals of where its run stands (keptRenewers), and the release a person
+// makes by hand is named. It reads only.
+func (t *terminal) sayUnread(run State, err error, now time.Time) {
+	snap, verr := claim.View(t.repoRoot, now)
+	read := verr == nil
+	runID := termsafe.Sanitize(run.RunID)
+	for _, id := range run.reservedIssues() {
+		var r claim.Reservation
+		if read {
+			r, _ = snap.Lookup(id)
+		}
+		key := termsafe.Sanitize(id)
+		t.say("%s: its reservation is kept, since the control record of run %s could not be read (%s), so whether a stop marks the run or another driver works it cannot be told, and %s; `abcd reserve %s --release` releases it by hand",
+			key, runID, safeCause(err.Error()), lapsesUnless(r, read, keptRenewers(t.repoRoot, run, snap, read)), key)
+	}
+}
+
 // sayKept names each issue run holds, the lead's and every member's, as kept for the stop
 // that could not be applied to it, with when its lease lapses, what frees the run, and the
 // release a person makes by hand. The hold is left to lapse (leaveToLapse, lapsing), so no
 // renewal that reads no driver keeps it (UnlessKeptTakenUp); one a live driver elsewhere
 // holds keeps that driver's renewals (keepUnstopped, runRenewers). A run the drain lists (listed) is
 // read as reserved by the next start until then; one no drain lists is taken up by a
-// drive's next start once its driver is gone (letGoUnlisted), and the step that claims it
+// drive's next start once its driver is gone (letGoUnlisted), and the take-over that frees it
 // is named too. It reads only.
 func (t *terminal) sayKept(run State, listed, lapsing bool, now time.Time) {
 	snap, verr := claim.View(t.repoRoot, now)
@@ -5063,7 +5331,7 @@ func (t *terminal) sayKept(run State, listed, lapsing bool, now time.Time) {
 		}
 		on := "the next start reads the run as reserved until " + until
 		if !listed {
-			on = "no drain lists the run, so a drive's next start takes it up once its driver is gone, or `abcd implement step --run " + runID + "` claims it and steps it on"
+			on = "no drain lists the run, so a drive's next start takes it up once its driver is gone, or the person takes it over with `abcd implement resume --take " + runID + "`"
 		}
 		key := termsafe.Sanitize(id)
 		unless := UnlessKeptTakenUp

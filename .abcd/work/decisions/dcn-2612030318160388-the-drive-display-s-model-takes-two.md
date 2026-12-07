@@ -1,0 +1,6 @@
+---
+id: dcn-2612030318160388
+slug: the-drive-display-s-model-takes-two
+date: 2026-12-03
+---
+2026-12-03 — The drive display's model takes two values of its own, an Event and a State, for itd-2611141610192096 and step 5 of spc-2611251805244246. The drawing package imports nothing of the loop, so the surface fills a drivescreen.Event from each loop.DriveEvent field for field, with the field names the spec's table gives, and a drivescreen.State from each loop.DriveState, whose JSON names State carries. The fixture testdata/drive-ten-runs.json names an event's fields by their Go names in lower case and a state's by its stored names, so it reads into either package's types with no decoder of its own, and step 10 can replay it into the loop's types. A duration in the fixture is in nanoseconds, as encoding/json writes one. The model stores every text as it was handed over and masks only where a text is drawn, so there is one mask and one measure. Alternative and its cost: JSON names on Event, which would pin a wire format the headless messages of spc-2611251808081374 already own. Cost: the surface keeps a mapping of the two types by hand, which step 10's tests compare. To reverse: the loop's event moving into a package the drawing package may import.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +122,7 @@ func TestNoDriveStateLineSaysWhyOnStderr(t *testing.T) {
 	}{
 		{"a newer version", func(t *testing.T) {
 			storeDriveStateBody(t, root, `{"version":99,"state":"working",`+good+`}`)
-		}, "states version 99, newer than the 1 this abcd reads"},
+		}, "states version 99, newer than the " + strconv.Itoa(loop.DriveStateVersion) + " this abcd reads"},
 		{"a control code", func(t *testing.T) {
 			storeDriveStateBody(t, root, `{"version":1,"state":"working","on":"iss-1\u001b]0;owned\u0007",`+good+`}`)
 		}, "carries a control code in its on"},
@@ -182,6 +183,29 @@ func TestTheBoardIsHandedTheDrivesWordAndUntil(t *testing.T) {
 	}
 	if (*driveShown)(nil).forBoard() != nil {
 		t.Fatal("no drive is handed to the board as one")
+	}
+}
+
+// A drive's time in another year than now names its year (iss-2612051001081579), in
+// the board's until and the status's checkout line alike: a checkout held back since
+// last year, or a wait that ends in the next, would otherwise read as a day in this one.
+// A day of this year keeps the short form.
+func TestADriveTimeInAnotherYearNamesItsYear(t *testing.T) {
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	newYearsEve := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
+	lastYear, nextYear := time.Date(2025, 12, 31, 14, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC)
+	thisYear := time.Date(2026, 1, 1, 14, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		u, now time.Time
+		want   string
+	}{{lastYear, now, "Dec 31 2025 14:00"}, {nextYear, newYearsEve, "Jan 1 2027 00:30"}, {thisYear, now, "Jan 1 14:00"}} {
+		if got := driveUntil(&c.u, c.now, time.UTC); got != c.want {
+			t.Fatalf("driveUntil(%v at %v) = %q, want %q", c.u, c.now, got, c.want)
+		}
+	}
+	block := &loop.DriveCheckout{Behind: 2, Default: "main", Kind: "dirty-path", Sentence: "in the way", Since: lastYear}
+	if got := driveCheckoutLine(block, now, time.UTC); !strings.Contains(got, " since Dec 31 2025 14:00,") {
+		t.Fatalf("the checkout line drops the year of a since last year: %q", got)
 	}
 }
 

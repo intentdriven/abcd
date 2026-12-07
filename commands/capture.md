@@ -1,7 +1,7 @@
 ---
 name: capture
 description: "File an issue from quoted text, or render the ledger's status bare: Writes one record, open or resolved; refuses a missing --remedy, a lone word or no checkout."
-argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
+argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all [--critical] [--major] [--minor] [--nitpick] | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] [--code | --record] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
 block: people
 ---
 
@@ -49,6 +49,38 @@ When `uncommitted_count` is non-zero, say how many records are not committed
 and name the `recent_open` entries carrying `uncommitted: true`: an untracked or
 changed record file is in no state to any other branch, worktree or gate until it
 is committed.
+
+In a terminal, `abcd capture` without `--json` draws a summary: the open issues
+counted over a tree by severity, most urgent first, the command that lists each
+severity in grey under it, the resolved and wontfix counts with the command that
+lists each, the reading items nobody has answered counted on a line of their own,
+a short warning for records the reader refused or that are not committed, and
+the drain's dry run as the command to run next:
+
+      abcd capture
+
+      1,617 open issues
+         ├─ Major                    83
+         │  abcd capture list --major
+         ├─ Minor                 1,406
+         │  abcd capture list --minor
+         └─ Nitpick                 128
+            abcd capture list --nitpick
+      3,070 resolved
+      abcd capture list --resolved
+      824 wontfix
+      abcd capture list --wontfix
+
+      Run abcd drain --dry-run
+
+It is never wider than 52 columns, nor than the tree it draws; with no colour (a
+pipe, `NO_COLOR`, `TERM=dumb`) it is the same text with no escapes, and without
+a UTF-8 locale the tree is drawn in ASCII. A refused record's warning carries
+`abcd capture list --skipped` under it, which lists each one, and the reading
+line carries `abcd capture --show reading`, which lists each reading item
+nobody has answered, each held one with its exit condition and each tree the
+walk declined to read, one terminal-safe line each (`--show` refuses beside
+text, another value or `--json`). The recent issues are `--json`'s.
 
 When `skipped_count` is non-zero, say so: those are files that claim to be
 records and that none of the three totals counts, because the reader refused
@@ -138,6 +170,10 @@ true, no `--found-at` was given: the record is written all the same, and the
 verb says (on stderr in the plain render) that it names no location in this
 checkout. Relay that, because a finding about another repository has exactly
 that shape.
+When `holds_cut` is true the record is open and major or critical: the verb
+says (on stderr in the plain render) that once committed it holds the next
+release cut until it is fixed, wontfixed or deferred with `abcd capture defer`.
+Relay that too.
 
 `--category lapse` takes `--lapsed-at`, which has no default: a lapse capture
 that omits it records no instant, never the write-up time. The refusal on an
@@ -391,6 +427,30 @@ The board's facilitator view gives the list's count and this command, and
 The unfiltered form `abcd capture list` exits 2 with a "choose a filter"
 message; there is no implicit default.
 
+Without `--json`, the filter lists every matching issue, one row each under
+the title block, in the JSON list's derived-priority order (below), within 52
+columns: the id, the severity (under `--all` the state before it), the slug cut
+to fit, then `[blocked-by …]` naming the open records still blocking it and
+`[uncommitted]` when git reports the file as not committed, and in grey under
+the row the first line of the record cut at a word:
+
+      abcd capture open
+
+      iss-7   critical  abcd-launches-autonomous-bug-hu…
+                        abcd launches autonomous bug…
+      iss-92  major     hunch-unverified [uncommitted]
+      iss-93  minor     board-drops… [blocked-by iss-92]
+
+      Run abcd drain --dry-run
+
+`--critical`, `--major`, `--minor` and `--nitpick` narrow the rows to that
+severity. A severity alone lists the open issues; it combines with a state
+(`--resolved --major`) and with the other severities (`--critical --major`).
+With a severity, `--json` carries only the issues it lists. A record the reader
+refused is never a row: a warning counts them, and `abcd capture list
+--skipped`, given alone, lists each across every state, its path, the layer
+that refused it and the error, one terminal-safe line each.
+
 **One id, one status folder.** Every read — `list`, the bare `abcd capture`
 board, and `abcd <iss-N>` — refuses when one id is claimed by two record files,
 naming both. The status folder *is* the record's status, so an id sitting in
@@ -406,9 +466,10 @@ resolved on the branch that carries it. A record captured on a branch is
 resolved on that branch, or after it lands, and never re-added to the default
 branch while the branch is still open; resolving it from a second branch
 produces the same duplicate once both land. Summarise each issue's `id`, `status`,
-`severity`, and `slug`. The list is returned in **derived-priority order**:
+`severity`, and `slug`. The JSON list is returned in **derived-priority order**:
 unblocked issues first, then by severity (`critical` → `nitpick`); rows still
-blocked by an open dependency are demoted and annotated `[blocked-by iss-N,…]`.
+blocked by an open dependency are demoted and carry the open blockers in
+`blocked_by_open`.
 
 ## Which open issues may already be fixed
 
@@ -444,6 +505,31 @@ the id it is filing: that is provenance, not evidence, and it is the commonest
 mention in any ledger's history. A commit that declared `Refs: iss-N` said in
 so many words that it did not fix it, and the listing takes the author at their
 word — reporting it anyway would teach people to stop declaring.
+
+Without `--json`, `mentions` draws a summary: how many open issues the history
+names, the walk in grey beneath it, a tree by how they were named, and the
+command to run next, with the caution that a mention is not a fix beneath it:
+
+      abcd capture mentions
+
+      27 maybe fixed
+      from 12,990 commits on main
+         ├─ Named in code            13
+         │  abcd capture mentions --code
+         └─ Named in a record        14
+            abcd capture mentions --record
+
+      Run git show 4c1d2e3f5a6b
+          A mention is not a fix
+
+`--code` lists the rows named in code (`tree`) and `--record` those named in a
+record alone, one short row each: the id and the subject of the commit that named
+it most strongly, with `git show` of the first row's commit as the Run line. A
+`resolves` mention is counted as "Declared fixed", and the summary lists each
+one under the counts, its id and the subject of the commit
+that declared it fixed, with `git show <sha>` of that commit beneath; the first
+of those is the Run line, since the commit is what to read before resolving.
+`--code` with `--record` exits 2.
 
 Relay the `id`, `strength` and the naming commit; the JSON carries every mention
 under `evidence`. The next move is a human's: read the commit, then
@@ -588,9 +674,10 @@ record rather than defaulting it (see the disclosure section above).
 to what fixed the issue: `--intent <itd-N>`, `--spec <spc-N>`, `--commit <sha>`,
 in any combination. Supply them whenever the fixing record is known — that is
 what keeps the trail six months later. Ids must exist in their record store
-(any bucket); the sha is shape-checked only (7–64 hex chars — its home may be
-the remote). An unknown id or malformed value refuses the whole resolve and
-writes nothing.
+(any bucket); the sha is 7–64 hex chars and, in a git checkout, must name a
+commit HEAD reaches: one on a branch not yet merged in is refused, naming the
+branch, so stamp it once the fix is merged. An unknown id, a malformed value or
+an unreachable commit refuses the whole resolve and writes nothing.
 
 **A fix and its resolution are two commits in one change.** `--commit` names a
 commit that already exists, so the resolution cannot ride the commit it names.
@@ -710,7 +797,7 @@ researcher confirms is cited here.
 `--hold-frame-location` and `--hold-moscow` are **reserved and dormant**: the
 grammars are stated and a populated value is refused until activation is ruled.
 No state means "already covered": an item nobody has answered is reported as
-outstanding by `abcd lint`, never named as a state, and a stored link to a
+outstanding by `abcd capture --show reading` and record-lint, never named as a state, and a stored link to a
 likely repeat is a proposal on the item, not an answer to it.
 
 **At the widening position, characterise first and admit second.** No
@@ -1010,12 +1097,12 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd capture link iss-2609010000000001 --blocked-by iss-2609010000000002`.
   - What usually follows:
     - `abcd capture list --open`, to see the issue among the others, blocked or not.
-- `abcd capture list [flags]`
+- `abcd capture list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick] [flags]`
   - An example call is `abcd capture list --open`.
   - What usually follows:
     - `abcd <iss-N>`, to see one issue whole and its next move.
     - `abcd reserve <iss-N> --footprint <path>`, before starting work on one.
-- `abcd capture mentions [--ref <branch>] [flags]`
+- `abcd capture mentions [--ref <branch>] [--code | --record] [flags]`
   - An example call is `abcd capture mentions`.
   - What usually follows:
     - `abcd capture resolve <iss-N> "<what fixed it>" --impact <impact> --dry-run`, for an issue a landed change already fixed; then the same call without --dry-run.

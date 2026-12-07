@@ -129,6 +129,14 @@ the survey marks it orphaned, a session start names it with its size and the
 commands that remove it, and `staged` and `discard` reach it by `--root-sha`
 with no checkout to stand in.
 
+## Bare — the store at a glance
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" history` counts the transcripts stored for this
+repository, and those not yet stored: awaiting redaction (cleared by
+`abcd history drain`) or quarantined (listed by `abcd history staged`). It
+creates no store and moves nothing, unlike the sub-verbs below. `--help` prints
+the sub-verbs; `--json` prints the same help.
+
 ## List
 
 ```bash

@@ -46,9 +46,13 @@ func TestIntentHoldUnholdAtTheCLI(t *testing.T) {
 	if out := string(runCLI(t, "intent", "--json")); !strings.Contains(out, `"drafts": 1`) {
 		t.Fatalf("a held record must still load: %s", out)
 	}
+	// Lifting a hold is the person's call, so the view marks the hold and
+	// offers no Run line; the reason and the lift are --json's.
 	desc := string(runCLI(t, "itd-10"))
-	if !strings.Contains(desc, "held: awaiting the reading rethink") || !strings.Contains(desc, "abcd intent unhold itd-10") {
-		t.Fatalf("dispatcher must report the hold and the lift:\n%s", desc)
+	asJSON := string(runCLI(t, "itd-10", "--json"))
+	if !strings.Contains(desc, "\n  Draft · held\n") || strings.Contains(desc, "\n  Run ") ||
+		!strings.Contains(asJSON, "awaiting the reading rethink") || !strings.Contains(asJSON, "intent unhold itd-10") {
+		t.Fatalf("dispatcher must report the hold, and --json its reason and lift:\n%s\n%s", desc, asJSON)
 	}
 
 	// plan refuses, exit 2, naming the reason and the lift; nothing moves.

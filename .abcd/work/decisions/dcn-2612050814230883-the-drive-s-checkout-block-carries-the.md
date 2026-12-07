@@ -1,0 +1,6 @@
+---
+id: dcn-2612050814230883
+slug: the-drive-s-checkout-block-carries-the
+date: 2026-12-05
+---
+2026-12-05 — The drive's checkout block carries the default branch beside the six fields the spec lists, keeps its since from the first decline while later fast-forwards are declined for any reason, and is left as it stood where no kind can be given: a judgement or a runs' state that could not be read, or a boundary that could not ask origin. A reader refuses a block whose kind is outside checkoutff's fixed list or whose count is below none, and masks a control code in its sentence or a path rather than refusing the file. implement status words the since as the board words a wait's end (driveUntil), and a block that changed is written at once with the renewal tick as its next write. Grounds: the status line names origin/<default>, which only the drive knew at the decline; since when reads as how long the checkout has been held back; a guessed kind would put a wrong word on the published view; the drive stores every word masked, so masking on read loses nothing and keeps the state line. Reverse each in drivestate_checkout.go (checkoutBlock, readCheckout, noteCheckout) and internal/surface/cli/drive_checkout.go.

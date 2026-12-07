@@ -67,7 +67,7 @@ func TestBareInvocationMachineStreamClean(t *testing.T) {
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
-	root.SetArgs([]string{"--view", "facilitator"})
+	root.SetArgs([]string{"--view", "facilitator", "--format", "text"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("bare invocation: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestBannerRendersAboveBoard(t *testing.T) {
 		var out bytes.Buffer
 		root.SetOut(&out)
 		root.SetErr(io.Discard)
-		root.SetArgs([]string{"--view", "facilitator"})
+		root.SetArgs([]string{"--view", "facilitator", "--format", "text"})
 		if err := root.Execute(); err != nil {
 			t.Fatalf("bare invocation: %v", err)
 		}

@@ -8,8 +8,9 @@ decision 17):
   `.abcd/work/decisions/dcn-<id>-<slug>.md`, in the flat folder that holds the
   repository's decision log
   ([adr-2610110925465593](../../decisions/adrs/2610110925465593-decisions-are-one-flat-file-each-and-the.md)).
-- `abcd decide`, with no operand, **lists the decisions** recorded, newest
-  first. It is the verb's bare render, and it writes nothing.
+- `abcd decide`, with no operand, **counts the decisions** recorded by period
+  and shows the newest; with its list flag it lists every one, newest first.
+  It is the verb's bare render, and it writes nothing.
 - `abcd decide` given its ADR flag and a quoted title **mints an architecture
   decision record**: it allocates the id, derives the slug and the date, and
   writes the store's skeleton into `.abcd/development/decisions/adrs/`. It is the ADR store's
@@ -69,8 +70,39 @@ degraded one, because it becomes committed prose and, through the slug, a
 filename. The file is created exclusively under a lock on the folder itself, so
 it is the only path a recording touches: nothing is appended anywhere, and two
 branches that each record a decision merge with nothing to reconcile and no
-merge attribute or driver. A record is never edited; a correction is a new
-record.
+merge attribute or driver. A record's line is never edited; a correction is a
+new record. The one edit a record takes after it is written is the review mark
+(below), two lines added before its frontmatter closes and nothing else moved.
+
+**What a record keeps beside its line** (spc-2610040741034208, step 6). Every
+field is optional and sits in the frontmatter after the three required keys, in
+a fixed order; a record written without them reads as it always did, and a value
+outside its shape reads as absent rather than refusing the record.
+
+- The door flag, `one-way` or `two-way`, writes `door`, and the risk flag,
+  `high` or `low`, writes `risk`; any other value is refused with exit 2 and
+  nothing recorded.
+- The reverse flag writes `reverse`, the steps that undo the decision,
+  collapsed to one line of at most 2,048 bytes and passed through the canonical
+  scanner as the line is.
+- The file flag, repeatable, writes `files`: up to 64 paths relative to the
+  repository's root, each cleaned and kept once. An absolute path, one that
+  climbs out of the repository or opens with a scheme, a home or a hyphen, and
+  one holding a control character, a comma, a quote or a bracket are refused.
+- A recording made inside a live run is stamped with that run's `run`, `intent`
+  and `agent`; one made while the technical facilitator is on auto carries
+  `on_auto: true`, and a one-way door taken then also carries
+  `held_for: facilitator`, so it waits for the facilitator rather than being
+  acted on, and the verb tells the agent so.
+
+**The review mark** (D39). The reviewed flag, given a decision's id, writes
+`reviewed_by`, the checkout's git author name, and `reviewed_at`, the instant in
+UTC. It is a person's act: it refuses, exit 2 with nothing written, while the
+away record holds, inside a run or under an agent host's session marker, and
+unless standard input and standard output are both a terminal. It prints the
+decision's line and writes the mark only when the person types the id back. A
+mark is never overwritten, and a record whose line changed after it was shown is
+refused.
 
 The writer resolves the checkout root as the ADR form does, and refuses, exit
 **2** with nothing written, outside a checkout, in a repository without the
@@ -82,13 +114,17 @@ started in, and the refusal names the worktree store (iss-2610240859590333).
 
 ## Listing the decisions
 
-Bare `abcd decide` reads the folder and prints every record newest first, one
-block per record: the id, then the body. The JSON form is `[{id, date, slug,
-path, text}]`, an empty array for an empty folder. A file in the folder the
-reader cannot take as a record is named on stderr with its reason. Where a
-frozen `.abcd/work/DECISIONS.md` also exists (a managed repository adopted
-before the folder), the text form ends with one line naming it as earlier
-history the listing does not list. The listing reads only the folder, keeps no
+Bare `abcd decide` reads the folder and draws a summary (Design labs, CLI
+output): the decisions counted over a tree by period (this week from Monday,
+the rest of this month and last month by name, earlier), the ADRs counted, the
+newest decision cut at a word with its date in grey, and the list as the next
+move. With its list flag it prints every record newest first, one row per
+record: the id, then the decision without its date, cut at a word. The JSON
+form is `[{id, date, slug, path, text}]` either way, an empty array for an
+empty folder. A file in the folder the reader cannot take as a record is named
+on stderr with its reason. Where a frozen `.abcd/work/DECISIONS.md` also exists
+(a managed repository adopted before the folder), the list ends by naming it as
+earlier history it does not list. The listing reads only the folder, keeps no
 index file, and writes nothing; exit **1** when the folder cannot be read.
 
 ## Minting an ADR
@@ -236,6 +272,12 @@ Sub-verbs: `abcd decide accept`.
 | Flag | Type |
 |---|---|
 | `--adr` | bool |
+| `--door` | string |
+| `--file` | stringArray |
+| `--list` | bool |
+| `--reverse` | string |
+| `--reviewed` | string |
+| `--risk` | string |
 
 ### `abcd decide accept`
 

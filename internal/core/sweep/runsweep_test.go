@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -256,5 +257,127 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 	}
 	if !loc {
 		t.Errorf("the applied run has no row for the branch its dry run showed: %+v", res.Rows)
+	}
+}
+
+// TestAReservationIsOneRow: a reservation branch on origin is listed once, as
+// the reservation the reservations half judged, not again as a branch on
+// origin the sweep never deletes; when the reservations half refuses, the
+// branch's own row stays, so the item is still listed. A branch under either
+// prefix that the reservations half lists no row for (no reservable id, or a
+// tip it skipped) keeps its origin row, judged or not (iss-2612061251459532).
+func TestAReservationIsOneRow(t *testing.T) {
+	repo, o, _ := everyKind(t)
+	listedJudge := spentAndKept()
+	listedJudge.rep.Branches[0].Ref = "refs/heads/abcd/reserve/iss-1111111111111111"
+	o.reservations = listedJudge.judge
+	// One under the reservations folder, one under the name an older release
+	// gave it: both are reservations, and neither is listed twice.
+	repo.Git("push", "-q", "origin", "main:refs/heads/abcd/reserve/iss-1111111111111111")
+	repo.Git("push", "-q", "origin", "main:refs/heads/abcd-reserved/itd-2222222222222222")
+	// Two under the prefixes that the reservations half does not list.
+	unlisted := []string{"abcd/reserve/notes", "abcd-reserved/iss-3333333333333333"}
+	for _, b := range unlisted {
+		repo.Git("push", "-q", "origin", "main:refs/heads/"+b)
+	}
+	repo.Git("fetch", "-q", "origin")
+	keepsUnlisted := func(res Result) {
+		t.Helper()
+		for _, b := range unlisted {
+			if !slices.ContainsFunc(res.Rows, func(r Row) bool { return r.Kind == RowRemoteBranch && r.Name == b }) {
+				t.Errorf("%s, a branch the reservations half lists no row for, has no origin row: %+v", b, res.Rows)
+			}
+		}
+	}
+	count := func(res Result) (onOrigin, reservations int) {
+		for _, r := range res.Rows {
+			switch {
+			case r.Kind == RowRemoteBranch && slices.Contains(unlisted, r.Name):
+			case r.Kind == RowRemoteBranch && (strings.HasPrefix(r.Name, "abcd/reserve/") || strings.HasPrefix(r.Name, "abcd-reserved/")):
+				onOrigin++
+			case r.Kind == RowReservation:
+				reservations++
+			}
+		}
+		return onOrigin, reservations
+	}
+
+	dry, err := runSweep(context.Background(), repo.Root(), o, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if onOrigin, res := count(dry); onOrigin != 0 || res != 2 {
+		t.Fatalf("%d reservation branches listed as branches on origin and %d reservations; want 0 and 2: %+v", onOrigin, res, dry.Rows)
+	}
+	keepsUnlisted(dry)
+
+	j := spentAndKept()
+	j.err = errors.New("the reservations could not be fetched")
+	o.reservations = j.judge
+	refused, _ := runSweep(context.Background(), repo.Root(), o, false)
+	if onOrigin, res := count(refused); onOrigin != 2 || res != 0 {
+		t.Fatalf("with the reservations unjudged, %d branches on origin and %d reservations; want 2 and 0: %+v", onOrigin, res, refused.Rows)
+	}
+	keepsUnlisted(refused)
+}
+
+// TestKeptRowsSayWhy: the rows a summary groups by what clears them carry
+// their cause: the default branch protected, an unmerged branch, a merged one
+// HEAD has not caught up with, and a reservation kept as recent.
+func TestKeptRowsSayWhy(t *testing.T) {
+	repo, o, _ := everyKind(t)
+	branchWith(repo, "open-work", "w.txt")
+	// beh is merged on origin's default branch but not into HEAD, which
+	// `git branch -d` checks for a branch with no upstream.
+	branchWith(repo, "beh", "beh.txt")
+	repo.Git("push", "-q", "origin", "beh:main")
+	repo.Git("fetch", "-q", "origin")
+	dry, err := runSweep(context.Background(), repo.Root(), o, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	why := map[string]KeepWhy{}
+	for _, r := range dry.Rows {
+		why[string(r.Kind)+" "+r.Name] = r.Why
+	}
+	for item, want := range map[string]KeepWhy{
+		"branch main":                      WhyProtected,
+		"remote-branch main":               WhyProtected,
+		"branch open-work":                 WhyUnmerged,
+		"branch beh":                       WhyBehind,
+		"reservation itd-2222222222222222": WhyRecent,
+		"reservation iss-1111111111111111": "",
+	} {
+		if got, ok := why[item]; !ok || got != want {
+			t.Errorf("%s: why %q (listed %v), want %q", item, got, ok, want)
+		}
+	}
+}
+
+// TestAMergedBranchHEADLacksOffTheDefaultBranchIsHEADBehind: a merged branch
+// `git branch -d` would refuse because HEAD lacks the merge reads as the
+// local main behind only while HEAD is the default branch; on another branch,
+// or detached, it reads as HEAD behind, since no pull of the default branch
+// changes what that check reads.
+func TestAMergedBranchHEADLacksOffTheDefaultBranchIsHEADBehind(t *testing.T) {
+	repo, o, _ := everyKind(t)
+	branchWith(repo, "beh", "beh.txt")
+	repo.Git("push", "-q", "origin", "beh:main")
+	repo.Git("fetch", "-q", "origin")
+	for _, head := range [][]string{{"switch", "-q", "-c", "elsewhere"}, {"switch", "-q", "--detach"}} {
+		repo.Git(head...)
+		dry, err := runSweep(context.Background(), repo.Root(), o, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var why KeepWhy = "unlisted"
+		for _, r := range dry.Rows {
+			if r.Kind == RowBranch && r.Name == "beh" {
+				why = r.Why
+			}
+		}
+		if why != WhyHeadBehind {
+			t.Errorf("with HEAD after git %v, beh's why is %q, want %q", head, why, WhyHeadBehind)
+		}
 	}
 }

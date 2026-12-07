@@ -32,6 +32,7 @@ func TestAwayReasonListsPersonOnlyActs(t *testing.T) {
 		{"a force push", "a force push"},
 		{"a peer's work", "discarding a peer's work"},
 		{"spending", "spends money"},
+		{"the review mark", "abcd decide --reviewed <dcn-id>"},
 		{"the catch-all", "any other act a command page or a brief invariant names as the person's"},
 		{"the queue route", "abcd mode queue \"<step>\""},
 		{"carrying on meanwhile", "carry on with other work"},

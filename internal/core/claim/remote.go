@@ -530,11 +530,14 @@ func push(root string, args []string) error {
 }
 
 // The spot-check's store branch (internal/core/spotcheck), the one branch
-// PushBranch and FetchBranch carry.
+// PushBranch and FetchBranch carry, in abcd's folder of branches (folder.go);
+// LegacySpotcheckBranchRef is its old name, which FetchBranch still reads
+// into the same tracking ref and nothing pushes.
 const (
-	SpotcheckBranch      = "abcd-spotcheck"
-	spotcheckBranchRef   = "refs/heads/" + SpotcheckBranch
-	spotcheckTrackingRef = "refs/remotes/" + Remote + "/" + SpotcheckBranch
+	SpotcheckBranch          = Folder + "/spotcheck"
+	spotcheckBranchRef       = "refs/heads/" + SpotcheckBranch
+	spotcheckTrackingRef     = "refs/remotes/" + Remote + "/" + SpotcheckBranch
+	LegacySpotcheckBranchRef = "refs/heads/" + LegacySpotcheckBranch
 )
 
 // spotcheckNetTimeout bounds FetchBranch's networked git commands together,
@@ -542,7 +545,7 @@ const (
 var spotcheckNetTimeout = time.Minute
 
 // PushBranch pushes commit sha to ref, which must be the spot-check's store
-// branch (refs/heads/abcd-spotcheck), by the one push this package makes
+// branch (refs/heads/abcd/spotcheck), by the one push this package makes
 // (pushTo): plain, never forced, with the repository's hooks running, so
 // origin takes it only as a fast-forward. A push origin refused comes back as
 // git's own words (pushRejection). A ctx already ended pushes nothing, and
@@ -564,14 +567,15 @@ func PushBranch(ctx context.Context, root, sha, ref string) error {
 	return nil
 }
 
-// FetchBranch fetches ref, which must be the spot-check's store branch, into
-// tracking, its own remote-tracking ref (refs/remotes/origin/abcd-spotcheck),
+// FetchBranch fetches ref, which must be the spot-check's store branch under
+// its name or its old one (LegacySpotcheckBranchRef), into tracking, the
+// store's own remote-tracking ref (refs/remotes/origin/abcd/spotcheck),
 // forced as a remote-tracking ref always is. found is false when origin holds
 // no such branch, which a listing of origin's branches then confirms: a fetch
 // that fails for any other reason is an error, never a branch read as absent.
 // Each command runs under ctx and its own bound (spotcheckNetTimeout).
 func FetchBranch(ctx context.Context, root, ref, tracking string) (found bool, err error) {
-	if ref != spotcheckBranchRef || tracking != spotcheckTrackingRef {
+	if (ref != spotcheckBranchRef && ref != LegacySpotcheckBranchRef) || tracking != spotcheckTrackingRef {
 		return false, refuse("%s is not the spot-check's branch fetched to its own remote-tracking ref; nothing was fetched", echoName(ref))
 	}
 	ctx, cancel := context.WithTimeout(ctx, spotcheckNetTimeout)
@@ -588,7 +592,7 @@ func FetchBranch(ctx context.Context, root, ref, tracking string) (found bool, e
 		return false, &FetchError{Reason: r.text, cause: r.notRun, what: echoName(ref), outcome: "nothing was fetched"}
 	}
 	// git lists every branch whose name ends in ref's path as well
-	// (refs/heads/x/refs/heads/abcd-spotcheck), so the listing is read line
+	// (refs/heads/x/refs/heads/abcd/spotcheck), so the listing is read line
 	// by line and only ref's own line says origin holds it.
 	list := []string{"ls-remote", "--heads", Remote, ref}
 	trace(list...)
@@ -1071,7 +1075,7 @@ func (j judged) notHeld(id, why string, kind error, msg string) *NotHeld {
 // for the default lease), whether the default branch already finished the
 // record, and whose it is.
 func judge(p *prepared, tree string) (judged, error) {
-	t, ok, err := readSeen(p.root, p.id, trackingName(p.id), tree, p.now, true)
+	t, ok, err := readSeen(p.root, p.id, trackedFor(viewGit{}, p.root, p.id, p.now), tree, p.now, true)
 	if err != nil {
 		return judged{}, refuse("could not read the reservation on %s: %s; %s", p.id, redacted(err), noReservation)
 	}

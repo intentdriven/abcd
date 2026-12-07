@@ -164,7 +164,8 @@ func TestPreflightSlotsReadsPastAnUnreadableFile(t *testing.T) {
 			c.cause,
 			"so one preflight at a time applies",
 			"keep " + file + " a regular file you own that nobody else can write (chmod go-w " + file + ")",
-			`whose "load" names no key but "preflights" (a whole number from 1 to 4), "narrow_runs", "memory_floor_macos", "memory_floor_linux" and "go_cache_limit_gib"`,
+			`whose "load" names no key but "preflights" (a whole number from 1 to 4), "race_runs" (a whole number from 1 to 2), "narrow_runs", "memory_floor_macos", "memory_floor_linux" and "go_cache_limit_gib"`,
+			"and one race run at a time",
 		} {
 			if !strings.Contains(note, want) {
 				t.Errorf("%s: note lacks %q:\n%s", c.name, want, note)

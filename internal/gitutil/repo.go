@@ -721,11 +721,23 @@ func TrackedFilesContext(ctx context.Context, root string) ([]string, error) {
 // the question answers false. Only a failed listing costs more: it asks again in
 // full, so what a failure means (not a repository, a repository git refused, an
 // index it cannot read) stays decided in one place.
+//
+// A listing git gave is kept under the index's bytes and the repository's key
+// (trackedkept.go), so a read of a tree whose index has not changed since
+// starts no git; a ctx already ended is refused as before, kept listing or
+// not.
 func TrackedInTreeContext(ctx context.Context, top string) ([]string, error) {
 	env := "GIT_WORK_TREE=" + top
-	if filepath.IsAbs(top) {
-		if out, err := trackedOutput(ctx, top, []string{env}, "ls-files", "-z"); err == nil {
+	if filepath.IsAbs(top) && ctx.Err() == nil {
+		files, err := answerKept(trackedListings, func() (trackedKey, bool) { return trackedKeyOf(top) }, func() ([]string, error) {
+			out, err := trackedOutput(ctx, top, []string{env}, "ls-files", "-z")
+			if err != nil {
+				return nil, err
+			}
 			return splitNUL(out), nil
+		})
+		if err == nil {
+			return slices.Clone(files), nil
 		}
 	}
 	return trackedFiles(ctx, top, env)

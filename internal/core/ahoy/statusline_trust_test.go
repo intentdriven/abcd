@@ -23,6 +23,23 @@ func trustFixture(t *testing.T) string {
 	return bin
 }
 
+// groupHolds has every group read as holding members, or as unread when read
+// is false, until the test ends (fsutil.SwapGroupMembersForTest). The status
+// line admits a group write bit only when the group's sole member is its
+// owner, and the groups a test's files get are the machine's: on a Linux
+// account with a private group, that group is the owner alone.
+func groupHolds(t *testing.T, members []uint32, read bool) {
+	t.Helper()
+	t.Cleanup(fsutil.SwapGroupMembersForTest(func(uint32) ([]uint32, bool) { return members, read }))
+}
+
+// groupHoldsAnother has every group hold you and one other account.
+func groupHoldsAnother(t *testing.T) {
+	t.Helper()
+	me := uint32(os.Getuid())
+	groupHolds(t, []uint32{me, me + 1}, true)
+}
+
 func writeTrustBinary(t *testing.T, bin string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(bin), 0o755); err != nil {
@@ -62,6 +79,9 @@ func relink(t *testing.T, target, link string) {
 // (hooks/hooks.json), plus the plugin cache's versioned directory, which the
 // next plugin update deletes. Each refusal names its reason.
 func TestStatusLineEntryTrust(t *testing.T) {
+	// The group of every file here holds an account besides you, so a group
+	// write bit below is refused wherever the test runs (groupHolds).
+	groupHoldsAnother(t)
 	t.Run("the recorded install passes", func(t *testing.T) {
 		bin := trustFixture(t)
 		if ok, reason := statusLineEntryTrust(bin); !ok {
@@ -232,12 +252,15 @@ func ownPathAs(t *testing.T, p string, uid uint32) {
 }
 
 // TestStatusLineEntryTrustDirectoryStandard: every directory the entry is
-// reached through is held to the binary's standard — no group or other write
-// bit — and may be owned by the caller or by root, so ~/.local/bin (yours,
-// 0755) and a system directory (root, 0755) are admitted while a
-// group-writable /usr/local/bin (root:admin 0775) is not. Each directory
-// refusal names the remedy.
+// reached through is held to the binary's standard — no other write bit, and
+// no group write bit unless the group is its owner alone — and may be owned by
+// the caller or by root, so ~/.local/bin (yours, 0755) and a system directory
+// (root, 0755) are admitted while a group-writable /usr/local/bin (root:admin
+// 0775) is not. Each directory refusal names the remedy.
 func TestStatusLineEntryTrustDirectoryStandard(t *testing.T) {
+	// The group of every file here holds an account besides you, so a group
+	// write bit below is refused wherever the test runs (groupHolds).
+	groupHoldsAnother(t)
 	t.Run("a 0755 directory you own is admitted", func(t *testing.T) {
 		bin := trustFixture(t)
 		if err := os.Chmod(filepath.Dir(bin), 0o755); err != nil {
@@ -322,6 +345,9 @@ func TestStatusLineEntryTrustSparesASessionStartedInHome(t *testing.T) {
 // to a link in a group-writable /opt/homebrew/bin, which links to the real
 // binary.
 func TestStatusLineEntryTrustJudgesEveryLinkInAChain(t *testing.T) {
+	// The group of every file here holds an account besides you, so a group
+	// write bit below is refused wherever the test runs (groupHolds).
+	groupHoldsAnother(t)
 	// chain makes bin a link to a link at <midDir>/abcd, which links to a
 	// binary in a directory that passes on its own.
 	chain := func(t *testing.T, bin, midDir string) {
@@ -437,4 +463,191 @@ func TestStatusLineEntryTrustJudgesEveryLinkInAChain(t *testing.T) {
 			t.Errorf("reason = %q, want it to name the chain of links", reason)
 		}
 	})
+}
+
+// TestStatusLineEntryTrustJudgesEveryDirectoryUpToTheRoot: every directory
+// from the one holding the entry, each link on the way and the binary up to
+// the filesystem root is judged, and, for a directory link on the way, the
+// directories above the link and above its target. A directory there that is
+// writable by its group or by every account, a sticky one included, or that
+// another account owns, is refused, and the refusal names it.
+func TestStatusLineEntryTrustJudgesEveryDirectoryUpToTheRoot(t *testing.T) {
+	// The group of every file here holds an account besides you, so a group
+	// write bit below is refused wherever the test runs (groupHolds).
+	groupHoldsAnother(t)
+	// mkdirs makes each directory with mode 0755, whatever the umask.
+	mkdirs := func(t *testing.T, dirs ...string) {
+		t.Helper()
+		for _, d := range dirs {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	chmod := func(t *testing.T, dir string, mode os.FileMode) {
+		t.Helper()
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi.Mode().Perm() != mode.Perm() || fi.Mode()&os.ModeSticky != mode&os.ModeSticky {
+			t.Fatalf("%s has mode %v after chmod, want %v", dir, fi.Mode(), mode)
+		}
+	}
+	// installAt puts the binary at bin, 0755 folder and all, and has
+	// path-entry record it as the install.
+	installAt := func(t *testing.T, bin string) string {
+		t.Helper()
+		mkdirs(t, filepath.Dir(bin))
+		writeTrustBinary(t, bin)
+		recordPathEntry(t, bin)
+		return bin
+	}
+
+	refused := []struct {
+		name string
+		// arrange returns the path to judge and the directory the refusal
+		// must name.
+		arrange func(t *testing.T, base string) (entry, open string)
+		reason  string
+	}{
+		{"a group-writable directory above the install folder", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "opt", "bin", binName))
+			chmod(t, filepath.Join(base, "opt"), 0o775)
+			return bin, filepath.Join(base, "opt")
+		}, "writable by its group"},
+		{"a world-writable directory above the install folder", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "opt", "bin", binName))
+			chmod(t, filepath.Join(base, "opt"), 0o777)
+			return bin, filepath.Join(base, "opt")
+		}, "world-writable"},
+		// The sticky bit (as /tmp carries) keeps another account from
+		// renaming an entry it does not own, but the standard is the page's:
+		// writable by neither the group nor every account, with no exception.
+		{"a sticky world-writable directory above the install folder", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "shared", "bin", binName))
+			chmod(t, filepath.Join(base, "shared"), 0o777|os.ModeSticky)
+			return bin, filepath.Join(base, "shared")
+		}, "world-writable"},
+		{"a group-writable directory two levels above the install folder", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "srv", "opt", "bin", binName))
+			chmod(t, filepath.Join(base, "srv"), 0o775)
+			return bin, filepath.Join(base, "srv")
+		}, "writable by its group"},
+		{"a directory above the install folder that another account owns", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "opt", "bin", binName))
+			ownPathAs(t, filepath.Join(base, "opt"), uint32(os.Getuid())+1)
+			return bin, filepath.Join(base, "opt")
+		}, "owned by another account"},
+		// The recorded entry links to a link whose own folder is 0755 and
+		// yours, inside a folder every account can write.
+		{"a world-writable directory above a link hop's directory", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "home", ".local", "bin", binName))
+			real := filepath.Join(base, "store", binName)
+			mkdirs(t, filepath.Dir(real))
+			writeTrustBinary(t, real)
+			mid := filepath.Join(base, "up", "mid", binName)
+			mkdirs(t, filepath.Dir(mid))
+			if err := os.Symlink(real, mid); err != nil {
+				t.Fatal(err)
+			}
+			relink(t, mid, bin)
+			chmod(t, filepath.Join(base, "up"), 0o777)
+			return bin, filepath.Join(base, "up")
+		}, "world-writable"},
+		{"a group-writable directory above the binary a link leads to", func(t *testing.T, base string) (string, string) {
+			bin := installAt(t, filepath.Join(base, "home", ".local", "bin", binName))
+			real := filepath.Join(base, "cellar", "abcd", "1.0", binName)
+			mkdirs(t, filepath.Dir(real))
+			writeTrustBinary(t, real)
+			relink(t, real, bin)
+			chmod(t, filepath.Join(base, "cellar"), 0o775)
+			return bin, filepath.Join(base, "cellar")
+		}, "writable by its group"},
+		// A directory link on the way: ~/.local is a link into a store whose
+		// own parent is group-writable. The entry's path as written never
+		// names that parent; the walk reaches it through the link.
+		{"a group-writable directory above a directory link's target", func(t *testing.T, base string) (string, string) {
+			mkdirs(t, filepath.Join(base, "home"), filepath.Join(base, "shared", "real", "bin"))
+			writeTrustBinary(t, filepath.Join(base, "shared", "real", "bin", binName))
+			if err := os.Symlink(filepath.Join(base, "shared", "real"), filepath.Join(base, "home", ".local")); err != nil {
+				t.Fatal(err)
+			}
+			entry := filepath.Join(base, "home", ".local", "bin", binName)
+			recordPathEntry(t, entry)
+			chmod(t, filepath.Join(base, "shared"), 0o775)
+			return entry, filepath.Join(base, "shared")
+		}, "writable by its group"},
+		{"a world-writable directory holding a directory link", func(t *testing.T, base string) (string, string) {
+			mkdirs(t, filepath.Join(base, "open"), filepath.Join(base, "clean", "bin"))
+			writeTrustBinary(t, filepath.Join(base, "clean", "bin", binName))
+			if err := os.Symlink(filepath.Join(base, "clean"), filepath.Join(base, "open", "lnk")); err != nil {
+				t.Fatal(err)
+			}
+			entry := filepath.Join(base, "open", "lnk", "bin", binName)
+			recordPathEntry(t, entry)
+			chmod(t, filepath.Join(base, "open"), 0o777)
+			return entry, filepath.Join(base, "open")
+		}, "world-writable"},
+	}
+	for _, tc := range refused {
+		t.Run(tc.name+" is refused, naming it", func(t *testing.T) {
+			trustFixture(t)
+			entry, open := tc.arrange(t, t.TempDir())
+			ok, reason := statusLineEntryTrust(entry)
+			if ok {
+				t.Fatalf("statusLineEntryTrust(%s) passed with %s above it; want a refusal naming that directory", entry, open)
+			}
+			for _, want := range []string{resolvePath(open), tc.reason, "`abcd ahoy install`"} {
+				if !strings.Contains(reason, want) {
+					t.Errorf("reason = %q, want it to name %q", reason, want)
+				}
+			}
+			if home := os.Getenv("HOME"); strings.Contains(reason, home) {
+				t.Errorf("reason carries the home path: %q", reason)
+			}
+		})
+	}
+
+	admitted := []struct {
+		name    string
+		arrange func(t *testing.T, base string) string
+	}{
+		{"every directory on the way clean", func(t *testing.T, base string) string {
+			return installAt(t, filepath.Join(base, "srv", "opt", "bin", binName))
+		}},
+		{"a chain whose every directory is clean", func(t *testing.T, base string) string {
+			bin := installAt(t, filepath.Join(base, "home", ".local", "bin", binName))
+			real := filepath.Join(base, "cellar", "abcd", "1.0", binName)
+			mkdirs(t, filepath.Dir(real))
+			writeTrustBinary(t, real)
+			relink(t, real, bin)
+			return bin
+		}},
+		{"a directory link through clean directories", func(t *testing.T, base string) string {
+			mkdirs(t, filepath.Join(base, "home"), filepath.Join(base, "store", "real", "bin"))
+			writeTrustBinary(t, filepath.Join(base, "store", "real", "bin", binName))
+			if err := os.Symlink(filepath.Join("..", "store", "real"), filepath.Join(base, "home", ".local")); err != nil {
+				t.Fatal(err)
+			}
+			entry := filepath.Join(base, "home", ".local", "bin", binName)
+			recordPathEntry(t, entry)
+			return entry
+		}},
+	}
+	for _, tc := range admitted {
+		t.Run(tc.name+" is admitted", func(t *testing.T) {
+			trustFixture(t)
+			entry := tc.arrange(t, t.TempDir())
+			if ok, reason := statusLineEntryTrust(entry); !ok {
+				t.Errorf("statusLineEntryTrust(%s) refused an install every directory of which is clean: %s", entry, reason)
+			}
+		})
+	}
 }

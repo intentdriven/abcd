@@ -46,7 +46,7 @@ func peersHolds(t *testing.T, dir string) (peersHoldRow, string) {
 	if len(got.ReleaseHolds) != 1 {
 		t.Fatalf("release_holds = %+v; want one row", got.ReleaseHolds)
 	}
-	code, text, stderr := reserveRun(t, dir, "peers")
+	code, text, stderr := reserveRun(t, dir, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s%s", code, text, stderr)
 	}

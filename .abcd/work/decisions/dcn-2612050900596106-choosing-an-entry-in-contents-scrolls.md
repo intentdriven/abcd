@@ -1,0 +1,6 @@
+---
+id: dcn-2612050900596106
+slug: choosing-an-entry-in-contents-scrolls
+date: 2026-12-05
+---
+2026-12-05 — Choosing an entry in Contents scrolls the page quickly and smoothly to it, rather than jumping. The person sees the content travel and understands where they are moving to. - Animation: eased and short. The default is fast, about 300 ms whatever the distance; a very long page may cap the travel by starting near the target. - Setting: each person sets the speed in the page's settings panel (instant, fast, normal or slow), kept in the browser. A repository's maintainer sets the default in .abcd/config.json under ui.scroll_speed, which takes the same four words and defaults to fast. - Reduced motion: under prefers-reduced-motion the move is instant, whatever the setting. - Landing: the target lands clear of the floating bars, through scroll padding equal to the bar height (dcn-2612050810393987), and focus moves to it for keyboard and screen-reader users. - The same applies to every in-page jump abcd draws: a heading link, a next-section control, and a deep link opened on the page. - Because native smooth scrolling has no duration control, the move is animated by script and cancelled by any wheel, touch or key input. Grounds: the person set this principle on 5 December 2026, with the speed configurable. Reverse with a later decision.

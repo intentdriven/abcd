@@ -48,8 +48,10 @@ func newDashboardCommand(asJSON *bool) *cobra.Command {
 	cmd.AddCommand(newDashboardStartCommand(asJSON), newDashboardStopCommand(asJSON), &cobra.Command{
 		Use: "status",
 		Long: "Report whether the dashboard runs, where, since when, and the devices that\n" +
-			"opened it in this run, each by its Tailscale device name and person. Writes\n" +
-			"nothing.",
+			"opened it in this run, each by its Tailscale device name and person, marking\n" +
+			"each the server checked as this computer's owner's: a person whose stable\n" +
+			"Tailscale user id is this computer's own user's, never judged by a login name.\n" +
+			"Writes nothing, and asks Tailscale nothing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return runDashboardStatus(cmd, *asJSON) },
 	}, newDashboardServeCommand())
@@ -198,6 +200,9 @@ func renderDashboardStatus(w io.Writer, st dashboard.Status) {
 	}
 	fmt.Fprintf(w, "abcd dashboard — running at %s since %s, listening on %s\n",
 		termsafe.Sanitize(st.URL), st.Since.Format("2006-01-02 15:04 MST"), termsafe.Sanitize(strings.Join(st.Addrs, " and ")))
+	if !st.OwnerKnown {
+		fmt.Fprintln(w, "  no device is marked as this computer's owner's: this computer's own Tailscale user could not be read when the dashboard started")
+	}
 	if len(st.Devices) == 0 {
 		fmt.Fprintln(w, "  no device has opened it in this run")
 		return
@@ -208,8 +213,12 @@ func renderDashboardStatus(w io.Writer, st dashboard.Status) {
 		if person == "" {
 			person = d.Login
 		}
-		fmt.Fprintf(w, "  %s — %s (%s), last %s\n", termsafe.Sanitize(d.Device), termsafe.Sanitize(person),
-			termsafe.Sanitize(d.Login), d.Last.Format("2006-01-02 15:04 MST"))
+		mark := ""
+		if d.Owner {
+			mark = ", this computer's owner"
+		}
+		fmt.Fprintf(w, "  %s — %s (%s), last %s%s\n", termsafe.Sanitize(d.Device), termsafe.Sanitize(person),
+			termsafe.Sanitize(d.Login), d.Last.Format("2006-01-02 15:04 MST"), mark)
 	}
 	fmt.Fprintln(w, "  a device is removed from the dashboard by removing it from your Tailscale network")
 }

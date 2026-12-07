@@ -860,7 +860,7 @@ func ArmedMergesForCut(root string, o Options) (ArmedMerges, error) {
 		// push records it, or, unpaired, the reader's own login first
 		// recorded it. One another login wrote is named armed.
 		ws := slices.Clone(r.Withdrawn)
-		own, vouched := readerRecord(root, r.Record, tip, reader, &ws)
+		own, vouched := readerRecord(root, r.Record, tip, now, reader, &ws)
 		if own.why != "" {
 			for _, w := range r.Withdrawn {
 				if w.State == WithdrawnAdmitted {

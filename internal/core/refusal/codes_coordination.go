@@ -64,10 +64,10 @@ func init() {
 			Summary: "someone else holds the record, or a file of its footprint, so back off",
 			Explanation: "Another person, or your own other copy, holds a live reservation of the record or\n" +
 				"of a file this footprint names, or another release is being cut. Nothing was\n" +
-				"pushed. Work on something else, or wait for the hold to end; `abcd peers` lists\n" +
-				"every reservation and when it lapses. Your own other copy is moved here with\n" +
-				"--take-over.",
-			Next:     "abcd peers",
+				"pushed. Work on something else, or wait for the hold to end; `abcd peers --list`\n" +
+				"lists every reservation and when it lapses. Your own other copy is moved here\n" +
+				"with --take-over.",
+			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd reserve"},
 		},
 		Entry{
@@ -82,7 +82,7 @@ func init() {
 				"reservation, so wait for one to merge. Release only a reservation whose work\n" +
 				"is abandoned: releasing finished work frees its record for someone to build\n" +
 				"again. Nothing was pushed.",
-			Next:     "abcd peers",
+			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd reserve"},
 		},
 		Entry{
@@ -91,7 +91,7 @@ func init() {
 			Explanation: "A renewal or a release acts on your own reservation, made from this copy. The\n" +
 				"record's reservation is absent, released, another person's or another copy's,\n" +
 				"or was renewed since; the refusal says which. Nothing was pushed.",
-			Next:     "abcd peers",
+			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd reserve"},
 		},
 		Entry{

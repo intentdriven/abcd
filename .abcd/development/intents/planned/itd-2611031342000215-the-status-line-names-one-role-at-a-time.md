@@ -25,7 +25,7 @@ its oldest item),
 [itd-2610240850336695](../drafts/itd-2610240850336695-before-stepping-away-the-person-grants.md)
 (the autonomy grant, whose widening of the facilitator's automatic mode will
 change the mode badge's word),
-[itd-2611252117557299](../drafts/itd-2611252117557299-the-status-line-and-the-bare-board.md)
+[itd-2611252117557299](itd-2611252117557299-the-status-line-and-the-bare-board.md)
 (the row's `facilitator:` element and the kept reading of the mode, both on
 the default branch, which the badge and the `waiting` rule read; it flags a
 reversal of this draft's decision 3 for a person to confirm) and

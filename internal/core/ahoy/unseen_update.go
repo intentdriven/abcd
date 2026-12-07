@@ -23,8 +23,8 @@ const updateShownPrefix = "update-shown-"
 // check's read-only rule, and the claim it creates is the only write.
 //
 // An update is announced by whatever performed the swap, when the swap
-// completes: `abcd update` prints update.UpdatedFormat, and hooks/bootstrap.sh
-// leads its success notice with it. The one swap whose output no one reads is
+// completes: `abcd update` names both releases in its receipt, and
+// hooks/bootstrap.sh leads its success notice with update.UpdatedFormat. The one swap whose output no one reads is
 // the bootstrap salvage the per-prompt, per-command and pre-compaction hooks
 // run with their output discarded (hooks/hooks.json); that run records
 // transition_unseen=yes beside previous_tag in the binary-meta it writes (the

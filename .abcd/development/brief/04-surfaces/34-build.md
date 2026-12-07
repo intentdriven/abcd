@@ -1381,7 +1381,8 @@ mode is `auto`, back at `validate`, and a sync.
    the loop's own last arming of the pushed head (`armed_at`), than the removal
    it last armed again for (`rearmed_removal`), and than the last arming or
    withdrawal the forge records on the pull request's timeline. The fence and
-   the merge gate are asked again, and the arming is the queue's method pinned
+   the merge gate are asked again, so the reservation must still be the
+   person's and no release hold may stand, and the arming is the queue's method pinned
    to the pushed head, at most three times at one head (`rearms`, cleared by a
    resync to a new head). The step exits 0 at land with a one-sentence note
    naming the removal, its reason and `armed again, N of 3 at this head`. The

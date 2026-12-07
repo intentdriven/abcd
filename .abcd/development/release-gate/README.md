@@ -25,7 +25,8 @@ the same commit (see *The macOS gate* below).
 6. The release tag names the released CHANGELOG version (fail-closed)
 
 `verify` runs no Linux test of its own. The merge queue already ran `ci.yml`'s
-`check (ubuntu-latest)` job (format, build, vet, the plain and race passes) and
+`check (ubuntu-latest)` job (which passes only when `ubuntu-suite`, with format,
+build, vet and the plain and race passes, and `ubuntu-loop-race` both did) and
 its `smoke` job on exactly the commit a release cuts, because the queue merges
 the commit it tested. Running them again cost 55 to 85 Linux minutes a release
 attempt, and the only `verify` failures in a month were flaky tests on trees the

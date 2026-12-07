@@ -113,7 +113,7 @@ func TestANewReservationNamesItsHolderByTheHolderIDAlone(t *testing.T) {
 }
 
 // TestAnAnnouncementNamesItsSenderAndBranchByTheHolderID: an announcement's
-// Abcd-Sender is the holder id and it goes to abcd-status/<holder id>; no
+// Abcd-Sender is the holder id and it goes to abcd/status/<holder id>; no
 // login-named status branch is pushed, and the message carries no login.
 func TestAnAnnouncementNamesItsSenderAndBranchByTheHolderID(t *testing.T) {
 	w := newWorld(t)
@@ -123,19 +123,19 @@ func TestAnAnnouncementNamesItsSenderAndBranchByTheHolderID(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := p.keptHolderID()
-	if res.Sender != id || res.Branch != "abcd-status/"+id {
-		t.Fatalf("sent as %q on %q; want %q on abcd-status/%s", res.Sender, res.Branch, id, id)
+	if res.Sender != id || res.Branch != "abcd/status/"+id {
+		t.Fatalf("sent as %q on %q; want %q on abcd/status/%s", res.Sender, res.Branch, id, id)
 	}
 	tip := w.statusTip(id)
 	if tip == "" || tip != res.Commit {
-		t.Fatalf("abcd-status/%s on origin is %q; want %s", id, tip, res.Commit)
+		t.Fatalf("abcd/status/%s on origin is %q; want %s", id, tip, res.Commit)
 	}
 	msg := w.remoteMessage(tip)
 	if !strings.Contains(msg, "\nAbcd-Sender: "+id+"\n") || strings.Contains(strings.ToLower(msg), "octo") {
 		t.Fatalf("message:\n%s\nwant Abcd-Sender: %s and no login", msg, id)
 	}
 	if refs := runGit(t, w.bare, "for-each-ref", "--format=%(refname)", StatusRefPrefix); refs != StatusRefPrefix+id {
-		t.Fatalf("origin's status branches are %q; want only abcd-status/%s", refs, id)
+		t.Fatalf("origin's status branches are %q; want only abcd/status/%s", refs, id)
 	}
 }
 
@@ -368,7 +368,7 @@ func TestOldLoginStatusBranchesAreStillRead(t *testing.T) {
 	for _, a := range p.read().Announcements {
 		got[a.Branch] = a.Sender
 	}
-	id := strings.TrimPrefix(sent.Branch, "abcd-status/")
+	id := strings.TrimPrefix(sent.Branch, "abcd/status/")
 	if len(got) != 2 || got["maya"] != "maya" || !validHolderID(id) || got[id] != id {
 		t.Fatalf("read %v; want maya's old branch and the holder id's branch %q", got, id)
 	}
@@ -487,12 +487,12 @@ func TestAnIDNamedStatusBranchWhoseSenderIsAnotherIDIsDoubtful(t *testing.T) {
 		byBranch[a.Branch] = a
 	}
 	if a, ok := byBranch[owner]; !ok || a.Doubtful != DoubtSender || a.Sender != other {
-		t.Fatalf("abcd-status/%s reads %+v; want its announcement doubtful: %s", owner, a, DoubtSender)
+		t.Fatalf("abcd/status/%s reads %+v; want its announcement doubtful: %s", owner, a, DoubtSender)
 	}
 	if a, ok := byBranch[other]; !ok || a.Doubtful != "" {
-		t.Fatalf("abcd-status/%s reads %+v; want its own announcement not doubtful", other, a)
+		t.Fatalf("abcd/status/%s reads %+v; want its own announcement not doubtful", other, a)
 	}
-	if got := pat.notes(); !strings.Contains(got, other+" on abcd-status/"+owner+" (doubtful: "+DoubtSender+")") {
+	if got := pat.notes(); !strings.Contains(got, other+" on abcd/status/"+owner+" (doubtful: "+DoubtSender+")") {
 		t.Fatalf("the block:\n%s\nwant the id-named branch's other sender shown as doubtful", got)
 	}
 }

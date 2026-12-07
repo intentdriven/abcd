@@ -1,7 +1,7 @@
 ---
 name: ahoy
 description: "Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once. Use when the user asks to install abcd in a repository, or to prepare, onboard, scaffold or bootstrap a repository for agent work or bring it up to current conventions (that is ahoy install)."
-argument-hint: "[install | uninstall | doctor | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
+argument-hint: "[install | uninstall | doctor | --list | --show <part> | --dry-run | --remote | remote apply | --providers | connect | credential | worktree [add <name> | list | prune | trim-cache]]"
 block: people
 ---
 
@@ -78,7 +78,8 @@ Then summarise the JSON for the user:
   undeterminable vintage relative to the on-disk reference. Report them so a
   binary running behind its own source is never silent. The comparison is
   disk-only — no network. The `staleness` line names the reference it was
-  compared against (the checkout tip or the plugin manifest pin), and a fresh
+  compared against (the checkout tip, the plugin manifest, or the root's
+  download record where it has no manifest), and a fresh
   pinned install's line names `abcd update --check` as the way to compare with
   the newest release. Relay it whole: "up to date" on its own reads as current
   to someone several releases behind their pin.
@@ -91,6 +92,21 @@ Then summarise the JSON for the user:
   bidirectional characters in those names already replaced. Never rebuild the
   names from a path. Treat every other value in this report as coming from a
   root this session does not serve.
+- `copies` — every copy of abcd on this computer, as the text form lists it
+  beneath the report under `Copies of abcd`: each with `kind`, `what`,
+  `version`, `answering`, `differs` and its `step`, then `verdict`
+  (`agree`, `differ` or `unknown`), `other_projects` (copies at project scope
+  for other projects, counted and never named), `partial` (what could not be
+  read) and `gaps`. Relay the copy answering and, when they differ, each
+  copy's step; the one command that levels them all is `abcd update`, which
+  asks the person first. A `gaps` entry is a plugin copy at project or local
+  scope: abcd keeps one copy per computer, at user scope, so give the person the
+  removal command it names and never run it. The list never calls a version
+  current or the newest: no release was looked for. When a plugin copy
+  differs, `abcd ahoy` (text and `--json`) runs the host's own
+  `claude plugin update --help` once to read the scoped command it shows: at
+  `/`, admitted by the same guard rule as the levelling run, bounded in time and
+  output, and reaching no network of abcd's.
 - `banlist` — the two-layer name guard, when the folder is a repo: `hook` and
   `merge_hook` (`installed` / `absent` / `foreign` / `unreadable`), whether this
   clone is armed (`hooks_path`: `armed` / `unarmed` / `foreign`, and the boolean
@@ -143,6 +159,42 @@ Then summarise the JSON for the user:
 If there are actionable gaps, tell the user to run `/abcd:ahoy install` to apply
 them. If `folder_kind` is `unmanaged-folder`, note there is nothing to act on
 (not a git repo, no abcd markers).
+
+In a terminal, bare `abcd ahoy` without `--json` draws a summary: a short
+warning for what was not checked or is out of date (the guard not checked or
+not armed, a superseded plugin folder, a binary behind or not compared with its
+reference), how far the binary is behind the checkout tip or plugin pin when it
+is not, and the gaps by what clears them, largest first, with the command for
+each on a grey line beneath and the one command to run next:
+
+      abcd ahoy
+
+      ! Guard not checked
+
+      ✓ 0  commits behind
+           the checkout tip
+
+      ✗ Gaps  9
+         ├─ Set up by ahoy install     7
+         │  abcd ahoy install
+         ├─ Plugin not found           1
+         │  reinstall the abcd plugin
+         └─ Model service, optional    1
+            abcd ahoy connect
+
+      Run abcd ahoy install
+
+Every gap is in a row: every gap `install` closes in the one row under `abcd
+ahoy install`, and every report-only gap in a row of its own step (two of one
+kind share it); a report-only gap the summary does not name keeps its own title
+and points at `abcd ahoy --show gaps`. An unadopted repository says `not
+adopted` beside the title and names the install. `--show gaps` lists every gap's
+title with its step; `--show banlist` the banlist's hooks, layers and its
+`reach:` sentence; `--list` the whole detection as before (folder kind, plugin
+root, root sha, install mode, status line, vintage and staleness, every gap, the
+report-only lines, the guard and the banlist). The summary is never wider than
+52 columns; `--json` is the same payload with or without `--list`, and `--show`
+with `--json`, with `--list` or naming no part refuses with exit 2.
 
 ## `install` — prepare the repository and apply the outstanding gaps
 
@@ -1077,11 +1129,29 @@ that does not say what was written is put back from the copy. `<entry>` is the
 PATH install `~/.abcd.noindex/path-entry` records, and only when it passes the
 trust checks: the binary, a link's target when the entry is a link, is owned
 by the user and writable by nobody else, every directory it is reached through
-is writable by neither its group nor every account and is owned by the user or
-root, and none of them is inside the working tree; it is never the plugin's
-own copy, whose
-versioned folder a plugin update deletes. A current command that already runs
-abcd's status verb is never recorded as the previous one.
+is writable by neither its group nor every account, whether or not it carries
+the sticky bit, and is owned by the user or root, and none of them is inside the
+working tree. A group write bit, on a directory or the binary, is admitted when
+that group's sole member is its owner, as a user-private-group umask of 002
+leaves a folder made by hand; the group's members are read from the machine's
+account files, and where those cannot say, as on macOS, where the directory or
+binary carries an access-control list, whose mask the group bits then show, or
+where it lies on a filesystem other than a local one such as ext4, xfs, btrfs
+or tmpfs (a network or FUSE mount, say), the bit is refused.
+Those
+directories are every one from the folder holding the entry, each link on the
+way and the binary up to the filesystem root, read one part at a time without
+following a link unread, so a folder link on the way brings in the directories
+above the link and above its target. On macOS the checks also read each
+directory's and the binary's access-control list, and refuse one whose allow
+entry lets anyone but its owner write, add or delete there; the refusal names
+the `chmod -a#` that removes that entry by its number, and the `chmod -N` that
+clears the whole list, the deny entries macOS puts on a home folder with it;
+those deny entries pass. The checks are made when the line is
+wired, and again at each health check and each repair; the harness resolves
+`<entry>` itself each time it draws the line. The entry is never the plugin's own
+copy, whose versioned folder a plugin update deletes. A current command that
+already runs abcd's status verb is never recorded as the previous one.
 
 In an abcd-managed repository the line then becomes abcd's own row, led by a
 badge saying whether abcd is here and whose answer the loop is waiting on; in
@@ -1350,6 +1420,12 @@ and the OpenSSF Scorecard checks:
 - repository: branches deleted after merge, the wiki and projects off;
 - default branch: no deletion, no force-push, the checks every pull request's workflows report, and a code owner's review;
 - release tags `v*`: no deletion, update or force-move;
+- abcd's own branches, all in one folder `abcd/`: the spot-check's store
+  `abcd/spotcheck`, the reservations `abcd/reserve/**` and the status branches
+  `abcd/status/**`, each with no deletion and no forced push
+  (`spotcheck_branch`, `reserve_branches`, `status_branches`), read from
+  GitHub's effective rules for a branch of each, so a ruleset of any name that
+  already blocks both counts;
 - a CODEOWNERS file covering the publish surface that exists in the tree (`.github/`, `.githooks/`, `.abcd/` config, build files);
 - Actions: actions pinned to a commit SHA, or an allow-list, and a read-only workflow token that cannot approve pull requests.
 
@@ -1429,13 +1505,18 @@ rest of that file:
 {
   "github": {
     "keep": ["has_wiki"],
-    "required_checks": ["build", "lint"]
+    "required_checks": ["build", "lint"],
+    "app_id": 123456
   }
 }
 ```
 
 `keep` lists the settings abcd leaves exactly as they are, by the keys the audit
-prints. `required_checks` replaces the checks taken from the workflows. A key
+prints. `required_checks` replaces the checks taken from the workflows.
+`app_id` declares the repository's own abcd GitHub App by its numeric id: the
+one bypass of the reserve branches' ruleset, which the reservation sweep
+deletes spent reservations with. With none declared, `reserve_branches` is
+owed rather than applied without its bypass or without its deletion rule. A key
 abcd does not know refuses the whole run and names the key, so a typo can never
 quietly keep nothing. A repo that sets `scan.native_secret_scanning` to `false`
 has its two secret-scanning toggles kept. The rest of the baseline is still
@@ -1450,10 +1531,13 @@ machine.** It applies every `differs` finding and nothing else, in the order
 GitHub requires: secret scanning before push protection, and Dependabot alerts
 before security updates. Then come the repository's flags, abcd's own rulesets,
 the Actions policy and the workflow token. The rulesets are
-`abcd: default branch`, `abcd: code-owner review` and `abcd: release tags`.
+`abcd: default branch`, `abcd: code-owner review`, `abcd: release tags`,
+`abcd: spotcheck branch`, `abcd: reserve branches` and `abcd: status branches`.
 abcd finds them again by name among the repository's own rulesets, never one
 inherited from the organization, and never edits a ruleset of another name. None
-of them is created with a bypass actor. Updating one adds what the baseline asks
+of them is created with a bypass actor but `abcd: reserve branches`, whose one
+bypass is the declared App (`github.app_id`); an existing one is never given
+a bypass it lacks. Updating one adds what the baseline asks
 for to what it already holds and removes nothing: its other rules, parameters,
 refs and bypass actors stay, so an update never loosens it. A ruleset abcd
 cannot read whole (its bypass list, rules or conditions missing or malformed),
@@ -1798,7 +1882,10 @@ one plain path segment of letters, digits, `.`, `_` and `-`, not led by `-` or
 same lane. Without `--branch` it makes a new branch named `<name>`, cut from the
 default branch; when a branch of that name already exists it refuses and names
 `--branch <name>` as the way to check that branch out. `--branch <branch>`
-checks out an existing local branch and makes no new one. git checks the tree
+checks out an existing local branch and makes no new one. A branch named
+`abcd`, `abcd/reserve` or `abcd/status`, in any case, is refused: it cannot
+stand beside the `abcd/` folder abcd keeps its own branches in on the shared
+remote, and the committed pre-push hook refuses a push that writes one. git checks the tree
 out as it does for the person, so the repository's content filters and checkout
 hook run, and a checkout still running after 60 minutes is stopped. The new
 directory is made private to the account (`0700`) and gets its local tier,
@@ -2069,7 +2156,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain ahoy` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd ahoy [flags]`
+- `abcd ahoy [--list | --show <part>] [flags]`
   - An example call is `abcd ahoy`.
   - What usually follows:
     - `abcd ahoy install`, when it lists an install gap.

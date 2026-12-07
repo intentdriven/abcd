@@ -141,7 +141,12 @@ is written to --out.`,
 			}
 			if verify {
 				rep.Pin.Checked = true
-				verr := launch.VerifyArchivePin(cwd, a)
+				previous, perr := previousDatedRelease(cwd)
+				if perr != nil {
+					_ = os.Remove(a.Path)
+					return &exitError{Code: 2, Msg: "abcd launch archive: " + scrubPaths(perr)}
+				}
+				verr := launch.VerifyReleasePin(cwd, a, previous)
 				switch {
 				case verr == nil:
 					rep.Pin.OK = true
@@ -244,6 +249,24 @@ func archiveRenderRequest(repoRoot, tag string) (launch.PayloadRenderRequest, er
 			SourceSHA: sha,
 		},
 	}, nil
+}
+
+// previousDatedRelease is the version CHANGELOG.md dates immediately before
+// the newest, the release the gate holds a carried-over pin to; empty when the
+// newest is the first.
+func previousDatedRelease(repoRoot string) (string, error) {
+	releases, _, err := changelog.DatedReleases(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	if len(releases) < 2 {
+		return "", nil
+	}
+	prev, err := launch.ParseSemver(strings.TrimPrefix(releases[1].Version, "v"))
+	if err != nil {
+		return "", err
+	}
+	return prev.String(), nil
 }
 
 // firstField is the first whitespace-separated field of s.

@@ -1,6 +1,7 @@
 // Package reservesweep deletes spent reservation branches from origin
 // (iss-2610142200389875). A reservation (internal/core/claim) is a branch
-// `refs/heads/abcd-reserved/<record-id>` that ends with a tombstone and is
+// `refs/heads/abcd/reserve/<record-id>` (or `refs/heads/abcd-reserved/<record-id>`
+// as a release before abcd's folder of branches named it) that ends with a tombstone and is
 // never deleted by the verb that wrote it, and the reservations ruleset
 // forbids its deletion to everyone but the one automation the ruleset names
 // as its bypass actor, so the branches pile up on the forge.
@@ -179,8 +180,14 @@ func Sweep(root string, o Options) (Report, error) {
 		return rep, fmt.Errorf("%s; nothing was deleted", fsutil.RedactHome(err.Error()))
 	}
 	cut := shallowCommits(root)
-	for _, r := range snap.Reservations {
-		b := Branch{Record: r.Record, Ref: claim.RefPrefix + r.Record, Commit: r.Commit}
+	// Every branch, the one a subject held under both names does not show
+	// as well (claim's folder.go): each is judged, and deleted, on its own.
+	for _, r := range append(slices.Clone(snap.Reservations), snap.Shadowed...) {
+		ref := r.Branch
+		if ref == "" {
+			ref = claim.RefPrefix + r.Record
+		}
+		b := Branch{Record: r.Record, Ref: ref, Commit: r.Commit}
 		f := facts{Unreadable: r.Unreadable, EffectiveExpiry: r.EffectiveExpiry, Terminal: terminal(finished, r.Record)}
 		if f.Unreadable == "" {
 			f.Chain, f.ChainWhole = readChain(root, r.Record, r.Commit, tree, cut)
@@ -301,7 +308,7 @@ func shallowCommits(root string) map[string]bool {
 // push with a lease on that exact tip, which origin's receive-pack checks
 // under its ref lock, so a branch moved since it was judged survives.
 func deleteBranch(root, ref, sha string) (outcome, why string) {
-	if !gitutil.IsFullSHA(sha) || !strings.HasPrefix(ref, claim.RefPrefix) {
+	if !gitutil.IsFullSHA(sha) || (!strings.HasPrefix(ref, claim.RefPrefix) && !strings.HasPrefix(ref, claim.LegacyRefPrefix)) {
 		return Failed, "the branch or its tip is not one the sweep reads"
 	}
 	out, err := gitutil.Net(root, deleteArgs(ref, sha)...)

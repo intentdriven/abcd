@@ -4,10 +4,18 @@
     {
       "path": "abcd lint",
       "sentence": "Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.",
-      "usage": "abcd lint [flags]",
+      "usage": "abcd lint [--list | --show <group>] [flags]",
       "flags": [
         {
+          "name": "list",
+          "type": "bool"
+        },
+        {
           "name": "root",
+          "type": "string"
+        },
+        {
+          "name": "show",
           "type": "string"
         }
       ],

@@ -1,7 +1,7 @@
 ---
 name: abcd
 description: "Render the status board, or say what one record id is and its next move: Writes nothing; refuses any other positional argument."
-argument-hint: "[<record-id>]"
+argument-hint: "[<record-id> [--edit]]"
 block: people
 ---
 
@@ -66,7 +66,16 @@ state, which says whose answer the loop is waiting on right now;
 
 The board's last line is the installed abcd version, in both views and both
 forms (`abcd vX.Y.Z`, a list item in the markdown form), and `--json` carries
-it as `version`. It is the version `abcd --version` reports, read off the
+it as `version`. The version in use also stands near the top, under the checkout's heading
+(under the view label in the product view):
+`abcd v0.17.1 · plugin, user scope` names the copy answering and its version,
+and `--json` carries it as `in_use` (`version`, `what`, `differ`, `gaps`).
+Relay it when the person asks which abcd they are running. When the copies on
+the computer differ, the board adds `! Plugin copies differ` with `abcd update`
+beneath it: relay both, and offer to run `abcd update`, which levels them on
+the person's yes. A `! A second plugin copy` line names the host command that
+removes a plugin copy at project scope; give it to the person to run, and
+never run it yourself. It is the version `abcd --version` reports, read off the
 binary with no network. When the user asks how abcd was installed, how old it
 is, or whether it has drifted from the reference it should match, run:
 
@@ -108,6 +117,34 @@ When the user asks for the full board, run:
 and paste it the same way. For the fields below, when you need to reason over
 them rather than show them, run `"${CLAUDE_PLUGIN_ROOT}/abcd" --json`: it carries
 every field whichever view it names (`view`).
+
+`abcd --view facilitator` with no `--format` draws a summary instead of the
+rows (`--format text` draws the rows): what is building, ready to build and parked, the
+next intent up in grey under ready, the model roles and the facilitator mode
+with where each is set, a count line for each thing waiting on someone (records
+that differ at peers, worktrees to clear, reports in the inbox, dependency bumps,
+findings owed) with the command that clears it, a short warning for each doubt
+(a review out of date, the facilitator mode or the readiness not read, no abcd
+record), and the build of the next intent up as the command to run:
+
+      abcd facilitator
+
+      ! 1 review out of date
+        abcd intent consistency
+
+      ●    0  building
+      ✓   40  ready to build
+              next: Setting abcd up is short, plain, an…
+      ✗  268  parked
+          18  model roles
+              from the project's table
+        auto  facilitator
+              set by the project
+
+      Run abcd build itd-2610240823055889
+
+It is never wider than 52 columns, and plain in a pipe; the rows below are
+`--format text`'s, `--format markdown`'s and `--json`'s.
 
 The full board names the directory (`dir`, named
 home-relative as `~/…`, or by its directory name outside HOME, never by an
@@ -310,6 +347,39 @@ folder instead; relay it, and do not recreate the record here. An issue whose
 file is present but was skipped on read exits non-zero naming the file and the
 skip reason, which carries the remedy where there is one; relay both, and do
 not recreate the record. Any other positional is refused as an unknown command (exit 2).
+
+In a terminal, `abcd <record-id>` without `--json` draws a summary: the record's
+text cut at a word, then its link, then its state (the status, and an issue's
+severity, or `held` for a held intent, whose reason is `links.held`) with its
+reservation in grey beneath, then the first next move's
+command as the Run line:
+
+      abcd iss-2612040543305126
+
+      The stop check asks for a preflight that is…
+      Open on GitHub ↗
+
+      Open · minor
+      not reserved
+
+      Run abcd capture promote iss-2612040543305126
+
+The link reads `Open on GitHub ↗` and points at the file on origin's default
+branch when that branch, as this checkout last fetched it, holds the file and
+origin is a github.com https or ssh URL; nothing is fetched. Otherwise the
+record's path stands whole in its place, with `abcd <record-id> --edit` in grey
+beneath it. On a terminal the link is an OSC 8 hyperlink, underlined; piped,
+the words stand alone with the URL whole on the grey line beneath. The Run
+command is drawn whole, however wide.
+
+`abcd <record-id> --edit` opens the record's file. When it has a terminal of
+its own (stdin and stdout both terminals) it runs `$VISUAL` (else `$EDITOR`) in
+place, through `sh` as git runs its editor, the path passed as an argument.
+Without one it hands the file to the system's own handler for text files:
+`open -t` on macOS, `xdg-open` on Linux with a display; that path runs nothing
+taken from the environment and writes no file. It prints nothing; `--edit` with
+no record id, with `--json`, at a terminal with neither variable set, or with no
+terminal and no such handler exits 2 and opens nothing.
 `abcd status` is not an alias of the board: It is a verb of its own,
 everyone's status on the shared remote (`/abcd:status`).
 

@@ -76,6 +76,11 @@ const (
 	// relation to it (iss-2610261152125261).
 	forgeMentionEntryID = "forge-text-mention"
 
+	// forgeCommentEntryID is the reserved id a pull request's body is warned
+	// under when it holds an HTML comment outside a fenced block: hidden on
+	// the rendered page, read whole by every gate (iss-2612052215175468).
+	forgeCommentEntryID = "forge-text-comment"
+
 	familyForge = "forge text"
 
 	// maxForgeTexts bounds the texts one check judges. Each builds a scanner
@@ -534,6 +539,20 @@ func (r Registry) forgeJudge(command, what, text string, add func(payloadSignal)
 		if fault := assistedby.JudgeBody(text); fault != assistedby.BodyClean {
 			add(forgeDisclosureSignal(command, what, fault))
 		}
+		if lines := issuemention.CommentLines(text); len(lines) > 0 {
+			add(forgeCommentSignal(command, what, lines[0]))
+		}
+	}
+}
+
+// forgeCommentSignal is the warn for a pull request's body holding an HTML
+// comment, naming the line of the first, never its text.
+func forgeCommentSignal(command, what string, line int) payloadSignal {
+	return payloadSignal{
+		id: forgeCommentEntryID, verdict: VerdictWarn, family: familyForge,
+		reason: fmt.Sprintf("The %s this `%s` hands the forge holds an HTML comment (line %d): the rendered pull request hides it, "+
+			"and every gate reads it whole, so an issue id or a note in it is judged as if it were shown.", what, command, line),
+		successor: "Move what the comment says into the visible body, or drop it, before posting.",
 	}
 }
 

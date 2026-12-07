@@ -12,7 +12,9 @@ is the single write path, and it runs once, at onboarding.
 The report — the block and every surface held to it — is the identity target
 of the one lint ([`16-lint.md`](16-lint.md), itd-2609212130136102), because
 looking at whether the surfaces still say the block is a check; the bare
-`abcd identity` lists its sub-verbs. Bare `abcd lint` runs the
+`abcd identity` counts the surfaces in step with the block and those adrift,
+and names the verb that proposes the correction, or the one that records the
+block when none is recorded. Bare `abcd lint` runs the
 same check as one rule among the working conventions; `identity` keeps the two
 verbs that go beyond a check, the proposed correction and the recording of the
 block.

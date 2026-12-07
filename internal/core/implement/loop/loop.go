@@ -96,6 +96,15 @@ type Options struct {
 	// RunnerStarting is told of each agent about to start, by role; nil tells no
 	// one. A terminal run says so on its screen and in its log.
 	RunnerStarting func(role string)
+	// RunnerActivity is told of each step a lane's agent takes as its runner
+	// reads the harness's stream (runner.Request.OnActivity), with the run, the
+	// lane and the role, and RunnerActivityLost of what a launch's callback was
+	// not handed whole, once its dispatch has returned (driveevent.go). Nil asks
+	// for none, and the launch reads its stream as it always has. Either may be
+	// called from the runner's goroutine, and RunnerActivity once after its
+	// launch has returned.
+	RunnerActivity     func(run, lane, role string, a runner.Activity)
+	RunnerActivityLost func(run, lane, role string, lost runner.ActivityLoss)
 	// Runners is the runner configuration read before a run is created
 	// (LoadRunners). A new run's budget check (budget.go) asks each runner a
 	// role of the run is routed to for its remaining quota; nil leaves every
@@ -572,6 +581,11 @@ type StepResult struct {
 	// --route the step would not use is refused before anything is written.
 	RouteUnused []string `json:"route_unused,omitempty"`
 	Next        string   `json:"next"`
+	// fixRound is the round of a repeating stage (validate) whose fresh
+	// implementer's receipt this call verified, 0 for none: the drive's event
+	// for that implementer's start named the stage and this round, and its end
+	// names them too (sayStep).
+	fixRound int
 	// handed is true when this call handed the lane to an agent, false when
 	// it re-told an await an earlier call began: only the call that hands the
 	// work out may start a runner for it.
@@ -1882,6 +1896,10 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			rf.cutShort = true
 			return false, rf
 		}
+		// The round a fresh implementer of a repeating stage was started in,
+		// as its start's event named it (startCall), read before the verifier
+		// moves the lane: its end names the same round (sayStep).
+		awaitRound := laneRound(lane, lane.Stage)
 		if err := def.Verify(c, &lane, await.Receipt); err != nil {
 			if _, ok := AsRefusal(err); ok {
 				if inconclusive != "" && noteInconclusive(st, lane.ID, latestRound(lane), inconclusive, now) {
@@ -1956,6 +1974,12 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			st.Lanes[i] = lane
 			st.UpdatedAt = now
 			res = laneResult(*st, lane, "", nil)
+			if await.Role == RoleImplementer {
+				// A fresh implementer's round (a fix, or a sync's) ends here,
+				// with no stage done: the drive is told, so what it started
+				// for that round it ends.
+				res.fixRound = max(awaitRound, 1)
+			}
 			return true, nil
 		}
 		lane.Receipt = verified

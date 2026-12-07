@@ -87,6 +87,9 @@ type launcher struct {
 	// grace is how long the output is read once the group is killed; zero is
 	// pipeGrace.
 	grace time.Duration
+	// stdoutTap, when set, is handed stdout as it is read, beside the bounded
+	// buffer; it must never fail or wait (activityTap).
+	stdoutTap io.Writer
 }
 
 // defaultLauncher is a harness's launcher: its clock stops while the role
@@ -219,8 +222,12 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		closeAll(outR, errR)
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
+	var outSink io.Writer = ow
+	if l.stdoutTap != nil {
+		outSink = io.MultiWriter(ow, l.stdoutTap)
+	}
 	var reads sync.WaitGroup
-	reads.Go(func() { _, _ = io.Copy(ow, outR) })
+	reads.Go(func() { _, _ = io.Copy(outSink, outR) })
 	reads.Go(func() { _, _ = io.Copy(ew, errR) })
 	read := make(chan struct{})
 	go func() { reads.Wait(); close(read) }()
@@ -433,6 +440,19 @@ func Exec(ctx context.Context, c Command) (Output, error) {
 	}
 	res, err := l.run(ctx, c.Name, bin, c.Args, nil, dir, c.Timeout)
 	return Output{Stdout: res.stdout, Stderr: res.stderr}, err
+}
+
+// Admit resolves a fixed program name on PATH and holds what it finds to the
+// rule Exec admits a program by: absolute, neither it nor a directory it is
+// reached through writable by group or other, and outside guards. It is for a
+// caller that must attach the person's terminal to the program, which Exec
+// never does; such a caller runs it with the environment Exec gives
+// (gitutil.ScrubbedEnv).
+func Admit(name string, guards ...string) (string, error) {
+	if name == "" || filepath.Base(name) != name {
+		return "", failAt(ErrRefused, name, ReasonAbsent, "%s is not a fixed program name looked up on PATH, so it is never run", name)
+	}
+	return defaultLauncher().admit(name, name, guards...)
 }
 
 // stageEnvExtra are further variables a walled launch carries: only a test's

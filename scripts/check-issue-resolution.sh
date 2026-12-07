@@ -34,8 +34,8 @@
 #
 #   RS002  A resolved_by.commit sha ADDED in the range must name a commit that
 #          exists and is reachable from the head being pushed. The --commit flag
-#          is shape-checked only (^[0-9a-f]{7,64}$), so a stamp naming a commit
-#          that never existed reads exactly like a good one.
+#          checks the same against the HEAD it writes on, but a stamp written
+#          by hand reads exactly like a good one.
 #
 #   RS004  A commit message, or a pull-request title/body, that NAMES an iss-N
 #          must declare its relation to it: `Resolves: iss-N` (this change fixes
@@ -1106,7 +1106,7 @@ check_commits() {
 		local rc=0
 		reachable "$head_sha" "$head" || rc=$?
 		case "$rc" in
-		2) fail "RS002 resolved_by.commit '$head_sha' is added in this range but names no commit in this repository. --commit is shape-checked only, so a wrong sha is accepted silently." ;;
+		2) fail "RS002 resolved_by.commit '$head_sha' is added in this range but names no commit in this repository. A stamp written by hand skips --commit's own check, so a wrong sha reads like a right one." ;;
 		1) fail "RS002 resolved_by.commit '$head_sha' is not reachable from $head. Cite a commit on this branch or already on main." ;;
 		esac
 	done <<<"$changed"

@@ -87,8 +87,8 @@ and the load gate a preflight waits at: as many whole runs at once as the
 person's own `load.preflights` in `~/.abcd.noindex/config.json` allows (one by
 default, four at most, never a repository's), a test of a few named
 packages on its own limit, giving an overdue whole run five minutes at most, race stages kept apart among
-checkouts with the race gate (one at a time within an account, and across accounts
-all but the window the domain names), and no test stage started under memory
+checkouts with the race gate (one at a time per account, or `load.race_runs`,
+and across accounts all but a narrow window), and no test stage started under memory
 pressure at or above the person's own floor.
 `SHELL` is generated from the hazard registry `abcd guard` enforces, and recalls on
 the commands it names (`rm`, `git push`, `pkill`, …) and on shell work. Ahead of time
@@ -199,22 +199,21 @@ agent's; the `DOGFOODING` domain in `.abcd/rules.json` carries the whole rule.
 For this repository the line is
 `mkdir -p ~/.abcd.noindex && printf '%s\t%s\t%s\n' '<checkout>' 'https://github.com/intentdriven/abcd.git' main >> ~/.abcd.noindex/dogfood-roots`.
 
-CI (`.github/workflows/ci.yml`) runs its `check` job on Linux on every event —
+CI (`.github/workflows/ci.yml`) runs `ubuntu-suite` on Linux on every event —
 build, vet, test and the race-enabled internal tests, with the `make fmt-check`
 format gate, the record-lint, issue-drift and docs-lint steps and the
-site-render gate. Nightly and on demand the macOS suite runs in five
-`macos-suite` shards, the last three splitting `internal/core/implement/loop`.
-`check-macos` reports
-`check (macos-latest)` from ubuntu and fails unless every shard succeeded; on a
-pull request or a queue entry the shards stand down and it says so (the pre-push
-hook holds a push to `make preflight`). The queue entry tests on Linux the tree that lands.
+site-render gate — and `ubuntu-loop-race`, the loop package's race tests.
+Nightly and on demand the macOS suite runs in five `macos-suite` shards.
+`check` and `check-macos` report the two required contexts from ubuntu, failing
+unless every job they read passed; on a pull request or a queue entry the
+shards stand down and say so. A queue entry tests on Linux the tree that lands.
 Each release cut runs that suite too: `release.yml`'s tag and publish jobs need `macos-gate`.
 The workflow triggers on pull requests, merge-queue entries, a nightly
 schedule and by hand, never on a push to `main`: every commit there is a
 merge result its queue entry already tested, and the nightly run checks the
 default branch and saves its Go build cache for the runs that follow. On
 every merge-queue event `.github/workflows/queue-sweep.yml` cancels the runs
-of entries the queue has dropped; it is not a required check.
+of dropped entries; it is not a required check.
 Separate jobs run the reviews-charter check
 (`scripts/check-reviews.sh`) together with the issue-resolution gates
 (RS001–RS006), full-history secret scanning (`gitleaks`), a workflow audit
@@ -309,8 +308,8 @@ with `*CONCURRENCY` to force it).
   path it prints; `list` shows the lane and `prune` reclaims merged, clean ones.
 - **Scan before mutating anything a peer reads or runs.** Check the harness's
   session listing and announce the mutation to any peer found; before
-  capturing, resolving or picking a record, also run `scripts/abcd.sh peers`,
-  which also fetches and lists every reservation on `origin`.
+  capturing, resolving or picking a record, also run `scripts/abcd.sh peers --list`,
+  which fetches and lists every reservation on `origin`.
 - **Reserve a record before starting it.** Another person, computer or hosted
   session sees only what reaches `origin`: before working an issue or an
   intent, reserve it with `scripts/abcd.sh reserve <id> --footprint <path>`
@@ -428,8 +427,8 @@ with `*CONCURRENCY` to force it).
   withdraws a `Delivers:` on the same terms, only for an intent its own diff
   takes back out of `shipped/`, an intent the reverted commit itself moved in.
 - **A `resolved_by.commit` stamp names a commit that is actually reachable.**
-  `abcd capture resolve --commit` is shape-checked only, so a wrong sha reads
-  exactly like a right one; RS002/RS003 check reachability instead. Note the
+  `abcd capture resolve --commit` refuses a sha that names no commit or that
+  HEAD does not reach, and RS002/RS003 check reachability again at the gate. Note the
   repository allows merge, squash and rebase merges, and the last two rewrite a
   cited branch sha out of existence — RS003 is what notices.
 - **Pre-existing is not a defence.** A defect confirmed while doing other work

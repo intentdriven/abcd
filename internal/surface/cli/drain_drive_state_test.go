@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/board"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/statusblock"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // The drive's state at the terminal (spc-2611141617199772 step 4): the loop hands each
@@ -50,21 +53,35 @@ var wantStateLines = []string{
 	"state: stalled 1h00m · on iss-1, which another driver holds · you: needs a look",
 }
 
-// A `state:` line is printed when the state's word, its on or its act changes, and not
+// screenStateLines are the `state:` lines the drive's writer logs for states, each with
+// its stamp taken off.
+func screenStateLines(states ...loop.DriveState) []string {
+	var log bytes.Buffer
+	scr := newDriveScreen(driveScreenConfig{out: io.Discard, err: io.Discard, inReader: strings.NewReader(""), log: &log})
+	for _, st := range states {
+		scr.state(st)
+	}
+	var out []string
+	for _, l := range strings.Split(strings.TrimSuffix(log.String(), "\n"), "\n") {
+		if _, rest, ok := strings.Cut(l, " "); ok && strings.HasPrefix(rest, "state: ") {
+			out = append(out, rest)
+		}
+	}
+	return out
+}
+
+// A `state:` line is logged when the state's word, its on or its act changes, and not
 // otherwise: a wait rewritten at each look and a call at each tick add none.
 func TestADriveStateLineIsPrintedOnAChangeAndNotOtherwise(t *testing.T) {
-	var said []string
-	show := driveStateLines(func(s string) { said = append(said, s) })
-	for _, s := range driveStates() {
-		show(s)
-	}
+	said := screenStateLines(driveStates()...)
 	if strings.Join(said, "\n") != strings.Join(wantStateLines, "\n") {
 		t.Fatalf("the state lines:\n%s\nwant:\n%s", strings.Join(said, "\n"), strings.Join(wantStateLines, "\n"))
 	}
 }
 
-// The drive hands the loop its State, whose lines reach the terminal through the drive's
-// own say, as each change comes.
+// The drive hands the loop its State: its plain output shows a plain state
+// line on each change, and its log keeps the loop's line (loop.DriveLine) for
+// each change, stamped (spc-2611251805244246 step 10).
 func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
@@ -81,14 +98,31 @@ func TestADriveHandsItsStateLinesToTheTerminal(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
+	var want []string
+	var shown drivescreen.Model
+	for _, s := range driveStates() {
+		ds := driveScreenState(s)
+		if shown.Set(ds) {
+			want = append(want, drivescreen.Frame{Look: drivescreen.LookPlain, UTF8: true}.PlainState(ds))
+		}
+	}
 	var got []string
 	for _, l := range strings.Split(out.String(), "\n") {
-		if strings.HasPrefix(l, "state: ") {
+		if strings.Contains(l, " state: ") {
 			got = append(got, l)
 		}
 	}
-	if strings.Join(got, "\n") != strings.Join(wantStateLines, "\n") {
-		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(wantStateLines, "\n"), out.String())
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the terminal's state lines:\n%s\nwant:\n%s\nall:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"), out.String())
+	}
+	var logged []string
+	for _, l := range driveLogLines(t, w.repo) {
+		if strings.HasPrefix(l, "state: ") {
+			logged = append(logged, l)
+		}
+	}
+	if strings.Join(logged, "\n") != strings.Join(wantStateLines, "\n") {
+		t.Fatalf("the log's state lines:\n%s\nwant:\n%s", strings.Join(logged, "\n"), strings.Join(wantStateLines, "\n"))
 	}
 }
 
@@ -129,8 +163,9 @@ func threeWay(t *testing.T, root string, s loop.DriveState) (terminal, status, b
 	t.Helper()
 	storeDriveState(t, root, s)
 	standDriveNow(t, s.Written)
-	show := driveStateLines(func(l string) { terminal = l })
-	show(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = lines[0]
+	}
 	var out, errb strings.Builder
 	renderDriveShown(&out, driveShownIn(root, &errb))
 	status = strings.TrimSuffix(out.String(), "\n")
@@ -199,7 +234,9 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 	storeDriveState(t, root, s)
 	standDriveNow(t, written)
 	var terminal string
-	driveStateLines(func(l string) { terminal = strings.TrimPrefix(l, "state: ") })(s)
+	if lines := screenStateLines(s); len(lines) == 1 {
+		terminal = strings.TrimPrefix(lines[0], "state: ")
+	}
 	if terminal != "waiting 49m · on iss-1, which another driver holds · you: end process 42 (login)" {
 		t.Fatalf("the terminal's line: %q", terminal)
 	}
@@ -208,7 +245,7 @@ func TestTheStatusCommandAndTheBareBoardPrintTheDrivesLine(t *testing.T) {
 			t.Fatalf("abcd %s does not open on the drive's line %q:\n%s", strings.Join(args, " "), terminal, out)
 		}
 	}
-	if out := runOut(t, "--view", "facilitator"); !strings.Contains(out, "\n  drive:      "+terminal+"\n") {
+	if out := runOut(t, "--view", "facilitator", "--format", "text"); !strings.Contains(out, "\n  drive:      "+terminal+"\n") {
 		t.Fatalf("the facilitator view's drive: row is not the drive's line %q:\n%s", terminal, out)
 	}
 	if out := runOut(t); !strings.Contains(out, "\n● building: drive waiting\n") || strings.Contains(out, "iss-1") {
@@ -239,7 +276,7 @@ func TestTheStatusCommandAndTheBoardOnADriveStateFileOrNone(t *testing.T) {
 		if newer {
 			storeDriveStateBody(t, root, `{"version":99,"state":"working","written":"2026-11-25T10:10:00Z"}`)
 		}
-		for _, args := range [][]string{{}, {"--view", "facilitator"}, {"--json"}, {"implement", "status"}, {"implement", "status", "--json"}} {
+		for _, args := range [][]string{{}, {"--view", "facilitator", "--format", "text"}, {"--view", "facilitator"}, {"--json"}, {"implement", "status"}, {"implement", "status", "--json"}} {
 			var out, errb strings.Builder
 			if code := Run(args, &out, &errb); code != 0 {
 				t.Fatalf("abcd %s exited %d:\n%s%s", strings.Join(args, " "), code, out.String(), errb.String())
@@ -255,5 +292,124 @@ func TestTheStatusCommandAndTheBoardOnADriveStateFileOrNone(t *testing.T) {
 				t.Fatalf("abcd %s does not say why a newer file shows no line:\n%s", strings.Join(args, " "), errb.String())
 			}
 		}
+	}
+}
+
+// A declined fast-forward on `abcd implement status` (spc-2611251808377435 step 6): one
+// line for the checkout's block under the drive's state line, `checkout: <n> behind
+// origin/<default> since <time>, not fast-forwarded: <sentence>`, the time as the board
+// words a time; `--json` carries the block under the drive's state; a control code in
+// the sentence or a path is masked; with no block, and for a file written before the
+// block was, there is no such line.
+func TestTheStatusCommandNamesADeclinedFastForward(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	writeRunState(t, root, "itd-7")
+	setBannerTTY(t, false)
+	written := stateAt(90)
+	since := stateAt(30)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute),
+		Checkout: &loop.DriveCheckout{Behind: 3, Default: "main", Tip: strings.Repeat("c", 40), Kind: "dirty-path",
+			Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"notes.txt", "x\x1b[2Jy.txt"}, Since: since}}
+	storeDriveState(t, root, s)
+	standDriveNow(t, written)
+	stateLine := "drive: " + loop.DriveLine(s, written) + "\n"
+	out := runOut(t, "implement", "status")
+	if !strings.HasPrefix(out, stateLine) {
+		t.Fatalf("the status does not open on the drive's line:\n%s", out)
+	}
+	rest := strings.TrimPrefix(out, stateLine)
+	line, _, _ := strings.Cut(rest, "\n")
+	want := "checkout: 3 behind origin/main since " + driveUntil(&since, written, time.Local) +
+		", not fast-forwarded: a file with uncommitted changes is one the incoming commits change (notes.txt, x"
+	if !strings.HasPrefix(line, want) {
+		t.Fatalf("the line under the drive's line is\n%q\nwant it to open\n%q", line, want)
+	}
+	if strings.ContainsRune(out, '\x1b') {
+		t.Fatalf("a control code in a path reaches the terminal: %q", out)
+	}
+	if strings.Count(out, "checkout: ") != 1 {
+		t.Fatalf("the block is printed more than once:\n%s", out)
+	}
+	var got struct {
+		Drive *struct {
+			Line  string          `json:"line"`
+			State loop.DriveState `json:"state"`
+		} `json:"drive"`
+	}
+	js := runOut(t, "implement", "status", "--json")
+	if err := json.Unmarshal([]byte(js), &got); err != nil || got.Drive == nil || got.Drive.State.Checkout == nil {
+		t.Fatalf("--json does not carry the block (%v):\n%s", err, js)
+	}
+	if c := got.Drive.State.Checkout; c.Behind != 3 || c.Kind != "dirty-path" || c.Default != "main" || len(c.Paths) != 2 {
+		t.Fatalf("--json carries the block as %+v", *c)
+	}
+	if got.Drive.Line+"\n" != strings.TrimPrefix(stateLine, "drive: ") {
+		t.Fatalf("--json's line is not the state line: %q", got.Drive.Line)
+	}
+
+	s.Checkout = nil
+	storeDriveState(t, root, s)
+	if out := runOut(t, "implement", "status"); !strings.HasPrefix(out, stateLine) || strings.Contains(out, "checkout: ") {
+		t.Fatalf("with no block the status prints a checkout line, or no drive line:\n%s", out)
+	}
+	before := `{"version":1,"state":"working","on":"iss-1 at implement","since":"` + stateAt(84).Format(time.RFC3339) +
+		`","written":"` + written.Format(time.RFC3339) + `","next":"` + written.Add(10*time.Minute).Format(time.RFC3339) +
+		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `,"slack_ms":` + strconv.FormatInt(s.Process.SlackMS, 10) + `}}`
+	storeDriveStateBody(t, root, before)
+	if out := runOut(t, "implement", "status"); !strings.HasPrefix(out, stateLine) || strings.Contains(out, "checkout: ") {
+		t.Fatalf("a state file written before the block does not read as one with no block:\n%s", out)
+	}
+}
+
+// The board does not show the block: the ruling names the event line, the status command
+// and the view by login.
+func TestTheBoardDoesNotShowTheCheckoutBlock(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	setBannerTTY(t, false)
+	setBoardWidth(t, 200)
+	written := stateAt(90)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute),
+		Checkout: &loop.DriveCheckout{Behind: 3, Default: "main", Kind: "dirty-path", Sentence: "in the way", Paths: []string{"notes.txt"}, Since: stateAt(30)}}
+	storeDriveState(t, root, s)
+	standDriveNow(t, written)
+	for _, args := range [][]string{{}, {"--view", "facilitator"}} {
+		if out := runOut(t, args...); strings.Contains(out, "checkout: ") || strings.Contains(out, "not fast-forwarded") {
+			t.Fatalf("abcd %s shows the checkout's block:\n%s", strings.Join(args, " "), out)
+		}
+	}
+}
+
+// A checkout block naming a kind this abcd does not know (iss-2612051000577109): the
+// drive's line still shows, and where the checkout line would stand the status says the
+// block is not shown and why, the kind masked; nothing is printed on stderr for it.
+func TestTheStatusSaysWhyACheckoutKindItDoesNotKnowIsNotShown(t *testing.T) {
+	root := managedCheckout(t)
+	statusRecord(t, root)
+	writeRunState(t, root, "itd-7")
+	setBannerTTY(t, false)
+	written := stateAt(90)
+	s := loop.DriveState{Version: loop.DriveStateVersion, State: loop.DriveWorking, Since: stateAt(84), On: "iss-1 at implement",
+		Process: thisProcess(t), Written: written, Next: written.Add(10 * time.Minute)}
+	body := `{"version":` + strconv.Itoa(loop.DriveStateVersion) + `,"state":"working","on":"iss-1 at implement","since":"` + s.Since.Format(time.RFC3339) +
+		`","written":"` + written.Format(time.RFC3339) + `","next":"` + s.Next.Format(time.RFC3339) +
+		`","process":{"pid":` + strconv.Itoa(s.Process.PID) + `,"start_unix":` + strconv.FormatInt(s.Process.StartUnix, 10) + `,"slack_ms":` + strconv.FormatInt(s.Process.SlackMS, 10) +
+		`},"checkout":{"behind":2,"default":"main","kind":"no-such\u001b[2Jkind","sentence":"why","since":"` + stateAt(30).Format(time.RFC3339) + `"}}`
+	storeDriveStateBody(t, root, body)
+	standDriveNow(t, written)
+	stateLine := "drive: " + loop.DriveLine(s, written) + "\n"
+	var out, errb strings.Builder
+	if code := Run([]string{"implement", "status"}, &out, &errb); code != 0 || errb.Len() != 0 || !strings.HasPrefix(out.String(), stateLine) {
+		t.Fatalf("a kind this abcd does not know costs the drive's line (exit %d):\n%s\nstderr: %s", code, out.String(), errb.String())
+	}
+	line, _, _ := strings.Cut(strings.TrimPrefix(out.String(), stateLine), "\n")
+	if !strings.HasPrefix(line, "checkout: not shown: ") || !strings.Contains(line, "no-such") || !strings.Contains(line, "does not know") {
+		t.Fatalf("the line under the drive's line is %q, want it to say the block is not shown and why", line)
+	}
+	if strings.ContainsRune(out.String(), '\x1b') || strings.Count(out.String(), "checkout: ") != 1 {
+		t.Fatalf("the note is not masked, or is printed more than once:\n%s", out.String())
 	}
 }

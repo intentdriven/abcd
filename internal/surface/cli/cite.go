@@ -203,6 +203,25 @@ func loadCiteConfig(verb, rootDir, configPath string) (string, lint.Config, erro
 	return root, cfg, nil
 }
 
+// citationSummary measures the citation baseline the docs lint enforces in
+// repoRoot. armed is false, with no error, when the repository has not armed
+// the citation gate: its docs-lint config is absent, or leaves the rule
+// disabled. Anything else that goes wrong is the error.
+func citationSummary(repoRoot string) (sum lint.CitationSummary, armed bool, err error) {
+	cfg, err := lint.LoadConfig(filepath.Join(repoRoot, ".abcd", "docs-lint.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return lint.CitationSummary{}, false, nil // no docs-lint config at all: the gate is simply not adopted
+		}
+		return lint.CitationSummary{}, false, err
+	}
+	if rc, ok := cfg.Rules["citation_baseline"]; !ok || !rc.Enabled {
+		return lint.CitationSummary{}, false, nil
+	}
+	sum, err = lint.CitationAgeSummary(cfg, repoRoot)
+	return sum, err == nil, err
+}
+
 // citationPreflight measures the citation baseline for the release preflight.
 //
 // It lives on this side of the boundary because internal/core/lint imports
@@ -216,19 +235,12 @@ func loadCiteConfig(verb, rootDir, configPath string) (string, lint.Config, erro
 // and then fails to parse must not be rendered as "no gate here": that would wave
 // a release through on a false statement about a real requirement.
 func citationPreflight(repoRoot string) *launch.CitationPreflight {
-	cfg, err := lint.LoadConfig(filepath.Join(repoRoot, ".abcd", "docs-lint.json"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil // no docs-lint config at all: the gate is simply not adopted
-		}
+	sum, armed, err := citationSummary(repoRoot)
+	switch {
+	case err != nil:
 		return &launch.CitationPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
-	}
-	if rc, ok := cfg.Rules["citation_baseline"]; !ok || !rc.Enabled {
+	case !armed:
 		return nil
-	}
-	sum, err := lint.CitationAgeSummary(cfg, repoRoot)
-	if err != nil {
-		return &launch.CitationPreflight{Unreadable: termsafe.Sanitize(scrubPaths(err))}
 	}
 	return &launch.CitationPreflight{
 		Present:         sum.Present,

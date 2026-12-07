@@ -1,0 +1,15 @@
+
+  abcd docs
+
+  ✓ Citations current      408
+  ✗ Citations owed           7
+     ├─ Unrecorded or overdue    5
+     │  abcd docs cite refresh
+     └─ Broken                   2
+        abcd lint docs
+  ✓ Surfaces in the brief  233
+    Docs review is for an older commit
+  ✗ Not in the brief         3
+    abcd docs fidelity
+
+  Run abcd docs fidelity

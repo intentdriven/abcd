@@ -257,7 +257,7 @@ func TestExplainBarePrintsItsHelp(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	sentence, _ := surface.SentenceFor("abcd explain")
-	if !strings.HasPrefix(out, sentence) || !strings.Contains(out, "Usage:") {
+	if !strings.HasPrefix(strings.Join(strings.Fields(out), " "), sentence) || !strings.Contains(out, "Usage:") {
 		t.Errorf("bare explain is not its help:\n%s", out)
 	}
 }

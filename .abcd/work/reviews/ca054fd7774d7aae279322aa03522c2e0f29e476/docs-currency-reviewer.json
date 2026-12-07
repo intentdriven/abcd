@@ -1,0 +1,73 @@
+{
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the frozen base 9a23e22b4ecb with the binary built from it, by an Opus 5.5 agent in two passes: (1) every user-facing line changed since v0.18.1 in commands/, docs/, README.md and agents/; (2) every line of the composed 0.18.2 changelog payload against the records it cites and the code. It raised 5 findings, 1 major; each was re-verified and fixed before the roll: three in code summaries, help and the launch page (fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted)), two by replacing payload lines. A Sonnet 5.5 delta review read the diff from 9a23e22b4 and the replaced payload lines and confirmed every fix. This receipt names f43159e98cf29a94696b50015fe61ed840973df0. Carried from f43159e98cf29a94696b50015fe61ed840973df0 to the content commit b4066d13d0561d5f2ed80ee51c5ee0652adadf8a: the four paths the roll changed were re-read. CHANGELOG.md and RELEASE.md hold every payload entry, headline and quote word for word (checked by script against the reviewed payload), plus the generated preamble and target lines; .abcd/development/releases/0.18.0.md is byte-identical to the RELEASE.md it replaces; internal/core/releasedigest/digest.json is the generated digest. Carried from 8c25e096732c412370eee5fa70261b189f33e2df to ca054fd7774d7aae279322aa03522c2e0f29e476: the one path that changed, internal/core/launch/lockstep_repo_test.go, was re-read; it is a test that now admits the previous release's pin until launch pin moves it (the window VerifyReleasePin already admits), and it changes no user-facing text, brief claim or surface.",
+  "carriedFrom": "8c25e096732c412370eee5fa70261b189f33e2df",
+  "categories": {
+    "false-claim": 5
+  },
+  "failing": [
+    {
+      "id": "dc-1",
+      "category": "false-claim",
+      "severity": "major",
+      "where": "internal/core/surface/sentences.go:389, rendered in `abcd launch --help` and `abcd launch ship --help`, docs/reference/cli/commands.md:6213, docs/reference/cli/commands/launch.json:195, .abcd/development/release/surface.json:4073",
+      "summary": "internal/core/surface/sentences.go:389, rendered in `abcd launch --help` and `abcd launch ship --help`, docs/reference/cli/commands.md:6213, docs/reference/cli/commands/launch.json:195, .abcd/development/release/surface.json:4073 (raised by opus): abcd launch ship: \"Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.\" Reality: ship no longer pins the archive (iss-2612040956085416, payload entry 6). internal/surface/cli/ship.go:269 renderReleaseArchive: \"It does NOT pin them: the catalog keeps naming the previous release's archive until the release serves this one, and `abcd launch pin` moves the entry then\". writeArchivePin's only caller is launch.PinRenderedArchive (archive.go:645), reached only from `abcd launch pin` (pin.go:95); refreshSurfaceSnapshot is called only from pin.go:106. This release's help therefore contradicts the release's own changelog entry 6, and an agent reading it skips `launch pin`, which leaves the marketplace on the old release.",
+      "disposition": "fixed",
+      "note": "Re-verified, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). The delta review confirmed it."
+    },
+    {
+      "id": "dc-2",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:1086-1089",
+      "summary": "commands/launch.md:1086-1089 (raised by opus): The ship --dry-run practice run prints each file the cut would write, including \"where the archive is pinned, the catalog and the surface snapshot, which say what they wait on in place of a size\". Reality: renderShipDryRun (ship.go:955-972) adds no catalog or snapshot write, only the effect \"render the plugin archive to report its digest\". The comment at :967 says: \"The catalog is not written: it keeps the previous release's pin until `abcd launch pin` moves it\".",
+      "disposition": "fixed",
+      "note": "Re-verified, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). The delta review confirmed it."
+    },
+    {
+      "id": "dc-3",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "internal/surface/cli/ship.go:850 (refusal text); ship.go:658 --allow-dirty help, also at commands/launch.md:1185 and docs/reference/cli/commands.md:6250",
+      "summary": "internal/surface/cli/ship.go:850 (refusal text); ship.go:658 --allow-dirty help, also at commands/launch.md:1185 and docs/reference/cli/commands.md:6250 (raised by opus): \"the archive pinned from this tree would not be the archive the release renders from the commit\"; --allow-dirty \"never ... the archive pin's clean-payload refusal\". Reality: ship renders the archive and does not pin it (see dc-1). The refusal (DirtyPayloadFiles) still exists, but it now guards the rendered digest, not a pin.",
+      "disposition": "fixed",
+      "note": "Re-verified, then fixed on the release branch before the roll (31107d21c code, summaries and generated reference; 81abf6d46 commands/launch.md; 0e48daf65 identity wiring comment; dc3735f01 brief chapters and the review flag; f43159e98 a comment the delta review noted). The delta review confirmed it."
+    },
+    {
+      "id": "dc-4",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "payload entries[1].text and press_release.headlines[1].text",
+      "summary": "payload entries[1].text and press_release.headlines[1].text (raised by opus): \"opens with at most seven short lines and its question, none of which wraps in a narrow window\" / \"None of the lines wraps in a narrow window\". Reality: internal/surface/cli/drivescreen/start.go:67-70: \"a heading, five labelled lines and the question, seven in all. At a terminal each is written to fit 49 columns ...; in plain output, and in a window narrower than 50, they are whole, and the terminal wraps them\". The question is one of the seven, not an eighth line, and below 50 columns the lines wrap. The intent scopes this to a window of 50 columns or more (itd-2611141610192096 cond-2611251805245558). commands/drain.md states it correctly.",
+      "disposition": "fixed",
+      "note": "Re-verified, then the payload line was replaced before the roll. The delta review confirmed it."
+    },
+    {
+      "id": "dc-5",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "payload press_release.headlines[0].text",
+      "summary": "payload press_release.headlines[0].text (raised by opus): At the next session's start the person reads a line saying that \"... the newer copy is at project scope, and the host's own command brings the older one level.\" Reality: internal/core/copies/copies.go:697 StartLine prints \"abcd: this session runs <v> (<copy>); <v> is installed (<copy>). Run `abcd update` to level them, then start a new session.\" The step the line names is `abcd update`, which runs the host's scoped command only after the person's yes (update_level.go). The line does not name the host's command.",
+      "disposition": "fixed",
+      "note": "Re-verified, then the payload line was replaced before the roll. The delta review confirmed it."
+    }
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.18.2"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "ca054fd7774d7aae279322aa03522c2e0f29e476"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-06T22:31:06Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  }
+}

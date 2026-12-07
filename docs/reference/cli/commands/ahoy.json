@@ -4,7 +4,7 @@
     {
       "path": "abcd ahoy",
       "sentence": "Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once.",
-      "usage": "abcd ahoy [flags]",
+      "usage": "abcd ahoy [--list | --show <part>] [flags]",
       "flags": [
         {
           "name": "dry-run",
@@ -15,12 +15,20 @@
           "type": "bool"
         },
         {
+          "name": "list",
+          "type": "bool"
+        },
+        {
           "name": "providers",
           "type": "bool"
         },
         {
           "name": "remote",
           "type": "bool"
+        },
+        {
+          "name": "show",
+          "type": "string"
         }
       ],
       "inputs": [],

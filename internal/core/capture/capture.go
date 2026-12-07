@@ -255,6 +255,11 @@ type CaptureResult struct {
 	// record to the repository it is filed into — the shape every misfiled
 	// record of iss-2609120511058115 had (iss-2609231156260287).
 	NoLocation bool `json:"no_location,omitempty"`
+	// HoldsCut is true when the record is open and major or critical: once
+	// committed it holds the next release cut (changelog.GuardFindings) until
+	// it is fixed, wontfixed or deferred with capture defer
+	// (iss-2612060937498377).
+	HoldsCut bool `json:"holds_cut,omitempty"`
 	// Match is the filing-time match's outcome when the request asked for one:
 	// the links written, the near misses below the threshold with their scores,
 	// or why nothing was compared.
@@ -283,8 +288,9 @@ type ResolveRequest struct {
 	ShippedIn string
 	// ByIntent / BySpec / ByCommit are the optional resolved_by provenance
 	// members (spc-25): the intent, spec, or commit that fixed the issue.
-	// Ids must exist in their record store (any bucket); the sha is
-	// shape-checked only. All optional — absent members are never defaulted.
+	// Ids must exist in their record store (any bucket); the sha must name a
+	// commit HEAD reaches, in a git checkout (commitReachable). All optional —
+	// absent members are never defaulted.
 	ByIntent string // itd-N
 	BySpec   string // spc-N
 	ByCommit string // 7–64 hex chars (64 covers a SHA-256 repo)

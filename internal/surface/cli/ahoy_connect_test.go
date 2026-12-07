@@ -242,7 +242,7 @@ func TestBareAhoyNamesTheProviderAdapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(repo)
-	out, err := runCLIErr(t, "ahoy")
+	out, err := runCLIErr(t, "ahoy", "--list")
 	if err != nil {
 		t.Fatalf("ahoy: %v\n%s", err, out)
 	}
@@ -317,7 +317,7 @@ func TestAhoyConnectSaysASkippedRoute(t *testing.T) {
 func TestBareAhoyNamesASkippedRoute(t *testing.T) {
 	hermeticEnv(t)
 	repoRouteToKeyedProvider(t)
-	out, err := runCLIErr(t, "ahoy")
+	out, err := runCLIErr(t, "ahoy", "--list")
 	if err != nil {
 		t.Fatalf("ahoy: %v\n%s", err, out)
 	}
