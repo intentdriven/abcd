@@ -553,7 +553,7 @@ check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogi
 separate login has lapsed, which only a person can renew, so the drive waits nothing out
 and ends on one line (`loop.LoginLapsed`) naming the profile, the login step
 (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's own login step) and the
-`--until` line that carries it on (iss-2612071552382466). Under a bound `Failure.Blame` says what a
+command that carries it on to the same end (iss-2612071552382466). Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a
