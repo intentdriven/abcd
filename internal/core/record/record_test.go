@@ -497,7 +497,7 @@ func TestRecommendedVerbPathsClosed(t *testing.T) {
 		"intent plan": true, "intent ready": true, "intent interview": true, "intent link": true,
 		"intent unhold": true, "intent audit": true,
 		"spec close": true, "capture promote": true, "capture resolve": true,
-		"capture wontfix": true, "capture reframe": true,
+		"capture wontfix": true, "capture reframe": true, "build": true,
 	}
 	got := RecommendedVerbPaths()
 	if len(got) != len(want) {
