@@ -219,6 +219,9 @@ type Result struct {
 	// Applied marks a run that acted, each row carrying its Outcome; a dry
 	// run leaves it false.
 	Applied bool `json:"applied,omitempty"`
+	// reservationRefs are the refs the reservations half listed a row for,
+	// the only origin rows the whole run drops as listed twice.
+	reservationRefs map[string]bool
 }
 
 // Notes are the lines a rendering puts once at the top: each failed-closed

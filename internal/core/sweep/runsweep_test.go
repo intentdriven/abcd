@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -262,17 +263,36 @@ func TestRunAdmittedActsOnlyOnWhatItsDryRunShowed(t *testing.T) {
 // TestAReservationIsOneRow: a reservation branch on origin is listed once, as
 // the reservation the reservations half judged, not again as a branch on
 // origin the sweep never deletes; when the reservations half refuses, the
-// branch's own row stays, so the item is still listed.
+// branch's own row stays, so the item is still listed. A branch under either
+// prefix that the reservations half lists no row for (no reservable id, or a
+// tip it skipped) keeps its origin row, judged or not (iss-2612061251459532).
 func TestAReservationIsOneRow(t *testing.T) {
 	repo, o, _ := everyKind(t)
+	listedJudge := spentAndKept()
+	listedJudge.rep.Branches[0].Ref = "refs/heads/abcd/reserve/iss-1111111111111111"
+	o.reservations = listedJudge.judge
 	// One under the reservations folder, one under the name an older release
 	// gave it: both are reservations, and neither is listed twice.
 	repo.Git("push", "-q", "origin", "main:refs/heads/abcd/reserve/iss-1111111111111111")
 	repo.Git("push", "-q", "origin", "main:refs/heads/abcd-reserved/itd-2222222222222222")
+	// Two under the prefixes that the reservations half does not list.
+	unlisted := []string{"abcd/reserve/notes", "abcd-reserved/iss-3333333333333333"}
+	for _, b := range unlisted {
+		repo.Git("push", "-q", "origin", "main:refs/heads/"+b)
+	}
 	repo.Git("fetch", "-q", "origin")
+	keepsUnlisted := func(res Result) {
+		t.Helper()
+		for _, b := range unlisted {
+			if !slices.ContainsFunc(res.Rows, func(r Row) bool { return r.Kind == RowRemoteBranch && r.Name == b }) {
+				t.Errorf("%s, a branch the reservations half lists no row for, has no origin row: %+v", b, res.Rows)
+			}
+		}
+	}
 	count := func(res Result) (onOrigin, reservations int) {
 		for _, r := range res.Rows {
 			switch {
+			case r.Kind == RowRemoteBranch && slices.Contains(unlisted, r.Name):
 			case r.Kind == RowRemoteBranch && (strings.HasPrefix(r.Name, "abcd/reserve/") || strings.HasPrefix(r.Name, "abcd-reserved/")):
 				onOrigin++
 			case r.Kind == RowReservation:
@@ -289,6 +309,7 @@ func TestAReservationIsOneRow(t *testing.T) {
 	if onOrigin, res := count(dry); onOrigin != 0 || res != 2 {
 		t.Fatalf("%d reservation branches listed as branches on origin and %d reservations; want 0 and 2: %+v", onOrigin, res, dry.Rows)
 	}
+	keepsUnlisted(dry)
 
 	j := spentAndKept()
 	j.err = errors.New("the reservations could not be fetched")
@@ -297,6 +318,7 @@ func TestAReservationIsOneRow(t *testing.T) {
 	if onOrigin, res := count(refused); onOrigin != 2 || res != 0 {
 		t.Fatalf("with the reservations unjudged, %d branches on origin and %d reservations; want 2 and 0: %+v", onOrigin, res, refused.Rows)
 	}
+	keepsUnlisted(refused)
 }
 
 // TestKeptRowsSayWhy: the rows a summary groups by what clears them carry
