@@ -222,11 +222,13 @@ type Gap struct {
 	Dir     string `json:"dir,omitempty"`
 }
 
-// Gaps names this project's project or local scope copies.
+// Gaps names this project's project or local scope copies, but for one its
+// project's committed settings declare (dcn-2612071544547822): the host
+// recreates that copy, and its removal would edit a tracked file.
 func Gaps(inv Inventory) []Gap {
 	var gaps []Gap
 	for _, c := range inv.Copies {
-		if c.Kind != KindPluginProject && c.Kind != KindPluginLocal {
+		if (c.Kind != KindPluginProject && c.Kind != KindPluginLocal) || c.Declared {
 			continue
 		}
 		gaps = append(gaps, Gap{

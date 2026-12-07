@@ -91,6 +91,9 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		if c.Orphaned {
 			sub("the host marked its folder orphaned")
 		}
+		if c.Declared {
+			sub("enabled by the project's committed settings")
+		}
 		if c.Step != "" {
 			if c.Kind.Plugin() && strings.HasPrefix(c.Step, copies.HostCommand+" ") {
 				cmd(c.Step)

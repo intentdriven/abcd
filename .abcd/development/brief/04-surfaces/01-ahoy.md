@@ -1749,7 +1749,13 @@ comparison. Copies at project scope for other projects are counted, never
 named. A copy at project or local scope for this project is a gap: abcd keeps
 one copy per computer, at user scope (dcn-2612041814302005), so the list prints
 the host command that removes it, `claude plugin uninstall <id> --scope
-<scope> --keep-data` with the copy's own scope, and never runs it. What could not be read is named under `!
+<scope> --keep-data` with the copy's own scope, and never runs it. A copy the
+project declares is no gap (dcn-2612071544547822): one whose settings file for
+its scope (`.claude/settings.json`, or `.claude/settings.local.json` at local
+scope), as committed at `HEAD` and read through git, enables its plugin id. The
+host recreates such a copy and its removal would edit a tracked file; the list
+marks it `enabled by the project's committed settings`, and `abcd update`
+levels it like any other copy. What could not be read is named under `!
 Partial`, and the list closes on `No release was looked for`, with the host
 record it read. `internal/core/copies` takes the inventory from the disk alone:
 the host's `plugins/installed_plugins.json` under its configuration folder
@@ -1759,8 +1765,8 @@ matched against the download records that name a release; a binary is read,
 never run, and nothing is guessed from a folder's name. The host's help is
 read only when a plugin copy differs. The JSON form carries the same list as
 `copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
-`differs` and its `step`, the `verdict`, `other_projects`, `partial` and
-`gaps`.
+`differs`, `declared` and its `step`, the `verdict`, `other_projects`,
+`partial` and `gaps`.
 
 **The dry run** renders the detection envelope as JSON and nothing else, so the
 plugin command can summarise state off the folder kind and the gaps and name

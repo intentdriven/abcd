@@ -129,6 +129,10 @@ type Copy struct {
 	Unread string `json:"unread,omitempty"`
 	// Orphaned: the host has marked this recorded root as orphaned.
 	Orphaned bool `json:"orphaned,omitempty"`
+	// Declared: a project or local scope copy its project's committed
+	// settings enable, so the repository declares it and it is no gap
+	// (dcn-2612071544547822).
+	Declared bool `json:"declared,omitempty"`
 	// Step is what mends it, as WithSteps sets it: copyStep's words.
 	Step string `json:"step,omitempty"`
 
@@ -193,7 +197,15 @@ type Sources struct {
 	// release_sha, binary_sha256), already held to the shape their readers
 	// require.
 	DownloadRecords []string
+	// Committed returns the bytes of the file at rel (slash-separated) as
+	// committed at HEAD in the project folder, nil when it is not committed
+	// or could not be read. The front door asks git; nil declares nothing.
+	Committed func(project, rel string) []byte
 }
+
+// SettingsRel is the host's settings file a project keeps for each scope a
+// plugin copy is recorded at for it.
+var SettingsRel = map[string]string{"project": ".claude/settings.json", "local": ".claude/settings.local.json"}
 
 // PluginIDShape is the plugin id abcd reads from the host's record: its own
 // name and a marketplace name of a plain shape. Any other id under abcd's
@@ -452,6 +464,7 @@ func (r *reader) readPlugins(inv *Inventory) {
 					c.Kind, c.What = KindPluginLocal, "plugin, local scope"
 				}
 				c.project = ours
+				c.Declared = r.declared(ours, e.Scope, id)
 			default:
 				inv.Partial = append(inv.Partial, "a plugin copy at a scope abcd does not know was not read")
 				continue
@@ -476,6 +489,27 @@ func (r *reader) ourProject(p string) string {
 		}
 	}
 	return ""
+}
+
+// declared reports whether the settings file the scope names, as committed
+// in project, enables the plugin id with true.
+func (r *reader) declared(project, scope, id string) bool {
+	rel := SettingsRel[scope]
+	if rel == "" || r.src.Committed == nil {
+		return false
+	}
+	raw := r.src.Committed(project, rel)
+	if len(raw) == 0 || len(raw) > maxRecordBytes {
+		return false
+	}
+	var s struct {
+		EnabledPlugins map[string]any `json:"enabledPlugins"`
+	}
+	if json.Unmarshal(raw, &s) != nil {
+		return false
+	}
+	on, _ := s.EnabledPlugins[id].(bool)
+	return on
 }
 
 // readRoot fills a plugin copy from its root: the manifest's version, the
