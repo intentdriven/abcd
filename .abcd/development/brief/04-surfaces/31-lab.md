@@ -356,9 +356,10 @@ opened on that home, so a link planted inside it cannot carry a write out.
 Labs that predate the keyed layout sit at the top of the store with their own
 index; the verb neither reads nor writes them.
 
-Bare invocation lists the repository's labs, read-only: each lab's pin, its
-probe count, and the gates holding it halted. An absent store is an empty list
-and is not created.
+Bare invocation counts the repository's labs, read-only, by what moves each
+on; its listing names each lab's probe count,
+question and the gates holding it halted, and the payload adds its pin. An
+absent store is an empty list and is not created.
 
 ## The lifecycle
 
@@ -496,7 +497,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd lab harvest`, `abcd lab matrix`, `abcd lab mint`, `abcd lab preflight`, `abcd lab record`, `abcd lab sweep`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd lab harvest`
 

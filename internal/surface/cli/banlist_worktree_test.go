@@ -42,20 +42,24 @@ func TestBanlistRendersTheLayerALinkedWorktreeInherits(t *testing.T) {
 	linked := linkedWorktree(t, repo)
 	t.Chdir(linked)
 
-	out := string(runCLI(t, "banlist"))
-	if !strings.Contains(out, "inherited from the primary checkout") {
-		t.Fatalf("the worktree render does not name the inherited layer:\n%s", out)
+	bare := string(runCLI(t, "banlist"))
+	if !strings.Contains(bare, "1 inherited key") || !strings.Contains(bare, "from the primary checkout") {
+		t.Fatalf("the worktree render does not count the inherited layer:\n%s", bare)
+	}
+	out := string(runCLI(t, "banlist", "list"))
+	if !strings.Contains(out, "Inherited") || !strings.Contains(out, "primary checkout") {
+		t.Fatalf("the worktree list does not name the inherited layer:\n%s", out)
 	}
 	if !strings.Contains(out, "widget-partner") {
 		t.Errorf("the inherited layer's key is not rendered:\n%s", out)
 	}
-	if strings.Contains(out, "widgetworks") {
-		t.Errorf("the render leaks the pattern; private entries render by key only:\n%s", out)
+	if strings.Contains(bare+out, "widgetworks") {
+		t.Errorf("the render leaks the pattern; private entries render by key only:\n%s%s", bare, out)
 	}
 
 	// `list --private` is the same read scoped to one layer, so it must agree.
 	scoped := string(runCLI(t, "banlist", "list", "--private"))
-	if !strings.Contains(scoped, "inherited from the primary checkout") {
+	if !strings.Contains(scoped, "Inherited") || !strings.Contains(scoped, "widget-partner") {
 		t.Errorf("`banlist list --private` omits the inherited layer:\n%s", scoped)
 	}
 }
@@ -153,6 +157,7 @@ func TestBanlistNeverRendersThePrimaryCheckoutsPath(t *testing.T) {
 
 	renders := map[string]string{
 		"text `banlist`":                string(runCLI(t, "banlist")),
+		"text `banlist list`":           string(runCLI(t, "banlist", "list")),
 		"text `banlist list --private`": string(runCLI(t, "banlist", "list", "--private")),
 		"json `banlist`":                string(runCLI(t, "--json", "banlist")),
 		"json `banlist list --private`": string(runCLI(t, "--json", "banlist", "list", "--private")),
@@ -174,7 +179,8 @@ func TestBanlistNeverRendersThePrimaryCheckoutsPath(t *testing.T) {
 		if !strings.Contains(out, marker) {
 			t.Errorf("%s does not say the layer was inherited, so the remedy is invisible:\n%s", name, out)
 		}
-		if !strings.Contains(out, "widget-partner") {
+		// Bare counts the keys; every other render names them.
+		if name != "text `banlist`" && !strings.Contains(out, "widget-partner") {
 			t.Errorf("%s omits the inherited entry's key:\n%s", name, out)
 		}
 	}

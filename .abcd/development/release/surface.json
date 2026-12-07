@@ -541,7 +541,7 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.",
+      "sentence": "Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.",
       "flags": []
     },
     {
@@ -1314,8 +1314,23 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd checklist add",
@@ -1971,8 +1986,16 @@
       "hidden": false,
       "group": "release",
       "block": "people",
-      "sentence": "Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
-      "flags": []
+      "sentence": "Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd embargo check",
@@ -3609,8 +3632,16 @@
       "hidden": false,
       "group": "checks",
       "block": "people",
-      "sentence": "List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd lab harvest",

@@ -58,7 +58,7 @@ var sentences = map[string]string{
 	"abcd ahoy worktree trim-cache": "Delete the Go build cache's oldest entries down to its size limit: " +
 		"Writes its answer for the next lane; refuses a cache it cannot prove is Go's.",
 
-	"abcd banlist": "Render both banned-names layers: " +
+	"abcd banlist": "Count both banned-names layers' entries, keys only: " +
 		"Writes nothing; refuses an unknown word without echoing it.",
 	"abcd banlist add": "Add one banned-name entry to the layer a flag names: " +
 		"Writes that layer's store; refuses without exactly one of --private or --public.",
@@ -105,7 +105,7 @@ var sentences = map[string]string{
 	"abcd capture wontfix": "Move an open issue to wontfix/ with the reason it is not acted on: " +
 		"Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
 
-	"abcd checklist": "List this working copy's checklist, every item and field: " +
+	"abcd checklist": "Count this working copy's checklist items by state, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd checklist add": "Add one item to the checklist under a new stable id: " +
 		"Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
@@ -327,7 +327,7 @@ var sentences = map[string]string{
 	"abcd intent unhold": "Lift an intent's hold: " +
 		"Writes the removal of its held line; refuses a record not held.",
 
-	"abcd embargo": "Keep private advisories off the public ledger, naming those ready to publish: " +
+	"abcd embargo": "Keep private advisories off the public ledger, counting those ready to publish: " +
 		"Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
 	"abcd embargo check": "Check a commit range or texts for what would disclose an advisory under embargo: " +
 		"Writes nothing; refuses on each id, reserved CVE id, title or store path found.",
@@ -344,7 +344,7 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
-	"abcd lab": "List this repository's labs with their pins, probe counts and halts: " +
+	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd lab harvest": "Assemble a lab's harvest with its capture candidates: " +
 		"Writes harvest/harvest.md; refuses a finding its probe records cannot back, or a hand-written harvest.",

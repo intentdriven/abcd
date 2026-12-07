@@ -1,6 +1,6 @@
 ---
 name: embargo
-description: "Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb."
+description: "Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb."
 argument-hint: "[intake | triage <iss-N|GHSA-id> <verdict> --by <who> [--reason <why>] [--exists-without <why> --cannot-help <why>] [--dry-run] | fixed <iss-N|GHSA-id> <commit>... [--replace] | queue | close <iss-N|GHSA-id> [--approve <digest>] | check [--range <a>..<b>] [--file <path>|-]... [--allow <GHSA-id>]... | publish [--release <vX.Y.Z>] [--approve <digest>]]"
 block: people
 ---
@@ -59,7 +59,10 @@ Origin's tags and GitHub's release are read only for a release tag that holds
 a fix, so a fix in no tag asks nothing of the network; an answer that cannot be
 had leaves that advisory waiting, with the reason, rather than refusing the
 listing. A repository with no embargo store reports `no_store: true` and makes
-none.
+none. In a terminal, bare `abcd embargo` counts the advisories held by state,
+each state with the command that moves it on, and names no advisory or record;
+`abcd embargo --list` lists each by its record id and advisory id under its
+state, with its publish command or its reason.
 
 The listing writes nothing and publishes nothing, while the person is away as
 while they are present. Ready means the person can publish now, never that

@@ -46,10 +46,7 @@ func newBanlistCommand(asJSON *bool) *cobra.Command {
 				return usageError("abcd banlist", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, rep, func(w io.Writer) {
-				renderPrivateLayer(w, rep.Private)
-				renderInheritedPrivateLayer(w, rep.Inherited)
-				fmt.Fprintln(w)
-				renderPublicLayer(w, rep.Public)
+				writeSummary(w, banlistSummary(rep), false)
 			})
 		},
 	}
@@ -122,25 +119,23 @@ func newBanlistListCommand(asJSON *bool) *cobra.Command {
 				}
 				view := privateView{PrivateReport: rep, Inherited: inherited}
 				return render(cmd.OutOrStdout(), *asJSON, view, func(w io.Writer) {
-					renderPrivateLayer(w, rep)
-					renderInheritedPrivateLayer(w, inherited)
+					writeSummary(w, banlistRowsSummary(banlistLayers{Private: &rep, Inherited: inherited}, "private"), false)
 				})
 			case public:
 				rep, err := banlist.ListPublic(root)
 				if err != nil {
 					return usageError("abcd banlist list", err)
 				}
-				return render(cmd.OutOrStdout(), *asJSON, rep, func(w io.Writer) { renderPublicLayer(w, rep) })
+				return render(cmd.OutOrStdout(), *asJSON, rep, func(w io.Writer) {
+					writeSummary(w, banlistRowsSummary(banlistLayers{Public: &rep}, "public"), false)
+				})
 			}
 			rep, err := banlist.List(root)
 			if err != nil {
 				return usageError("abcd banlist list", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, rep, func(w io.Writer) {
-				renderPrivateLayer(w, rep.Private)
-				renderInheritedPrivateLayer(w, rep.Inherited)
-				fmt.Fprintln(w)
-				renderPublicLayer(w, rep.Public)
+				writeSummary(w, banlistRowsSummary(banlistLayers{Private: &rep.Private, Inherited: rep.Inherited, Public: &rep.Public}, "list"), false)
 			})
 		},
 	}
@@ -313,48 +308,6 @@ func plural(n int) string {
 	return "ies"
 }
 
-// renderPrivateLayer prints the private layer by key. It states the layer's reach
-// plainly: the guard is local by construction, so a reader must never infer CI
-// coverage from a populated list.
-func renderPrivateLayer(w io.Writer, rep banlist.PrivateReport) {
-	fmt.Fprintf(w, "private layer — %s\n", rep.Path)
-	if !rep.Present {
-		fmt.Fprintln(w, "  INACTIVE on this machine: the store is absent, so nothing is checked against it.")
-		fmt.Fprintln(w, "  opt in with: abcd banlist add --private <key> <pattern>")
-	} else {
-		for _, e := range rep.Entries {
-			fmt.Fprintf(w, "  %s (line %d)\n", termsafe.Sanitize(e.Key), e.Line)
-		}
-		if len(rep.Entries) == 0 {
-			fmt.Fprintln(w, "  no entries")
-		}
-		fmt.Fprintln(w, "  keys only: the pattern values never reach any output, by design")
-		if rep.NotIgnored {
-			fmt.Fprintf(w, "  WARNING: git does NOT ignore %s — it is one `git add -A` from committing\n", rep.Path)
-			fmt.Fprintf(w, "  the patterns it holds; add `%s/` to .gitignore before you rely on this layer\n", banlist.PrivateDirRelPath)
-		}
-		if rep.IgnoreUnanswerable {
-			fmt.Fprintf(w, "  WARNING: git cannot answer whether it ignores %s (git absent from PATH,\n", rep.Path)
-			fmt.Fprintln(w, "  an unreadable repository, or an ownership refusal) — the untracked-store proof this")
-			fmt.Fprintln(w, "  layer rests on is missing; restore git's answer before you rely on it")
-		}
-		if !rep.Keyed && len(rep.Entries) > 0 {
-			fmt.Fprintln(w, "  format: LEGACY (no `# abcd-banlist: keyed` first line) — every line is one whole-line")
-			fmt.Fprintln(w, "  pattern and `add`/`remove` refuse until you add that line and give each entry a key")
-		}
-		// The two failure directions are reported apart because they need opposite
-		// responses: an unusable line stops every commit until it is fixed, an inert
-		// one stops nothing and leaves the name unguarded while looking healthy.
-		for _, line := range rep.Malformed {
-			fmt.Fprintf(w, "  line %d is not usable by the guard's engine — the pre-commit guard refuses every commit until it is fixed\n", line)
-		}
-		for _, line := range rep.Inert {
-			fmt.Fprintf(w, "  line %d uses a Perl-style escape or a `(?…)` group; the guard's POSIX grep reads it as an extended regular expression, which may match differently than written (grep implementations diverge) — the guard does NOT refuse it, so verify it against the guard's grep\n", line)
-		}
-	}
-	fmt.Fprintln(w, "  reach: "+banlist.PrivateReachNote)
-}
-
 // privateView is the JSON envelope `abcd banlist list --private` renders: the
 // private layer of the checkout the verb ran in, plus — in a LINKED git worktree —
 // the layer it inherits from its primary checkout.
@@ -365,50 +318,6 @@ func renderPrivateLayer(w io.Writer, rep banlist.PrivateReport) {
 type privateView struct {
 	banlist.PrivateReport
 	Inherited *banlist.InheritedReport `json:"inherited,omitempty"`
-}
-
-// renderInheritedPrivateLayer prints the layer a LINKED git worktree inherits from
-// its primary checkout, and prints NOTHING where there is nothing to inherit.
-//
-// The local tier is per-worktree and gitignored, so a `git worktree add` checkout
-// has no store of its own — and the committed guard resolves and enforces the
-// primary checkout's there (itd-150). Omitting the layer here would leave this
-// render saying "INACTIVE on this machine" about a worktree whose every commit is
-// being checked, which is the one disagreement between a board and its guard that
-// cannot be allowed to stand.
-func renderInheritedPrivateLayer(w io.Writer, rep *banlist.InheritedReport) {
-	if rep == nil {
-		return
-	}
-	// The store is named RELATIVE to the other checkout, and the other checkout is
-	// not named at all — the same restraint the committed shell guard applies, for
-	// the same reason. A checkout's directory name is very often a private name its
-	// own store bans (a project codename is the commonest entry there is), and this
-	// layer's contract is that no pattern value reaches output. RedactHome is not
-	// enough here: it rewrites a `$HOME` prefix and leaves the directory name — the
-	// banned string — printed in full, and this line renders on the success path of
-	// an ordinary status read, into scrollback, transcripts and CI logs.
-	fmt.Fprintf(w, "  inherited from the primary checkout — its %s\n",
-		termsafe.Sanitize(rep.Private.Path))
-	fmt.Fprintln(w, "  this is a linked git worktree; the guard reads the primary checkout's store as a")
-	fmt.Fprintln(w, "  fallback, so these entries are enforced here too. The fallback is READ-SIDE only:")
-	fmt.Fprintln(w, "  `add --private` here writes to THIS worktree's store, which the primary checkout's")
-	fmt.Fprintln(w, "  own guard does not read — declare a name in the checkout that must enforce it")
-	for _, e := range rep.Private.Entries {
-		fmt.Fprintf(w, "    %s (line %d)\n", termsafe.Sanitize(e.Key), e.Line)
-	}
-	if len(rep.Private.Entries) == 0 {
-		fmt.Fprintln(w, "    no entries")
-	}
-	// The same two failure directions the local layer reports, for the same reason:
-	// an unusable line in the INHERITED store stops every commit in this worktree,
-	// and the remedy is in the other checkout.
-	for _, line := range rep.Private.Malformed {
-		fmt.Fprintf(w, "    line %d is not usable by the guard's engine — the pre-commit guard refuses every commit until it is fixed in the primary checkout\n", line)
-	}
-	for _, line := range rep.Private.Inert {
-		fmt.Fprintf(w, "    line %d uses a Perl-style escape or a `(?…)` group; the guard's POSIX grep may match it differently than written — verify it against the guard's grep\n", line)
-	}
 }
 
 // banlistHealthLines renders ahoy's name-guard verdict: what occupies each hook
@@ -527,27 +436,6 @@ func pluralS(n int) string {
 		return ""
 	}
 	return "s"
-}
-
-// renderPublicLayer prints the public family in full: committed config is
-// reviewable config, so its patterns belong on screen.
-func renderPublicLayer(w io.Writer, rep banlist.PublicReport) {
-	fmt.Fprintf(w, "public layer — %s\n", rep.Path)
-	if !rep.Present {
-		fmt.Fprintln(w, "  absent: this repo has no docs-lint config, so no public token is gated")
-		return
-	}
-	for _, e := range rep.Entries {
-		owner := "hand-curated"
-		if e.Managed {
-			owner = "verb-managed"
-		}
-		fmt.Fprintf(w, "  %-32s %-8s %-13s %s\n", termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Severity), owner, termsafe.Sanitize(e.Pattern))
-	}
-	if len(rep.Entries) == 0 {
-		fmt.Fprintln(w, "  no entries")
-	}
-	fmt.Fprintln(w, "  reach: enforced deterministically by `abcd lint docs` in CI, with the per-line escape")
 }
 
 // stdinPattern is the pattern argument that means "read the pattern from stdin".
