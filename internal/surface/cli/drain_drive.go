@@ -533,12 +533,12 @@ func driveBeforeStage(sig *driveSignals, repoRoot string, p runner.Profile, o lo
 // read ("" when one was), and holds the full plan's holds line. It returns
 // the full plan for the head of the drive's log, whichever way the drive was
 // started.
-func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string) (bool, *drivescreen.Plan, error) {
+func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string, drain loop.DrainProgress) (bool, *drivescreen.Plan, error) {
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
 	rows := []drivescreen.Row{
-		{Label: "cap", Text: driveCapLine(f.maxLanes)},
+		{Label: "cap", Text: driveCapLine(f.maxLanes, drain)},
 		{Label: "estimate", Text: driveEstimateLine(f.maxLanes, runs)},
 		{Label: "bound", Text: "ends " + b.endsPlanLine() + "; a time, not a limit on what it spends"},
 		{Label: "drain", Text: strings.TrimPrefix(found, "drain: ")},
@@ -621,12 +621,26 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 }
 
 // driveCapLine is the full plan's `cap` line after its label: the drive's own
-// cap across the drains it works, or none, when only its end time ends it.
-func driveCapLine(maxLanes int) string {
+// cap across the drains it works, or none, when only its end time ends it, and
+// the cap of the drain in progress where it has one. That cap holds: the drive
+// gives a drain in progress no cap of its own, so the drain stops at its cap and
+// the drive begins the next drain itself (iss-2612071552396111).
+func driveCapLine(maxLanes int, drain loop.DrainProgress) string {
+	line := "none: the drive opens lanes until its end time, beginning each next drain itself"
 	if maxLanes > 0 {
-		return fmt.Sprintf("%d lane(s) in all, across the drains this drive works (--max)", maxLanes)
+		line = fmt.Sprintf("%d lane(s) in all, across the drains this drive works (--max)", maxLanes)
 	}
-	return "none: the drive opens lanes until its end time, beginning each next drain itself"
+	if !drain.Live || drain.Max <= 0 {
+		return line
+	}
+	held := fmt.Sprintf("the drain in progress keeps its cap of %d lanes, %d of them left", drain.Max, max(drain.Max-drain.Lanes, 0))
+	if drain.Lanes >= drain.Max {
+		held = fmt.Sprintf("the drain in progress has reached its cap of %d lanes, so it ends at the first move", drain.Max)
+	}
+	if maxLanes > 0 {
+		return line + "; " + held + ", and the drive begins the next drain itself"
+	}
+	return "none of the drive's own: " + held + ", then the drive begins each next drain itself, with no cap, until its end time"
 }
 
 // driveEstimateLine is the full plan's `estimate` line after its label: the
@@ -841,6 +855,11 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
 	}
+	// The plan's cap line names the cap of the drain in progress, which holds.
+	drain, err := loop.ReadDrainProgress(repoRoot)
+	if err != nil {
+		return driveFail(cmd, asJSON, f, nil, err)
+	}
 	// With no cap of its own the drive opens lanes until its end time, so its
 	// estimate is a lane's; with one it is the cap's.
 	lanes := max(f.maxLanes, 1)
@@ -872,7 +891,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if starting.Err() != nil {
 			return &exitError{Code: driveKilledExit, Msg: driveLine + "interrupted before the question (nothing started, nothing reserved)"}
 		}
-		yes, plan, err := driveConsent(cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found)
+		yes, plan, err := driveConsent(cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found, drain)
 		if err != nil {
 			return err
 		}

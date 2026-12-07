@@ -285,7 +285,9 @@ terminal and in UTC elsewhere; `runs on`, the runner and the
 login; `review`, the reviewers by name (`ruthless and security reviewers`); `first`, the
 one short live check of the login; and the question,
 `Start? [y/N, ? shows the full plan]`. `?` at the question shows the full plan,
-wrapped at word breaks to the window, and asks again: its cap and estimate in full, the
+wrapped at word breaks to the window, and asks again: its cap and estimate in full (where
+the drain in progress carries a cap of its own, the `cap:` line names it and the lanes it
+has left, since that cap holds and the drive begins the next drain itself after it), the
 end, the drain it finds on its `drain:` line, the runner and the route, the models and
 efforts the review runs, and the rest of what the yes covers. `y` or `yes` starts, and
 any other answer is a no. `--yes` is the scripted answer: it shows the short lines and

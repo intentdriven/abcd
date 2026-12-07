@@ -479,7 +479,9 @@ A drive works many drains (spc-2611251810508418 step 4): the lane cap a person g
 `TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain
 it works, none by default, and a drain it begins has no cap of its own
 (`TerminalOptions.Drain.Max` is refused). A drain in progress with a cap of its own is
-driven to it. A drain that ends at its own cap is followed by the next; an outage or
+driven to it, and the full plan's `cap:` line says so with the lanes it has left
+(`loop.ReadDrainProgress`), so it never reads none above a `drain:` line naming a cap
+(iss-2612071552396111). A drain that ends at its own cap is followed by the next; an outage or
 origin ends no drain a bounded drive works, since its move waits them out inside it
 (dcn-2611282046227426). The drive says "began drain <n> of this drive", and its next
 move begins a drain, which resolves its
