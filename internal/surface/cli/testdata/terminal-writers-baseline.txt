@@ -16,9 +16,6 @@ ahoy_credential.go runCredentialList 1
 archive.go renderArchive 4
 banlist.go newBanlistAddCommand 3
 banlist.go newBanlistRemoveCommand 2
-banlist.go renderInheritedPrivateLayer 2
-banlist.go renderPrivateLayer 1
-banlist.go renderPublicLayer 1
 board.go boardFindings 1
 board.go boardPresence 3
 board_oracle.go boardOracle 3
@@ -109,7 +106,6 @@ embargo.go renderEmbargoCheck 2
 embargo.go renderEmbargoClose 1
 embargo.go renderEmbargoIntake 2
 embargo.go renderEmbargoPublish 3
-embargo.go renderEmbargoStatus 1
 embargo.go renderEmbargoTriage 4
 embargo.go renderForgeEnds 1
 embargo.go renderRestores 2
@@ -165,7 +161,6 @@ intent_interview.go newIntentInterviewCommand 5
 intent_prepass.go newIntentPrepassCommand 3
 lab.go newLabMintCommand 1
 lab.go renderHarvest 4
-lab.go renderLabList 1
 lab.go renderPreflight 1
 lab.go renderSweep 3
 lab_matrix.go renderMatrixPlan 7

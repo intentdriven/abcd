@@ -12,8 +12,6 @@ abcd ahoy install --outbound	cli.go newAhoyCommand
 abcd ahoy install --readme-parts	cli.go newAhoyCommand
 abcd ahoy uninstall	cli.go newAhoyCommand
 abcd ahoy worktree prune	ahoy_worktree.go newAhoyWorktreePruneCommand
-abcd banlist list --private	banlist.go newBanlistListCommand
-abcd banlist list --public	banlist.go newBanlistListCommand
 abcd build	build.go newBuildCommand
 abcd capture list	cli.go newCaptureCommand
 abcd capture list --resolved	cli.go newCaptureCommand

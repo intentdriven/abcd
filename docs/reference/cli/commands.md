@@ -473,7 +473,7 @@ abcd announce merging iss-2609010000000001
 
 ### `abcd banlist`
 
-Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.
+Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.
 
 **Usage:** `abcd banlist`
 
@@ -1151,15 +1151,18 @@ abcd capture wontfix iss-2609010000000001 "the behaviour is the documented one" 
 
 ### `abcd checklist`
 
-List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout.
+Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd checklist`
+**Usage:** `abcd checklist [flags]`
 
 The working copy's checklist: what the session is working on, what it waits on
 and what it has promised, kept in .abcd/.work.local/checklist.json so it
 survives compaction and crashes. One file per working copy.
 
-Bare `abcd checklist` lists every item with every field and writes nothing.
+Bare `abcd checklist` counts the items by state and names the few whose next
+look has passed or that have been working longest; --list lists every item,
+its id, state and title, --state <state> those in one state, and `show <id>`
+every field of one. None of them writes anything.
 The reader validates and scans the file; one that fails is passed over for the
 last copy a checked write produced, and the first line says why. `add`, `set`
 and the bare list are the session's verbs; edit the file by hand and the reader
@@ -1170,6 +1173,13 @@ field for secrets. A refusal names the field and the rule or the pattern kind,
 never the value, exits 2 and writes nothing. updated_by is the host's session
 id where the host exports one, otherwise the name the away record would give
 the writer. No verb makes a network request.
+
+**Flags:**
+
+```
+      --list[=true|false]   list every item, its id, state and title, one row each; writes nothing
+      --state string        list only the items in one state: working | waiting | done | dropped
+```
 
 **Example:**
 
@@ -2246,9 +2256,9 @@ abcd drain --drive
 
 ### `abcd embargo`
 
-Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.
+Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.
 
-**Usage:** `abcd embargo`
+**Usage:** `abcd embargo [flags]`
 
 Keep this repository's private security advisories private until their fix
 ships. Each advisory GitHub holds in triage or draft becomes a private record
@@ -2263,17 +2273,24 @@ token. close and publish each act on GitHub only with --approve naming the
 digest of exactly the text or plan they showed, and a host passes it only
 after the person, in that session, has seen it and said yes.
 
-Bare, it lists each advisory judged a vulnerability and not yet closed or
-published: ready to publish when a published release holds every fix commit
-recorded for it (`abcd embargo fixed`, or the fix commit its private record,
-resolved in the store, names), naming that release and the publish command
-that shows its plan; waiting, with why, when its fix is recorded and not yet
-in one; or with no fix recorded. Which release holds a fix is read from the
+Bare, it counts each advisory judged a vulnerability and not yet closed or
+published by its state, and --list lists each by its record and advisory id:
+ready to publish when a published release holds every fix commit recorded for
+it (`abcd embargo fixed`, or the fix commit its private record, resolved in
+the store, names), with the publish command that shows its plan, naming that
+release; waiting, with why, when its fix is recorded and not yet in one; or
+with no fix recorded. Which release holds a fix is read from the
 commits as stored; origin's tags and GitHub's release are read only for a
 release tag that holds one. Bare writes nothing and publishes nothing; `abcd
 embargo queue` is the act that queues a step for the person's return.
 
 Exit 2 on a refusal (nothing written) and on a check finding.
+
+**Flags:**
+
+```
+      --list[=true|false]   list each advisory held, by state, with its record and advisory id; writes nothing
+```
 
 **Example:**
 
@@ -5175,9 +5192,9 @@ abcd intent unhold itd-2609010000000001
 
 ### `abcd lab`
 
-List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.
+Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.
 
-**Usage:** `abcd lab`
+**Usage:** `abcd lab [flags]`
 
 A lab is a throwaway world pinned at one commit of this repository, run to
 answer one question. Its evidence lives at the operator level, in
@@ -5185,8 +5202,9 @@ answer one question. Its evidence lives at the operator level, in
 store uses), and its knowledge enters the record only through capture:
 nothing any lab verb does writes into the repository.
 
-Bare `abcd lab` lists this repository's labs, read-only: each lab's pin,
-probe count, and whether a gate holds it halted.
+Bare `abcd lab` counts this repository's labs by what moves each on, read-only;
+--list lists each lab, its probe count, its question and whether a gate holds
+it halted, and --json adds its pin.
 
 A gate refusal halts the lab and is recorded as a finding in its findings
 log rather than adapted around: the preflight and the retraction sweep exit 1
@@ -5195,6 +5213,12 @@ recorded — until the same gate passes again. The finding stays.
 
 Exit 2 on a refusal of the request itself (no checkout, an unknown lab, a bad
 name or question); nothing is written on any of them.
+
+**Flags:**
+
+```
+      --list[=true|false]   list every lab, its probe count, question and halts; writes nothing
+```
 
 **Example:**
 

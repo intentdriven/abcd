@@ -142,8 +142,8 @@ func TestBanlistFindsTheRepoStoreWhenGitRefuses(t *testing.T) {
 	gitRefusesOwnership(t, sub)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"banlist"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("banlist exit = %d, stderr = %s", code, stderr.String())
+	if code := Run([]string{"banlist", "list"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("banlist list exit = %d, stderr = %s", code, stderr.String())
 	}
 	out := stdout.String()
 	if !strings.Contains(out, "widget-partner") {
@@ -152,7 +152,7 @@ func TestBanlistFindsTheRepoStoreWhenGitRefuses(t *testing.T) {
 	if !strings.Contains(out, "harness/gemini") {
 		t.Errorf("the repo's public config was not found either:\n%s", out)
 	}
-	if strings.Contains(out, "INACTIVE") {
+	if strings.Contains(out, "inactive") {
 		t.Errorf("a populated private store was reported inactive:\n%s", out)
 	}
 	if strings.Contains(out, "widgetworks") {

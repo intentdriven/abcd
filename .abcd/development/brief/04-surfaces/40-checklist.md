@@ -33,7 +33,9 @@ the process, touching no network.
 | `show` | — | shipped |
 | `render` | — | shipped |
 
-The bare verb lists every item and field and writes nothing. Adding an item
+The bare verb counts the items by state and names, by id, those whose next
+look has passed and the oldest working ones; its listing names every id, or
+those in one state, and none of them writes anything. Adding an item
 mints a stable short id made from its title; setting changes an item's state,
 its references or both; showing shows one item; rendering prints the list as
 one block of text, open items first.
@@ -198,7 +200,10 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd checklist add`, `abcd checklist render`, `abcd checklist set`, `abcd checklist show`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
+| `--state` | string |
 
 ### `abcd checklist add`
 

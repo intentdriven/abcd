@@ -202,6 +202,7 @@ func closedSets() map[[2]string][]string {
 		{"abcd decide", "door"}:                     decisions.Doors(),
 		{"abcd decide", "risk"}:                     decisions.Risks(),
 		{"abcd capture wontfix", "production-mode"}: provenance.ModeNames(),
+		{"abcd checklist", "state"}:                 enumWords(checklist.States()),
 		{"abcd checklist set", "state"}:             enumWords(checklist.States()),
 		{"abcd history capture", "kind"}:            history.Routes(),
 		{"abcd history reconstruct", "mode"}:        history.ReconstructModes(),

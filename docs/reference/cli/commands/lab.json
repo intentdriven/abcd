@@ -3,9 +3,14 @@
   "commands": [
     {
       "path": "abcd lab",
-      "sentence": "List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.",
+      "sentence": "Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.",
       "usage": "abcd lab [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd lab",
       "subcommands": [
