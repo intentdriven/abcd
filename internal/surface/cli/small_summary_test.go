@@ -443,7 +443,7 @@ func TestLibraryListSummaryLayout(t *testing.T) {
 		"  conf2026a     problem   no text.md",
 		"  0123456789ab  headroom  warn +5%, block +10%",
 		"",
-		"  corpus · ~/.abcd/sources",
+		"  corpus · /srv/the-corpus",
 		"  concept · 15 pages",
 		"  method · 10 pages",
 		"  last ingest · 2026-12-11",
@@ -462,11 +462,11 @@ func TestLibraryListSummaryLayout(t *testing.T) {
 		"  conf2026a     problem   no text.md",
 		"  0123456789ab  headroom  warn +5%…",
 		"",
-		"  corpus · ~/.abcd/sources",
+		"  corpus · /srv/the-corpus",
 		"  concept · 15 pages",
 		"  method · 10 pages",
 		"  last ingest · 2026-12-11",
 		"  Quotation-budget headroom",
 	}
-	smallGolden(t, "libraryList", libraryRowsSummary(smallLibrary()), want, want40, map[int]string{1: "  \x1b[1mabcd library\x1b[0m \x1b[2mlist\x1b[0m", 12: "  \x1b[1mcorpus\x1b[0m · ~/.abcd/sources", 16: "  Quotation-budget headroom"})
+	smallGolden(t, "libraryList", libraryRowsSummary(smallLibrary()), want, want40, map[int]string{1: "  \x1b[1mabcd library\x1b[0m \x1b[2mlist\x1b[0m", 12: "  \x1b[1mcorpus\x1b[0m · /srv/the-corpus", 16: "  Quotation-budget headroom"})
 }

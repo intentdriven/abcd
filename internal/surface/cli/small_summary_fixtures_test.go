@@ -84,7 +84,7 @@ func smallSite() site.Status {
 }
 
 func smallImplement() implementStatusOutput {
-	return implementStatusOutput{Dir: "~/.abcd.noindex/runs/x",
+	return implementStatusOutput{Dir: "/srv/runs/x",
 		Window:   &implement.WindowState{Mode: "shared", Since: smallAt, SetBy: "s-1"},
 		Sessions: []implement.Session{{Session: "s-1", Role: implement.RoleFirst}, {Session: "s-2", Role: implement.RoleSecond, Ceiling: 3}},
 		Claims: []implement.ClaimState{
@@ -102,7 +102,7 @@ func smallReading() reading.Status {
 
 func smallLibrary() libraryStatus {
 	return libraryStatus{
-		Corpus: &source.StatusReport{Present: true, Dir: "~/.abcd/sources", Confidential: 8, Public: 4,
+		Corpus: &source.StatusReport{Present: true, Dir: "/srv/the-corpus", Confidential: 8, Public: 4,
 			Ledgers:  []source.LedgerCount{{Repo: "abcd", Lines: 30}, {Repo: "widgets", Lines: 10}},
 			Problems: []source.Problem{{Key: "conf2026a", Reason: "no text.md"}}},
 		Memory: &memory.BareStatus{StorePresent: true, Pages: 25, ByClass: []memory.ClassCount{{Class: "concept", Count: 15}, {Class: "method", Count: 10}},
