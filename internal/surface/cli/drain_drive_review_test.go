@@ -830,6 +830,10 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 	// criterion 10), left to lapse unless a live driver renews it (keepUnstopped), so the
 	// stop's line never says the reservation is always released; the drive's end names
 	// what is kept (sayKept, runRenewers), and the notice is short (iss-2612071556025819).
+	// This stop comes before any run, so nothing is kept here: the end's line naming the
+	// kept run and the release by hand is pinned by
+	// TestALetGoTheComparisonStopsNamesAKeptHoldAsKept, and its renewers by
+	// TestAKeptHoldALiveDriverWorksKeepsItsRenewals, both in the loop package.
 	if said := errb.String(); strings.Contains(said, "reservation is released") || !strings.Contains(said, "press Ctrl-C again") {
 		t.Errorf("the stop's line claims every reservation is released, or says no way to quit now:\n%s", said)
 	}
