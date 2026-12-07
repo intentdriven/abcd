@@ -437,7 +437,13 @@ is the card for the lane in hand (the header with the lane's mark, short id, tit
 age; the stages done; the latest failed round; the stage running, its round, its time and
 the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
 the last row: the state as `loop.DriveLine` composes it, the issues taken, landed, in
-hand and queued, the yours count, and the clock. Each issue reaching an outcome prints
+hand and queued, the yours count, and the clock. With no lane taken the counts are all
+nought, so the bar names the stage in their place: `judging <n> issues` while the drive
+works, n the latest judgement's eligible count or, before one, the header's
+(`Model.Candidates`), and `no lanes yet` otherwise (iss-2612071558445690). A judge's
+start is a note naming its issue (`judging iss-<id>`, `Options.JudgeStarting`), and its
+return a note with what it answered (`Options.JudgeEnded`, `loop.judgeSaid`), so a run of
+judges reads as progress (iss-2612071601127378). Each issue reaching an outcome prints
 two lines above it, its mark and title and then what became of it. No row wraps; a
 narrow window cuts each line and sheds the card's lines before the bars. A line on
 standard error, where it is the same terminal, prints above the region. While the region

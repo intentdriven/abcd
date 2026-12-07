@@ -1132,7 +1132,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		out = errOut
 	}
 	scr := newDriveScreen(driveScreenConfig{out: out, err: errOut, inReader: cmd.InOrStdin(), log: lg.detail, look: f.look, now: driveScreenNow,
-		repoRoot: repoRoot, logPath: lg.path})
+		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues})
 	if driveScreenMade != nil {
 		driveScreenMade(scr, cmd.ErrOrStderr())
 	}
@@ -1268,6 +1268,9 @@ type driveLogged struct {
 	detail io.Writer
 	// path is the log's path in the checkout, "" where none opened.
 	path string
+	// issues is the count of eligible issues the header named; below
+	// zero where none was read.
+	issues int
 }
 
 // driveLogHolder is the drive's one log for the life of its process
@@ -1280,6 +1283,7 @@ type driveLogHolder struct {
 	opened bool
 	file   *os.File
 	rel    string
+	issues int
 	// in and look are the drive's input and look, which decide the frame the
 	// head of the log's path is drawn in.
 	in   io.Reader
@@ -1290,11 +1294,11 @@ type driveLogHolder struct {
 // the same log after.
 func (h *driveLogHolder) on(repoRoot string, w io.Writer, plan *drivescreen.Plan) driveLogged {
 	if !h.opened {
-		h.file, h.rel = openDriveLog(repoRoot, w, h.in, h.look, plan)
+		h.file, h.rel, h.issues = openDriveLog(repoRoot, w, h.in, h.look, plan)
 		h.opened = true
 	}
 	say, detail := driveLogWriters(h.file, w)
-	return driveLogged{say: say, detail: detail, path: h.rel}
+	return driveLogged{say: say, detail: detail, path: h.rel, issues: h.issues}
 }
 
 // close closes the log, where one was opened.
@@ -1312,8 +1316,8 @@ func (h *driveLogHolder) close() {
 // yes covered, and the header at the log's head. Where no log can be opened it says so,
 // wrapped to the window and never cut, and prints the full plan on w instead, so what
 // the yes covered is kept where the person reads it; it returns nil then. It returns
-// the log's path in the checkout beside it.
-func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.Look, plan *drivescreen.Plan) (*os.File, string) {
+// the log's path in the checkout beside it, and the count the header named.
+func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.Look, plan *drivescreen.Plan) (*os.File, string, int) {
 	at := driveLogClock()
 	log, rel := driveLogFile(repoRoot, at)
 	frame := driveFrame(w, in, look)
@@ -1334,14 +1338,14 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 				fmt.Fprintln(w, l)
 			}
 		}
-		return nil, ""
+		return nil, "", issues
 	}
 	for _, l := range drivescreen.LogLines(frame, rel) {
 		fmt.Fprintln(w, l)
 	}
 	writeDrivePlan(log, plan)
 	fmt.Fprintln(log, at.UTC().Format(time.RFC3339)+" "+drivescreen.HeaderLine(driveLogFrame, issues, at))
-	return log, rel
+	return log, rel, issues
 }
 
 // driveLogFile makes a new drive log under the local tier, returning it and its path in

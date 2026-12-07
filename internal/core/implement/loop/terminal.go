@@ -697,6 +697,14 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 		}
 		t.showWorking(on)
 	}
+	// A judge names the issue it judges as it starts, and what it answered as it
+	// returns, so a run of judges reads as progress, not a loop (iss-2612071601127378).
+	t.o.Options.JudgeStarting = func(issue string) {
+		t.startedAgent = true
+		t.startJudge(issue)
+		t.showWorking(driveOnJudge)
+	}
+	t.o.Options.JudgeEnded = func(_, said string) { t.say("%s", said) }
 	// What a lane's agent does is asked of its runner only for a surface that
 	// takes typed events.
 	if o.Event != nil {
@@ -3482,6 +3490,17 @@ func (t *terminal) startCall(what string) {
 			e.Lane, e.Stage, e.Round = l.ID, string(l.Stage), laneRound(l, l.Stage)
 		}
 	}
+	t.setCall(e)
+	t.emit(e)
+}
+
+// startJudge says the drain's judge is starting over issue, as startCall says any
+// other agent is, the issue named.
+func (t *terminal) startJudge(issue string) {
+	issue = termsafe.Sanitize(issue)
+	t.beginCall("the " + RoleDrainJudge + " over " + issue)
+	// No Issue on the event: a judge is no lane, and a display files an event that names one as a run.
+	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Sentence: "judging " + issue}
 	t.setCall(e)
 	t.emit(e)
 }

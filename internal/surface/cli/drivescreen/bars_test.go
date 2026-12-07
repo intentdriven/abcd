@@ -441,3 +441,42 @@ func TestStatusBarTakesTheLoopsLineWhereTheSurfaceGivesIt(t *testing.T) {
 		t.Errorf("under the ASCII glyphs the bar is not the loop's line with the ASCII separator: %q", bar)
 	}
 }
+
+// TestBeforeTheFirstLaneTheStatusBarNamesTheStage: with no lane opened the bar
+// shows no bare 0/0 and no nought counts, and names the stage: the drain judging
+// the issues it counted, while the drive works (iss-2612071558445690).
+func TestBeforeTheFirstLaneTheStatusBarNamesTheStage(t *testing.T) {
+	since := time.Date(2026, 12, 7, 15, 58, 0, 0, time.UTC)
+	m := &Model{}
+	m.Apply(Event{At: since, Kind: KindJudged, Eligible: 988})
+	m.Set(State{Word: "working", Since: since, Written: since})
+	f := Frame{Cols: 80, Rows: 24, UTF8: true, Color: term.Ansi16}
+	got := f.StatusBar(m, since.Add(2*time.Minute)).text()
+	if !strings.Contains(got, "judging 988 issues") || strings.Contains(got, "0/") || strings.Contains(got, "0 landed") {
+		t.Errorf("before the first lane the bar reads %q", got)
+	}
+}
+
+// TestTheStatusBarNamesTheStartsCountUntilAJudgement: before any judgement the bar
+// names the count the header named, and with none known, the stage alone; a wait
+// before the first lane names no stage it is not in.
+func TestTheStatusBarNamesTheStartsCountUntilAJudgement(t *testing.T) {
+	since := time.Date(2026, 12, 7, 15, 58, 0, 0, time.UTC)
+	f := Frame{Cols: 80, Rows: 24, UTF8: true, Color: term.Ansi16}
+	for _, c := range []struct {
+		word       string
+		candidates int
+		want       string
+	}{
+		{"working", 988, "judging 988 issues"},
+		{"working", 1, "judging 1 issue"},
+		{"working", 0, "judging the issues"},
+		{"waiting", 988, "no lanes yet"},
+	} {
+		m := &Model{Candidates: c.candidates}
+		m.Set(State{Word: c.word, Since: since, Written: since})
+		if got := f.StatusBar(m, since.Add(time.Minute)).text(); !strings.Contains(got, c.want) || strings.Contains(got, "0/0") {
+			t.Errorf("%s with %d candidates: the bar reads %q, want %q", c.word, c.candidates, got, c.want)
+		}
+	}
+}

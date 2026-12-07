@@ -395,7 +395,12 @@ and age; the stages done; the latest failed round and its reason; the stage runn
 its round, how long it has run and the agent's last activity; what follows), a key bar
 (`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
 and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
-clock. Above the region each issue that reaches an outcome takes two lines: its mark
+clock. Before the first lane opens, the counts give way to the stage: `judging 988 issues`
+while the drain judges (the count the header named, until a judgement counts again), and
+`no lanes yet` in a wait. Each judge the drive starts says the issue it judges
+(`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
+decision, so a lane can open on it`, `... it needs a person's decision (user-visible), so it
+is handed back`, or that it gave no answer and why). Above the region each issue that reaches an outcome takes two lines: its mark
 and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
 what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
 each line and sheds the card before the bars. A line the drive writes to standard
