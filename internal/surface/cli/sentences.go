@@ -20,7 +20,9 @@ import (
 // sentence is declared once, in the surface manifest (internal/core/surface,
 // sentences.go), and this front door renders it in every place a reader meets
 // the verb: as the command's Short it is the line the parent's command list,
-// the root's groups and the agents block print; the help template puts it first
+// and the root's groups and agents block under `abcd --help --agent`, print
+// (the plain `abcd --help` lists a short phrase, surface.PhraseFor, instead);
+// the help template puts it first
 // in the verb's own --help; and the generator writes it as the `description:`
 // of the verb's plugin page (SentencePages). No constructor declares a Short
 // for a visible command, so there is no second copy to drift.
