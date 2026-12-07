@@ -118,7 +118,9 @@ _Ideate verdict, 2026-11-26, recorded here as a pointer and not a decision (dcn-
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-cefab68ce58b -->
+Fidelity review OWED (receipt rcp-cefab68ce58b).
+<!-- abcd-review-end receipt=rcp-cefab68ce58b -->
 
 ## Grounds
 
