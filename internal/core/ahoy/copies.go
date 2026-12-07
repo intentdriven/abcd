@@ -68,6 +68,16 @@ func copySources(ctx context.Context, cwd string) copies.Sources {
 		}
 	}
 	src.Projects = append(src.Projects, abs)
+	// A project copy is declared by its project when the settings for its
+	// scope, as committed at HEAD there, enable it (dcn-2612071544547822):
+	// asked of git only when such a copy is recorded for this project.
+	src.Committed = func(project, rel string) []byte {
+		out, err := gitutil.RunLimitedContext(ctx, project, committedSettingsMax, "cat-file", "blob", "HEAD:./"+rel)
+		if err != nil || out == "" {
+			return nil
+		}
+		return []byte(out)
+	}
 	if top, err := gitutil.ToplevelContext(ctx, abs); err == nil && top != "" {
 		src.Projects = append(src.Projects, top)
 		if common, err := gitutil.CommonDirContext(ctx, top); err == nil && filepath.Base(common) == ".git" {
@@ -111,6 +121,10 @@ func copySources(ctx context.Context, cwd string) copies.Sources {
 	}
 	return src
 }
+
+// committedSettingsMax bounds the committed settings file read for a
+// project copy.
+const committedSettingsMax = 256 << 10
 
 // startExecutable is the running binary as the process started: its path and
 // its identity, so a file an update swaps in at that path later is read as the

@@ -184,3 +184,50 @@ func TestLevelLeavesACopyAtOrPastTheTarget(t *testing.T) {
 		t.Fatalf("steps = %+v, want none: the user copy is at v0.17.1 and the project copy past it", steps)
 	}
 }
+
+// TestADeclaredProjectCopyIsNoGapAndStillLevelled is dcn-2612071544547822:
+// a project copy whose project's committed settings enable it is declared,
+// gets no removal, and abcd update still plans its host command. Settings
+// that do not enable it, or none committed, leave it a gap.
+func TestADeclaredProjectCopyIsNoGapAndStillLevelled(t *testing.T) {
+	f := newFixture(t)
+	user, project := f.root("0.18.2"), f.root("0.18.1")
+	f.record(`{"version": 2, "plugins": {"abcd@abcd-marketplace": [
+ {"scope": "user", "installPath": "` + user + `"},
+ {"scope": "project", "projectPath": "` + f.project + `", "installPath": "` + project + `"}]}}`)
+	src := f.sources()
+	var asked []string
+	committed := `{"enabledPlugins": {"abcd@abcd-marketplace": true}}`
+	src.Committed = func(p, rel string) []byte {
+		asked = append(asked, rel)
+		if p != f.project || rel != ".claude/settings.json" {
+			return nil
+		}
+		return []byte(committed)
+	}
+	inv := Read(src)
+	if p, _ := find(inv, KindPluginProject); !p.Declared {
+		t.Fatalf("project copy = %+v, want declared", p)
+	}
+	if g := Gaps(inv); len(g) != 0 {
+		t.Fatalf("gaps = %+v, want none for a declared copy", g)
+	}
+	steps := Level(inv, "", HostHelp{Found: true, Scoped: true})
+	if len(steps) != 1 || steps[0].Command() != "claude plugin update abcd@abcd-marketplace --scope project" {
+		t.Fatalf("steps = %+v, want the project copy levelled", steps)
+	}
+	if strings.Join(asked, ",") != ".claude/settings.json" {
+		t.Fatalf("asked %q, want the project settings once", asked)
+	}
+
+	for _, body := range []string{`{"enabledPlugins": {"abcd@abcd-marketplace": false}}`, `{"enabledPlugins": {"abcd@other": true}}`, `not json`, ``} {
+		committed = body
+		if g := Gaps(Read(src)); len(g) != 1 {
+			t.Errorf("committed %q: gaps = %+v, want the project copy", body, g)
+		}
+	}
+	src.Committed = nil
+	if g := Gaps(Read(src)); len(g) != 1 {
+		t.Errorf("no committed source: gaps = %+v, want the project copy", g)
+	}
+}

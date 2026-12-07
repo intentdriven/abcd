@@ -121,6 +121,24 @@ func TestFacilitatorBoardNamesTheCopyInUse(t *testing.T) {
 		"    abcd intent consistency",
 	}
 	sameLines(t, "the top of the board", got[:min(len(got), len(want))], want)
+	// The notice names the copy behind, the one step and its notes, ahead
+	// of every other warning (dcn-2612071545079102).
+	b.InUse = &board.InUse{Version: "v0.18.1", What: "plugin, user scope", Differ: true,
+		Behind: "2 copies behind v0.18.2", Context: []string{"v0.18.1 · project-scope plugin", "v0.17.1 · binary on the command path"},
+		Step: "abcd update", Notes: []string{"levels every copy; /plugin updates one scope"}}
+	got = summary.Render(facilitatorSummary(st, b), summary.Frame{Width: 80, Mode: term.Mono})
+	want = []string{
+		"",
+		"  abcd facilitator · v0.18.1 · plugin, user scope",
+		"",
+		"  ! 2 copies behind v0.18.2",
+		"    v0.18.1 · project-scope plugin",
+		"    v0.17.1 · binary on the command path",
+		"    abcd update",
+		"    levels every copy; /plugin updates one scope",
+		"  ! 1 review out of date",
+	}
+	sameLines(t, "the notice at the top of the board", got[:min(len(got), len(want))], want)
 	b.InUse = nil
 	if m := facilitatorSummary(st, b); m.Title.Mode != "facilitator" || len(m.Warnings) != 1 {
 		t.Errorf("no copy answering changes the board: %q %+v", m.Title.Mode, m.Warnings)

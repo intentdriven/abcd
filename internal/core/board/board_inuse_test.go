@@ -100,3 +100,36 @@ func TestTheCopyInUseNestsUnderTheWholeHeading(t *testing.T) {
 		t.Fatalf("the copy in use does not nest as the rows do:\n%s", strings.Join(md, "\n"))
 	}
 }
+
+// TestTheBoardSaysWhichCopyIsBehind is dcn-2612071545079102 on the board:
+// the warning names the copy behind, the one command stands whole on its
+// grey line, and the notes follow it grey, every line within 52 columns; in
+// markdown each is an item under the warning.
+func TestTheBoardSaysWhichCopyIsBehind(t *testing.T) {
+	in := Input{
+		Version: core.VersionInfo{Name: "abcd", Version: "v0.18.1"},
+		InUse: &InUse{Version: "v0.18.1", What: "plugin, user scope", Differ: true,
+			Behind: "This session's plugin behind: v0.18.1", Step: "abcd update",
+			Notes: []string{"levels every copy; /plugin updates one scope", "then start a new session"}},
+	}
+	lines := Render(in, Frame{View: Facilitator, Form: Text, Width: 80})
+	joined := strings.Join(lines, "\n")
+	want := "  ! This session's plugin behind: v0.18.1\n" +
+		"    abcd update\n" +
+		"    levels every copy; /plugin updates one scope\n" +
+		"    then start a new session"
+	if !strings.Contains(joined, want) || strings.Contains(joined, "Plugin copies differ") {
+		t.Fatalf("the notice is not drawn as one warning:\n%s", joined)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "plugin") || strings.Contains(l, "session") {
+			if c := len([]rune(escape.ReplaceAllString(l, ""))); c > 52 {
+				t.Errorf("line %q is %d columns, over 52", l, c)
+			}
+		}
+	}
+	md := strings.Join(Render(in, Frame{View: Product, Form: Markdown}), "\n")
+	if !strings.Contains(md, "- ! This session's plugin behind: v0.18.1\n  - `abcd update`\n  - levels every copy; /plugin updates one scope\n  - then start a new session") {
+		t.Fatalf("markdown does not nest the notice under its warning:\n%s", md)
+	}
+}

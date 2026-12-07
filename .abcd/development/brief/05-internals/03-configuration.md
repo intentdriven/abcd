@@ -2602,18 +2602,23 @@ instructions to the operator for the cases it cannot provision. `SessionStart` r
 because siblings would run in parallel and share one stdin.
 
 `abcd hook session-start` shows the person one line about the copies of abcd
-on the computer (itd-2611251834407931, dcn-2612041812481804) when the copy
-answering, the plugin root the hook is handed, is older than another installed
-copy, or this project's plugin copy is older than the user-scope one: it names
-the copy answering, the newer one, and `abcd update`; in the second case it
-names the project-scope copy and the user-scope copy, each with its version. Its stdout is then one
+on the computer (itd-2611251834407931, dcn-2612041812481804,
+dcn-2612071545079102) when any copy is a release behind another installed
+copy: it says what the board's warning says, as sentences. It names the copy
+behind and its version against the newest (`this session's plugin is v0.18.1,
+behind v0.18.2`, or each copy behind when there are several), gives `abcd
+update` as the one step when it levels a copy behind, with `/plugin updates one
+scope` when a plugin copy is behind and plugin copies sit at more than one scope, and adds `Then start a
+new session` when the plugin root the hook is handed is the copy behind; a
+session's plugin behind copies that already agree is told only to start a new
+session. Its stdout is then one
 JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<the text it would otherwise print>}}`,
 so the host shows the line to the person and the model's context carries no
 version and no command; with nothing to say the stdout is the plain text, as
 before. The line reads the disk (`internal/core/copies`), looks for no
-release, writes nothing, and is shown at each start while either of those two
-conditions holds; copies that differ in any other way give no line, and none
-is shown on a stage of a walled launch.
+release, writes nothing, and is shown at each start while a copy is behind;
+a plugin root that differs only from itself gives no line, and none is shown
+on a stage of a walled launch.
 
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` are the events that reach `bootstrap.sh` at
