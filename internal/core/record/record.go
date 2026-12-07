@@ -142,35 +142,46 @@ func RecommendedVerbPaths() []string {
 	}
 }
 
-// stepOwed is the first step of the open spec specID not marked landed, read through
-// the spec store. ok is false when every step carries `landed:`, the spec lists none,
-// or the spec or its steps cannot be read: the close is then the move, as before, and
-// the close itself refuses what it cannot read.
-func stepOwed(repoRoot, specID string) (spec.Step, bool) {
+// stepOwed reads the steps of the open spec specID through the spec store: the first
+// step not marked landed (owed true), or none when every step carries `landed:` or the
+// spec lists none. err is set when the spec or its steps cannot be read or parsed (a
+// read failure, a Steps section the parser refuses): what is landed is then unknown,
+// and nothing else refuses a close over it, so the caller must not send the reader to
+// the close.
+func stepOwed(repoRoot, specID string) (step spec.Step, owed bool, err error) {
 	store, err := spec.Load(repoRoot)
 	if err != nil {
-		return spec.Step{}, false
+		return spec.Step{}, false, err
 	}
 	sp, ok := store.Lookup(specID)
 	if !ok || sp.Status != spec.StatusOpen {
-		return spec.Step{}, false
+		return spec.Step{}, false, fmt.Errorf("%s is not an open spec in the store", specID)
 	}
 	steps, err := spec.ReadSteps(repoRoot, sp)
 	if err != nil {
-		return spec.Step{}, false
+		return spec.Step{}, false, err
 	}
 	rest := spec.Unlanded(steps)
 	if len(rest) == 0 {
-		return spec.Step{}, false
+		return spec.Step{}, false, nil
 	}
-	return rest[0], true
+	return rest[0], true, nil
 }
 
 // readyMove is the move and command for a ready intent and its one open spec: build
 // the first step not marked landed while one is left (iss-2612071605438809), and close
-// the spec only once every step carries `landed:` or the spec lists none.
+// the spec only once every step carries `landed:` or the spec lists none. Steps that
+// cannot be read send the reader to `abcd intent ready`, whose steps row names the
+// fault and its remedy, never to the close (dcn-2612071720463816).
 func readyMove(repoRoot, intentID, specID, lead string) (string, string) {
-	if st, ok := stepOwed(repoRoot, specID); ok {
+	st, owed, err := stepOwed(repoRoot, specID)
+	switch {
+	case err != nil:
+		return lead + " — the steps of " + specID + " could not be read, so what is landed is unknown: " + termsafe.Sanitize(err.Error()) +
+				"; `abcd " + verbIntentReady + " " + intentID + "` names the fault and its remedy, and `abcd " + verbSpecClose + " " + specID +
+				"` comes once the steps read and every step carries `landed:`" + closeShips(intentID),
+			nextCommand(verbIntentReady, intentID)
+	case owed:
 		return lead + " — step " + strconv.Itoa(st.Number) + " of " + specID + " (" + termsafe.Sanitize(st.Title) +
 				") is not marked landed: build it with `abcd " + verbBuild + " " + intentID + "`, or mark it landed once a change lands it;" +
 				" `abcd " + verbSpecClose + " " + specID + "` once every step carries `landed:`" + closeShips(intentID),
