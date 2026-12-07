@@ -778,7 +778,9 @@ standing; which of them a headless agent really emits is unobserved, so the firs
 run meets, and the first of each other kind of failure that may be one, leave a
 `drive-limit-` or `drive-suspect-<kind>-` evidence file in the local tier's logs: the exit, the stream's shape with
 identifiers dropped and free text reduced to its length, the redacted first stderr line,
-the reset read, the loop's decision, each probe's answer and when the run resumed. What the
+the reset read, the loop's decision, each probe's answer and when the run resumed. The line
+naming the file says what it holds in plain words (`evidenceWords`, iss-2612071554240041),
+the kind's code name staying in the file's name. What the
 harness wrote is redacted before it is cut; a file stops taking that detail at 64 KiB and
 goes on taking the answers; the newest twenty of a kind are kept.
 

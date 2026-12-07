@@ -99,7 +99,7 @@ func (e *driveEvidence) begin(kind string, entry evidenceEntry, now time.Time) {
 	e.seen[kind] = true
 	dir, err := e.folder()
 	if err != nil {
-		e.say("the evidence of this " + kind + " could not be kept under " + evidenceDir + ": " + fsutil.RedactHome(err.Error()))
+		e.say(evidenceWords(kind) + " could not be kept under " + evidenceDir + ": " + fsutil.RedactHome(err.Error()))
 		return
 	}
 	defer dir.Close()
@@ -107,14 +107,35 @@ func (e *driveEvidence) begin(kind string, entry evidenceEntry, now time.Time) {
 	name := prefix + now.UTC().Format("20060102T150405Z") + ".jsonl"
 	f, err := dir.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		e.say("the evidence of this " + kind + " could not be kept under " + evidenceDir + ": " + fsutil.RedactHome(err.Error()))
+		e.say(evidenceWords(kind) + " could not be kept under " + evidenceDir + ": " + fsutil.RedactHome(err.Error()))
 		return
 	}
 	_ = f.Close()
 	pruneEvidence(dir, prefix)
 	e.open, e.size = name, 0
-	e.say("the evidence of this " + kind + " is kept at " + evidenceDir + "/" + name)
+	e.say(evidenceWords(kind) + " is kept at " + evidenceDir + "/" + name)
 	e.add(entry, now)
+}
+
+// evidenceWords names a kind of evidence in the words a person reads: the kind
+// itself, a name for code, stays in the file's name alone (iss-2612071554240041).
+func evidenceWords(kind string) string {
+	switch kind {
+	case "limit":
+		return "what the launch that met the limit showed"
+	case "suspect-live-proof":
+		return "the live check's output"
+	case "suspect-outage":
+		return "what the launch that may have met an outage showed"
+	case "suspect-killed":
+		return "what the launch that was killed showed"
+	case "suspect-login":
+		return "what the launch whose login was refused showed"
+	}
+	if status, ok := strings.CutPrefix(kind, "suspect-api-"); ok {
+		return "what the launch the service answered with status " + status + " showed"
+	}
+	return "what the failed launch showed"
 }
 
 // pruneEvidence removes the oldest files of a kind past those kept. Their names sort

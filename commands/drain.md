@@ -788,7 +788,10 @@ status, a lapsed login. A failure that names an API status says it on screen too
 stream with every identifier dropped and free text reduced to its length, the first
 stderr line through the scanner's redactor, the reset read, what the loop decided,
 each probe's answer and when the run resumed. A file stops taking the stream's detail at
-64 KiB and goes on taking the answers, and the newest twenty of a kind are kept.
+64 KiB and goes on taking the answers, and the newest twenty of a kind are kept. The
+line that names a file says what it holds in plain words, such as `the live check's
+output is kept at .abcd/.work.local/logs/drive-suspect-live-proof-<time>.jsonl`; the
+kind's own name stays in the file's.
 
 The first interrupt, hang-up or termination is a stop: the agent in a call finishes
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
