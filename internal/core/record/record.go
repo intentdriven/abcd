@@ -127,6 +127,9 @@ const (
 	// verbIntentInterview is the planning interview a planned intent is sent to
 	// when an unanswered open question is all that keeps it from ready.
 	verbIntentInterview = "intent interview"
+	// verbBuild is the move for a ready intent whose spec still lists a step not
+	// marked landed: `abcd build` opens the first step still to build.
+	verbBuild = "build"
 )
 
 // RecommendedVerbPaths enumerates every abcd verb path the next-move table can
@@ -135,8 +138,45 @@ const (
 func RecommendedVerbPaths() []string {
 	return []string{
 		verbIntentPlan, verbIntentReady, verbIntentInterview, verbIntentLink, verbIntentUnhold, verbIntentAudit, verbSpecClose,
-		verbCapturePromote, verbCaptureResolve, verbCaptureWontfix, verbCaptureReframe,
+		verbCapturePromote, verbCaptureResolve, verbCaptureWontfix, verbCaptureReframe, verbBuild,
 	}
+}
+
+// stepOwed is the first step of the open spec specID not marked landed, read through
+// the spec store. ok is false when every step carries `landed:`, the spec lists none,
+// or the spec or its steps cannot be read: the close is then the move, as before, and
+// the close itself refuses what it cannot read.
+func stepOwed(repoRoot, specID string) (spec.Step, bool) {
+	store, err := spec.Load(repoRoot)
+	if err != nil {
+		return spec.Step{}, false
+	}
+	sp, ok := store.Lookup(specID)
+	if !ok || sp.Status != spec.StatusOpen {
+		return spec.Step{}, false
+	}
+	steps, err := spec.ReadSteps(repoRoot, sp)
+	if err != nil {
+		return spec.Step{}, false
+	}
+	rest := spec.Unlanded(steps)
+	if len(rest) == 0 {
+		return spec.Step{}, false
+	}
+	return rest[0], true
+}
+
+// readyMove is the move and command for a ready intent and its one open spec: build
+// the first step not marked landed while one is left (iss-2612071605438809), and close
+// the spec only once every step carries `landed:` or the spec lists none.
+func readyMove(repoRoot, intentID, specID, lead string) (string, string) {
+	if st, ok := stepOwed(repoRoot, specID); ok {
+		return lead + " — step " + strconv.Itoa(st.Number) + " of " + specID + " (" + termsafe.Sanitize(st.Title) +
+				") is not marked landed: build it with `abcd " + verbBuild + " " + intentID + "`, or mark it landed once a change lands it;" +
+				" `abcd " + verbSpecClose + " " + specID + "` once every step carries `landed:`" + closeShips(intentID),
+			nextCommand(verbBuild, intentID)
+	}
+	return lead + "; when done, `abcd " + verbSpecClose + " " + specID + "`" + closeShips(intentID), nextCommand(verbSpecClose, specID)
 }
 
 // closeShips says what a spec close does to its intent, in the words `abcd spec
@@ -364,11 +404,10 @@ func describeIntent(repoRoot, id string) (Description, error) {
 			return Description{}, err
 		}
 		if ready.Ready {
-			d.NextMoves = []string{
-				"ready — implement against the spec body; when done, `abcd " + verbSpecClose + " " + ready.SpecID + "`" + closeShips(id),
-			}
+			move, cmd := readyMove(repoRoot, id, ready.SpecID, "ready — implement against the spec body")
+			d.NextMoves = []string{move}
 			if recordid.ValidSpecID(ready.SpecID) {
-				d.NextCommand = nextCommand(verbSpecClose, ready.SpecID)
+				d.NextCommand = cmd
 			}
 		} else if q, only := onlyOpenQuestionsFails(ready); only {
 			d.NextCommand = nextCommand(verbIntentInterview, id)
@@ -573,10 +612,9 @@ func describeSpec(repoRoot, id string) (Description, error) {
 		return d, nil
 	}
 	if ready.Ready {
-		d.NextMoves = []string{
-			"implement against this spec's body; when done, `abcd " + verbSpecClose + " " + id + "`" + closeShips(sp.Intent),
-		}
-		d.NextCommand = nextCommand(verbSpecClose, id)
+		move, cmd := readyMove(repoRoot, sp.Intent, id, "implement against this spec's body")
+		d.NextMoves = []string{move}
+		d.NextCommand = cmd
 	} else {
 		d.NextMoves = []string{
 			"not ready — the gate defers to the intent's failing checks: `abcd " + verbIntentReady + " " + sp.Intent + "`",
