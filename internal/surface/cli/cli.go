@@ -937,11 +937,28 @@ func newDocsCommand(asJSON *bool) *cobra.Command {
 func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	var configPath string
 	var rootDir string
-	var releaseGate bool
+	var releaseGate, list bool
+	var show string
 	lintCmd := &cobra.Command{
-		Use:  "docs",
-		Args: cobra.NoArgs,
+		Use: "docs [--list | --show <family>]",
+		Long: "Check the documentation against .abcd/docs-lint.json: change-narration, broken links,\n" +
+			"banned words and the other rules it arms, over the roots it names.\n\n" +
+			"At a terminal the text counts the findings by severity, each broken into rule families,\n" +
+			"largest first, with the command that lists a family's locations under it.\n" +
+			"--show <family> lists those locations; --list prints every finding, one\n" +
+			"`path:line: [SEVERITY rule] message` row each, then the count, which is what it prints\n" +
+			"whenever its output is not a terminal, so the gate's log in CI names each finding.\n" +
+			"--json carries every finding whichever is asked.\n\n" +
+			"Exit 0 when no blocker survives, 1 on a blocker, 2 when the lint could not run.",
+		Example: "  abcd lint docs\n  abcd lint docs --show present_tense\n  abcd lint docs --list\n  abcd lint docs --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			switch {
+			case list && cmd.Flags().Changed(lintShowFlag):
+				return &exitError{Code: 2, Msg: "abcd lint docs: --list shows every finding and --show the findings of one family; give one of them"}
+			case cmd.Flags().Changed(lintShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd lint docs: --show narrows the text to one family, and --json already carries every finding; leave one out"}
+			}
 			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			root := rootDir
 			if root == "" {
@@ -1037,27 +1054,14 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", wholeField(wf, res.Warning))
 			}
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
-				wf := summaryFrame(w, false)
-				for _, f := range findings {
-					// Every non-numeric field embeds untrusted repo content: File and
-					// Message carry paths and link targets, and Severity/RuleID come
-					// verbatim from the committed config (LoadConfig validates rule
-					// severities, but a banned token's id is free text), so all four
-					// are sanitised.
-					fmt.Fprintf(w, "%s:%d: [%s %s] %s\n",
-						wholeField(wf, f.File), f.Line, wholeField(wf, strings.ToUpper(f.Severity)), wholeField(wf, f.RuleID), wholeField(wf, f.Message))
+				switch {
+				case cmd.Flags().Changed(lintShowFlag):
+					renderDocsLintShow(w, res, show)
+				case !list && bannerTTY(w):
+					writeSummary(w, docsLintSummary(res, ref), false)
+				default:
+					renderDocsLintRows(w, res, ref)
 				}
-				// A config that armed nothing ran nothing: "0 finding(s)" would
-				// manufacture a false green (loud-staging, iss-2609150805167646).
-				if res.Checks == 0 {
-					fmt.Fprintf(w, "abcd lint docs — no rules configured in %s: nothing was checked\n", wholeField(wf, ref))
-					return
-				}
-				if len(pruned) > 0 {
-					fmt.Fprintf(w, "abcd lint docs — skipped %d gitignored path(s) under the roots: %s\n",
-						len(pruned), wholeField(wf, strings.Join(pruned, ", ")))
-				}
-				fmt.Fprintf(w, "abcd lint docs — %d finding(s), %d blocker(s)\n", len(findings), blockers)
 			}); err != nil {
 				return err
 			}
@@ -1069,6 +1073,8 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	}
 	lintCmd.Flags().StringVar(&configPath, "config", "", "path to docs-lint.json (default: <root>/.abcd/docs-lint.json)")
 	lintCmd.Flags().StringVar(&rootDir, "root", "", "repo root to lint (default: current working directory)")
+	lintCmd.Flags().BoolVar(&list, lintListFlag, false, "print every finding, one row each, then the count: the text a pipe or CI always gets")
+	lintCmd.Flags().StringVar(&show, lintShowFlag, "", "list the locations of one rule family's findings, named as the summary's commands name it")
 	lintCmd.Flags().BoolVar(&releaseGate, "release-gate", false,
 		"run as the release gate: a citation past its staleness threshold blocks instead of warning (release-time only)")
 	return lintCmd
