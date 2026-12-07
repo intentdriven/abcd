@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
@@ -14,7 +15,7 @@ import (
 // unprobed ones, one halted by each gate, one whose home is gone, and a
 // registry line that did not parse.
 func labListing() lab.Listing {
-	ls := lab.Listing{Store: "~/.abcd.noindex/lab/488a0aa96ac5de805348635b27036addf15cddc2", Unparsed: 1}
+	ls := lab.Listing{Store: abcdhome.Display("lab/488a0aa96ac5de805348635b27036addf15cddc2"), Unparsed: 1}
 	add := func(id string, probes int, halted []string, missing bool) {
 		ls.Labs = append(ls.Labs, lab.Summary{
 			Entry:  lab.Entry{ID: id, Pin: "80eab32c0ffee0000000000000000000000000000", Question: "Which sandbox should abcd adopt for agent runs?"},
@@ -79,7 +80,7 @@ func TestLabRowsSummary(t *testing.T) {
 		"  lab-261205163207-db84663 · 3 probes",
 		"  halted by its preflight and sweep",
 		"  lab-261001000000-0000000 · home missing",
-		"  Store · ~/.abcd.noindex/lab/488a0aa96ac5de805348635b27036addf15cddc2",
+		"  Store · " + abcdhome.Display("lab/488a0aa96ac5de805348635b27036addf15cddc2"),
 	} {
 		if !strings.Contains(strings.Join(got, "\n")+"\n", "\n"+want+"\n") {
 			t.Errorf("--list lacks %q:\n%s", want, strings.Join(got, "\n"))
