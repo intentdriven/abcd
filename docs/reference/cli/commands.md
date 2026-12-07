@@ -37,8 +37,9 @@ and staleness it reports are unchanged.
 ```
       --agent[=true|false]      with --help, list the verbs agents and hosts call as well, each naming the page to read next
       --edit[=true|false]       with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler
-      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows
+      --format string           the board's form: text | markdown (default text); markdown is a list a host session pastes unchanged; with no form named either view is a summary, and text names its full rows
       --json[=true|false]       emit machine-readable JSON on stdout; a refusal is a {"abcd":"error","error":…,"exit_code":…} object on stdout too, with "code", "hint" and "next" once the refusal is coded (abcd explain <code>), and exits non-zero
+      --list[=true|false]       list the board's items, one row each: what is building, then what is ready to build in pick order, by id and title
       --no-color[=true|false]   render the banner and the board without color
       --version[=true|false]    print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)
       --view string             the board's view: product | facilitator (default product)

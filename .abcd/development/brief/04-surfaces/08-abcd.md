@@ -67,14 +67,24 @@ board is drawn without colour at 80 columns. One core renderer,
 `internal/core/board`, draws both views in both forms; the JSON form carries
 every field whichever view it names, with `view` naming it.
 
-With no form named the facilitator's view is drawn as a summary (Design labs,
-CLI output) rather than as the rows below, which naming the text form keeps: building, ready to build (the next intent
-up in grey beneath) and parked, the model roles and the facilitator mode with
-where each is set, a count line for each thing waiting on someone with the
-command that clears it, a short warning for a review out of date, a facilitator
-mode or a readiness not read, or no record, and the build of the next intent up
-as the command to run. The text form named, the markdown form and the JSON form
-carry the rows.
+With no form named either view is drawn as a summary (Design labs, CLI
+output) rather than as its rows, which naming the text form keeps. Both open
+on building, grouped into issues and intents rather than a row each (a
+drive's state in grey beneath), ready to build (the next intent up in grey
+beneath) and parked, and close their counts on the copy of abcd in use (a
+build from source as `dev`, its commit left to the JSON form). The product
+thinker's adds the facilitator mode with where it is set, and the command
+that lists the items as the one to run, with no record id and no other
+command. The
+facilitator's adds the model roles and the facilitator mode with where each
+is set, a count line for each thing waiting on someone with the command that
+clears it, a short warning for a review out of date, and the build of the
+next intent up as the command to run. Both warn, in a few words, of copies
+that differ, a facilitator mode or a readiness not read, or no record.
+Asked for the list, either view draws the items themselves, each record
+being built and then each intent ready to build in pick order, its title
+over its id and state; the list is refused beside a form or a record id. The text form named, the
+markdown form and the JSON form carry the rows.
 
 The full board, the facilitator's view, is a snapshot of the current
 directory: the directory itself, whether it is a git repo, whether an abcd
@@ -889,6 +899,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 | `--edit` | bool |
 | `--format` | string |
 | `--json` | bool |
+| `--list` | bool |
 | `--no-color` | bool |
 | `--version` | bool |
 | `--view` | string |

@@ -282,6 +282,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	var agentHelp bool
 	var showVersion bool
 	var editRecord bool
+	var listItems bool
 
 	root := &cobra.Command{
 		Use: "abcd [<record-id>]",
@@ -333,7 +334,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				if len(args) > 0 {
 					return &exitError{Code: 2, Msg: "--version takes no argument; run `abcd --version`"}
 				}
-				for _, f := range []string{"view", "format"} {
+				for _, f := range []string{"view", "format", "list"} {
 					if cmd.Flags().Changed(f) {
 						return &exitError{Code: 2, Msg: fmt.Sprintf("--version answers alone; --%s chooses how the board is drawn, so pass one or the other", f)}
 					}
@@ -354,8 +355,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			if asJSON && cmd.Flags().Changed("format") {
 				return &exitError{Code: 2, Msg: "--json and --format each choose the board's form; pass one of them"}
 			}
+			// --list draws the summary's items as rows; --format names another
+			// form, so the two are one question asked twice. --json carries
+			// every item whichever is asked.
+			if listItems && cmd.Flags().Changed("format") {
+				return &exitError{Code: 2, Msg: "--list and --format each choose the board's form; pass one of them"}
+			}
 			if len(args) == 1 {
-				for _, f := range []string{"view", "format"} {
+				for _, f := range []string{"view", "format", "list"} {
 					if cmd.Flags().Changed(f) {
 						return &exitError{Code: 2, Msg: fmt.Sprintf("--%s chooses how the board is drawn; a record id's answer has one form, so pass one or the other", f)}
 					}
@@ -459,12 +466,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				ASCII: !term.UTF8Locale(os.Getenv),
 			}
 			return render(cmd.OutOrStdout(), asJSON, bo, func(w io.Writer) {
-				// The facilitator's board, its form not named, is a summary
-				// (board_summary.go); `--format text` keeps the full rows, and
-				// the product thinker's view and the markdown form are the
+				// The board, its form not named, is a summary in either view
+				// (board_summary.go), and --list its items as rows; `--format
+				// text` keeps the full rows, and the markdown form is the
 				// board's own render.
-				if view == board.Facilitator && !cmd.Flags().Changed("format") {
+				switch {
+				case listItems:
+					writeSummary(w, boardListSummary(bo), noColor)
+					return
+				case cmd.Flags().Changed("format"):
+				case view == board.Facilitator:
 					writeSummary(w, facilitatorSummary(st, bo), noColor)
+					return
+				default:
+					writeSummary(w, productSummary(st, bo), noColor)
 					return
 				}
 				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard(), InUse: bo.InUse}, frame) {
@@ -486,7 +501,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// the bare invocation (spc-2610031844142274, open question 1).
 	enumFlag(root.Flags(), &viewFlag, "view", "", "the board's view: ", boardViews, " (default product)")
 	enumFlag(root.Flags(), &formatFlag, "format", "", "the board's form: ", boardForms,
-		" (default text); markdown is a list a host session pastes unchanged; the facilitator's view with no form named is a summary, and text names its full rows")
+		" (default text); markdown is a list a host session pastes unchanged; with no form named either view is a summary, and text names its full rows")
+	// Root-local for the same reason: the board's items exist only on the bare
+	// invocation.
+	root.Flags().BoolVar(&listItems, "list", false,
+		"list the board's items, one row each: what is building, then what is ready to build in pick order, by id and title")
 	// Root-local for the same reason: only the root's help has blocks (itd-146).
 	root.Flags().BoolVar(&agentHelp, "agent", false,
 		"with --help, list the verbs agents and hosts call as well, each naming the page to read next")
