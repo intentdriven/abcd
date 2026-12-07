@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,53 @@ func TestALandingRefusesAWorktreeOffItsBranchAtTheJudgedHead(t *testing.T) {
 			f.wantsNoRecordsTaken(t, judged)
 		})
 	}
+}
+
+// The worktree's place is judged before the lane's resolutions are written: with the
+// resolution's fix at the judged head and HEAD detached at its parent, the landing
+// refuses naming where HEAD stands, not with `capture resolve`'s word that HEAD does not
+// reach the fix, and nothing is resolved or committed.
+func TestALandingJudgesTheWorktreesPlaceBeforeItsResolutions(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.validatedOnce(t)
+	fix := f.commitAtTheJudgedHead(t, l, func() {
+		landWrite(t, l.Worktree, "one.txt", landRead(t, l.Worktree, "one.txt")+"\nThe fix, at the judged head.\n")
+	})
+	if err := mutate(f.repo.Root(), f.runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[st.current()].Resolves[0].Commit = fix
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.step(t) // prepare
+	l = currentLane(t, f.repo, f.runID)
+	judged := l.HeadSHA
+	if len(l.Resolves) != 1 || l.Resolves[0].Issue != f.issue || l.Resolves[0].Commit != judged {
+		t.Fatalf("premise: a lane resolving its issue with the judged head as the fix: head %s, %+v", judged, l.Resolves)
+	}
+	parent := f.repo.Git("rev-parse", judged+"^")
+	f.repo.Git("-C", l.Worktree, "update-ref", "--no-deref", "HEAD", parent)
+
+	r := f.wantsRefusedStep(t)
+	if !strings.Contains(r.Reason, "HEAD naming no branch") || !strings.Contains(r.Reason, shortSHA(judged)) {
+		t.Fatalf("the refusal names where HEAD stands and the judged head: %+v", r)
+	}
+	if strings.Contains(r.Reason, "capture resolve") || strings.Contains(r.Reason, "not reachable from HEAD") {
+		t.Fatalf("the refusal is the landing's own, not the resolution's: %+v", r)
+	}
+	if resolvedIn(l.Worktree, f.issue) {
+		t.Fatalf("nothing is resolved: %s stands resolved in the lane's worktree", f.issue)
+	}
+	if got := f.repo.Git("-C", l.Worktree, "status", "--porcelain", "--", ".abcd/work/issues"); got != "" {
+		t.Fatalf("no issue record is written:\n%s", got)
+	}
+	if got := f.repo.Git("-C", l.Worktree, "rev-parse", "HEAD"); got != parent {
+		t.Fatalf("nothing is committed: HEAD %s, want the parent %s", got, parent)
+	}
+	if got := f.repo.Git("rev-parse", "refs/heads/"+l.Branch); got != judged {
+		t.Fatalf("the branch is unchanged: %s, want the judged head %s", got, judged)
+	}
+	f.wantsNoRecordsTaken(t, judged)
 }
 
 // The commit git made is adopted as the landing's records only as a commit found would
