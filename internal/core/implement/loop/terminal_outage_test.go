@@ -62,6 +62,12 @@ func TestThreeFailuresInARowEnterTheOutageSchedule(t *testing.T) {
 	if run.Lanes[0].HandBack != nil {
 		t.Fatalf("the lane is not handed back: %+v", run.Lanes[0].HandBack)
 	}
+	// A lane still paused when the outage runs out is left on its branch for the next
+	// drive, its reservation let go as a stop lets it go (spc-2611051628562376 step 3,
+	// the intent's decision 7 as amended).
+	if !letGoByDrive(run) {
+		t.Fatalf("the lane is left on its branch with its reservation released: %+v", run.Record)
+	}
 }
 
 // TestAJudgeFailureEntersTheOutageAtOnceAndIsAskedAgain: one judge failure
