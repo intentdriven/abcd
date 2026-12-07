@@ -27,6 +27,7 @@ const dashboardDefaultPort = 8080
 // 1): start, stop and status of the one server abcd may run, reachable only
 // from devices on the person's own Tailscale network.
 func newDashboardCommand(asJSON *bool) *cobra.Command {
+	var list, statusList bool
 	cmd := &cobra.Command{
 		Use: "dashboard",
 		Long: "Start, stop and report the product thinker's dashboard: one server on this\n" +
@@ -43,20 +44,27 @@ func newDashboardCommand(asJSON *bool) *cobra.Command {
 			"opened it live in `" + abcdhome.Display("dashboard/") + "`.\n\n" +
 			"Exit 2 on a refusal, with nothing started or stopped.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return runDashboardStatus(cmd, *asJSON) },
+		RunE: func(cmd *cobra.Command, _ []string) error { return runDashboardStatus(cmd, *asJSON, list) },
 	}
-	cmd.AddCommand(newDashboardStartCommand(asJSON), newDashboardStopCommand(asJSON), &cobra.Command{
+	status := &cobra.Command{
 		Use: "status",
-		Long: "Report whether the dashboard runs, where, since when, and the devices that\n" +
-			"opened it in this run, each by its Tailscale device name and person, marking\n" +
+		Long: "Report whether the dashboard runs, where, since when, and how many devices\n" +
+			"opened it in this run. --list names each device by its Tailscale device name\n" +
+			"and person, and the addresses it listens on, marking\n" +
 			"each the server checked as this computer's owner's: a person whose stable\n" +
 			"Tailscale user id is this computer's own user's, never judged by a login name.\n" +
 			"Writes nothing, and asks Tailscale nothing.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return runDashboardStatus(cmd, *asJSON) },
-	}, newDashboardServeCommand())
+		RunE: func(cmd *cobra.Command, _ []string) error { return runDashboardStatus(cmd, *asJSON, statusList) },
+	}
+	cmd.Flags().BoolVar(&list, "list", false, dashboardListUsage)
+	status.Flags().BoolVar(&statusList, "list", false, dashboardListUsage)
+	cmd.AddCommand(newDashboardStartCommand(asJSON), newDashboardStopCommand(asJSON), status, newDashboardServeCommand())
 	return cmd
 }
+
+// dashboardListUsage is --list on bare `abcd dashboard` and its status.
+const dashboardListUsage = "list the addresses it listens on and one row per device that opened it in this run; --json carries the same either way"
 
 func newDashboardStartCommand(asJSON *bool) *cobra.Command {
 	var port int
@@ -174,7 +182,7 @@ func newDashboardServeCommand() *cobra.Command {
 	}
 }
 
-func runDashboardStatus(cmd *cobra.Command, asJSON bool) error {
+func runDashboardStatus(cmd *cobra.Command, asJSON, list bool) error {
 	const prefix = "abcd dashboard status: "
 	home, err := dashboardHome(prefix)
 	if err != nil {
@@ -184,43 +192,13 @@ func runDashboardStatus(cmd *cobra.Command, asJSON bool) error {
 	if err != nil {
 		return dashboardError(prefix, home, err, "nothing read")
 	}
-	return render(cmd.OutOrStdout(), asJSON, st, func(w io.Writer) { renderDashboardStatus(w, st) })
-}
-
-// renderDashboardStatus is the text form. Device and person names come from
-// Tailscale and are sanitised before they reach the terminal.
-func renderDashboardStatus(w io.Writer, st dashboard.Status) {
-	if !st.Running {
-		line := "abcd dashboard — not running; `abcd dashboard start` starts it"
-		if st.Stale {
-			line += " (a run file names a process that is gone; `abcd dashboard stop` removes it)"
+	return render(cmd.OutOrStdout(), asJSON, st, func(w io.Writer) {
+		if list {
+			writeSummary(w, dashboardRowsSummary(st), false)
+			return
 		}
-		fmt.Fprintln(w, line)
-		return
-	}
-	fmt.Fprintf(w, "abcd dashboard — running at %s since %s, listening on %s\n",
-		termsafe.Sanitize(st.URL), st.Since.Format("2006-01-02 15:04 MST"), termsafe.Sanitize(strings.Join(st.Addrs, " and ")))
-	if !st.OwnerKnown {
-		fmt.Fprintln(w, "  no device is marked as this computer's owner's: this computer's own Tailscale user could not be read when the dashboard started")
-	}
-	if len(st.Devices) == 0 {
-		fmt.Fprintln(w, "  no device has opened it in this run")
-		return
-	}
-	fmt.Fprintf(w, "  opened in this run by %s:\n", countOf(len(st.Devices), "device"))
-	for _, d := range st.Devices {
-		person := d.Person
-		if person == "" {
-			person = d.Login
-		}
-		mark := ""
-		if d.Owner {
-			mark = ", this computer's owner"
-		}
-		fmt.Fprintf(w, "  %s — %s (%s), last %s%s\n", termsafe.Sanitize(d.Device), termsafe.Sanitize(person),
-			termsafe.Sanitize(d.Login), d.Last.Format("2006-01-02 15:04 MST"), mark)
-	}
-	fmt.Fprintln(w, "  a device is removed from the dashboard by removing it from your Tailscale network")
+		writeSummary(w, dashboardSummary(st), false)
+	})
 }
 
 // dashboardHome is the person's home directory, or the refusal naming why

@@ -36,8 +36,9 @@ func agentsWorld(t *testing.T) string {
 	return t.TempDir()
 }
 
-// Bare, the verb lists this session's launches, with totals in which only the
-// key's cost is money, and says what its figures count.
+// Bare, the verb totals this session's launches, in which only the key's
+// cost is money, and says what its figures count; --list lists them, one
+// row each, and --json carries what the totals count whole.
 func TestAgentsBareListsThisSession(t *testing.T) {
 	dir := agentsWorld(t)
 	t.Setenv(runner.HostSessionEnv, "sess-1")
@@ -45,14 +46,32 @@ func TestAgentsBareListsThisSession(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	for _, want := range []string{"sess-1", "Alice", "implementer", "build-key", "claude-fake", "$1.50", "10 tokens", "$9.00",
-		"estimate", "invoice", runner.TokenBasis, "two launches for one await"} {
+	for _, want := range []string{"\n  abcd agents this session\n", "\n  2 launches\n", "$1.50 spent", "key build-key", "10 tokens",
+		"$9.00 estimated", "no money spent", "estimates", "invoice", "! Two launches for one await", "Run abcd agents --list"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("the listing does not say %q:\n%s", want, out)
+			t.Errorf("the summary does not say %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "drain-judge") {
-		t.Errorf("another run's launch is listed:\n%s", out)
+	code, list, errOut := reserveRun(t, dir, "agents", "--list")
+	if code != 0 {
+		t.Fatalf("--list: exit %d, stderr %q", code, errOut)
+	}
+	for _, want := range []string{"Alice", "implementer", "build-key", "claude-fake", "$1.50", "10 tokens", "$9.00",
+		"Two launches for one await", "invoice", "lch-261104120000000001-aaaaaaaa"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("the listing does not say %q:\n%s", want, list)
+		}
+	}
+	for _, o := range []string{out, list} {
+		if strings.Contains(o, "drain-judge") {
+			t.Errorf("another run's launch is listed:\n%s", o)
+		}
+	}
+	_, js, _ := reserveRun(t, dir, "agents", "--json")
+	for _, want := range []string{runner.TokenBasis, runner.CostNote} {
+		if !strings.Contains(js, want) {
+			t.Errorf("--json does not carry %q:\n%s", want, js)
+		}
 	}
 }
 
@@ -89,7 +108,7 @@ func TestAgentsSelectsAndSpeaksJSON(t *testing.T) {
 // What an entry says reaches a terminal sanitised: a file in the store is data.
 func TestAgentsSanitisesWhatAnEntrySays(t *testing.T) {
 	dir := agentsWorld(t)
-	code, out, errOut := reserveRun(t, dir, "agents", "--all")
+	code, out, errOut := reserveRun(t, dir, "agents", "--all", "--list")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
@@ -112,8 +131,11 @@ func TestAgentsNamesAnEntryItCouldNotRead(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if !strings.Contains(out, bad) {
-		t.Errorf("the unreadable entry is not named:\n%s", out)
+	if !strings.Contains(out, "! 1 entry unreadable") || !strings.Contains(out, "abcd agents --all --list") {
+		t.Errorf("the summary does not warn of the unreadable entry:\n%s", out)
+	}
+	if _, list, _ := reserveRun(t, dir, "agents", "--all", "--list"); !strings.Contains(list, bad) {
+		t.Errorf("the unreadable entry is not named:\n%s", list)
 	}
 }
 
@@ -138,7 +160,7 @@ func TestAgentsOnAMachineWithNoLedger(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv(runner.HostSessionEnv, "")
 	code, out, errOut := reserveRun(t, t.TempDir(), "agents", "--all")
-	if code != 0 || !strings.Contains(out, "no launches") {
+	if code != 0 || !strings.Contains(out, "\n  0 launches\n") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	if _, err := os.Stat(abcdhome.Path(home, "agents")); !os.IsNotExist(err) {
@@ -147,7 +169,7 @@ func TestAgentsOnAMachineWithNoLedger(t *testing.T) {
 }
 
 // A machine with nothing on record has a state to show, session or no session:
-// one plain line, and under --json the same listing with nothing in it. A store
+// the frame and a count of none, and under --json the same listing with nothing in it. A store
 // that exists and is empty is the same as one never made.
 func TestAgentsBareWithNothingOnRecordSaysSo(t *testing.T) {
 	for name, makeStore := range map[string]bool{"no store": false, "an empty store": true} {
@@ -165,8 +187,8 @@ func TestAgentsBareWithNothingOnRecordSaysSo(t *testing.T) {
 			if code != 0 || errOut != "" {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
-			if got := strings.TrimRight(out, "\n"); strings.Contains(got, "\n") || !strings.Contains(got, "no launches") || !strings.Contains(got, "on record") {
-				t.Errorf("want one plain line saying no launches are on record, got %q", out)
+			if out != "\n  abcd agents\n\n  0 launches\n" {
+				t.Errorf("want the frame and 0 launches, got %q", out)
 			}
 			code, out, errOut = reserveRun(t, dir, "agents", "--json")
 			if code != 0 {

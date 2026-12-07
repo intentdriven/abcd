@@ -73,6 +73,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--all` | bool |
+| `--list` | bool |
 | `--run` | string |
 | `--session` | string |
 

@@ -79,6 +79,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "run",
           "shorthand": "",
           "type": "string",
@@ -1420,7 +1427,15 @@
       "group": "set-up",
       "block": "people",
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard serve",
@@ -1445,7 +1460,15 @@
       "path": "abcd dashboard status",
       "hidden": false,
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard stop",
@@ -2730,7 +2753,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd implement check",
@@ -3254,7 +3285,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List the reports managed repositories filed back to abcd, newest first: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd inbox promote",
@@ -4193,6 +4232,13 @@
           "type": "string",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -4696,7 +4742,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Print or set whose answer the agent loop is waiting on: Writes the state only when setting it; refuses an unknown state or a checkout with no local tier.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd mode autonomous",

@@ -73,13 +73,19 @@ func storedMode(t *testing.T, root string) string {
 	return string(b)
 }
 
+// modeView is bare `abcd mode`'s plain text for a state and whom it waits on,
+// with no away record and no prompt recorded.
+func modeView(state, waiting string) string {
+	return "\n  abcd mode\n\n  " + state + "\n  " + waiting + "\n"
+}
+
 // TestModePrintsManagedWhenNothingIsStored: the print form on an absent store
 // is the quiet state, and --json carries the state alone — no notice field on
 // a print, ever.
 func TestModePrintsManagedWhenNothingIsStored(t *testing.T) {
 	managedCheckout(t)
-	if out := string(runCLI(t, "mode")); out != "managed\n" {
-		t.Fatalf("mode = %q, want %q", out, "managed\n")
+	if out := string(runCLI(t, "mode")); out != modeView("managed", "nobody is waiting") {
+		t.Fatalf("mode = %q, want %q", out, modeView("managed", "nobody is waiting"))
 	}
 	var got map[string]json.RawMessage
 	if err := json.Unmarshal(runCLI(t, "mode", "--json"), &got); err != nil {
@@ -107,7 +113,7 @@ func TestModeSetsTheStateBothWritersRead(t *testing.T) {
 		if got := storedMode(t, root); got != st+"\n" {
 			t.Errorf("store = %q after `mode %s`", got, st)
 		}
-		if got := string(runCLI(t, "mode")); got != st+"\n" {
+		if got := string(runCLI(t, "mode")); !strings.HasPrefix(got, "\n  abcd mode\n\n  "+st+"\n") {
 			t.Errorf("mode prints %q after `mode %s`", got, st)
 		}
 		res, err := statusline.ComposeContext(context.Background(), root, statusline.Payload{}, statusline.Defaults())
@@ -245,7 +251,7 @@ func TestModeRefusesOutsideAManagedRepository(t *testing.T) {
 		t.Error("the refusal minted an .abcd namespace")
 	}
 	// The print form still answers there: absent means managed.
-	if got := string(runCLI(t, "mode")); got != "managed\n" {
+	if got := string(runCLI(t, "mode")); got != modeView("managed", "nobody is waiting") {
 		t.Errorf("print outside a managed repo = %q", got)
 	}
 

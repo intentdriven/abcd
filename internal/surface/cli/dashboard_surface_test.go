@@ -38,7 +38,7 @@ func TestStatusListsDevicesSeen(t *testing.T) {
 	// Nothing runs: status says so, and so does the bare verb.
 	for _, args := range [][]string{{"dashboard"}, {"dashboard", "status"}} {
 		out := string(runCLI(t, args...))
-		if !strings.Contains(out, "not running") {
+		if !strings.Contains(out, "\n  Not running\n") {
 			t.Errorf("%v with nothing running:\n%s", args, out)
 		}
 	}
@@ -59,16 +59,22 @@ func TestStatusListsDevicesSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := string(runCLI(t, "dashboard", "status"))
-	for _, want := range []string{"running at http://dash.example-tailnet.ts.net:8080", "100.101.102.103:8080", "[fd7a:115c:a1e0::1]:8080", "3 devices", "phone — Product Thinker (pt@example.com)", "tablet", "guest@example.com"} {
+	bare := string(runCLI(t, "dashboard", "status"))
+	for _, want := range []string{"\n  abcd dashboard running since ", "\n  3 devices\n", "\n  http://dash.example-tailnet.ts.net:8080\n", "Run abcd dashboard --list"} {
+		if !strings.Contains(bare, want) {
+			t.Errorf("status does not say %q:\n%s", want, bare)
+		}
+	}
+	out := string(runCLI(t, "dashboard", "status", "--list"))
+	for _, want := range []string{"http://dash.example-tailnet.ts.net:8080", "100.101.102.103:8080", "[fd7a:115c:a1e0::1]:8080", "Product Thinker (pt@example.com)", "phone", "tablet", "guest@example.com"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("status does not say %q:\n%s", want, out)
+			t.Errorf("status --list does not say %q:\n%s", want, out)
 		}
 	}
 	if strings.Index(out, "phone") > strings.Index(out, "tablet") {
 		t.Errorf("devices are not listed in the order they first opened it:\n%s", out)
 	}
-	if strings.ContainsAny(out, "\x1b\u202e") {
+	if strings.ContainsAny(out+bare, "\x1b\u202e") {
 		t.Errorf("a device or person name reached the terminal unsanitised:\n%q", out)
 	}
 
@@ -117,24 +123,27 @@ func TestStatusMarksTheOwnersDevices(t *testing.T) {
 		if err := os.WriteFile(abcdhome.Path(home, "dashboard", "seen.json"), []byte(seen), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		out := string(runCLI(t, "dashboard", "status"))
+		out := string(runCLI(t, "dashboard", "status", "--list"))
 		lines := strings.Split(out, "\n")
 		var phone, laptop string
 		for _, l := range lines {
 			switch {
-			case strings.Contains(l, "phone —"):
+			case strings.HasPrefix(l, "  phone "):
 				phone = l
-			case strings.Contains(l, "laptop —"):
+			case strings.HasPrefix(l, "  laptop "):
 				laptop = l
 			}
 		}
-		if strings.Contains(phone, "this computer's owner") != known {
+		if strings.Contains(phone, " owner ") != known {
 			t.Errorf("owner known %v: the phone's owner mark is not %v:\n%s", known, known, out)
 		}
 		if strings.Contains(laptop, "owner") {
 			t.Errorf("owner known %v: another person's device under the same login is marked:\n%s", known, out)
 		}
-		unread := "this computer's own Tailscale user could not be read when the dashboard started"
+		unread := "! Owner not read at start"
+		if bare := string(runCLI(t, "dashboard", "status")); strings.Contains(bare, unread) == known {
+			t.Errorf("owner known %v: bare status says %q %v:\n%s", known, unread, !known, bare)
+		}
 		if strings.Contains(out, unread) == known {
 			t.Errorf("owner known %v: status says %q %v:\n%s", known, unread, !known, out)
 		}

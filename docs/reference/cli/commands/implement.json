@@ -5,7 +5,12 @@
       "path": "abcd implement",
       "sentence": "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb.",
       "usage": "abcd implement [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd implement",
       "subcommands": [

@@ -54,7 +54,9 @@ func newReadingCommand(asJSON *bool) *cobra.Command {
 			"table names what may travel, fields are projected out of records rather than files copied\n" +
 			"whole, and a hashed manifest records what was passed so a reader can judge contamination\n" +
 			"rather than accept a disclosure on trust.\n\n" +
-			"Bare `abcd reading` renders the assembler's state and writes nothing.",
+			"Bare `abcd reading` renders the assembler's state and writes nothing: the table's\n" +
+			"rows, the definitions that resolved, the runs staged, and each interrupted ingest\n" +
+			"or leftover stage by name. --json names each staged run, definition and position.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			status, err := reading.Describe(captureRoot(mustCwd()))
@@ -62,7 +64,7 @@ func newReadingCommand(asJSON *bool) *cobra.Command {
 				return readingRefusal("reading", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, status, func(w io.Writer) {
-				renderReadingStatus(w, status)
+				writeSummary(w, readingSummary(status), false)
 			})
 		},
 	}
@@ -428,44 +430,6 @@ func mustCwd() string {
 		return "."
 	}
 	return cwd
-}
-
-// renderReadingStatus writes the bare verb's text render.
-func renderReadingStatus(w io.Writer, s reading.Status) {
-	fmt.Fprintf(w, "reading assembler %s (schema %d)\n", s.AssemblerVersion, s.SchemaVersion)
-	fmt.Fprintf(w, "  include rows:   %d across %d positions (%s)\n",
-		s.IncludeRows, len(s.Positions), positionTokens())
-	fmt.Fprintf(w, "  exclusion rows: %d, asserted into every manifest\n", s.ExclusionRows)
-	fmt.Fprintf(w, "  charter:        %s\n", s.CharterPath)
-	if len(s.Definitions) == 0 {
-		fmt.Fprintf(w, "  definitions:    none found under %s/\n", reading.DefinitionsDir)
-	} else {
-		fmt.Fprintf(w, "  definitions:    %s\n", strings.Join(s.Definitions, ", "))
-	}
-	if len(s.StagedRuns) == 0 {
-		fmt.Fprintln(w, "  staged runs:    none")
-	} else {
-		fmt.Fprintf(w, "  staged runs:    %s\n", strings.Join(s.StagedRuns, ", "))
-	}
-	// Printed only when there is one. An orphan is an abnormal state — an ingest
-	// that reached the ledger and never reached its commit marker, whose reading
-	// records are sitting in the committed ledger for a run that never happened
-	// — so it earns a line, and a "none" every other run would train a reader
-	// past it.
-	if len(s.OrphanedIngests) > 0 {
-		fmt.Fprintf(w, "  interrupted:    %s; their reading records are in the ledger for a run with no "+
-			"commit marker, and the next ingest that validates sweeps them\n",
-			strings.Join(s.OrphanedIngests, ", "))
-	}
-	// A leftover stage is the other state a stage survives in, and it is NOT an
-	// orphan: the run committed and only its stage failed to clear. It gets a
-	// line of its own so it is never listed beside a run whose records are
-	// about to be rolled back (iss-2609012043437282).
-	if len(s.LeftoverStages) > 0 {
-		fmt.Fprintf(w, "  leftover stage: %s; the run committed and its records stay, and the next ingest "+
-			"that validates clears the stage alone\n",
-			strings.Join(s.LeftoverStages, ", "))
-	}
 }
 
 // renderAssembleResult writes one assembly's text render.

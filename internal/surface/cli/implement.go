@@ -30,13 +30,16 @@ const implementStore = "the run state"
 // check, the log, and the comparison. Bare `abcd implement` is a read-only render
 // of the run state.
 func newImplementCommand(asJSON *bool) *cobra.Command {
+	var list bool
 	cmd := &cobra.Command{
 		Use: "implement",
 		Long: "The run machinery an autonomous run calls. The shared run lives in the machine-scoped run\n" +
 			"state, `" + abcdhome.Display("runs/<root-sha>/") + "`, keyed on the repository's root commit, so sessions\n" +
 			"in different worktrees of one repository share one run and no repository file.\n\n" +
-			"Bare `abcd implement` is read-only: the sessions that have joined, the claims and\n" +
-			"whether each lease still holds, and the window's division mode. It creates nothing.\n\n" +
+			"Bare `abcd implement` is read-only: the window's division mode, the sessions that\n" +
+			"have joined by role, and the claims by whether each lease still holds; --list shows\n" +
+			"each claim's record, lane, session and lease, the window and each session. It\n" +
+			"creates nothing.\n\n" +
 			"A session joins (`join`), which writes its record and a session_open line; nothing\n" +
 			"signals any other session. The first session opens each window with its mode\n" +
 			"(`mode`). A session claims a record before opening its lane (`claim`): one file per\n" +
@@ -64,38 +67,15 @@ func newImplementCommand(asJSON *bool) *cobra.Command {
 				return implementRefusal("", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) {
-				fmt.Fprintf(w, "run state: %s\n", st.Dir)
-				if st.Window != nil {
-					fmt.Fprintf(w, "  mode:     %s (since %s, set by %s)\n", termsafe.Sanitize(string(st.Window.Mode)),
-						st.Window.Since.Format(time.RFC3339), termsafe.Sanitize(st.Window.SetBy))
-				} else {
-					fmt.Fprintln(w, "  mode:     no window opened")
+				if list {
+					writeSummary(w, implementRowsSummary(st), false)
+					return
 				}
-				fmt.Fprintf(w, "  sessions: %d\n", len(st.Sessions))
-				for _, s := range st.Sessions {
-					if s.Ceiling > 0 {
-						fmt.Fprintf(w, "    %s  %s  agent ceiling %d\n", termsafe.Sanitize(s.Session), s.Role, s.Ceiling)
-						continue
-					}
-					fmt.Fprintf(w, "    %s  %s\n", termsafe.Sanitize(s.Session), s.Role)
-				}
-				fmt.Fprintf(w, "  claims:   %d\n", len(st.Claims))
-				for _, c := range st.Claims {
-					if c.Unreadable {
-						fmt.Fprintf(w, "    %s  unreadable claim file, holds the record until %s\n", c.Record,
-							c.ExpiresAt.Format(time.RFC3339))
-						continue
-					}
-					state := "live"
-					if !c.Live {
-						state = "lapsed"
-					}
-					fmt.Fprintf(w, "    %s  %s  lane %s  until %s  (%s)\n", c.Record, termsafe.Sanitize(c.Session),
-						termsafe.Sanitize(c.Lane), c.ExpiresAt.Format(time.RFC3339), state)
-				}
+				writeSummary(w, implementSummary(st), false)
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "list each claim (record, lane, session, lease), the window and each session; --json carries the same either way")
 	cmd.AddCommand(
 		newImplementJoinCommand(asJSON),
 		newImplementLeaveCommand(asJSON),

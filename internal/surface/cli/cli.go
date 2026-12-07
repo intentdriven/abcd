@@ -7571,35 +7571,6 @@ func memoryStoreRoot(cmd *cobra.Command) (string, error) {
 	return root, nil
 }
 
-// renderMemoryStatus is the memory half of bare `library`: the read-only status
-// of the checkout's store (04-surfaces/07-library.md).
-func renderMemoryStatus(w io.Writer, st memory.BareStatus) {
-	fmt.Fprintf(w, "  memory: %d page(s)", st.Pages)
-	if !st.StorePresent {
-		fmt.Fprintf(w, " (store not present)")
-	}
-	fmt.Fprintln(w)
-	for _, c := range st.ByClass {
-		// Class labels come from page frontmatter; contradiction/headroom lines
-		// are read verbatim from repo files — all untrusted terminal output.
-		fmt.Fprintf(w, "    %s: %d\n", termsafe.Sanitize(c.Class), c.Count)
-	}
-	if st.LastIngest != "" {
-		fmt.Fprintf(w, "    last ingest: %s\n", termsafe.Sanitize(st.LastIngest))
-	}
-	// Drift is the board's one call to action, and it is printed in the
-	// words the JSON carries (iss-2609091647582259).
-	for _, line := range st.Drift {
-		fmt.Fprintf(w, "    %s\n", line)
-	}
-	for _, line := range st.Contradictions {
-		fmt.Fprintf(w, "    contradiction: %s\n", termsafe.Sanitize(line))
-	}
-	for _, line := range st.Headroom {
-		fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(line))
-	}
-}
-
 // addMemorySubcommands puts the memory store's verbs under `library`, over
 // internal/core/memory: ingest/ask/lint are the mutating and diagnostic verbs
 // (04-surfaces/07-library.md), and the store's status is half of bare

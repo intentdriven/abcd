@@ -5,7 +5,12 @@
       "path": "abcd dashboard",
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
       "usage": "abcd dashboard [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd dashboard",
       "subcommands": [
@@ -48,7 +53,12 @@
       "path": "abcd dashboard status",
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
       "usage": "abcd dashboard status [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd dashboard status",
       "next": [

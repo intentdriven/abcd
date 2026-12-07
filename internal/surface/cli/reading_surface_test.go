@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/reading"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
+	"github.com/intentdriven/abcd/internal/term"
 )
 
 // readingRepo lays out the minimum an `abcd reading assemble` run needs, so the
@@ -332,13 +333,14 @@ func TestBareReadingRenders(t *testing.T) {
 	t.Chdir(repo)
 
 	text := string(runCLI(t, "reading"))
-	if !strings.Contains(text, reading.AssemblerVersion()) {
+	if !strings.Contains(text, "\n  abcd reading assembler "+reading.AssemblerVersionCore+" · schema ") {
 		t.Errorf("the bare render does not name the assembler version:\n%s", text)
 	}
-	for _, p := range reading.Positions() {
-		if !strings.Contains(text, string(p)) {
-			t.Errorf("the bare render does not name the %s position:\n%s", p, text)
-		}
+	if strings.Contains(text, reading.AssemblerVersion()) {
+		t.Errorf("the bare render prints the charter's hash, which is --json's:\n%s", text)
+	}
+	if want := "across " + countOf(len(reading.Positions()), "position"); !strings.Contains(text, want) {
+		t.Errorf("the bare render does not count the positions (%q):\n%s", want, text)
 	}
 	out := runCLI(t, "reading", "--json")
 	var status reading.Status
@@ -347,6 +349,9 @@ func TestBareReadingRenders(t *testing.T) {
 	}
 	if status.AssemblerVersion != reading.AssemblerVersion() {
 		t.Errorf("status names assembler version %q", status.AssemblerVersion)
+	}
+	if len(status.Positions) != len(reading.Positions()) {
+		t.Errorf("status names positions %v, want %v", status.Positions, reading.Positions())
 	}
 }
 
@@ -1039,7 +1044,7 @@ func TestTheTextRenderSaysWhenTheRegimeDidNotResolve(t *testing.T) {
 	}
 }
 
-// TestTheStatusRenderPrintsAnOrphanedIngest: the line is conditional, so
+// TestTheStatusRenderPrintsAnOrphanedIngest: the warning is conditional, so
 // without this the branch that reports an abnormal state would never run. An
 // orphan means reading records are sitting in the committed ledger for a run
 // that never happened, which is the one thing on this render an operator has to
@@ -1049,58 +1054,56 @@ func TestTheStatusRenderPrintsAnOrphanedIngest(t *testing.T) {
 		AssemblerVersion: reading.AssemblerVersion(), SchemaVersion: 1,
 		Positions: reading.Positions(), Definitions: []string{"cold-reading-detection"},
 	}
-	var quiet bytes.Buffer
-	renderReadingStatus(&quiet, base)
-	if strings.Contains(quiet.String(), "interrupted") {
-		t.Errorf("a repository with no orphan prints an interrupted line:\n%s", quiet.String())
+	render := func(s reading.Status) string {
+		return strings.Join(summary.Render(readingSummary(s), summary.Frame{Width: 52, Mode: term.Mono}), "\n")
+	}
+	if quiet := render(base); strings.Contains(quiet, "interrupted") || strings.Contains(quiet, "!") {
+		t.Errorf("a repository with no orphan prints an interrupted line:\n%s", quiet)
 	}
 
-	var loud bytes.Buffer
 	base.OrphanedIngests = []string{"rdg-2608310000000081"}
-	renderReadingStatus(&loud, base)
-	out := loud.String()
-	if !strings.Contains(out, "rdg-2608310000000081") {
+	out := render(base)
+	if !strings.Contains(out, "! interrupted: rdg-2608310000000081") {
 		t.Errorf("the render does not name the orphaned ingest:\n%s", out)
 	}
-	if !strings.Contains(out, "commit marker") {
+	if !strings.Contains(out, "commit marker") || !strings.Contains(out, "rolls it back") {
 		t.Errorf("the render does not say what an orphan means:\n%s", out)
 	}
 }
 
-// TestTheStatusRenderTellsALeftoverStageFromAnOrphan: the interrupted line says
-// a run's records "are in the ledger for a run with no commit marker" and will
-// be swept. That is true of an orphan and false of a committed run whose stage
-// merely failed to clear, so the two are rendered apart and the page that tells
-// a host what to report names both keys.
+// TestTheStatusRenderTellsALeftoverStageFromAnOrphan: the interrupted warning
+// says a run has no commit marker and will be rolled back. That is true of an
+// orphan and false of a committed run whose stage merely failed to clear, so
+// the two are rendered apart and the page that tells a host what to report
+// names both keys.
 func TestTheStatusRenderTellsALeftoverStageFromAnOrphan(t *testing.T) {
 	base := reading.Status{
 		AssemblerVersion: reading.AssemblerVersion(), SchemaVersion: 1,
 		Positions: reading.Positions(), Definitions: []string{"cold-reading-detection"},
 		LeftoverStages: []string{"rdg-2608310000000091"},
 	}
-	var buf bytes.Buffer
-	renderReadingStatus(&buf, base)
-	out := buf.String()
-	if !strings.Contains(out, "rdg-2608310000000091") {
+	render := func(s reading.Status) string {
+		return strings.Join(summary.Render(readingSummary(s), summary.Frame{Width: 52, Mode: term.Mono}), "\n")
+	}
+	out := render(base)
+	if !strings.Contains(out, "! leftover stage: rdg-2608310000000091") {
 		t.Errorf("the render does not name the leftover stage:\n%s", out)
 	}
 	if !strings.Contains(out, "committed") || !strings.Contains(out, "clears the stage") {
 		t.Errorf("the render does not say the run committed and only its stage goes:\n%s", out)
 	}
-	if strings.Contains(out, "interrupted") || strings.Contains(out, "commit marker") {
+	if strings.Contains(out, "interrupted") || strings.Contains(out, "commit marker") || strings.Contains(out, "rolls") {
 		t.Errorf("a committed run's leftover stage is rendered as an orphan:\n%s", out)
 	}
 
-	// Both at once render as two lines, each naming its own run.
+	// Both at once render as two warnings, each naming its own run.
 	base.OrphanedIngests = []string{"rdg-2608310000000092"}
-	buf.Reset()
-	renderReadingStatus(&buf, base)
-	out = buf.String()
-	if !strings.Contains(out, "interrupted:    rdg-2608310000000092") {
-		t.Errorf("the orphan line lost its run:\n%s", out)
+	out = render(base)
+	if !strings.Contains(out, "! interrupted: rdg-2608310000000092") {
+		t.Errorf("the orphan warning lost its run:\n%s", out)
 	}
-	if strings.Contains(out, "interrupted:    rdg-2608310000000091") {
-		t.Errorf("the leftover stage is listed on the orphan line:\n%s", out)
+	if strings.Contains(out, "interrupted: rdg-2608310000000091") {
+		t.Errorf("the leftover stage is listed as an orphan:\n%s", out)
 	}
 
 	raw, err := os.ReadFile(filepath.Join(repoRootFromTest(t), "commands", "reading.md"))
