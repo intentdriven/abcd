@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "merge-gate",
+  "at": "2026-11-29T12:30:04Z",
+  "holder": "h_810bec8941cfe18a5233657401b69138",
+  "site": "land",
+  "pr": 1883,
+  "head": "427624df1a108479a496508782f145ef43b53ea5",
+  "arm": true,
+  "mode": "auto",
+  "author_can_write": true,
+  "approval_counted": false
+}

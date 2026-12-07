@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "kind": "drain-judgement",
+  "at": "2026-11-15T23:30:29Z",
+  "holder": "h_810bec8941cfe18a5233657401b69138",
+  "issue": "iss-2610230851422913",
+  "answer": "no",
+  "model": "claude-opus-5-5",
+  "rule": "adr-2609291342092738"
+}
