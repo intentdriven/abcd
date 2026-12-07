@@ -58,6 +58,11 @@ type driveWallChecks struct {
 	settings func(p runner.Profile) error
 	// binaries holds the binaries to what this process pinned, the harness aside.
 	binaries func(p runner.Profile) error
+	// login asks the harness, from disk, whether the profile has a login. It writes
+	// nothing and spends nothing, so it runs before the question: a profile with no
+	// login is refused before the yes is asked for (iss-2612071554438056). nil asks
+	// nothing; static asks again after the yes.
+	login func(ctx context.Context, p runner.Profile) error
 }
 
 // driveWalls is the one precondition the wall checks enter through
@@ -95,6 +100,23 @@ var driveWalls = driveWallChecks{
 	},
 	settings: func(p runner.Profile) error { return runner.CheckWallSettings(p, runner.SelfBinary()) },
 	binaries: runner.CheckPinnedBinaries,
+	login:    runner.CheckLogin,
+}
+
+// driveLoginBefore refuses, before the question, a profile the harness answers has
+// no login. Only that answer refuses here: a harness that does not answer says
+// nothing of the login, and the checks after the yes judge it as before.
+func driveLoginBefore(ctx context.Context, p runner.Profile) error {
+	if driveWalls.login == nil {
+		return nil
+	}
+	err := driveWalls.login(ctx, p)
+	var none *runner.NoVerdictError
+	var we *runner.WallError
+	if err == nil || errors.As(err, &none) || !errors.As(err, &we) || we.Wall != runner.WallLogin {
+		return nil
+	}
+	return driveRefusal("%s", err.Error())
 }
 
 // driveLockRel is the lock one drive holds on a checkout from its yes to its end,
@@ -866,6 +888,9 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// A re-executed drive asks nothing: the yes was given once, and covered this, and
 	// it reads no default: its end is the one its arguments carry.
 	if !f.resuming() {
+		if err := driveLoginBefore(starting, p); err != nil {
+			return err
+		}
 		b, note, err := driveFixEnd(starting, repoRoot, roots, f.until)
 		if err != nil {
 			return driveFail(cmd, asJSON, f, nil, err)

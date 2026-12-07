@@ -551,9 +551,13 @@ again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused th
 launch the harness answers with `authentication_failed` is such a verdict, at the live
 check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogin`): the
 separate login has lapsed, which only a person can renew, so the drive waits nothing out
-and ends on one line (`loop.LoginLapsed`) naming the profile, the login step
-(`CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's own login step) and the
-command that carries it on to the same end (iss-2612071552382466). Under a bound `Failure.Blame` says what a
+and ends on one line (`loop.LoginLapsed`) naming the profile, the login steps
+(`runner.LoginSteps`: `CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's `/login`
+on the subscription account, a session already showing API Usage Billing being not that
+login, then `/exit`) and the command that carries it on to the same end
+(iss-2612071552382466, iss-2612071555493218). A profile with no login at all is refused
+with the same steps and the profile's own directory, never a placeholder
+(iss-2612071554421797). Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a

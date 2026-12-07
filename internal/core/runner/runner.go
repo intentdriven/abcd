@@ -351,18 +351,21 @@ func (e *NoVerdictError) wall() *WallError { return &WallError{WallLaunch, e.Det
 type LoginError struct {
 	// Seen is what the launch showed.
 	Seen *HarnessSeen
+	// Dir is the profile directory the launch ran on, "" when not known.
+	Dir string
 }
-
-// loginLapsedDetail is the login wall's detail for a login the harness refused.
-const loginLapsedDetail = "the harness answered that the login failed to authenticate (authentication_failed), so it has lapsed; " +
-	"log in again, in your own shell: CLAUDE_CONFIG_DIR=<the directory> claude, then the harness's own login step"
 
 func (e *LoginError) Error() string { return e.wall().Error() }
 
 // Unwrap reads as the login wall to whoever does not ask for this type.
 func (e *LoginError) Unwrap() error { return e.wall() }
 
-func (e *LoginError) wall() *WallError { return &WallError{WallLogin, loginLapsedDetail} }
+// wall is the login wall's detail for a login the harness refused, naming the
+// profile's directory where the launch knew it.
+func (e *LoginError) wall() *WallError {
+	return &WallError{WallLogin, "the harness answered that the login failed to authenticate (authentication_failed), so it has lapsed; " +
+		"log in again, " + LoginSteps(e.Dir)}
+}
 
 // LimitError is a limit a launch met before it could show anything else: a
 // limit, never the thing it was launched to check.

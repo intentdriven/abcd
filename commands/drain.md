@@ -139,9 +139,16 @@ With several it refuses, naming them, until `--profile <name>` names the one to 
 
 ```bash
 mkdir -p ~/.abcd.noindex/profiles/first ~/.abcd.noindex/profiles/second
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then the harness's own login step
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then the harness's own login step
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then /login, the subscription account, /exit
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then /login, the subscription account, /exit
 ```
+
+The login step is the harness's `/login`, choosing the subscription account. A session that
+opens on the profile already showing API Usage Billing, with no login prompt, is not that
+login, and the drive refuses it. A profile with no login is refused before the question,
+with the steps in that order and the profile's own directory in them:
+`CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/<name> claude`, then `/login` and the
+subscription account, then `/exit`.
 
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a
@@ -657,8 +664,9 @@ not save** and **A lane it sets aside**, above):
 - **A lapsed login.** A launch the harness answers with `authentication_failed`, at the
   live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
   an outage: only a person can log in again, so nothing waits it out. The drive ends at
-  once, handing nothing back, on one line naming the profile, the login step
-  (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's own login step) and the
+  once, handing nothing back, on one line naming the profile, the login steps
+  (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then `/login` on the subscription account, then
+  `/exit`) and the
   `abcd drain --drive --until <end>` line that carries it on; the live check's launch
   leaves its `drive-suspect-live-proof-<time>.jsonl` as before, and a stage's leaves
   `drive-suspect-login-<time>.jsonl`.

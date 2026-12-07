@@ -41,7 +41,7 @@ func TestALapsedLoginEndsTheDriveWithNoWait(t *testing.T) {
 				t.Fatalf("the run ends on the login, not as %q:\n%s", res.Ended, w.said())
 			}
 			for _, want := range []string{"the profile drive", "authentication_failed",
-				"CLAUDE_CONFIG_DIR=" + abcdhome.Display("profiles", "drive") + " claude", "the harness's own login step",
+				"CLAUDE_CONFIG_DIR=" + abcdhome.Display("profiles", "drive") + " claude", "/login", "API Usage Billing",
 				"abcd drain --drive --until " + o.Until.UTC().Format(time.RFC3339)} {
 				if !strings.Contains(res.Why, want) {
 					t.Errorf("the line does not name %q: %q", want, res.Why)

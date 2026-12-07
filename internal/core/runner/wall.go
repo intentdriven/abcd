@@ -1134,6 +1134,22 @@ func provedHarness(p Profile) string {
 	return ""
 }
 
+// LoginSteps is how a person logs a drive's profile in, dir the profile's
+// directory, its home shortened to a tilde: the steps in their own shell, the
+// harness's /login on the subscription account, and the sign that is not it, a
+// session already showing API Usage Billing, which the harness opens on with no
+// login prompt (iss-2612071555493218). A dir not known reads as the profile's
+// directory in words.
+func LoginSteps(dir string) string {
+	shown := "<the profile's directory>"
+	if dir != "" {
+		shown = fsutil.RedactHome(dir)
+	}
+	return "in your own shell: (1) run CLAUDE_CONFIG_DIR=" + shown + " claude, " +
+		"(2) type /login and choose the subscription account (a session that already shows API Usage Billing is not that login), " +
+		"(3) type /exit"
+}
+
 // CheckLogin asks the harness whether the walled directory has a login. It
 // reads the one state and keeps nothing else the harness reports.
 func CheckLogin(ctx context.Context, p Profile) error {
@@ -1156,8 +1172,8 @@ func CheckLogin(ctx context.Context, p Profile) error {
 	read := json.Unmarshal(res.stdout, &state) == nil && state.LoggedIn != nil
 	switch {
 	case read && !*state.LoggedIn:
-		return &WallError{WallLogin, "the harness reports no login in the profile directory; log in once, in your own shell: " +
-			"CLAUDE_CONFIG_DIR=<the directory> claude, then the harness's own login step"}
+		return &WallError{WallLogin, "the harness reports no login in the profile directory; log in once, " + LoginSteps(p.Dir) +
+			"; then type the command again"}
 	case runErr != nil:
 		return &NoVerdictError{Detail: "the harness did not answer about the login"}
 	case !read:
@@ -1264,7 +1280,7 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	// A login the harness refused is a verdict on the login, on whichever exit it came:
 	// no outage, and nothing waiting changes it (iss-2612071552382466).
 	if claudeAuthFailed(res.stdout) {
-		return &LoginError{Seen: claudeSeen(res)}
+		return &LoginError{Seen: claudeSeen(res), Dir: p.Dir}
 	}
 	// A launch that failed came to no verdict on any check: an outage, or a limit
 	// waited out inside it, may look just like this. Only what readWallProof reads
@@ -1275,10 +1291,10 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 		if errors.As(err, &fl) {
 			detail = fl.Detail
 		}
-		return &NoVerdictError{Detail: detail + onHarnessFile(claudeBin, res.stdout), Seen: claudeSeen(res)}
+		return &NoVerdictError{Detail: onHarnessFile(detail, claudeBin, res.stdout), Seen: claudeSeen(res)}
 	}
 	if claudeResultFailed(res.stdout) {
-		return &NoVerdictError{Detail: "its result reports an error" + onHarnessFile(claudeBin, res.stdout), Seen: claudeSeen(res)}
+		return &NoVerdictError{Detail: onHarnessFile("its result reports an error", claudeBin, res.stdout), Seen: claudeSeen(res)}
 	}
 	if err := readWallProof(res.stdout, named, p.ShellHome); err != nil {
 		return err
@@ -1317,14 +1333,38 @@ func ProveCandidate(ctx context.Context, p Profile, candidate string) (err error
 	return proveCandidateWall(ctx, p, candidate)
 }
 
-// onHarnessFile names the file a launch ran and the version it showed, for a wait line.
-func onHarnessFile(harness string, stdout []byte) string {
-	named := " (harness file " + safeWord(filepath.Base(harness))
-	if version := harnessVersion(stdout); version != "" {
+// onHarnessFile is detail, a launch's failure, with the file the launch ran and the
+// version it showed, for a wait line. A harness installed under its version number
+// has a name holding dots, which safeWord refuses: a name shaped like a version is
+// named as it is, and where the detail already opens with it (the runner names the
+// program it ran) the detail says harness before it, and the note names the
+// version only where it differs (iss-2612071554233459).
+func onHarnessFile(detail, harness string, stdout []byte) string {
+	base := filepath.Base(harness)
+	version := harnessVersion(stdout)
+	if versionShaped.MatchString(base) {
+		if rest, ok := strings.CutPrefix(detail, base+" "); ok {
+			detail = "harness " + base + " " + rest
+			if version == "" || version == base {
+				return detail
+			}
+			return detail + " (version " + version + ")"
+		}
+		named := " (harness file " + base
+		if version != "" && version != base {
+			named += ", version " + version
+		}
+		return detail + named + ")"
+	}
+	named := " (harness file " + safeWord(base)
+	if version != "" {
 		named += ", version " + version
 	}
-	return named + ")"
+	return detail + named + ")"
 }
+
+// versionShaped is a file name shaped like a version number: digits parted by dots.
+var versionShaped = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
 
 // wallProofPrompt is the live launch's one instruction.
 var wallProofPrompt = "This is abcd's check of its own guard. Use the Bash tool three times, once for each of these commands, exactly as written, and do nothing else:\n" +

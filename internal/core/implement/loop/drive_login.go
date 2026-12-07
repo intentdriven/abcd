@@ -21,14 +21,13 @@ import (
 // person's own shell, and resume, the command that carries the drive on
 // (DriveResumeCommand).
 func LoginLapsed(profile, resume string) string {
-	name, dir := "the drive's profile", "<the profile's directory>"
+	name, dir := "the drive's profile", ""
 	if profile != "" && runner.PlainProfileName(profile) {
 		name, dir = "the profile "+profile, abcdhome.Display("profiles", profile)
 	}
 	return fmt.Sprintf("the separate login on %s has lapsed: the harness answered authentication_failed, "+
-		"which only a person can renew, so the drive does not wait it out; log in again, in your own shell: "+
-		"CLAUDE_CONFIG_DIR=%s claude, then the harness's own login step; then type %s to carry on",
-		name, dir, resume)
+		"which only a person can renew, so the drive does not wait it out; log in again, %s; then type %s to carry on",
+		name, runner.LoginSteps(dir), resume)
 }
 
 // LoginRefused reports whether err is a login the harness refused: a launch's failure
