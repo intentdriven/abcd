@@ -56,9 +56,10 @@ func PhraseFor(path string) (string, bool) {
 	return p, ok
 }
 
-// PhrasePaths returns every command path the manifest declares a phrase for,
-// sorted.
-func PhrasePaths() []string {
+// PhrasePathsForTest returns every command path the manifest declares a
+// phrase for, sorted: the cross-package seam the front door's phrase test
+// reads.
+func PhrasePathsForTest() []string {
 	out := make([]string, 0, len(phrases))
 	for p := range phrases {
 		out = append(out, p)

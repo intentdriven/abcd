@@ -91,7 +91,7 @@ func TestEveryListedVerbAndFlagHasAPhrase(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range surface.PhrasePaths() {
+	for _, path := range surface.PhrasePathsForTest() {
 		cmd := findByPath(root, strings.Fields(path)[1:])
 		if cmd == nil || !listed(cmd) || helpBlock(cmd) != blockPeople {
 			t.Errorf("the manifest has a help phrase for %q, which the person's groups do not list", path)
