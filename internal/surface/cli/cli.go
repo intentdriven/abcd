@@ -956,11 +956,28 @@ func newDocsCommand(asJSON *bool) *cobra.Command {
 func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	var configPath string
 	var rootDir string
-	var releaseGate bool
+	var releaseGate, list bool
+	var show string
 	lintCmd := &cobra.Command{
-		Use:  "docs",
-		Args: cobra.NoArgs,
+		Use: "docs [--list | --show <family>]",
+		Long: "Check the documentation against .abcd/docs-lint.json: change-narration, broken links,\n" +
+			"banned words and the other rules it arms, over the roots it names.\n\n" +
+			"At a terminal the text counts the findings by severity, each broken into rule families,\n" +
+			"largest first, with the command that lists a family's locations under it.\n" +
+			"--show <family> lists those locations; --list prints every finding, one\n" +
+			"`path:line: [SEVERITY rule] message` row each, then the count, which is what it prints\n" +
+			"whenever its output is not a terminal, so the gate's log in CI names each finding.\n" +
+			"--json carries every finding whichever is asked.\n\n" +
+			"Exit 0 when no blocker survives, 1 on a blocker, 2 when the lint could not run.",
+		Example: "  abcd lint docs\n  abcd lint docs --show present_tense\n  abcd lint docs --list\n  abcd lint docs --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			switch {
+			case list && cmd.Flags().Changed(lintShowFlag):
+				return &exitError{Code: 2, Msg: "abcd lint docs: --list shows every finding and --show the findings of one family; give one of them"}
+			case cmd.Flags().Changed(lintShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd lint docs: --show narrows the text to one family, and --json already carries every finding; leave one out"}
+			}
 			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			root := rootDir
 			if root == "" {
@@ -1056,27 +1073,14 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", wholeField(wf, res.Warning))
 			}
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
-				wf := summaryFrame(w, false)
-				for _, f := range findings {
-					// Every non-numeric field embeds untrusted repo content: File and
-					// Message carry paths and link targets, and Severity/RuleID come
-					// verbatim from the committed config (LoadConfig validates rule
-					// severities, but a banned token's id is free text), so all four
-					// are sanitised.
-					fmt.Fprintf(w, "%s:%d: [%s %s] %s\n",
-						wholeField(wf, f.File), f.Line, wholeField(wf, strings.ToUpper(f.Severity)), wholeField(wf, f.RuleID), wholeField(wf, f.Message))
+				switch {
+				case cmd.Flags().Changed(lintShowFlag):
+					renderDocsLintShow(w, res, show)
+				case !list && bannerTTY(w):
+					writeSummary(w, docsLintSummary(res, ref), false)
+				default:
+					renderDocsLintRows(w, res, ref)
 				}
-				// A config that armed nothing ran nothing: "0 finding(s)" would
-				// manufacture a false green (loud-staging, iss-2609150805167646).
-				if res.Checks == 0 {
-					fmt.Fprintf(w, "abcd lint docs — no rules configured in %s: nothing was checked\n", wholeField(wf, ref))
-					return
-				}
-				if len(pruned) > 0 {
-					fmt.Fprintf(w, "abcd lint docs — skipped %d gitignored path(s) under the roots: %s\n",
-						len(pruned), wholeField(wf, strings.Join(pruned, ", ")))
-				}
-				fmt.Fprintf(w, "abcd lint docs — %d finding(s), %d blocker(s)\n", len(findings), blockers)
 			}); err != nil {
 				return err
 			}
@@ -1088,6 +1092,8 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	}
 	lintCmd.Flags().StringVar(&configPath, "config", "", "path to docs-lint.json (default: <root>/.abcd/docs-lint.json)")
 	lintCmd.Flags().StringVar(&rootDir, "root", "", "repo root to lint (default: current working directory)")
+	lintCmd.Flags().BoolVar(&list, lintListFlag, false, "print every finding, one row each, then the count: the text a pipe or CI always gets")
+	lintCmd.Flags().StringVar(&show, lintShowFlag, "", "list the locations of one rule family's findings, named as the summary's commands name it")
 	lintCmd.Flags().BoolVar(&releaseGate, "release-gate", false,
 		"run as the release gate: a citation past its staleness threshold blocks instead of warning (release-time only)")
 	return lintCmd
@@ -3120,14 +3126,22 @@ type rulesView struct {
 func newRulesCommand(asJSON *bool) *cobra.Command {
 	var prompt string
 	var fillUsed float64
+	var full bool
 	cmd := &cobra.Command{
-		Use: "rules [domain]",
+		Use: "rules [domain] [--full]",
 		Long: `Render the rule set the modular-rules loader injects: the bundled default
 domains, overridden by this machine's ` + abcdhome.Display("rules.json") + ` and then by this repo's
 .abcd/rules.json, each layer per field, so the repo wins a field both set.
 Either file may be absent. Bare, it renders every active domain; a positional
 DOMAIN (case-insensitive) renders that one domain regardless of its state or the
 kill switch, so a dormant domain is still inspectable.
+
+At a terminal, bare it counts the domains active and dormant and the overrides
+by layer, with a tree of the domains and each one's rule count; with a DOMAIN
+it counts that domain's rules and shows each rule's first line. --full prints
+the whole listing there instead, every rule's full text, which is what it
+prints whenever its output is not a terminal: an agent reads it, and the hook
+names this command for the rules it could not send.
 
 Every domain says which layer it came from. A domain an override names — its
 rules replaced, its state changed, or a custom domain declared — renders as
@@ -3195,12 +3209,15 @@ the share of the window still free, are the loader's one table:
 
 ` + bracketHelp() + `
 
---prompt and a DOMAIN are two forms and are refused together, exit 2, as is
---fill without --prompt or outside 0 to 100.
+--prompt and a DOMAIN are two forms and are refused together, exit 2, as are
+--prompt and --full, and --fill without --prompt or outside 0 to 100.
 Read-only.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			byPrompt := cmd.Flags().Changed("prompt")
+			if byPrompt && full {
+				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt shows what one prompt brings back and --full every rule of the set or a domain; give one of them (nothing rendered)`)
+			}
 			if byPrompt && len(args) == 1 {
 				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt and a DOMAIN are two forms; run abcd rules <DOMAIN> to render one domain, or abcd rules --prompt "<text>" to see what one prompt brings back (nothing rendered)`)
 			}
@@ -3251,12 +3268,29 @@ Read-only.`,
 					return refused(2, refusal.RulesUnknownDomain, "abcd rules: no domain of that name (the name is not repeated here); the domains are "+strings.Join(known, ", "))
 				}
 				return render(cmd.OutOrStdout(), *asJSON, d, func(w io.Writer) {
+					if rulesDrawSummary(w, full) {
+						writeSummary(w, rulesDomainSummary(d), false)
+						return
+					}
 					fmt.Fprint(w, wholeLines(summaryFrame(w, false), rules.RenderListing([]rules.ResolvedDomain{d})))
 				})
 			}
 			// Bare: render the full active set.
 			active := rs.Active()
 			return render(cmd.OutOrStdout(), *asJSON, rulesView{Disabled: rs.Disabled, Domains: active}, func(w io.Writer) {
+				if rulesDrawSummary(w, full) {
+					var all []rules.ResolvedDomain
+					for _, name := range slices.Sorted(maps.Keys(rs.Domains)) {
+						d, _ := rs.Lookup(name)
+						all = append(all, d)
+					}
+					killedBy := ""
+					if rs.Disabled {
+						killedBy = strings.Join(killSwitchFiles(rs), " and ")
+					}
+					writeSummary(w, rulesSummary(all, killedBy), false)
+					return
+				}
 				if rs.Disabled {
 					// The switch is sticky across layers, so name every file
 					// that set it: each has to clear it.
@@ -3272,6 +3306,7 @@ Read-only.`,
 		},
 	}
 	cmd.Flags().StringVar(&prompt, "prompt", "", "show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls")
+	cmd.Flags().BoolVar(&full, rulesFullFlag, false, "print every rule's full text, as an agent or a pipe reads it, instead of the summary a terminal shows")
 	cmd.Flags().Float64Var(&fillUsed, "fill", 0, "with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown")
 	return cmd
 }

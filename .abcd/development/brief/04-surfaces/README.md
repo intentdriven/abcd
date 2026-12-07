@@ -371,7 +371,15 @@ the bundled default domains, then the machine's `~/.abcd.noindex/rules.json`, th
 checkout's `.abcd/rules.json`, each layer replacing a field wholesale, and reads
 the checkout from the root the loader resolves for the working directory.
 
-- **Bare**, it renders every domain whose state is not dormant, under a
+- **At a terminal**, bare, it draws a summary: the domains counted active and
+  dormant, each a tree row with its rule count, largest first, and the
+  overrides counted by layer; with a `DOMAIN`, that domain's rule count (split
+  into those sent ahead and those the guard carries, where it carries any) and
+  each rule's first line, numbered. `--full` prints the listing below there
+  instead. Off a terminal it always prints the listing, byte for byte, since an
+  agent reads it: the hook names `abcd rules <DOMAIN>` for the rules it could
+  not send. `--full` beside `--prompt` exits 2.
+- **Bare**, the listing renders every domain whose state is not dormant, under a
   `# abcd rules — N domain(s) active` heading, one `## NAME` block per domain. A
   domain an override names reads `## NAME (user override)` or
   `## NAME (repo override)`. With the kill switch set it prints one line naming

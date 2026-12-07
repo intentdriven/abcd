@@ -1494,7 +1494,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list | --reviewed <dcn-id>] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1505,10 +1505,10 @@ to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` la
 
 abcd decide with no operand counts the decisions recorded, read from the folder each time, by
 period (this week, this month, last month, earlier), counts the ADRs, and shows the newest
-decision. abcd decide --list lists every decision, newest first, one row each: the id, then the
-decision cut to the width. Where a frozen .abcd/work/DECISIONS.md also exists, the list ends by
-naming it as earlier history it does not list. Neither writes anything, and --json is the
-same listing with or without --list.
+decision. abcd decide --list counts the decisions and lists the newest 20, one row each: the id,
+then the decision cut to the width; --all lists every one. Where a frozen .abcd/work/DECISIONS.md
+also exists, the list ends by naming it as earlier history it does not list. None writes
+anything, and --json is the same listing, every decision, with or without --list or --all.
 
 abcd decide --adr "<title>" mints an architecture decision record: its id is
 `adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under
@@ -1535,9 +1535,10 @@ No flag answers for the person. The mark records the git author name and the ins
 
 ```
       --adr[=true|false]    mint an architecture decision record from the operand as its title, instead of recording a decision
+      --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
       --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
       --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
-      --list[=true|false]   list every decision, newest first, one row each; writes nothing
+      --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
       --reverse string      the steps that reverse the decision, in one line
       --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
       --risk string         the decision's risk: high | low
@@ -6597,14 +6598,28 @@ abcd lint
 
 Lint the docs for change-narration, broken links, citations, and stray root markdown: Writes nothing; refuses a tree with a blocker finding.
 
-**Usage:** `abcd lint docs [flags]`
+**Usage:** `abcd lint docs [--list | --show <family>] [flags]`
+
+Check the documentation against .abcd/docs-lint.json: change-narration, broken links,
+banned words and the other rules it arms, over the roots it names.
+
+At a terminal the text counts the findings by severity, each broken into rule families,
+largest first, with the command that lists a family's locations under it.
+--show <family> lists those locations; --list prints every finding, one
+`path:line: [SEVERITY rule] message` row each, then the count, which is what it prints
+whenever its output is not a terminal, so the gate's log in CI names each finding.
+--json carries every finding whichever is asked.
+
+Exit 0 when no blocker survives, 1 on a blocker, 2 when the lint could not run.
 
 **Flags:**
 
 ```
       --config string               path to docs-lint.json (default: <root>/.abcd/docs-lint.json)
+      --list[=true|false]           print every finding, one row each, then the count: the text a pipe or CI always gets
       --release-gate[=true|false]   run as the release gate: a citation past its staleness threshold blocks instead of warning (release-time only)
       --root string                 repo root to lint (default: current working directory)
+      --show string                 list the locations of one rule family's findings, named as the summary's commands name it
 ```
 
 **Example:**
@@ -7489,7 +7504,7 @@ abcd reserve iss-2609010000000001 --footprint internal/core/example/example.go
 
 Render the active rule set, or the one domain named: Writes nothing; refuses an unknown domain.
 
-**Usage:** `abcd rules [domain] [flags]`
+**Usage:** `abcd rules [domain] [--full] [flags]`
 
 Render the rule set the modular-rules loader injects: the bundled default
 domains, overridden by this machine's ~/.abcd.noindex/rules.json and then by this repo's
@@ -7497,6 +7512,13 @@ domains, overridden by this machine's ~/.abcd.noindex/rules.json and then by thi
 Either file may be absent. Bare, it renders every active domain; a positional
 DOMAIN (case-insensitive) renders that one domain regardless of its state or the
 kill switch, so a dormant domain is still inspectable.
+
+At a terminal, bare it counts the domains active and dormant and the overrides
+by layer, with a tree of the domains and each one's rule count; with a DOMAIN
+it counts that domain's rules and shows each rule's first line. --full prints
+the whole listing there instead, every rule's full text, which is what it
+prints whenever its output is not a terminal: an agent reads it, and the hook
+names this command for the rules it could not send.
 
 Every domain says which layer it came from. A domain an override names — its
 rules replaced, its state changed, or a custom domain declared — renders as
@@ -7577,15 +7599,16 @@ the share of the window still free, are the loader's one table:
   and pages as one line each, the top-ranked lines within 2 KiB and always
   at least the top-ranked one.
 
---prompt and a DOMAIN are two forms and are refused together, exit 2, as is
---fill without --prompt or outside 0 to 100.
+--prompt and a DOMAIN are two forms and are refused together, exit 2, as are
+--prompt and --full, and --fill without --prompt or outside 0 to 100.
 Read-only.
 
 **Flags:**
 
 ```
-      --fill float      with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown
-      --prompt string   show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls
+      --fill float          with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown
+      --full[=true|false]   print every rule's full text, as an agent or a pipe reads it, instead of the summary a terminal shows
+      --prompt string       show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls
 ```
 
 **Example:**

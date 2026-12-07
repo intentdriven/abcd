@@ -93,19 +93,37 @@ func decideSummary(ds []decisions.Decision, adrs int, now time.Time) summary.Mod
 	return m
 }
 
-// decideRowsSummary is `abcd decide --list`: one row per decision, newest
-// first, its id and its text; the frozen log, where one exists, named
-// beneath as the earlier history the rows do not hold.
-func decideRowsSummary(l decisions.Listing) summary.Model {
-	m := summary.Model{Title: summary.Title{Name: "abcd decide", Mode: "list"}}
-	for _, d := range l.Decisions {
+// decideListCap is how many rows `abcd decide --list` shows, newest first;
+// --all shows every one.
+const decideListCap = 20
+
+// decideRowsSummary is `abcd decide --list`: the decisions counted, then one
+// row per decision, newest first, its id and its text, the newest
+// decideListCap of them unless all, with `abcd decide --list --all` as the
+// command for the rest; the frozen log, where one exists, named beneath as
+// the earlier history the rows do not hold.
+func decideRowsSummary(l decisions.Listing, all bool) summary.Model {
+	mode := "list"
+	if all {
+		mode = "list all"
+	}
+	m := summary.Model{Title: summary.Title{Name: "abcd decide", Mode: mode}}
+	n := len(l.Decisions)
+	fact := summary.Fact{Count: n, Noun: nounFor(n, "decision", "decisions")}
+	shown := l.Decisions
+	if !all && n > decideListCap {
+		shown = shown[:decideListCap]
+		fact.Sub = "Newest " + summary.Count(decideListCap) + " shown"
+		m.Run.Command = "abcd decide --list --all"
+	}
+	m.Facts = []summary.Fact{fact}
+	for _, d := range shown {
 		m.Rows = append(m.Rows, summary.Row{ID: d.ID, Text: decisionText(d)})
 	}
 	if l.Frozen != "" {
 		m.Body = []summary.Line{{Text: "Earlier history", Sub: termsafe.Sanitize(l.Frozen)}}
 	}
-	if len(l.Decisions) == 0 {
-		m.Facts = []summary.Fact{{Count: 0, Noun: "decisions"}}
+	if n == 0 {
 		m.Run.Command = `abcd decide "<text>"`
 	}
 	return m

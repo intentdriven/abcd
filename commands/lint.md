@@ -259,6 +259,37 @@ and anchors, are read from the line as written, as before.
 365-day threshold blocks instead of warning. It is for release machinery only —
 an ordinary commit is never blocked by the calendar.
 
+In a terminal, `abcd lint docs` without `--json` draws a summary, as bare `abcd
+lint` does: the blockers and the warnings (and any notes), each broken into rule
+families, largest first (the part of a rule id before its slash:
+`present_tense/no-longer` is in `present_tense`), with the command that lists a
+family's locations on a grey line under it, and the one command to run next:
+
+      abcd lint docs
+
+      ✗ Blockers  3
+         ├─ Links resolve      2
+         │  abcd lint docs --show links_resolve
+         └─ Stray root docs    1
+            abcd lint docs --show stray_root_docs
+      ! Warnings  3
+         ├─ Present tense      2
+         │  abcd lint docs --show present_tense
+         └─ Harness            1
+            abcd lint docs --show harness
+
+      Run abcd lint docs --show links_resolve
+
+A clean run is `✓ 0 findings` over the number of documents read; a
+configuration that arms nothing, roots that hold no document, and skipped
+gitignored paths are each a short warning. `--show <family>` lists the
+`file:line` of each finding in one family. `--list` prints every finding as
+`<file>:<line>: [<SEVERITY> <rule>] <message>` and then the count line, which is
+what the verb prints whenever its output is not a terminal, so the gate's log
+in CI and in `make docs-lint` names every finding as it always has. `--list`
+and `--show` are refused together, and `--show` beside `--json` (exit 2). The
+exit code is the gate's whichever is drawn.
+
 If `nothing_checked` is `false` and `blockers` is zero, the docs are
 currency-clean.
 
@@ -417,7 +448,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd lint docs`, to read the docs findings alone.
     - `abcd land`, once nothing is left to fix.
-- `abcd lint docs [flags]`
+- `abcd lint docs [--list | --show <family>] [flags]`
   - An example call is `abcd lint docs`.
   - What usually follows:
     - `abcd docs cite refresh`, when a citation finding names a stale baseline.
