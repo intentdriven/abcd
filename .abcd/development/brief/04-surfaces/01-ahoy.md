@@ -103,7 +103,8 @@ flags.
   says what an apply would change. The baseline follows GitHub's hardening
   guidance and the OpenSSF Scorecard checks. It covers: security features;
   the repository's flags; the default branch's deletion, force-push,
-  required-check and code-owner rules; release-tag protection; CODEOWNERS
+  required-check and code-owner rules; release-tag protection; the protection
+  of abcd's spot-check, reservation and status branches; CODEOWNERS
   coverage of the publish surface; and the Actions policy and workflow token.
   Each setting is one finding with its current value, target and state: `ok`,
   `differs` (the apply can set it), `advisory` (reported and never applied),
@@ -176,10 +177,12 @@ the order GitHub requires. Secret scanning comes before push protection,
 because GitHub refuses push protection on a repository whose secret scanning
 is off, and Dependabot alerts before security updates. Then come the
 repository's flags in one request, abcd's own rulesets, the Actions policy and
-the workflow token. abcd creates and updates only its own three rulesets,
+the workflow token. abcd creates and updates only its own six rulesets,
 found by name among the repository's own: `abcd: default branch`,
-`abcd: code-owner review` and `abcd: release tags`. None is created with a
-bypass actor. An update adds what the baseline asks for to what the ruleset
+`abcd: code-owner review`, `abcd: release tags`, `abcd: spotcheck branch`,
+`abcd: reserve branches` and `abcd: status branches`. Only `abcd: reserve
+branches` is created with a bypass actor, the App the repository declares,
+which may always act on it; the others have none. An update adds what the baseline asks for to what the ruleset
 holds and removes nothing, so a rule, parameter, ref or bypass someone added
 stays. A ruleset abcd cannot read whole, of another target, or excluding refs
 is not updated. A setting GitHub accepts only on top of another that is off and stays off

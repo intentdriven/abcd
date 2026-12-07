@@ -386,7 +386,7 @@ var sentences = map[string]string{
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +
 		"Writes its workflows and runbook; refuses an undeclared kind, or a hand-edited file without --confirm.",
 	"abcd launch ship": "Cut a release, deriving its version and records from what shipped: " +
-		"Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+		"Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
 
 	"abcd library": "Render the sources corpus and the checkout's memory store, read-only: " +
 		"Writes nothing; refuses only when neither store can be read.",

@@ -1084,15 +1084,16 @@ Write the agent's payload to a file and hand it back to the binary:
 
 **Practise before it counts.** Add `--dry-run` to judge the payload against the
 cut exactly as the real ingest does: it prints each file the cut would write
-(the archived page, `RELEASE.md`, the digest, `CHANGELOG.md`, any intent whose
-target moves to `next`, and, where the archive is pinned, the catalog and the
-surface snapshot, which say what they wait on in place of a size) with its size,
-then the tag, push and release the release
-workflow makes once the heading reaches the default branch. A refused payload
+(the archived page, `RELEASE.md`, the digest, `CHANGELOG.md` and any intent whose
+target moves to `next`) with its size, and, where the ship renders the plugin
+archive, that it renders it to report its digest; the catalog and the surface
+snapshot are not listed, because the ship writes neither and `launch pin` moves
+them once the release is published. Then it names the tag, push and release the
+release workflow makes once the heading reaches the default branch. A refused payload
 gives the real run's refusal, its reasons and exit 2. Where the ship renders a
 payload the pre-flight gates run as well, and the report they would leave is
 named, not written. Nothing is written: no release record, pre-flight report,
-archive pin or staged payload. It reads the parity baseline already in the
+rendered archive or staged payload. It reads the parity baseline already in the
 checkout, so `--fetch-baseline` with `--dry-run` is refused (exit 2); where the
 checkout cannot read the baseline, the parity gate's refusal says the real run
 needs `--fetch-baseline`. `--dry-run` without `--changelog-json` is refused too:
@@ -1182,7 +1183,7 @@ ref or commit-graph stands in for it), refuses unless the
 ship is passed `--allow-dirty`, which carries them into the cut and records the
 override, with every path it carried, in the report (`allowed_dirty` in
 `--json`). The flag waives the dirty-tree gate and nothing else: never lockstep,
-never the archive pin's refusal of an uncommitted payload file, and never the
+never the archive render's refusal of an uncommitted payload file, and never the
 cut's own `uncommitted-records` refusal (step 1), and never the findings
 gate's refusal of an uncommitted record under `.abcd/work/issues/open/`
 (`unfixed-finding`; see *The findings gate*). On a ship

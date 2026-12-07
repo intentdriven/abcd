@@ -16,8 +16,10 @@ import (
 // newIdentityCommand wires the `abcd identity` family: the repo's canonical
 // self-description and the surfaces held to it.
 //
-//   - bare — prints the sub-verbs; the read-only status (the block, and every
-//     registered surface's verdict) is `abcd lint identity`
+//   - bare — counts the surfaces in step with, adrift from and absent from
+//     the block, and lists the sub-verbs only where no block can be read; the
+//     read-only status (the block, and every registered surface's verdict) is
+//     `abcd lint identity`
 //     (newLintIdentityCommand, itd-2609212130136102).
 //   - render — the proposed correction for each drifted surface, as a unified
 //     diff on stdout. It writes nothing, and no flag makes it: a deliberate

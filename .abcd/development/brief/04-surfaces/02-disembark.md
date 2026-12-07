@@ -230,8 +230,8 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
 > The first criterion below is gated on that decision.
 
 - **Given** any abcd-aware terminal, **when** the user runs bare
-  `/abcd:disembark`, **then** the dispatcher prints the available sub-verbs and
-  flags only, and mutates nothing. *(Gated on the open question above: once
+  `/abcd:disembark`, **then** the dispatcher prints the eight sub-verbs, each
+  with one example command, and the command to run next, and mutates nothing. *(Gated on the open question above: once
   resolution from the working directory is decided, bare invocation also reads
   the voyage log and shows when the source last disembarked and where, plus
   suggested next actions.)*

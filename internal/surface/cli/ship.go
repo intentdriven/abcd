@@ -236,8 +236,8 @@ func releaseRenderRequest(repoRoot, dest string, cut release.Cut, at time.Time) 
 		RepoRoot: repoRoot,
 		Dest:     dest,
 		Version:  next.String(),
-		// The cut renders AFTER its own writes (the dated heading, the release
-		// page, the archive pin), so the tree is dirty by construction with the
+		// The cut renders AFTER its own writes (the dated heading and the
+		// release page), so the tree is dirty by construction with the
 		// cut's expected output; the cut ran the dirty-tree gate in its
 		// pre-flight, before any of them.
 		Dirty: launch.DirtySkip,
@@ -339,8 +339,7 @@ func publishedVersion(repoRoot string) string {
 
 // rollbackCut undoes a cut whose payload render refused: it applies the core's
 // undo of the cut's writes (the CHANGELOG heading, the release page, the archive
-// move), restores every other file the ship rewrote (the catalog entry and the
-// surface snapshot the archive pin writes), and removes the staging directory
+// move), restores every other file a caller saved before the cut, and removes the staging directory
 // the precheck proved was empty or absent, so nothing outside the render's own
 // output is touched.
 //
@@ -495,7 +494,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a\n" +
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
 			"the release workflow makes after it. Nothing is written: no pre-flight report, no release\n" +
-			"record, no archive pin and no staged payload. It reads the parity baseline already in the\n" +
+			"record, no rendered archive and no staged payload. It reads the parity baseline already in the\n" +
 			"checkout, so --fetch-baseline is refused beside it.\n\n" +
 			"A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the\n" +
 			"reservation was made, noted in that copy's local tier. The emit step names it and the time since\n" +
@@ -655,7 +654,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 		"stage the versioned release payload in this directory (must be empty and outside the repository)")
 	cmd.Flags().BoolVar(&allowDirty, "allow-dirty", false,
 		"cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried "+
-			"(waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records "+
+			"(waives the dirty-tree gate only — never lockstep, the archive render's clean-payload refusal, the cut's uncommitted-records "+
 			"refusal, or the findings gate's refusal of an uncommitted open/ issue record)")
 	cmd.Flags().BoolVar(&fetchBaseline, "fetch-baseline", false,
 		"read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt "+
@@ -703,20 +702,20 @@ func renderFreeze(w io.Writer, cf cutFreeze, roll bool) {
 // runShipIngest is the ingest step of `abcd launch ship`: validate the composed
 // prose against the cut, write the dated heading, and — when the repository
 // declares that its release publishes the plugin archive — render that archive
-// and pin it into the catalog; with --payload-dir, keep the staged payload too.
+// and report its address and digest, leaving the catalog to `abcd launch pin`;
+// with --payload-dir, keep the staged payload too.
 //
-// The pin waits on the positive declaration, not on the version-location
-// contract alone: only a release workflow that uploads the archive makes the
-// pinned address resolve, and a managed repository's scaffolded workflows
-// upload none, so a catalog pinned there would 404 on every install.
+// The render waits on the positive declaration, not on the version-location
+// contract alone: only a release workflow that uploads the archive makes its
+// address resolve, and a managed repository's scaffolded workflows upload none.
 //
 // d is the dispatched step when a provider composed raw, whose receipt the
 // render carries in place of the host's.
 //
 // dryRun makes it the practice run (spc-2610301431131636 step 2): every check
 // runs as it does for the real ingest, the pre-flight gates included, and
-// every write — the pre-flight report, the release record, the archive pin and
-// the staged payload — is reported instead of made. A refusal is the real
+// every write — the pre-flight report, the release record, the archive render
+// and the staged payload — is reported instead of made. A refusal is the real
 // run's, rendered by the same code.
 func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refreeze string, allowDirty, fetchBaseline, dryRun, asJSON bool, route *oracle.Route, d *dispatched) error {
 	archive, err := launch.DeclaresPluginArchive(cwd)
@@ -847,7 +846,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			}
 			if len(dirty) > 0 {
 				return &exitError{Code: 2, Msg: "abcd launch ship: the payload carries uncommitted changes (" +
-					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive pinned from this tree would not be " +
+					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive rendered from this tree would not be " +
 					"the archive the release renders from the commit; commit or discard them first"}
 			}
 		}
@@ -952,7 +951,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 
 // renderShipDryRun ends the practice run of `launch ship --changelog-json`:
 // it adds what a written cut would do after its release record — the archive
-// pin and the staged payload, when the ship renders one — to the plan, and
+// render and the staged payload, when the ship renders one — to the plan, and
 // renders the practice run, the cut's report and the gates' results beside
 // it. A refused cut is still exit 1, as the real run's is.
 func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryrun.Plan, renders, archive bool,

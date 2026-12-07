@@ -167,7 +167,7 @@ it was not sent. The JSON document carries `kind`, `item`, `sender`, `branch`,
   spc-2610150728396006; the reader, `abcd status` and the prompt hook's
   block: [`39-status.md`](39-status.md).
 - The trust rule: adr-2610150729333337; the ruleset mirror:
-  `.abcd/work/rulesets/status-protection.json`.
+  `.abcd/work/rulesets/abcd-status-branches.json`.
 - The plugin surface: `commands/announce.md`.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->

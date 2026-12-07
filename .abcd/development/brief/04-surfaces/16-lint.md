@@ -42,8 +42,10 @@ Two judgements stay there too, outside the bare run: The docs verb's
 doc-fidelity gate ([`10-docs.md`](10-docs.md)), and the identity verb's render,
 which prints every drifted surface's correction and writes nothing
 ([`19-identity.md`](19-identity.md)). The docs and site verbs' former check
-sub-verbs are unknown commands, and the identity verb, bare, lists its
-sub-verbs.
+sub-verbs are unknown commands, and the identity verb, bare, counts the
+surfaces in step with, adrift from and absent from its block, naming the render
+when one is adrift; it lists its sub-verbs only outside a checkout, or where no
+block is recorded or the block cannot be read.
 
 ## Sub-verbs
 

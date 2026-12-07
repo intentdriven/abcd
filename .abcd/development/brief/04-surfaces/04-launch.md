@@ -150,17 +150,19 @@ by the code the real ingest judges it with, every write is composed, and the
 pre-flight gates run where the ship renders a payload. What it delivers is a
 report of each file the cut would write, in the order the cut writes them and
 with its size: any intent whose missed target moves to `next`, the outgoing
-page's archive, `RELEASE.md`, the digest, `CHANGELOG.md`, and, where the archive
-is pinned, the catalog and the surface snapshot, which say what they wait on in place of a size. Beside them it names the report
+page's archive, `RELEASE.md`, the digest and `CHANGELOG.md`, and, where the ship
+renders the plugin archive, that render, which reports the archive's digest. It
+lists neither the catalog nor the surface snapshot, because the ship writes
+neither: the post-publish move shifts them once the release is published. Beside them it names the report
 the gates would leave and what follows that the cut does not do itself: the tag,
 the push and the release the workflow makes once the heading reaches the default
 branch. A refused payload gives the real run's reasons and exit 2, so a host
 recomposes before anything counts, and a refused cut exits 1 as the real run's
 does. Nothing is written: no
-release record, pre-flight report, archive pin or staged payload, and neither the
+release record, pre-flight report, rendered archive or staged payload, and neither the
 changelog's lock nor the intent store's is taken, since each is a file the lock
-lays. What only a written cut can settle stays open: the archive's render and its
-pin are named, not made, because the render needs the version a written heading
+lays. What only a written cut can settle stays open: the archive's render is
+named, not made, because the render needs the version a written heading
 carries, so a practice run that passes can still be refused there, where the real
 cut rolls its writes back. The practice run reads the parity baseline already in
 the checkout, so asking it to fetch one is refused, and it is refused with no
@@ -516,8 +518,14 @@ not run (by name), a macOS verdict not confirmed, docs wording warnings and any
 other warning; then the secret or PII hits and the other refusals a cut would
 meet, the checks that passed, the stale markers and the records in the next cut
 (its tag and impact beneath), each with the command that shows it (the scan,
-the refusals, the markers, the warnings or the cut), and the one command to run
-next. The full listing is the whole detail: the version, the file count bundled, scan
+the refusals, the markers, the warnings, the blockers or the cut), and the one
+command to run next. The **blockers** part lists the
+findings the findings gate would refuse the next cut on, read against the latest
+release tag whether or not the cut itself can be read: one row per record id,
+marked unfixed, deleted or uncommitted, so that refusal is never first met at
+the ship (iss-2612060937498377). A count of blockers is a danger line in
+the summary, and blockers that could not be read are a warning; neither changes
+the exit code. The full listing is the whole detail: the version, the file count bundled, scan
 hard-fails, citations, a line for every gate row that did not run (its name,
 its status — `host-run`, `not_armed`, `not_implemented` — and why; the
 semantic-receipts row is always one) and whether it would publish, then a
@@ -526,8 +534,11 @@ where its report landed. After the bundle report it renders the cut, under its
 own header line, exactly as the ship renders its emit:
 the base and derived tags or `REFUSED`, the deciding records, the guard and
 findings lines, the records added and removed, the release page's intents,
-the targeted intents and every refusal. The JSON carries the gate detail, and
-the cut under `cut` (or `cut_error` when the cut could not be read).
+the targeted intents and every refusal. The full listing also carries a
+cut-blockers line. The JSON carries the gate detail, the cut under `cut` (or
+`cut_error` when the cut could not be read), and the blockers under `blockers`,
+with the anchor `tag` and the `unfixed`, `deleted` and `uncommitted` record ids
+(or `blockers_error` when they could not be read).
 
 The **manifest lockstep check** also runs for real on the preview, at its `dev`
 polarity over the working tree — the polarity adr-19 requires the committed
@@ -643,8 +654,8 @@ excluded, along with anything `.gitignore` matches. The list is the only
 mechanism that can put a path *into* the release artefact. It is read only as a
 regular file of at most 64 KiB inside the repository: a symlink, a FIFO or
 device, or a file reached through a directory that links out of the repository
-is refused as unreadable, and the pinned scripts closure beside it is read on
-the same terms.
+is refused as unreadable. The pinned scripts closure beside it is read on the
+same terms, except that its cap is 1 MiB.
 
 The `.abcd/` exclusion is not an entry on a deny list: it is **structural**
 (`internal/core/launch/bundle.go`, per
@@ -878,7 +889,8 @@ zip and refuses it when the digest differs, so an install or update at the tip o
 `main` receives the latest cut release, stamped with its version and
 fingerprinted — not the unversioned working tree.
 
-- **Pinned only on the declaration.** The cut pins only when the
+- **Pinned only on the declaration.** The cut renders the archive, and the
+  move pins it, only when the
   version-location contract declares `"publishes_plugin_archive": true`, the
   statement that the repository's release workflow uploads the archive; abcd
   declares it. The contract alone does not count: the workflows the scaffolder
