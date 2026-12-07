@@ -583,17 +583,25 @@ func commitReachable(repoRoot, sha string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commitCheckTimeout)
 	defer cancel()
-	_, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "rev-parse", "--verify", "-q", sha+"^{commit}")
+	out, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "rev-parse", "--verify", "-q", sha+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("resolve: --commit %s: reading the commit: %w; nothing written", sha, err)
 	}
 	if missing {
 		return refused(fmt.Errorf("resolve: --commit %s names no commit in this repository, which RS003 refuses; nothing written", sha))
 	}
+	// git resolves a short name as a ref before an abbreviated object name, so
+	// a tag or branch spelled in hex would otherwise answer for a commit that
+	// does not exist. The stamp must be a commit's own name: the resolved
+	// object has to begin with it, and every later read uses that full name.
+	full := strings.TrimSpace(string(out))
+	if !strings.HasPrefix(full, sha) {
+		return refused(fmt.Errorf("resolve: --commit %s is the name of a ref, not of a commit; give the commit's full object name; nothing written", sha))
+	}
 	if storepath.HasStoreShape(repoRoot) {
 		return nil
 	}
-	_, off, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "merge-base", "--is-ancestor", sha, "HEAD")
+	_, off, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "merge-base", "--is-ancestor", full, "HEAD")
 	if err != nil {
 		return fmt.Errorf("resolve: --commit %s: reading whether HEAD reaches it: %w; nothing written", sha, err)
 	}
@@ -601,10 +609,10 @@ func commitReachable(repoRoot, sha string) error {
 		return nil
 	}
 	held := "no branch"
-	if out, err := gitutil.RunCappedContext(ctx, repoRoot, maxCommitAnswer, "branch", "--all", "--contains", sha, "--format=%(refname:short)"); err == nil {
-		if names := strings.Fields(out); len(names) > 0 {
-			held = termsafe.SanitizeLine(strings.Join(names, ", "))
-		}
+	if out, err := gitutil.RunCappedContext(ctx, repoRoot, maxCommitAnswer, "branch", "--all", "--contains", full, "--format=%(refname:short)"); err != nil {
+		held = "branches that could not be listed"
+	} else if names := strings.Fields(out); len(names) > 0 {
+		held = termsafe.SanitizeLine(strings.Join(names, ", "))
 	}
 	return refused(fmt.Errorf("resolve: --commit %s is not reachable from HEAD (it is on %s), which RS003 refuses; merge the fix in, then resolve; nothing written", sha, held))
 }

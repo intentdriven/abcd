@@ -217,7 +217,8 @@ func TestResolveAcceptsASHA256Commit(t *testing.T) {
 // TestResolveRefusesACommitHEADDoesNotReach (iss-2612061106219727): a --commit
 // stamp RS003 would refuse is refused as it is written, with nothing moved: a
 // sha naming no commit, and a commit on a branch HEAD does not reach, which
-// the refusal names. A commit HEAD reaches is stamped.
+// the refusal names, and a hex-spelled tag standing in for a commit. A commit
+// HEAD reaches is stamped.
 func TestResolveRefusesACommitHEADDoesNotReach(t *testing.T) {
 	repo := gittest.NewRepo(t)
 	repo.Write("a.txt", "a\n")
@@ -228,6 +229,13 @@ func TestResolveRefusesACommitHEADDoesNotReach(t *testing.T) {
 	unmerged := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
 	repo.Git("checkout", "-q", "-")
 	head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	// A tag spelled in hex on a commit HEAD reaches: git resolves it as a ref,
+	// so only the object-name check stops it standing in for a commit.
+	hexTag := "abcdef1"
+	if strings.HasPrefix(head, hexTag) {
+		hexTag = "fedcba7"
+	}
+	repo.Git("tag", hexTag, head)
 	res, err := testCapture(CaptureRequest{
 		RepoRoot: repo.Root(), Text: "an issue its fix resolves", Severity: SeverityMinor,
 		Category: "observation", Source: "user-observation", FoundDuring: "t", Slug: "reachable-stamp",
@@ -243,6 +251,7 @@ func TestResolveRefusesACommitHEADDoesNotReach(t *testing.T) {
 	for sha, want := range map[string]string{
 		strings.Repeat("0", 40): "names no commit in this repository",
 		unmerged:                "not reachable from HEAD (it is on the-fix)",
+		hexTag:                  "is the name of a ref, not of a commit",
 	} {
 		err := resolve(sha)
 		if err == nil || !strings.Contains(err.Error(), want) {
