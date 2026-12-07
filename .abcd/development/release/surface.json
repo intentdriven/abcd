@@ -1446,6 +1446,13 @@
           "hidden": false
         },
         {
+          "name": "all",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "door",
           "shorthand": "",
           "type": "string",
@@ -4485,6 +4492,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "release-gate",
           "shorthand": "",
           "type": "bool",
@@ -4493,6 +4507,13 @@
         },
         {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -4929,6 +4950,13 @@
           "name": "fill",
           "shorthand": "",
           "type": "float64",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

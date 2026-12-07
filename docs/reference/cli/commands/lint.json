@@ -41,11 +41,15 @@
     {
       "path": "abcd lint docs",
       "sentence": "Lint the docs for change-narration, broken links, citations, and stray root markdown: Writes nothing; refuses a tree with a blocker finding.",
-      "usage": "abcd lint docs [flags]",
+      "usage": "abcd lint docs [--list | --show <family>] [flags]",
       "flags": [
         {
           "name": "config",
           "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "bool"
         },
         {
           "name": "release-gate",
@@ -53,6 +57,10 @@
         },
         {
           "name": "root",
+          "type": "string"
+        },
+        {
+          "name": "show",
           "type": "string"
         }
       ],

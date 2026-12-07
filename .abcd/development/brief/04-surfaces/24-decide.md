@@ -272,6 +272,7 @@ Sub-verbs: `abcd decide accept`.
 | Flag | Type |
 |---|---|
 | `--adr` | bool |
+| `--all` | bool |
 | `--door` | string |
 | `--file` | stringArray |
 | `--list` | bool |
