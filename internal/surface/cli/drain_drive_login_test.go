@@ -74,7 +74,7 @@ func TestAProfileWithNoLoginIsRefusedBeforeTheQuestion(t *testing.T) {
 	if strings.Contains(text, "Start?") || strings.Contains(text, "no terminal to ask at") || strings.Contains(text, "works through") {
 		t.Errorf("the refusal comes before the plan and its question:\n%s", text)
 	}
-	if !strings.HasPrefix(errb.String(), "abcd drain --drive: ") || strings.Contains(text, "abcd: abcd drain --drive:") {
+	if !strings.Contains(errb.String(), "\nabcd drain --drive: the check") || strings.Contains(text, "abcd: abcd drain --drive:") {
 		t.Errorf("the refusal carries one prefix:\n%s", errb.String())
 	}
 }

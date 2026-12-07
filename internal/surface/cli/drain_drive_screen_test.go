@@ -826,7 +826,7 @@ func TestDriveScreenWrapsALongStandardErrorLineWholeAndLogsIt(t *testing.T) {
 			}
 			fmt.Fprintln(r.stderr, driveStopNotice)
 			screen := r.vt.screen()
-			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping:") })
+			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping") })
 			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
 			if first < 0 || keys < 0 || first > keys {
 				t.Fatalf("%d columns: the notice is not above the region:\n%s", cols, strings.Join(screen, "\n"))

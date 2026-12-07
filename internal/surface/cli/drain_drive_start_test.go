@@ -331,8 +331,8 @@ func TestDriveStartHeaderNamesTheEligibleIssuesAndTheClock(t *testing.T) {
 		cols, n  int
 		want, in string
 	}{
-		{"terminal", 80, 9, "abcd drain --drive · 9 issues · started 09:00", "abcd drain --drive - 9 issues - started 2026-11-12T09:00:00Z"},
-		{"pipe", 0, 1, "abcd drain --drive - 1 issue - started 2026-11-12T09:00:00Z", "abcd drain --drive - 1 issue - started 2026-11-12T09:00:00Z"},
+		{"terminal", 80, 9, "abcd drain --drive · 9 eligible · started 09:00", "abcd drain --drive - 9 eligible - started 2026-11-12T09:00:00Z"},
+		{"pipe", 0, 1, "abcd drain --drive - 1 eligible - started 2026-11-12T09:00:00Z", "abcd drain --drive - 1 eligible - started 2026-11-12T09:00:00Z"},
 		{"unread", 80, -1, "abcd drain --drive · started 09:00", "abcd drain --drive - started 2026-11-12T09:00:00Z"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -389,12 +389,13 @@ func TestDriveStartLogoIsDrawnWhereTheWindowHoldsIt(t *testing.T) {
 			}
 			lines := strings.Split(out.String(), "\n")
 			header := slices.IndexFunc(lines, func(l string) bool {
-				return strings.HasPrefix(l, "abcd drain --drive ") && strings.Contains(l, "3 issues")
+				return strings.HasPrefix(l, "abcd drain --drive ") && strings.Contains(l, "3 eligible")
 			})
 			if header < 0 {
 				t.Fatalf("no header:\n%s", out.String())
 			}
-			named := slices.IndexFunc(lines, func(l string) bool {
+			// The logo stands above the header; the drive's own lines below it name the command.
+			named := slices.IndexFunc(lines[:header], func(l string) bool {
 				return strings.Contains(l, driveLogoName) && !strings.HasPrefix(l, "abcd drain --drive")
 			})
 			if !c.logo {

@@ -57,6 +57,39 @@ func DrainAgeLine(repoRoot string, now time.Time) (string, error) {
 	return termsafe.Sanitize(a.line(now)), nil
 }
 
+// DrainShortLine is the drain this checkout holds as short facts, its times the
+// day and the hour and minute here (in at now's location): the line a drive says
+// after the yes, where the full line, with its instants in UTC, stays in the plan
+// and its log (iss-2612071558432120).
+func DrainShortLine(repoRoot string, now time.Time) (string, error) {
+	a, err := readDrainAge(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	return termsafe.Sanitize(a.short(now.Location())), nil
+}
+
+// short is the drain as DrainShortLine says it, its times in loc.
+func (a drainAge) short(loc *time.Location) string {
+	at := func(t time.Time) string { return t.In(loc).Format("2 Jan 15:04") }
+	lanes := func(n int) string { return fmt.Sprintf("%d %s", n, plural(n, "lane", "lanes")) }
+	switch {
+	case !a.Found:
+		return "drain: none yet, so a new one begins"
+	case !a.Live:
+		end := a.UpdatedAt
+		if a.EndedAt != nil {
+			end = *a.EndedAt
+		}
+		return fmt.Sprintf("drain: the last %s %s, %s; a new one begins", drainEndedWords(a.Stopped), at(end), lanes(a.Lanes))
+	}
+	line := "drain: since " + at(a.StartedAt) + ", " + lanes(a.Lanes)
+	if a.Max > 0 {
+		line += fmt.Sprintf(", cap %d", a.Max)
+	}
+	return line
+}
+
 // line is the drain in one line, its times in UTC with their ages at now. A
 // drain in progress is named with when it began, when it last moved, the
 // lanes it has opened, its pace and its cap; an ended one as ended, with

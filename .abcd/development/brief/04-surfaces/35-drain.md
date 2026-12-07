@@ -408,7 +408,9 @@ else is a no. A scripted yes prints the six lines and asks nothing. The window i
 whichever needs it first (the start once its own checks hold, a start tried again, the
 way back to a kept copy), and handed to the live proof's wait, to the run and to every
 later attempt, so a drive has one log. Where it opens, the drive says once a header
-(`drivescreen.HeaderLine`) carrying the command that started it, the n issues and the
+(`drivescreen.HeaderLine`) carrying the command that started it, the n issues as
+`n eligible` (so labelled, since n is below the ledger's open count, in a word short
+enough to leave the clock in a window of 50 columns; iss-2612071554256792) and the
 clock it started at, n being
 the issues `loop.DrainDryRun` counts eligible from origin's default branch as last
 fetched, left out where that plan cannot be read, and then the log's path
@@ -533,7 +535,10 @@ drain holding it has ended (`clearKeptSkips`). A list a drive left by dying is n
 drain without it. The drive's end and its state's lane counts sum every drain it worked
 (`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
 (`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
-start names the drain it finds, with its age (`loop.DrainAgeLine`). The
+start names the drain it finds, with its age (`loop.DrainAgeLine`), in the plan; after the
+yes it says it in short facts with this machine's day and clock (`loop.DrainShortLine`),
+and the approval prompts' notice as one short line, kept whole in the log
+(iss-2612071558432120). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
 released, an agent in a call finishing that call first, and until then no limit, outage
@@ -1130,8 +1135,10 @@ its stage's home to itself. A credential variable the harness would bill
 through refuses the start, naming itd-2611011230226453, and so does a start from
 inside an agent's own session.
 
-A stop takes two presses. The first interrupt, hang-up or termination leaves the
-drive's context live, so the agent in a call finishes that call and its receipt is
+A stop takes two presses. The first interrupt, hang-up or termination is said first, the
+stop waiting on its notice for a second at most so the end it brings stands below it,
+one line before the first move and two short ones after it (`driveStopLines`,
+iss-2612071556025819); it leaves the drive's context live, so the agent in a call finishes that call and its receipt is
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
 the lane on its branch, and names the run, the lane and the command that resumes it.

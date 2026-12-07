@@ -377,8 +377,11 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 
 It shows each step as it happens and logs every step's full sentence, and a
 `state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
-opened after the yes. It then says, once, a header naming the issues the drain counts
-eligible and the time it started, such as `abcd drain --drive · 9 issues · started 09:00`,
+opened after the yes. Just after the yes it says the drain it found in short facts, its
+times this machine's day and clock, such as `drain: since 7 Nov 14:02, 189 lanes, cap 200`
+(the plan's `drain` line keeps the full form, with its instants in UTC). It then says,
+once, a header naming the issues the drain counts eligible, labelled as such,
+and the time it started, such as `abcd drain --drive · 9 eligible · started 09:00`,
 and below it the log's path, such as
 `log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line where
 the window holds it, and in a window of 50 columns in two, broken after `logs/` with the
@@ -798,7 +801,11 @@ line that names a file says what it holds in plain words, such as `the live chec
 output is kept at .abcd/.work.local/logs/drive-suspect-live-proof-<time>.jsonl`; the
 kind's own name stays in the file's.
 
-The first interrupt, hang-up or termination is a stop: the agent in a call finishes
+The first interrupt, hang-up or termination is a stop, said before anything the stop
+brings: before the drive's first move, one line (`stopping; press Ctrl-C again to quit
+now`), and the end below it says nothing started; after it, two short lines (`stopping
+after each agent's call; the end says what is kept`, then `press Ctrl-C again to quit
+now`). The agent in a call finishes
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
@@ -1543,7 +1550,8 @@ hand-back and moves on to the next issue unattended. No verb ends a drain
 early, so a person who interrupts a drain and carries on by
 hand sees the prompts again two hours after it last moved.
 
-A drive prints the line about approval prompts once, as it starts. A drive's
+A drive prints the line about approval prompts once, as it starts, in short
+(`approval prompts are refused while the drive runs`), and writes it whole to its log. A drive's
 moves print no such line as the off-profile warning below, since a drive starts
 from a plain terminal. Otherwise:
 

@@ -1,45 +1,29 @@
 == handed-back-at-judgement
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 C-c stop
  ▸ working 0m   1/10 · 0 landed · 0 in hand · 9 queued   ! 1 yours        08:00
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 == first-lane-implementing
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ▸ 4410 The board drops its last row when the list is exactly full · lane-1 · 4m
@@ -48,23 +32,23 @@ C-c stop
 then validate, land
 C-c stop
  ▸ working 5m   2/10 · 0 landed · 1 in hand · 8 queued   ! 1 yours        08:05
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 == first-landed
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -73,21 +57,23 @@ C-c stop
 
 C-c stop
  ▸ working 24m   2/10 · 1 landed · 0 in hand · 8 queued   ! 1 yours       08:24
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 == round-did-not-run
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -98,18 +84,21 @@ C-c stop
 then validate, land
 C-c stop
  ▸ working 26m   3/10 · 1 landed · 1 in hand · 7 queued   ! 1 yours       08:26
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 == review-failed
-
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -123,17 +112,18 @@ C-c stop
 then validate, land
 C-c stop
  ▸ working 56m   4/10 · 2 landed · 1 in hand · 6 queued   ! 1 yours       08:56
+
+
+
+
+
+
+
+
+
+
+
 == limit-wait
-
-
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -148,15 +138,17 @@ C-c stop
 then validate, land
 C-c stop
  ⋯ waiting 0m · resumes about 09:41   5/10 · 3 landed   ! 1 yours         09:23
+
+
+
+
+
+
+
+
+
+
 == stalled
-
-
-
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -173,12 +165,15 @@ C-c stop
 then validate, land
 C-c stop
  ! stalled 1h00m   6/10 · 4 landed · 1 in hand · 4 queued   ! 1 yours     11:06
+
+
+
+
+
+
+
+
 == second-review-failed
-
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -198,11 +193,12 @@ C-c stop
 then validate, land
 C-c stop
  ▸ working 33m   7/10 · 5 landed · 1 in hand · 3 queued   ! 1 yours       11:54
+
+
+
+
+
 == question
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -223,11 +219,11 @@ C-c stop
 
 C-c stop
  ▸ working 37m   8/10 · 5 landed · 0 in hand · 2 queued   ! 3 yours       11:58
+
+
+
+
 == held
-
-
-
-
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps
 ✓ The board drops its last row when the list is exactly full
@@ -248,6 +244,10 @@ C-c stop
   held: fix it or defer it: it is a major issue
 C-c stop
  ▸ working 37m   9/10 · 5 landed · 0 in hand · 1 queued   ! 4 yours       11:58
+
+
+
+
 == set-aside
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry budget setting keeps

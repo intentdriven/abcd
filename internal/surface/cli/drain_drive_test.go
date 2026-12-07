@@ -798,12 +798,12 @@ func TestTheStartNamesADrainInProgressWithItsAge(t *testing.T) {
 	}{
 		{"in progress", drainWithLanes(began, moved, 2, 5),
 			"  drain:    in progress, began " + began.Format(time.RFC3339) + " (2 days ago), last moved " + moved.Format(time.RFC3339) + " (3 hours ago), 2 lanes opened, pace 120/0 minutes with 2 sub-agents, a cap of 5 lanes",
-			"abcd drain --drive: drain: in progress, began " + began.Format(time.RFC3339), 0},
+			"abcd drain --drive: drain: since " + began.In(time.Local).Format("2 Jan 15:04") + ", 2 lanes, cap 5", 0},
 		{"ended", ended,
 			"  drain:    the last ended at its cap, " + moved.Format(time.RFC3339) + " (3 hours ago), after opening 2 lanes; a new drain begins",
-			"abcd drain --drive: drain: the last ended at its cap", 0},
-		{"none", loop.DrainState{}, "  drain:    none in this checkout; a new drain begins", "abcd drain --drive: drain: none in this checkout", 0},
-		{"a planted stop", planted, "  drain:    the last ended, " + moved.Format(time.RFC3339), "abcd drain --drive: drain: the last ended, ", 0},
+			"abcd drain --drive: drain: the last ended at its cap " + moved.In(time.Local).Format("2 Jan 15:04") + ", 2 lanes; a new one begins", 0},
+		{"none", loop.DrainState{}, "  drain:    none in this checkout; a new drain begins", "abcd drain --drive: drain: none yet, so a new one begins", 0},
+		{"a planted stop", planted, "  drain:    the last ended, " + moved.Format(time.RFC3339), "abcd drain --drive: drain: the last ended " + moved.In(time.Local).Format("2 Jan 15:04"), 0},
 		{"a control byte", control, "", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

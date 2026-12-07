@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -380,8 +381,10 @@ type driveFlags struct {
 	refused     []string
 	// self is the running file, read once at the start.
 	self update.SelfTarget
-	// reached is set once the loop has made a move.
+	// reached is set once the loop has made a move, and lanes beside it, read by
+	// the signal handling, which runs beside the loop.
 	reached *bool
+	lanes   *atomic.Bool
 	// said is set once a resuming drive has said what it resumes from; a failed start
 	// tried again does not say it twice.
 	said *bool
@@ -722,6 +725,7 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
+	f.lanes = &atomic.Bool{}
 	f.log = &driveLogHolder{in: cmd.InOrStdin(), look: f.look}
 	defer f.log.close()
 	f.tools = &driveTools{}
@@ -877,6 +881,11 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
 	}
+	// After the yes the drain is said in short facts; the full line stays in the plan.
+	short, err := loop.DrainShortLine(repoRoot, driveClock())
+	if err != nil {
+		return driveFail(cmd, asJSON, f, nil, err)
+	}
 	// The plan's cap line names the cap of the drain in progress, which holds.
 	drain, err := loop.ReadDrainProgress(repoRoot)
 	if err != nil {
@@ -928,7 +937,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		// Nothing starts a drive again after a reboot, a logout or a crash, so the one
 		// command that carries it on to this end is said once, after the yes.
 		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
-		fmt.Fprintln(asked, driveLine+found)
+		fmt.Fprintln(asked, driveLine+short)
 	}
 	driveAtYes(starting)
 	// Ending the start's own handling ends its context too, so what it heard is read first.
@@ -950,7 +959,9 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		cmd.SetErr(errw)
 	}
 	sig := watchDriveSignals(func() {
-		fmt.Fprintln(errw, driveStopNotice)
+		for _, l := range driveStopLines(f.lanes != nil && f.lanes.Load()) {
+			fmt.Fprintln(errw, l)
+		}
 	}, func() {
 		fmt.Fprintln(errw, "abcd drain --drive: killing the running agent's process group and exiting")
 	})
@@ -1154,7 +1165,10 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if toolsNote != "" {
 		say(driveLine + termsafe.Sanitize(fsutil.RedactHome(toolsNote)))
 	}
-	noticeUnattended(cmd, "abcd drain")
+	// The approval prompts' notice is one short line here, and whole in the log
+	// (iss-2612071558432120).
+	fmt.Fprintln(detail, time.Now().UTC().Format(time.RFC3339)+" "+driveLine+unattendedRefusalNotice)
+	say(driveLine + driveApprovalLine)
 	switch {
 	case *f.said:
 	case f.afterUpdate != "":
@@ -1181,7 +1195,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Probe:            o.Runners.ProbeLimit,
 		BeforeStage:      f.tools.beforeStage(driveBeforeStage(sig, repoRoot, p, o, until, say)),
 		Resumed:          f.resuming(),
-		Moved:            func() { *f.reached = true },
+		Moved:            f.moved,
 		MaxLanes:         f.maxLanes,
 		Opened:           f.opened,
 		DrainNumber:      f.drainNumber,
@@ -1387,9 +1401,37 @@ func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
 	return nil, ""
 }
 
-// driveStopNotice is what the first interrupt says: how the drive stops, and
-// that a second interrupt kills it.
-const driveStopNotice = "abcd drain --drive: stopping: the agent in a call finishes that call, then the lane's reservation is released, or, where the stop cannot be applied, kept, and left to lapse unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one); press again to kill it and exit at once"
+// driveApprovalLine is the drive's short notice that the host's approval prompts
+// are refused while it runs; the log keeps unattendedRefusalNotice whole.
+const driveApprovalLine = "approval prompts are refused while the drive runs"
+
+// driveStopNotice and driveStopNow are what the first interrupt says once the loop
+// has made a move: how the drive stops, and that a second interrupt quits it now.
+// Before any move, driveStopIdle alone, since nothing is started or held: the end
+// below it says so (iss-2612071556025819). Neither says a reservation is always
+// released: a run the stop cannot be applied to keeps its reservation, and the end
+// names that run, when its reservation lapses and who may renew it (sayKept).
+const (
+	driveStopNotice = driveLine + "stopping after each agent's call; the end says what is kept"
+	driveStopNow    = driveLine + "press Ctrl-C again to quit now"
+	driveStopIdle   = driveLine + "stopping; press Ctrl-C again to quit now"
+)
+
+// moved notes the loop has made a move.
+func (f driveFlags) moved() {
+	*f.reached = true
+	if f.lanes != nil {
+		f.lanes.Store(true)
+	}
+}
+
+// driveStopLines is the first interrupt's notice, moved whether the loop has made a move.
+func driveStopLines(moved bool) []string {
+	if !moved {
+		return []string{driveStopIdle}
+	}
+	return []string{driveStopNotice, driveStopNow}
+}
 
 // driveEuid is this account's user id, a seam the tests stand another owner
 // in with.
