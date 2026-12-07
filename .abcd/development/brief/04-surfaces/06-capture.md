@@ -545,9 +545,13 @@ clock at write-up. Where that source names only a day, the stamp is midnight UTC
 of that day: the day is the whole of the claim, and midnight makes it an instant
 without inventing an hour nobody recorded.
 
-**Verify a commit stamp is reachable before writing it.** The flag is
-shape-checked and nothing more, so a stamp that points at nothing reads exactly
-like a good one. The check belongs at write time:
+**A commit stamp is reachable when it is written.** Resolve refuses a stamp
+that names no commit in the repository, and one the checkout's HEAD does not
+reach, naming the branches that hold it, so a fix not yet merged in is stamped
+once it is, rather than refused an hour later by RS003 on every branch carrying
+the record (iss-2612061106219727). A ledger in no repository keeps the shape
+check alone. HEAD is the branch being worked on, not the default branch, so the
+stamp's survival of the merge still wants checking before it lands:
 
 ```sh
 git merge-base --is-ancestor <sha> origin/main

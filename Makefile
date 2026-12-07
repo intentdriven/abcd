@@ -226,7 +226,7 @@ issue-drift:
 # folder (resolved/ or wontfix/) in the same change, so resolution lands INSIDE
 # the fix and no post-merge step
 # exists to forget. RS002/RS003: a resolved_by.commit sha must name a commit
-# that is actually reachable — `--commit` is shape-checked only, and the repo
+# that is actually reachable — `--commit` checks it against HEAD, and the repo
 # allows squash and rebase merges, either of which rewrites a cited branch sha
 # out of existence. RS005: a `Delivers: itd-N` trailer must be accompanied by
 # that intent entering intents/shipped/ in the same change — the intent-store

@@ -1093,7 +1093,7 @@ Move an open issue to resolved/, naming what fixed it: Writes the moved record; 
 **Flags:**
 
 ```
-      --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)
+      --commit string            resolved_by provenance: the fixing commit sha (7-64 hex chars, a commit HEAD reaches)
       --dry-run[=true|false]     say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --grounds string           optional; recorded when given — the conjecture being acted on, not the route taken: "<pursued|deferred|declined>: <what is expected, and what would show it wrong>"
       --impact string            product impact: additive | breaking | fix | internal (required)

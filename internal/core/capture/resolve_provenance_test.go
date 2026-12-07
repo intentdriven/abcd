@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // provenanceFixture captures one issue and plants an intent and a spec record
@@ -209,5 +211,48 @@ func TestResolveAcceptsASHA256Commit(t *testing.T) {
 	}
 	if iss := readIssue(t, ir, issID); iss.ResolvedBy == nil || iss.ResolvedBy.Commit != sha {
 		t.Fatalf("resolved_by = %+v, want the 64-hex sha", iss.ResolvedBy)
+	}
+}
+
+// TestResolveRefusesACommitHEADDoesNotReach (iss-2612061106219727): a --commit
+// stamp RS003 would refuse is refused as it is written, with nothing moved: a
+// sha naming no commit, and a commit on a branch HEAD does not reach, which
+// the refusal names. A commit HEAD reaches is stamped.
+func TestResolveRefusesACommitHEADDoesNotReach(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Write("a.txt", "a\n")
+	repo.Commit("the base")
+	repo.Git("checkout", "-q", "-b", "the-fix")
+	repo.Write("b.txt", "b\n")
+	repo.Commit("the fix, not merged")
+	unmerged := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	repo.Git("checkout", "-q", "-")
+	head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	res, err := testCapture(CaptureRequest{
+		RepoRoot: repo.Root(), Text: "an issue its fix resolves", Severity: SeverityMinor,
+		Category: "observation", Source: "user-observation", FoundDuring: "t", Slug: "reachable-stamp",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(sha string) error {
+		_, err := Resolve(ResolveRequest{Grounds: testGrounds, RepoRoot: repo.Root(), ID: res.ID,
+			Resolution: "fixed", Impact: "fix", ByCommit: sha})
+		return err
+	}
+	for sha, want := range map[string]string{
+		strings.Repeat("0", 40): "names no commit in this repository",
+		unmerged:                "not reachable from HEAD (it is on the-fix)",
+	} {
+		err := resolve(sha)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("--commit %s: err = %v, want a refusal saying %q", sha, err, want)
+		}
+		if _, status, ferr := findIssue(filepath.Join(repo.Root(), LedgerRelPath), res.ID); ferr != nil || status != StateOpen {
+			t.Fatalf("after the refusal of %s the record is %q (%v), want it still open", sha, status, ferr)
+		}
+	}
+	if err := resolve(head); err != nil {
+		t.Fatalf("a commit HEAD reaches is refused: %v", err)
 	}
 }
