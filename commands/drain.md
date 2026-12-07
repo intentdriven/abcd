@@ -652,6 +652,14 @@ not save** and **A lane it sets aside**, above):
   Each waits, on the schedule a limit or an outage does, with the settings checked
   before each probe, and the check runs again, so a restart during either picks the
   run up. Only a verdict, or no harness to run, is refused then.
+- **A lapsed login.** A launch the harness answers with `authentication_failed`, at the
+  live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
+  an outage: only a person can log in again, so nothing waits it out. The drive ends at
+  once, handing nothing back, on one line naming the profile, the login step
+  (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's own login step) and the
+  `abcd drain --drive --until <end>` line that carries it on; the live check's launch
+  leaves its `drive-suspect-live-proof-<time>.jsonl` as before, and a stage's leaves
+  `drive-suspect-login-<time>.jsonl`.
 - **A limit with a reset.** No agent starts, the judge included, until the time the
   harness named, however far off. A wait counts both the time slept and the wall
   clock, so a machine that sleeps through part of it wakes at the right time and a
@@ -766,7 +774,7 @@ Every drive a person starts hands the loop its probe, since every one has an end
 The first limit a run meets leaves `drive-limit-<time>.jsonl` under
 `.abcd/.work.local/logs/`, and the first of each other kind of failure that may be one
 leaves `drive-suspect-<kind>-<time>.jsonl`: a kill, an outage, a failed exit, an API
-status. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
+status, a lapsed login. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
 stream with every identifier dropped and free text reduced to its length, the first
 stderr line through the scanner's redactor, the reset read, what the loop decided,
 each probe's answer and when the run resumed. A file stops taking the stream's detail at

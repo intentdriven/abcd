@@ -1008,7 +1008,8 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, repoRoot string, p runner
 	var limit *runner.LimitError
 	var none *runner.NoVerdictError
 	isLimit := errors.As(err, &limit)
-	if ((isLimit && f.resuming()) || ((isLimit || errors.As(err, &none)) && !f.until.IsZero())) && sig.ctx.Err() == nil {
+	_, lapsed := loop.LoginRefused(err)
+	if ((isLimit && f.resuming()) || ((isLimit || errors.As(err, &none)) && !f.until.IsZero()) || lapsed) && sig.ctx.Err() == nil {
 		o.Now = driveProofWait.now
 		var ended string
 		ended, err = loop.WaitOutProof(sig.ctx, repoRoot, loop.TerminalOptions{Options: o, Until: f.until, Stop: sig.stop, Say: lg.say,
@@ -1036,6 +1037,15 @@ func driveProve(sig *driveSignals, cmd *cobra.Command, repoRoot string, p runner
 			// The second signal killed the proof's launch, which says nothing
 			// about the wall it was proving.
 			return false, killed
+		}
+		// A login the harness refused is never waited out: one line names the profile,
+		// the login step and the command that carries the drive on, and no later
+		// attempt or way back follows it, since it says nothing of the release
+		// (iss-2612071552382466).
+		if _, lapsed := loop.LoginRefused(err); lapsed {
+			line := loop.LoginLapsed(p.Name(), loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
+			lg.say(line)
+			return false, &exitError{Code: 2, wall: true, Msg: driveLine + termsafe.Sanitize(fsutil.RedactHome(line)) + " (nothing started, nothing reserved)"}
 		}
 		return false, driveRefusal("%s", err.Error())
 	}

@@ -569,6 +569,9 @@ func ProveSession(ctx context.Context, s Session, harness, repo string, ledger *
 	if claudeRateLimit(res.stdout) != "" {
 		return SessionProof{}, &LimitError{ResetsAt: claudeRateLimitReset(res.stdout), Seen: claudeSeen(res)}
 	}
+	if claudeAuthFailed(res.stdout) {
+		return SessionProof{}, &LoginError{Seen: claudeSeen(res)}
+	}
 	if err := end.Err; err != nil {
 		detail := "it did not complete"
 		var fl *Failure

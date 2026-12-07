@@ -210,6 +210,11 @@ const (
 	// the budget the run's window paces, so the caller ends the window
 	// (itd-2609201925079472 criterion 8).
 	ReasonRateLimited Reason = "rate-limited"
+	// ReasonLogin: the harness answered that its login failed to authenticate
+	// (authentication_failed): the login has lapsed or was revoked. Only a person
+	// can log in again, so a drive never waits it out as an outage
+	// (iss-2612071552382466).
+	ReasonLogin Reason = "login"
 )
 
 // Quota is what a runner reports of its budget before a run starts
@@ -336,6 +341,28 @@ func (e *NoVerdictError) Error() string { return e.wall().Error() }
 func (e *NoVerdictError) Unwrap() error { return e.wall() }
 
 func (e *NoVerdictError) wall() *WallError { return &WallError{WallLaunch, e.Detail} }
+
+// LoginError is a launch the harness answered that its login failed to
+// authenticate (authentication_failed): a verdict on the login wall, never a
+// launch that came to no verdict. A lapsed login is not an outage: only a person
+// can log in again, so nothing waits it out or tries it again
+// (iss-2612071552382466). It reads as the login wall to whoever does not ask
+// for this type.
+type LoginError struct {
+	// Seen is what the launch showed.
+	Seen *HarnessSeen
+}
+
+// loginLapsedDetail is the login wall's detail for a login the harness refused.
+const loginLapsedDetail = "the harness answered that the login failed to authenticate (authentication_failed), so it has lapsed; " +
+	"log in again, in your own shell: CLAUDE_CONFIG_DIR=<the directory> claude, then the harness's own login step"
+
+func (e *LoginError) Error() string { return e.wall().Error() }
+
+// Unwrap reads as the login wall to whoever does not ask for this type.
+func (e *LoginError) Unwrap() error { return e.wall() }
+
+func (e *LoginError) wall() *WallError { return &WallError{WallLogin, loginLapsedDetail} }
 
 // LimitError is a limit a launch met before it could show anything else: a
 // limit, never the thing it was launched to check.

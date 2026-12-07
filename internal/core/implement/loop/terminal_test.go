@@ -76,6 +76,8 @@ func terminalFakeTurn(role string) string {
 		return "apicrash"
 	case "accountfails":
 		return "accountzero"
+	case "authfails":
+		return "authcrash"
 	case "tamper":
 		// A stage's line rewriting the driver's own run state.
 		if p := os.Getenv(terminalTamperEnv); p != "" {

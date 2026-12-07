@@ -475,6 +475,9 @@ type terminal struct {
 	// inside that check ended it for, when one did.
 	why       string
 	wallEnded string
+	// loginLapsed says a launch met a login the harness refused, and loginSaid that the
+	// line the drive ends on has been said (drive_login.go).
+	loginLapsed, loginSaid bool
 	// judge is what the last move's routed judgement came to.
 	judge JudgeOutcome
 	// minted names each head a preflight this run ran exited 0 on in the
@@ -674,6 +677,15 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t.o.Options.ReceiptOwn = func(sha string) bool { return t.minted[sha] }
 	t.evidence = newDriveEvidence(repoRoot, func(line string) { t.say("%s", line) })
 	t.o.Options.RunnerFailed = t.noteFailure
+	// A probe is a launch on the same login, so one the harness refused ends the drive
+	// as a stage's does.
+	if probe := t.o.Probe; probe != nil {
+		t.o.Probe = func(ctx context.Context, role, model string) (bool, *runner.Failure) {
+			renewed, fl := probe(ctx, role, model)
+			t.heardLogin(fl)
+			return renewed, fl
+		}
+	}
 	t.o.Options.RunnerStarting = func(role string) {
 		t.startedAgent = true
 		t.startCall("the " + role)
@@ -734,6 +746,7 @@ func (t *terminal) noteFailure(role string, fl *runner.Failure) {
 		return
 	}
 	entry := evidenceEntry{Event: "failure", Role: role, Runner: fl.Runner, Response: fl.Detail, Seen: fl.Seen}
+	t.heardLogin(fl)
 	if fl.Reason != runner.ReasonRateLimited {
 		if fl.Outage() {
 			t.say("the %s's launch was retrying the model service when it ended, which reads as an outage", role)
@@ -795,6 +808,9 @@ func (e *WallEnded) Error() string { return "the check before a stage ended the 
 
 // wallHeld runs the check before a stage, saying what stopped the run.
 func (t *terminal) wallHeld() bool {
+	if t.loginEnded() {
+		return false
+	}
 	if t.o.BeforeStage == nil {
 		return true
 	}
@@ -803,6 +819,15 @@ func (t *terminal) wallHeld() bool {
 	if errors.As(err, &ended) {
 		t.wallEnded = ended.Ended
 		return false
+	}
+	// A re-proof the harness refused the login of is the login's line, its launch's
+	// evidence kept as the start's live check keeps it.
+	if seen, ok := LoginRefused(err); ok {
+		if seen != nil {
+			t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: err.Error(), Seen: seen}, t.now())
+		}
+		t.loginLapsed = true
+		return !t.loginEnded()
 	}
 	if err != nil {
 		t.stoppedBy(err)
@@ -1072,6 +1097,11 @@ func (t *terminal) idle(ctx context.Context, d time.Duration, why string) bool {
 // its next try is no named end, so an outage reads stalled from the stuck bound's minutes
 // on.
 func (t *terminal) failed(ctx context.Context, judge bool, what string) bool {
+	// A login the harness refused is no outage: nothing is slept for it, and the
+	// check before the next stage ends the run on its line (wallHeld).
+	if t.loginLapsed {
+		return false
+	}
 	d, up := t.outage.fail(t.now(), judge)
 	if up {
 		t.say("outage: %s; eight hours of failures, so the run ends and nothing is handed back", what)
@@ -1541,6 +1571,11 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			return t.ended(TerminalRefused), err
 		}
 		t.last, t.lastFolded = res, false
+		// A judge the harness refused the login of ends the drive on the login's line,
+		// before anything counts the judgement or waits for it.
+		if t.loginEnded() {
+			return t.ended(TerminalWall), nil
+		}
 		if t.o.Moved != nil {
 			t.o.Moved()
 		}
@@ -2683,6 +2718,9 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			return TerminalWall, nil
 		}
 		t.settleOutage(ctx)
+		if t.loginEnded() {
+			return TerminalWall, nil
+		}
 		if t.peerTook(runID) {
 			return "", nil
 		}
@@ -2735,6 +2773,11 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		})
 		if ctx.Err() != nil {
 			return TerminalKilled, nil
+		}
+		// A stage the harness refused the login of ends the drive on the login's line:
+		// no outage's wait, and nothing counted against the lane.
+		if t.loginEnded() {
+			return TerminalWall, nil
 		}
 		if errors.Is(err, errRunStateChanged) {
 			t.stoppedOnChange(runID, errRunStateChanged)
@@ -3222,6 +3265,12 @@ func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time
 		switch {
 		case ctx.Err() != nil:
 			return ""
+		case t.loginLapsed:
+			// The limit is not what holds the drive: its login is, and no wait renews it.
+			// The run's end says the login's line (ended).
+			entry.Answer = "login"
+			t.evidence.add(entry, t.now())
+			return TerminalWall
 		case renewed:
 			entry.Answer = "renewed"
 			t.evidence.add(entry, t.now())
@@ -3267,8 +3316,20 @@ func WaitOutProof(ctx context.Context, repoRoot string, o TerminalOptions, first
 			}
 			t.evidence.begin("limit", entry, t.now())
 			if ended := t.limited(ctx, "", RoleImplementer, limit.ResetsAt); ended != "" {
+				// A probe the harness refused the login of: the caller ends on its line.
+				if t.loginLapsed {
+					return "", &runner.LoginError{}
+				}
 				return ended, nil
 			}
+		case loginRefusedAt(err):
+			// A login the harness refused is a verdict, never waited out: its launch's
+			// evidence is kept as a launch with no verdict's is, and the caller ends on
+			// the login's line.
+			if seen, _ := LoginRefused(err); seen != nil {
+				t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: err.Error(), Seen: seen}, t.now())
+			}
+			return "", err
 		case errors.As(err, &none):
 			t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: none.Detail, Seen: none.Seen}, t.now())
 			if none.RetryAfter > 0 {
@@ -5423,6 +5484,9 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	defer func() { t.showEnded(res) }()
 	if why == TerminalWall && t.wallEnded != "" {
 		why = t.wallEnded
+	}
+	if why == TerminalWall {
+		t.loginEnded()
 	}
 	// A lane given back for its look and not yet reached is still set aside: it is named so,
 	// and its hold is kept, as it was, rather than let go as a lane this drive worked.

@@ -358,6 +358,12 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
 			return Answer{}, transcript, fl
 		}
+		// A login the harness refused is the login, whatever the exit says.
+		if claudeAuthFailed(res.stdout) {
+			fl := loginFailed()
+			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
+			return Answer{}, transcript, fl
+		}
 		var fl *Failure
 		if errors.As(err, &fl) {
 			keepSeen(fl, res, req.modelOr(c.model))
@@ -391,6 +397,51 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 func rateLimited(what string) *Failure {
 	return fail(Claude, ReasonRateLimited, "its event stream reports %s and the run did not finish", what)
 }
+
+// loginFailed is the claude runner's failure for a login the harness refused, in
+// abcd's own words: nothing the harness wrote reaches the detail.
+func loginFailed() *Failure {
+	return fail(Claude, ReasonLogin, "its event stream reports that the login failed to authenticate (authentication_failed), and the run did not finish")
+}
+
+// claudeAuthFailed reports whether the event stream ends on the harness's answer that
+// its login failed to authenticate: an assistant message, or a failed result, whose error
+// is authentication_failed. Version 2.1.337 was seen to write the assistant message, then
+// a failed result naming no API status, then exit 1, on a login past its time limit. A
+// later result that is no error takes it back. Each line is read leniently and on its own.
+func claudeAuthFailed(out []byte) bool {
+	failed := false
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev struct {
+			Type    string          `json:"type"`
+			Error   json.RawMessage `json:"error"`
+			API     string          `json:"api_error"`
+			IsError bool            `json:"is_error"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
+			continue
+		}
+		var e string
+		named := json.Unmarshal(ev.Error, &e) == nil && e == claudeAuthError
+		switch ev.Type {
+		case "assistant":
+			if named {
+				failed = true
+			}
+		case "result":
+			switch {
+			case !ev.IsError:
+				failed = false
+			case named || ev.API == claudeAuthError:
+				failed = true
+			}
+		}
+	}
+	return failed
+}
+
+// claudeAuthError is the error the harness names a login it could not authenticate with.
+const claudeAuthError = "authentication_failed"
 
 // limitFailure is the rate-limit failure for what the event stream out reports,
 // with the reset it names.
@@ -766,6 +817,9 @@ func parseClaude(out []byte) (Answer, error) {
 		// its result says.
 		if what := claudeRateLimit(out); what != "" {
 			return Answer{}, limitFailure(what, out)
+		}
+		if claudeAuthFailed(out) {
+			return Answer{}, loginFailed()
 		}
 	}
 	if result == nil {

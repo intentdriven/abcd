@@ -1046,12 +1046,15 @@ func stillHarness(harness string, sum [sha256.Size]byte, during string) error {
 // tryAgainOrStop reads a re-proof that failed. A status can read as failed under load, and
 // ending the run here would expose it to the next update's proof all over again, so a
 // verdict has the file's tries before it stands. Anything short of a verdict comes back as
-// it is.
+// it is, and so does a login the harness refused.
 func tryAgainOrStop(p Profile, harness string, err error) error {
 	var limit *LimitError
 	var none *NoVerdictError
 	var we *WallError
-	if errors.As(err, &limit) || errors.As(err, &none) || !errors.As(err, &we) {
+	var login *LoginError
+	// A login the harness refused has no tries: waiting changes nothing, and only a
+	// person can log in again.
+	if errors.As(err, &limit) || errors.As(err, &none) || errors.As(err, &login) || !errors.As(err, &we) {
 		return err
 	}
 	return spendTry(p, harness, err, err.Error())
@@ -1257,6 +1260,11 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	// A limit met here says nothing about any wall, on whichever exit it came.
 	if claudeRateLimit(res.stdout) != "" {
 		return &LimitError{ResetsAt: claudeRateLimitReset(res.stdout), Seen: claudeSeen(res)}
+	}
+	// A login the harness refused is a verdict on the login, on whichever exit it came:
+	// no outage, and nothing waiting changes it (iss-2612071552382466).
+	if claudeAuthFailed(res.stdout) {
+		return &LoginError{Seen: claudeSeen(res)}
 	}
 	// A launch that failed came to no verdict on any check: an outage, or a limit
 	// waited out inside it, may look just like this. Only what readWallProof reads

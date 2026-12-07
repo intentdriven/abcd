@@ -545,7 +545,13 @@ origin is never given up on (`DrainOptions.KeepWaiting`); and a shared outage an
 session gave up on holds the run until it is cleared. A limit the live check meets, and a
 launch that came to no verdict on any check (`runner.LimitError`, `runner.NoVerdictError`),
 are waited out the same way, the settings checked before each probe, and the check run
-again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. Under a bound `Failure.Blame` says what a
+again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. A
+launch the harness answers with `authentication_failed` is such a verdict, at the live
+check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogin`): the
+separate login has lapsed, which only a person can renew, so the drive waits nothing out
+and ends on one line (`loop.LoginLapsed`) naming the profile, the login step
+(`CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's own login step) and the
+`--until` line that carries it on (iss-2612071552382466). Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a
