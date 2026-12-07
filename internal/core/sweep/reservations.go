@@ -113,9 +113,10 @@ func sweepReservations(ctx context.Context, repoRoot string, o Options, apply bo
 		}
 		return refused(fmt.Errorf("judging the reservations: %w", err))
 	}
-	res := Result{Rows: make([]Row, 0, len(rep.Branches))}
+	res := Result{Rows: make([]Row, 0, len(rep.Branches)), reservationRefs: map[string]bool{}}
 	for _, b := range rep.Branches {
 		res.Rows = append(res.Rows, heldToShown(reservationRow(b, rep.DefaultUnread), o.shown))
+		res.reservationRefs[b.Ref] = true
 	}
 	if !apply {
 		return res, nil

@@ -416,8 +416,12 @@ func TestCaptureResolveProvenanceJSON(t *testing.T) {
 		t.Fatalf("resolve with an unknown --intent must refuse")
 	}
 
+	// The stamp names a commit HEAD reaches, as resolve requires
+	// (iss-2612061106219727).
+	gitCommitAt(t, repo, "the fix")
+	fix := gitAt(t, repo, "rev-parse", "HEAD")
 	out := runCLI(t, "capture", "resolve", minted.ID, "fixed by the fixer", "--impact", "fix",
-		"--grounds", cliGrounds, "--intent", "itd-4", "--commit", "abcdef0123", "--json")
+		"--grounds", cliGrounds, "--intent", "itd-4", "--commit", fix, "--json")
 	var r struct {
 		ID         string `json:"id"`
 		ToStatus   string `json:"to_status"`
@@ -433,7 +437,7 @@ func TestCaptureResolveProvenanceJSON(t *testing.T) {
 	if r.ID != minted.ID || r.ToStatus != "resolved" {
 		t.Fatalf("unexpected resolve result: %+v", r)
 	}
-	if r.ResolvedBy == nil || r.ResolvedBy.Intent != "itd-4" || r.ResolvedBy.Commit != "abcdef0123" || r.ResolvedBy.Spec != "" {
+	if r.ResolvedBy == nil || r.ResolvedBy.Intent != "itd-4" || r.ResolvedBy.Commit != fix || r.ResolvedBy.Spec != "" {
 		t.Fatalf("resolved_by members wrong: %+v", r.ResolvedBy)
 	}
 }

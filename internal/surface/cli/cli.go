@@ -6452,7 +6452,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	resolveCmd.Flags().StringVar(&resolveGrounds, "grounds", "", groundsFlagUsage)
 	resolveCmd.Flags().StringVar(&resolveByIntent, "intent", "", "resolved_by provenance: the itd-N that fixed it (must exist)")
 	resolveCmd.Flags().StringVar(&resolveBySpec, "spec", "", "resolved_by provenance: the spc-N that fixed it (must exist)")
-	resolveCmd.Flags().StringVar(&resolveByCommit, "commit", "", "resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)")
+	resolveCmd.Flags().StringVar(&resolveByCommit, "commit", "", "resolved_by provenance: the fixing commit sha (7-64 hex chars, a commit HEAD reaches)")
 	// --shipped-in is a MIGRATION flag, for the ledger-hygiene case only: closing a
 	// record whose fix was released long ago. A repo abcd managed from its first
 	// commit should never reach for it — RS001 makes resolution ride the fixing

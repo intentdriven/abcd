@@ -427,8 +427,8 @@ with `*CONCURRENCY` to force it).
   withdraws a `Delivers:` on the same terms, only for an intent its own diff
   takes back out of `shipped/`, an intent the reverted commit itself moved in.
 - **A `resolved_by.commit` stamp names a commit that is actually reachable.**
-  `abcd capture resolve --commit` is shape-checked only, so a wrong sha reads
-  exactly like a right one; RS002/RS003 check reachability instead. Note the
+  `abcd capture resolve --commit` refuses a sha that names no commit or that
+  HEAD does not reach, and RS002/RS003 check reachability again at the gate. Note the
   repository allows merge, squash and rebase merges, and the last two rewrite a
   cited branch sha out of existence — RS003 is what notices.
 - **Pre-existing is not a defence.** A defect confirmed while doing other work

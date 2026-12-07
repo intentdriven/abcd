@@ -288,8 +288,9 @@ type ResolveRequest struct {
 	ShippedIn string
 	// ByIntent / BySpec / ByCommit are the optional resolved_by provenance
 	// members (spc-25): the intent, spec, or commit that fixed the issue.
-	// Ids must exist in their record store (any bucket); the sha is
-	// shape-checked only. All optional — absent members are never defaulted.
+	// Ids must exist in their record store (any bucket); the sha must name a
+	// commit HEAD reaches, in a git checkout (commitReachable). All optional —
+	// absent members are never defaulted.
 	ByIntent string // itd-N
 	BySpec   string // spc-N
 	ByCommit string // 7–64 hex chars (64 covers a SHA-256 repo)

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"path"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
@@ -70,18 +72,37 @@ func blockerLine(b *cutBlockerList, why string) string {
 	}
 	var parts []string
 	if len(b.Unfixed) > 0 {
-		parts = append(parts, "unfixed "+strings.Join(b.Unfixed, ", "))
+		parts = append(parts, "unfixed "+listedIDs(b.Unfixed))
 	}
 	if len(b.Deleted) > 0 {
-		parts = append(parts, "deleted "+strings.Join(b.Deleted, ", "))
+		parts = append(parts, "deleted "+listedIDs(b.Deleted))
 	}
 	if len(b.Uncommitted) > 0 {
-		parts = append(parts, "uncommitted "+strings.Join(b.Uncommitted, ", "))
+		parts = append(parts, "uncommitted "+listedIDs(b.Uncommitted))
 	}
 	if len(parts) == 0 {
 		return "none since " + b.Tag
 	}
 	return termsafe.SanitizeLine(strings.Join(parts, "; ")) + " (since " + b.Tag + "; fix, wontfix or `abcd capture defer` each)"
+}
+
+// plainRecordID is an id the blockers line draws bare: a family and a number,
+// which holds neither of the line's separators.
+var plainRecordID = regexp.MustCompile(`^[a-z]+-[0-9]+$`)
+
+// listedIDs joins ids for the blockers line, each one not a plain record id
+// quoted, so a ledger file name holding a comma or a semicolon reads as the one
+// id it is rather than as several (dcn-2612061724500044).
+func listedIDs(ids []string) string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		if plainRecordID.MatchString(id) {
+			out[i] = id
+		} else {
+			out[i] = strconv.Quote(id)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // blockerRows are the rows of `--show blockers`: one per blocker, its kind

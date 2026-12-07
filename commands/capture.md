@@ -674,9 +674,10 @@ record rather than defaulting it (see the disclosure section above).
 to what fixed the issue: `--intent <itd-N>`, `--spec <spc-N>`, `--commit <sha>`,
 in any combination. Supply them whenever the fixing record is known — that is
 what keeps the trail six months later. Ids must exist in their record store
-(any bucket); the sha is shape-checked only (7–64 hex chars — its home may be
-the remote). An unknown id or malformed value refuses the whole resolve and
-writes nothing.
+(any bucket); the sha is 7–64 hex chars and, in a git checkout, must name a
+commit HEAD reaches: one on a branch not yet merged in is refused, naming the
+branch, so stamp it once the fix is merged. An unknown id, a malformed value or
+an unreachable commit refuses the whole resolve and writes nothing.
 
 **A fix and its resolution are two commits in one change.** `--commit` names a
 commit that already exists, so the resolution cannot ride the commit it names.

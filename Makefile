@@ -226,7 +226,7 @@ issue-drift:
 # folder (resolved/ or wontfix/) in the same change, so resolution lands INSIDE
 # the fix and no post-merge step
 # exists to forget. RS002/RS003: a resolved_by.commit sha must name a commit
-# that is actually reachable — `--commit` is shape-checked only, and the repo
+# that is actually reachable — `--commit` checks it against HEAD, and the repo
 # allows squash and rebase merges, either of which rewrites a cited branch sha
 # out of existence. RS005: a `Delivers: itd-N` trailer must be accompanied by
 # that intent entering intents/shipped/ in the same change — the intent-store
@@ -600,7 +600,7 @@ preflight: load-check fmt-check lint-reviews lint-issues record-lint issue-drift
 	go vet ./...
 	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
 	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
 endif
 
@@ -622,7 +622,15 @@ endif
 # word and no list (its own comment says what it cannot see). Beside them it
 # runs, in every package the change since the default branch touches, the tests
 # that compare against committed testdata (iss-2612052312590004), which are fast
-# and which a lane's own gated run, naming only the tests it changed, misses. It skips
+# and which a lane's own gated run, naming only the tests it changed, misses, and
+# every test of each such package whose tests take seconds (iss-2612052215167256):
+# all but the two lists above and PRECHECK_LONG_PACKAGES, whose tests take
+# minutes. A refusal ledger test in a package that runs in under a second lost a
+# preflight after a clean precheck. The words of the pattern also hold the
+# command package's audits of its own tree, which reach no file: a test reading
+# the whole command tree, or named Test...AreThe..., is one the pattern must
+# match, and cmd/precheck-audits's TestPrecheckRunsEveryCommandTreeAudit fails
+# on one it misses. It skips
 # the full unit and race stages, needs no load gate, mints no receipt and replaces
 # no preflight: a pass says only that what it ran passes.
 # TestPrecheckRunsEveryPreflightGateButTheLoadCheck holds its gates to preflight's
@@ -634,14 +642,15 @@ endif
 # it does instead. make preflight runs the same three lines beside its wait.
 PRECHECK_AUDIT_PACKAGES := ./internal/core/lint ./internal/core/launch/scaffold ./internal/core/mdrecord ./internal/core/issueschema ./internal/core/guard ./internal/core/glossary ./internal/core/reading ./internal/core/recordid ./internal/core/changelog ./internal/core/intent ./internal/core/release ./internal/core/releasedigest ./internal/core/decisions ./internal/core/record/match ./internal/core/lifeboat ./internal/reachaudit ./internal/abcdhome ./cmd/precheck-audits
 PRECHECK_NAMED_PACKAGES := ./internal/surface/cli ./internal/core/site
-PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Appendices|Paragraph|Vocabulary|Scope|Relay|Chapter|Baseline|Domain|Definitions|Committed|Docs|Identity|InstallBlock|InstallCommand|Sentence|HookEvent|SalvageEntry|FilledInInput|SeparateLogin|StartsASession
+PRECHECK_LONG_PACKAGES := ./internal/surface/cli ./internal/core/site ./internal/core/claim ./internal/core/implement/loop ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy
+PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Appendices|Paragraph|Vocabulary|Scope|Relay|Chapter|Baseline|Domain|Definitions|Committed|Docs|Identity|InstallBlock|InstallCommand|Sentence|HookEvent|SalvageEntry|FilledInInput|SeparateLogin|StartsASession|AreThe|Annotation|ClosedSet|ListSet|CommandFacts|WorkedExample|ExplainAnswersEvery|InputRegistry|JSONInputFlag|NextCommandAndRaiser|FactsCarry|ReviewAnswers
 
 precheck: fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	go build ./...
 	go vet ./...
 	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
 	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
 
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 

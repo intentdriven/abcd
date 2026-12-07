@@ -4,7 +4,9 @@ package main
 // compare against committed testdata (goldens and snapshots), so a lane's
 // precheck meets a deliberate change of rendered text in seconds rather than
 // at the full preflight (iss-2612052312590004). They are fast, and the lane's
-// own gated run names only the tests it changed.
+// own gated run names only the tests it changed. Of a touched package whose
+// tests take seconds, every test is chosen (iss-2612052215167256): a package is
+// quick unless the run was handed it, to run another way, or -long names it.
 //
 // A golden test here is a test whose body, or a function of its package it
 // calls by name (one hop), names a path under testdata: a string literal
@@ -154,9 +156,12 @@ func gitText(root string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// selectGoldens is the golden tests of every package a change touches, and a
-// note when the change could not be read.
-func selectGoldens(root string) (selection, string, error) {
+// selectGoldens is the golden tests of every package a change touches, and,
+// of each touched package outside skip and long, every test, since a quick
+// package's whole run costs seconds and a test of it that a lane's own gated
+// run did not name fails there rather than an hour into a preflight
+// (iss-2612052215167256). A note says when the change could not be read.
+func selectGoldens(root string, skip, long []string) (selection, string, error) {
 	dirs, err := testFiles(root)
 	if err != nil {
 		return selection{}, "", err
@@ -164,16 +169,21 @@ func selectGoldens(root string) (selection, string, error) {
 	got := selection{byPackage: map[string][]string{}}
 	pkgs, note := changedPackages(root, dirs)
 	for _, dir := range pkgs {
-		names, err := goldenTests(dirs[dir])
+		pkg, err := packagePath(root, dir)
+		if err != nil {
+			return selection{}, "", err
+		}
+		var names []string
+		if slices.Contains(skip, pkg) || slices.Contains(long, pkg) {
+			names, err = goldenTests(dirs[dir])
+		} else {
+			names, err = allTests(dirs[dir])
+		}
 		if err != nil {
 			return selection{}, "", err
 		}
 		if len(names) == 0 {
 			continue
-		}
-		pkg, err := packagePath(root, dir)
-		if err != nil {
-			return selection{}, "", err
 		}
 		got.names = append(got.names, names...)
 		got.packages = append(got.packages, pkg)
@@ -184,15 +194,35 @@ func selectGoldens(root string) (selection, string, error) {
 	return got, note, nil
 }
 
+// allTests names every go test function in one package's test files.
+func allTests(files []string) ([]string, error) {
+	fset := token.NewFileSet()
+	var out []string
+	for _, f := range files {
+		file, err := parser.ParseFile(fset, f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Body != nil && isTestFunc(fn) {
+				out = append(out, fn.Name.Name)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // precheckSelection is what precheck's own run hands go test: the audits of
-// every package outside skip, and the golden tests of every changed package,
-// skipped or not, with a note when the change could not be read.
-func precheckSelection(root string, skip []string) (selection, string, error) {
+// every package outside skip, the golden tests of every changed package,
+// skipped or not, and every test of a changed package outside skip and long,
+// with a note when the change could not be read.
+func precheckSelection(root string, skip, long []string) (selection, string, error) {
 	audits, err := selectAudits(root, skip)
 	if err != nil {
 		return selection{}, "", err
 	}
-	goldens, note, err := selectGoldens(root)
+	goldens, note, err := selectGoldens(root, skip, long)
 	if err != nil {
 		return selection{}, "", err
 	}

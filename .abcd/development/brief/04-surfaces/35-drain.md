@@ -774,7 +774,7 @@ At its start, after the person's yes, the drive asks `origin` once for its defau
 branch's tip (`askStartTip`, wherever the repository has an `origin`), fetches it where the
 repository does not hold it, and fast-forwards the checkout to it where that is safe
 (`checkoutff.go`, spc-2611251808377435 step 4): one `git merge --ff-only
---no-overwrite-ignore --no-autostash <sha>` naming the object origin reported, never a
+--no-overwrite-ignore --no-autostash --no-stat <sha>` naming the object origin reported, never a
 ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` off for
 that command, and the start's reading of what the drive holds compared immediately before
 it. The fast-forward's reads of the person's settings and its merge run in the person's own
