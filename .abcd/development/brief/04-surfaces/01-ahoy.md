@@ -1737,17 +1737,19 @@ copy with its version, what it is (the plugin at user, project, local or
 managed scope, a plugin loaded from its folder, the binary on the command path,
 a build from source, the dogfood build) and `answering` on the one answering,
 and beneath a copy that differs the step that mends it, in grey: the host's own
-`claude plugin update <id> --scope <scope>` for a plugin copy, as the installed
-host's help gives it, with the note that a new session loads it (said in words
-where the help shows no scoped update command), and `abcd update` for the
+`claude plugin update <id> --scope <scope>` for a plugin copy of abcd's own
+marketplace, as the installed host's help gives it, with the note that a new
+session loads it (said in words where the help shows no scoped update command,
+and always in words for a copy from another marketplace, which the step names
+as such), and `abcd update` for the
 binary on the command path. A plugin root whose binary is another release than
 its manifest names is said to differ from itself, with no step. Builds from
 source are named, with the commit their checkout stands at, and left out of the
 comparison. Copies at project scope for other projects are counted, never
-named. A copy at project scope for this project is a gap: abcd keeps one copy
-per computer, at user scope (dcn-2612041814302005), so the list prints the
-host command that removes it, `claude plugin uninstall <id> --scope project
---keep-data`, and never runs it. What could not be read is named under `!
+named. A copy at project or local scope for this project is a gap: abcd keeps
+one copy per computer, at user scope (dcn-2612041814302005), so the list prints
+the host command that removes it, `claude plugin uninstall <id> --scope
+<scope> --keep-data` with the copy's own scope, and never runs it. What could not be read is named under `!
 Partial`, and the list closes on `No release was looked for`, with the host
 record it read. `internal/core/copies` takes the inventory from the disk alone:
 the host's `plugins/installed_plugins.json` under its configuration folder

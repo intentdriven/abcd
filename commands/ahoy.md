@@ -99,8 +99,8 @@ Then summarise the JSON for the user:
   for other projects, counted and never named), `partial` (what could not be
   read) and `gaps`. Relay the copy answering and, when they differ, each
   copy's step; the one command that levels them all is `abcd update`, which
-  asks the person first. A `gaps` entry is a plugin copy at project scope:
-  abcd keeps one copy per computer, at user scope, so give the person the
+  asks the person first. A `gaps` entry is a plugin copy at project or local
+  scope: abcd keeps one copy per computer, at user scope, so give the person the
   removal command it names and never run it. The list never calls a version
   current or the newest: no release was looked for. When a plugin copy
   differs, `abcd ahoy` (text and `--json`) runs the host's own
