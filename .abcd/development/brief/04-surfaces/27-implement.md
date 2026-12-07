@@ -1044,7 +1044,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd implement check`, `abcd implement claim`, `abcd implement heartbeat`, `abcd implement join`, `abcd implement leave`, `abcd implement load`, `abcd implement log`, `abcd implement mode`, `abcd implement outage`, `abcd implement receipt`, `abcd implement record`, `abcd implement release`, `abcd implement report`, `abcd implement resume`, `abcd implement status`, `abcd implement step`, `abcd implement stop`, `abcd implement widen`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd implement check`
 

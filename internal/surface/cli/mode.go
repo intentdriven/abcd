@@ -10,6 +10,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/mode"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/statusline"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -46,20 +47,21 @@ type modeAway struct {
 // who calls it to say which hat they wear. Both read the same file, so
 // neither the render nor the agent can invent an answer of its own.
 func newModeCommand(asJSON *bool) *cobra.Command {
+	var list bool
 	cmd := &cobra.Command{
 		Use: "mode [<state>]",
 		Long: "Print or set the waiting-on state behind the status line's badge.\n\n" +
-			"Bare `abcd mode` prints the stored state: `managed` (abcd is here and nobody\n" +
+			"Bare `abcd mode` shows the stored state: `managed` (abcd is here and nobody\n" +
 			"is waiting), `facilitator` (the loop is parked on the facilitator, the person\n" +
 			"at the terminal running the agents), or `product-thinker` (the loop is parked\n" +
 			"on the product thinker, who answers on a surface of their own). An absent\n" +
-			"store reads as `managed`. While an away record holds, a second line says when\n" +
-			"the away mode ends and how many steps are queued; --json carries both under\n" +
-			"`away`, absent otherwise. Below that, it lists the host's approval prompts that\n" +
-			"met nobody at the terminal in the last 24 hours, newest first, one line each:\n" +
-			"which session, what it wanted, since when, and whether abcd refused it and the\n" +
-			"agent went on or it was left waiting. --json carries them under `prompts`,\n" +
-			"absent when there are none.\n\n" +
+			"store reads as `managed`. While an away record holds, it says when the away\n" +
+			"mode ends, with how many steps are queued beneath; --json carries both under\n" +
+			"`away`, absent otherwise. Below that, it counts the host's approval prompts that\n" +
+			"met nobody at the terminal in the last 24 hours, by whether abcd refused them\n" +
+			"and the agent went on or they waited for an answer. --list shows one line each,\n" +
+			"newest first: whether it was refused or waited, what it wanted, since when and\n" +
+			"which session. --json carries them under `prompts`, absent when there are none.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
 			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
@@ -106,21 +108,15 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd),
 					Prompts: recentPrompts(cmd.ErrOrStderr(), cwd, time.Now())}
 				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-					fmt.Fprintln(w, st)
-					if a := out.Away; a != nil {
-						end := a.Until.Local().Format("2006-01-02 15:04 MST")
-						if a.OpenEnded {
-							end += " (open-ended, seven days at most)"
-						}
-						fmt.Fprintf(w, "away until %s, %d queued\n", end, a.Queued)
+					if list {
+						writeSummary(w, modePromptsSummary(out), false)
+						return
 					}
-					if len(out.Prompts) > 0 {
-						fmt.Fprintln(w, promptsHeading)
-						for _, p := range out.Prompts {
-							fmt.Fprintln(w, promptLine(p))
-						}
-					}
+					writeSummary(w, modeSummary(out), false)
 				})
+			}
+			if list {
+				return refused(2, refusal.UsageFlagConflict, "abcd mode: --list lists the recorded prompts and a state sets the mode; give one of them (nothing written)")
 			}
 			st, err := mode.ParseState(args[0])
 			if err != nil {
@@ -154,6 +150,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "list the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries them either way")
 	cmd.AddCommand(newModeAutonomousCommand(asJSON), newModeBackCommand(asJSON), newModeQueueCommand(asJSON))
 	return cmd
 }

@@ -13,8 +13,8 @@ import (
 // (iss-2609091647582259).
 
 // TestMemoryBoardPrintsItsDriftOnTheTextRender: a store whose index is stale
-// says so on the human board, in the words the JSON carries, and names the verb
-// that heals it.
+// says so on the human board, as a short warning with the verb that heals it
+// beneath, and the JSON carries the whole sentence.
 func TestMemoryBoardPrintsItsDriftOnTheTextRender(t *testing.T) {
 	memoryStoreFixture(t) // one page, no index.md: the index is stale
 
@@ -24,10 +24,11 @@ func TestMemoryBoardPrintsItsDriftOnTheTextRender(t *testing.T) {
 	}
 	text := string(runCLI(t, "library"))
 	for _, line := range st.Drift {
-		if !strings.Contains(text, line) {
-			t.Errorf("the text board omits the drift line the JSON carries, %q:\n%s", line, text)
+		warn, cmd := libraryDrift(line)
+		if !strings.Contains(text, "! "+warn+"\n    "+cmd+"\n") {
+			t.Errorf("the text board omits the drift the JSON carries, %q:\n%s", line, text)
 		}
-		if !strings.Contains(line, "abcd library ingest") {
+		if cmd != "abcd library ingest" || !strings.Contains(line, "abcd library ingest") {
 			t.Errorf("drift line %q does not name the verb that heals it", line)
 		}
 	}
@@ -48,7 +49,7 @@ func TestMemoryBoardIsQuietAboutDriftWhenTheStoreIsCurrent(t *testing.T) {
 	if len(st.Drift) != 0 {
 		t.Fatalf("a store an ingest just re-rendered reports drift in --json: %q", st.Drift)
 	}
-	if text := string(runCLI(t, "library")); strings.Contains(text, "stale") {
+	if text := string(runCLI(t, "library")); strings.Contains(strings.ToLower(text), "stale") {
 		t.Errorf("a current store's text board reports staleness:\n%s", text)
 	}
 }

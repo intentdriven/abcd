@@ -1,13 +1,8 @@
 package cli
 
 import (
-	"cmp"
 	"fmt"
 	"io"
-	"maps"
-	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -37,13 +32,14 @@ type agentsOutput struct {
 // RecordLaunch wrote, and writes nothing.
 func newAgentsCommand(asJSON *bool) *cobra.Command {
 	var run, session string
-	var all bool
+	var all, list bool
 	cmd := &cobra.Command{
 		Use: "agents",
 		Long: "List the agents abcd started and add them up, from the launch ledger on this\n" +
-			"computer (`" + abcdhome.Display("agents/") + "`): one line per launch naming the session or run that\n" +
-			"asked for it, the work, the billing route, the model, the tokens, the cost, the API\n" +
-			"time and how it ended.\n\n" +
+			"computer (`" + abcdhome.Display("agents/") + "`): the launches by how they ended, the money spent\n" +
+			"per key, the estimate, the tokens and the API time. --list shows one row per launch\n" +
+			"naming the session or run that asked for it, the work, the billing route, the model,\n" +
+			"the tokens, the cost, the API time and how it ended.\n\n" +
 			"Bare, it lists this session's launches; --run <id> lists one run's, --session <id>\n" +
 			"one session's and --all every one. Money is counted for launches billed to a named\n" +
 			"key alone: a subscription's or an unplaced launch's cost is shown as an estimate,\n" +
@@ -92,109 +88,21 @@ func newAgentsCommand(asJSON *bool) *cobra.Command {
 					"\"this session\" to list; pass --run <id>, --session <id> or --all"}
 			}
 			out := agentsOutput{Scope: scope, LedgerListing: listing}
-			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderAgents(w, out) })
+			current := scopes == 0 && !noSession
+			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				if list {
+					writeSummary(w, agentsRowsSummary(out, current), false)
+					return
+				}
+				writeSummary(w, agentsSummary(out, current), false)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&run, "run", "", "list the launches of this run")
 	cmd.Flags().StringVar(&session, "session", "", "list the launches this session asked for")
 	cmd.Flags().BoolVar(&all, "all", false, "list every launch the ledger holds")
+	cmd.Flags().BoolVar(&list, "list", false, "one row per launch: its id, how it ended, its work, route, model and figures; --json carries the same listing either way")
 	return cmd
-}
-
-// renderAgents is the listing as text. Every word an entry supplies is
-// sanitised: a file in the store is data, whoever wrote it.
-func renderAgents(w io.Writer, o agentsOutput) {
-	safe := termsafe.Sanitize
-	if len(o.Entries) == 0 && len(o.Unreadable) == 0 {
-		line := "abcd agents: no launches are on record"
-		if text := agentsScopeText(o.Scope); text != "" && !o.Scope.All {
-			line += " for " + text
-		}
-		fmt.Fprintln(w, safe(line))
-		return
-	}
-	fmt.Fprintf(w, "abcd agents — %s\n", safe(agentsScopeText(o.Scope)))
-	if len(o.Entries) == 0 {
-		fmt.Fprintln(w, "no launches")
-	}
-	for _, e := range o.Entries {
-		fmt.Fprintf(w, "%s  %s\n", safe(e.ID), safe(agentsLine(e)))
-		if e.Reason != "" {
-			fmt.Fprintf(w, "  %s\n", safe(e.Reason))
-		}
-		if e.RouteWhy != "" {
-			fmt.Fprintf(w, "  route unknown: %s\n", safe(e.RouteWhy))
-		}
-	}
-	t := o.Totals
-	fmt.Fprintf(w, "\n%d launches: %d running, %d finished, %d failed, %d stopped, %d lost, %d handed to the host\n",
-		t.Launches, t.Running, t.Finished, t.Failed, t.Stopped, t.Lost, t.Handed)
-	for _, key := range slices.Sorted(maps.Keys(t.SpendByKey)) {
-		fmt.Fprintf(w, "spend on %s: %s\n", safe(key), agentsUSD(t.SpendByKey[key]))
-	}
-	if t.EstimateUSD > 0 {
-		fmt.Fprintf(w, "estimate, no money spent: %s\n", agentsUSD(t.EstimateUSD))
-	}
-	fmt.Fprintf(w, "%d tokens (%s)\n", t.Tokens, o.TokenBasis)
-	fmt.Fprintf(w, "API time: %s\n", agentsDuration(t.APIMillis))
-	fmt.Fprintln(w, o.CostNote)
-	for _, r := range o.Repeats {
-		fmt.Fprintf(w, "two launches for one await: %s %s %s: %s\n", safe(r.Run), safe(r.Lane), safe(r.Await), safe(strings.Join(r.Launches, ", ")))
-	}
-	for _, id := range o.Newer {
-		fmt.Fprintf(w, "written by a newer abcd, read as far as this one can: %s\n", safe(id))
-	}
-	for _, u := range o.Unreadable {
-		fmt.Fprintf(w, "could not read %s: %s\n", safe(u.File), safe(u.Why))
-	}
-	if o.LivenessUnread {
-		fmt.Fprintln(w, "the process table could not be read, so a running launch stands as written")
-	}
-}
-
-func agentsScopeText(s agentsScope) string {
-	switch {
-	case s.All:
-		return "every launch"
-	case s.Run != "":
-		return "run " + s.Run
-	case s.Name != "":
-		return "session " + s.Session + " (" + s.Name + ")"
-	case s.Session != "":
-		return "session " + s.Session
-	default:
-		return ""
-	}
-}
-
-// agentsLine is one launch: who asked, the work, the route, the model, the
-// figures and how it ended, each field left out when the harness reported none.
-func agentsLine(e runner.LedgerEntry) string {
-	parts := []string{e.Orchestrator.ID}
-	if e.Orchestrator.Name != "" {
-		parts[0] = e.Orchestrator.Name
-	}
-	work := e.Role
-	for _, p := range []string{e.Lane, e.Run} {
-		if p != "" {
-			work += " " + p
-		}
-	}
-	parts = append(parts, work, agentsRoute(e), cmp.Or(e.Model, e.ModelAsked, "model not reported"))
-	if u := e.Usage; u != nil {
-		parts = append(parts, strconv.Itoa(u.PromptTokens+u.CompletionTokens+u.CacheReadTokens+u.CacheWriteTokens)+" tokens")
-	}
-	if c := e.Cost; c != nil {
-		text := strconv.FormatFloat(c.Amount, 'f', -1, 64) + " " + c.Unit
-		if c.Unit == "usd" {
-			text = agentsUSD(c.Amount)
-		}
-		parts = append(parts, text)
-	}
-	if e.APIMillis != nil {
-		parts = append(parts, agentsDuration(*e.APIMillis)+" API")
-	}
-	return strings.Join(append(parts, e.Outcome), "  ")
 }
 
 func agentsRoute(e runner.LedgerEntry) string {

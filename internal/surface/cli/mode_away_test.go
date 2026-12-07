@@ -304,13 +304,14 @@ func TestModeBackEndsAnUnreadableRecord(t *testing.T) {
 }
 
 // TestBareModeShowsTheAwayRecord — iss-2611220942578412. While an away record
-// holds, bare `abcd mode` prints the badge's state and, on a second line, when
-// the away mode ends and how many steps are queued; --json carries both under
-// "away". With no record holding it prints the state alone, as before.
+// holds, bare `abcd mode` shows the badge's state and, beneath it, when the
+// away mode ends with how many steps are queued under that; --json carries
+// both under "away". With no record holding it shows the state alone.
 func TestBareModeShowsTheAwayRecord(t *testing.T) {
 	root := awayCheckout(t)
-	if out := string(runCLI(t, "mode")); out != "managed\n" {
-		t.Fatalf("mode while present = %q, want %q", out, "managed\n")
+	present := "\n  abcd mode\n\n  managed\n  nobody is waiting\n"
+	if out := string(runCLI(t, "mode")); out != present {
+		t.Fatalf("mode while present = %q, want %q", out, present)
 	}
 	if _, err := runCLIErr(t, "mode", "autonomous", "--until", "09:00"); err != nil {
 		t.Fatal(err)
@@ -322,14 +323,9 @@ func TestBareModeShowsTheAwayRecord(t *testing.T) {
 	}
 	ends := readAway(t, root).Ends()
 	out := string(runCLI(t, "mode"))
-	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-	if len(lines) != 2 || lines[0] != "managed" {
-		t.Fatalf("mode while away printed:\n%s\nwant the state, then the away line", out)
-	}
-	for _, want := range []string{"away until " + ends.Local().Format("2006-01-02 15:04 MST"), "2 queued"} {
-		if !strings.Contains(lines[1], want) {
-			t.Errorf("the away line %q misses %q", lines[1], want)
-		}
+	want := present + "  away until " + ends.Local().Format("Mon 2 Jan 15:04") + "\n  2 steps queued\n\n  Run abcd mode queue\n"
+	if out != want {
+		t.Fatalf("mode while away printed:\n%q\nwant\n%q", out, want)
 	}
 	var got struct {
 		State string `json:"state"`
@@ -347,8 +343,8 @@ func TestBareModeShowsTheAwayRecord(t *testing.T) {
 	}
 
 	runCLI(t, "mode", "back")
-	if out := string(runCLI(t, "mode")); out != "managed\n" {
-		t.Errorf("mode after mode back = %q, want %q", out, "managed\n")
+	if out := string(runCLI(t, "mode")); out != present {
+		t.Errorf("mode after mode back = %q, want %q", out, present)
 	}
 	var after map[string]json.RawMessage
 	if err := json.Unmarshal(runCLI(t, "mode", "--json"), &after); err != nil {

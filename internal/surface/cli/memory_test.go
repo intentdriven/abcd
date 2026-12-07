@@ -260,10 +260,22 @@ func TestBareMemoryNamesAnUnreadableLayer(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	out := string(runCLI(t, "memory"))
-	for _, want := range []string{"1 personal note(s) for this repository", "1 recalled everywhere", "0 in the project's file"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("bare lacks %q:\n%s", want, out)
+	if !strings.HasPrefix(out, "\n  abcd memory\n\n  2 notes\n") {
+		t.Errorf("bare does not open with its frame and count:\n%s", out)
+	}
+	for _, label := range []string{"This repository", "Everywhere"} {
+		found := false
+		for _, line := range strings.Split(out, "\n") {
+			if strings.Contains(line, label) && strings.HasSuffix(line, " 1") {
+				found = true
+			}
 		}
+		if !found {
+			t.Errorf("bare does not count 1 note under %q:\n%s", label, out)
+		}
+	}
+	if strings.Contains(out, "Project file") {
+		t.Errorf("bare draws a reach that counts nothing:\n%s", out)
 	}
 	if err := os.MkdirAll(filepath.Join(repo, ".abcd"), 0o755); err != nil {
 		t.Fatal(err)
@@ -275,7 +287,7 @@ func TestBareMemoryNamesAnUnreadableLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = string(runCLI(t, "memory"))
-	for _, want := range []string{".abcd/memory.json", "malformed", memnote.MachineDisplayPath, "writable by others"} {
+	for _, want := range []string{"! .abcd/memory.json unreadable", "malformed", "! " + memnote.MachineDisplayPath + " unreadable", "writable by others"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("bare does not name the unreadable layer (%q):\n%s", want, out)
 		}

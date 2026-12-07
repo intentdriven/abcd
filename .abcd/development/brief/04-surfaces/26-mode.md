@@ -291,7 +291,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd mode autonomous`, `abcd mode back`, `abcd mode queue`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd mode autonomous`
 

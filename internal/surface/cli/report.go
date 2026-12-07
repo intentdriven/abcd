@@ -267,13 +267,16 @@ type inboxShowOutput struct {
 // internal/core/report. The list and show forms are read-only; promote is the
 // one act that files anything.
 func newInboxCommand(asJSON *bool) *cobra.Command {
+	var showList bool
 	cmd := &cobra.Command{
 		Use: "inbox",
 		Long: "Read the reports repositories abcd manages filed with `abcd report`, from the\n" +
 			"inbox in the user account's machine store (`" + abcdhome.Display("inbox/") + "`).\n\n" +
-			"Bare `abcd inbox` lists the waiting reports newest first, naming each sender\n" +
-			"repository plainly: the newest 200 read whole, and a line counting any older\n" +
-			"ones it leaves unlisted; the tally counts every waiting report. `abcd inbox\n" +
+			"Bare `abcd inbox` counts the waiting reports by kind, and the repositories that\n" +
+			"sent them, printing no word a report wrote. --list lists them newest first,\n" +
+			"naming each sender repository plainly: the newest 200 read whole, and a line\n" +
+			"counting any older ones it leaves unlisted; the tally counts every waiting\n" +
+			"report. `abcd inbox\n" +
 			"show <id>` renders one whole, reading only the files that carry its id. Both are\n" +
 			"read-only and file nothing. A report written to a template version this abcd\n" +
 			"does not know is listed as unreadable, naming the version, and is never\n" +
@@ -297,39 +300,15 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 			list := waiting.Reports
 			out := inboxListOutput{Notice: inboxUntrustedNotice, Tally: waiting.Tally, Reports: list, Left: waiting.Left}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				wf := summaryFrame(w, false)
-				if len(list) == 0 {
-					fmt.Fprintln(w, "abcd inbox — nothing waits")
+				if showList {
+					writeSummary(w, inboxRowsSummary(out), false)
 					return
 				}
-				where := "repositories"
-				if out.Tally.Senders == 1 {
-					where = "repository"
-				}
-				fmt.Fprintf(w, "abcd inbox — %d waiting from %d %s\n", out.Tally.Reports, out.Tally.Senders, wholeField(wf, where))
-				fmt.Fprintf(w, "  %s\n", wholeField(wf, inboxUntrustedNotice))
-				for _, e := range list {
-					if e.State == report.StateUnreadable {
-						from := "key " + e.SenderKey[:12]
-						if e.SenderName != "" {
-							from = termsafe.Sanitize(e.SenderName) + " (" + from + ")"
-						}
-						fmt.Fprintf(w, "  %s  %s  %s  UNREADABLE: %s\n", wholeField(wf, e.ID), wholeField(wf, e.ReceivedAt), wholeField(wf, from), wholeField(wf, e.Unreadable))
-						continue
-					}
-					fmt.Fprintf(w, "  %s  %s  %s  %s/%s  %s\n", wholeField(wf, e.ID), wholeField(wf, e.ReceivedAt), wholeField(wf, e.SenderName),
-						wholeField(wf, e.Kind), wholeField(wf, e.Severity), wholeField(wf, e.Title))
-				}
-				if out.Left > 0 {
-					older := "older reports wait"
-					if out.Left == 1 {
-						older = "older report waits"
-					}
-					fmt.Fprintf(w, "  %d %s unlisted: the listing reads the newest %d\n", out.Left, wholeField(wf, older), report.ListLimit)
-				}
+				writeSummary(w, inboxSummary(out), false)
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&showList, "list", false, "list the waiting reports, newest first, one row each: id, severity, title, sender and kind; --json carries the same listing either way")
 	cmd.AddCommand(&cobra.Command{
 		Use:  "show <id>",
 		Args: cobra.ExactArgs(1),
