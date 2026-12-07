@@ -215,6 +215,64 @@ func TestPrecheckRunsEveryAuditNamedTest(t *testing.T) {
 	}
 }
 
+// TestPrecheckRunsEveryCommandTreeAudit (iss-2612052215167256): every test of
+// the command and site packages that reads the whole command tree, or whose
+// name says one set is another (Test...AreThe...), is one PRECHECK_AUDIT_TESTS
+// matches. Neither reaches the repository tree, so the check above cannot see
+// them; TestEnumFlagAnnotationsAreTheReadersSlices lost a preflight on
+// 5 December after a clean precheck.
+func TestPrecheckRunsEveryCommandTreeAudit(t *testing.T) {
+	_, named, pattern := precheckLists(t)
+	gaps, err := treeAuditGaps(filepath.Join("..", ".."), named, pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gaps) > 0 {
+		t.Fatalf("make precheck does not run these audits of the command tree; add a word of each name to "+
+			"PRECHECK_AUDIT_TESTS in the Makefile:\n  %s", strings.Join(gaps, "\n  "))
+	}
+}
+
+// TestTreeAuditGapsNamesWhatThePatternMisses holds the check to both shapes:
+// a test named for a set against its source, and one reading the command tree
+// itself or through a helper it names, are named when the pattern misses them
+// and not when it matches; a plain test is never named.
+func TestTreeAuditGapsNamesWhatThePatternMisses(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "internal", "cli")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := `package cli
+import "testing"
+func allCommands() []string { return nil }
+func walk() int { return len(allCommands()) }
+func TestFlagsAreTheReadersSlices(t *testing.T) {}
+func TestTheTreeIsWalked(t *testing.T) { _ = allCommands() }
+func TestThroughAHelper(t *testing.T) { _ = walk() }
+func TestPlain(t *testing.T) {}
+func TestAreTheFirstWords(t *testing.T) {}
+`
+	if err := os.WriteFile(filepath.Join(dir, "cli_test.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		pattern string
+		want    []string
+	}{
+		{"Surface", []string{"./internal/cli.TestFlagsAreTheReadersSlices", "./internal/cli.TestTheTreeIsWalked", "./internal/cli.TestThroughAHelper"}},
+		{"AreThe|Tree|Helper", nil},
+	} {
+		got, err := treeAuditGaps(root, []string{"./internal/cli"}, c.pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("pattern %q: gaps = %q\nwant %q", c.pattern, got, c.want)
+		}
+	}
+}
+
 // TestCoverageGapsNamesAnAuditPrecheckSkips holds the check to both shapes that
 // failed preflights on 23 November: an audit that walks up to go.mod itself (the
 // hand-made bare repository check) and one whose helper runs go list in an

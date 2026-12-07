@@ -39,7 +39,7 @@ func readGolden(t *testing.T) []byte { b, _ := os.ReadFile("testdata/snap.txt");
 	}
 	repo.Write("internal/c/testdata/c.golden", "new\n")
 
-	got, note, err := precheckSelection(repo.Root(), []string{"./internal/a"})
+	got, note, err := precheckSelection(repo.Root(), []string{"./internal/a"}, nil)
 	if err != nil || note != "" {
 		t.Fatalf("selection: %v (note %q)", err, note)
 	}
@@ -47,6 +47,44 @@ func readGolden(t *testing.T) []byte { b, _ := os.ReadFile("testdata/snap.txt");
 		t.Errorf("names = %v, want %v", got.names, want)
 	}
 	if want := []string{"./internal/a", "./internal/c"}; !slices.Equal(got.packages, want) {
+		t.Errorf("packages = %v, want %v", got.packages, want)
+	}
+}
+
+// TestPrecheckRunsAQuickChangedPackageWhole (iss-2612052215167256): every test
+// of a package the change touches is chosen, unless the run was handed the
+// package or -long names it, where only its golden tests are; an untouched
+// package gives nothing. The refusal ledger's next-command test, in a package
+// whose tests take under a second, lost a preflight on 6 December after a clean
+// precheck.
+func TestPrecheckRunsAQuickChangedPackageWhole(t *testing.T) {
+	const head = "package x\nimport (\n\t\"os\"\n\t\"testing\"\n)\nvar _ = os.ReadFile\n"
+	repo := gittest.NewRepo(t)
+	for _, p := range []string{"quick", "long", "handed", "still"} {
+		repo.Write("internal/"+p+"/"+p+".go", "package x\n")
+	}
+	repo.Write("internal/quick/quick_test.go", head+"func TestQuickLedger(t *testing.T) {}\nfunc TestQuickOther(t *testing.T) {}\n")
+	repo.Write("internal/long/long_test.go", head+"func TestLongPlain(t *testing.T) {}\nfunc TestLongGolden(t *testing.T) { _, _ = os.ReadFile(\"testdata/l.golden\") }\n")
+	repo.Write("internal/handed/handed_test.go", head+"func TestHandedPlain(t *testing.T) {}\n")
+	repo.Write("internal/still/still_test.go", head+"func TestStillPlain(t *testing.T) {}\n")
+	repo.Write("cmd/x/x_test.go", head+"func TestX(t *testing.T) {}\n")
+	repo.Commit("the base")
+	repo.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+	repo.Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	repo.Git("checkout", "-q", "-b", "lane")
+	for _, p := range []string{"quick", "long", "handed"} {
+		repo.Write("internal/"+p+"/"+p+".go", "package x\n\n// changed\n")
+	}
+	repo.Commit("change three")
+
+	got, note, err := precheckSelection(repo.Root(), []string{"./internal/handed"}, []string{"./internal/long"})
+	if err != nil || note != "" {
+		t.Fatalf("selection: %v (note %q)", err, note)
+	}
+	if want := []string{"TestLongGolden", "TestQuickLedger", "TestQuickOther"}; !slices.Equal(got.names, want) {
+		t.Errorf("names = %v, want %v", got.names, want)
+	}
+	if want := []string{"./internal/long", "./internal/quick"}; !slices.Equal(got.packages, want) {
 		t.Errorf("packages = %v, want %v", got.packages, want)
 	}
 }
