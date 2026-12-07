@@ -63,6 +63,16 @@ func (t *terminal) loginEnded() bool {
 	return true
 }
 
+// sayLoginToo says the login's line where a launch's login was refused and the drive
+// ends on another stop, which keeps the end's why: the person has both to act on.
+func (t *terminal) sayLoginToo() {
+	if !t.loginLapsed || t.loginSaid {
+		return
+	}
+	t.loginSaid = true
+	t.say("%s", LoginLapsed(t.o.Options.Profile, t.resumeCommand()))
+}
+
 // heardLogin notes a launch's failure that names a login the harness refused.
 func (t *terminal) heardLogin(fl *runner.Failure) {
 	if fl != nil && fl.Reason == runner.ReasonLogin {

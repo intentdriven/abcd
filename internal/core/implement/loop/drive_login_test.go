@@ -7,6 +7,7 @@ package loop
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,5 +65,47 @@ func TestALapsedLoginEndsTheDriveWithNoWait(t *testing.T) {
 				t.Fatalf("a lapsed login hands nothing back: %+v", st.HandBacks)
 			}
 		})
+	}
+}
+
+// TestALapsedLoginKeepsTheStopOnARunThatChanged: a step whose agent rewrote the run's
+// state in a call the harness then refused the login of meets both at once. The stop
+// is kept against the run, so no later drive or step goes on from what it now says,
+// and the login's line is still said.
+func TestALapsedLoginKeepsTheStopOnARunThatChanged(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	w := newTerminalWorld(t, "shape", "tamperauth")
+	o := oneLane(t, w)
+	o.Options.Profile = "drive"
+	for i := range w.stages {
+		if w.stages[i].Name == StageBrief {
+			run := w.stages[i].Run
+			w.stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+				t.Setenv(terminalTamperEnv, filepath.Join(w.repo.Root(), filepath.FromSlash(StateRelPath(c.State.RunID))))
+				return run(c, l)
+			}
+		}
+	}
+	o.Options.RunStateWatch = true
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	t.Setenv(terminalTamperEnv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Ended != TerminalWall {
+		t.Fatalf("the run ends on the wall, not as %q:\n%s", res.Ended, w.said())
+	}
+	st, _, err := readDrain(w.repo.Root())
+	if err != nil || len(st.Lanes) == 0 {
+		t.Fatalf("no lane opened: %v\n%s", err, w.said())
+	}
+	if !driveStopped(st.Lanes[0].RunID) {
+		t.Fatalf("the stop on the changed run is not kept:\n%s", w.said())
+	}
+	if !strings.Contains(res.Why, "--discard") {
+		t.Errorf("the end says how to lift the stop: %q", res.Why)
+	}
+	if !strings.Contains(w.said(), "/login") {
+		t.Errorf("the login's line is not said:\n%s", w.said())
 	}
 }

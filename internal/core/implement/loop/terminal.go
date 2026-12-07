@@ -2782,17 +2782,21 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		if ctx.Err() != nil {
 			return TerminalKilled, nil
 		}
+		// A run whose state changed or went unread in the call is stopped with its mark
+		// first, even where the harness refused the login in the same call: the mark is
+		// what keeps a later drive or step from going on, and the login's line follows.
+		if errors.Is(err, errRunStateChanged) || errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
+			cause := err
+			if errors.Is(err, errRunStateChanged) {
+				cause = errRunStateChanged
+			}
+			t.stoppedOnChange(runID, cause)
+			t.sayLoginToo()
+			return TerminalWall, nil
+		}
 		// A stage the harness refused the login of ends the drive on the login's line:
 		// no outage's wait, and nothing counted against the lane.
 		if t.loginEnded() {
-			return TerminalWall, nil
-		}
-		if errors.Is(err, errRunStateChanged) {
-			t.stoppedOnChange(runID, errRunStateChanged)
-			return TerminalWall, nil
-		}
-		if errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
-			t.stoppedOnChange(runID, err)
 			return TerminalWall, nil
 		}
 		if t.poisoned(ctx, runID) {
