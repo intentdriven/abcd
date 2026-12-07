@@ -609,9 +609,11 @@ func commitReachable(repoRoot, sha string) error {
 		return nil
 	}
 	held := "no branch"
-	if out, err := gitutil.RunCappedContext(ctx, repoRoot, maxCommitAnswer, "branch", "--all", "--contains", full, "--format=%(refname:short)"); err != nil {
+	// The holding branches are read as stored too, so a replace ref or graft cannot
+	// name a branch that does not hold the commit, or hide one that does.
+	if out, err := gitutil.RunCappedBytesAsStoredContext(ctx, repoRoot, "", maxCommitAnswer, "branch", "--all", "--contains", full, "--format=%(refname:short)"); err != nil {
 		held = "branches that could not be listed"
-	} else if names := strings.Fields(out); len(names) > 0 {
+	} else if names := strings.Fields(string(out)); len(names) > 0 {
 		held = termsafe.SanitizeLine(strings.Join(names, ", "))
 	}
 	return refused(fmt.Errorf("resolve: --commit %s is not reachable from HEAD (it is on %s), which RS003 refuses; merge the fix in, then resolve; nothing written", sha, held))
