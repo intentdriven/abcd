@@ -28,6 +28,10 @@
           "persistent": true
         },
         {
+          "name": "list",
+          "type": "bool"
+        },
+        {
           "name": "no-color",
           "type": "bool"
         },

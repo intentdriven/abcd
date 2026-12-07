@@ -93,7 +93,8 @@ func TestAhoyWithNoScopedHostCommandSaysTheStepInWords(t *testing.T) {
 
 // TestTheBoardNamesTheCopyInUse is dcn-2612041812481804 at the front door:
 // the bare board, both views, markdown and --json, names the copy answering
-// and its version near its top, with the warning when the copies differ.
+// and its version, with the warning when the copies differ near its top; the
+// terminal summary names the copy as its last count (dcn-2612071607407372).
 func TestTheBoardNamesTheCopyInUse(t *testing.T) {
 	root := managedCheckout(t)
 	statusRecord(t, root)
@@ -101,11 +102,19 @@ func TestTheBoardNamesTheCopyInUse(t *testing.T) {
 	t.Setenv("ABCD_PLUGIN_ROOT", user)
 	setBoardWidth(t, 80)
 	t.Setenv("NO_COLOR", "1")
-	for _, args := range [][]string{nil, {"--view", "facilitator"}, {"--format", "markdown"}, {"--view", "facilitator", "--format", "markdown"}} {
+	for _, args := range [][]string{{"--format", "markdown"}, {"--view", "facilitator", "--format", "markdown"}} {
 		lines := strings.Split(string(runCLI(t, args...)), "\n")
 		top := strings.Join(lines[:min(len(lines), 5)], "\n")
 		if !strings.Contains(top, "v0.17.1") || !strings.Contains(top, "plugin, user scope") || !strings.Contains(top, "! Plugin copies differ") {
 			t.Errorf("%v: the top of the board does not name the copy in use:\n%s", args, top)
+		}
+	}
+	for _, args := range [][]string{nil, {"--view", "facilitator"}} {
+		text := string(runCLI(t, args...))
+		lines := strings.Split(text, "\n")
+		top := strings.Join(lines[:min(len(lines), 5)], "\n")
+		if !strings.Contains(top, "! Plugin copies differ") || !strings.Contains(text, "v0.17.1  in use\n") || !strings.Contains(text, "  plugin, user scope\n") {
+			t.Errorf("%v: the summary does not name the copy in use:\n%s", args, text)
 		}
 	}
 	var env struct {
