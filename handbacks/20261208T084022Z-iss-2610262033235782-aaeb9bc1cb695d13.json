@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "at": "2026-12-08T08:40:22Z",
+  "issue": "iss-2610262033235782",
+  "from": "judgement",
+  "kind": "user-visible",
+  "route": "home",
+  "drain_rule": "adr-2609291342092738",
+  "reason": "",
+  "blob": "4cab69b2724c3d9cfde0cf6932f726d3b25be3a2",
+  "holder": "h_810bec8941cfe18a5233657401b69138"
+}
