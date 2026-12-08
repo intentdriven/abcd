@@ -35,9 +35,16 @@ import (
 )
 
 // DriveStateVersion is the version of the drive's state file. A reader shows
-// no line for a file stating a newer one. Version 2 added StopAfter
-// (spc-2611251808081374 step 2); a file of version 1 still reads, with none.
-const DriveStateVersion = 2
+// no line for a file stating a newer one. A field added to the value raises it
+// by one, and a reader takes that field only from a file of a version that
+// writes it: from a file of an earlier version it reads none, whatever the file
+// carries there. Version 2 adds the checkout's block (driveCheckoutVersion);
+// version 3 adds StopAfter (driveStopAfterVersion, spc-2611251808081374 step 2).
+const DriveStateVersion = 3
+
+// driveStopAfterVersion is the first version of the drive's state file that
+// writes StopAfter: from a file of an earlier version a reader takes none.
+const driveStopAfterVersion = 3
 
 // DriveStateRel is where a drive keeps its state, beside its log, relative to
 // the checkout it runs from.
@@ -66,11 +73,16 @@ type DriveLanes struct {
 
 // DriveProcess is the drive's own process as a run's driver record names one
 // (LiveDriver): its id, and its start in Unix seconds with how early that may
-// be, so a reader tells it from a later process given the same id.
+// be, so a reader tells it from a later process given the same id; and its start
+// on the boot clock where the process table gives one (LiveDriver.StartTicks),
+// which a reader judges it by where it is kept beside the boot it counts from
+// (LiveDriver.BootID).
 type DriveProcess struct {
-	PID       int   `json:"pid"`
-	StartUnix int64 `json:"start_unix"`
-	SlackMS   int64 `json:"slack_ms,omitempty"`
+	PID        int    `json:"pid"`
+	StartUnix  int64  `json:"start_unix"`
+	SlackMS    int64  `json:"slack_ms,omitempty"`
+	StartTicks int64  `json:"start_ticks,omitempty"`
+	BootID     string `json:"boot_id,omitempty"`
 }
 
 // DriveState is a drive's state as the loop knows it.
@@ -96,6 +108,13 @@ type DriveState struct {
 	// where it came from and when, nil where none is set. A stopped value
 	// carries none.
 	StopAfter *AfterLaneAsk `json:"stop_after,omitempty"`
+	// Checkout is a declined fast-forward of the drive's checkout, nil where
+	// none stands (drivestate_checkout.go). DriveLine does not read it.
+	Checkout *DriveCheckout `json:"checkout,omitempty"`
+	// CheckoutNote is a reader's: why a block the file carries was not read
+	// (readCheckout), masked, "" where none was dropped. It is never stored,
+	// so it raises no version.
+	CheckoutNote string `json:"-"`
 }
 
 // driveAct is a remedy with whom it is written for: Person is true only where
@@ -292,6 +311,7 @@ func storedDriveState(s DriveState, now time.Time, every time.Duration) DriveSta
 	}
 	s.Written = now.UTC()
 	s.Next = now.Add(every).UTC()
+	s.Checkout = s.Checkout.stored()
 	return s
 }
 

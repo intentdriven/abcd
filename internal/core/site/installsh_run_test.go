@@ -936,6 +936,58 @@ func TestInstallerRecordsAPrivatePathEntryUnderALooseUmask(t *testing.T) {
 	}
 }
 
+// TestInstallerMakesItsBinFolderForItsOwnerAloneUnderALooseUmask: the hooks
+// refuse a PATH abcd in a directory its group can write, so the installer
+// makes the bin folder, and each folder it adds above it, writable by its
+// owner alone whatever the umask, rather than a folder a user-private-group
+// umask of 002 leaves 0775.
+func TestInstallerMakesItsBinFolderForItsOwnerAloneUnderALooseUmask(t *testing.T) {
+	script := renderedInstaller(t)
+	r := runInstallForm(t, []string{"sh", "-c", `umask 002 && exec sh "$0"`, script}, ghVerifies, nil)
+	if r.err != nil {
+		t.Fatalf("install failed: %v\n%s", r.err, r.out)
+	}
+	for _, dir := range []string{filepath.Join(r.home, ".local"), filepath.Join(r.home, ".local", "bin")} {
+		fi, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := fi.Mode().Perm(); perm&0o022 != 0 {
+			t.Errorf("%s is %04o under umask 002; the hooks refuse a PATH abcd in a folder others can write", dir, uint32(perm))
+		}
+	}
+}
+
+// TestInstallerKeepsAStricterUmaskForItsBinFolder: the installer takes the
+// group and other write bits out of the person's umask for the folders it
+// makes, and keeps every other bit the umask clears, so a umask of 077 leaves
+// them 0700 rather than opening them to every account. It runs under sh, and
+// under dash where the machine has it.
+func TestInstallerKeepsAStricterUmaskForItsBinFolder(t *testing.T) {
+	script := renderedInstaller(t)
+	shells := []string{"sh"}
+	if _, err := exec.LookPath("dash"); err == nil {
+		shells = append(shells, "dash")
+	}
+	for _, sh := range shells {
+		t.Run(sh, func(t *testing.T) {
+			r := runInstallForm(t, []string{sh, "-c", `umask 077 && exec ` + sh + ` "$0"`, script}, ghVerifies, nil)
+			if r.err != nil {
+				t.Fatalf("install failed: %v\n%s", r.err, r.out)
+			}
+			for _, dir := range []string{filepath.Join(r.home, ".local"), filepath.Join(r.home, ".local", "bin")} {
+				fi, err := os.Stat(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if perm := fi.Mode().Perm(); perm != 0o700 {
+					t.Errorf("%s is %04o under umask 077, want 0700: the installer must not open a folder the umask closed", dir, uint32(perm))
+				}
+			}
+		})
+	}
+}
+
 // TestInstallerRecordsThePhysicalBinDir: the hooks match the recorded path
 // against `command -v abcd`, so a --bin-dir given with a trailing slash
 // through a symlinked directory is recorded as the directory's physical path.

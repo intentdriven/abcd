@@ -397,15 +397,17 @@ func TestTheLastCheckBeforeTheDeleteAsksTheForgeAgain(t *testing.T) {
 }
 
 // TestTheNeverDeleteList: the default branch, a release branch, a reservation
-// branch, a status branch and a branch the sweep cannot show merged are kept
+// branch and a status branch under either name, the spot-check's store under
+// either name, any other branch in abcd's folder abcd/, and a branch the sweep cannot show merged are kept
 // even when the forge records each merged at its tip, and an applied run
 // leaves every one of them, and a tag, on origin. With no forge, no branch is
 // deleted, since no open pull request can be shown absent.
 func TestTheNeverDeleteList(t *testing.T) {
 	repo, origin := originRepo(t)
 	var prs []pullRequest
-	for i, b := range []string{"release/v1.0", "abcd-reserved/iss-2610230000000003", "abcd-status/bob"} {
-		prs = append(prs, mergedPR(i+1, b, mergedOnOrigin(repo, b, strings.ReplaceAll(b, "/", "-")+".txt")))
+	for i, b := range []string{"release/v1.0", "abcd-reserved/iss-2610230000000003", "abcd-status/bob",
+		"abcd/reserve/iss-2610230000000004", "abcd/status/ann", "abcd/spotcheck", "abcd-spotcheck", "abcd/other/x"} {
+		prs = append(prs, mergedPR(i+1, b, mergedOnOrigin(repo, b, strings.ReplaceAll(b, "/", "_")+".txt")))
 	}
 	branchWith(repo, "open-work", "w.txt")
 	repo.Git("push", "-q", "origin", "open-work")
@@ -421,6 +423,11 @@ func TestTheNeverDeleteList(t *testing.T) {
 		"release/v1.0":                       "never deleted: a release branch",
 		"abcd-reserved/iss-2610230000000003": "never deleted: a reservation branch",
 		"abcd-status/bob":                    "never deleted: a status branch",
+		"abcd/reserve/iss-2610230000000004":  "never deleted: a reservation branch",
+		"abcd/status/ann":                    "never deleted: a status branch",
+		"abcd/spotcheck":                     "never deleted: the spot-check's store",
+		"abcd-spotcheck":                     "never deleted: the spot-check's store",
+		"abcd/other/x":                       "never deleted: a branch in abcd's own folder",
 		"open-work":                          "never deleted: the sweep cannot show it is merged",
 	} {
 		r := remoteRowFor(t, res, name)
@@ -429,7 +436,7 @@ func TestTheNeverDeleteList(t *testing.T) {
 			t.Errorf("%s: %+v; want it kept", name, r)
 		}
 	}
-	if len(res.Rows) != 5 {
+	if len(res.Rows) != 10 {
 		t.Fatalf("one row per branch on origin, and none for a tag or origin/HEAD: %+v", res.Rows)
 	}
 	if after := repo.Git("--git-dir", origin, "for-each-ref"); after != before {

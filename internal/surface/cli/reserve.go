@@ -299,7 +299,7 @@ type reserveReplaced struct {
 // cutting a release reserves the release, which holds every other session's
 // merge (itd-2609151838312703 C7). The verb is an
 // agent's (the product thinker's ruling of 2026-10-12): a person sees
-// reservations through `abcd peers`, never by typing this.
+// reservations through `abcd peers --list`, never by typing this.
 func newReserveCommand(asJSON *bool) *cobra.Command {
 	var (
 		footprint []string
@@ -321,7 +321,8 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 			"abcd reserve --sweep [--apply] [--older-than <days>]\n\n" +
 			"Reserve an issue or an intent on the shared remote before starting work on it, so\n" +
 			"every other participant sees it is taken. The reservation is the branch\n" +
-			"abcd-reserved/<record-id> on the remote named origin: a chain of empty-tree commits\n" +
+			"abcd/reserve/<record-id> on the remote named origin (one an older release wrote\n" +
+			"as abcd-reserved/<record-id> is read too, and carried on): a chain of empty-tree commits\n" +
 			"naming the record, the holder (your holder id, below), this working copy, the files\n" +
 			"the work will change (--footprint, once per repository-relative path) and the\n" +
 			"lease (--lease, from 1m to 24h; default 2h, or 24h for a release).\n\n" +
@@ -443,8 +444,8 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 			"When git's identity is not a person's (unset, or a machine's), the token alone\n" +
 			"names the account, that account authors the reservation commit, and the\n" +
 			"identity git had is shown nowhere. The checkout must have its local tier\n" +
-			"(.abcd/.work.local/), where this copy's key is kept. `abcd peers` lists every\n" +
-			"reservation.\n\n" +
+			"(.abcd/.work.local/), where this copy's key is kept. `abcd peers --list` lists\n" +
+			"every reservation.\n\n" +
 			"--holder prints the account an act from this checkout would reserve as and the\n" +
 			"source that named it (git, config or token), then your holder id, where it\n" +
 			"comes from, and any ids declared as yours, or its --json document. It may make that\n" +
@@ -500,7 +501,7 @@ func newReserveCommand(asJSON *bool) *cobra.Command {
 			}
 			switch len(args) {
 			case 0:
-				return refused(2, refusal.UsageMissingArgument, "abcd reserve: name the issue or intent to reserve (abcd reserve <record-id> --footprint <path>), or the release being cut (abcd reserve rel-vX.Y.Z); `abcd peers` lists the reservations; nothing was pushed")
+				return refused(2, refusal.UsageMissingArgument, "abcd reserve: name the issue or intent to reserve (abcd reserve <record-id> --footprint <path>), or the release being cut (abcd reserve rel-vX.Y.Z); `abcd peers --list` lists the reservations; nothing was pushed")
 			case 1:
 				return nil
 			}

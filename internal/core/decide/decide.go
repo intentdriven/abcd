@@ -220,6 +220,26 @@ func adrPresent(repoRoot, id string) bool {
 	return false
 }
 
+// Count is how many architecture decision records the store holds, both id
+// vintages, judged by the same filename derivation as adrPresent; an absent
+// store holds none. It writes nothing.
+func Count(repoRoot string) (int, error) {
+	entries, err := os.ReadDir(filepath.Join(repoRoot, filepath.FromSlash(ADRsRelDir)))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() && recordid.ADRFileID(e.Name()) != "" {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // renderSkeleton lays out the record shape every file in the store carries: the
 // nine frontmatter keys, the `ADR-<id>: <Title>` H1, and the four body sections
 // the store README specifies, each carrying the question it answers rather than

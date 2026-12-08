@@ -759,6 +759,12 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	if err := incidentalHeldAtLanding(c, *lane); err != nil {
 		return Outcome{}, err
 	}
+	// The worktree's place is judged before the resolutions as well as before the
+	// commit: `capture resolve` asks whether HEAD reaches the fix, so a worktree off
+	// the judged head would be refused there with the wrong reason.
+	if err := landingHeadOff(*lane); err != nil {
+		return Outcome{}, err
+	}
 	for _, r := range lane.Resolves {
 		if resolvedIn(wt, r.Issue) {
 			// A call killed or refused after the move may have left links naming the
@@ -790,12 +796,8 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	}
 	// The commit below takes the worktree's HEAD as its parent and moves the branch HEAD
 	// names, so it is made only from the lane's branch at the judged head.
-	if off, err := worktreeHeadOff(*lane, lane.HeadSHA); err != nil {
+	if err := landingHeadOff(*lane); err != nil {
 		return Outcome{}, err
-	} else if off != "" {
-		return Outcome{}, refuse(string(StageLand), "", lane.ID,
-			"the lane's worktree has HEAD "+off+", not on refs/heads/"+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", so the landing's records commit would not sit on the judged head",
-			"put the lane's worktree back on its branch "+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", then run `abcd implement step` again")
 	}
 	if _, err := addAllGit(wt, "."); err != nil {
 		return Outcome{}, fmt.Errorf("staging the landing's records: %w", err)
@@ -943,6 +945,21 @@ func refuseNotTheRecords(c Context, lane Lane, tip, which string) error {
 			"put the lane's worktree back on its branch "+lane.Branch+" at "+shortSHA(tip)+", or restore the branch to the judged head "+shortSHA(lane.HeadSHA)+" with the lane's worktree on it, then run `abcd implement step` again")
 	}
 	return nil
+}
+
+// landingHeadOff refuses the landing when the lane's worktree is not on the lane's
+// branch at the judged head, nil when it is.
+func landingHeadOff(lane Lane) error {
+	off, err := worktreeHeadOff(lane, lane.HeadSHA)
+	if err != nil {
+		return err
+	}
+	if off == "" {
+		return nil
+	}
+	return refuse(string(StageLand), "", lane.ID,
+		"the lane's worktree has HEAD "+off+", not on refs/heads/"+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", so the landing's records commit would not sit on the judged head",
+		"put the lane's worktree back on its branch "+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", then run `abcd implement step` again")
 }
 
 // worktreeHeadOff says where the lane's worktree's HEAD stands when it is not the lane's

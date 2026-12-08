@@ -44,7 +44,10 @@ var ErrNoDriveState = errors.New("no drive has written its state in this checkou
 // drive that wrote it is gone (driveGone): then it reads stopped, since it was
 // written, on the drive not heard from since then, with no act, which the line shows
 // as needing a look. A value the drive stored as stopped is its own last line and is
-// kept. Where there is no line to show the error says why: ErrNoDriveState for no
+// kept. A drive that reads stopped, either way, comes back with no checkout block: the
+// block is only as current as the drive's last fast-forward, and nothing refreshes it
+// once the drive no longer runs, so a person who has pulled since would read a checkout
+// behind that is not (iss-2612051001121350). Where there is no line to show the error says why: ErrNoDriveState for no
 // file, or a refusal naming the file and what is wrong with it.
 func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	root, err := os.OpenRoot(repoRoot)
@@ -74,6 +77,9 @@ func ReadDriveState(repoRoot string, now time.Time) (DriveState, error) {
 	}
 	if s.State != DriveStopped && driveGone(s.Process, s.Next, now) {
 		s = stoppedUnheard(s)
+	}
+	if s.State == DriveStopped {
+		s.Checkout, s.CheckoutNote = nil, ""
 	}
 	return s, nil
 }
@@ -115,6 +121,9 @@ func parseDriveState(data []byte) (DriveState, error) {
 	}
 	// A stop after the lane names one of the closed list of sources and a
 	// time, as the drive writes it (afterlane.go).
+	if head.Version < driveStopAfterVersion {
+		s.StopAfter = nil
+	}
 	if a := s.StopAfter; a != nil {
 		switch {
 		case !knownSource(a.Source):
@@ -124,6 +133,11 @@ func parseDriveState(data []byte) (DriveState, error) {
 		}
 	}
 	s.On, s.Do = driveText(s.On), driveText(s.Do)
+	c, note, err := readCheckout(s.Checkout, head.Version)
+	if err != nil {
+		return DriveState{}, err
+	}
+	s.Checkout, s.CheckoutNote = c, note
 	return s, nil
 }
 
@@ -137,7 +151,7 @@ func parseDriveState(data []byte) (DriveState, error) {
 func driveGone(p DriveProcess, next, now time.Time) bool {
 	if p.PID > 0 && p.StartUnix > 0 {
 		if tab, err := readProcs(); err == nil {
-			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS}.host())
+			return !tab.Alive(LiveDriver{PID: p.PID, StartUnix: p.StartUnix, SlackMS: p.SlackMS, StartTicks: p.StartTicks, BootID: p.BootID}.host())
 		}
 	}
 	return next.IsZero() || now.After(next)

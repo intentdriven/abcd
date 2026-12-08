@@ -222,6 +222,9 @@ type driveScreenConfig struct {
 	// repoRoot and logPath are the checkout the yours file is kept in and
 	// the log's path it names.
 	repoRoot, logPath string
+	// issues is the count of eligible issues its header named,
+	// which the status bar names while the drain judges; zero or below for none.
+	issues int
 }
 
 // newDriveScreen makes the drive's writer for out, read from in: a region
@@ -234,7 +237,7 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	if c.now == nil {
 		c.now = time.Now
 	}
-	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath}
+	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{Candidates: max(c.issues, 0)}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath}
 	cols, rows, _, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
 	s.frame = drivescreen.Frame{Look: c.look, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
 	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}

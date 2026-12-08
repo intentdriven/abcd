@@ -35,7 +35,8 @@ import (
 // Style is the attributes and colour a cell was written in.
 type Style struct {
 	Bold, Dim, Underline, Reverse bool
-	// FG is the foreground's SGR code (30 to 37, 90 to 97), 0 for the default.
+	// FG is the foreground's SGR code (30 to 37, 90 to 97), 38 for a palette
+	// colour a Palette terminal took, 0 for the default.
 	FG int
 }
 
@@ -84,6 +85,12 @@ type Terminal struct {
 	NoReflow bool
 	// Silent answers no question.
 	Silent bool
+	// Palette takes the colours a palette paints at each depth: 38;5;n and
+	// 38;2;r;g;b for the foreground, which read as FG 38, and the background
+	// codes (40 to 49, 100 to 107, 48;5;n, 48;2;r;g;b), which no cell keeps.
+	// Art drawn at the terminal's depth paints with them; a writer whose
+	// painting is held to the 16 foreground codes leaves it clear.
+	Palette bool
 
 	t          testing.TB
 	cols, rows int
@@ -279,11 +286,22 @@ func (v *Terminal) sgr(params string) bool {
 		params = "0"
 	}
 	s := v.style
-	for _, p := range strings.Split(params, ";") {
-		n, err := strconv.Atoi(p)
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		n, err := strconv.Atoi(ps[i])
 		switch {
 		case err != nil:
 			return false
+		case v.Palette && (n == 38 || n == 48):
+			k := depth(ps[i+1:])
+			if k == 0 {
+				return false
+			}
+			if n == 38 {
+				s.FG = 38
+			}
+			i += k
+		case v.Palette && (n >= 40 && n <= 47 || n == 49 || n >= 100 && n <= 107):
 		case n == 0:
 			s = Style{}
 		case n == 1:
@@ -310,6 +328,26 @@ func (v *Terminal) sgr(params string) bool {
 	}
 	v.style = s
 	return true
+}
+
+// depth is how many parameters an extended colour's tail takes: 5;n is two
+// and 2;r;g;b is four, each value 0 to 255; 0 where the tail is neither.
+func depth(tail []string) int {
+	k := 0
+	switch {
+	case len(tail) >= 2 && tail[0] == "5":
+		k = 2
+	case len(tail) >= 4 && tail[0] == "2":
+		k = 4
+	default:
+		return 0
+	}
+	for _, p := range tail[1:k] {
+		if n, err := strconv.Atoi(p); err != nil || n < 0 || n > 255 {
+			return 0
+		}
+	}
+	return k
 }
 
 // ensure makes rows of all up to index y.

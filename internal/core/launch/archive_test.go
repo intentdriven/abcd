@@ -182,7 +182,7 @@ func TestWriteArchivePinRewritesOnlyTheSource(t *testing.T) {
 		`{"name": "m", "plugins": [{"name": "abcd", "source": "./", "description": "d"}]}`)
 	pin := ArchivePin{URL: "https://github.com/example/abcd/releases/download/v1.2.3/abcd-plugin-v1.2.3.zip", SHA256: strings.Repeat("ab", 32)}
 
-	if err := WriteArchivePin(root, pin); err != nil {
+	if err := writeArchivePin(root, pin); err != nil {
 		t.Fatalf("WriteArchivePin: %v", err)
 	}
 	got, ok, err := ReadArchivePin(root)
@@ -212,17 +212,17 @@ func TestWriteArchivePinRewritesOnlyTheSource(t *testing.T) {
 		{URL: pin.URL, SHA256: "abc"},
 		{URL: pin.URL, SHA256: strings.Repeat("zz", 32)},
 	} {
-		if err := WriteArchivePin(root, bad); err == nil {
+		if err := writeArchivePin(root, bad); err == nil {
 			t.Errorf("a malformed pin %+v must be refused", bad)
 		}
 	}
 }
 
-// TestVerifyArchivePin is the release gate's judgement: a re-rendered archive is
-// accepted only when the committed catalog names exactly its address and its
-// digest. Every other state — no pin at all, a pin for another release, a
-// digest the render does not reproduce — is a refusal.
-func TestVerifyArchivePin(t *testing.T) {
+// TestVerifyReleasePin is the release gate's judgement of a pin naming this
+// release: accepted only when the committed catalog names exactly its address
+// and its digest. No pin at all, a pin for a later release, or a digest the
+// render does not reproduce is a refusal.
+func TestVerifyReleasePin(t *testing.T) {
 	root := archiveFixture(t)
 	a := renderArchiveIn(t, root, "1.2.3")
 	url, err := ArchiveReleaseURL(root, "1.2.3")
@@ -230,30 +230,33 @@ func TestVerifyArchivePin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := VerifyArchivePin(root, a); !errors.Is(err, ErrArchivePinMismatch) {
+	if err := VerifyReleasePin(root, a, "1.2.2"); !errors.Is(err, ErrArchivePinMismatch) {
 		t.Errorf("an unpinned catalog (source ./) must refuse, got %v", err)
 	}
 
-	if err := WriteArchivePin(root, ArchivePin{URL: url, SHA256: strings.ToUpper(a.SHA256)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: url, SHA256: strings.ToUpper(a.SHA256)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyArchivePin(root, a); err != nil {
+	if err := VerifyReleasePin(root, a, "1.2.2"); err != nil {
 		t.Errorf("a matching pin (digest case aside) must verify, got %v", err)
 	}
 
-	if err := WriteArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("0", 64)}); err != nil {
+	if err := writeArchivePin(root, ArchivePin{URL: url, SHA256: strings.Repeat("0", 64)}); err != nil {
 		t.Fatal(err)
 	}
-	err = VerifyArchivePin(root, a)
+	err = VerifyReleasePin(root, a, "1.2.2")
 	if !errors.Is(err, ErrArchivePinMismatch) || !strings.Contains(err.Error(), a.SHA256) {
 		t.Errorf("a digest mismatch must refuse and name the rendered digest, got %v", err)
 	}
 
-	other := strings.Replace(url, "v1.2.3", "v1.2.2", 2)
-	if err := WriteArchivePin(root, ArchivePin{URL: other, SHA256: a.SHA256}); err != nil {
+	// A pin naming a LATER release refuses; the previous release's pin, which
+	// the ship leaves in place until the archive is published
+	// (iss-2612040956085416), is TestVerifyReleasePinAcceptsOnlyThePreviousReleasesPin's.
+	other := strings.Replace(url, "v1.2.3", "v1.2.4", 2)
+	if err := writeArchivePin(root, ArchivePin{URL: other, SHA256: a.SHA256}); err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyArchivePin(root, a); !errors.Is(err, ErrArchivePinMismatch) {
+	if err := VerifyReleasePin(root, a, "1.2.2"); !errors.Is(err, ErrArchivePinMismatch) {
 		t.Errorf("a pin naming another release must refuse, got %v", err)
 	}
 }
@@ -377,7 +380,7 @@ func TestTheCatalogPinIsWrittenOnlyInsideTheRepository(t *testing.T) {
 	symlink(t, outside, filepath.Join(root, ".claude-plugin"))
 	pin := ArchivePin{URL: "https://github.com/example/abcd/releases/download/v1.2.3/abcd-plugin-v1.2.3.zip", SHA256: strings.Repeat("ab", 32)}
 
-	if err := WriteArchivePin(root, pin); err == nil {
+	if err := writeArchivePin(root, pin); err == nil {
 		t.Fatal("the pin was written through a linked .claude-plugin")
 	}
 	if got, _ := os.ReadFile(filepath.Join(outside, "marketplace.json")); string(got) != catalog {

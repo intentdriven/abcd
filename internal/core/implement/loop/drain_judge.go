@@ -113,11 +113,12 @@ func absPathRule(p string) string {
 // RoutedJudgementAnswer is the routed judge's answer, read strictly: the
 // host's shape less the digest, which abcd computes itself.
 type RoutedJudgementAnswer struct {
-	SchemaVersion int    `json:"schema_version"`
-	Issue         string `json:"issue"`
-	Answer        string `json:"answer"`
-	Kind          string `json:"kind,omitempty"`
-	Reason        string `json:"reason"`
+	SchemaVersion int      `json:"schema_version"`
+	Issue         string   `json:"issue"`
+	Answer        string   `json:"answer"`
+	Kind          string   `json:"kind,omitempty"`
+	Reason        string   `json:"reason"`
+	Wordings      []string `json:"wordings,omitempty"`
 }
 
 // judgeRouted reports whether the drain's judge is routed to a runner this
@@ -214,13 +215,14 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 		},
 		Now: func() time.Time { return now },
 	}
-	o.startingLaunch(RoleDrainJudge)
+	o.startingJudge(iss.ID)
 	out, err := dsp.Dispatch(ctx, req)
 	if ctx.Err() != nil {
 		return nil, "", true, judgeStopped(iss.ID)
 	}
 	o.failedLaunch(RoleDrainJudge, err, out.Failure)
 	noteJudgeOutcome(d, out, err, taken)
+	o.judgeEnded(iss.ID, judgeSaid(iss.ID, out, err, taken))
 	switch {
 	case err != nil:
 		return nil, "the drain judge's runner did not judge " + iss.ID + " (" + termsafe.Sanitize(fsutil.RedactHome(err.Error())) +
@@ -238,6 +240,31 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 	route := out.Receipt.Route
 	taken.Route = &route
 	return taken, "", true, nil
+}
+
+// judgeSaid is what came of the judge's launch over issue, in one line a person
+// reads: its answer and where that sends the issue, or that it gave none and why.
+func judgeSaid(issue string, out runner.Outcome, err error, taken *DrainJudgement) string {
+	var fl *runner.Failure
+	switch {
+	case taken != nil && taken.Answer == JudgementNo:
+		return issue + " judged: it needs no decision, so a lane can open on it"
+	case taken != nil && taken.Answer == JudgementYes:
+		kind := ""
+		if slices.Contains(judgementKinds, taken.Kind) {
+			kind = " (" + taken.Kind + ")"
+		}
+		return issue + " judged: it needs a person's decision" + kind + ", so it is handed back"
+	case taken != nil:
+		return issue + " judged"
+	case errors.As(err, &fl) && fl.Reason == runner.ReasonRateLimited:
+		return issue + ": the judge gave no answer, as the account met its limit"
+	case err != nil:
+		return issue + ": the judge gave no answer, as its launch failed"
+	case out.Handoff:
+		return issue + ": the judge gave no answer, and handed the role back"
+	}
+	return issue + ": the judge gave no answer"
 }
 
 // noteJudgeOutcome tells the caller who asked what a judgement came to.
@@ -314,7 +341,7 @@ func readRoutedAnswer(root *os.Root, j DrainJudging, plan capture.DrainPlan, now
 		return DrainJudgement{}, fmt.Errorf("the answer %s does not parse as a judgement: %s", drainJudgeAnswerName, termsafe.Sanitize(err.Error()))
 	}
 	a := JudgementAnswer{SchemaVersion: ra.SchemaVersion, Issue: ra.Issue, RemedySHA256: j.RemedySHA256,
-		Answer: ra.Answer, Kind: ra.Kind, Reason: ra.Reason}
+		Answer: ra.Answer, Kind: ra.Kind, Reason: ra.Reason, Wordings: ra.Wordings}
 	if gaps := judgementGaps(a, j); len(gaps) > 0 {
 		return DrainJudgement{}, fmt.Errorf("the answer %s is missing %s", drainJudgeAnswerName, strings.Join(gaps, "; "))
 	}

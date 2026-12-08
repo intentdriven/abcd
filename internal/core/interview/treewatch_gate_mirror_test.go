@@ -96,6 +96,8 @@ func TestTheReceiptlessPrefixesMirrorThePrePushHook(t *testing.T) {
 		"abcd-reserved/x", "origin/claude/abcd-wip/x", "origin/other/abcd-wip/x", "origin/x/ABCD-WIP",
 		"origin/abcd-wipe/x", "origin/abcd-wip", "origin/claude/x", "origin/claude/abcd-wipx",
 		"origin/abcd-spotcheck", "origin/ABCD-Spotcheck", "origin/xabcd-spotcheck",
+		"origin/abcd/reserve/iss-1", "origin/ABCD/Reserve/iss-1", "origin/abcd/status/me", "origin/x/abcd/status/me",
+		"origin/abcd/spotcheck", "origin/abcd/reservex/y", "origin/xabcd/reserve/y", "origin/abcd/other",
 	}
 	cmd := exec.Command(bash, "-c", script)
 	cmd.Stdin = strings.NewReader(strings.Join(refs, "\n") + "\n")
@@ -130,6 +132,9 @@ func TestARefTheGateDoesNotCountLeavesTheInterviewRunning(t *testing.T) {
 	}{
 		{name: "a reservation's tracking ref", ref: "refs/remotes/origin/abcd-reserved/iss-1"},
 		{name: "a status branch's tracking ref", ref: "refs/remotes/origin/abcd-status/me"},
+		{name: "a reservation's tracking ref in abcd's folder", ref: "refs/remotes/origin/abcd/reserve/iss-1"},
+		{name: "a status branch's tracking ref in abcd's folder", ref: "refs/remotes/origin/abcd/status/me"},
+		{name: "the spot-check store's tracking ref in abcd's folder", ref: "refs/remotes/origin/abcd/spotcheck"},
 		{name: "a hosted session's work-in-progress ref", ref: "refs/remotes/origin/claude/abcd-wip/x"},
 		{name: "a counted ref, the gate already open on a receipt", ref: "refs/remotes/origin/planted", receipted: true},
 	} {

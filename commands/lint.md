@@ -62,6 +62,55 @@ lead with how many errors and warnings there are. The process exit code is the
 Conftest tri-state — `0` clean, `1` warnings only, `2` any error — so
 `abcd lint` can also gate a repo's CI.
 
+In a terminal, `abcd lint` without `--json` draws a summary: the errors and the
+warnings, each broken into groups by what clears them, largest first, with the
+command that shows or clears each group on a grey line under it, and the one
+command to run next:
+
+      abcd lint
+
+      ✗ Errors    150
+         ├─ Local paths          89
+         │  abcd lint --show local-paths
+         └─ Network addresses    61
+            abcd lint --show addresses
+      ! Warnings   42
+         ├─ Host names           40
+         │  abcd lint --show hostnames
+         └─ Docs wording          2
+            abcd lint docs
+
+      Run abcd lint --show local-paths
+
+The privacy rule's findings are grouped by what the line carries; every other
+rule is one group:
+
+| `--show` | Group | Findings | Command under it |
+|---|---|---|---|
+| `local-paths` | Local paths | `privacy-hygiene`: an absolute local path | `abcd lint --show local-paths` |
+| `addresses` | Network addresses | `privacy-hygiene`: an IPv4, IPv6 or MAC address | `abcd lint --show addresses` |
+| `hostnames` | Host names | `privacy-hygiene`: a LAN or device hostname | `abcd lint --show hostnames` |
+| `secrets` | Secrets | `privacy-hygiene`: a token, key or other secret | `abcd lint --show secrets` |
+| `tool-traces` | Session links, footers | `privacy-hygiene`: a session URL or tool footer | `abcd lint --show tool-traces` |
+| `not-scanned` | Not scanned | `privacy-hygiene`: a file or scanner that could not be read | `abcd lint --show not-scanned` |
+| `docs` | Docs wording | `docs-currency` | `abcd lint docs` |
+| `positioning` | Positioning | `identity-positioning` | `abcd lint identity` |
+| `site` | Site | `site-gates` | `abcd lint site` |
+| `layout` | Folder layout | `three-tier-layout` | `abcd lint --show layout` |
+| `router` | Conventions file | `conventions-router` | `abcd ahoy install` |
+| `decisions` | Decision records | `decision-durability` | `abcd ahoy install` |
+| `other` | Other findings | any other rule | `abcd lint --show other` |
+
+A group counting nothing is left out, and a clean run is one line, `✓ 0
+findings`. `abcd lint --show <group>` lists the `file:line` of each finding in
+one group; `abcd lint --list` prints every finding as `<glyph> [<ruleId>]
+<file>:<line> — <message>` with its fix indented under it, then the rules
+skipped as not applicable and a closing count. The summary is never wider than
+52 columns; with no colour (a pipe, `NO_COLOR`, `TERM=dumb`) it is the same
+text with no escapes. The exit code is the tri-state whichever is asked, and
+`--json` is the same payload with or without `--list`; `--show` with `--json`,
+`--show` with `--list`, and a `--show` naming no group refuse with exit 2.
+
 ## `lint outbound` — judge one piece of outbound text
 
 The sub-verb judges a single artefact rather than the repo: a commit message, a
@@ -115,6 +164,13 @@ It reads the file named as the positional, or standard input when there is none
 (or when it is `-`). `--label` names the artefact in the report; `--root` picks
 the repo whose `.abcd/config/pii.json` configures the scan (default: the current
 directory).
+
+With `--label pr-body` the body is also held to RS004, as CI's issue-resolution
+gate holds a pull request: an issue id no `Resolves:` or `Refs:` line declares
+is refused (`rs004:undeclared_issue_mention`, at the line it is first named).
+An HTML comment outside a fenced block is a warning (`pr-body:html_comment`,
+under `warnings` in `--json`) that does not change the exit code: the rendered
+page hides it, and every gate reads it whole.
 
 The exit code is the verdict, and it is **not** the parent verb's Conftest
 tri-state: `0` the artefact is clean, `1` the artefact is refused, `2` the check
@@ -202,6 +258,37 @@ and anchors, are read from the line as written, as before.
 `--release-gate` runs the same lint with one difference: a citation past the
 365-day threshold blocks instead of warning. It is for release machinery only —
 an ordinary commit is never blocked by the calendar.
+
+In a terminal, `abcd lint docs` without `--json` draws a summary, as bare `abcd
+lint` does: the blockers and the warnings (and any notes), each broken into rule
+families, largest first (the part of a rule id before its slash:
+`present_tense/no-longer` is in `present_tense`), with the command that lists a
+family's locations on a grey line under it, and the one command to run next:
+
+      abcd lint docs
+
+      ✗ Blockers  3
+         ├─ Links resolve      2
+         │  abcd lint docs --show links_resolve
+         └─ Stray root docs    1
+            abcd lint docs --show stray_root_docs
+      ! Warnings  3
+         ├─ Present tense      2
+         │  abcd lint docs --show present_tense
+         └─ Harness            1
+            abcd lint docs --show harness
+
+      Run abcd lint docs --show links_resolve
+
+A clean run is `✓ 0 findings` over the number of documents read; a
+configuration that arms nothing, roots that hold no document, and skipped
+gitignored paths are each a short warning. `--show <family>` lists the
+`file:line` of each finding in one family. `--list` prints every finding as
+`<file>:<line>: [<SEVERITY> <rule>] <message>` and then the count line, which is
+what the verb prints whenever its output is not a terminal, so the gate's log
+in CI and in `make docs-lint` names every finding as it always has. `--list`
+and `--show` are refused together, and `--show` beside `--json` (exit 2). The
+exit code is the gate's whichever is drawn.
 
 If `nothing_checked` is `false` and `blockers` is zero, the docs are
 currency-clean.
@@ -356,12 +443,12 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain lint` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd lint [flags]`
+- `abcd lint [--list | --show <group>] [flags]`
   - An example call is `abcd lint`.
   - What usually follows:
     - `abcd lint docs`, to read the docs findings alone.
     - `abcd land`, once nothing is left to fix.
-- `abcd lint docs [flags]`
+- `abcd lint docs [--list | --show <family>] [flags]`
   - An example call is `abcd lint docs`.
   - What usually follows:
     - `abcd docs cite refresh`, when a citation finding names a stale baseline.

@@ -90,15 +90,18 @@ func TestAReservationActIsByteForByteWhatItWas(t *testing.T) {
 	// The deliberate changes since baf57cf5e: every reservations fetch also
 	// takes origin's release tags (releaseTagsRefspec, release.go), and the
 	// holder is named by the holder id, not the login (iss-2610290809526033),
-	// which moves the commit's name.
+	// which moves the commit's name; and the reservations moved into abcd's
+	// folder, abcd/reserve/, with the old names fetched beside them while a
+	// release reads both (dcn-2612021307051685).
 	wantFetch := []string{"fetch", "--prune", "--no-tags", "origin",
+		"+refs/heads/abcd/reserve/*:refs/remotes/origin/abcd/reserve/*",
 		"+refs/heads/abcd-reserved/*:refs/remotes/origin/abcd-reserved/*",
 		"+refs/tags/v*:refs/abcd/release-tags/v*",
 		"+refs/heads/main:refs/remotes/origin/main"}
 	if !slices.Equal(g.fetch, wantFetch) {
 		t.Errorf("fetch = %q; want %q", g.fetch, wantFetch)
 	}
-	wantPush := []string{"push", "--porcelain", "origin", sha + ":refs/heads/abcd-reserved/iss-5"}
+	wantPush := []string{"push", "--porcelain", "origin", sha + ":refs/heads/abcd/reserve/iss-5"}
 	if !slices.Equal(g.push, wantPush) {
 		t.Errorf("push = %q; want %q", g.push, wantPush)
 	}
@@ -172,6 +175,7 @@ func TestTheStatusFetchIsTheCommandItWas(t *testing.T) {
 		}
 	}
 	want := []string{"fetch", "--prune", "--no-tags", "--stdin", "origin",
+		"+refs/heads/abcd/reserve/*:refs/remotes/origin/abcd/reserve/*",
 		"+refs/heads/abcd-reserved/*:refs/remotes/origin/abcd-reserved/*",
 		"+refs/tags/v*:refs/abcd/release-tags/v*",
 		"+refs/heads/main:refs/remotes/origin/main"}
@@ -183,9 +187,9 @@ func TestTheStatusFetchIsTheCommandItWas(t *testing.T) {
 		t.Fatalf("no fetch read its stdin: %v", err)
 	}
 	a, b := "h_"+strings.Repeat("a", 32), "h_"+strings.Repeat("b", 32)
-	stdin := "+refs/heads/abcd-status/" + a + ":refs/remotes/origin/abcd-status/" + a + "\n" +
-		"+refs/heads/abcd-status/" + b + ":refs/remotes/origin/abcd-status/" + b + "\n" +
-		"+refs/heads/abcd-status/quinn:refs/remotes/origin/abcd-status/quinn\n"
+	stdin := "+refs/heads/abcd/status/" + a + ":refs/remotes/origin/abcd/status/" + a + "\n" +
+		"+refs/heads/abcd/status/" + b + ":refs/remotes/origin/abcd/status/" + b + "\n" +
+		"+refs/heads/abcd/status/quinn:refs/remotes/origin/abcd/status/quinn\n"
 	if string(got) != stdin {
 		t.Fatalf("the fetch read on stdin %q; want %q", got, stdin)
 	}

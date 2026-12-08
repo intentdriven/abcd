@@ -140,7 +140,7 @@ func TestDrivePlainLinesWhereNoRegionMayBeDrawn(t *testing.T) {
 var driveEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
 // widest is the widest row of what was written, its controls taken out.
-func widest(s string) int {
+func widestLineOf(s string) int {
 	n := 0
 	for _, l := range strings.FieldsFunc(driveEscape.ReplaceAllString(s, ""), func(r rune) bool { return r == '\n' || r == '\r' }) {
 		n = max(n, utf8.RuneCountInString(l))
@@ -294,10 +294,10 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 	if !strings.Contains(before, "\x1b[") || !strings.Contains(before, "C-c") {
 		t.Fatalf("no region was drawn in place:\n%q", before)
 	}
-	if n := widest(before); n > 50 {
+	if n := widestLineOf(before); n > 50 {
 		t.Fatalf("a row of %d columns at a 50-column window", n)
 	}
-	if n := widest(after); n <= 50 || n > 80 {
+	if n := widestLineOf(after); n <= 50 || n > 80 {
 		t.Fatalf("after the resize the widest row is %d columns, want the 80-column window's", n)
 	}
 	if tio, err := ptytest.Attrs(p.Terminal); err != nil || tio.Lflag&syscall.ICANON == 0 {

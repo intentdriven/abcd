@@ -151,7 +151,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd dashboard serve`, `abcd dashboard start`, `abcd dashboard status`, `abcd dashboard stop`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd dashboard serve`
 
@@ -171,7 +173,9 @@ Sub-verbs: none.
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd dashboard stop`
 

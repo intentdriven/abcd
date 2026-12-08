@@ -1,7 +1,7 @@
 ---
 name: drain
 description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record."
-argument-hint: "[--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
+argument-hint: "[--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
 block: agents
 user-invocable: false
 ---
@@ -23,12 +23,118 @@ Show the plan first:
 "${CLAUDE_PLUGIN_ROOT}/abcd" drain --dry-run --json
 ```
 
+In a terminal, `abcd drain --dry-run` without `--json` draws a summary: how many
+open issues a drain can fix and how many it cannot, each with its share of the
+open issues on a grey line beneath it, the second broken into one row per command that clears a kind,
+largest first, a short warning for anything that makes the count doubtful, and
+the one command to run next:
+
+      abcd drain dry run
+
+      ! This copy lacks release v0.19.0
+        git fetch --tags
+
+      ✓ Can fix     971
+        60% of open issues
+      ✗ Cannot fix  649
+        40% of open issues
+         ├─ Notes and ideas        332
+         │  abcd capture promote <id>
+         ├─ Planned · serious      232
+         │  abcd build <id>
+         ├─ Waiting on a ruling     55
+         │  abcd decide "<ruling>"
+         ├─ Needs a decision        24
+         │  abcd decide --adr "<title>"
+         └─ Not ready yet            6
+            abcd capture remedy <id>
+
+      Run abcd drain --drive
+
+Each kind is read from the rule that decided the issue's disposition (the
+table under "The rule" below), and `--show <kind>` lists the issues of one:
+
+| `--show` | Row | Rule | Command that clears it |
+|---|---|---|---|
+| `can-fix` | Can fix (headline) | `fields` | `abcd drain --drive` |
+| `notes` | Notes and ideas | `category` | `abcd capture promote <id>` |
+| `planned` | Planned | `promoted` | `abcd build <id>` |
+| `serious` | Serious | `severity`, `security` | `abcd capture resolve <id>` after a fix by hand; under `facilitator.mode` auto, `abcd build <id>`, so it shares the planned row as "Planned · serious" |
+| `ruling` | Waiting on a ruling | `waits-on-ruling` | `abcd decide "<ruling>"` |
+| `decision` | Needs a decision | `decision-needed` | `abcd decide --adr "<title>"` |
+| `not-ready` | Not ready yet | `blocked`, `remedy` | `abcd capture remedy <id>` |
+| `deferred` | Deferred | `deferred` | none: the deferral lapses at the next release |
+| `unreadable` | Unreadable | `unreadable`, `not-open` | `abcd lint` |
+
+Kinds that share a command share a row; a row counting nothing is left out, and
+with nothing to fix the Run line names the largest row's command. The
+facilitator mode is read as the status board reads it. The warnings are a
+release tag this copy lacks or holds none of (`git fetch --tags`), a rule
+loosening abcd's floors, an origin that could not be read (`git fetch origin`)
+or a copy behind it, and a bundle cap ignored. It is never wider than 52
+columns, nor than the table it draws: a longer label or warning is cut with an
+ellipsis, never wrapped. With no colour (a pipe, `NO_COLOR`, `TERM=dumb`) it is
+the same text with no escapes, and without a UTF-8 locale the marks and the
+tree are drawn in ASCII. `abcd drain --list` is
+the detail: every open issue's disposition, in the order below, with the rule's
+record, its floors, the anchor and the view of origin. `--list` and `--show`
+write nothing, as the dry run does, and `--json` is the same payload with or
+without `--list`.
+
 Then run the drain, one move at a time:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" drain --json            # all eligible issues
 "${CLAUDE_PLUGIN_ROOT}/abcd" drain --max 3 --json    # at most three lanes
 ```
+
+In a terminal, a move without `--json` draws a summary in the same style: the
+move it made beside the title (`lane opened`, `judgement asked`, `waiting`,
+`waiting on origin`, `ended` or `one move`), each warning in a few words with the
+command that clears it beneath, what the move did in one or two lines, the
+drain's pull requests and hand-backs so far, the hand-backs in one row per
+command that clears them, largest first, and the one command to run next:
+
+      abcd drain lane opened
+
+      ! Session off a profile
+        abcd start
+
+      1 lane opened
+      iss-2612071200000188
+
+      ✓ Pull requests  120
+      ✗ Handed back     61
+         ├─ Intents to plan      22
+         │  abcd intent interview <id>
+         ├─ Needs a decision     14
+         │  abcd decide --adr "<title>"
+         ├─ Needs a build        12
+         │  abcd build <id>
+         ├─ Remedy to rewrite     8
+         │  abcd capture remedy <id>
+         ├─ Stuck lanes           3
+         │  abcd implement step --discard <lane>
+         └─ No file named         2
+
+      Run abcd implement step --run run-2612071200000188
+
+A hand-back counts under the row that clears it: an intent a lane promoted is
+planned (`abcd intent interview <id>`); a user-visible change this checkout
+could not promote is promoted where the record is held (`abcd capture promote
+<id>`); a trust rule takes a decision record; a design finding or a second
+package takes a reviewed build; a lane out of fix rounds and a pull request closed
+unmerged take a rewritten remedy, which re-admits the issue; a stuck lane is discarded; an issue whose `found_at` names
+no file has no command. The Run line is the host's answer to a judgement
+awaited, the step that drives a lane in work, `abcd drain` again at the time a
+waiting drain looks again, and, once a drain has ended, the largest row's
+command (`abcd implement outage` after a lost connection). The issues the rule
+hands back are the dry run's to show (`abcd drain --dry-run`, `--show <kind>`).
+`abcd drain --full` makes the same move and prints instead the whole of what it
+read and did: the rule, the order, the cap and the pace, every lane with its
+outcome, every hand-back with its route, the rule's flags, the pull requests,
+the counts and the next step in words, with the session's warnings in full on
+stderr. `--full` takes no `--json`, `--dry-run`, `--list` or `--show`.
 
 ## From a plain terminal
 
@@ -81,9 +187,16 @@ With several it refuses, naming them, until `--profile <name>` names the one to 
 
 ```bash
 mkdir -p ~/.abcd.noindex/profiles/first ~/.abcd.noindex/profiles/second
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then the harness's own login step
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then the harness's own login step
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then /login, the subscription account, /exit
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then /login, the subscription account, /exit
 ```
+
+The login step is the harness's `/login`, choosing the subscription account. A session that
+opens on the profile already showing API Usage Billing, with no login prompt, is not that
+login, and the drive refuses it. A profile with no login is refused before the question,
+with the steps in that order and the profile's own directory in them:
+`CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/<name> claude`, then `/login` and the
+subscription account, then `/exit`.
 
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a
@@ -206,7 +319,17 @@ the refusal of a held value that changed, and so does a held value changed
 before the boundary, with no fast-forward made. A run parked on its pull
 request keeps its place: the configuration it recorded is brought up to the
 files the fast-forward changed, so its next step is not stopped over them,
-at the start's fast-forward as at a boundary's.
+at the start's fast-forward as at a boundary's. A declined fast-forward, at
+the start or between lanes, is also kept in the drive's state until one
+moves or the checkout is found level: `abcd implement status` prints
+`checkout: <n> behind origin/<default> since <time>, not fast-forwarded:
+<why>` under the drive's line, and `--json` carries it as `checkout` in the
+drive's state, the count behind and the kind (one word of the list above)
+apart from the sentence and the paths, which is the field a view of your
+drives across machines carries. The board's views do not draw it; the
+board's `--json` carries it in `drive.state`, as `abcd implement status
+--json` does. Once the drive no longer runs and reads `stopped`, neither
+shows it, since nothing keeps it current after the drive's last write.
 
 Before its first move it shows a start of at most seven short lines, each cut to fit
 a window of 50 columns (in a narrower window they are whole, and the window wraps
@@ -217,7 +340,9 @@ terminal and in UTC elsewhere; `runs on`, the runner and the
 login; `review`, the reviewers by name (`ruthless and security reviewers`); `first`, the
 one short live check of the login; and the question,
 `Start? [y/N, ? shows the full plan]`. `?` at the question shows the full plan,
-wrapped at word breaks to the window, and asks again: its cap and estimate in full, the
+wrapped at word breaks to the window, and asks again: its cap and estimate in full (where
+the drain in progress carries a cap of its own, the `cap:` line names it and the lanes it
+has left, since that cap holds and the drive begins the next drain itself after it), the
 end, the drain it finds on its `drain:` line, the runner and the route, the models and
 efforts the review runs, and the rest of what the yes covers. `y` or `yes` starts, and
 any other answer is a no. `--yes` is the scripted answer: it shows the short lines and
@@ -241,7 +366,47 @@ whatever the case of the name: That change needs a person's own session, and the
 drive's last lines name each one. A lane whose
 stage left a process holding the stage's output open after its process group was killed
 is handed back at its landing too, its preflight not run, since that process may still be
-running; one that closed its output first is not seen. A stage's
+running; one that closed its output first is not seen. As the drive
+begins, once its wall checks have named the person's Go caches and before its proof and
+any stage, it reads the programs its preflight's make target and scripts
+start by name (`make`, `go`, `git`, `sh`, `bash`, `locale`, the secret scanner and the tools
+they call, and the C compiler the race stage's `go` starts, as `cc`, `clang` or `gcc`), each by content, the names in every directory on the preflight's `PATH`, and,
+where the checkout has a `go.mod`, the whole Go root its `go` selects there (every file
+under it by path, mode and content, its library source included, and every link there by
+its text), asked as the preflight's
+`go` would select it, with nothing forced, and the Go root of each toolchain that `go.mod`
+declares (its `toolchain` line and its `go` line, each where it names a full release)
+where that is another, as a Makefile may pin either. Asking for a toolchain the module
+cache does not yet hold fetches it, as the preflight's own `go` would, so the start may
+wait on the network, up to five minutes for each; one it cannot resolve in that time is
+said, and the drive goes on without it. Each is asked for with the person's module cache
+only: where none is named, or the one named lies under the stage's own files, no Go root
+is asked for or read, and that is said, and a root named under those files is not read.
+The drive's own binary and the names a move writes
+beside it are left out. A Go root it cannot resolve is said on the drive's output and the
+drive goes on without it, and so is a directory on `PATH` it cannot list, a name added to
+which it does not see, and a relative or empty entry on `PATH`, which is searched from the
+directory each program starts in, a lane's checkout among them, and through which nothing
+is read. It
+holds each lane's preflight, and each move onto a new release, to that reading, and hands
+the reading to the release it moves onto, which holds its own first reading to it; a move
+back to the kept copy after a release fails to start hands it the reading the drive began
+with, and one whose first reading already differed puts the kept copy back without starting it: any
+difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
+A change you made yourself, such as a `go install` during the drive, refuses every later
+lane in the same way: check it, then start the drive again, which takes a new reading. The
+drive's own binary, which each preflight starts first, is held to the digest the drive
+pinned directly before the preflight starts, and a preflight that passed is compared once
+more as it ends, so a change made while it ran and left in place refuses it. It
+is a check, not a fence: a change made between the check and the start of a program and put
+back before the preflight ends is not seen, a program started by name that the reading does not hold by content (one the
+preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
+adds) is held only by its directory's names, and nothing else is read: not what a link
+under that Go root reaches outside it, not what a program
+loads from outside `PATH` and that Go root (an interpreter's own modules, or a tool `go run`
+takes by version), nor a Go root the preflight selects otherwise, such as one a lane's
+`go.mod` names, or a Makefile's own `GOTOOLCHAIN` names other than those the checkout's
+`go.mod` declares. A stage's
 shell holds no credential for origin, so a stage reserves nothing: once an
 implementer hands its receipt back, the drive itself reserves every path the
 lane's branch changes beyond the issue's hold, before it judges the receipt and
@@ -260,8 +425,11 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 
 It shows each step as it happens and logs every step's full sentence, and a
 `state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
-opened after the yes. It then says, once, a header naming the issues the drain counts
-eligible and the time it started, such as `abcd drain --drive · 9 issues · started 09:00`,
+opened after the yes. Just after the yes it says the drain it found in short facts, its
+times this machine's day and clock, such as `drain: since 7 Nov 14:02, 189 lanes, cap 200`
+(the plan's `drain` line keeps the full form, with its instants in UTC). It then says,
+once, a header naming the issues the drain counts eligible, labelled as such,
+and the time it started, such as `abcd drain --drive · 9 eligible · started 09:00`,
 and below it the log's path, such as
 `log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line where
 the window holds it, and in a window of 50 columns in two, broken after `logs/` with the
@@ -278,7 +446,12 @@ and age; the stages done; the latest failed round and its reason; the stage runn
 its round, how long it has run and the agent's last activity; what follows), a key bar
 (`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
 and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
-clock. Above the region each issue that reaches an outcome takes two lines: its mark
+clock. Before the first lane opens, the counts give way to the stage: `judging 988 issues`
+while the drain judges (the count the header named, until a judgement counts again), and
+`no lanes yet` in a wait. Each judge the drive starts says the issue it judges
+(`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
+decision, so a lane can open on it`, `... it needs a person's decision (user-visible), so it
+is handed back`, or that it gave no answer and why). Above the region each issue that reaches an outcome takes two lines: its mark
 and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
 what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
 each line and sheds the card before the bars. A line the drive writes to standard
@@ -544,6 +717,15 @@ not save** and **A lane it sets aside**, above):
   Each waits, on the schedule a limit or an outage does, with the settings checked
   before each probe, and the check runs again, so a restart during either picks the
   run up. Only a verdict, or no harness to run, is refused then.
+- **A lapsed login.** A launch the harness answers with `authentication_failed`, or whose
+  failed result names API status 401 (`api_error_status`), at the live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
+  an outage: only a person can log in again, so nothing waits it out. The drive ends at
+  once, handing nothing back, on one line naming the profile, the login steps
+  (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then `/login` on the subscription account, then
+  `/exit`) and the
+  `abcd drain --drive --until <end>` line that carries it on; the live check's launch
+  leaves its `drive-suspect-live-proof-<time>.jsonl` as before, and a stage's leaves
+  `drive-suspect-login-<time>.jsonl`.
 - **A limit with a reset.** No agent starts, the judge included, until the time the
   harness named, however far off. A wait counts both the time slept and the wall
   clock, so a machine that sleeps through part of it wakes at the right time and a
@@ -658,11 +840,14 @@ Every drive a person starts hands the loop its probe, since every one has an end
 The first limit a run meets leaves `drive-limit-<time>.jsonl` under
 `.abcd/.work.local/logs/`, and the first of each other kind of failure that may be one
 leaves `drive-suspect-<kind>-<time>.jsonl`: a kill, an outage, a failed exit, an API
-status. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
+status, a lapsed login. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
 stream with every identifier dropped and free text reduced to its length, the first
 stderr line through the scanner's redactor, the reset read, what the loop decided,
 each probe's answer and when the run resumed. A file stops taking the stream's detail at
-64 KiB and goes on taking the answers, and the newest twenty of a kind are kept.
+64 KiB and goes on taking the answers, and the newest twenty of a kind are kept. The
+line that names a file says what it holds in plain words, such as `the live check's
+output is kept at .abcd/.work.local/logs/drive-suspect-live-proof-<time>.jsonl`; the
+kind's own name stays in the file's.
 
 A drive stops in one of two ways. A stop after the lane in hand lets that lane run to
 its end, its waits kept, opens no further lane and takes no new release; the drive then
@@ -673,6 +858,11 @@ now is the stop as it always was: the agent in a call finishes that call, the la
 uncommitted work is saved aside, its reservation is released, the lane stays on its
 branch, and the last lines name the run, the lane and `abcd drain --drive`, which takes
 the run over and resumes it, because that terminal's person is the one who stopped it.
+A stop now is said before anything it brings, the stop waiting on its notice for a
+second at most: before the drive's first move, one line (`stopping; press Ctrl-C again
+to quit now`), and the end below it says nothing started; after it, two short lines
+(`stopping after each agent's call; the end says what is kept`, then `press Ctrl-C again
+to quit now`).
 Where the stop cannot be applied to a run, such as one whose file states another version
 and that the drive could not claim, the drive releases nothing of it: the run keeps its
 reservation, left to lapse at its lease unless a live driver renews it (where only some
@@ -850,7 +1040,7 @@ neither does an issue whose area is the repository's root. A member's
 severity may differ from its lead's. A lead that is itself `security`, at the
 root or with no `found_at` path takes no members, and its lane opens alone.
 
-Under a cap above 1, the dry run prints, under each eligible issue that would
+Under a cap above 1, `--list` prints, under each eligible issue that would
 lead, the members its next lane would take, and says that the judgements, the
 reservations and `reservation.max_live` may make a bundle smaller.
 
@@ -877,9 +1067,9 @@ With the default of 1, every lane takes one issue.
 
 ## Loosened floors
 
-When the repository's record loosens a floor, the text output prints a
+When the repository's record loosens a floor, `--list` prints a
 `LOOSENED` block naming each one (`severity major`, `severity critical`,
-`security`), stderr carries a warning naming them in both modes, and the
+`security`), the dry run's summary a warning naming them, stderr carries a warning naming them in both modes, and the
 payload's `loosened` lists them. **Tell the user every loosened floor first,
 before anything else in the plan**: a loosened rule lets a drain take issues
 abcd's baseline hands to a person, and the record that loosened it is a change
@@ -982,8 +1172,23 @@ what it did in `next`:
   issue back before any lane opens, routed as a lane's hand-back of that kind
   (below), `from: "judgement"`; the drain then asks about the next eligible
   issue, in that move unless its window gate or its cap stops it first. When the remedy does not let you tell, answer `yes` and say what you
-  could not tell. Do not open the lane, edit the record or fix anything while
-  judging.
+  could not tell. A `yes` may also carry `wordings`: up to 3 candidate
+  wordings, each one line of at most 200 bytes, for what the hand-back needs a
+  person to word; more, a longer or empty one, or any with a `no`, refuses the
+  answer. The drain keeps them masked, under the hand-back's issue and the time
+  it was routed, beside its state in `.abcd/.work.local/run/drain-wordings.json`
+  (the newest 100 hand-backs of the drain), never in `drain.json` or the
+  spot-check store's record. Do not open the lane, edit the record or fix anything while
+  judging. Each answer `--judgement` takes is also one line of the answers
+  log, `.abcd/.work.local/answers.jsonl` in the repository's main checkout:
+  the issue, the facilitator's role, the time and the outcome (`handed-back`,
+  `not-handed-back`, or `decided-nothing` for an issue that left the eligible
+  set), never the reason, also when a later step of the same move is refused
+  after the answer was taken; a log that cannot be written is named on stderr
+  and changes nothing the move did. A line that records a chosen candidate
+  wording (`chose-wording`) holds its number, the hand-back's routed time and
+  the first 16 hex digits of the SHA-256 of the wording's stored text, and a
+  wording is read back from it only while that digest still matches.
 - **Its judge may be routed to a runner.** When the person's own
   `~/.abcd.noindex/config.json` routes the `drain-judge` role to a runner
   (`roles.drain-judge.runner: "claude"`, the runner enabled under
@@ -1418,15 +1623,18 @@ hand-back and moves on to the next issue unattended. No verb ends a drain
 early, so a person who interrupts a drain and carries on by
 hand sees the prompts again two hours after it last moved.
 
-A drive prints the line about approval prompts once, as it starts. A drive's
+A drive prints the line about approval prompts once, as it starts, in short
+(`approval prompts are refused while the drive runs`), and writes it whole to its log. A drive's
 moves print no such line as the off-profile warning below, since a drive starts
 from a plain terminal. Otherwise:
 
 **A session whose setting reads as off a profile is warned while the away mode
 holds.** While `abcd mode autonomous` holds, or its record cannot be read, every
-move of a drain, not only the first, prints, after the move, one line on stderr
-opening `WARNING:` when the setting `/abcd:mode` describes reads as off a profile,
-and says why when the record was the doubt: a later move may be another session's.
+move of a drain, not only the first, warns after the move when the setting
+`/abcd:mode` describes reads as off a profile: a later move may be another
+session's. The summary carries it as `! Session off a profile` with `abcd start`
+beneath; with `--full` or `--json` it is one line on stderr opening `WARNING:`,
+which says why when the record was the doubt.
 Pass the line on to the person, as it asks. Nothing is refused and the exit code
 does not change. In the managed mode and on `--dry-run` it prints nothing.
 This reads one setting and proves no wall, and the setting's value changes nothing
@@ -1653,7 +1861,10 @@ a flagged decision: those are a person's.
   naming the file. Another drain moving in the checkout exits 3: back off and
   retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
-  `--unskip`.
+  `--unskip`, and so do `--list` and `--show`.
+- `--list` with `--show`, a `--show` naming no kind (the refusal lists the
+  kinds and does not repeat the value), `--show` with `--json`, and `--drive`
+  with `--dry-run`, `--list` or `--show` refuse (exit 2, nothing written).
 - The run refuses (exit 2, nothing written) a `--skip` or `--unskip` target
   that is neither an issue id nor a clean repository-relative path, a `--skip`
   without `--reason` (or a blank one, or one past 512 bytes), a `--reason`
@@ -1689,13 +1900,16 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain drain` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
+- `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
   - The example calls are these:
     - `abcd drain --drive`
     - `abcd drain --drive --yes --max 3`
     - `abcd drain --dry-run`
+    - `abcd drain --list`
+    - `abcd drain --show notes`
     - `abcd drain --dry-run --json`
     - `abcd drain --max 3`
+    - `abcd drain --full`
     - `abcd drain --json`
     - `abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json`
   - What usually follows:

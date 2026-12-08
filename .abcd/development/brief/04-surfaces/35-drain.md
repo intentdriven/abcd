@@ -4,8 +4,9 @@
 unattended: the issues that need no decision are fixed, and the rest are handed
 back to the place a person decides them (itd-82, spc-2609212015054359). This
 chapter describes what ships: the rule that decides which issues a machine may
-take alone, the order it takes them in, a dry run that shows every open issue's
-disposition and writes nothing, and the run, which asks the host to judge each
+take alone, the order it takes them in, a dry run that counts what a drain can
+fix and what it cannot by the command that clears each kind, with a full
+listing showing every open issue's disposition, both writing nothing, and the run, which asks the host to judge each
 eligible issue's remedy before its lane opens, hands each issue the judgement
 does not hand back to the implement loop keyed by the issue, alone or, under a
 bundle cap above 1, as the lead of a lane that carries issues of its kind in
@@ -166,7 +167,7 @@ from move to move, and two of them start a group at different issues as often as
 on several accounts spread across it with no coordinator. The copy's key is
 minted at its first move, before that move plans, so the order the first move
 asks a judgement in is the one the next keeps. The record's lists are sets: the
-order is abcd's. The dry run states the order and lists the eligible issues
+order is abcd's. The dry run's full listing states the order and lists the eligible issues
 first in it, then every other open issue by id; it mints no key, so on a copy
 that has none yet it takes each group oldest first and says, in `order` and in
 `order_drawn_at_first_move`, that the copy's own order is drawn at its first
@@ -260,7 +261,7 @@ area (the amendment of 20 Nov 2026 to adr-2609291342092738). The lead must
 pass the same tests of area and category to take members at all; otherwise
 its lane opens alone.
 
-The dry run shows, under each eligible issue that would lead, the members its
+The dry run's full listing shows, under each eligible issue that would lead, the members its
 next lane would take, and says that the judgements, the reservations and
 `reservation.max_live` may make the bundle smaller; its payload carries
 `bundle_max` and `bundles`.
@@ -319,12 +320,55 @@ written back at 5, one of version 4 or lower carrying it is refused naming
 it, and releases that write version 4 refuse a version-5 file as a newer
 abcd's.
 
+## The dry run's summary
+
+The dry run draws its text through the CLI's one summary renderer
+(`internal/surface/cli/summary`, the layout chosen on 4 Dec 2026): a title
+block, a short warning for each thing that makes the count doubtful (a release
+tag the copy lacks or holds none of, a loosened rule, an origin it could not
+read or a copy behind it, a bundle cap ignored), the open issues a drain can
+fix and those it cannot with each one's share, the second broken into one row
+per command that clears a kind, largest first, and the one command to run
+next. Each kind is read from the rule that decided the disposition: `category`
+is notes and ideas (cleared by promoting the record), `promoted` planned
+(cleared by a build), `severity` and `security` serious, `waits-on-ruling`
+waiting on a ruling (cleared by a decision), `decision-needed` needing a
+decision (cleared by an ADR), `blocked` and `remedy` not ready yet (cleared by
+giving the record its remedy), `deferred` deferred, and the rest unreadable. Kinds a command shares are one row: under
+`facilitator.mode` auto, read as the status board reads it, a serious issue is
+built as a planned one is, and under a person's mode it is fixed by hand and
+resolved. The detail stays in the full listing and in a narrowed one, which
+lists the open issues of one kind; the payload is the same under every one of
+them.
+
+## The move's summary
+
+A move draws its text through the same renderer
+(dcn-2612071542147209): the move it made beside the title, each warning in a
+few words with the command that clears it beneath (a session off a profile, a
+loosened rule), what the move did in one or two lines (the drain ended and why,
+a lane opened, a judgement taken or awaited, hand-backs routed, lanes finished,
+the lanes in work, pull requests waiting, issues passed over, or nothing due
+and until when), the drain's pull requests and hand-backs so far, the
+hand-backs broken into one row per command that clears them, largest first,
+and the one command to run next. A hand-back's row is read from its route and
+kind: a promotion is an intent to plan; a user-visible change this checkout
+could not promote is promoted where the record is held; a trust rule needs a
+decision record; a design finding or a second package needs a reviewed build;
+a lane out of fix rounds and a pull request closed unmerged need the remedy
+rewritten, which re-admits the issue; a
+stuck lane is discarded; and an issue whose `found_at` names no file has no
+command. The whole of what the move read and did, every lane, hand-back and
+flag the rule raises, with the next step in words, is the full text a flag
+asks for, and the payload is the same under both.
+
 ## Loud loosening
 
 Every floor a repository's record loosens is named, measured against the
 baseline, in this order: `severity major`, `severity critical`, `security`. The
-dry run's text prints a `LOOSENED` block under the rule's record, or one line
-saying the rule loosens none of abcd's floors; the machine-readable payload carries the list as
+dry run's summary names them in a warning, and its full listing prints a
+`LOOSENED` block under the rule's record, or one line saying the rule loosens
+none of abcd's floors; the machine-readable payload carries the list as
 `loosened` beside the record's own values under `rule`; both modes also print a
 warning on stderr naming each loosened floor; and the run's summary and stderr
 name them at every move.
@@ -385,7 +429,9 @@ else is a no. A scripted yes prints the six lines and asks nothing. The window i
 whichever needs it first (the start once its own checks hold, a start tried again, the
 way back to a kept copy), and handed to the live proof's wait, to the run and to every
 later attempt, so a drive has one log. Where it opens, the drive says once a header
-(`drivescreen.HeaderLine`) carrying the command that started it, the n issues and the
+(`drivescreen.HeaderLine`) carrying the command that started it, the n issues as
+`n eligible` (so labelled, since n is below the ledger's open count, in a word short
+enough to leave the clock in a window of 50 columns; iss-2612071554256792) and the
 clock it started at, n being
 the issues `loop.DrainDryRun` counts eligible from origin's default branch as last
 fetched, left out where that plan cannot be read, and then the log's path
@@ -414,7 +460,13 @@ is the card for the lane in hand (the header with the lane's mark, short id, tit
 age; the stages done; the latest failed round; the stage running, its round, its time and
 the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
 the last row: the state as `loop.DriveLine` composes it, the issues taken, landed, in
-hand and queued, the yours count, and the clock. Each issue reaching an outcome prints
+hand and queued, the yours count, and the clock. With no lane taken the counts are all
+nought, so the bar names the stage in their place: `judging <n> issues` while the drive
+works, n the latest judgement's eligible count or, before one, the header's
+(`Model.Candidates`), and `no lanes yet` otherwise (iss-2612071558445690). A judge's
+start is a note naming its issue (`judging iss-<id>`, `Options.JudgeStarting`), and its
+return a note with what it answered (`Options.JudgeEnded`, `loop.judgeSaid`), so a run of
+judges reads as progress (iss-2612071601127378). Each issue reaching an outcome prints
 two lines above it, its mark and title and then what became of it. No row wraps; a
 narrow window cuts each line and sheds the card's lines before the bars. A line on
 standard error, where it is the same terminal, prints above the region. While the region
@@ -456,7 +508,9 @@ A drive works many drains (spc-2611251810508418 step 4): the lane cap a person g
 `TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain
 it works, none by default, and a drain it begins has no cap of its own
 (`TerminalOptions.Drain.Max` is refused). A drain in progress with a cap of its own is
-driven to it. A drain that ends at its own cap is followed by the next; an outage or
+driven to it, and the full plan's `cap:` line says so with the lanes it has left
+(`loop.ReadDrainProgress`), so it never reads none above a `drain:` line naming a cap
+(iss-2612071552396111). A drain that ends at its own cap is followed by the next; an outage or
 origin ends no drain a bounded drive works, since its move waits them out inside it
 (dcn-2611282046227426). The drive says "began drain <n> of this drive", and its next
 move begins a drain, which resolves its
@@ -502,7 +556,10 @@ drain holding it has ended (`clearKeptSkips`). A list a drive left by dying is n
 drain without it. The drive's end and its state's lane counts sum every drain it worked
 (`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
 (`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
-start names the drain it finds, with its age (`loop.DrainAgeLine`). The
+start names the drain it finds, with its age (`loop.DrainAgeLine`), in the plan; after the
+yes it says it in short facts with this machine's day and clock (`loop.DrainShortLine`),
+and the approval prompts' notice as one short line, kept whole in the log
+(iss-2612071558432120). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
 released, an agent in a call finishing that call first, and until then no limit, outage
@@ -522,7 +579,18 @@ origin is never given up on (`DrainOptions.KeepWaiting`); and a shared outage an
 session gave up on holds the run until it is cleared. A limit the live check meets, and a
 launch that came to no verdict on any check (`runner.LimitError`, `runner.NoVerdictError`),
 are waited out the same way, the settings checked before each probe, and the check run
-again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. Under a bound `Failure.Blame` says what a
+again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. A
+launch the harness answers with `authentication_failed`, or whose failed result names
+API status 401 in `api_error_status`, is such a verdict, at the live
+check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogin`): the
+separate login has lapsed, which only a person can renew, so the drive waits nothing out
+and ends on one line (`loop.LoginLapsed`) naming the profile, the login steps
+(`runner.LoginSteps`: `CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's `/login`
+on the subscription account, a session already showing API Usage Billing being not that
+login, then `/exit`) and the command that carries it on to the same end
+(iss-2612071552382466, iss-2612071555493218). A profile with no login at all is refused
+with the same steps and the profile's own directory, never a placeholder
+(iss-2612071554421797). Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a
@@ -686,7 +754,7 @@ draws its word, its elapsed time and the act where the state names one, without 
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
-person's zone, with the day where it is not today), since that view carries no record id
+person's zone, with the day where it is not today and the year where it is not this year), since that view carries no record id
 and no command (spc-2610031844142274; dcn-2611280725169564). The implement verb's
 status render prints it as `drive: <line>` above the runs, for one run as for all, and
 under `drive` in its machine-readable form ([`27-implement.md`](27-implement.md)). Both read the file through the loop
@@ -701,6 +769,32 @@ run in is the ordinary case and an absent file hides nothing (dcn-26112807251586
 is not a regular file, cannot be read, states a newer version, or carries a control code in
 any word shows no line, and the surface says why on stderr; a drive writes every word masked,
 so a file holding a control code is not one it wrote.
+
+The value carries one more block, `checkout`, for a declined fast-forward of the drive's
+checkout (spc-2611251808377435 step 6; `drivestate_checkout.go`): the count of commits
+behind, the tip origin reported, the default branch, the kind (one word of the fast-forward's
+fixed list), the sentence, at most five paths and since when, kept while each later
+fast-forward is declined. The drive sets it when a fast-forward is declined, at its start or
+at a boundary, and clears it when one moves or the checkout is found level; a judgement
+that could not be read, or a boundary that could not ask origin, leaves it as it stood. The
+reader drops it for a drive that reads `stopped`, gone or on its own last line, since nothing
+keeps it current once the drive no longer runs and a person may have pulled since
+(iss-2612051001121350). The kind and the count are fields of their own, apart from the sentence and the paths, so the
+view of a person's drives across machines can publish them without naming a file of the
+person's. `loop.DriveLine` does not read the block, so the state line is the same with it
+set or unset; the implement verb's status render prints it on a line of its own under the
+state line ([`27-implement.md`](27-implement.md)), and the board's views do not draw it,
+though the board's machine-readable form carries it in the value under `drive`. The block
+raised the file's version to 2. The version rule: a field added raises the version by one,
+and a reader takes a field only from a file of a version that writes it, so a file of
+version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
+outside this abcd's list costs the block alone: the rest of the value reads as stored and
+the status prints `checkout: not shown: <why>`, the kind masked, where the block's line
+would stand (iss-2612051000577109). That drop is a defence against a file edited by hand or
+damaged, not a path for a newer abcd's file: a kind added to the list raises the version, so
+an older abcd refuses a newer abcd's file whole by its version and shows no drive line. A count below
+none is not one a drive wrote, and the file shows no line; a control code in its sentence
+or a path is masked as it is read.
 
 An agent that goes silent cannot be told from a hung one on what is known today. It
 is treated as a hang: its role's deadline kills its process group, its worktree is left
@@ -717,7 +811,9 @@ standing; which of them a headless agent really emits is unobserved, so the firs
 run meets, and the first of each other kind of failure that may be one, leave a
 `drive-limit-` or `drive-suspect-<kind>-` evidence file in the local tier's logs: the exit, the stream's shape with
 identifiers dropped and free text reduced to its length, the redacted first stderr line,
-the reset read, the loop's decision, each probe's answer and when the run resumed. What the
+the reset read, the loop's decision, each probe's answer and when the run resumed. The line
+naming the file says what it holds in plain words (`evidenceWords`, iss-2612071554240041),
+the kind's code name staying in the file's name. What the
 harness wrote is redacted before it is cut; a file stops taking that detail at 64 KiB and
 goes on taking the answers; the newest twenty of a kind are kept.
 
@@ -725,7 +821,7 @@ At its start, after the person's yes, the drive asks `origin` once for its defau
 branch's tip (`askStartTip`, wherever the repository has an `origin`), fetches it where the
 repository does not hold it, and fast-forwards the checkout to it where that is safe
 (`checkoutff.go`, spc-2611251808377435 step 4): one `git merge --ff-only
---no-overwrite-ignore --no-autostash <sha>` naming the object origin reported, never a
+--no-overwrite-ignore --no-autostash --no-stat <sha>` naming the object origin reported, never a
 ref, with hooks, auto-stash, submodule recursion and the branch's `mergeOptions` off for
 that command, and the start's reading of what the drive holds compared immediately before
 it. The fast-forward's reads of the person's settings and its merge run in the person's own
@@ -740,7 +836,9 @@ merge would not), any value of the default branch's `mergeOptions` in any of the
 drive cannot read one as git does; `merge.verifySignatures` stays git's to apply), and a lane in progress in any run of the checkout (one parked on its pull
 request, handed back, held or discarded aside) each decline it with nothing run, and a
 refusal git makes in the gap is declined the same way; a declined fast-forward is one
-line, said once while its reason stands, and never ends the start. A run's lane in
+line, said once while its reason stands, and never ends the start, and it is kept in the
+drive's state as its `checkout` block until a fast-forward moves or the checkout is found
+level (the drive's state, above). A run's lane in
 progress declines it only while the run is held (`ffabandoned.go`, iss-2612022203551074):
 its control record names a driver, or a process that recorded an agent's launch, that
 the process table reads as alive (a table or a control record that cannot be read
@@ -1077,7 +1175,9 @@ however it was stopped (dcn-2612022147133051; adr-2610222222326104 as amended on
 read, keys read in the plain look, or no key read, and the full plan and the log of
 every start carry a `stop` line with both cases.
 
-A stop now leaves the drive's context live, so the agent in a call finishes that call
+A stop now is said first, the stop waiting on its notice for a second at most so the
+end it brings stands below it, one line before the first move and two short ones after
+it (`driveStopLines`, iss-2612071556025819). It leaves the drive's context live, so the agent in a call finishes that call
 and its receipt is recorded; the run then takes the stop in its order, saving the lane's
 uncommitted work aside and releasing its reservation and claims so a peer may take the
 issue up, leaves the lane on its branch, and names the run, the lane and the command that
@@ -1837,9 +1937,12 @@ says so once, on stderr.
 A drive's moves print no such line: it starts from a plain terminal, not from a session
 of the person's (dcn-2611050931219213). Otherwise:
 
-While the away mode holds, every move of a drain prints the off-profile line after
-the move, on the terms [`26-mode.md`](26-mode.md#a-session-off-a-profile) sets out
-(dcn-2611041550129278). Every move, rather than the first as with the approval
+While the away mode holds, every move of a drain warns off a profile after the
+move, on the terms [`26-mode.md`](26-mode.md#a-session-off-a-profile) sets out
+(dcn-2611041550129278): its summary in one short line with the command that
+starts a session on a profile beneath, and the full text and the
+machine-readable payload with the whole line on stderr. A safety notice is
+shortened in the summary, never dropped. Every move, rather than the first as with the approval
 prompts' notice, because a later move may be another session's. In the managed
 mode and on a dry run nothing prints.
 
@@ -1895,14 +1998,17 @@ Sub-verbs: none.
 | `--drive-counts` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
+| `--full` | bool |
 | `--in-work` | int |
 | `--judgement` | string |
+| `--list` | bool |
 | `--max` | int |
 | `--no-self-update` | bool |
 | `--opened` (hidden) | int |
 | `--pace` | string |
 | `--profile` | string |
 | `--reason` | string |
+| `--show` | string |
 | `--skip` | stringArray |
 | `--sub-agents` | string |
 | `--take-over` | bool |

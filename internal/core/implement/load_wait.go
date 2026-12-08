@@ -178,6 +178,10 @@ const (
 	// WaitUnchecked: a platform whose load and processes abcd cannot read; the
 	// waiter opens without judging, and says so.
 	WaitUnchecked = "unchecked"
+	// WaitGaveUp: a preflight's waiter found its checkout's HEAD moved or its
+	// tree no longer clean since the run began, so the run can mint no receipt;
+	// it gives up its place at once (preflightTree, iss-2612050806308979).
+	WaitGaveUp = "gave-up"
 )
 
 // The conditions that hold the gate shut.
@@ -451,6 +455,24 @@ type WaitRequest struct {
 	// each cache's trim did or why it did not run, and the free space after.
 	// The trim walks a large cache for minutes, so the lines come as it goes.
 	OnDiskTrim func(line string)
+	// PreflightState is the state `make preflight` recorded for its checkout
+	// when the run began, as scripts/preflight-receipt.sh state prints it:
+	// "<HEAD> clean|dirty|hidden" (`--preflight-state`). With a clean one, a
+	// preflight's waiter (the first gate's command form running the stages,
+	// or the race gate) reads Dir's HEAD and status at every look and gives
+	// up once either changed (preflightTree). Any other wait, a narrow run
+	// and a command that is not the stages among them, ignores it.
+	PreflightState string
+	// ReadTree reads a checkout's HEAD and its first path that differs from
+	// HEAD; nil is readPreflightTree, git through the isolated environment.
+	ReadTree func(dir string) (TreeState, error)
+}
+
+// TreeState is a checkout's HEAD and the first path git status lists, "" when
+// the tree matches HEAD.
+type TreeState struct {
+	Head  string
+	Dirty string
 }
 
 // WaitHolder is a hold: the record under ~/.abcd.noindex/ and what the report
@@ -517,6 +539,22 @@ type WaitResult struct {
 	// count, when it was (PreflightSlots); the front door prints it once per
 	// waiter, so a preflight, which waits at both gates, shows it twice.
 	SlotsNote string `json:"slots_note,omitempty"`
+	// RaceRunsLimit is how many race runs of this account the race gate
+	// admits at once, and RaceRunsSource where that came from (RaceRuns),
+	// both set only when it is above one; raceRuns is the count at every
+	// value. It counts only above one slot.
+	raceRuns       int
+	RaceRunsLimit  int    `json:"race_runs_limit,omitempty"`
+	RaceRunsSource string `json:"race_runs_source,omitempty"`
+	// RaceRunsFull says the last look found this account's race runs filling
+	// RaceRunsLimit, above one, and that alone holding it shut on race-run;
+	// RaceRunsElsewhere that another account's race run held it shut, which
+	// counts whatever the limit.
+	RaceRunsFull      bool `json:"race_runs_full,omitempty"`
+	RaceRunsElsewhere bool `json:"race_runs_elsewhere,omitempty"`
+	// GaveUp says what changed in a preflight's checkout since the run began,
+	// when the wait gave up on it (WaitGaveUp).
+	GaveUp string `json:"gave_up,omitempty"`
 	// NarrowRuns is how many narrow runs may run at once, at the narrow gate
 	// (load_narrow.go), and NarrowSource where that came from.
 	NarrowRuns   int    `json:"narrow_runs,omitempty"`
@@ -713,6 +751,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	if trim.say == nil {
 		trim.say = func(string) {}
 	}
+	// A preflight's waiter gives up at the first look that finds its
+	// checkout's HEAD moved or its tree no longer clean since the run began
+	// (preflightTree); open is then true with WaitGaveUp as the status, so the
+	// loop returns at once, and the whole run's marker goes with it.
+	tree := preflightTreeFor(req)
 	readSlots := func(atOpen bool) (open, held bool, err error) {
 		refuse := func(err error) (bool, bool, error) {
 			if res.Polls == 0 {
@@ -720,11 +763,28 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			}
 			return false, false, fmt.Errorf("the wait stopped after %d looks: %w", res.Polls, err)
 		}
+		if changed := tree.changed(); changed != "" {
+			res.Status, res.GaveUp = WaitGaveUp, changed
+			res.Reason = changed + ", so this run could not mint a receipt"
+			res.Still, res.Hold, res.HoldGates = nil, nil, nil
+			res.WaitedS = now().Sub(start).Seconds()
+			return true, false, nil
+		}
 		n, src, note, err := PreflightSlots(getenv, home)
 		if err != nil {
 			return refuse(err)
 		}
 		res.Slots, res.SlotsSource, res.SlotsNote = n, src, note
+		rr, rrSrc, err := RaceRuns(getenv, home)
+		if err != nil {
+			return refuse(err)
+		}
+		// Reported only above one, so a result at the default reads as it
+		// did before the setting existed.
+		res.raceRuns, res.RaceRunsLimit, res.RaceRunsSource = rr, 0, ""
+		if rr > 1 {
+			res.RaceRunsLimit, res.RaceRunsSource = rr, rrSrc
+		}
 		if req.Narrow {
 			runs, src, err := narrowRuns(home)
 			if err != nil {
@@ -1125,6 +1185,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 	t := now()
 	res.lookedAt = t
 	res.Holder, res.RaceRuns, res.Reason, res.Progress = nil, []int{}, "", false
+	res.RaceRunsFull, res.RaceRunsElsewhere = false, false
 	res.Preflights, res.Waiters, res.UngatedTests, res.Overdue = nil, nil, nil, nil
 	if readErr != nil {
 		res.Reason = termsafe.Sanitize(readErr.Error())
@@ -1222,8 +1283,10 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 		// only while one preflight runs at a time, or for a waiter whose own
 		// command is a race run: with more, the race gate is what keeps race
 		// stages apart, and the load limit what keeps the machine from
-		// saturating.
-		if len(racing) > 0 && (req.Race || res.Slots <= 1 || raceCmd) {
+		// saturating. Above one slot, a race gate or a race command's waiter
+		// admits up to the account's race runs (RaceRuns) at once
+		// (raceRunShuts).
+		if len(racing) > 0 && (req.Race || res.Slots <= 1 || raceCmd) && raceRunShuts(req, res, snap, args, racing) {
 			shut = append(shut, WaitOnRaceRun)
 			res.RaceRuns = racing
 		}
@@ -1328,7 +1391,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 						h.Until = settled
 					}
 				}
-				if holdInForce(h, snap, procsOK, runs, t) {
+				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
 					if res.Holder == nil {
 						res.Holder = &h
 					}
@@ -1743,7 +1806,7 @@ func (m *wholeRunMark) reading(read func() (machineload.Snapshot, error)) func()
 	return func() (machineload.Snapshot, error) {
 		before := m.now()
 		snap, err := read()
-		tab := sessionname.Table{Procs: snap.Procs, ReadAt: before, Took: m.now().Sub(before)}
+		tab := sessionname.Table{Procs: snap.Procs, ReadAt: before, Took: m.now().Sub(before), BootID: snap.BootID}
 		if !m.tried {
 			if start, ok := procStart(snap, m.pid, before); ok {
 				m.tried = true

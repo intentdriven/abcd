@@ -167,6 +167,7 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
   - **A section the person added in the session, or an optional one, can be removed.** A section the brief requires cannot; which sections are required is to be confirmed.
   - **Editing a new section's title leaves its body where it is.** Earlier, editing the title pulled the body text up beside it.
   - **Each kind of passage keeps its form while it is edited:** the press release stays a quotation, a Given/When/Then keeps its three parts, a list keeps its bullets, and so on for every kind the brief holds. The text being edited shows that form rather than plain text.
+- 2026-12-04: the product thinker confirmed, in their own session, the eighth round's guided cards as the design that gets built, naming no choice left open (dcn-2612041633544737).
 
 ## Grounds
 

@@ -88,6 +88,21 @@ func wantNoOffProfile(t *testing.T, stdout, stderr string) {
 	if lines := offProfileLines(stdout + stderr); len(lines) != 0 {
 		t.Errorf("no warning is owed here, and one printed:\n%s", strings.Join(lines, "\n"))
 	}
+	if strings.Contains(stdout+stderr, drainOffProfileWarning) {
+		t.Errorf("no warning is owed here, and the short one printed:\n%s", stdout)
+	}
+}
+
+// wantShortOffProfile fails unless a summary carries the warning as one short
+// line with the command that clears it beneath, the whole line kept off stderr.
+func wantShortOffProfile(t *testing.T, stdout, stderr string) {
+	t.Helper()
+	if lines := offProfileLines(stderr); len(lines) != 0 {
+		t.Errorf("the summary's move printed the whole line on stderr too:\n%s", strings.Join(lines, "\n"))
+	}
+	if !strings.Contains(stdout, "  ! "+drainOffProfileWarning+"\n    "+drainStartCmd+"\n") || strings.Count(stdout, drainOffProfileWarning) != 1 {
+		t.Errorf("the summary does not carry the short warning once, with %q beneath:\n%s", drainStartCmd, stdout)
+	}
 }
 
 // holdAway records the away mode for the repository in the working directory
@@ -267,7 +282,8 @@ func drainRepoWithIssue(t *testing.T) {
 }
 
 // A drain move warns off a profile while the away mode holds, each move, since a
-// later move may be another session's; a dry run starts nothing.
+// later move may be another session's: its summary in one short line, and the
+// whole line on stderr with --full or --json; a dry run starts nothing.
 func TestDrainWarnsOffAProfileOnlyWhileAway(t *testing.T) {
 	drainRepoWithIssue(t)
 	offProfile(t)
@@ -282,6 +298,12 @@ func TestDrainWarnsOffAProfileOnlyWhileAway(t *testing.T) {
 	code, out, errOut = implementCLI(t, "drain", "--max", "1")
 	if code != 0 {
 		t.Fatalf("drain exited %d\n%s%s", code, out, errOut)
+	}
+	wantShortOffProfile(t, out, errOut)
+
+	code, out, errOut = implementCLI(t, "drain", "--full")
+	if code != 0 {
+		t.Fatalf("drain --full exited %d\n%s%s", code, out, errOut)
 	}
 	wantOffProfile(t, "abcd drain", out, errOut)
 

@@ -42,7 +42,7 @@ func (w *world) legacyChain(login string, n int) []string {
 }
 
 // checksAfter is how pat judges each announcement once the forge answered
-// pushes for abcd-status/octo: "verified", "claimed", or "doubtful <login>".
+// pushes for abcd/status/octo: "verified", "claimed", or "doubtful <login>".
 func checksAfter(pat *participant, pushes []Push) map[string]string {
 	pat.status(func(_ context.Context, _, branch string) ([]Push, error) {
 		if branch == "octo" {
@@ -158,7 +158,7 @@ func TestAPlacingCutShortKeepsNothing(t *testing.T) {
 		}, nil
 	}
 	res := pat.status(lookup)
-	if !strings.Contains(res.SendersUnchecked, "abcd-status/octo: ") {
+	if !strings.Contains(res.SendersUnchecked, "abcd/status/octo: ") {
 		t.Fatalf("unchecked = %q; want octo's placing named", res.SendersUnchecked)
 	}
 	for _, a := range pat.read().Announcements {
@@ -260,7 +260,7 @@ func TestAPartialRecordKeepsOnlyAnotherAccountNamed(t *testing.T) {
 		}, ErrPartialRecord
 	}
 	res := pat.status(lookup)
-	if !strings.Contains(res.SendersUnchecked, "abcd-status/octo: the forge's record was not read in full") {
+	if !strings.Contains(res.SendersUnchecked, "abcd/status/octo: the forge's record was not read in full") {
 		t.Fatalf("unchecked = %q; want the record said not read in full", res.SendersUnchecked)
 	}
 	for i, want := range []pusherVerdict{{}, {}, {asked: true, known: true, login: "mallory"}} {
@@ -330,7 +330,7 @@ func TestARecordShortOfTheTipIsAskedAgain(t *testing.T) {
 		return []Push{{Before: zeroCommit, After: cs[0], Pusher: "octo"}}, nil
 	}
 	res := pat.status(lookup)
-	if want := "abcd-status/octo: the forge's record does not yet name the push of the tip held here"; !strings.Contains(res.SendersUnchecked, want) {
+	if want := "abcd/status/octo: the forge's record does not yet name the push of the tip held here"; !strings.Contains(res.SendersUnchecked, want) {
 		t.Fatalf("unchecked = %q; want %q", res.SendersUnchecked, want)
 	}
 	for i, c := range cs {

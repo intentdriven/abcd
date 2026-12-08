@@ -115,6 +115,8 @@ Wait for the confirmation that the marketplace was added, then:
 /plugin install abcd@abcd-marketplace
 ```
 
+Choose user scope if you are asked: abcd keeps one copy of its plugin per computer.
+
 Restart the session afterwards so the hooks load, then check what you got: the board's last line names the installed version.
 
 ```
@@ -149,14 +151,19 @@ In a plugin session, inside a repository you own, `/abcd:ahoy install` audits th
 
 ```text
 $ abcd
-view for the product thinker
-● building: nothing right now
-○ next: nothing is ready
-• no more ready, nothing parked
-facilitator: human (left to each contributor: not set, the bundled default):
-    merges once the technical facilitator approves
-abcd vX.Y.Z
+
+  abcd product
+
+  ●      0  building
+  ✓      0  ready to build
+  ✗      0  parked
+     human  facilitator
+            abcd's default
+    vX.Y.Z  in use
+            binary on the command path
 ```
+
+`abcd --list` lists what is building and what is ready to build, one item each.
 
 `abcd --view facilitator` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest.
 

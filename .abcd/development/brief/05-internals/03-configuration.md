@@ -4,8 +4,8 @@ Almost nothing here is a decision anyone has to make. Installing abcd asks
 four questions and, at a terminal, a fifth about the README and two about live
 brief sessions, records the answers and whether it created the README, and gets
 on with it; `ahoy install --attribution` writes one more key and `ahoy install
---outbound` two more, and fourteen further keys can be hand-set and are read but
-never written. Beyond those twenty-four, the binary reads only keys a person
+--outbound` two more, and fifteen further keys can be hand-set and are read but
+never written. Beyond those twenty-five, the binary reads only keys a person
 opts into: the provider adapter's `oracle` keys (the reviewer route's
 `oracle.review` among them) and the interview's list style and redraft
 bound, both below, the implement loop's `pace` (`pace.work_minutes`, `pace.pause_minutes`,
@@ -23,6 +23,10 @@ branch and lowered, never raised, by the machine's (below;
 `internal/core/claim/maxlive.go`), the load gate's `load.preflights`, read
 from the machine layer alone (the person's `~/.abcd.noindex/config.json`), 1 to
 4 and 1 by default, never from a repository
+(`internal/core/implement/load_slots.go`), the load gate's `load.race_runs`
+(how many race runs of one account the race gate admits at once above one
+preflight at a time), read from the machine layer alone or
+`ABCD_LOAD_RACE_RUNS`, 1 to 2 and 1 by default, never from a repository
 (`internal/core/implement/load_slots.go`), the load gate's
 `load.narrow_runs`, read from the machine layer alone, 1 to 32 and by default half
 the online cores divided by 2, never from a repository, with no environment variable
@@ -70,7 +74,7 @@ shipped behaviour. Everything after them is **staged**, per the truth rule in
 
 ### The keys the binary reads
 
-Twenty-four keys plus a `meta` block. Install asks about visibility, the docs target,
+Twenty-five keys plus a `meta` block. Install asks about visibility, the docs target,
 the oracle backend, the deep scan (the last only when visibility is private
 and the deep scanner is on `PATH`), and the README question (only of a person
 at a terminal, in a run without the approve-everything flag, once
@@ -90,12 +94,13 @@ written by `ahoy install --attribution`, and `outbound.hook` and
 switch; the shell guard reads `outbound.forge`, and an install
 completes a repository that records only one of the two and leaves the other
 absent, while a key set to `false` is the repository's choice and is left as it
-is. The remaining fourteen —
+is. The remaining fifteen —
 whether abcd should enable the forge's own secret scanning, the rules loader's
 refresh backstop, the filing-time match's threshold and compared fields,
 whether `abcd land` pushes and queues, whether a reservation may be made on
-an origin GitHub names a fork, the GitHub settings the remote apply keeps
-and the checks it requires, whether the shell guard also holds a pull
+an origin GitHub names a fork, the GitHub settings the remote apply keeps,
+the checks it requires and the repository's own abcd GitHub App that is the one
+bypass of its reservation-branch ruleset (`github.app_id`), whether the shell guard also holds a pull
 request's title and body to RS004 (`outbound.declare_mentions`, a rule a
 repository adopts, so no install sets it), who merges (`facilitator.mode`,
 `human` by default or `auto`, read by the merge gate, the board and the shell
@@ -142,8 +147,11 @@ hand-set: the binary reads them and never writes them.
                                         //   refuses the run, naming it
     "keep": ["has_wiki"],               // settings abcd leaves exactly as they are, by the keys the audit
                                         //   prints; absent keeps nothing
-    "required_checks": ["build"]        // replaces the checks taken from the workflows; absent takes them
+    "required_checks": ["build"],       // replaces the checks taken from the workflows; absent takes them
                                         //   from the workflows every pull request runs
+    "app_id": 123456                    // the repository's own abcd GitHub App, by its numeric id: the one
+                                        //   bypass of the `abcd: reserve branches` ruleset; absent leaves that
+                                        //   ruleset owed (dcn-2612021307052202)
   },
   "attribution": {
     "hook": true                        // the committed prepare-commit-msg prompt asking each commit to
@@ -267,7 +275,7 @@ origin's push URLs a fork, so a malformed value (neither `"refuse"` nor one
 plain owner and one plain name), or a misspelt key under `reservation`, refuses
 a reservation on a fork naming the file and never stops one anywhere else. The machine layer's `reservation.github_username`
 (04-surfaces/37-reserve.md) shares the namespace; it is read from the machine
-layer alone and is not one of the twenty-four. The holder lookup reads the
+layer alone and is not one of the twenty-five. The holder lookup reads the
 machine's own file whatever origin is, so a misspelt key under `reservation`
 there refuses every reservation that reaches that lookup, on a fork or not.
 
@@ -347,10 +355,10 @@ readers claim it from one list that names the one layer holding each key, so
 a key the person's machine holds there later is never mistaken for this one.
 
 There is no separate `.abcd/meta.json` at repo scope: setup metadata is the `meta`
-block. This repository's own config carries eleven of these blocks — `docs`,
-`facilitator`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
-and `status`. All but `facilitator`, `release`, `review` and `status`, which this repository
-sets by hand for its own merging, release cuts, review pair and scheduled workflow, are what an
+block. This repository's own config carries twelve of these blocks — `docs`,
+`facilitator`, `github`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
+and `status`. All but `facilitator`, `github`, `release`, `review` and `status`, which this repository
+sets by hand for its own merging, the App its reservation sweep runs as, release cuts, review pair and scheduled workflow, are what an
 unremarkable managed repo carries; `review` holds `review.reviewers` naming the `research` and
 `default` classes, so this repository runs two reviewers per role where the bundled set runs
 one (iss-2612021707229946).
@@ -1689,7 +1697,10 @@ provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
 gate admits at once, each a whole run, one race stage able to run beside
 them: 1 to 4, 1 by default, never read from a repository, and read past, with
 a stderr note, when the file cannot be read for it, so a file that holds other
-settings never stops the load gate), `load.narrow_runs` (how many narrow test runs
+settings never stops the load gate), `load.race_runs` (how many race runs of
+one account the race gate admits at once: 1 to 2, 1 by default, never read
+from a repository, read past at 1 when the file cannot be read for it, and a
+value out of range refusing the wait), `load.narrow_runs` (how many narrow test runs
 the load gate admits at once beside them: 1 to 32, by default half the online cores
 divided by 2, never read from a repository, with no environment variable, read past when the
 file cannot be read for it, and a value out of range refusing a narrow run's wait) and `load.memory_floor_macos` and
@@ -2518,8 +2529,9 @@ A Go binary plus the markdown plugin surface that shells to it:
 ```
 abcd/
 ├── .claude-plugin/                     # plugin.json + marketplace.json
-├── cmd/                                # the shipped entrypoint plus fifteen build-time binaries
+├── cmd/                                # the shipped entrypoint plus sixteen build-time binaries
 │   ├── abcd/main.go                    #   entrypoint — wires the CLI front door to the core
+│   ├── merge-check/                    #   refuses, first in `make preflight`, a branch that no longer merges with origin's default branch
 │   ├── record-lint/                    #   the record gate `make preflight` runs (06-lint.md)
 │   ├── scaffold-sync/                  #   keeps the scaffolded release workflows in step
 │   ├── scaffold-render/                #   writes every scaffolded workflow profile for CI's workflow audit
@@ -2535,7 +2547,7 @@ abcd/
 │   ├── refusal-codes-sync/             #   writes the committed refusal-code ledger, .abcd/development/release/refusal-codes.json, from internal/core/refusal
 │   ├── reuse-measure/                  #   sets the last landings' preflight reuse and check time against a baseline (itd-2611011325421304)
 │   └── record-slug-rename/             #   one-off: renames records over the repository's slug cap (iss-2610100626320367)
-│                                       #   The fifteen are developer tooling, not user surface: they run
+│                                       #   The sixteen are developer tooling, not user surface: they run
 │                                       #   from the Makefile, `go generate`, CI or by hand, and ship in no release
 ├── internal/
 │   ├── core/                           # transport-agnostic core, one package per capability
@@ -2589,14 +2601,36 @@ warns so, naming the check to run by hand. Its build strings are printed
 instructions to the operator for the cases it cannot provision. `SessionStart` runs one chained command rather than siblings,
 because siblings would run in parallel and share one stdin.
 
+`abcd hook session-start` shows the person one line about the copies of abcd
+on the computer (itd-2611251834407931, dcn-2612041812481804,
+dcn-2612071545079102) when any copy is a release behind another installed
+copy: it says what the board's warning says, as sentences. It names the copy
+behind and its version against the newest (`this session's plugin is v0.18.1,
+behind v0.18.2`, or each copy behind when there are several), gives `abcd
+update` as the one step when it levels a copy behind, with `/plugin updates one
+scope` when a plugin copy is behind and plugin copies sit at more than one scope, and adds `Then start a
+new session` when the plugin root the hook is handed is the copy behind; a
+session's plugin behind copies that already agree is told only to start a new
+session. Its stdout is then one
+JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<the text it would otherwise print>}}`,
+so the host shows the line to the person and the model's context carries no
+version and no command; with nothing to say the stdout is the plain text, as
+before. The line reads the disk (`internal/core/copies`), looks for no
+release, writes nothing, and is shown at each start while a copy is behind;
+a plugin root that differs only from itself gives no line, and none is shown
+on a stage of a walled launch.
+
 `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` are the events that reach `bootstrap.sh` at
 all. The last five self-provision
 only when the
 plugin-root binary is missing, throttled by a `.bootstrap.attempt` marker within a
 ten-minute window, and then fall back to a PATH-resolved abcd that must be
-absolute, outside the working directory, in a directory and a file that are not
-world-writable, and recorded as this
+absolute, outside the working directory, a regular file the user owns that
+neither its group nor others can write, reached only through directories, every
+one up to the filesystem root, read one part at a time so a folder link brings
+in the directory holding it and those above its target, that the user or root
+owns and neither their group nor others can write, and recorded as this
 machine's own, before failing loudly. `UserPromptSubmit`, which runs on every
 message, declares a 120-second `timeout`; `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` declare none and take the host's ten-minute default; `SessionStart` declares 240 seconds,

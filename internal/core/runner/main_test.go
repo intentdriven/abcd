@@ -232,6 +232,18 @@ func fakeHarness(mode string) int {
 	case "probe-noinit":
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"ok","session_id":"fake-session-1"}`)
 		return 0
+	case "auth-failed-exit", "auth-failed-zero":
+		// A login past its time limit, in the shape version 2.1.337 was seen to
+		// answer with (iss-2612071552382466): an assistant message whose error is
+		// authentication_failed, a failed result naming no API status, and exit 1;
+		// the -zero shape exits 0. A synthetic stream, carrying no account data.
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true,"session_id":"fake-session-1"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again","usage":{"input_tokens":0,"output_tokens":0},"total_cost_usd":0}`)
+		if mode == "auth-failed-zero" {
+			return 0
+		}
+		return 1
 	case "api401-exit":
 		// An expired login: its failed result names the status.
 		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`)

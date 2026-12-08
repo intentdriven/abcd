@@ -38,9 +38,11 @@ type namespace struct {
 	only []string
 }
 
-// reservations is the reservation branches' namespace.
+// reservations is the reservation branches' namespace. Its fetch reads the
+// old names too (legacyReservationsRefspec), for the release that moved the
+// branches into abcd's folder (folder.go).
 var reservations = namespace{remote: RefPrefix, tracking: TrackingPrefix, stateDir: stateRelDir, noun: "the reservations",
-	also: []string{releaseTagsRefspec}}
+	also: []string{legacyReservationsRefspec, releaseTagsRefspec}}
 
 // refspec is the namespace's forced, globbed refspec: every branch under the
 // prefix on origin to the same name under the tracking prefix.

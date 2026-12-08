@@ -250,3 +250,32 @@ func TestTerminalRefusesEveryOtherEscape(t *testing.T) {
 		t.Fatalf("the terminal refused what it takes: %s", strings.Join(rec.errs, "; "))
 	}
 }
+
+// TestATerminalThatTakesThePaletteTakesItsDepths: with Palette set, the
+// colours a palette paints at every depth are taken, foreground and
+// background, and the text after them is drawn; a malformed one is still
+// refused, and once Palette is cleared the depth codes are refused again.
+func TestATerminalThatTakesThePaletteTakesItsDepths(t *testing.T) {
+	rec := &recordTB{TB: t}
+	v := New(rec, 20, 4)
+	v.Palette = true
+	fmt.Fprint(v, "\x1b[38;5;255;48;5;24ma\x1b[38;2;232;20;1;48;2;1;2;3mb\x1b[44;104;49mc\x1b[0m")
+	if len(rec.errs) != 0 {
+		t.Fatalf("the terminal refused a palette's colours: %s", strings.Join(rec.errs, "; "))
+	}
+	want(t, "the text after the colours", screen(v), []string{"abc"})
+	for _, bad := range []string{"\x1b[38;5m", "\x1b[38;2;1;2m", "\x1b[38;9;1m", "\x1b[38;5;256m"} {
+		rec := &recordTB{TB: t}
+		v := New(rec, 20, 4)
+		v.Palette = true
+		fmt.Fprint(v, bad)
+		if len(rec.errs) == 0 {
+			t.Errorf("the terminal took %q", bad)
+		}
+	}
+	v.Palette = false
+	fmt.Fprint(v, "\x1b[38;5;1m")
+	if len(rec.errs) == 0 {
+		t.Fatal("the terminal took a depth code with Palette cleared")
+	}
+}

@@ -263,6 +263,7 @@ func newLaunchSmokePagesCommand() *cobra.Command {
 // came from, then every path that differs with its digest. The preview and the
 // cut share it, so the two never describe one diff differently.
 func renderParity(w io.Writer, p *launch.ParityReport) {
+	f := summaryFrame(w, false)
 	if p == nil {
 		return
 	}
@@ -274,34 +275,34 @@ func renderParity(w io.Writer, p *launch.ParityReport) {
 	// the likeliest reason a fetch behind a mandatory proxy fails.
 	ignored := func() {
 		if len(p.EnvIgnored) > 0 {
-			fmt.Fprintf(w, "    ignored from the environment: %s\n", termsafe.Sanitize(strings.Join(p.EnvIgnored, ", ")))
+			fmt.Fprintf(w, "    ignored from the environment: %s\n", wholeField(f, strings.Join(p.EnvIgnored, ", ")))
 		}
 	}
 	if p.Refused {
-		fmt.Fprintf(w, "  parity:         refused against %s — %s\n", termsafe.Sanitize(baseline), termsafe.Sanitize(p.RefusalReason))
+		fmt.Fprintf(w, "  parity:         refused against %s — %s\n", wholeField(f, baseline), wholeField(f, p.RefusalReason))
 		ignored()
 		return
 	}
 	fmt.Fprintf(w, "  parity:         against %s (%s): %d added, %d changed, %d removed, %d unchanged\n",
-		termsafe.Sanitize(baseline), p.Source, p.Added, p.Changed, p.Removed, p.Unchanged)
+		wholeField(f, baseline), wholeField(f, string(p.Source)), p.Added, p.Changed, p.Removed, p.Unchanged)
 	for _, u := range p.Fetched {
-		fmt.Fprintf(w, "    fetched %s\n", termsafe.Sanitize(u))
+		fmt.Fprintf(w, "    fetched %s\n", wholeField(f, u))
 	}
 	ignored()
 	if p.Note != "" {
-		fmt.Fprintf(w, "    note: %s\n", termsafe.Sanitize(p.Note))
+		fmt.Fprintf(w, "    note: %s\n", wholeField(f, p.Note))
 	}
 	if len(p.NotCompared) > 0 {
-		fmt.Fprintf(w, "    not compared (the release archive omits it): %s\n", termsafe.Sanitize(strings.Join(p.NotCompared, ", ")))
+		fmt.Fprintf(w, "    not compared (the release archive omits it): %s\n", wholeField(f, strings.Join(p.NotCompared, ", ")))
 	}
 	for _, e := range p.Entries {
 		switch e.Change {
 		case launch.ParityAdded:
-			fmt.Fprintf(w, "    added %s %s\n", termsafe.Sanitize(e.Path), e.Digest)
+			fmt.Fprintf(w, "    added %s %s\n", wholeField(f, e.Path), wholeField(f, e.Digest))
 		case launch.ParityRemoved:
-			fmt.Fprintf(w, "    removed %s (was %s)\n", termsafe.Sanitize(e.Path), e.BaselineDigest)
+			fmt.Fprintf(w, "    removed %s (was %s)\n", wholeField(f, e.Path), wholeField(f, e.BaselineDigest))
 		default:
-			fmt.Fprintf(w, "    changed %s %s (was %s)\n", termsafe.Sanitize(e.Path), e.Digest, e.BaselineDigest)
+			fmt.Fprintf(w, "    changed %s %s (was %s)\n", wholeField(f, e.Path), wholeField(f, e.Digest), wholeField(f, e.BaselineDigest))
 		}
 	}
 }

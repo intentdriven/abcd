@@ -73,8 +73,10 @@ type shipResult struct {
 	// the host's signal to recompose against its reasons. Exit 2 without it is a
 	// stop.
 	PayloadRefusal *release.PayloadRefusal `json:"payload_refusal,omitempty"`
-	// Archive is the release's plugin archive, pinned into the catalog, when the
-	// repository declares that its release publishes it (adr-2609231048308186).
+	// Archive is the release's plugin archive, rendered to report its address
+	// and digest, when the repository declares that its release publishes it
+	// (adr-2609231048308186). The catalog is not moved to it here: `abcd launch
+	// pin` moves it once the release serves the archive (iss-2612040956085416).
 	Archive *shipArchive `json:"archive,omitempty"`
 	// ArchiveUnpinned says why a written ship left the catalog untouched: the
 	// repository does not declare that its release publishes the archive.
@@ -198,9 +200,10 @@ func judgeShipFreeze(root, refreeze string) (cutFreeze, error) {
 }
 
 // shipArchive is the archive half of a ship's report: the archive the release
-// will publish and the address the catalog now pins it at. The archive itself
-// is not kept — the release workflow renders it again from the tagged commit and
-// refuses to publish unless its digest is this one.
+// will publish and the address it will be served at. The archive itself is not
+// kept — the release workflow renders it again from the tagged commit and
+// publishes that render, and `abcd launch pin` pins the served bytes once the
+// release is published (iss-2612040956085416).
 type shipArchive struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
@@ -233,8 +236,8 @@ func releaseRenderRequest(repoRoot, dest string, cut release.Cut, at time.Time) 
 		RepoRoot: repoRoot,
 		Dest:     dest,
 		Version:  next.String(),
-		// The cut renders AFTER its own writes (the dated heading, the release
-		// page, the archive pin), so the tree is dirty by construction with the
+		// The cut renders AFTER its own writes (the dated heading and the
+		// release page), so the tree is dirty by construction with the
 		// cut's expected output; the cut ran the dirty-tree gate in its
 		// pre-flight, before any of them.
 		Dirty: launch.DirtySkip,
@@ -256,11 +259,19 @@ func renderReleasePayload(repoRoot, dest string, cut release.Cut, at time.Time) 
 	return launch.RenderPayload(req)
 }
 
-// pinReleaseArchive renders the cut's plugin archive from the working tree —
-// staging the payload at dest, packing the zip under zipDir — and pins its
-// release address and digest into the working tree's catalog. It returns the
-// archive, and the staged render for a caller that asked to keep it.
-func pinReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.Time) (shipArchive, launch.PayloadRenderResult, error) {
+// shipArchiveRender is the archive render a written cut makes after its
+// ingest. It is a package var so a test can make it refuse there and prove the
+// verb rolls the cut's record back through the ingest's own undo plan.
+var shipArchiveRender = renderReleaseArchive
+
+// renderReleaseArchive renders the cut's plugin archive from the working tree —
+// staging the payload at dest, packing the zip under zipDir — and reports its
+// release address and digest. It does NOT pin them: the catalog keeps naming
+// the previous release's archive until the release serves this one, and
+// `abcd launch pin` moves the entry then (iss-2612040956085416), so a listed
+// archive always exists. It returns the archive, and the staged render for a
+// caller that asked to keep it.
+func renderReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.Time) (shipArchive, launch.PayloadRenderResult, error) {
 	req, err := releaseRenderRequest(repoRoot, dest, cut, at)
 	if err != nil {
 		return shipArchive{}, launch.PayloadRenderResult{}, err
@@ -271,15 +282,6 @@ func pinReleaseArchive(repoRoot, dest, zipDir string, cut release.Cut, at time.T
 	}
 	url, err := launch.ArchiveReleaseURL(repoRoot, a.Version)
 	if err != nil {
-		return shipArchive{}, staged, err
-	}
-	if err := launch.WriteArchivePin(repoRoot, launch.ArchivePin{URL: url, SHA256: a.SHA256}); err != nil {
-		return shipArchive{}, staged, err
-	}
-	// The catalog's shape is part of the committed surface snapshot, so the
-	// snapshot is regenerated beside it: the ship's commit must carry a snapshot
-	// that matches its own tree, or the next cut's guardrail refuses.
-	if err := refreshSurfaceSnapshot(repoRoot); err != nil {
 		return shipArchive{}, staged, err
 	}
 	return shipArchive{Name: a.Name, Version: a.Version, SHA256: a.SHA256, URL: url, Files: a.Files}, staged, nil
@@ -337,8 +339,7 @@ func publishedVersion(repoRoot string) string {
 
 // rollbackCut undoes a cut whose payload render refused: it applies the core's
 // undo of the cut's writes (the CHANGELOG heading, the release page, the archive
-// move), restores every other file the ship rewrote (the catalog entry and the
-// surface snapshot the archive pin writes), and removes the staging directory
+// move), restores every other file a caller saved before the cut, and removes the staging directory
 // the precheck proved was empty or absent, so nothing outside the render's own
 // output is touched.
 //
@@ -493,7 +494,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a\n" +
 			"payload, and the report names every file the cut would write and the tag, push and release\n" +
 			"the release workflow makes after it. Nothing is written: no pre-flight report, no release\n" +
-			"record, no archive pin and no staged payload. It reads the parity baseline already in the\n" +
+			"record, no rendered archive and no staged payload. It reads the parity baseline already in the\n" +
 			"checkout, so --fetch-baseline is refused beside it.\n\n" +
 			"A release reserved with `abcd reserve rel-<tag>` has a freeze: origin's default branch when the\n" +
 			"reservation was made, noted in that copy's local tier. The emit step names it and the time since\n" +
@@ -653,7 +654,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 		"stage the versioned release payload in this directory (must be empty and outside the repository)")
 	cmd.Flags().BoolVar(&allowDirty, "allow-dirty", false,
 		"cut from a working tree with uncommitted changes; the pre-flight report records the override and every path it carried "+
-			"(waives the dirty-tree gate only — never lockstep, the archive pin's clean-payload refusal, the cut's uncommitted-records "+
+			"(waives the dirty-tree gate only — never lockstep, the archive render's clean-payload refusal, the cut's uncommitted-records "+
 			"refusal, or the findings gate's refusal of an uncommitted open/ issue record)")
 	cmd.Flags().BoolVar(&fetchBaseline, "fetch-baseline", false,
 		"read the parity baseline from the anchor tag's published plugin archive, verified against the release's checksums.txt "+
@@ -701,20 +702,20 @@ func renderFreeze(w io.Writer, cf cutFreeze, roll bool) {
 // runShipIngest is the ingest step of `abcd launch ship`: validate the composed
 // prose against the cut, write the dated heading, and — when the repository
 // declares that its release publishes the plugin archive — render that archive
-// and pin it into the catalog; with --payload-dir, keep the staged payload too.
+// and report its address and digest, leaving the catalog to `abcd launch pin`;
+// with --payload-dir, keep the staged payload too.
 //
-// The pin waits on the positive declaration, not on the version-location
-// contract alone: only a release workflow that uploads the archive makes the
-// pinned address resolve, and a managed repository's scaffolded workflows
-// upload none, so a catalog pinned there would 404 on every install.
+// The render waits on the positive declaration, not on the version-location
+// contract alone: only a release workflow that uploads the archive makes its
+// address resolve, and a managed repository's scaffolded workflows upload none.
 //
 // d is the dispatched step when a provider composed raw, whose receipt the
 // render carries in place of the host's.
 //
 // dryRun makes it the practice run (spc-2610301431131636 step 2): every check
 // runs as it does for the real ingest, the pre-flight gates included, and
-// every write — the pre-flight report, the release record, the archive pin and
-// the staged payload — is reported instead of made. A refusal is the real
+// every write — the pre-flight report, the release record, the archive render
+// and the staged payload — is reported instead of made. A refusal is the real
 // run's, rendered by the same code.
 func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refreeze string, allowDirty, fetchBaseline, dryRun, asJSON bool, route *oracle.Route, d *dispatched) error {
 	archive, err := launch.DeclaresPluginArchive(cwd)
@@ -746,7 +747,6 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// and every retry is then refused for being in flight. The version-free
 	// half of the render is therefore run first, and it writes nothing.
 	var (
-		saved   []savedFile
 		staging = payloadDir
 		zipDir  string
 		// res accumulates the pre-flight half of the report before the ingest
@@ -846,15 +846,8 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			}
 			if len(dirty) > 0 {
 				return &exitError{Code: 2, Msg: "abcd launch ship: the payload carries uncommitted changes (" +
-					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive pinned from this tree would not be " +
+					termsafe.Sanitize(strings.Join(dirty, ", ")) + ") — the archive rendered from this tree would not be " +
 					"the archive the release renders from the commit; commit or discard them first"}
-			}
-			for _, rel := range []string{".claude-plugin/marketplace.json", SurfaceSnapshotPath} {
-				f, err := saveFile(cwd, rel)
-				if err != nil {
-					return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
-				}
-				saved = append(saved, f)
 			}
 		}
 	}
@@ -907,7 +900,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		if archive {
 			var a shipArchive
 			var staged launch.PayloadRenderResult
-			a, staged, rerr = pinReleaseArchive(cwd, staging, zipDir, ingested.Cut, at)
+			a, staged, rerr = shipArchiveRender(cwd, staging, zipDir, ingested.Cut, at)
 			if rerr == nil {
 				res.Archive = &a
 				if payloadDir != "" {
@@ -927,7 +920,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			// so it is rolled back rather than left as an untaggable release in
 			// flight.
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(rerr) +
-				rollbackCut(cwd, payloadDir, ingested.Undo, saved...)}
+				rollbackCut(cwd, payloadDir, ingested.Undo)}
 		}
 	}
 	if ingested.Written && ingested.Cut.NextTag != "" {
@@ -958,7 +951,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 
 // renderShipDryRun ends the practice run of `launch ship --changelog-json`:
 // it adds what a written cut would do after its release record — the archive
-// pin and the staged payload, when the ship renders one — to the plan, and
+// render and the staged payload, when the ship renders one — to the plan, and
 // renders the practice run, the cut's report and the gates' results beside
 // it. A refused cut is still exit 1, as the real run's is.
 func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryrun.Plan, renders, archive bool,
@@ -970,13 +963,9 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 				target = url
 			}
 		}
-		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "render and pin the plugin archive", Target: target})
-		const pending = "pinned to the archive's digest, which is known once the archive is rendered"
-		plan.Writes = append(plan.Writes, dryrun.Write{Path: ".claude-plugin/marketplace.json", Action: dryrun.Replace, Pending: pending})
-		if _, err := os.Stat(filepath.Join(cwd, filepath.FromSlash(SurfaceSnapshotPath))); err == nil {
-			plan.Writes = append(plan.Writes, dryrun.Write{Path: SurfaceSnapshotPath, Action: dryrun.Replace,
-				Pending: "regenerated beside the pin"})
-		}
+		// The catalog is not written: it keeps the previous release's pin until
+		// `abcd launch pin` moves it to the published archive (iss-2612040956085416).
+		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "render the plugin archive to report its digest", Target: target})
 	}
 	if renders && payloadDir != "" {
 		plan.Effects = append(plan.Effects, dryrun.Effect{Effect: "stage the release payload", Target: fsutil.RedactHome(payloadDir)})
@@ -1011,27 +1000,28 @@ func renderShipDryRun(cmd *cobra.Command, cwd string, res shipResult, plan dryru
 // either — is sanitised: record frontmatter and prose are author-supplied text
 // that reaches a terminal here.
 func renderCut(w io.Writer, verb string, cut release.Cut) {
-	base := cut.BaseTag
-	if base == "" {
-		base = "(no release tag)"
+	f := summaryFrame(w, false)
+	base := "(no release tag)"
+	if cut.BaseTag != "" {
+		base = wholeField(f, cut.BaseTag)
 	}
 	if cut.Ready {
-		fmt.Fprintf(w, "%s — %s -> %s (%s)\n", verb, base, cut.NextTag, cut.Impact)
+		fmt.Fprintf(w, "%s — %s -> %s (%s)\n", verb, base, wholeField(f, cut.NextTag), wholeField(f, string(cut.Impact)))
 	} else {
 		fmt.Fprintf(w, "%s — REFUSED (base %s)\n", verb, base)
 	}
 	if len(cut.DecidedBy) > 0 {
-		fmt.Fprintf(w, "  decided by: %s\n", termsafe.Sanitize(strings.Join(cut.DecidedBy, ", ")))
+		fmt.Fprintf(w, "  decided by: %s\n", wholeField(f, strings.Join(cut.DecidedBy, ", ")))
 	}
-	fmt.Fprintf(w, "  guard:      %s\n", guardLine(cut.Guard))
-	fmt.Fprintf(w, "  findings:   %s\n", findingsLine(cut.Findings))
+	fmt.Fprintf(w, "  guard:      %s\n", wholeField(f, guardLine(cut.Guard)))
+	fmt.Fprintf(w, "  findings:   %s\n", wholeField(f, findingsLine(cut.Findings)))
 	// A waived finding is named in the terminal render, not only in --json. A
 	// deferral an operator cannot see in the report they actually read is
 	// indistinguishable from having ignored the finding, which is the thing the
 	// waiver exists to be the opposite of.
-	for _, f := range cut.Findings.Waived {
+	for _, fd := range cut.Findings.Waived {
 		fmt.Fprintf(w, "    deferred: %s [%s] — %s\n",
-			termsafe.Sanitize(f.ID), termsafe.Sanitize(f.Severity), termsafe.Sanitize(f.Reason))
+			wholeField(f, fd.ID), wholeField(f, fd.Severity), wholeField(f, fd.Reason))
 	}
 	renderEntries(w, "added", cut.Added)
 	renderEntries(w, "removed", cut.Removed)
@@ -1050,13 +1040,13 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		if moving[tg.ID+"\x00"+tg.Path] {
 			line += "; the cut moves it to " + launch.TargetNext
 		}
-		fmt.Fprintf(w, "  targeted:   %s\n", line)
+		fmt.Fprintf(w, "  targeted:   %s\n", wholeField(f, line))
 	}
 	if cut.TargetsError != "" {
-		fmt.Fprintf(w, "  targeted:   not read — %s\n", termsafe.Sanitize(scrubPaths(errors.New(cut.TargetsError))))
+		fmt.Fprintf(w, "  targeted:   not read — %s\n", wholeField(f, scrubPaths(errors.New(cut.TargetsError))))
 	}
 	if cut.FidelityNote != "" {
-		fmt.Fprintf(w, "  docs review: %s\n", termsafe.Sanitize(cut.FidelityNote))
+		fmt.Fprintf(w, "  docs review: %s\n", wholeField(f, cut.FidelityNote))
 	}
 	// Every forward-looking marker whose records have all reached the tree,
 	// reported for removal and never refused on (iss-2611031731385043): the
@@ -1064,10 +1054,10 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	// marker that outlives its reason makes a pending citation look dead.
 	for _, m := range cut.References.StaleMarkers {
 		fmt.Fprintf(w, "  stale marker: %s:%d — %s now in the tree; remove the forward-looking marker\n",
-			termsafe.Sanitize(m.File), m.Line, termsafe.Sanitize(strings.Join(m.IDs, ", ")))
+			wholeField(f, m.File), m.Line, wholeField(f, strings.Join(m.IDs, ", ")))
 	}
 	for _, refusal := range cut.Refusals {
-		fmt.Fprintf(w, "  refused (%s):\n", refusal.Kind)
+		fmt.Fprintf(w, "  refused (%s):\n", wholeField(f, string(refusal.Kind)))
 		// SanitizeBlock, not Sanitize: a refusal reason IS lines — the surface
 		// guard names one break per line, the stale-intent refusal one intent,
 		// this gate one finding — and Sanitize masks a newline to '?', so the
@@ -1076,7 +1066,10 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 		// injected by an untrusted value, which is exactly the case
 		// SanitizeBlock exists for.
 		for _, line := range strings.Split(termsafe.SanitizeBlock(refusal.Reason), "\n") {
-			fmt.Fprintf(w, "    %s\n", strings.TrimRight(line, " "))
+			// A line's own indent (a bullet under its heading) is kept as
+			// blanks the render lays; the rest is a field.
+			text := strings.TrimLeft(line, " ")
+			fmt.Fprintf(w, "    %s%s\n", strings.Repeat(" ", len(line)-len(text)), wholeField(f, text))
 		}
 	}
 }
@@ -1084,6 +1077,7 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 // renderPageSet lists the intents the release page will be composed from — the
 // entries the core marked in_press_release — or says no page will be written.
 func renderPageSet(w io.Writer, cut release.Cut) {
+	f := summaryFrame(w, false)
 	var set []release.Entry
 	for _, e := range cut.Added {
 		if e.InPressRelease {
@@ -1096,7 +1090,7 @@ func renderPageSet(w io.Writer, cut release.Cut) {
 	}
 	fmt.Fprintf(w, "  release page: %d intent(s)\n", len(set))
 	for _, e := range set {
-		fmt.Fprintf(w, "    %-8s %s\n", termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title))
+		fmt.Fprintf(w, "    %-8s %s\n", wholeField(f, e.ID), wholeField(f, e.Title))
 	}
 }
 
@@ -1146,9 +1140,10 @@ func renderIngest(w io.Writer, res shipResult) {
 		fmt.Fprintf(w, "  page:       %s\n", termsafe.Sanitize(res.Page.Reason))
 	}
 	if res.Archive != nil {
-		fmt.Fprintf(w, "  archive:    %s (%d file(s)), pinned in .claude-plugin/marketplace.json\n", res.Archive.Name, res.Archive.Files)
+		fmt.Fprintf(w, "  archive:    %s (%d file(s)), published by the release run\n", res.Archive.Name, res.Archive.Files)
 		fmt.Fprintf(w, "    url:    %s\n", termsafe.Sanitize(res.Archive.URL))
 		fmt.Fprintf(w, "    sha256: %s\n", res.Archive.SHA256)
+		fmt.Fprintf(w, "    catalog: still names the previous release; once the release is published, run abcd launch pin --tag %s and land the change\n", "v"+res.Archive.Version)
 	}
 	if res.ArchiveUnpinned != "" {
 		fmt.Fprintf(w, "  archive:    not pinned — %s\n", res.ArchiveUnpinned)
@@ -1222,6 +1217,7 @@ func findingsLine(g changelog.FindingGuard) string {
 // renderEntries lists one side of the cut, marking the records the changelog
 // prose must NOT cite so a reader can see why a record is present but silent.
 func renderEntries(w io.Writer, label string, entries []release.Entry) {
+	f := summaryFrame(w, false)
 	fmt.Fprintf(w, "  %-11s %d record(s)\n", label+":", len(entries))
 	for _, e := range entries {
 		note := ""
@@ -1231,7 +1227,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		if e.InPressRelease {
 			note = "  (on the release page)"
 		}
-		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", e.Impact, termsafe.Sanitize(e.ID), termsafe.Sanitize(e.Title), note)
+		fmt.Fprintf(w, "    [%-9s] %-8s %s%s\n", wholeField(f, string(e.Impact)), wholeField(f, e.ID), wholeField(f, e.Title), note)
 		// A record that TRIED to say it shipped elsewhere and failed says so here.
 		// It is in the cut precisely because the value could not be read, so
 		// without this line the operator sees an ordinary entry and never learns
@@ -1239,7 +1235,7 @@ func renderEntries(w io.Writer, label string, entries []release.Entry) {
 		// --json before, which made "reported, not silent" true for a machine and
 		// false for the person running the documented ship flow.
 		if e.ShippedInErr != "" {
-			fmt.Fprintf(w, "      ! %s — still in this cut\n", termsafe.Sanitize(e.ShippedInErr))
+			fmt.Fprintf(w, "      ! %s — still in this cut\n", wholeField(f, e.ShippedInErr))
 		}
 	}
 }

@@ -42,7 +42,7 @@ func newSiteCommand(asJSON *bool) *cobra.Command {
 			return &exitError{Code: 2, Msg: "abcd site: " + scrubPaths(err)}
 		}
 		return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) {
-			renderSiteStatus(w, st)
+			writeSummary(w, siteSummary(st), false)
 		})
 	}
 	siteCmd.Flags().StringVar(&statusOut, "out", site.DefaultOutDir, "output directory to report on")
@@ -205,50 +205,6 @@ func renderSiteCheck(w io.Writer, res site.CheckResult) {
 	fmt.Fprintf(w, "%d finding(s); the site is not publishable until each is fixed at its source\n", len(res.Findings))
 }
 
-// renderSiteStatus prints the read-only board.
-func renderSiteStatus(w io.Writer, st site.Status) {
-	fmt.Fprintf(w, "abcd site — %s\n", mark(st.Manifest, site.ManifestRelPath))
-	if !st.Manifest {
-		fmt.Fprintf(w, "  this repo declares no site composition; nothing to build\n")
-		return
-	}
-	if st.Project {
-		fmt.Fprintf(w, "  project site: built from what abcd writes; interface words from the binary\n")
-	} else {
-		fmt.Fprintf(w, "  chapters:     %d\n", st.Chapters)
-	}
-	fmt.Fprintf(w, "  issue ledger: %s\n", publishedWord(st.IssueLedge))
-	fmt.Fprintf(w, "  decision log: %s\n", publishedWord(st.Decisions))
-	if !st.Project {
-		fmt.Fprintf(w, "  ui strings:   %s\n", mark(st.UIStrings, termsafe.Sanitize(st.UIPath)))
-	}
-	if st.Baseline {
-		fmt.Fprintf(w, "  baseline:     %s (%d unresolved references admitted)\n",
-			termsafe.Sanitize(st.BaselinePath), st.BaselineN)
-	} else {
-		fmt.Fprintf(w, "  baseline:     absent (%s)\n", termsafe.Sanitize(st.BaselinePath))
-	}
-	if st.Version != "" {
-		fmt.Fprintf(w, "  release:      v%s\n", termsafe.Sanitize(st.Version))
-	}
-	if st.Commit != "" {
-		fmt.Fprintf(w, "  commit:       %s\n", termsafe.Sanitize(st.Commit))
-	}
-	switch {
-	case st.OutRefused != "":
-		fmt.Fprintf(w, "  output:       %s (refused: %s)\n", termsafe.Sanitize(st.OutDir), termsafe.Sanitize(scrubPaths(errors.New(st.OutRefused))))
-	case st.OutExists:
-		fmt.Fprintf(w, "  output:       %s (%d entries)\n", termsafe.Sanitize(st.OutDir), st.OutFiles)
-	default:
-		fmt.Fprintf(w, "  output:       %s (not built)\n", termsafe.Sanitize(st.OutDir))
-	}
-	if st.Project {
-		fmt.Fprintf(w, "run `abcd site build --project` to render\n")
-		return
-	}
-	fmt.Fprintf(w, "run `abcd site build` to render\n")
-}
-
 // renderSiteBuild prints what a build wrote and what it measured.
 func renderSiteBuild(w io.Writer, res site.Result) {
 	fmt.Fprintf(w, "abcd site build — %s\n", termsafe.Sanitize(res.OutDir))
@@ -281,14 +237,6 @@ func renderSiteBuild(w io.Writer, res site.Result) {
 		fmt.Fprintf(w, "  built:   %s\n", termsafe.Sanitize(stamp))
 	}
 	fmt.Fprintf(w, "wrote %d files (%d bytes)\n", len(res.Files), res.Bytes)
-}
-
-// mark renders a present/absent line for one declared input.
-func mark(present bool, label string) string {
-	if present {
-		return label
-	}
-	return label + " (absent)"
 }
 
 // publishedWord says whether a working-tier store, the issue ledger or the

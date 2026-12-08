@@ -19,7 +19,7 @@ import (
 // any branch is, and a status branch is never deleted.
 
 // statusRef is the status branch the fixtures push to.
-const statusRef = "refs/heads/abcd-status/octo"
+const statusRef = "refs/heads/abcd/status/octo"
 
 // TestPrePushPassesAnnouncementsWithoutAReceipt is C13: a person's first
 // announcement (a parentless create) and the next (a child of the tip) pass
@@ -88,7 +88,7 @@ func TestPrePushGatesEveryOtherPushUnderTheStatusPrefix(t *testing.T) {
 	})
 	for name, del := range map[string][]string{
 		"delete by colon refspec": {"origin", ":" + statusRef},
-		"delete by --delete":      {"--delete", "origin", "abcd-status/octo"},
+		"delete by --delete":      {"--delete", "origin", "abcd/status/octo"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newPrePushCase(t)

@@ -157,7 +157,7 @@ func TestAnOlderAnnouncementTakenInLateIsStillCounted(t *testing.T) {
 		shown.FirstFetched, shown.order-1)
 	w.set(w.clock().Add(time.Second))
 	got := pat.notes()
-	if strings.Contains(got, "asking #1") || !strings.Contains(got, "- and 1 more: `abcd status` lists them all\n") {
+	if strings.Contains(got, "asking #1") || !strings.Contains(got, "- and 1 more: `abcd status --list` lists them all\n") {
 		t.Fatalf("the block:\n%s\nwant the older announcement counted, not shown as #1's news", got)
 	}
 	if got := pat.notes(); got != "" {

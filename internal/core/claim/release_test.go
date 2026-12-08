@@ -39,7 +39,7 @@ func TestAReleaseIsReservedWithoutAFootprintForADay(t *testing.T) {
 	}
 	tip := w.remoteTip("rel-v0.16.0")
 	if tip == "" || tip != res.Commit || w.parentOf(tip) != "" {
-		t.Fatalf("origin's abcd-reserved/rel-v0.16.0 = %q; want the parentless commit %s", tip, res.Commit)
+		t.Fatalf("origin's abcd/reserve/rel-v0.16.0 = %q; want the parentless commit %s", tip, res.Commit)
 	}
 	msg := w.remoteMessage(tip)
 	if !strings.Contains(msg, "Abcd-Reservation: rel-v0.16.0\n") || strings.Contains(msg, keyFootprint) {

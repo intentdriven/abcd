@@ -308,13 +308,13 @@ func (l LostWithdrawals) Line() string {
 // tip was claimed within lostWindow of now, and returns those with lost
 // withdrawals, in ref order. A branch that cannot be walked is skipped.
 func lostOnReleases(root, tree string, now time.Time) []LostWithdrawals {
-	refs, err := localGit(root, 1<<20, "for-each-ref", "--format=%(refname)", TrackingPrefix+releasePrefix+"*")
+	refs, _, err := trackedReservations(viewGit{}, root, releasePrefix, now)
 	if err != nil {
 		return nil
 	}
 	var listed []string
-	for _, ref := range strings.Fields(refs) {
-		if isRelease(strings.TrimPrefix(ref, TrackingPrefix)) {
+	for _, ref := range refs {
+		if isRelease(subject(ref)) {
 			listed = append(listed, ref)
 		}
 	}
@@ -325,7 +325,7 @@ func lostOnReleases(root, tree string, now time.Time) []LostWithdrawals {
 		if r.err != nil || !r.ok || r.t.Unreadable != "" || now.Sub(r.t.ClaimedAt) > lostWindow {
 			continue
 		}
-		id := strings.TrimPrefix(ref, TrackingPrefix)
+		id := subject(ref)
 		links, complete, err := releaseChain(root, id, r.t.Commit, tree)
 		if err != nil {
 			continue

@@ -779,7 +779,7 @@ func TestAStopInsideAFailingTryEndsTheDrive(t *testing.T) {
 			calls := 0
 			driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
 				calls++
-				signalThisProcess(t, func() bool { return strings.Contains(errb.String(), "stopping:") })
+				signalThisProcess(t, func() bool { return strings.Contains(errb.String(), driveLine+"stopping") })
 				return nil, errors.New("a file was held for a moment")
 			}
 			proved := 0
@@ -811,7 +811,7 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 		if calls == 1 {
 			return nil, errors.New("a file was held for a moment")
 		}
-		signalThisProcess(t, func() bool { return strings.Contains(errb.String(), "stopping:") })
+		signalThisProcess(t, func() bool { return strings.Contains(errb.String(), driveLine+"stopping") })
 		return nil, nil
 	}
 	proved := 0
@@ -828,16 +828,14 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 	}
 	// A stop that cannot be applied to a run keeps its reservation (itd-2611141610197753
 	// criterion 10), left to lapse unless a live driver renews it (keepUnstopped), so the
-	// stop's line never says the reservation is always released.
-	if said := errb.String(); !strings.Contains(said, "where the stop cannot be applied, kept, and left to lapse unless a live driver renews it") {
-		t.Errorf("the stop's line does not say where the reservation is kept:\n%s", said)
-	}
-	// Where only some of the run's holds could be left, the run is not left to lapse and a
-	// renewal of it keeps every hold, so the drive's end names the run's renewers (sayKept,
-	// runRenewers); the stop's line, printed before that is known, says so too
-	// (dcn-2611271952390075).
-	if said := errb.String(); !strings.Contains(said, "unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one)") {
-		t.Errorf("the stop's line does not say a renewal of the run keeps every hold where only some could be left:\n%s", said)
+	// stop's line never says the reservation is always released; the drive's end names
+	// what is kept (sayKept, runRenewers), and the notice is short (iss-2612071556025819).
+	// This stop comes before any run, so nothing is kept here: the end's line naming the
+	// kept run and the release by hand is pinned by
+	// TestALetGoTheComparisonStopsNamesAKeptHoldAsKept, and its renewers by
+	// TestAKeptHoldALiveDriverWorksKeepsItsRenewals, both in the loop package.
+	if said := errb.String(); strings.Contains(said, "reservation is released") || !strings.Contains(said, "press Ctrl-C again") {
+		t.Errorf("the stop's line claims every reservation is released, or says no way to quit now:\n%s", said)
 	}
 	w.restoredNothing(t, "new-bytes")
 }

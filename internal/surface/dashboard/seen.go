@@ -16,11 +16,14 @@ import (
 // names Tailscale's lookup gave, so the person can see whom to remove from
 // their tailnet (D6).
 type SeenDevice struct {
-	Device string    `json:"device"`
-	Person string    `json:"person"`
-	Login  string    `json:"login"`
-	First  time.Time `json:"first_opened"`
-	Last   time.Time `json:"last_opened"`
+	Device string `json:"device"`
+	Person string `json:"person"`
+	Login  string `json:"login"`
+	// Owner is set when the device is one of this computer's owner's, by
+	// the gate's own check (isOwner).
+	Owner bool      `json:"owner,omitempty"`
+	First time.Time `json:"first_opened"`
+	Last  time.Time `json:"last_opened"`
 }
 
 // seenFileShape is the devices-seen file.
@@ -37,16 +40,19 @@ const (
 
 // seenRecorder keeps the devices-seen file for the running server.
 type seenRecorder struct {
-	home string
-	now  func() time.Time
+	home  string
+	owner string
+	now   func() time.Time
 
 	mu      sync.Mutex
 	byNode  map[string]int
 	devices []SeenDevice
 }
 
-func newSeenRecorder(home string) *seenRecorder {
-	return &seenRecorder{home: home, now: time.Now, byNode: map[string]int{}}
+// newSeenRecorder records into home's devices-seen file, marking each device
+// of owner, this computer's own Tailscale user (empty: none).
+func newSeenRecorder(home, owner string) *seenRecorder {
+	return &seenRecorder{home: home, owner: owner, now: time.Now, byNode: map[string]int{}}
 }
 
 // record notes that id opened a page, writing the file when a device is new
@@ -66,7 +72,7 @@ func (s *seenRecorder) record(id tailscale.Identity) {
 			return
 		}
 		s.byNode[id.Node] = len(s.devices)
-		s.devices = append(s.devices, SeenDevice{Device: id.Device, Person: id.Person, Login: id.Login, First: now, Last: now})
+		s.devices = append(s.devices, SeenDevice{Device: id.Device, Person: id.Person, Login: id.Login, Owner: isOwner(id, s.owner), First: now, Last: now})
 	}
 	data, err := json.MarshalIndent(seenFileShape{Devices: s.devices}, "", "  ")
 	if err != nil {

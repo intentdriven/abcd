@@ -78,6 +78,7 @@ refuses to stage one and the archive render refuses outright.
 |---|---|---|
 | `archive` | gate | shipped |
 | `manifests` | gate | shipped |
+| `pin` | — | shipped |
 | `receipts` | gate | shipped |
 | `reland` | — | shipped |
 | `scaffold` | — | shipped |
@@ -94,9 +95,11 @@ changelog sections are refused by name and each dated section states under its
 heading what the notes list and do not claim (iss-2609011207114761). It then
 writes the dated `CHANGELOG.md` heading that the auto-release workflow turns
 into a tag. In a repository whose version-location contract declares
-`"publishes_plugin_archive": true`, it then pins the release's plugin archive in
-the catalog (§ 3, *The pinned plugin archive*); without the declaration it leaves
-the catalog untouched and says so. Given a payload directory, it stages the
+`"publishes_plugin_archive": true`, it then renders the release's plugin archive
+and reports its address and digest, leaving the catalog on the previous
+release's archive until the post-publish move shifts it (§ 3, *The
+pinned plugin archive*); without the declaration it leaves the catalog
+untouched and says so. Given a payload directory, it stages the
 versioned release payload, with the
 derived version stamped into the payload's manifests and lockstep-proved before
 return.
@@ -147,17 +150,19 @@ by the code the real ingest judges it with, every write is composed, and the
 pre-flight gates run where the ship renders a payload. What it delivers is a
 report of each file the cut would write, in the order the cut writes them and
 with its size: any intent whose missed target moves to `next`, the outgoing
-page's archive, `RELEASE.md`, the digest, `CHANGELOG.md`, and, where the archive
-is pinned, the catalog and the surface snapshot, which say what they wait on in place of a size. Beside them it names the report
+page's archive, `RELEASE.md`, the digest and `CHANGELOG.md`, and, where the ship
+renders the plugin archive, that render, which reports the archive's digest. It
+lists neither the catalog nor the surface snapshot, because the ship writes
+neither: the post-publish move shifts them once the release is published. Beside them it names the report
 the gates would leave and what follows that the cut does not do itself: the tag,
 the push and the release the workflow makes once the heading reaches the default
 branch. A refused payload gives the real run's reasons and exit 2, so a host
 recomposes before anything counts, and a refused cut exits 1 as the real run's
 does. Nothing is written: no
-release record, pre-flight report, archive pin or staged payload, and neither the
+release record, pre-flight report, rendered archive or staged payload, and neither the
 changelog's lock nor the intent store's is taken, since each is a file the lock
-lays. What only a written cut can settle stays open: the archive's render and its
-pin are named, not made, because the render needs the version a written heading
+lays. What only a written cut can settle stays open: the archive's render is
+named, not made, because the render needs the version a written heading
 carries, so a practice run that passes can still be refused there, where the real
 cut rolls its writes back. The practice run reads the parity baseline already in
 the checkout, so asking it to fetch one is refused, and it is refused with no
@@ -167,8 +172,10 @@ that refusal names the preview.
 **The archive render is the release gate's half of the pin.** It renders the
 plugin archive of the release the newest dated CHANGELOG heading names, from the
 checked-out tree, into an existing directory. Bound to the tag being released,
-it refuses (exit 1) unless the committed catalog pins exactly that archive's
-address and digest, and unless that address lies under the releasing
+it refuses (exit 1) unless the committed catalog pins the previous release's
+archive of this repository (the release the CHANGELOG dates immediately
+before) at the address that release publishes it at, or
+exactly that archive's address and digest, and unless that address lies under the releasing
 repository's own release downloads for the tag — removing the archive on either
 refusal, so nothing unpinned can be published. The release workflow runs it in
 its `verify` job, which the tag job needs, so on the `auto-release` path a
@@ -506,7 +513,19 @@ row exists because a preview silent about the receipt gate once let a
 one-commit release branch reach a tag and fail-close there
 (iss-2608231226342272).
 
-The plain-text preview prints the version, the file count bundled, scan
+The plain-text preview is a summary: a short warning for each gate row that did
+not run (by name), a macOS verdict not confirmed, docs wording warnings and any
+other warning; then the secret or PII hits and the other refusals a cut would
+meet, the checks that passed, the stale markers and the records in the next cut
+(its tag and impact beneath), each with the command that shows it (the scan,
+the refusals, the markers, the warnings, the blockers or the cut), and the one
+command to run next. The **blockers** part lists the
+findings the findings gate would refuse the next cut on, read against the latest
+release tag whether or not the cut itself can be read: one row per record id,
+marked unfixed, deleted or uncommitted, so that refusal is never first met at
+the ship (iss-2612060937498377). A count of blockers is a danger line in
+the summary, and blockers that could not be read are a warning; neither changes
+the exit code. The full listing is the whole detail: the version, the file count bundled, scan
 hard-fails, citations, a line for every gate row that did not run (its name,
 its status — `host-run`, `not_armed`, `not_implemented` — and why; the
 semantic-receipts row is always one) and whether it would publish, then a
@@ -515,8 +534,11 @@ where its report landed. After the bundle report it renders the cut, under its
 own header line, exactly as the ship renders its emit:
 the base and derived tags or `REFUSED`, the deciding records, the guard and
 findings lines, the records added and removed, the release page's intents,
-the targeted intents and every refusal. The JSON carries the gate detail, and
-the cut under `cut` (or `cut_error` when the cut could not be read).
+the targeted intents and every refusal. The full listing also carries a
+cut-blockers line. The JSON carries the gate detail, the cut under `cut` (or
+`cut_error` when the cut could not be read), and the blockers under `blockers`,
+with the anchor `tag` and the `unfixed`, `deleted` and `uncommitted` record ids
+(or `blockers_error` when they could not be read).
 
 The **manifest lockstep check** also runs for real on the preview, at its `dev`
 polarity over the working tree — the polarity adr-19 requires the committed
@@ -632,8 +654,8 @@ excluded, along with anything `.gitignore` matches. The list is the only
 mechanism that can put a path *into* the release artefact. It is read only as a
 regular file of at most 64 KiB inside the repository: a symlink, a FIFO or
 device, or a file reached through a directory that links out of the repository
-is refused as unreadable, and the pinned scripts closure beside it is read on
-the same terms.
+is refused as unreadable. The pinned scripts closure beside it is read on the
+same terms, except that its cap is 1 MiB.
 
 The `.abcd/` exclusion is not an entry on a deny list: it is **structural**
 (`internal/core/launch/bundle.go`, per
@@ -828,7 +850,8 @@ no forge and nothing pending (`lint.AuditReferences`):
   backlog's reasoning above.
 - **What is reported.** A forward-looking marker whose every cited record is now
   in the tree is reported for removal (`references.stale_markers` on the cut's
-  JSON, one `stale marker:` line each in the render) and refuses nothing, so a
+  JSON, one `stale marker:` line each in the full listing, their count in the
+summary) and refuses nothing, so a
   pending citation can still be told from a dead one. The audit travels on a
   ready cut and a refused one alike (`references.unlanded`).
 
@@ -866,7 +889,8 @@ zip and refuses it when the digest differs, so an install or update at the tip o
 `main` receives the latest cut release, stamped with its version and
 fingerprinted — not the unversioned working tree.
 
-- **Pinned only on the declaration.** The cut pins only when the
+- **Pinned only on the declaration.** The cut renders the archive, and the
+  move pins it, only when the
   version-location contract declares `"publishes_plugin_archive": true`, the
   statement that the repository's release workflow uploads the archive; abcd
   declares it. The contract alone does not count: the workflows the scaffolder
@@ -874,16 +898,26 @@ fingerprinted — not the unversioned working tree.
   would name an asset nothing publishes. Without the declaration the catalog is
   left untouched and the cut's report says so; a declaration that is not a
   boolean is refused before anything is written.
-- **Rendered twice, identically.** The cut renders the archive from its tree to
-  learn the digest it commits, and refuses a payload with uncommitted changes
-  first. `auto-release.yml` renders it again from the pushed commit before the
-  tag is made, and the release workflow from the tagged commit, in `verify`
-  before anything is built and in the publish job on the bytes that ship; none
-  proceeds unless the digests agree, and each binds the address to the
-  repository it runs in, since `plugin.json`'s `repository` names another one
-  after a rename, a transfer or a fork. The archive is
-  reproducible by construction: sorted entries, stored uncompressed, one fixed
-  timestamp, modes normalised to 0644 or 0755.
+- **Moved only once published** (iss-2612040956085416). The cut renders the
+  archive from its tree to report its address and digest, and refuses a payload
+  with uncommitted changes first, but leaves the catalog naming the previous
+  release's archive. The release workflow renders the archive from the tagged
+  commit, in `verify` before anything is built and in the publish job on the
+  bytes that ship; each passes a catalog naming the previous release's archive
+  of this repository (or exactly this archive), refuses an older release's,
+  and binds the address to the repository it runs in, since `plugin.json`'s
+  `repository` names another one after a rename, a transfer or a fork. Once
+  the Release is published, the move renders the archive from the tag's tree
+  in a private clone, fetches the release's `checksums.txt` and archive,
+  refuses unless the served archive, its checksum and the render all agree,
+  and pins the address and the render's digest, so the catalog's digest
+  answers to the reviewed source and never to the release page alone. A
+  repository's first archive release has no previous pin: the gate's refusal
+  prints the address and digest to pin by hand. That change lands
+  through the merge queue like any other, because the release run pushes to no
+  branch and its commit would carry a bot author the attribution gate refuses.
+  The archive is reproducible by construction: sorted entries, stored
+  uncompressed, one fixed timestamp, modes normalised to 0644 or 0755.
 - **The catalog is left out of the zip.** It is the file that names the zip's
   digest. The stamped marketplace version and changelog entry (points 3 and 4
   above) therefore live in the staged payload, where the lockstep proves them,
@@ -892,11 +926,11 @@ fingerprinted — not the unversioned working tree.
 - **Published with the binaries.** The archive is checksummed into
   `checksums.txt`, covered by the build-provenance attestation, uploaded, and
   after publication downloaded fresh, attestation-verified and byte-compared.
-- **The window.** From the ship's merge, the catalog on `main` names an archive
-  the publish job has not uploaded yet. An install or update in that window fails
-  closed and leaves an installed plugin on its previous release; nothing else can
-  install, because the digest refuses other bytes. It cannot be closed, since the
-  pin must be in the tagged tree, so the release runbook keeps it short.
+- **No window.** The catalog on `main` names only an archive a release already
+  serves: between a ship's merge and the move, and after a release run that
+  failed, an install or update gets the previous release, never a 404. The cost
+  is a second, small change after each publish, and until it lands an update
+  reaches the previous release rather than the new one.
 - **The harness floor.** An archive source needs Claude Code v2.1.224 or later;
   older harnesses fail to install it, and very old ones fail to load the
   marketplace. The install instructions and the release notes state the floor.
@@ -1101,11 +1135,17 @@ performed by a human and by CI.
   manifest.
 - **Given** a repository whose version-location contract declares
   `"publishes_plugin_archive": true` and a clean payload, **when** the cut writes
-  the dated heading, **then** the catalog's plugin source becomes the release's
-  pinned archive — its download address and the digest of the archive rendered
-  from that tree — the working-tree manifests stay version-free, and the archive
-  gate on the resulting commit reproduces the digest and exits 0. **Given** a
-  payload file changed after the pin, the archive gate exits 1, names both
+  the dated heading, **then** the catalog still names the previous release's
+  archive, the cut reports the new archive's address and digest, the
+  working-tree manifests stay version-free, and the archive gate on the
+  resulting commit passes the previous pin and exits 0; **given** the release
+  then serves the archive its tagged tree renders and a matching
+  `checksums.txt`, the post-publish move pins the catalog to that address and
+  the render's digest, before it does, exits 1 and writes nothing, and given
+  served bytes the tagged tree does not render, refuses and writes nothing
+  even when `checksums.txt` agrees with them. **Given** a catalog left on a
+  release older than the previous one, the archive gate exits 1. **Given** a catalog moved to this release with a digest
+  the commit does not reproduce, the archive gate exits 1, names both
   digests, and leaves no archive behind; **given** an uncommitted payload
   change, the cut refuses before writing anything. **Given** the contract
   without the declaration, the cut leaves the catalog byte-identical and reports
@@ -1222,7 +1262,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd launch`
 
-Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch receipts`, `abcd launch reland`, `abcd launch scaffold`, `abcd launch ship`, `abcd launch smoke-pages`.
+Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch pin`, `abcd launch receipts`, `abcd launch reland`, `abcd launch scaffold`, `abcd launch ship`, `abcd launch smoke-pages`.
 
 | Flag | Type |
 |---|---|
@@ -1230,6 +1270,8 @@ Sub-verbs: `abcd launch archive`, `abcd launch manifests`, `abcd launch receipts
 | `--deep-smoke` | bool |
 | `--dry-run` | bool |
 | `--fetch-baseline` | bool |
+| `--list` | bool |
+| `--show` | string |
 
 ### `abcd launch archive`
 
@@ -1250,6 +1292,14 @@ Sub-verbs: none.
 |---|---|
 | `--root` | string |
 | `--tree` | string |
+
+### `abcd launch pin`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--tag` | string |
 
 ### `abcd launch receipts`
 

@@ -16,11 +16,11 @@ import (
 // stopAt is 09:17 on the state tests' day.
 var stopAt = time.Date(2026, 11, 25, 9, 17, 0, 0, time.UTC)
 
-// The file's version rose by one, to 2, and a stored value carries the ask as written,
+// The file's version rose by one, to 3, and a stored value carries the ask as written,
 // which the reader takes back with its source and time.
 func TestTheDriveStateCarriesTheStopAfterTheLane(t *testing.T) {
-	if DriveStateVersion != 2 {
-		t.Fatalf("the drive's state file is version %d, want 2", DriveStateVersion)
+	if DriveStateVersion != 3 {
+		t.Fatalf("the drive's state file is version %d, want 3", DriveStateVersion)
 	}
 	repo := t.TempDir()
 	written := stopAt.Add(time.Minute)
@@ -43,7 +43,7 @@ func TestTheDriveStateCarriesTheStopAfterTheLane(t *testing.T) {
 	if err := json.Unmarshal(raw, &head); err != nil {
 		t.Fatal(err)
 	}
-	if head.Version != 2 || head.StopAfter.Source != "keys" || !head.StopAfter.At.Equal(stopAt) {
+	if head.Version != 3 || head.StopAfter.Source != "keys" || !head.StopAfter.At.Equal(stopAt) {
 		t.Fatalf("the file as stored: %s", raw)
 	}
 	readerProcs(t, readerTable(written, readerAge), nil)
@@ -84,7 +84,8 @@ func TestTheDriveLineNamesTheStopAfterTheLane(t *testing.T) {
 }
 
 // A stored ask a drive did not write shows no line: a source outside the closed list, or
-// no time. A file of version 1, written before the field, still reads, with no ask.
+// no time. A file of an earlier version, written before the field, still reads, with no
+// ask, whatever it carries there.
 func TestAStoredStopAfterTheLaneADriveDidNotWriteShowsNoLine(t *testing.T) {
 	readerProcs(t, readerTable(driveAt(11), readerAge), nil)
 	write := func(t *testing.T, body string) string {
@@ -101,9 +102,9 @@ func TestAStoredStopAfterTheLaneADriveDidNotWriteShowsNoLine(t *testing.T) {
 	}
 	const good = `"since":"2026-11-25T10:05:00Z","written":"2026-11-25T10:10:00Z","next":"2026-11-25T11:10:00Z"`
 	for _, c := range []struct{ name, body, why string }{
-		{"a source outside the list", `{"version":2,"state":"working","stop_after":{"source":"mouse","at":"2026-11-25T10:01:00Z"},` + good + `}`, "none of keys, interrupt or app"},
-		{"a control code in the source", `{"version":2,"state":"working","stop_after":{"source":"keys\u001b[2J","at":"2026-11-25T10:01:00Z"},` + good + `}`, "none of keys, interrupt or app"},
-		{"no time", `{"version":2,"state":"working","stop_after":{"source":"keys"},` + good + `}`, "names no time its stop after the lane was set"},
+		{"a source outside the list", `{"version":3,"state":"working","stop_after":{"source":"mouse","at":"2026-11-25T10:01:00Z"},` + good + `}`, "none of keys, interrupt or app"},
+		{"a control code in the source", `{"version":3,"state":"working","stop_after":{"source":"keys\u001b[2J","at":"2026-11-25T10:01:00Z"},` + good + `}`, "none of keys, interrupt or app"},
+		{"no time", `{"version":3,"state":"working","stop_after":{"source":"keys"},` + good + `}`, "names no time its stop after the lane was set"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := ReadDriveState(write(t, c.body), driveAt(11))
@@ -119,6 +120,12 @@ func TestAStoredStopAfterTheLaneADriveDidNotWriteShowsNoLine(t *testing.T) {
 		got, err := ReadDriveState(write(t, `{"version":1,"state":"working",`+good+`}`), driveAt(11))
 		if err != nil || got.StopAfter != nil || got.State != DriveWorking {
 			t.Fatalf("a version-1 file: %+v, %v", got, err)
+		}
+	})
+	t.Run("version 2, carrying an ask", func(t *testing.T) {
+		got, err := ReadDriveState(write(t, `{"version":2,"state":"working","stop_after":{"source":"mouse"},`+good+`}`), driveAt(11))
+		if err != nil || got.StopAfter != nil || got.State != DriveWorking {
+			t.Fatalf("a version-2 file: %+v, %v", got, err)
 		}
 	})
 }

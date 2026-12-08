@@ -1,0 +1,11 @@
+
+  abcd embark
+
+  ├─ See what a lifeboat would write
+  │  abcd embark probe <lifeboat>
+  ├─ Unpack its record families
+  │  abcd embark from <lifeboat>
+  └─ Rank its lessons for this brief
+     abcd embark lessons <lifeboat>
+
+  Run abcd embark probe <lifeboat>

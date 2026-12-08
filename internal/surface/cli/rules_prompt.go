@@ -16,7 +16,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
@@ -394,17 +393,18 @@ func rulesPrompt(stderr io.Writer, rs rules.RuleSet, root, prompt string, used *
 
 // renderRulesPrompt writes the diagnostic for a person.
 func renderRulesPrompt(w io.Writer, rs rules.RuleSet, v rulesPromptView) {
+	wf := summaryFrame(w, false)
 	if v.Disabled {
-		fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s); this prompt brings back nothing\n", strings.Join(killSwitchFiles(rs), " and "))
+		fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s); this prompt brings back nothing\n", wholeField(wf, strings.Join(killSwitchFiles(rs), " and ")))
 		return
 	}
 	fmt.Fprintln(w, "abcd rules --prompt — what this prompt brings back to a fresh session (nothing written)")
 	if v.Bracket.UsedPercentage != nil {
-		fmt.Fprintf(w, "Bracket: %s (--fill %s: %s%% of the window used) — %s\n", v.Bracket.Name, formatPercent(*v.Bracket.UsedPercentage),
-			formatPercent(*v.Bracket.UsedPercentage), v.Bracket.Describe)
+		fmt.Fprintf(w, "Bracket: %s (--fill %s: %s%% of the window used) — %s\n", wholeField(wf, v.Bracket.Name), wholeField(wf, formatPercent(*v.Bracket.UsedPercentage)),
+			wholeField(wf, formatPercent(*v.Bracket.UsedPercentage)), wholeField(wf, v.Bracket.Describe))
 	} else {
 		fmt.Fprintf(w, "Bracket: %s (no --fill given, and with no session the fill is unknown), rendering the unknown-fill form: %s. --fill <percent-used> renders another bracket.\n",
-			v.Bracket.Name, v.Bracket.bracket.Row().Sends())
+			wholeField(wf, v.Bracket.Name), wholeField(wf, v.Bracket.bracket.Row().Sends()))
 	}
 	if len(v.Notes)+len(v.Pages) > 0 {
 		fmt.Fprintln(w, "Notes and pages share one ranked order (#1 first), by relevance score (BM25F); under each, every matched term, the fields it was found in and what it added.")
@@ -414,7 +414,7 @@ func renderRulesPrompt(w io.Writer, rs rules.RuleSet, v rulesPromptView) {
 	} else {
 		fmt.Fprintln(w, "Domains:")
 		for _, d := range v.Domains {
-			fmt.Fprintf(w, "  %s — hit by %s — %s\n", d.Label, termsafe.Sanitize(strings.Join(d.Hits, ", ")), promptFormWords(d.Form))
+			fmt.Fprintf(w, "  %s — hit by %s — %s\n", wholeField(wf, d.Label), wholeField(wf, strings.Join(d.Hits, ", ")), wholeField(wf, promptFormWords(d.Form)))
 		}
 	}
 	if v.Stage {
@@ -424,8 +424,8 @@ func renderRulesPrompt(w io.Writer, rs rules.RuleSet, v rulesPromptView) {
 	} else {
 		fmt.Fprintln(w, "Notes:")
 		for _, n := range v.Notes {
-			fmt.Fprintf(w, "  #%d %s  %s (%s layer) — hit by %s — score %.4f — %s\n", n.Rank, n.ID, termsafe.Sanitize(n.Title), n.Layer,
-				termsafe.Sanitize(strings.Join(n.Hits, ", ")), n.Score, promptFormWords(n.Form))
+			fmt.Fprintf(w, "  #%d %s  %s (%s layer) — hit by %s — score %.4f — %s\n", n.Rank, wholeField(wf, n.ID), wholeField(wf, n.Title), wholeField(wf, n.Layer),
+				wholeField(wf, strings.Join(n.Hits, ", ")), n.Score, wholeField(wf, promptFormWords(n.Form)))
 			renderTermScores(w, n.Terms)
 		}
 	}
@@ -436,13 +436,13 @@ func renderRulesPrompt(w io.Writer, rs rules.RuleSet, v rulesPromptView) {
 	} else {
 		fmt.Fprintln(w, "Pages:")
 		for _, p := range v.Pages {
-			fmt.Fprintf(w, "  #%d %s  %s (%s layer) — hit by %s — score %.4f — %s\n", p.Rank, p.Key, termsafe.Sanitize(p.Title), p.Layer,
-				termsafe.Sanitize(strings.Join(p.Hits, ", ")), p.Score, promptFormWords(p.Form))
+			fmt.Fprintf(w, "  #%d %s  %s (%s layer) — hit by %s — score %.4f — %s\n", p.Rank, wholeField(wf, p.Key), wholeField(wf, p.Title), wholeField(wf, p.Layer),
+				wholeField(wf, strings.Join(p.Hits, ", ")), p.Score, wholeField(wf, promptFormWords(p.Form)))
 			renderTermScores(w, p.Terms)
 		}
 	}
 	for _, u := range v.Unreadable {
-		fmt.Fprintf(w, "unreadable: %s (%s recalled from it)\n", termsafe.Sanitize(refusalText(u)), refusalLoss(u))
+		fmt.Fprintf(w, "unreadable: %s (%s recalled from it)\n", wholeField(wf, refusalText(u)), wholeField(wf, refusalLoss(u)))
 	}
 }
 
@@ -455,6 +455,7 @@ func formatPercent(p float64) string {
 // renderTermScores writes, under a ranked note or page, each matched term
 // with the fields it was found in and what it contributed to the score.
 func renderTermScores(w io.Writer, terms []recall.TermScore) {
+	wf := summaryFrame(w, false)
 	for _, ts := range terms {
 		var found []string
 		for _, f := range []struct {
@@ -465,7 +466,7 @@ func renderTermScores(w io.Writer, terms []recall.TermScore) {
 				found = append(found, fmt.Sprintf("%s %d", f.name, f.n))
 			}
 		}
-		fmt.Fprintf(w, "      %s — %s — %.4f\n", ts.Term, strings.Join(found, ", "), ts.Contribution)
+		fmt.Fprintf(w, "      %s — %s — %.4f\n", wholeField(wf, ts.Term), wholeField(wf, strings.Join(found, ", ")), ts.Contribution)
 	}
 }
 

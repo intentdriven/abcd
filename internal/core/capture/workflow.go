@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,9 +9,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
@@ -21,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/record/match"
 	"github.com/intentdriven/abcd/internal/core/relink"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -231,6 +235,9 @@ func captureWith(lock ledgerLocker, req CaptureRequest) (CaptureResult, error) {
 	}
 	result.Redacted, result.Degraded = redacted, degraded
 	result.NoLocation = strings.TrimSpace(req.FoundAt) == ""
+	// An open record of a grade the findings gate holds a cut for says so at
+	// the write, not first at launch ship (iss-2612060937498377).
+	result.HoldsCut = result.Status == StateOpen && changelog.BlockingSeverity(string(req.Severity))
 	// Machine output carries a repo-relative locator, never an absolute
 	// developer-identity path (iss-81).
 	result.Path = fsutil.RepoRel(repoRoot, result.Path)
@@ -424,9 +431,11 @@ func commitCaptureWith(lock ledgerLocker, repoRoot, issuesRoot string, req Captu
 //
 // The optional ByIntent/BySpec/ByCommit members land as the structured
 // resolved_by object (spc-25) in the same atomic transition. Ids are validated
-// for existence in their record store before anything is written; the sha is
-// shape-checked only (its home may be the remote, and shallow or rebased
-// states must not refuse a legitimate resolution). No members → no
+// for existence in their record store before anything is written; the sha must
+// name a commit HEAD reaches (commitReachable), since RS003 refuses any other
+// stamp at the gate on every branch that carries the record, and a resolution
+// stamped too early waits there for an hour rather than here for a merge
+// (iss-2612061106219727). No members → no
 // resolved_by key at all: provenance is optional, never defaulted.
 func Resolve(req ResolveRequest) (TransitionResult, error) {
 	res, _, err := resolve(req, false)
@@ -511,8 +520,8 @@ func resolve(req ResolveRequest, dry bool) (TransitionResult, dryrun.Plan, error
 
 // resolveProvenance validates the resolved_by members before any write: id
 // shape and store existence for --intent/--spec (via the shared findRecordFile
-// probe promote's link mode also uses), shape only for --commit. Returns nil
-// when no member was supplied.
+// probe promote's link mode also uses), shape and reachability from HEAD for
+// --commit (commitReachable). Returns nil when no member was supplied.
 func resolveProvenance(req ResolveRequest) (*ResolvedBy, error) {
 	if req.ByIntent == "" && req.BySpec == "" && req.ByCommit == "" {
 		return nil, nil
@@ -544,7 +553,70 @@ func resolveProvenance(req ResolveRequest) (*ResolvedBy, error) {
 	if req.ByCommit != "" && !reCommitSha.MatchString(req.ByCommit) {
 		return nil, refused(fmt.Errorf("resolve: --commit %q is not a 7-64 char lowercase hex sha; nothing written", req.ByCommit))
 	}
+	if req.ByCommit != "" {
+		if err := commitReachable(repoRoot, req.ByCommit); err != nil {
+			return nil, err
+		}
+	}
 	return &ResolvedBy{Intent: req.ByIntent, Spec: req.BySpec, Commit: req.ByCommit}, nil
+}
+
+// maxCommitAnswer bounds what git may answer about one stamped commit.
+const maxCommitAnswer = 1 << 16
+
+// commitCheckTimeout bounds the whole reachability check, since a hook can
+// reach resolve and a hook runs on the host's clock.
+const commitCheckTimeout = 30 * time.Second
+
+// commitReachable refuses a --commit stamp RS003 would refuse later, at
+// preflight or CI, on every branch carrying the record
+// (iss-2612061106219727): one that names no commit in this repository, and one
+// HEAD does not reach, which it names the branches holding, so the stamp waits
+// until the fix is merged in. History is read as stored, as the gate reads it.
+// A ledger in no repository has nothing to check a stamp against, as RS003
+// has not, and keeps the shape check alone. An embargo store's ledger needs
+// the commit to exist and no more: its branch carries records, never the fix,
+// and no gate reads it (the store's plan checks the stamp itself).
+func commitReachable(repoRoot, sha string) error {
+	if !gitutil.RepoShaped(repoRoot) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), commitCheckTimeout)
+	defer cancel()
+	out, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "rev-parse", "--verify", "-q", sha+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("resolve: --commit %s: reading the commit: %w; nothing written", sha, err)
+	}
+	if missing {
+		return refused(fmt.Errorf("resolve: --commit %s names no commit in this repository, which RS003 refuses; nothing written", sha))
+	}
+	// git resolves a short name as a ref before an abbreviated object name, so
+	// a tag or branch spelled in hex would otherwise answer for a commit that
+	// does not exist. The stamp must be a commit's own name: the resolved
+	// object has to begin with it, and every later read uses that full name.
+	full := strings.TrimSpace(string(out))
+	if !strings.HasPrefix(full, sha) {
+		return refused(fmt.Errorf("resolve: --commit %s is not the start of a commit's own object name (it names a ref, a tag object, or is longer than this repository's hashes); give the commit's object name; nothing written", sha))
+	}
+	if storepath.HasStoreShape(repoRoot) {
+		return nil
+	}
+	_, off, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, maxCommitAnswer, "merge-base", "--is-ancestor", full, "HEAD")
+	if err != nil {
+		return fmt.Errorf("resolve: --commit %s: reading whether HEAD reaches it: %w; nothing written", sha, err)
+	}
+	if !off {
+		return nil
+	}
+	held := "no branch"
+	// The holding branches are read as stored too, so a replace ref or graft cannot
+	// name a branch that does not hold the commit, or hide one that does.
+	if out, err := gitutil.RunCappedBytesAsStoredContext(ctx, repoRoot, "", maxCommitAnswer, "branch", "--all", "--contains", full, "--format=%(refname:short)"); err != nil {
+		held = "branches that could not be listed"
+	} else if names := strings.Fields(string(out)); len(names) > 0 {
+		held = termsafe.SanitizeLine(strings.Join(names, ", "))
+	}
+	return refused(fmt.Errorf("resolve: --commit %s is not reachable from HEAD (it is on %s), which RS003 refuses; merge the fix in, then resolve; nothing written", sha, held))
 }
 
 // reShippedIn is the release-tag shape the derivation accepts. It is duplicated

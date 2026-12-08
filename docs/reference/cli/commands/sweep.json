@@ -4,11 +4,15 @@
     {
       "path": "abcd sweep",
       "sentence": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: Writes a fetch and receipt bare; refuses --apply with no dry run.",
-      "usage": "abcd sweep [flags]",
+      "usage": "abcd sweep [--apply | --show <group>] [flags]",
       "flags": [
         {
           "name": "apply",
           "type": "bool"
+        },
+        {
+          "name": "show",
+          "type": "string"
         }
       ],
       "inputs": [],

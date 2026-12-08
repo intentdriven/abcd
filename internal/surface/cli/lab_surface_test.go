@@ -54,6 +54,7 @@ func asAbcd(t *testing.T, repo string) {
 // The verb is wired: every sub-verb executes from the CLI, a gate refusal exits
 // 1 with its artefact rendered, and no output carries the home path.
 func TestLabVerbRunsEverySubverbFromTheCLI(t *testing.T) {
+	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	home, repo := labCheckout(t)
 	asAbcd(t, repo)
 
@@ -71,8 +72,13 @@ func TestLabVerbRunsEverySubverbFromTheCLI(t *testing.T) {
 	}
 
 	code, out, _ = runLab(t, "lab")
-	if code != 0 || !strings.Contains(out, m.ID) || !strings.Contains(out, "1 lab in "+abcdhome.Display("lab/")) {
+	if code != 0 || !strings.Contains(out, "\n  1 lab\n") || !strings.Contains(out, "No probe yet") || !strings.Contains(out, "Run abcd lab --list") {
 		t.Errorf("bare lab (exit %d):\n%s", code, out)
+	}
+	code, out, _ = runLab(t, "lab", "--list")
+	if code != 0 || !strings.Contains(out, m.ID+" · 0 probes") || !strings.Contains(out, "does the procedure transfer?") ||
+		!strings.Contains(out, "Store · "+abcdhome.Display("lab/")) {
+		t.Errorf("lab --list (exit %d):\n%s", code, out)
 	}
 
 	code, out, _ = runLab(t, "lab", "preflight", m.ID)
@@ -93,7 +99,7 @@ func TestLabVerbRunsEverySubverbFromTheCLI(t *testing.T) {
 		t.Errorf("harvest (exit %d):\n%s", code, out)
 	}
 
-	for _, args := range [][]string{{"lab"}, {"lab", "--json"}, {"lab", "--json", "preflight", m.ID}, {"lab", "--json", "harvest", m.ID}} {
+	for _, args := range [][]string{{"lab"}, {"lab", "--list"}, {"lab", "--json"}, {"lab", "--json", "preflight", m.ID}, {"lab", "--json", "harvest", m.ID}} {
 		_, out, errOut := runLab(t, args...)
 		if strings.Contains(out+errOut, home) {
 			t.Errorf("%v leaked the home path:\n%s%s", args, out, errOut)

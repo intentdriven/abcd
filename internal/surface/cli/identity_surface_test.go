@@ -465,3 +465,35 @@ func TestIdentityInitRefusesToRepointAnAdoptedRegistry(t *testing.T) {
 		t.Fatalf("registry was repointed to %q", cfg.Block.File)
 	}
 }
+
+// TestIdentityRenderQuotesOnlyALineInTheRunLinesShape: the proposal keeps
+// every line of the diff as written, so the patch still applies, except a
+// line that draws as two blank cells or more and then the Run line's word
+// (a context line of a file that says "Run" past a blank at its margin).
+// That line is quoted past its leading spaces, its carriage return kept at
+// its end, so no line of the proposal opens as the summary's Run line.
+func TestIdentityRenderQuotesOnlyALineInTheRunLinesShape(t *testing.T) {
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+	kept := []string{"--- a/README.md", "+++ b/README.md", "@@ -1,5 +1,5 @@", " Run the tests", "  - Run them all", "-old", "+  Run new", "   Running"}
+	diff := strings.Join(kept, "\n") + "\n  Run abcd x\n \u3000Run abcd y\r\n  \u0301run abcd z\n"
+	var b bytes.Buffer
+	renderProposal(&b, positioning.Proposal{Diffs: []positioning.SurfaceDiff{{Unified: diff}}})
+	got := b.String()
+	for _, l := range strings.Split(got, "\n") {
+		// "   Running" is kept: the word must stand alone, and
+		// blankCellsThenRun matches its letters only.
+		if l != "   Running" && blankCellsThenRun(strings.Replace(l, "run", "Run", 1)) {
+			t.Errorf("a line of the proposal opens with blank cells and the Run word: %q", l)
+		}
+	}
+	for _, want := range kept {
+		if !strings.Contains(got, "\n"+want+"\n") {
+			t.Errorf("the proposal does not keep %q as written:\n%q", want, got)
+		}
+	}
+	for _, want := range []string{"\n  \u201cRun abcd x\u201d\n", "\n \u201c?Run abcd y\u201d\r\n", "\n  \u201c\u0301run abcd z\u201d\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the proposal does not draw %q:\n%q", want, got)
+		}
+	}
+}

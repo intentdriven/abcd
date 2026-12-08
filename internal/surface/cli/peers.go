@@ -208,10 +208,18 @@ type reservationView struct {
 // sibling worktrees and the local branches of this checkout hold that this tree
 // does not, before a session captures, fixes or files anything.
 func newPeersCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
-		Use: "peers",
-		Long: "List what this checkout's peers hold that it does not, before capturing, fixing or\n" +
-			"filing anything. A peer is a linked worktree sharing this repository's git\n" +
+	var list bool
+	var show string
+	cmd := &cobra.Command{
+		Use: "peers [--list | --show <kind>]",
+		Long: "Count what this checkout's peers hold that it does not, before capturing, fixing or\n" +
+			"filing anything: the peers read and those skipped, the reservations held, and\n" +
+			"the records that differ here, one row per way they differ, each record counted\n" +
+			"once however many peers carry it: open there and not here, closed there and open\n" +
+			"here, drafted there and not here. --show open, closed or drafted lists one way's\n" +
+			"records, by id and title; --list lists each peer with its rows, then every\n" +
+			"reservation with its record, state, holder, effective expiry and footprint. A\n" +
+			"peer is a linked worktree sharing this repository's git\n" +
 			"common dir, read off its disk so an uncommitted capture is seen, or a local\n" +
 			"branch no worktree has checked out, read from the object store.\n\n" +
 			"Per peer, three kinds of row: an issue open there and absent here; an issue\n" +
@@ -223,7 +231,9 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			"two status folders is named with the reason and not read; a gone or refused\n" +
 			"worktree's branch is then read from the object store instead.\n\n" +
 			"Then the reservations on the shared remote: one fetch from origin of every\n" +
-			"abcd-reserved/ branch, with pruning, and of the default branch, then every\n" +
+			"abcd/reserve/ branch (and every abcd-reserved/ branch an older release\n" +
+			"wrote, a subject held under both shown once), with pruning, and of the\n" +
+			"default branch, then every\n" +
 			"reservation with its record, holder, footprint, effective expiry and state\n" +
 			"(live, expired, released, or unreadable with its reason and the end of its\n" +
 			"hold), a live drain lane's stage when its renewal names one, the worktree of\n" +
@@ -280,8 +290,19 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			"A worktree is named home-relative (~/...), or by its directory name when it\n" +
 			"sits outside HOME, on every stream. Exit 0 whatever the peers hold; exit 1 when\n" +
 			"the reservations could not be fetched; exit 2 outside a git checkout.",
-		Args: cobra.NoArgs,
+		Example: "  abcd peers\n  abcd peers --show open\n  abcd peers --list\n  abcd peers --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed(peersShowFlag) {
+				switch {
+				case list:
+					return refused(2, refusal.UsageFlagConflict, "abcd peers: --list lists every peer and --show the records of one kind; give one of them (nothing read)")
+				case *asJSON:
+					return refused(2, refusal.UsageFlagConflict, "abcd peers: --show narrows the text to one kind, and --json already carries every peer's rows; leave one out (nothing read)")
+				case !slices.Contains(peersShowKeys(), show):
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd peers: --show takes "+strings.Join(peersShowKeys(), ", ")+" (the value given is not repeated here; nothing read)")
+				}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -297,19 +318,31 @@ func newPeersCommand(asJSON *bool) *cobra.Command {
 			noteMachineHome(cmd.ErrOrStderr(), "abcd peers")
 			out := peersView(root, rep)
 			failed := addReservations(root, &out, time.Now())
-			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderPeers(w, out) }); err != nil {
+			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				switch {
+				case list:
+					renderPeersList(w, out)
+				case show != "":
+					renderPeersShow(w, out, show)
+				default:
+					writeSummary(w, peersSummary(out), false)
+				}
+			}); err != nil {
 				return err
 			}
 			noteHolderIDsRefused(cmd.ErrOrStderr(), "abcd peers", out.HolderIDsRefused)
 			noteHolderIDRefused(cmd.ErrOrStderr(), "abcd peers", out.HolderIDRefused)
 			if failed != "" {
 				// The last view is rendered; the failure is named and exits 1.
-				fmt.Fprintln(cmd.ErrOrStderr(), "abcd peers: "+failed)
+				writeFailed(cmd.ErrOrStderr(), "abcd peers", failed)
 				return exitWith(1, refusal.None, "")
 			}
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&list, peersListFlag, false, "list each peer with something to say and its rows, then every reservation with its holder, footprint and expiry; --json is the same report")
+	cmd.Flags().StringVar(&show, peersShowFlag, "", "list the records of one kind, each once, by id and title: "+strings.Join(peersShowKeys(), ", "))
+	return cmd
 }
 
 // peersView is the report as a surface shows it: paths and reasons redacted,
@@ -333,14 +366,8 @@ func peersView(root string, rep peers.Report) peersOutput {
 	return out
 }
 
-// renderPeers is the text form: one summary line, then a block only for a peer
-// with something to say, so a session reading it before every pick reads a
-// line or two, not one per worktree.
-func renderPeers(w io.Writer, out peersOutput) {
-	renderWorktreePeers(w, out)
-	renderReservations(w, out.reservationsBlock)
-}
-
+// renderWorktreePeers is the listing's peers: one summary line, then a block
+// only for a peer with something to say.
 func renderWorktreePeers(w io.Writer, out peersOutput) {
 	if out.Live == 0 && len(out.Skipped) == 0 {
 		fmt.Fprintln(w, "abcd peers — no peers")
@@ -348,35 +375,33 @@ func renderWorktreePeers(w io.Writer, out peersOutput) {
 	}
 	fmt.Fprintf(w, "abcd peers — %s, %s differing here%s\n",
 		countOf(out.Live, "live peer"), countOf(out.IDs, "record"), skippedNote(out.Skipped))
+	f := summaryFrame(w, false)
 	for _, p := range out.Peers {
 		if p.NotRead == "" && len(p.Rows) == 0 {
 			continue
 		}
-		fmt.Fprintf(w, "%s\n", termsafe.Sanitize(peerLabel(p)))
+		// The peer: its branch (or "detached"), its path, its source.
+		name := "(detached)"
+		if p.Branch != "" {
+			name = wholeField(f, p.Branch)
+		}
+		if p.Path != "" {
+			fmt.Fprintln(w, name+"  "+wholeField(f, p.Path)+"  ("+wholeField(f, string(p.Source))+")")
+		} else {
+			fmt.Fprintln(w, name+"  ("+wholeField(f, string(p.Source))+")")
+		}
 		if p.NotRead != "" {
-			fmt.Fprintf(w, "  not read: %s\n", termsafe.Sanitize(p.NotRead))
+			fmt.Fprintf(w, "  not read: %s\n", wholeField(f, p.NotRead))
 			continue
 		}
 		for _, r := range p.Rows {
-			line := fmt.Sprintf("  %s  %s", r.ID, rowPhrase(r))
 			if r.Title != "" {
-				line += " — " + r.Title
+				fmt.Fprintln(w, "  "+wholeField(f, r.ID)+"  "+wholeField(f, rowPhrase(r))+" — "+wholeField(f, r.Title))
+			} else {
+				fmt.Fprintln(w, "  "+wholeField(f, r.ID)+"  "+wholeField(f, rowPhrase(r)))
 			}
-			fmt.Fprintln(w, termsafe.Sanitize(line))
 		}
 	}
-}
-
-// peerLabel names a peer: its branch (or "detached"), its path, its source.
-func peerLabel(p peers.Peer) string {
-	name := p.Branch
-	if name == "" {
-		name = "(detached)"
-	}
-	if p.Path != "" {
-		return name + "  " + p.Path + "  (" + string(p.Source) + ")"
-	}
-	return name + "  (" + string(p.Source) + ")"
 }
 
 func rowPhrase(r peers.Row) string {
@@ -652,6 +677,13 @@ func (b *reservationsBlock) fillHolds(failed string, holds []claim.Hold, herr er
 	return failed
 }
 
+// writeFailed names on w why verb's read of origin failed, after its view
+// is rendered. failed carries git's own words from the fetch, so it is
+// written as a field.
+func writeFailed(w io.Writer, verb, failed string) {
+	fmt.Fprintln(w, verb+": "+wholeField(summaryFrame(w, false), failed))
+}
+
 // joinFailed is failed with msg after it, "; " between them.
 func joinFailed(failed, msg string) string {
 	if failed != "" {
@@ -660,9 +692,31 @@ func joinFailed(failed, msg string) string {
 	return msg
 }
 
+// lineSafe is a writer that takes one line per Write, as each fmt.Fprintln
+// and each fmt.Fprintf of a line ending in a newline makes, and writes it
+// with the home folder redacted and every control byte, line separator and
+// paragraph separator masked (termsafe.SanitizeLine), so a value a
+// reservation's writer chose can neither forge a line nor move the cursor.
+type lineSafe struct{ w io.Writer }
+
+func (s lineSafe) Write(p []byte) (int, error) {
+	body, nl := strings.CutSuffix(string(p), "\n")
+	line := termsafe.SanitizeLine(fsutil.RedactHome(body))
+	if nl {
+		line += "\n"
+	}
+	if _, err := io.WriteString(s.w, line); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
 // renderReservations is the reservations block of the text form: a heading
-// that dates the view, one line per reservation, and the live counts.
+// that dates the view, one line per reservation, and the live counts, each
+// line home-redacted and terminal-safe (lineSafe).
 func renderReservations(w io.Writer, out reservationsBlock) {
+	f := summaryFrame(w, false)
+	w = lineSafe{w}
 	if !out.View.Origin {
 		fmt.Fprintln(w, "reservations — this checkout has no remote named origin")
 		return
@@ -671,74 +725,77 @@ func renderReservations(w io.Writer, out reservationsBlock) {
 	case out.View.AgeSeconds == nil:
 		fmt.Fprintln(w, "reservations — nothing has been fetched here; the age of this view is unknown")
 	case out.FetchError != "":
-		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s); this fetch failed\n", ageText(*out.View.AgeSeconds), out.View.FetchedAt)
+		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s); this fetch failed\n", ageText(*out.View.AgeSeconds), wholeField(f, out.View.FetchedAt))
 	default:
-		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s)\n", ageText(*out.View.AgeSeconds), out.View.FetchedAt)
+		fmt.Fprintf(w, "reservations — as of the fetch %s ago (%s)\n", ageText(*out.View.AgeSeconds), wholeField(f, out.View.FetchedAt))
 	}
 	if len(out.Reservations) == 0 {
 		fmt.Fprintln(w, "  none")
 	}
+	// Every value a reservation's writer chose (its record, holder, stage,
+	// worktree, footprint, the reason it is unreadable) is a field.
 	for _, r := range out.Reservations {
+		rec := wholeField(f, r.Record)
 		var line string
 		switch r.State {
 		case claim.StateUnreadable:
-			line = fmt.Sprintf("  %s  unreadable (%s)  held until %s", r.Record, r.Unreadable, r.EffectiveExpiry)
+			line = "  " + rec + "  unreadable (" + wholeField(f, r.Unreadable) + ")  held until " + wholeField(f, r.EffectiveExpiry)
 			if r.HeldFromFetch {
 				line += ", counted from when this copy first fetched it"
 			}
 		case claim.StateReleased:
-			line = fmt.Sprintf("  %s  released (%s)  %s", r.Record, strings.ReplaceAll(r.ReleasedBy, "-", " "), r.Holder)
+			line = "  " + rec + "  released (" + wholeField(f, strings.ReplaceAll(r.ReleasedBy, "-", " ")) + ")  " + wholeField(f, r.Holder)
 		default:
-			line = fmt.Sprintf("  %s  %s  %s  until %s", r.Record, r.State, r.Holder, r.EffectiveExpiry)
+			line = "  " + rec + "  " + wholeField(f, r.State) + "  " + wholeField(f, r.Holder) + "  until " + wholeField(f, r.EffectiveExpiry)
 			if r.State == claim.StateLive && r.Stage != "" {
-				line += "  stage " + r.Stage
+				line += "  stage " + wholeField(f, r.Stage)
 			}
 		}
 		switch {
 		case r.Copy == claim.CopyThis:
 			line += "  (this copy)"
 		case r.Sibling != "":
-			line += fmt.Sprintf("  (from the worktree %q on this machine)", r.Sibling)
+			line += fmt.Sprintf("  (from the worktree %q on this machine)", wholeField(f, r.Sibling))
 		}
 		if len(r.Footprint) > 0 {
 			quoted := make([]string, len(r.Footprint))
-			for i, f := range r.Footprint {
-				quoted[i] = fmt.Sprintf("%q", f)
+			for i, p := range r.Footprint {
+				quoted[i] = fmt.Sprintf("%q", wholeField(f, p))
 			}
 			line += "  footprint " + strings.Join(quoted, ", ")
 		}
 		fmt.Fprintln(w, line)
 	}
 	for _, h := range out.ReleaseHolds {
-		fmt.Fprintln(w, "  "+h.Text)
+		fmt.Fprintln(w, "  "+wholeField(f, h.Text))
 	}
 	for _, st := range out.Settled {
 		for _, wd := range st.Settled {
 			// A skip is named below, from the tombstone that records it.
 			if wd.State == claim.WithdrawnRearmed || wd.State == claim.WithdrawnFoundArmed {
-				fmt.Fprintln(w, "  "+claim.SettledLine(st.Subject, wd))
+				fmt.Fprintln(w, "  "+wholeField(f, claim.SettledLine(st.Subject, wd)))
 			}
 		}
-		for _, f := range st.Failures {
-			fmt.Fprintln(w, "  "+f.Line())
+		for _, fl := range st.Failures {
+			fmt.Fprintln(w, "  "+wholeField(f, fl.Line()))
 		}
 		if st.Failed != "" {
-			fmt.Fprintln(w, "  "+st.Failed)
+			fmt.Fprintln(w, "  "+wholeField(f, st.Failed))
 		}
-		for _, line := range st.Notes() {
-			fmt.Fprintln(w, "  "+line)
+		for _, note := range st.Notes() {
+			fmt.Fprintln(w, "  "+wholeField(f, note))
 		}
 	}
 	for _, rw := range out.ReleaseWithdrawals {
-		for _, line := range rw.Lines() {
-			fmt.Fprintln(w, "  "+line)
+		for _, l := range rw.Lines() {
+			fmt.Fprintln(w, "  "+wholeField(f, l))
 		}
 	}
 	for _, l := range out.LostWithdrawals {
-		fmt.Fprintln(w, "  "+l.Line())
+		fmt.Fprintln(w, "  "+wholeField(f, l.Line()))
 	}
 	for _, l := range out.LapsedReleases {
-		fmt.Fprintln(w, "  "+l.Text)
+		fmt.Fprintln(w, "  "+wholeField(f, l.Text))
 	}
 	if len(out.LiveByHolder) > 0 {
 		names := make([]string, 0, len(out.LiveByHolder))
@@ -748,40 +805,40 @@ func renderReservations(w io.Writer, out reservationsBlock) {
 		sort.Strings(names)
 		parts := make([]string, len(names))
 		for i, n := range names {
-			parts[i] = fmt.Sprintf("%s %d", n, out.LiveByHolder[n])
+			parts[i] = fmt.Sprintf("%s %d", wholeField(f, n), out.LiveByHolder[n])
 		}
 		fmt.Fprintf(w, "  live: %s\n", strings.Join(parts, ", "))
 	}
 	if c := out.Ceiling; c != nil {
 		parts := []string{fmt.Sprintf("this copy %d", c.ThisCopy)}
 		for _, s := range c.Siblings {
-			parts = append(parts, fmt.Sprintf("%q %d", s.Name, s.Live))
+			parts = append(parts, fmt.Sprintf("%q %d", wholeField(f, s.Name), s.Live))
 		}
 		parts = append(parts, fmt.Sprintf("elsewhere %d", c.Elsewhere))
-		fmt.Fprintf(w, "  your holds: %s %d of %d (%s) (%s)\n", c.Holder, c.Live, c.Limit, c.LimitLayer, strings.Join(parts, ", "))
+		fmt.Fprintf(w, "  your holds: %s %d of %d (%s) (%s)\n", wholeField(f, c.Holder), c.Live, c.Limit, wholeField(f, c.LimitLayer), strings.Join(parts, ", "))
 		if c.Warning != "" {
-			fmt.Fprintf(w, "  warning: %s\n", c.Warning)
+			fmt.Fprintf(w, "  warning: %s\n", wholeField(f, c.Warning))
 		}
 		// Why the ceiling is the default, or why siblings count as
 		// elsewhere: --json carries it as the ceiling's note, and the text
 		// says it too, so a default is never read as a limit someone set.
 		if c.Note != "" {
-			fmt.Fprintf(w, "  note: %s\n", c.Note)
+			fmt.Fprintf(w, "  note: %s\n", wholeField(f, c.Note))
 		}
 	}
 	if iw := out.DrainInWork; iw != nil {
-		fmt.Fprintf(w, "  this drain: %s\n", inWorkLine(*iw, nil))
+		fmt.Fprintf(w, "  this drain: %s\n", wholeField(f, inWorkLine(*iw, nil)))
 	}
 	for _, h := range out.HandBacksByHolder {
-		fmt.Fprintf(w, "  handed back by %s in the last day:\n", h.Holder)
+		fmt.Fprintf(w, "  handed back by %s in the last day:\n", wholeField(f, h.Holder))
 		for _, hb := range h.HandBacks {
-			fmt.Fprintf(w, "    %s  %s  at %s\n", hb.Record, hb.Kind, hb.ReleasedAt)
+			fmt.Fprintf(w, "    %s  %s  at %s\n", wholeField(f, hb.Record), wholeField(f, hb.Kind), wholeField(f, hb.ReleasedAt))
 		}
 		if h.More > 0 {
 			fmt.Fprintf(w, "    and %d more\n", h.More)
 		}
 	}
 	if out.DerivedUnchecked != "" {
-		fmt.Fprintf(w, "  not checked: which records are finished on origin's default branch (%s)\n", out.DerivedUnchecked)
+		fmt.Fprintf(w, "  not checked: which records are finished on origin's default branch (%s)\n", wholeField(f, out.DerivedUnchecked))
 	}
 }

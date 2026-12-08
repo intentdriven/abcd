@@ -99,8 +99,8 @@ func TestBareLibraryRendersBothHalves(t *testing.T) {
 		if !strings.Contains(stdout, "memory") || !strings.Contains(stdout, "page") {
 			t.Errorf("the memory half is not rendered:\n%s", stdout)
 		}
-		if !strings.Contains(stdout, "no sources corpus") || !strings.Contains(stdout, "abcd library init") {
-			t.Errorf("the corpus half is not one line naming `abcd library init`:\n%s", stdout)
+		if !strings.Contains(stdout, "! Sources corpus: none\n    abcd library init\n") {
+			t.Errorf("the corpus half is not one warning naming `abcd library init`:\n%s", stdout)
 		}
 		noHomePath(t, home, stdout+stderr)
 
@@ -130,11 +130,11 @@ func TestBareLibraryRendersBothHalves(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("bare library with a corpus outside a checkout exited %d, want 0\n%s%s", code, stdout, stderr)
 		}
-		if !strings.Contains(stdout, "corpus") || !strings.Contains(stdout, "0 confidential, 0 public") {
+		if !strings.Contains(stdout, "\n  0 sources\n") || !strings.Contains(stdout, "\n  0 ledger lines\n") {
 			t.Errorf("the corpus half is not rendered:\n%s", stdout)
 		}
-		if !strings.Contains(stdout, "memory") || !strings.Contains(stdout, "checkout") {
-			t.Errorf("the memory half is not one line naming the checkout it needs:\n%s", stdout)
+		if !strings.Contains(stdout, "! Memory store: none here") || !strings.Contains(stdout, "checkout") {
+			t.Errorf("the memory half is not one warning naming the checkout it needs:\n%s", stdout)
 		}
 	})
 

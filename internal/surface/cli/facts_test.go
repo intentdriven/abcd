@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/condition"
 	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/intent"
@@ -198,7 +199,10 @@ func closedSets() map[[2]string][]string {
 		{"abcd capture", "production-mode"}:         provenance.ModeNames(),
 		{"abcd capture promote", "production-mode"}: provenance.ModeNames(),
 		{"abcd capture resolve", "production-mode"}: provenance.ModeNames(),
+		{"abcd decide", "door"}:                     decisions.Doors(),
+		{"abcd decide", "risk"}:                     decisions.Risks(),
 		{"abcd capture wontfix", "production-mode"}: provenance.ModeNames(),
+		{"abcd checklist", "state"}:                 enumWords(checklist.States()),
 		{"abcd checklist set", "state"}:             enumWords(checklist.States()),
 		{"abcd history capture", "kind"}:            history.Routes(),
 		{"abcd history reconstruct", "mode"}:        history.ReconstructModes(),

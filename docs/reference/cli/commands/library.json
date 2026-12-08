@@ -10,6 +10,10 @@
           "name": "corpus",
           "type": "string",
           "persistent": true
+        },
+        {
+          "name": "list",
+          "type": "bool"
         }
       ],
       "inputs": [],

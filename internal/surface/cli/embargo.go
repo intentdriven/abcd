@@ -27,6 +27,7 @@ const embargoStore = "the embargo store"
 // public ledger, from intake to closing or publication
 // (adr-2610120558328615).
 func newEmbargoCommand(asJSON *bool) *cobra.Command {
+	var list bool
 	cmd := &cobra.Command{
 		Use: "embargo",
 		Long: "Keep this repository's private security advisories private until their fix\n" +
@@ -40,12 +41,13 @@ func newEmbargoCommand(asJSON *bool) *cobra.Command {
 			"token. close and publish each act on GitHub only with --approve naming the\n" +
 			"digest of exactly the text or plan they showed, and a host passes it only\n" +
 			"after the person, in that session, has seen it and said yes.\n\n" +
-			"Bare, it lists each advisory judged a vulnerability and not yet closed or\n" +
-			"published: ready to publish when a published release holds every fix commit\n" +
-			"recorded for it (`abcd embargo fixed`, or the fix commit its private record,\n" +
-			"resolved in the store, names), naming that release and the publish command\n" +
-			"that shows its plan; waiting, with why, when its fix is recorded and not yet\n" +
-			"in one; or with no fix recorded. Which release holds a fix is read from the\n" +
+			"Bare, it counts each advisory judged a vulnerability and not yet closed or\n" +
+			"published by its state, and --list lists each by its record and advisory id:\n" +
+			"ready to publish when a published release holds every fix commit recorded for\n" +
+			"it (`abcd embargo fixed`, or the fix commit its private record, resolved in\n" +
+			"the store, names), with the publish command that shows its plan, naming that\n" +
+			"release; waiting, with why, when its fix is recorded and not yet in one; or\n" +
+			"with no fix recorded. Which release holds a fix is read from the\n" +
 			"commits as stored; origin's tags and GitHub's release are read only for a\n" +
 			"release tag that holds one. Bare writes nothing and publishes nothing; `abcd\n" +
 			"embargo queue` is the act that queues a step for the person's return.\n\n" +
@@ -61,9 +63,16 @@ func newEmbargoCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return embargoFailure(verb, err)
 			}
-			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderEmbargoStatus(w, res) })
+			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				if list {
+					writeSummary(w, embargoRowsSummary(res), false)
+					return
+				}
+				writeSummary(w, embargoSummary(res), false)
+			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "list each advisory held, by state, with its record and advisory id; writes nothing")
 	cmd.AddCommand(newEmbargoIntakeCommand(asJSON), newEmbargoTriageCommand(asJSON), newEmbargoFixedCommand(asJSON),
 		newEmbargoQueueCommand(asJSON), newEmbargoCloseCommand(asJSON), newEmbargoCheckCommand(asJSON), newEmbargoPublishCommand(asJSON))
 	return cmd
@@ -164,26 +173,6 @@ func queuedSoFar(ids []string) string {
 func embargoPublishStep(r embargo.ReadyAdvisory) string {
 	return "Publish the advisory held under embargo as " + r.IssueID + ": its fix is in the published release " + r.Release +
 		". Run `" + r.PublishWith + "`, read the plan, and approve it if it is right."
-}
-
-func renderEmbargoStatus(w io.Writer, out embargo.StatusResult) {
-	if out.NoStore {
-		fmt.Fprintln(w, "abcd embargo — this repository has no embargo store on this machine, so nothing is held under embargo here")
-		fmt.Fprintln(w, "next: abcd embargo intake (reads the advisories GitHub holds in triage and draft)")
-		return
-	}
-	fmt.Fprintf(w, "abcd embargo — %s ready to publish, %s waiting on a release, %s with no fix recorded\n",
-		advisoryCount(len(out.Ready)), advisoryCount(len(out.Waiting)), advisoryCount(len(out.NoFix)))
-	for _, r := range out.Ready {
-		fmt.Fprintf(w, "  ready to publish: %s (%s), its fix in the published release %s; show the plan with: %s\n",
-			r.GHSAID, r.IssueID, r.Release, r.PublishWith)
-	}
-	for _, r := range out.Waiting {
-		fmt.Fprintf(w, "  waiting: %s (%s): %s\n", r.GHSAID, r.IssueID, termsafe.Sanitize(r.Reason))
-	}
-	for _, r := range out.NoFix {
-		fmt.Fprintf(w, "  no fix recorded: %s (%s); once its fix lands, record it with: abcd embargo fixed %s <commit>\n", r.GHSAID, r.IssueID, r.IssueID)
-	}
 }
 
 func newEmbargoFixedCommand(asJSON *bool) *cobra.Command {

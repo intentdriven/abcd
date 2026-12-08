@@ -436,6 +436,10 @@ func renderDriveYours(w io.Writer, y *driveYours) {
 		return
 	}
 	fmt.Fprintln(w, "  yours, to decide or to fix:")
+	// Each wrapped row is drawn as a field: a title is another author's
+	// words, and a row of it opening with the Run line's word is quoted, so
+	// no row of the list reads as a command the person is told to run.
+	sf := summaryFrame(w, false)
 	for _, e := range y.Entries {
 		// The id is one word, so the wrap never breaks it.
 		for i, l := range f.Wrap(e.ID+" "+e.Title, width-6) {
@@ -443,14 +447,14 @@ func renderDriveYours(w io.Writer, y *driveYours) {
 			if i == 0 {
 				lead = "    ! "
 			}
-			fmt.Fprintln(w, lead+l)
+			fmt.Fprintln(w, lead+wholeField(sf, l))
 		}
 		ask := e.Outcome
 		if e.Ask != "" {
 			ask += ": " + e.Ask
 		}
 		for _, l := range f.Wrap(ask, width-6) {
-			fmt.Fprintln(w, "      "+l)
+			fmt.Fprintln(w, "      "+wholeField(sf, l))
 		}
 		if e.Command != "" {
 			fmt.Fprintln(w, "      "+f.Mask(e.Command))

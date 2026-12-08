@@ -13,6 +13,10 @@ const (
 	DecideNotProposed  Code = "decide/not-proposed"
 	DecideNoAcceptor   Code = "decide/no-acceptor"
 	DecideMalformedADR Code = "decide/malformed-adr"
+	// decide --reviewed's refusals (spc-2610040741034208 step 6, D39).
+	DecidePersonOnly      Code = "decide/person-only"
+	DecideUnknownDecision Code = "decide/unknown-decision"
+	DecideAlreadyReviewed Code = "decide/already-reviewed"
 
 	// ideate's own refusals.
 	IdeateOutsideCheckout   Code = "ideate/outside-checkout"
@@ -67,12 +71,13 @@ func init() {
 		},
 		Entry{
 			Code:    DecideNoAcceptor,
-			Summary: "git has no author name here to stamp as the one accepting the decision",
-			Explanation: "decide accept stamps accepted_by with the checkout's git author name, the name\n" +
-				"a commit of the change would carry, and none is set, or it is blank or carries a\n" +
-				"control character. Set user.name and run it again. Nothing was written.",
-			Next:     "abcd decide accept <adr-id>",
-			RaisedBy: []string{"abcd decide accept"},
+			Summary: "git has no author name here to stamp as the one accepting or reviewing the decision",
+			Explanation: "decide accept stamps accepted_by, and decide --reviewed stamps reviewed_by, with\n" +
+				"the checkout's git author name, the name a commit of the change would carry, and\n" +
+				"none is set, or it is blank or carries a control character. Set user.name and run\n" +
+				"it again. Nothing was written.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd decide", "abcd decide accept"},
 		},
 		Entry{
 			Code:    DecideMalformedADR,
@@ -83,6 +88,37 @@ func init() {
 				"hand, then accept it. Nothing was written.",
 			Next:     "abcd decide accept <adr-id>",
 			RaisedBy: []string{"abcd decide accept"},
+		},
+		Entry{
+			Code:    DecidePersonOnly,
+			Summary: "marking a decision reviewed is a person's act, typed at a terminal, and a check of it failed",
+			Explanation: "decide --reviewed writes its mark only when the away record does not hold (and\n" +
+				"can be read), the process is no part of a run, no agent abcd launched and no agent\n" +
+				"host's session, standard input and output are both a terminal, and the person\n" +
+				"types the decision's id back when it is shown. The refusal names the check that\n" +
+				"failed; back from away, `abcd mode back` ends the away record. No flag answers for\n" +
+				"the person. Nothing was written.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd decide"},
+		},
+		Entry{
+			Code:    DecideUnknownDecision,
+			Summary: "the id given is not a decision id, or names no decision record the folder's reader reads",
+			Explanation: "decide --reviewed takes the id of one decision, dcn-<digits>, and the id given\n" +
+				"is not one, or no record under .abcd/work/decisions/ carries it, or the record\n" +
+				"that does cannot be read as one: the refusal says which. `abcd decide` lists the\n" +
+				"decisions. Nothing was written.",
+			Next:     "abcd decide",
+			RaisedBy: []string{"abcd decide"},
+		},
+		Entry{
+			Code:    DecideAlreadyReviewed,
+			Summary: "the decision is already marked reviewed, and a mark is never overwritten",
+			Explanation: "The record carries a review mark, who marked it and when, and marking it again\n" +
+				"would overwrite the stamp that says so. The refusal names the mark it found.\n" +
+				"Nothing was written.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd decide"},
 		},
 		Entry{
 			Code:        IdeateOutsideCheckout,

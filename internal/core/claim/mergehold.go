@@ -190,8 +190,13 @@ func mergeHoldOf(holds []Hold) MergeHold {
 
 // ReleaseTracking is the pattern every release reservation's tracking ref
 // matches as last fetched (`git for-each-ref` takes it), for a reader that
-// counts them before it judges the hold.
-const ReleaseTracking = TrackingPrefix + releasePrefix + "*"
+// counts them before it judges the hold, and LegacyReleaseTracking the
+// pattern of those an older release wrote under the old name (folder.go),
+// which such a reader passes beside it.
+const (
+	ReleaseTracking       = TrackingPrefix + releasePrefix + "*"
+	LegacyReleaseTracking = LegacyTrackingPrefix + releasePrefix + "*"
+)
 
 // MergeHoldsContext is MergeHolds read-only and bound to ctx, for a reader on
 // a deadline that must write nothing (the stop check): the same view of the

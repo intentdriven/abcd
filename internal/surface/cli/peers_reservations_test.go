@@ -60,7 +60,7 @@ func decodePeers(t *testing.T, out string) peersJSON {
 // hostile or hand-made reservation arrives in.
 func pushTip(t *testing.T, dir, id, msg string) string {
 	t.Helper()
-	return gittest.PushEmptyTreeCommit(t, dir, "refs/heads/abcd-reserved/"+id, msg)
+	return gittest.PushEmptyTreeCommit(t, dir, "refs/heads/abcd/reserve/"+id, msg)
 }
 
 // TestPeersFetchesAndListsEveryReservationWithCounts is C16: a checkout that
@@ -141,21 +141,23 @@ func TestPeersFetchesAndListsEveryReservationWithCounts(t *testing.T) {
 		t.Errorf("the worktree rows changed: %+v", got.Peers)
 	}
 
-	text := func() string {
-		code, out, errOut := reserveRun(t, r, "peers")
-		if code != 0 {
-			t.Fatalf("peers: exit %d\n%s%s", code, out, errOut)
-		}
-		return out
-	}()
+	// `peers --list` lists the peers' rows, then every reservation, as
+	// `status --list` lists them.
+	code, text, errOut := reserveRun(t, r, "peers", "--list")
+	if code != 0 {
+		t.Fatalf("peers: exit %d\n%s%s", code, text, errOut)
+	}
 	for _, want := range []string{"iss-100", "reservations", "iss-5", `"a.go"`, octo, "live", quinn, "released"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the text listing lacks %q:\n%s", want, text)
 		}
 	}
+	if code, listed, errOut := reserveRun(t, r, "status", "--list"); code != 0 || !strings.Contains(listed, `"a.go"`) {
+		t.Errorf("status: exit %d\n%s%s", code, listed, errOut)
+	}
 
 	// A branch origin no longer holds is pruned from the listing.
-	gitCmd(t, w.origin, "update-ref", "-d", "refs/heads/abcd-reserved/iss-6")
+	gitCmd(t, w.origin, "update-ref", "-d", "refs/heads/abcd/reserve/iss-6")
 	_, raw, _ = reserveRun(t, r, "peers", "--json")
 	for _, res := range decodePeers(t, raw).Reservations {
 		if res.Record == "iss-6" {
@@ -186,7 +188,7 @@ func TestPeersQuotesAHostileReservation(t *testing.T) {
 		"Abcd-Expires-At: "+now.Add(time.Hour).Format(time.RFC3339)+"\n")
 
 	r := w.clone(t, "r", quinnMail)
-	code, text, stderr := reserveRun(t, r, "peers")
+	code, text, stderr := reserveRun(t, r, "status", "--list")
 	if code != 0 {
 		t.Fatalf("peers: exit %d\n%s%s", code, text, stderr)
 	}
@@ -256,7 +258,7 @@ func TestPeersRendersTheLastViewWhenTheFetchFails(t *testing.T) {
 	}
 	noHomePath(t, w.home, raw+stderr)
 
-	code, text, stderr := reserveRun(t, r, "peers")
+	code, text, stderr := reserveRun(t, r, "status", "--list")
 	if code != 1 || !strings.Contains(text, "iss-5") || !strings.Contains(text, "as of the fetch") {
 		t.Fatalf("the text form with origin gone: exit %d\n%s%s", code, text, stderr)
 	}
@@ -267,7 +269,7 @@ func TestPeersRendersTheLastViewWhenTheFetchFails(t *testing.T) {
 // before.
 func TestPeersWithoutAnOriginListsNoReservations(t *testing.T) {
 	_, repo := peerCheckout(t)
-	code, text, stderr := reserveRun(t, repo, "peers")
+	code, text, stderr := reserveRun(t, repo, "peers", "--list")
 	if code != 0 || !strings.Contains(text, "no peers") {
 		t.Fatalf("peers with no origin: exit %d\n%s%s", code, text, stderr)
 	}
@@ -318,7 +320,7 @@ func TestPeersShowsTheReleaseHold(t *testing.T) {
 	if got.LiveByHolder[id] != 1 {
 		t.Fatalf("live_by_holder = %v; want P's holder id 1, the release outside the count", got.LiveByHolder)
 	}
-	_, text, _ := reserveRun(t, r, "peers")
+	_, text, _ := reserveRun(t, r, "status", "--list")
 	if !strings.Contains(text, "\n  release v0.16.0 being cut by "+id+" (claimed): merges are held; the hold lapses at ") || !strings.Contains(text, "rel-v0.16.0  live  "+id) {
 		t.Fatalf("the text listing lacks the hold line:\n%s", text)
 	}
@@ -340,7 +342,7 @@ func TestPeersShowsTheReleaseHold(t *testing.T) {
 			t.Fatalf("the tagged release = %+v; want released by its tag", res)
 		}
 	}
-	if _, text, _ = reserveRun(t, r, "peers"); strings.Contains(text, "merges are held") {
+	if _, text, _ = reserveRun(t, r, "status", "--list"); strings.Contains(text, "merges are held") {
 		t.Fatalf("a tagged release still shows its hold:\n%s", text)
 	}
 }

@@ -21,6 +21,7 @@ const labStore = "the lab store"
 // and harvest a lab in the machine-scoped lab store, writing nothing into the
 // repository it studies.
 func newLabCommand(asJSON *bool) *cobra.Command {
+	var list bool
 	cmd := &cobra.Command{
 		Use: "lab",
 		Long: "A lab is a throwaway world pinned at one commit of this repository, run to\n" +
@@ -28,8 +29,9 @@ func newLabCommand(asJSON *bool) *cobra.Command {
 			lab.StoreDisplay + "/<root-sha>/<lab-id>/ (the same root-commit key the transcript\n" +
 			"store uses), and its knowledge enters the record only through capture:\n" +
 			"nothing any lab verb does writes into the repository.\n\n" +
-			"Bare `abcd lab` lists this repository's labs, read-only: each lab's pin,\n" +
-			"probe count, and whether a gate holds it halted.\n\n" +
+			"Bare `abcd lab` counts this repository's labs by what moves each on, read-only;\n" +
+			"--list lists each lab, its probe count, its question and whether a gate holds\n" +
+			"it halted, and --json adds its pin.\n\n" +
 			"A gate refusal halts the lab and is recorded as a finding in its findings\n" +
 			"log rather than adapted around: the preflight and the retraction sweep exit 1\n" +
 			"on a refusal, write their artefact, and hold the lab halted — no probe is\n" +
@@ -46,9 +48,16 @@ func newLabCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return labFailure("abcd lab", err)
 			}
-			return render(cmd.OutOrStdout(), *asJSON, ls, func(w io.Writer) { renderLabList(w, ls) })
+			return render(cmd.OutOrStdout(), *asJSON, ls, func(w io.Writer) {
+				if list {
+					writeSummary(w, labRowsSummary(ls), false)
+					return
+				}
+				writeSummary(w, labSummary(ls), false)
+			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "list every lab, its probe count, question and halts; writes nothing")
 	cmd.AddCommand(newLabMintCommand(asJSON), newLabPreflightCommand(asJSON), newLabRecordCommand(asJSON),
 		newLabSweepCommand(asJSON), newLabHarvestCommand(asJSON), newLabMatrixCommand(asJSON))
 	return cmd
@@ -258,27 +267,6 @@ func labFailure(verb string, err error) error {
 		return &exitError{Code: 1, Msg: verb + ": " + err.Error()}
 	}
 	return fmt.Errorf("%s: %w", verb, err)
-}
-
-func renderLabList(w io.Writer, ls lab.Listing) {
-	if len(ls.Labs) == 0 {
-		fmt.Fprintln(w, "abcd lab — no labs for this repository (mint one: abcd lab mint \"<question>\")")
-		return
-	}
-	fmt.Fprintf(w, "abcd lab — %s in %s\n", countOf(len(ls.Labs), "lab"), ls.Store)
-	for _, s := range ls.Labs {
-		state := countOf(s.Probes, "probe")
-		if s.Missing {
-			state = "home missing"
-		}
-		if len(s.Halted) > 0 {
-			state += ", HALTED by its " + strings.Join(s.Halted, " and ")
-		}
-		fmt.Fprintf(w, "  %s  pin %s  %s — %s\n", s.ID, s.Pin[:12], state, termsafe.Sanitize(s.Question))
-	}
-	if ls.Unparsed > 0 {
-		fmt.Fprintf(w, "  (%s in the registry could not be read)\n", countOf(ls.Unparsed, "line"))
-	}
 }
 
 func verdict(passed bool) string {

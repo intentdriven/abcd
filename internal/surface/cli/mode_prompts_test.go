@@ -9,9 +9,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 )
 
-// Bare `abcd mode` lists the recorded prompts, newest first, in plain words:
-// the session, what it wanted, since when, and whether it was refused and the
-// agent went on or it is still waiting; --json carries them under `prompts`.
+// Bare `abcd mode` counts the recorded prompts by outcome, and `abcd mode
+// --list` lists them, newest first: whether each was refused or is waiting,
+// what it wanted, since when and which session; --json carries them under
+// `prompts`.
 func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 	root := awayCheckout(t)
 	t.Chdir(root)
@@ -29,13 +30,24 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 		Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptRefused}, now.Add(-2*promptsShownFor)); err != nil {
 		t.Fatal(err)
 	}
-	stdout, stderr, err := runSplit(t, "", "mode")
+	bare, stderr, err := runSplit(t, "", "mode")
 	if err != nil {
 		t.Fatalf("mode: %v\n%s", err, stderr)
 	}
-	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if lines[0] != "managed" {
-		t.Fatalf("the first line is not the state: %q", stdout)
+	for _, want := range []string{"\n  abcd mode\n\n  managed\n", "\n  2 prompts met nobody\n", "Waited for an answer", "Refused, agent went on", "Run abcd mode --list"} {
+		if !strings.Contains(bare, want) {
+			t.Errorf("bare mode misses %q:\n%s", want, bare)
+		}
+	}
+	if strings.Contains(bare, "s-first") || strings.Contains(bare, "s-stale") {
+		t.Errorf("bare mode lists a prompt, or one past the window:\n%s", bare)
+	}
+	stdout, stderr, err := runSplit(t, "", "mode", "--list")
+	if err != nil {
+		t.Fatalf("mode --list: %v\n%s", err, stderr)
+	}
+	if !strings.HasPrefix(stdout, "\n  abcd mode list\n\n") {
+		t.Fatalf("mode --list does not open with its frame: %q", stdout)
 	}
 	second, first := strings.Index(stdout, "s-second"), strings.Index(stdout, "s-first")
 	if second < 0 || first < 0 || second > first {
@@ -45,8 +57,7 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 		t.Errorf("a prompt past the window is listed:\n%s", stdout)
 	}
 	for _, want := range []string{
-		`"git push origin …"`, "refused", "went on",
-		"Claude needs your permission to use Write", "still waiting",
+		"Refused · git push origin …", "Waiting · Claude needs your permission",
 		now.Add(-time.Hour).Local().Format("15:04"),
 	} {
 		if !strings.Contains(stdout, want) {
@@ -80,11 +91,11 @@ func TestBareModeListsTheRecordedPrompts(t *testing.T) {
 // approval prompt when no tool was named, never with an empty quote.
 func TestPromptLineWithNoMessageKept(t *testing.T) {
 	at := time.Date(2026, 11, 29, 3, 17, 0, 0, time.UTC)
-	for tool, want := range map[string]string{"Edit": "an approval prompt for Edit open", "": "an approval prompt open"} {
-		line := promptLine(autonomy.Prompt{At: at, Session: "s-one", Tool: tool,
-			Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptWaiting})
-		if !strings.Contains(line, want) || strings.Contains(line, `""`) {
-			t.Errorf("tool %q: line %q, want %q and no empty quote", tool, line, want)
+	for tool, want := range map[string]string{"Edit": "an approval prompt for Edit", "": "an approval prompt"} {
+		m := modePromptsSummary(modeOutput{Prompts: []autonomy.Prompt{{At: at, Session: "s-one", Tool: tool,
+			Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptWaiting}}})
+		if len(m.Body) != 1 || m.Body[0].Text != want || strings.Contains(m.Body[0].Text, `""`) {
+			t.Errorf("tool %q: body %+v, want %q and no empty quote", tool, m.Body, want)
 		}
 	}
 }

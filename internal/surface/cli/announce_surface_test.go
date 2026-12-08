@@ -26,11 +26,11 @@ import (
 // statusTipAt is the status branch's head on origin, "" when absent.
 func (w *reserveWorld) statusTipAt(t *testing.T, name string) string {
 	t.Helper()
-	return gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd-status/"+name)
+	return gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd/status/"+name)
 }
 
 // legacyAnnounce appends to origin the announcement a release before the
-// holder id sent: "merging #<item>" on abcd-status/<login>, carrying the login
+// holder id sent: "merging #<item>" on abcd/status/<login>, carrying the login
 // as its sender, sent now for thirty minutes; it returns the branch's new tip.
 // Only such a branch names an account the forge's record can be asked about.
 func (w *reserveWorld) legacyAnnounce(t *testing.T, login, item string) string {
@@ -91,12 +91,12 @@ func TestAnnounceSendsAndSaysSo(t *testing.T) {
 	}
 	id := heldBy(t, p)
 	tip := w.statusTipAt(t, id)
-	if got.Kind != "merging" || got.Item != "#1012" || got.Sender != id || got.Branch != "abcd-status/"+id ||
+	if got.Kind != "merging" || got.Item != "#1012" || got.Sender != id || got.Branch != "abcd/status/"+id ||
 		got.Commit != tip || tip == "" || got.Attempts != 1 || got.SentAt == "" || got.ExpiresAt == "" {
 		t.Fatalf("--json %+v, origin's tip %q", got, tip)
 	}
 	code, stdout, stderr = reserveRun(t, p, "announce", "merged", "1012")
-	want := regexp.MustCompile(`^abcd announce: sent "merged #1012" as ` + id + ` on abcd-status/` + id + `, standing until \S+Z \(30m0s\)\n$`)
+	want := regexp.MustCompile(`^abcd announce: sent "merged #1012" as ` + id + ` on abcd/status/` + id + `, standing until \S+Z \(30m0s\)\n$`)
 	if code != 0 || !want.MatchString(stdout) {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want %s", code, stdout, stderr, want)
 	}
@@ -129,7 +129,7 @@ func TestAnnounceUsageErrorsPushNothing(t *testing.T) {
 			t.Errorf("%s: exit %d, stderr %q, stdout %q; want exit 2 and %q", tc.name, code, stderr, stdout, tc.want)
 		}
 	}
-	if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd-status/"); tip != "" {
+	if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd/status/"); tip != "" {
 		t.Fatalf("a refused announcement reached origin: %s", tip)
 	}
 }
@@ -172,7 +172,7 @@ func TestAnnounceIsHeldToTheEmbargoStore(t *testing.T) {
 		if code != 2 || !strings.Contains(stderr, "an announcement about "+held+" is refused: the embargo store on this machine holds it") {
 			t.Fatalf("announce %s: exit %d, stderr %q, stdout %q; want the embargo refusal", held, code, stderr, stdout)
 		}
-		if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd-status/"); tip != "" {
+		if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd/status/"); tip != "" {
 			t.Fatalf("an embargoed announcement reached origin: %s", tip)
 		}
 		if code, _, stderr := reserveRun(t, p, "announce", "merged", "#9"); code != 0 {
@@ -201,7 +201,7 @@ func TestAnnounceIsHeldToTheEmbargoStore(t *testing.T) {
 		if code != 2 || !strings.Contains(stderr, "the embargo store on this machine could not be checked") {
 			t.Fatalf("exit %d, stderr %q, stdout %q; want the refusal", code, stderr, stdout)
 		}
-		if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd-status/"); tip != "" {
+		if tip := gitCmd(t, w.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/abcd/status/"); tip != "" {
 			t.Fatalf("an unchecked announcement reached origin: %s", tip)
 		}
 	})
@@ -226,13 +226,13 @@ func TestAnnounceNeverShowsAToolsIdentity(t *testing.T) {
 	var shown strings.Builder
 	code, stdout, stderr := reserveRun(t, p, "announce", "merging", "#1012")
 	id := heldBy(t, p)
-	if code != 0 || !strings.Contains(stdout, `sent "merging #1012" as `+id+` on abcd-status/`+id) || strings.Contains(stdout, "octo-person") {
+	if code != 0 || !strings.Contains(stdout, `sent "merging #1012" as `+id+` on abcd/status/`+id) || strings.Contains(stdout, "octo-person") {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want it sent as the token's account", code, stdout, stderr)
 	}
 	shown.WriteString(stdout + stderr)
 	code, stdout, stderr = reserveRun(t, p, "announce", "merged", "#1012", "--json")
 	var got announceJSON
-	if err := json.Unmarshal([]byte(stdout), &got); code != 0 || err != nil || got.Sender != id || got.Branch != "abcd-status/"+id {
+	if err := json.Unmarshal([]byte(stdout), &got); code != 0 || err != nil || got.Sender != id || got.Branch != "abcd/status/"+id {
 		t.Fatalf("--json: exit %d, %v, %+v, stderr %q; want it sent as the token's account", code, err, got, stderr)
 	}
 	shown.WriteString(stdout + stderr)
@@ -240,7 +240,7 @@ func TestAnnounceNeverShowsAToolsIdentity(t *testing.T) {
 		t.Fatal("the forge was never asked; the sender cannot have come from the token")
 	}
 	const person = "octo-person <4242+octo-person@users.noreply.github.com>"
-	if who := gitCmd(t, w.origin, "log", "--format=%an <%ae>|%cn <%ce>", "refs/heads/abcd-status/"+id); who != person+"|"+person+"\n"+person+"|"+person {
+	if who := gitCmd(t, w.origin, "log", "--format=%an <%ae>|%cn <%ce>", "refs/heads/abcd/status/"+id); who != person+"|"+person+"\n"+person+"|"+person {
 		t.Fatalf("the announcements are authored and committed by\n%s\nwant %s in both roles", who, person)
 	}
 
@@ -288,12 +288,12 @@ func TestAnnounceSaysWhatBecameOfThePushOnAnUnclassedFailure(t *testing.T) {
 	}{
 		{"before any push", &claim.AnnounceError{Err: errors.New("git said nothing"), Pushes: 0},
 			"abcd announce: git said nothing; not sent, and nothing was pushed", "may have"},
-		{"after refused pushes", &claim.AnnounceError{Err: errors.New("git said nothing"), Pushes: 2, Branch: "abcd-status/octo"},
-			"abcd announce: git said nothing; not sent as far as git reported, but origin refused 2 earlier pushes to abcd-status/octo " +
-				"and a refused push may still have reached it: fetch origin and look at abcd-status/octo before announcing again", "nothing was pushed"},
-		{"after one refused push", &claim.AnnounceError{Err: errors.New("git said nothing"), Pushes: 1, Branch: "abcd-status/octo"},
-			"abcd announce: git said nothing; not sent as far as git reported, but origin refused 1 earlier push to abcd-status/octo " +
-				"and a refused push may still have reached it: fetch origin and look at abcd-status/octo before announcing again", "pushes"},
+		{"after refused pushes", &claim.AnnounceError{Err: errors.New("git said nothing"), Pushes: 2, Branch: "abcd/status/octo"},
+			"abcd announce: git said nothing; not sent as far as git reported, but origin refused 2 earlier pushes to abcd/status/octo " +
+				"and a refused push may still have reached it: fetch origin and look at abcd/status/octo before announcing again", "nothing was pushed"},
+		{"after one refused push", &claim.AnnounceError{Err: errors.New("git said nothing"), Pushes: 1, Branch: "abcd/status/octo"},
+			"abcd announce: git said nothing; not sent as far as git reported, but origin refused 1 earlier push to abcd/status/octo " +
+				"and a refused push may still have reached it: fetch origin and look at abcd/status/octo before announcing again", "pushes"},
 		{"a refusal", &claim.NotSentError{Reason: "origin refused the push: no"},
 			"abcd announce: not sent: origin refused the push: no\n", "nothing was pushed"},
 	} {
@@ -325,7 +325,7 @@ func TestAnnounceSaysAPushMayHaveLandedWhenTheBranchCannotBeReadBack(t *testing.
 	code, stdout, stderr := reserveRun(t, p, "announce", "merging", "#1012")
 	if code != 2 || stdout != "" || strings.Contains(stderr, "nothing was pushed") || strings.Contains(stderr, "not sent: ") ||
 		!strings.Contains(stderr, "refused here") ||
-		!strings.Contains(stderr, "origin refused 1 earlier push to abcd-status/"+heldBy(t, p)+" and a refused push may still have reached it") {
+		!strings.Contains(stderr, "origin refused 1 earlier push to abcd/status/"+heldBy(t, p)+" and a refused push may still have reached it") {
 		t.Fatalf("exit %d, stderr %q, stdout %q; want exit 2 saying the push may have reached origin", code, stderr, stdout)
 	}
 }

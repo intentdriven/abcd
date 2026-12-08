@@ -23,7 +23,7 @@ func boardCheckout(t *testing.T, home, dir string) {
 // form's first line names and the JSON form's dir, with the whole text output.
 func boardDir(t *testing.T) (textDir, jsonDir, text string) {
 	t.Helper()
-	text = string(runCLI(t, "--view", "facilitator"))
+	text = string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	_, rest, _ := strings.Cut(text, "\n") // the view's label
 	first, _, _ := strings.Cut(rest, "\n")
 	textDir, ok := strings.CutPrefix(first, "abcd — ")
@@ -108,7 +108,7 @@ func TestBoardPeersNoticeNamesACheckoutOutsideHomeByItsDirectoryName(t *testing.
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	_, stderr, err := runCLISplit(t, "--view", "facilitator")
+	_, stderr, err := runCLISplit(t, "--view", "facilitator", "--format", "text")
 	if err != nil {
 		t.Fatalf("the board failed: %v\n%s", err, stderr)
 	}

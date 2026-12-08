@@ -709,8 +709,10 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 			"before the first gate ran\n%s", last, strings.Join(lines, "\n"))
 	}
 	// The whole run is the command precheck's early audits run beside
-	// (cmd/precheck-audits), so the gate's words end the line they start.
-	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ -- \S*make --no-print-directory preflight-stages$`)
+	// (cmd/precheck-audits), so the gate's words end the line they start. The
+	// waiter is handed the state recorded as the run began, so it gives up
+	// once the checkout moves (--preflight-state).
+	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ --preflight-state='(?:[0-9a-f]{40}|[0-9a-f]{64}|none) (?:clean|dirty|hidden)' -- \S*make --no-print-directory preflight-stages$`)
 	if len(lines) < 2 || !gate.MatchString(lines[len(lines)-2]) {
 		t.Errorf("the receipt is not minted straight after the whole run the load gate admits\n%s", strings.Join(lines, "\n"))
 	}
@@ -826,7 +828,7 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 		}
 		return out
 	}
-	const wholeRun = "implement load --wait --timeout 12h -- "
+	const wholeRun = "implement load --wait --timeout 12h --preflight-state="
 	c.commit(".abcd/work/issues/open/iss-1.md", "one\n")
 	if out := dry("preflight"); strings.Contains(out, "go test -race") || strings.Contains(out, wholeRun) ||
 		!strings.Contains(out, "\nscripts/records-only.sh\n") ||

@@ -151,7 +151,87 @@ func PreflightSlots(getenv func(string) string, home string) (int, string, strin
 // count, naming the file, the cause and how to fix it.
 func machineConfigNote(err error) string {
 	file := layered.Config.MachineOrigin()
-	return fmt.Sprintf("the machine configuration %s cannot be read for %s (%v), so one preflight at a time applies; "+
-		"to set it, keep %s a regular file you own that nobody else can write (chmod go-w %s), holding one valid JSON object whose \"load\" names no key but \"preflights\" (a whole number from 1 to %d), \"narrow_runs\", \"memory_floor_macos\", \"memory_floor_linux\" and \"go_cache_limit_gib\"",
-		file, PreflightSlotsKey, err, file, file, MaxPreflightSlots)
+	return fmt.Sprintf("the machine configuration %s cannot be read for %s (%v), so one preflight at a time applies, and one race run at a time; "+
+		"to set it, keep %s a regular file you own that nobody else can write (chmod go-w %s), holding one valid JSON object whose \"load\" names no key but \"preflights\" (a whole number from 1 to %d), \"race_runs\" (a whole number from 1 to %d), \"narrow_runs\", \"memory_floor_macos\", \"memory_floor_linux\" and \"go_cache_limit_gib\"",
+		file, PreflightSlotsKey, err, file, file, MaxPreflightSlots, MaxRaceRuns)
+}
+
+// How many race stages the race gate admits at once within one account is a
+// setting of the person's own machine too, read exactly as load.preflights
+// is and from the same two places only: RaceRunsEnv in the waiter's own
+// environment, for a trial, then load.race_runs in ~/.abcd.noindex/config.json
+// (layered.MachineRoots, the guarded read), never a repository file, so a
+// checkout cannot raise it (iss-2612050804534648). Absent from both it is one,
+// and every gate reads as it did before the setting existed. A value that is
+// not a whole number from one to MaxRaceRuns is refused naming where it was
+// set; a config.json that cannot be read is read past at one, and
+// PreflightSlots, read at the same look, names the file, as narrowRuns does.
+//
+// It counts only above one preflight at a time: with one, the race gate opens
+// at once (the first gate already runs one unit of work at a time) and the
+// first gate is shut by every race run, so a second race run never starts
+// within the account whatever this says.
+
+// RaceRunsEnv is the environment variable a trial sets the race runs with.
+const RaceRunsEnv = "ABCD_LOAD_RACE_RUNS"
+
+// RaceRunsKey is the machine configuration key.
+const RaceRunsKey = "load.race_runs"
+
+// MaxRaceRuns bounds the race runs. One race run at a time came after
+// 2026-10-11, when four race runs started together on 16 cores; two, started
+// at least WaitSettle apart under the load limit, the later sharing the cores
+// (PreflightRaceParallelism), is the most either place may set.
+const MaxRaceRuns = 2
+
+// raceRunsRangeError is the refusal of a count outside one to MaxRaceRuns.
+func raceRunsRangeError(n int) error {
+	if n > MaxRaceRuns {
+		return fmt.Errorf("the race gate admits at most %d race runs at once (want a whole number from 1 to %d)", MaxRaceRuns, MaxRaceRuns)
+	}
+	return fmt.Errorf("want a whole number from 1 to %d", MaxRaceRuns)
+}
+
+// RaceRuns resolves how many race runs of this account the race gate admits
+// at once, and where that came from (SlotsDefault, SlotsMachine or SlotsEnv),
+// for the account whose home is home. It reads getenv and the machine's
+// config.json, and no repository file. WaitLoad reads it at every look beside
+// PreflightSlots, and cmd/test-parallelism -race and cmd/check-tests read it
+// for a race stage's -p (PreflightRaceParallelism).
+func RaceRuns(getenv func(string) string, home string) (int, string, error) {
+	if v := strings.TrimSpace(getenv(RaceRunsEnv)); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			n = 0
+		}
+		if n < 1 || n > MaxRaceRuns {
+			return 0, "", fmt.Errorf("%s is %q: %w", RaceRunsEnv, layered.BoundKey(v), raceRunsRangeError(n))
+		}
+		return n, SlotsEnv, nil
+	}
+	roots, _ := layered.MachineRoots(home)
+	if roots.HomeRefused {
+		return 1, SlotsDefault, nil
+	}
+	stack, err := layered.Load(layered.Config, roots)
+	if err != nil {
+		return 1, SlotsDefault, nil
+	}
+	if _, err := stack.Lookup(RaceRunsKey); err != nil {
+		return 1, SlotsDefault, nil
+	}
+	_ = stack.Claim("load", loadKeys...)
+	v, err := layered.Get(stack, RaceRunsKey, 1, func(n int) error {
+		if n < 1 || n > MaxRaceRuns {
+			return raceRunsRangeError(n)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, "", fmt.Errorf("the load gate stops rather than guess how many race runs the race gate admits at once: %w", err)
+	}
+	if v.Layer == layered.Machine {
+		return v.V, SlotsMachine, nil
+	}
+	return v.V, SlotsDefault, nil
 }

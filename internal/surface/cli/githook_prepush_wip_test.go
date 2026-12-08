@@ -514,7 +514,7 @@ func TestPrePushWIPRefDoesNotLaunderAReceipt(t *testing.T) {
 	// The same holds for a reservation-shaped commit: the reservation prefix
 	// launders nothing either.
 	empty := c.emptyTreeCommit("", "reserve")
-	if out, err := c.push("origin", empty+":refs/heads/abcd-reserved/"+wipItem); err != nil {
+	if out, err := c.push("origin", empty+":refs/heads/abcd/reserve/"+wipItem); err != nil {
 		t.Fatalf("the reservation push was refused\n%s", out)
 	}
 	if out, err := c.push("origin", empty+":refs/heads/feat/y"); err == nil || !strings.Contains(out, "no passing preflight") {

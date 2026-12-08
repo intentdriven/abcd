@@ -104,7 +104,8 @@ func TestRemovedSpellingsAreUnknownCommands(t *testing.T) {
 
 // TestBareIdentityAndAhoyRemoteListTheirSubVerbs: the two parents whose bare
 // form moved while their sub-verbs stayed no longer answer with the successor;
-// bare, each prints its sub-verbs and exits 0, as `docs` does.
+// bare, each shows its sub-verbs and exits 0: `ahoy remote` in its help, and
+// `identity`, outside a checkout, as the commands of its sub-verb tree.
 func TestBareIdentityAndAhoyRemoteListTheirSubVerbs(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -112,8 +113,8 @@ func TestBareIdentityAndAhoyRemoteListTheirSubVerbs(t *testing.T) {
 		args []string
 		subs []string
 	}{
-		{[]string{"identity"}, []string{"init", "render"}},
-		{[]string{"ahoy", "remote"}, []string{"apply"}},
+		{[]string{"identity"}, []string{"abcd identity init", "abcd identity render"}},
+		{[]string{"ahoy", "remote"}, []string{"  apply "}},
 	} {
 		label := "abcd " + strings.Join(tc.args, " ")
 		stdout, stderr, code := runFrontDoor(tc.args...)
@@ -124,7 +125,7 @@ func TestBareIdentityAndAhoyRemoteListTheirSubVerbs(t *testing.T) {
 			t.Errorf("`%s` still answers with a successor:\n%s%s", label, stdout, stderr)
 		}
 		for _, sub := range tc.subs {
-			if !strings.Contains(stdout, "  "+sub+" ") {
+			if !strings.Contains(stdout, sub) {
 				t.Errorf("`%s` does not list its sub-verb %q:\n%s", label, sub, stdout)
 			}
 		}

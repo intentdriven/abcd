@@ -68,12 +68,17 @@ type checklistRenderOutput struct {
 
 // newChecklistCommand builds `abcd checklist` and its sub-verbs.
 func newChecklistCommand(asJSON *bool) *cobra.Command {
+	var list bool
+	var state string
 	cmd := &cobra.Command{
 		Use: "checklist",
 		Long: "The working copy's checklist: what the session is working on, what it waits on\n" +
 			"and what it has promised, kept in .abcd/.work.local/checklist.json so it\n" +
 			"survives compaction and crashes. One file per working copy.\n\n" +
-			"Bare `abcd checklist` lists every item with every field and writes nothing.\n" +
+			"Bare `abcd checklist` counts the items by state and names the few whose next\n" +
+			"look has passed or that have been working longest; --list lists every item,\n" +
+			"its id, state and title, --state <state> those in one state, and `show <id>`\n" +
+			"every field of one. None of them writes anything.\n" +
 			"The reader validates and scans the file; one that fails is passed over for the\n" +
 			"last copy a checked write produced, and the first line says why. `add`, `set`\n" +
 			"and the bare list are the session's verbs; edit the file by hand and the reader\n" +
@@ -85,6 +90,9 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 			"the writer. No verb makes a network request.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if state != "" && !slices.Contains(checklist.States(), checklist.State(state)) {
+				return &exitError{Code: 2, Msg: "abcd checklist: --state must be one of " + checklistStateWords()}
+			}
 			root, err := checklistRoot("")
 			if err != nil {
 				return err
@@ -95,10 +103,16 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 				out.Checklist = &res.Checklist
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				writeChecklistList(w, res)
+				if list || state != "" {
+					writeSummary(w, checklistRowsSummary(res, state), false)
+					return
+				}
+				writeSummary(w, checklistSummary(res, checklistNow()), false)
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "list every item, its id, state and title, one row each; writes nothing")
+	enumFlag(cmd.Flags(), &state, "state", "", "list only the items in one state: ", enumWords(checklist.States()), "")
 	cmd.AddCommand(newChecklistAddCommand(asJSON), newChecklistSetCommand(asJSON),
 		newChecklistShowCommand(asJSON), newChecklistRenderCommand(asJSON))
 	return cmd
@@ -409,23 +423,6 @@ func checklistStateWords() string {
 		words = append(words, string(s))
 	}
 	return strings.Join(words, ", ")
-}
-
-// writeChecklistList is the bare list: the reader's reason when it did not
-// read the file clean, then every item with every field. Every field the
-// reader passed is one line with no control character, so it prints as it is.
-func writeChecklistList(w io.Writer, res checklist.Result) {
-	if res.Source != checklist.FromFile {
-		fmt.Fprintln(w, res.Reason)
-	}
-	if res.Source == checklist.FromNothing {
-		return
-	}
-	c := res.Checklist
-	fmt.Fprintf(w, "Checklist: %d items, updated %s by %s\n", len(c.Items), c.UpdatedAt, c.UpdatedBy)
-	for _, it := range c.Items {
-		writeChecklistItem(w, it)
-	}
 }
 
 // writeChecklistItem prints one item: its id, state and title, then one

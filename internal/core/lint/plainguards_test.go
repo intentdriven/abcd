@@ -37,7 +37,7 @@ import (
 // fast, and the macOS suite's runs in its first shard after that shard's race pass
 // (iss-2610180542030806). Each must name the derived list.
 var plainGuardSteps = []struct{ file, job, step string }{
-	{".github/workflows/ci.yml", "check", "Test (plain-only guards)"},
+	{".github/workflows/ci.yml", ubuntuSuiteJob, "Test (plain-only guards)"},
 	{macOSSuiteWorkflow, macOSShardJob, "Test (plain-only guards, macOS)"},
 }
 

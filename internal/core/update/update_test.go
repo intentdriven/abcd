@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -142,12 +143,29 @@ type testOrigin struct {
 	srv    *httptest.Server
 	assets map[string]map[string][]byte // tag -> name -> bytes
 	order  []string                     // tags in add order (oldest first)
+	mu     sync.Mutex
+	served []string // every path requested, in order, under mu
+}
+
+// requested reports whether path was requested.
+func (o *testOrigin) requested(path string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, p := range o.served {
+		if p == path {
+			return true
+		}
+	}
+	return false
 }
 
 func newTestOrigin(t *testing.T) *testOrigin {
 	t.Helper()
 	o := &testOrigin{assets: map[string]map[string][]byte{}}
 	o.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		o.mu.Lock()
+		o.served = append(o.served, r.URL.Path)
+		o.mu.Unlock()
 		if r.URL.Path == "/releases.atom" {
 			w.Header().Set("Content-Type", "application/atom+xml")
 			_, _ = w.Write([]byte(o.atom()))
@@ -369,6 +387,43 @@ func TestApplyRefusesCrossHostRedirect(t *testing.T) {
 // tag is newer — the file must be proven via the atom walk and its old
 // version reported as the release it actually belongs to, never the running
 // binary's version (which this path never consults).
+// TestCheckDecidesBeforeAnythingIsDownloaded (iss-2611101258315374): Check
+// settles a file already the release's verified build as current, and names
+// the release an older file belongs to without settling, so the caller can ask
+// naming both; neither downloads the release's binary or touches the file.
+func TestCheckDecidesBeforeAnythingIsDownloaded(t *testing.T) {
+	o := newTestOrigin(t)
+	v061 := []byte("v0.6.1-binary-bytes")
+	v062 := []byte("v0.6.2-binary-bytes")
+	o.addRelease("v0.6.1", testAssetName, v061)
+	o.addRelease("v0.6.2", testAssetName, v062)
+	asset := "/releases/download/v0.6.2/" + testAssetName
+
+	current := writeTarget(t, v062)
+	rep, settled, err := testUpdater(t, o).Check(current, "v0.6.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !settled || rep.Action != ActionCurrent || rep.Digest == "" {
+		t.Fatalf("a current file is not settled as current: settled=%v %+v", settled, rep)
+	}
+
+	older := writeTarget(t, v061)
+	rep, settled, err = testUpdater(t, o).Check(older, "v0.6.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled || rep.Action != "" || rep.OldVersion != "v0.6.1" || rep.Ownership != OwnedByManifest {
+		t.Fatalf("an older file must be left to the swap, naming its release: settled=%v %+v", settled, rep)
+	}
+	if o.requested(asset) {
+		t.Error("Check downloaded the release's binary")
+	}
+	if got, _ := os.ReadFile(older); string(got) != string(v061) {
+		t.Error("Check changed the file")
+	}
+}
+
 func TestApplyDerivesOldVersionFromAnOlderRelease(t *testing.T) {
 	o := newTestOrigin(t)
 	v060 := []byte("v0.6.0-binary-bytes")

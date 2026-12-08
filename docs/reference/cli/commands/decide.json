@@ -4,11 +4,47 @@
     {
       "path": "abcd decide",
       "sentence": "Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.",
-      "usage": "abcd decide [\"<text>\" | --adr \"<title>\"] [flags]",
+      "usage": "abcd decide [\"<text>\" [--door <door>] [--risk <risk>] [--reverse \"<steps>\"] [--file <path>]... | --adr \"<title>\" | --list [--all] | --reviewed <dcn-id>] [flags]",
       "flags": [
         {
           "name": "adr",
           "type": "bool"
+        },
+        {
+          "name": "all",
+          "type": "bool"
+        },
+        {
+          "name": "door",
+          "type": "string",
+          "allowed": [
+            "one-way",
+            "two-way"
+          ]
+        },
+        {
+          "name": "file",
+          "type": "list"
+        },
+        {
+          "name": "list",
+          "type": "bool"
+        },
+        {
+          "name": "reverse",
+          "type": "string"
+        },
+        {
+          "name": "reviewed",
+          "type": "string"
+        },
+        {
+          "name": "risk",
+          "type": "string",
+          "allowed": [
+            "high",
+            "low"
+          ]
         }
       ],
       "inputs": [],

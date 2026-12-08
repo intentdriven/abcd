@@ -14,6 +14,13 @@
           "hidden": false
         },
         {
+          "name": "edit",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "format",
           "shorthand": "",
           "type": "string",
@@ -22,6 +29,13 @@
         },
         {
           "name": "json",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -65,6 +79,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "run",
           "shorthand": "",
           "type": "string",
@@ -102,6 +123,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "providers",
           "shorthand": "",
           "type": "bool",
@@ -112,6 +140,13 @@
           "name": "remote",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -520,7 +555,7 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it.",
+      "sentence": "Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it.",
       "flags": []
     },
     {
@@ -791,6 +826,13 @@
           "hidden": false
         },
         {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "slug",
           "shorthand": "",
           "type": "string",
@@ -931,6 +973,34 @@
           "hidden": false
         },
         {
+          "name": "critical",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "major",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "minor",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "nitpick",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "open",
           "shorthand": "",
           "type": "bool",
@@ -939,6 +1009,13 @@
         },
         {
           "name": "resolved",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "skipped",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -958,6 +1035,20 @@
       "hidden": false,
       "sentence": "List open issues that default-branch history names with no resolution behind them: Writes nothing; refuses outside a git checkout.",
       "flags": [
+        {
+          "name": "code",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "record",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
         {
           "name": "ref",
           "shorthand": "",
@@ -1237,8 +1328,23 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd checklist add",
@@ -1321,7 +1427,15 @@
       "group": "set-up",
       "block": "people",
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard serve",
@@ -1346,7 +1460,15 @@
       "path": "abcd dashboard status",
       "hidden": false,
       "sentence": "Report whether the dashboard runs, where, and the devices that opened it: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd dashboard stop",
@@ -1365,6 +1487,55 @@
           "name": "adr",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "all",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "door",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "file",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "reverse",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "reviewed",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "risk",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -1509,6 +1680,13 @@
       "flags": [
         {
           "name": "include-ignored",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -1720,6 +1898,13 @@
           "hidden": false
         },
         {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "in-work",
           "shorthand": "",
           "type": "int",
@@ -1730,6 +1915,13 @@
           "name": "judgement",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -1770,6 +1962,13 @@
         },
         {
           "name": "reason",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -1831,8 +2030,16 @@
       "hidden": false,
       "group": "release",
       "block": "people",
-      "sentence": "Keep private advisories off the public ledger, naming those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
-      "flags": []
+      "sentence": "Keep private advisories off the public ledger, counting those ready to publish: Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd embargo check",
@@ -2546,7 +2753,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd implement check",
@@ -2682,6 +2897,13 @@
           "name": "narrow",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "preflight-state",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         },
@@ -3063,7 +3285,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List the reports managed repositories filed back to abcd, newest first: Writes nothing; refuses any argument.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd inbox promote",
@@ -3462,8 +3692,16 @@
       "hidden": false,
       "group": "checks",
       "block": "people",
-      "sentence": "List this repository's labs with their pins, probe counts and halts: Writes nothing; refuses outside a git checkout.",
-      "flags": []
+      "sentence": "Count this repository's labs by what moves each on, rows with --list: Writes nothing; refuses outside a git checkout.",
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd lab harvest",
@@ -3784,6 +4022,20 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -3844,6 +4096,20 @@
       ]
     },
     {
+      "path": "abcd launch pin",
+      "hidden": false,
+      "sentence": "Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.",
+      "flags": [
+        {
+          "name": "tag",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd launch receipts",
       "hidden": false,
       "sentence": "Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.",
@@ -3895,7 +4161,7 @@
     {
       "path": "abcd launch ship",
       "hidden": false,
-      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
       "flags": [
         {
           "name": "allow-dirty",
@@ -3964,6 +4230,13 @@
           "name": "corpus",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         }
@@ -4275,7 +4548,21 @@
       "sentence": "Check this repository against the conventions, every target but outbound: Writes nothing; refuses with exit 2 on an error finding and exit 1 on warnings alone.",
       "flags": [
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -4296,6 +4583,13 @@
           "hidden": false
         },
         {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "release-gate",
           "shorthand": "",
           "type": "bool",
@@ -4304,6 +4598,13 @@
         },
         {
           "name": "root",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
           "shorthand": "",
           "type": "string",
           "required": false,
@@ -4441,7 +4742,15 @@
       "group": "agents",
       "block": "agents",
       "sentence": "Print or set whose answer the agent loop is waiting on: Writes the state only when setting it; refuses an unknown state or a checkout with no local tier.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd mode autonomous",
@@ -4482,7 +4791,22 @@
       "group": "agents",
       "block": "agents",
       "sentence": "List what peers hold that this checkout lacks, and the reservations: Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd reading",
@@ -4725,6 +5049,13 @@
           "name": "fill",
           "shorthand": "",
           "type": "float64",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },
@@ -5177,7 +5508,15 @@
       "group": "records",
       "block": "people",
       "sentence": "List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "list",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd statusline",
@@ -5200,6 +5539,13 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "show",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -5212,6 +5558,13 @@
       "flags": [
         {
           "name": "check",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "verbose",
           "shorthand": "",
           "type": "bool",
           "required": false,

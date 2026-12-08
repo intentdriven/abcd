@@ -25,7 +25,8 @@ the same commit (see *The macOS gate* below).
 6. The release tag names the released CHANGELOG version (fail-closed)
 
 `verify` runs no Linux test of its own. The merge queue already ran `ci.yml`'s
-`check (ubuntu-latest)` job (format, build, vet, the plain and race passes) and
+`check (ubuntu-latest)` job (which passes only when `ubuntu-suite`, with format,
+build, vet and the plain and race passes, and `ubuntu-loop-race` both did) and
 its `smoke` job on exactly the commit a release cuts, because the queue merges
 the commit it tested. Running them again cost 55 to 85 Linux minutes a release
 attempt, and the only `verify` failures in a month were flaky tests on trees the
@@ -123,12 +124,15 @@ it starts the release again.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
-which queues them first in first out and cancels neither. A cut that meets a
-nightly shard running waits for it before its own starts: about 45 minutes for a
-healthy shard, and up to that shard's 160-minute ceiling for a hung one. Cancelling
-the waiting release shard and re-running it puts it at the back of the group's
-queue. To hurry a cut past a hung nightly shard, cancel the nightly run instead, and
-the waiting release shard starts.
+which queues every waiting run in order, up to GitHub's limit of 100, and cancels neither. A cut's
+shard waits for every shard ahead of it in its group: the nightly suite's, that of a
+suite started by hand on `ci.yml`, and that of a rehearsal of `release.yml`, all of
+which run the same shards. Each takes about 45 minutes when healthy and up to its
+160-minute ceiling when hung, so a cut behind one running shard and one queued
+shard can wait up to 320 minutes, and longer for each further shard queued ahead.
+Cancelling the waiting release shard and re-running it puts it at the back of the
+group's queue. To hurry a cut, cancel the runs whose shards are ahead of it, the one
+running and every one queued before it; the release shard starts once it is first.
 
 A job's `timeout-minutes` starts when a runner takes it, so the wait for a macOS
 runner has no ceiling of its own. While a run waits, a later push to `main` queues

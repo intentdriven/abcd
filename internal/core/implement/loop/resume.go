@@ -218,7 +218,10 @@ type Listing struct {
 	// Stop is the stop in force; Refused names each file the read refused.
 	Stop    *runstop.Stop `json:"stop,omitempty"`
 	Refused []string      `json:"refused,omitempty"`
-	// Unreadable names each run state that could not be read, and why.
+	// Unreadable names what could not be read, and why: a checkout that could not be
+	// opened or whose runs could not be listed, a run whose state or control record
+	// could not be read, and a checkout's drain state. A run named here is not among
+	// Runs, and a checkout named here may hold runs or a drain that are not listed.
 	Unreadable []string `json:"unreadable,omitempty"`
 	// Notices names each stop another account left, which is not honoured here.
 	Notices []string `json:"notices,omitempty"`
@@ -227,6 +230,16 @@ type Listing struct {
 // ListRuns reads every run this account can on the machine: this repository's
 // worktrees and each checkout a driver noted. It changes nothing and uses no
 // network. One naming run keeps to that run.
+//
+// Among the checkouts it is given (machineCheckouts) it names what it could not read
+// (Listing.Unreadable): a checkout that cannot be opened, a run or a drain whose
+// record does not read. A listing that left one of those out would say the checkout
+// holds nothing unfinished where it only read nothing, and a run asked for by name
+// that is in none of what was read is not said to be nowhere while one of them went
+// unread. A checkout that never reaches it is not named, and a run in one is said to
+// be nowhere: a path that is not a directory of its own (gone, out of reach, or a
+// link), every worktree where git's listing of them fails, and every noted checkout
+// where the account's list does not read.
 func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 	home := o.stopHomeOf()
 	r := o.stopRead(nil)
@@ -249,14 +262,21 @@ func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 	now := o.now()
 	found := false
 	procs := ledgerOf(o, runner.LedgerQuery{All: true})
+	// unlisted counts the checkouts whose runs were not listed at all, any of which
+	// may hold the run asked for by name.
+	unlisted := 0
 	for _, checkout := range machineCheckouts(repoRoot, home) {
 		root, err := os.OpenRoot(checkout)
 		if err != nil {
+			out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: the checkout could not be opened, so the runs and any drain in it are not listed: %s",
+				termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			unlisted++
 			continue
 		}
 		ids, err := runIDs(root)
 		if err != nil {
 			out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: %s", fsutil.RedactHome(checkout), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			unlisted++
 			root.Close()
 			continue
 		}
@@ -273,22 +293,39 @@ func ListRuns(repoRoot, only string, o Options) (Listing, error) {
 			if st.Complete() {
 				continue
 			}
-			c, _ := readControl(root, id)
+			// The control record holds the run's driver, the stop that marks it, its
+			// agents' launches and the folder its stop is read from. A run whose
+			// record was not read is named as unread and given no account: one made
+			// without the record reads as a run nobody drives, to take over.
+			c, err := readControl(root, id)
+			if err != nil {
+				out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s (%s) in %s: its control record could not be read, so its driver, its stop and its lanes are not listed: %s",
+					id, termsafe.Sanitize(st.Key), termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+				continue
+			}
 			pinned := o.stopRead(c.Shared)
 			notice(pinned.Foreign)
 			if out.Stop == nil {
 				out.Stop = pinned.Stop
 			}
-			out.Runs = append(out.Runs, listRun(checkout, o, root, st, seen, procs, r.Stop != nil || pinned.Stop != nil, now))
+			out.Runs = append(out.Runs, listRun(checkout, o, root, st, c, seen, procs, r.Stop != nil || pinned.Stop != nil, now))
 		}
 		root.Close()
 		if only == "" {
-			if d, live, err := readDrain(checkout); err == nil && live {
+			switch d, live, err := readDrain(checkout); {
+			case err != nil:
+				out.Unreadable = append(out.Unreadable, fmt.Sprintf("%s: its drain's state could not be read, so a drain in progress there is not listed: %s",
+					termsafe.Sanitize(fsutil.RedactHome(checkout)), termsafe.Sanitize(fsutil.RedactHome(err.Error()))))
+			case live:
 				out.Drains = append(out.Drains, listDrain(checkout, d))
 			}
 		}
 	}
 	if only != "" && !found {
+		if unlisted > 0 {
+			return Listing{}, refuse(StageResume, "", "", "the run asked for ("+termsafe.DescribeRefused(only)+") is in none of the checkouts that were read on this machine, and may be in one that was not: "+strings.Join(out.Unreadable, "; "),
+				"make each checkout named readable, then run `abcd implement resume` again")
+		}
 		return Listing{}, refuse(StageResume, "", "", "no run "+termsafe.DescribeRefused(only)+" on this machine",
 			"name a run `abcd implement resume` lists")
 	}
@@ -304,13 +341,10 @@ func listDrain(checkout string, d DrainState) ListedDrain {
 	return l
 }
 
-// listRun is one run's whole account.
-func listRun(checkout string, o Options, root *os.Root, st State, tab *sessionname.Table, procs *agentProcs, stopHolds bool, now time.Time) ListedRun {
+// listRun is one run's whole account, from its state and the control record c the
+// caller read for it: the account is never made from a record that was not read.
+func listRun(checkout string, o Options, root *os.Root, st State, c control, tab *sessionname.Table, procs *agentProcs, stopHolds bool, now time.Time) ListedRun {
 	out := ListedRun{Checkout: termsafe.Sanitize(fsutil.RedactHome(checkout)), RunID: termsafe.Sanitize(st.RunID), Key: termsafe.Sanitize(st.Key), Profile: termsafe.Sanitize(st.Profile), Reserved: st.ReservedAt != nil && !letGoByDrive(st), ReleaseFailed: letGoByDrive(st) && failedReleaseTip(st) != "", Lanes: []ListedLane{}}
-	c, err := readControl(root, st.RunID)
-	if err != nil {
-		c = control{}
-	}
 	out.Stop = safeStop(c.Stop)
 	held := o.stopRead(c.Shared).Held
 	alive := false
@@ -531,12 +565,24 @@ func finishedKey(repoRoot, runID string) string {
 }
 
 // TakeRun takes a run over. It is refused, changing nothing, while a stop holds
-// and while another driver's process is alive; and, having collected what had
+// and while another driver's process is alive or cannot be judged, by the reading
+// made here or by the claim's under the run's lock; and, having collected what had
 // already arrived and changing nothing else, when a reservation a stop released
 // cannot be taken again.
 func TakeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 	res, err := takeRun(repoRoot, runID, o)
 	return safeTake(res), err
+}
+
+// takeOnceTableReads is the way on from a take-over refused because no reading of the
+// process table judged the run's driver. Where the table does not read at all the same
+// take-over is refused every time, so the remedy names the table as what stood in the
+// way and what a reading of it needs on each platform, ahead of the command.
+func takeOnceTableReads(runID string) string {
+	return "the process table could not be read, and a take-over needs one reading of it to judge the driver: " +
+		"on Linux, check that /proc is mounted and that this account may read the stat and status of every process it lists; " +
+		"on macOS, check that /bin/ps runs to its end, which a machine under heavy load may not let it. " +
+		"Then run `abcd implement resume --take " + runID + "` again"
 }
 
 func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
@@ -580,16 +626,25 @@ func takeRun(repoRoot, runID string, o Options) (TakeResult, error) {
 		return TakeResult{}, err
 	}
 	var seen *sessionname.Table
-	if tab, err := readProcs(); err == nil {
+	tab, tabErr := readProcs()
+	if tabErr == nil {
 		seen = &tab
 	}
 	if seen == nil && prev.Driver != nil {
 		// A take-over resets worktrees: a driver that cannot be judged is not
 		// taken for gone.
-		return TakeResult{}, contend(StageDriver, "", "", fmt.Sprintf("the process table cannot be read, so whether %s still drives %s cannot be told, and nothing was changed",
-			driverName(*prev.Driver), runID), "run `abcd implement resume --take "+runID+"` again")
+		return TakeResult{}, contend(StageDriver, "", "", fmt.Sprintf("the process table cannot be read, so whether %s still drives %s cannot be told, and nothing was changed%s",
+			driverName(*prev.Driver), runID, tableSaid(tabErr)), takeOnceTableReads(runID))
 	}
 	if err := claimDriver(repoRoot, runID, o, true); err != nil {
+		// The claim judges the driver again under the run's lock, where one that claimed
+		// since the reading above shows. A driver it could not judge is not taken over
+		// either: nothing has been changed, and the way on is this take-over again.
+		if r, ok := AsRefusal(err); ok && r.driverUnjudged {
+			again := *r
+			again.Remedy = takeOnceTableReads(runID)
+			return TakeResult{}, &again
+		}
 		return TakeResult{}, err
 	}
 	res := TakeResult{RunID: runID, Profile: was.Profile}

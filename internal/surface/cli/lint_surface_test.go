@@ -153,14 +153,14 @@ func TestLintNonexistentRootIsUsageError(t *testing.T) {
 	}
 }
 
-// The human render (no --json) is grouped and readable, and stdout stays free of
-// JSON braces.
+// The human detail (--list, no --json) names each finding's rule, and stdout
+// stays free of JSON braces.
 func TestLintHumanRender(t *testing.T) {
 	repo := lintRepo(t, false)
 	t.Chdir(repo)
 
 	var stdout, stderr bytes.Buffer
-	code := Run([]string{"lint"}, &stdout, &stderr)
+	code := Run([]string{"lint", "--list"}, &stdout, &stderr)
 	if code != 2 {
 		t.Fatalf("exit = %d, want 2", code)
 	}

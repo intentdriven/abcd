@@ -501,6 +501,9 @@ type Model struct {
 	// Eligible and Opened are the drain's counts at its latest judgement and
 	// opening.
 	Eligible, Opened int
+	// Candidates is the count of eligible issues the drive started on, which
+	// the status bar names while the drain judges and no lane has opened.
+	Candidates int
 	// Start and Last are the times of the earliest and the latest event or
 	// state the model was handed.
 	Start, Last time.Time

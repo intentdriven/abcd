@@ -86,7 +86,7 @@ func wantUnknown(t *testing.T, f Fill, reason string) {
 func TestWriteFillRecordsTheTwoFields(t *testing.T) {
 	home := fillHome(t)
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	if err := WriteFill(home, "s1", 42.5, at); err != nil {
+	if err := WriteFillForTest(home, "s1", 42.5, at); err != nil {
 		t.Fatalf("WriteFill: %v", err)
 	}
 	fi, err := os.Lstat(fillFile(home, "s1"))
@@ -120,8 +120,8 @@ func TestWriteFillRecordsTheTwoFields(t *testing.T) {
 func TestWriteFillRefusesAFigureNotOfAWindow(t *testing.T) {
 	home := fillHome(t)
 	for _, p := range []float64{-1, 100.5} {
-		if err := WriteFill(home, "s1", p, time.Now()); err == nil || errors.Is(err, ErrNoFillDirectory) {
-			t.Errorf("WriteFill(%v) = %v, want a refusal", p, err)
+		if err := WriteFillForTest(home, "s1", p, time.Now()); err == nil || errors.Is(err, ErrNoFillDirectory) {
+			t.Errorf("WriteFillForTest(%v) = %v, want a refusal", p, err)
 		}
 	}
 	if _, err := os.Lstat(fillFile(home, "s1")); !os.IsNotExist(err) {
@@ -135,7 +135,7 @@ func TestWriteFillRefusesAFigureNotOfAWindow(t *testing.T) {
 // and not ~/.abcd.noindex either.
 func TestAbsentFillDirectoryIsASilentSkip(t *testing.T) {
 	home := t.TempDir()
-	if err := WriteFill(home, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
+	if err := WriteFillForTest(home, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
 		t.Fatalf("WriteFill with no abcd home = %v, want ErrNoFillDirectory", err)
 	}
 	if _, err := os.Lstat(abcdhome.Path(home)); !os.IsNotExist(err) {
@@ -144,17 +144,17 @@ func TestAbsentFillDirectoryIsASilentSkip(t *testing.T) {
 	if err := os.Mkdir(abcdhome.Path(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteFill(home, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
+	if err := WriteFillForTest(home, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
 		t.Fatalf("WriteFill with no fill directory = %v, want ErrNoFillDirectory", err)
 	}
 	if _, err := os.Lstat(abcdhome.Path(home, "fill")); !os.IsNotExist(err) {
 		t.Errorf("the write created the fill directory: %v", err)
 	}
 	// No home, or no session, names no file.
-	if err := WriteFill("", "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
+	if err := WriteFillForTest("", "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
 		t.Errorf("WriteFill with no home = %v", err)
 	}
-	if err := WriteFill(fillHome(t), "", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
+	if err := WriteFillForTest(fillHome(t), "", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
 		t.Errorf("WriteFill with no session = %v", err)
 	}
 }
@@ -179,7 +179,7 @@ func TestFillFileIsRefusedBehindASymlinkedHome(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(target, "fill"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	err := WriteFill(home, "s1", 10, time.Now())
+	err := WriteFillForTest(home, "s1", 10, time.Now())
 	if err == nil || errors.Is(err, ErrNoFillDirectory) || !errors.Is(err, fsutil.ErrHomeScopeSymlinked) {
 		t.Fatalf("WriteFill behind a symlinked home = %v, want the symlink refused", err)
 	}
@@ -194,7 +194,7 @@ func TestFillFileIsRefusedBehindASymlinkedHome(t *testing.T) {
 	// And with no fill directory behind the link, the write is the quiet
 	// skip of an absent one.
 	home2, _ := symlinkedHome(t)
-	if err := WriteFill(home2, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
+	if err := WriteFillForTest(home2, "s1", 10, time.Now()); !errors.Is(err, ErrNoFillDirectory) {
 		t.Errorf("WriteFill behind a symlinked home with no fill directory = %v, want ErrNoFillDirectory", err)
 	}
 }
@@ -204,7 +204,7 @@ func TestFillFileIsRefusedBehindASymlinkedHome(t *testing.T) {
 // account's word and is not read.
 func TestFillFileOthersCanWriteIsNotRead(t *testing.T) {
 	home := fillHome(t)
-	if err := WriteFill(home, "s1", 30, time.Now()); err != nil {
+	if err := WriteFillForTest(home, "s1", 30, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(fillFile(home, "s1"), 0o666); err != nil {
@@ -234,7 +234,7 @@ func TestFillFileOthersCanWriteIsNotRead(t *testing.T) {
 // and a transcript that would say otherwise, the status line's figure wins.
 func TestFillPrefersTheStatusLineFile(t *testing.T) {
 	home := fillHome(t)
-	if err := WriteFill(home, "s1", 12, time.Now()); err != nil {
+	if err := WriteFillForTest(home, "s1", 12, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tr := writeTranscript(t, userLine, assistantLine("claude-opus-4-1", 10, 100_000, 50_000))
@@ -434,7 +434,7 @@ func TestEveryTableEntryHasAWindow(t *testing.T) {
 func TestResetDeletesTheFillFile(t *testing.T) {
 	home := fillHome(t)
 	for _, s := range []string{"s1", "s2"} {
-		if err := WriteFill(home, s, 80, time.Now()); err != nil {
+		if err := WriteFillForTest(home, s, 80, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -489,7 +489,7 @@ func TestStaleSweepReachesTheFillDirectory(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
 	for _, s := range []string{"fresh", "old"} {
-		if err := WriteFill(home, s, 5, time.Now()); err != nil {
+		if err := WriteFillForTest(home, s, 5, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

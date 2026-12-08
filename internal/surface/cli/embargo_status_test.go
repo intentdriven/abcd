@@ -47,7 +47,7 @@ func TestBareEmbargoWithoutAStore(t *testing.T) {
 		t.Fatalf("bare embargo without a store: %+v", doc)
 	}
 	code, out, _ := runEmbargo(t, "", "embargo")
-	if code != 0 || !strings.Contains(out, "no embargo store") || !strings.Contains(out, "abcd embargo intake") {
+	if code != 0 || !strings.Contains(out, "No embargo store") || !strings.Contains(out, "first intake") {
 		t.Fatalf("bare embargo text: exit %d, %s", code, out)
 	}
 }
@@ -96,8 +96,14 @@ func TestBareEmbargoListsReadyAndQueueQueuesWhileAway(t *testing.T) {
 		t.Fatalf("bare embargo while present: %+v", doc)
 	}
 	code, out, _ = runEmbargo(t, "", "embargo")
-	if code != 0 || !strings.Contains(out, "1 advisory ready to publish") || !strings.Contains(out, "abcd embargo publish --release v0.1.0") {
+	if code != 0 || !strings.Contains(out, "1 advisory held") || !strings.Contains(out, "Ready to publish") ||
+		!strings.Contains(out, "abcd embargo publish --release v0.1.0") || strings.Contains(out, surfaceGHSA) || strings.Contains(out, tr.IssueID) {
 		t.Fatalf("bare embargo text: exit %d, %s", code, out)
+	}
+	code, out, _ = runEmbargo(t, "", "embargo", "--list")
+	if code != 0 || !strings.Contains(out, "Ready to publish") || !strings.Contains(out, tr.IssueID) || !strings.Contains(out, surfaceGHSA) ||
+		!strings.Contains(out, "abcd embargo publish --release v0.1.0") {
+		t.Fatalf("embargo --list text: exit %d, %s", code, out)
 	}
 
 	if err := os.MkdirAll(filepath.Join(r.Root(), filepath.FromSlash(mode.TierRelPath)), 0o700); err != nil {

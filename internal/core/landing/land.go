@@ -25,7 +25,9 @@ package landing
 //     rebase merge leaves no ancestry). Either way the verb says so and stops,
 //     pushing, gating and queueing nothing (a re-run after the merge never
 //     recreates the deleted branch), and a forge that cannot be asked, or a
-//     listing its bound filled with none at the head, gets no push.
+//     listing its bound filled with none at the head, gets no push. A head
+//     that has not landed and no longer merges cleanly into the default
+//     branch as fetched is refused, naming the paths (mergecheck.go).
 //  4. gate: skipped when a preflight receipt already names the head (in any
 //     worktree, as the pre-push hook looks); otherwise `make preflight` runs in
 //     the branch's checkout (it waits on the machine load waiter itself), and
@@ -300,6 +302,9 @@ func Land(cwd string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	if claim.FolderClash(branch) || claim.BelowRecord(branch) {
+		return res, refuse(claim.FolderClashReason, "rename the branch (git branch -m <new-name>), then run abcd land again")
+	}
 	o.from = fsutil.RealExistingPath(root)
 	res.Branch, res.Checkout = branch, fsutil.RedactHome(dir)
 	// The default as this checkout last fetched it is only a first reading:
@@ -371,6 +376,15 @@ func Land(cwd string, o Options) (Result, error) {
 		res.Landed, res.PR, res.PRURL = true, pr, prURL
 		res.add("land", StatusLanded, fmt.Sprintf("pull request #%d merged %s into %s (by a squash or rebase, so the commit itself is not on %s/%s), so %s has landed: nothing was gated, pushed or queued", pr, short(head), def, Remote, def, branch)+observed(dir, def), "")
 		return res, nil
+	}
+	// A head that no longer merges cleanly into the default branch as just
+	// fetched is refused before the gate and the push (mergecheck.go): the
+	// queue would never take it. A merge git cannot compute is no verdict, so
+	// it is said and the landing goes on.
+	if paths, err := mergeConflicts(dir, tracking, head); err != nil {
+		res.Notices = append(res.Notices, "the merge check could not merge "+short(head)+" into "+Remote+"/"+def+", so it was skipped: "+fsutil.RedactHome(clean(err.Error())))
+	} else if len(paths) > 0 {
+		return res, refuse(ConflictText(def, head, paths), ConflictFix(def)+"; nothing was gated or pushed")
 	}
 	rcp, err := gate(&res, o, dir, head)
 	if err != nil {

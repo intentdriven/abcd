@@ -24,6 +24,14 @@ all, plants it in `AGENTS.md`; `skip` plants it nowhere; a retired `claude_md`
 or `both` plants it nowhere and the marker's note names the one setting to
 change. A skipped block never stops the records landing.
 
+## Bare — the sub-verbs
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" embark` lists the three sub-verbs, each with one
+command, and names `abcd embark probe <lifeboat>` to run first. A lifeboat sits
+wherever it was packed and nothing records where, so there is no state to
+count. It writes nothing. `--help` prints the usage; `--json` prints the same
+help.
+
 ## Probe first (read-only)
 
 Inspect what a lifeboat would write into a target without touching either:

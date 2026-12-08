@@ -133,8 +133,8 @@ func TestAnInvalidIDIsRefusedBeforeAnyRefName(t *testing.T) {
 		t.Fatalf("git ran for an invalid id: %v", cmds)
 	}
 	id, err := reservableID("iss-005")
-	if err != nil || refName(id) != "refs/heads/abcd-reserved/iss-5" || trackingName(id) != "refs/remotes/origin/abcd-reserved/iss-5" {
-		t.Fatalf("iss-005 = %q, %v; want the canonical branch abcd-reserved/iss-5", id, err)
+	if err != nil || refName(id) != "refs/heads/abcd/reserve/iss-5" || trackingName(id) != "refs/remotes/origin/abcd/reserve/iss-5" {
+		t.Fatalf("iss-005 = %q, %v; want the canonical branch abcd/reserve/iss-5", id, err)
 	}
 }
 

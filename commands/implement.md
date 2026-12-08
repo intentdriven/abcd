@@ -37,7 +37,9 @@ Bare invocation is read-only and creates nothing:
 
 Report the `window` (the division mode in force, or none), the joined
 `sessions` with their roles, and the `claims` — each with its holder, its lane,
-when its lease ends, and whether it is still `live`.
+when its lease ends, and whether it is still `live`. The plain form counts the
+sessions by role and the claims by lease; `--list` shows each claim, the window
+and each session.
 
 ## Join, and open a window
 
@@ -240,7 +242,18 @@ routed runner to the host (`fallbacks`, and in the text a count per runner and
 per role) and the run record. Above the runs, `--run` included, it prints the
 drive's state as one line, `drive: <line>` (`drive` in `--json`), the line the
 drive's log, its plain lines and the board's facilitator view show (the default board shows
-only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. With no state file it
+only its state and until), read from the state a drive stores in this checkout; a drive whose process is gone reads `stopped`. A drive (`abcd drain --drive`) fast-forwards
+this checkout to `origin`'s default branch at its start and between lanes
+where that is safe; where it last declined to, a line
+under the drive's says so, `checkout: <n> behind origin/<default> since
+<time>, not fast-forwarded: <why>`, and `--json` carries it as `checkout` in
+the drive's state (the count behind, the tip, the kind, the sentence, at most
+five paths and since when), until a fast-forward moves or the checkout is
+found level; a drive that reads `stopped` shows no such line, since nothing
+keeps it current once the drive no longer runs. A kind this abcd does not know costs
+that line alone: it reads `checkout: not shown: <why>`. This guards against a
+file edited by hand or damaged; a file a newer abcd wrote with a new kind states
+a newer version, and is refused whole as below. With no state file it
 says nothing; a file that cannot be read, is newer or holds a control code shows
 no line, and it says why on stderr. Before it renders, it renews the reservation of
 each run it shows that is due, as a step does (half through its lease, or
@@ -1229,7 +1242,7 @@ with the queue's method), then `step` again; or closing it and handing the
 lane back.
 
 A run that holds a reservation on the shared remote (its state's
-`reserved_at`; `abcd peers` lists it) keeps it for the copy the run lives in.
+`reserved_at`; `abcd peers --list` lists it) keeps it for the copy the run lives in.
 Before a step performs a stage, it reads the reservation as last fetched and,
 once half its lease has passed since its `Abcd-Claimed-At`, fetches and pushes
 a renewal that keeps the reservation's own term (at least the default two
@@ -2306,8 +2319,9 @@ two seconds of it with the lower pid) or running its command is, the load
 is at the wait limit, memory pressure is at or above the floor or its settle after
 the pressure falls holds it, or the race gate's own hold is in force (another race
 waiter of the account opened within two minutes), so race stages are kept
-apart whatever the first gate admits: one at a time within an account, and
-across accounts all but the narrow windows below. Each gate is shut only by its own gate's
+apart whatever the first gate admits: as many at a time within an account as
+`load.race_runs` allows (one by default, below), and one at a time across
+accounts all but the narrow windows below. Each gate is shut only by its own gate's
 hold: at one preflight at a time the first gate of `make preflight` takes the
 command hold, which lasts until the preflight starts its race run (an hour at
 most; above one it takes the two-minute settle hold), and were that to shut
@@ -2331,8 +2345,8 @@ the machine's load: `load.preflights` in `~/.abcd.noindex/config.json` (a whole
 number from 1 to 4, read through the same guarded read as every machine
 setting), or `ABCD_LOAD_PREFLIGHTS` in the waiter's environment, which wins,
 for a trial without a file edit. Four is the most; 5 and above are refused,
-naming where the value was set. One race run at a time and the load limit stay
-the bounds whatever the setting. It is 1 by default, and the preflight then runs
+naming where the value was set. The race runs setting below and the load limit
+stay the bounds whatever the setting. It is 1 by default, and the preflight then runs
 exactly as before the setting existed: the first gate reads as described
 above, and the race gate opens at once. What a setting above 1 adds: the first gate admits a
 preflight while fewer than that many other preflights or gated commands are
@@ -2352,6 +2366,52 @@ each take the whole machine; a race stage can run beside as many unit stages
 as the setting, and the load limit bounds that one extra stage. A value
 that is not a whole number from 1 to 4 refuses the wait, naming where it was
 set; a `load.preflights` in a repository's `.abcd/config.json` is never read.
+
+How many race runs of one account the race gate admits at once is the person's
+own machine setting too, read exactly as `load.preflights` is:
+`load.race_runs` in `~/.abcd.noindex/config.json`, or `ABCD_LOAD_RACE_RUNS` in
+the waiter's environment, which wins, for a trial. It is a whole number from 1
+to 2, 1 by default, and never read from a repository's `.abcd/config.json`, so
+a checkout cannot raise it. A value it cannot use refuses the wait, naming
+where it was set; a `config.json` that cannot be read is read past at 1, and
+the line on stderr that names the file for `load.preflights` covers it. At 1
+the race gate reads exactly as described above, one race run at a time within
+the account. The setting counts only above one preflight at a time: at one the
+race gate opens at once and the first gate runs one unit of work. At 2 a race
+gate, or a `--wait -- go test -race` waiter, which counts against the same
+limit, is shut on race runs only while two race runs of the account are live
+(each counted once however many `go test -race` processes it starts: a
+preflight's race stage runs one per split package) or any race run of another
+account is, since across accounts one runs at a time as before. The load limit,
+the memory floor, a race waiter queued ahead and the race gate's hold still
+shut it, and above one race run the hold lasts at least two minutes from each
+opening, a race command's included, so two openings of the account are at
+least two minutes apart. Each race stage's `-p` is then at most the cores
+divided among the live race runs it joins, of any account
+(`go run ./cmd/test-parallelism -race`), read as the stage starts: the later
+of two shares the cores with the one already running, while the first keeps
+the `-p` it started with, so the load limit and the two-minute spacing are
+what bound the pair. A waiting line held by the account's own race runs names
+the setting and where it was set. The one-at-a-time rule came after
+2026-10-11, when four race runs started together on 16 cores; two, started at
+least two minutes apart under the load limit, is the most either place may set.
+
+`make preflight` records the state of its checkout as it begins (its HEAD and
+whether the tree matches it, which its receipt needs at the start and at the
+end) and passes it to both of its waiters as
+`--preflight-state="<HEAD> clean"`. A preflight's waiter, the first gate's for
+the preflight's stages and the race gate, reads the checkout's HEAD and
+`git status` at every look, read-only through git's isolated environment (no
+hook runs, no global or system config is read, the repository's content
+filters and fsmonitor are off, nothing is fetched), and once HEAD has moved or
+the tree differs from it, gives up its place at once: it exits 1 with a
+line starting `LOAD GATE: GAVE UP` that names the old and new HEAD, or the
+first differing path, and says the run could not mint a receipt, and every
+waiter behind it moves up. The stages check the same thing before the build
+and before the unit stage (`scripts/preflight-receipt.sh still`), so a running
+preflight whose checkout changed stops before its next stage. A run that began
+with a dirty tree is not watched, and a narrow run or any other command
+ignores the flag.
 
 What a setting above 1 does not close, across accounts, which share no hold:
 
@@ -2589,7 +2649,7 @@ never git or gh itself.
 (iss-2611220942554289), where a run used to compose it by hand from a handful
 of shell commands each time, any of which could drift or be skipped. Call it
 on the run's schedule (every half hour, say) and act only on what it reports.
-It does three things:
+It does four things:
 
 - **Reservations.** It fetches the reservations from `origin` and renews each
   of your own reservations of an issue or an intent held from any worktree of
@@ -2613,6 +2673,19 @@ It does three things:
 - **Disk.** It reports the free space against the load gate's disk floor, read
   as `implement load` reads it. It trims nothing; `abcd ahoy worktree
   trim-cache` does.
+- **Forge listing.** It lists the repository's open pull requests, drafts
+  included and your own marked, each with its checks' state, and the merge
+  queue's entries in the queue's order with the state of the checks on each
+  entry, and keeps them with the time the forge answered, under
+  `forge_listing` in its state file, apart from the facts and their changes. It
+  keeps at most 40 pull requests (those in the queue first, then your own, then
+  the newest) and the first 20 entries of the queue, and marks a listing cut
+  that way, or one the forge listed only in part, as partial. A
+  pull request's title is anyone's words, and this command prints into the
+  session that runs it, an away one among them: each title is cut to a fixed
+  length and made safe before it is kept, and the command prints only the
+  counts, never a title or a branch. A listing the forge does not answer is
+  kept as not answered.
 
 It keeps what it read in `.abcd/.work.local/heartbeat.json` and prints one line
 when nothing changed since the last heartbeat, and otherwise one line for each
@@ -2620,7 +2693,10 @@ change: a fact that is new, in another state (named after it, `(was …)`), or
 gone. A renewal that only moved a lease on is no change. The first heartbeat in
 a checkout reports every fact. `--json` carries `at`, `previous_at`, `changed`,
 `summary`, `changes` (each with `kind`, `key`, `state`, `line`, and `was` or
-`gone` where it applies) and `items`, every fact read.
+`gone` where it applies), `items`, every fact read, and `forge_listing`, the
+listing's counts alone: `answered`, `answered_at`, `merge_queue`,
+`pull_requests`, `drafts`, `yours`, and `partial` when more are open than one
+listing shows. The summary ends with the same counts.
 
 It writes only the renewals and its own state file. A read it cannot make, the
 fetch, the listing of your pull requests, one pull request or the disk, is

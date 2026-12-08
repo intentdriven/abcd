@@ -433,6 +433,9 @@ type terminal struct {
 	// said once while its reason stands; a fast-forward that moved, or a
 	// checkout found level, clears it.
 	ffNoted string
+	// ffBlock is the checkout's block every state the drive writes carries
+	// (noteCheckout), nil where none stands. Guarded by stateMu.
+	ffBlock *DriveCheckout
 	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
 	// is said once.
 	ffLetGo []string
@@ -481,6 +484,9 @@ type terminal struct {
 	// inside that check ended it for, when one did.
 	why       string
 	wallEnded string
+	// loginLapsed says a launch met a login the harness refused, and loginSaid that the
+	// line the drive ends on has been said (drive_login.go).
+	loginLapsed, loginSaid bool
 	// judge is what the last move's routed judgement came to.
 	judge JudgeOutcome
 	// minted names each head a preflight this run ran exited 0 on in the
@@ -699,6 +705,15 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t.o.Options.ReceiptOwn = func(sha string) bool { return t.minted[sha] }
 	t.evidence = newDriveEvidence(repoRoot, func(line string) { t.say("%s", line) })
 	t.o.Options.RunnerFailed = t.noteFailure
+	// A probe is a launch on the same login, so one the harness refused ends the drive
+	// as a stage's does.
+	if probe := t.o.Probe; probe != nil {
+		t.o.Probe = func(ctx context.Context, role, model string) (bool, *runner.Failure) {
+			renewed, fl := probe(ctx, role, model)
+			t.heardLogin(fl)
+			return renewed, fl
+		}
+	}
 	t.o.Options.RunnerStarting = func(role string) {
 		t.startedAgent = true
 		t.startCall("the " + role)
@@ -710,6 +725,14 @@ func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 		}
 		t.showWorking(on)
 	}
+	// A judge names the issue it judges as it starts, and what it answered as it
+	// returns, so a run of judges reads as progress, not a loop (iss-2612071601127378).
+	t.o.Options.JudgeStarting = func(issue string) {
+		t.startedAgent = true
+		t.startJudge(issue)
+		t.showWorking(driveOnJudge)
+	}
+	t.o.Options.JudgeEnded = func(_, said string) { t.say("%s", said) }
 	// What a lane's agent does is asked of its runner only for a surface that
 	// takes typed events.
 	if o.Event != nil {
@@ -759,6 +782,7 @@ func (t *terminal) noteFailure(role string, fl *runner.Failure) {
 		return
 	}
 	entry := evidenceEntry{Event: "failure", Role: role, Runner: fl.Runner, Response: fl.Detail, Seen: fl.Seen}
+	t.heardLogin(fl)
 	if fl.Reason != runner.ReasonRateLimited {
 		if fl.Outage() {
 			t.say("the %s's launch was retrying the model service when it ended, which reads as an outage", role)
@@ -820,6 +844,9 @@ func (e *WallEnded) Error() string { return "the check before a stage ended the 
 
 // wallHeld runs the check before a stage, saying what stopped the run.
 func (t *terminal) wallHeld() bool {
+	if t.loginEnded() {
+		return false
+	}
 	if t.o.BeforeStage == nil {
 		return true
 	}
@@ -828,6 +855,15 @@ func (t *terminal) wallHeld() bool {
 	if errors.As(err, &ended) {
 		t.wallEnded = ended.Ended
 		return false
+	}
+	// A re-proof the harness refused the login of is the login's line, its launch's
+	// evidence kept as the start's live check keeps it.
+	if seen, ok := LoginRefused(err); ok {
+		if seen != nil {
+			t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: err.Error(), Seen: seen}, t.now())
+		}
+		t.loginLapsed = true
+		return !t.loginEnded()
 	}
 	if err != nil {
 		t.stoppedBy(err)
@@ -1107,6 +1143,11 @@ func (t *terminal) idle(ctx context.Context, d time.Duration, why string) bool {
 // its next try is no named end, so an outage reads stalled from the stuck bound's minutes
 // on.
 func (t *terminal) failed(ctx context.Context, judge bool, what string) bool {
+	// A login the harness refused is no outage: nothing is slept for it, and the
+	// check before the next stage ends the run on its line (wallHeld).
+	if t.loginLapsed {
+		return false
+	}
 	d, up := t.outage.fail(t.now(), judge)
 	if up {
 		t.say("outage: %s; eight hours of failures, so the run ends and nothing is handed back", what)
@@ -1315,7 +1356,7 @@ func (t *terminal) process() DriveProcess {
 	p := DriveProcess{PID: os.Getpid()}
 	if tab, err := readProcs(); err == nil {
 		if h, _, err := selfDriver(tab); err == nil {
-			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds()}
+			p = DriveProcess{PID: h.PID, StartUnix: h.StartUnix, SlackMS: h.Slack.Milliseconds(), StartTicks: h.StartTicks, BootID: h.BootID}
 		}
 	}
 	t.proc = &p
@@ -1329,6 +1370,7 @@ func (t *terminal) writeState(st DriveState, now time.Time, next time.Duration) 
 	t.stateMu.Lock()
 	defer t.stateMu.Unlock()
 	st.Process = t.process()
+	st.Checkout = t.ffBlock
 	t.state = st
 	t.storeState(now, next)
 }
@@ -1608,6 +1650,11 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			return t.ended(TerminalRefused), err
 		}
 		t.last, t.lastFolded = res, false
+		// A judge the harness refused the login of ends the drive on the login's line,
+		// before anything counts the judgement or waits for it.
+		if t.loginEnded() {
+			return t.ended(TerminalWall), nil
+		}
 		if t.o.Moved != nil {
 			t.o.Moved()
 		}
@@ -2019,6 +2066,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
@@ -2183,6 +2231,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 			"the drive stops: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" between lanes did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
 	}
+	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
@@ -2770,6 +2819,9 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		// step, so a lane in progress carries it as it comes.
 		t.noteAfterLane()
 		t.settleOutage(ctx)
+		if t.loginEnded() {
+			return TerminalWall, nil
+		}
 		if t.peerTook(runID) {
 			return "", nil
 		}
@@ -2823,12 +2875,21 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		if ctx.Err() != nil {
 			return TerminalKilled, nil
 		}
-		if errors.Is(err, errRunStateChanged) {
-			t.stoppedOnChange(runID, errRunStateChanged)
+		// A run whose state changed or went unread in the call is stopped with its mark
+		// first, even where the harness refused the login in the same call: the mark is
+		// what keeps a later drive or step from going on, and the login's line follows.
+		if errors.Is(err, errRunStateChanged) || errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
+			cause := err
+			if errors.Is(err, errRunStateChanged) {
+				cause = errRunStateChanged
+			}
+			t.stoppedOnChange(runID, cause)
+			t.sayLoginToo()
 			return TerminalWall, nil
 		}
-		if errors.Is(err, errRunStateUnread) || errors.Is(err, errOutputHeldUnsaved) {
-			t.stoppedOnChange(runID, err)
+		// A stage the harness refused the login of ends the drive on the login's line:
+		// no outage's wait, and nothing counted against the lane.
+		if t.loginEnded() {
 			return TerminalWall, nil
 		}
 		if t.poisoned(ctx, runID) {
@@ -3309,6 +3370,12 @@ func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time
 		switch {
 		case ctx.Err() != nil:
 			return ""
+		case t.loginLapsed:
+			// The limit is not what holds the drive: its login is, and no wait renews it.
+			// The run's end says the login's line (ended).
+			entry.Answer = "login"
+			t.evidence.add(entry, t.now())
+			return TerminalWall
 		case renewed:
 			entry.Answer = "renewed"
 			t.evidence.add(entry, t.now())
@@ -3354,8 +3421,20 @@ func WaitOutProof(ctx context.Context, repoRoot string, o TerminalOptions, first
 			}
 			t.evidence.begin("limit", entry, t.now())
 			if ended := t.limited(ctx, "", RoleImplementer, limit.ResetsAt); ended != "" {
+				// A probe the harness refused the login of: the caller ends on its line.
+				if t.loginLapsed {
+					return "", &runner.LoginError{}
+				}
 				return ended, nil
 			}
+		case loginRefusedAt(err):
+			// A login the harness refused is a verdict, never waited out: its launch's
+			// evidence is kept as a launch with no verdict's is, and the caller ends on
+			// the login's line.
+			if seen, _ := LoginRefused(err); seen != nil {
+				t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: err.Error(), Seen: seen}, t.now())
+			}
+			return "", err
 		case errors.As(err, &none):
 			t.evidence.begin("suspect-live-proof", evidenceEntry{Event: "failure", Role: "live proof", Response: none.Detail, Seen: none.Seen}, t.now())
 			if none.RetryAfter > 0 {
@@ -3508,6 +3587,17 @@ func (t *terminal) startCall(what string) {
 			e.Lane, e.Stage, e.Round = l.ID, string(l.Stage), laneRound(l, l.Stage)
 		}
 	}
+	t.setCall(e)
+	t.emit(e)
+}
+
+// startJudge says the drain's judge is starting over issue, as startCall says any
+// other agent is, the issue named.
+func (t *terminal) startJudge(issue string) {
+	issue = termsafe.Sanitize(issue)
+	t.beginCall("the " + RoleDrainJudge + " over " + issue)
+	// No Issue on the event: a judge is no lane, and a display files an event that names one as a run.
+	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Sentence: "judging " + issue}
 	t.setCall(e)
 	t.emit(e)
 }
@@ -3731,7 +3821,18 @@ func (t *terminal) takeUp(ctx context.Context, runID string) (bool, string) {
 	// a mark not yet settled takes the check first (settleMark), and the take-over
 	// reserves the run again and clears the mark in that order. A run the drive may not
 	// take is named and passed over, and the drain goes on to other work.
-	if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+	//
+	// A control record that cannot be read may carry a mark, so nothing is reserved on
+	// it either: the lane waits, and its next look reads the record again.
+	c, err := runControl(t.repoRoot, runID)
+	if err != nil {
+		t.waitFor(run.Key+"'s control record, which could not be read", time.Time{}, driveAct{})
+		if t.idle(ctx, TerminalWaitFloor, controlUnread(runID, err)) {
+			return true, TerminalWaited
+		}
+		return true, ""
+	}
+	if c.Stop != nil {
 		if t.stopHolds() {
 			_, checked := stopCheck(t.repoRoot, runID, t.o.Stages, t.o.Options)
 			if t.haltedBy(checked) {
@@ -4101,7 +4202,7 @@ func (t *terminal) takeEarlier(ctx context.Context) (string, error) {
 		}
 		c, err := runControl(t.repoRoot, run.RunID)
 		if err != nil {
-			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: waitsForItsTakeOver(t.repoRoot, run.RunID, true)})
+			t.notePassedOver(Excluded{ID: run.Key, Check: CheckNeedsPerson, Reason: controlUnread(run.RunID, err)})
 			continue
 		}
 		if c.Stop == nil {
@@ -4353,12 +4454,14 @@ func (t *terminal) lapsed(run State) bool {
 // the run whole, which a file stating another version allows its driver alone, so the
 // drive claims the run first, over the driver mayTake has judged it may replace. A mark
 // that stays unsettled is said as the check said it, with then, what takes it up after.
+// A control record that cannot be read is said as the read that failed said it, never
+// from a second read, which could find no mark and so pass for a mark that settled.
 func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	id := termsafe.Sanitize(runID)
 	c, err := runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:
@@ -4371,7 +4474,7 @@ func (t *terminal) settleMark(runID, then string) (why string, gone bool) {
 	c, err = runControl(t.repoRoot, runID)
 	switch {
 	case err != nil:
-		return waitsForItsTakeOver(t.repoRoot, runID, true), false
+		return controlUnread(runID, err), false
 	case c.Stop == nil:
 		return "", true
 	case c.Stop.HaltedAt != nil:
@@ -5107,8 +5210,17 @@ func (t *terminal) letGo() {
 			if err != nil || !run.holdsAny() || letGoByDrive(run) {
 				continue
 			}
+			// A run whose control record cannot be read may carry a stop's mark or name
+			// a driver at work on it elsewhere, so it keeps what it holds, named for
+			// that. This read decides it before anything else is asked of the run: a
+			// later read that succeeds does not show there was no mark at this one.
+			c, cerr := runControl(t.repoRoot, runID)
+			if cerr != nil {
+				t.sayUnread(run, cerr, now)
+				continue
+			}
 			// A stop that could not settle the lane holds its claims with its work.
-			if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+			if c.Stop != nil {
 				continue
 			}
 			// So does a run the signal's stop could not be applied to, which no mark
@@ -5270,7 +5382,14 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 		if err != nil || !run.holdsAny() || letGoByDrive(run) {
 			continue
 		}
-		if c, err := runControl(t.repoRoot, runID); err == nil && c.Stop != nil {
+		// A run whose control record cannot be read is named as kept for that, as the
+		// let-go names it and before anything else is asked of the run (letGo).
+		c, cerr := runControl(t.repoRoot, runID)
+		if cerr != nil {
+			t.sayUnread(run, cerr, now)
+			continue
+		}
+		if c.Stop != nil {
 			continue
 		}
 		// A run the signal's stop could not be applied to keeps its holds on purpose, so
@@ -5312,8 +5431,9 @@ func (t *terminal) leftHeld(why error, now time.Time) {
 // and reports whether it left them to lapse: a run a live driver other than this drive
 // holds is being worked, so its holds keep that driver's renewals and no note is written;
 // any other run is no one's work once the drive ends, and its holds are left to lapse
-// (leaveToLapse). A process table that cannot be read is read as a live driver, since a
-// hold lost under a working session costs more than one kept a lease too long.
+// (leaveToLapse). A process table that cannot be read is read as a live driver, and so is
+// a control record that cannot be read, since a hold lost under a working session costs
+// more than one kept a lease too long.
 func (t *terminal) keepUnstopped(runID string) bool {
 	if t.drivenElsewhere(runID) {
 		return false
@@ -5322,11 +5442,16 @@ func (t *terminal) keepUnstopped(runID string) bool {
 	return all
 }
 
-// drivenElsewhere reports whether the control of runID names a driver other than this
-// drive that is alive, or whose life cannot be read.
+// drivenElsewhere reports whether a driver other than this drive may be at work on runID:
+// its control record names one that is alive or whose life cannot be read, or the record
+// itself cannot be read (controlRead). Only a record that was read and names no driver, or
+// names this drive or one that is gone, says the run is no one else's.
 func (t *terminal) drivenElsewhere(runID string) bool {
-	c, err := runControl(t.repoRoot, runID)
-	if err != nil || c.Driver == nil {
+	c, err := controlRead(t.repoRoot, runID)
+	if err != nil {
+		return true
+	}
+	if c.Driver == nil {
 		return false
 	}
 	tab, err := readProcs()
@@ -5342,6 +5467,27 @@ func (t *terminal) drivenElsewhere(runID string) bool {
 // unstoppedRun reports whether a signal's stop could not be applied to runID (haltOnSignal).
 func (t *terminal) unstoppedRun(runID string) bool {
 	return slices.Contains(t.unstopped, runID)
+}
+
+// sayUnread names each issue run holds, the lead's and every member's, as kept because the
+// run's control record could not be read, for err, the read's failure: a stop's mark may
+// stand on the run, which holds its claims with its work, or a driver elsewhere may be at
+// work on it, so nothing it holds is released or left to lapse on a read that failed. Each
+// hold keeps the renewals of where its run stands (keptRenewers), and the release a person
+// makes by hand is named. It reads only.
+func (t *terminal) sayUnread(run State, err error, now time.Time) {
+	snap, verr := claim.View(t.repoRoot, now)
+	read := verr == nil
+	runID := termsafe.Sanitize(run.RunID)
+	for _, id := range run.reservedIssues() {
+		var r claim.Reservation
+		if read {
+			r, _ = snap.Lookup(id)
+		}
+		key := termsafe.Sanitize(id)
+		t.say("%s: its reservation is kept, since the control record of run %s could not be read (%s), so whether a stop marks the run or another driver works it cannot be told, and %s; `abcd reserve %s --release` releases it by hand",
+			key, runID, safeCause(err.Error()), lapsesUnless(r, read, keptRenewers(t.repoRoot, run, snap, read)), key)
+	}
 }
 
 // sayKept names each issue run holds, the lead's and every member's, as kept for the stop
@@ -5462,6 +5608,9 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	defer func() { t.showEnded(res) }()
 	if why == TerminalWall && t.wallEnded != "" {
 		why = t.wallEnded
+	}
+	if why == TerminalWall {
+		t.loginEnded()
 	}
 	// A lane given back for its look and not yet reached is still set aside: it is named so,
 	// and its hold is kept, as it was, rather than let go as a lane this drive worked.

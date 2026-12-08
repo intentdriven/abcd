@@ -360,7 +360,7 @@ func notesFor(ctx context.Context, root string, v StatusView, now time.Time) (No
 			n += d.weight
 		}
 		doubts = []noteLine{{folded: doubts,
-			text: fmt.Sprintf("%d doubts about the status branches and their announcements, not shown one by one; `abcd status` lists them", n)}}
+			text: fmt.Sprintf("%d doubts about the status branches and their announcements, not shown one by one; `abcd status --list` lists them", n)}}
 	}
 	// The doubts keep their lines, at most maxDoubtLines, after the rest:
 	// neither can push the other out of the block.
@@ -393,7 +393,7 @@ func notesFor(ctx context.Context, root string, v StatusView, now time.Time) (No
 		for _, l := range counted {
 			keys = append(keys, l.keys()...)
 		}
-		fmt.Fprintf(&b, "- and %d more: `abcd status` lists them all\n", len(counted))
+		fmt.Fprintf(&b, "- and %d more: `abcd status --list` lists them all\n", len(counted))
 	}
 	b.WriteString(GrantsNothing + "\n")
 	n := Notes{Text: b.String(), keys: keys, root: root, index: v.index}
@@ -448,13 +448,13 @@ func asOf(fetchedAt, now time.Time) string {
 // username, keptAnnouncement), and the line passes termsafe.
 func (a Announcement) Line(now time.Time) string {
 	if a.Unreadable != "" {
-		return termsafe.Sanitize(fmt.Sprintf("abcd-status/%s (doubtful: %s): an announcement that is not shown", a.Branch, a.Unreadable))
+		return termsafe.Sanitize(fmt.Sprintf("%s (doubtful: %s): an announcement that is not shown", StatusLabel(a.Branch), a.Unreadable))
 	}
 	sender := senderName(a.Sender)
 	who := sender + " (" + a.Check + ")"
 	switch {
 	case a.Doubtful == DoubtSender:
-		who = fmt.Sprintf("%s on abcd-status/%s (doubtful: %s)", sender, a.Branch, a.Doubtful)
+		who = fmt.Sprintf("%s on %s (doubtful: %s)", sender, StatusLabel(a.Branch), a.Doubtful)
 	case a.Doubtful == DoubtPusher && a.Pusher != "":
 		who = fmt.Sprintf("%s (doubtful: the forge's record names @%s as its pusher)", sender, a.Pusher)
 	case a.Doubtful != "":
@@ -492,11 +492,11 @@ func timeLeft(until, now time.Time) string {
 }
 
 // DoubtLine is how the block and `abcd status` show a doubtful branch (C11):
-// "abcd-status/maya (doubtful): continuity not verified: ...". A doubt is
+// "abcd/status/maya (doubtful): continuity not verified: ...". A doubt is
 // kept only of a branch whose name is a lower-case username (keptDoubts);
 // any other is counted (UnreadNamesLine), never named.
 func DoubtLine(d BranchDoubt) string {
-	return termsafe.Sanitize("abcd-status/" + d.Branch + " (doubtful): " + d.Reason)
+	return termsafe.Sanitize(StatusLabel(d.Branch) + " (doubtful): " + d.Reason)
 }
 
 // BranchesNotReadLine counts the status branches past the most one read

@@ -63,6 +63,15 @@ func fakeWall(mode string) int {
 		fmt.Println(`{"type":"system","subtype":"init","session_id":"s","model":"fake-model","tools":["Read","Bash"]}`)
 		fmt.Println(`{"type":"result","subtype":"error_during_execution","is_error":true,"result":"gave up","session_id":"s"}`)
 		return 0
+	case "wall-auth-failed-exit", "wall-auth-failed-zero":
+		// The proof's launch on a login past its time limit (iss-2612071552382466).
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"s","model":"fake-model","tools":["Read","Bash"]}`)
+		fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true,"session_id":"s"}`)
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again","session_id":"s"}`)
+		if mode == "wall-auth-failed-exit" {
+			return 1
+		}
+		return 0
 	case "wall-limit-none":
 		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"limit","session_id":"s"}`)
 		return 1

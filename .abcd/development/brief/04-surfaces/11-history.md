@@ -216,8 +216,12 @@ owns is refused and left untouched (iss-2609291610432030).
   a derived measure that cannot state its own gaps must not be compared across
   runs.
 
-Bare `abcd history` prints command usage rather than a status board. The global
-JSON form emits machine-readable output for every sub-verb.
+Bare `abcd history` renders the store and writes nothing: the transcripts
+stored, and those not yet stored, awaiting redaction or quarantined, each under
+the command that clears it. It is the one reader that does not go through the
+resolve seam below, because that seam creates the store; it reads the same
+places without creating or moving anything. The global JSON form emits
+machine-readable output for every sub-verb.
 
 Listing, showing and the staged listing **add nothing to the corpus**: they record no
 transcript and change no stored record. They are not side-effect-free, and the

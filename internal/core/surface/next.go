@@ -597,7 +597,11 @@ var nextSteps = map[string]Next{
 	),
 	"abcd launch ship": steps(
 		step("abcd launch ship", "after a --dry-run, to cut the release"),
+		step("abcd launch pin", "once the release is published, to move the plugin marketplace entry to its archive"),
 		step("abcd reflect <release-tag>", "once the release is cut, to open its retrospective"),
+	),
+	"abcd launch pin": steps(
+		step("abcd land", "to push the branch carrying the moved entry and queue its pull request"),
 	),
 
 	"abcd library": steps(
@@ -697,7 +701,7 @@ var nextSteps = map[string]Next{
 
 	"abcd reserve": steps(
 		step("abcd reserve <record-id> --release", "once the work on the record is done"),
-		step("abcd peers", "to see the reservation beside the others"),
+		step("abcd peers --list", "to see the reservation beside the others"),
 	),
 
 	"abcd rules": none("the rules are read and followed; nothing usually follows"),

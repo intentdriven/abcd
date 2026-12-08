@@ -33,19 +33,27 @@ const offProfileHelp = "abcd reads one setting in the session's environment, and
 // printed; a session reading as on a profile hears nothing, which says nothing of
 // what it holds.
 func warnOffProfile(cmd *cobra.Command, prefix string) bool {
+	off, why := sessionOffProfile()
+	if !off {
+		return false
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), offProfileLine(prefix, why))
+	return true
+}
+
+// sessionOffProfile reports whether this session's setting reads as off a
+// profile, and the reading's words when it does: the one check warnOffProfile
+// prints and a summary's short warning draws.
+func sessionOffProfile() (bool, string) {
 	// A home that cannot be read comes back empty, and reads as off a profile.
 	home, _ := os.UserHomeDir()
 	// A drive's own stage is no session the person started, and its shell's
 	// setting says nothing of one.
 	if home != "" && os.Getenv(abcdhome.StageHomeEnv) == home {
-		return false
+		return false, ""
 	}
 	on, why := runner.SessionOnProfile(home, os.Getenv(runner.ConfigDirEnv))
-	if on {
-		return false
-	}
-	fmt.Fprintln(cmd.ErrOrStderr(), offProfileLine(prefix, why))
-	return true
+	return !on, why
 }
 
 // offProfileLine is the warning, worded as the setting's reading because a
@@ -70,11 +78,29 @@ func offProfileLine(prefix, why string) string {
 // in doubt, and every doubt falls towards the line, so it warns and says why. A
 // repository with no root commit is no doubt, since no record can exist for it.
 func warnOffProfileWhileAway(cmd *cobra.Command, prefix, root string) {
-	_, away, err := autonomy.AwayAt(root, autonomy.Options{})
-	if errors.Is(err, autonomy.ErrNoRootCommit) || !away && err == nil {
-		return
-	}
-	if warnOffProfile(cmd, prefix) && err != nil {
+	warn, err := awayOrInDoubt(root)
+	if warn && warnOffProfile(cmd, prefix) && err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "%s: warned because the away record could not be read: %s\n", prefix, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+}
+
+// awayOrInDoubt reports whether the away mode holds for root or its record
+// cannot be read (the error, when it cannot), so that warnOffProfileWhileAway
+// reads the session's setting at all.
+func awayOrInDoubt(root string) (bool, error) {
+	_, away, err := autonomy.AwayAt(root, autonomy.Options{})
+	if errors.Is(err, autonomy.ErrNoRootCommit) {
+		return false, nil
+	}
+	return away || err != nil, err
+}
+
+// offProfileWhileAway reports whether warnOffProfileWhileAway would warn,
+// without printing: a summary draws the warning as one short line instead.
+func offProfileWhileAway(root string) bool {
+	if warn, _ := awayOrInDoubt(root); !warn {
+		return false
+	}
+	off, _ := sessionOffProfile()
+	return off
 }

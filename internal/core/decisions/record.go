@@ -62,7 +62,12 @@ var mintLockTimeout = 5 * time.Second
 // committed prose and, through the slug, a filename. The id comes from the adr-45
 // mint, the date from the id's stamp, and the file is created exclusively under
 // the folder's mint lock, so no path but the record's own is touched.
-func Record(dir, text string) (Decision, error) {
+func Record(dir, text string) (Decision, error) { return RecordWith(dir, text, Meta{}) }
+
+// RecordWith is Record keeping m beside the line (fields.go): each field is
+// checked, and refused with ErrInvalidField, before anything is written, and
+// the zero Meta writes exactly what Record writes.
+func RecordWith(dir, text string, m Meta) (Decision, error) {
 	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
 	if err != nil {
 		return Decision{}, err
@@ -85,6 +90,10 @@ func Record(dir, text string) (Decision, error) {
 	}
 	if err := RequireSharedTier(root); err != nil {
 		return Decision{}, err
+	}
+	m, err = m.normalise(root)
+	if err != nil {
+		return Decision{}, fmt.Errorf("decisions: %w", err)
 	}
 	if err := fsutil.EnsureRealDirAll(root, RelDir, 0o755); err != nil {
 		return Decision{}, fmt.Errorf("decisions: creating %s: %w", RelDir, err)
@@ -109,7 +118,7 @@ func Record(dir, text string) (Decision, error) {
 			date := recordid.DateFromStamp(stamp)
 			rel := RelDir + "/" + id + "-" + slug + ".md"
 			body := date + " — " + redacted
-			content := "---\nid: " + id + "\nslug: " + slug + "\ndate: " + date + "\n---\n" + body + "\n"
+			content := "---\nid: " + id + "\nslug: " + slug + "\ndate: " + date + "\n" + m.lines() + "---\n" + body + "\n"
 			if err := fsutil.CreateExclusiveIn(r, rel, []byte(content), 0o644); err != nil {
 				if errors.Is(err, os.ErrExist) {
 					continue
@@ -117,6 +126,7 @@ func Record(dir, text string) (Decision, error) {
 				return fmt.Errorf("decisions: writing %s: %w", rel, err)
 			}
 			made = Decision{ID: id, Slug: slug, Date: date, Path: rel, Text: body}
+			m.apply(&made)
 			return nil
 		}
 		return fmt.Errorf("decisions: could not mint a free %s id after %d draws", Family, mintRetryBudget)
@@ -245,25 +255,4 @@ func (l Listing) Entries() []Decision {
 		return []Decision{}
 	}
 	return l.Decisions
-}
-
-// Text is the listing's human form: one block per record, the id and then the
-// body, newest first; a line naming the frozen log as earlier history where one
-// exists. A folder with no records says so and names how to record one.
-func (l Listing) Text() string {
-	var b strings.Builder
-	if len(l.Decisions) == 0 {
-		fmt.Fprintf(&b, "no decisions recorded in %s/ — record one with abcd decide \"<text>\"\n", RelDir)
-	}
-	for i, d := range l.Decisions {
-		if i > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(d.ID + "\n")
-		b.WriteString(d.Text + "\n")
-	}
-	if l.Frozen != "" {
-		fmt.Fprintf(&b, "\nearlier history: %s, a frozen log this listing does not list\n", l.Frozen)
-	}
-	return b.String()
 }

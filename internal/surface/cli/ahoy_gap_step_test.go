@@ -35,7 +35,7 @@ func TestAhoyTextPrintsTheStepOfAGapAbcdCannotResolve(t *testing.T) {
 		return false
 	}
 
-	bare := string(runCLI(t, "ahoy"))
+	bare := string(runCLI(t, "ahoy", "--list"))
 	if !strings.Contains(bare, title) {
 		t.Fatalf("bare ahoy does not name the gap:\n%s", bare)
 	}

@@ -10,7 +10,8 @@ import (
 // (itd-2609212113220149). One entry per visible command, keyed by the full
 // command path a caller types, holding the one sentence every place the verb
 // is listed renders: the parent's command list, the root's groups and agents
-// block, the verb's own --help, and — for a top-level verb with a plugin page
+// block under `abcd --help --agent` (the plain help lists the phrase in
+// phrases.go), the verb's own --help, and — for a top-level verb with a plugin page
 // — the page's description, where a page may add its own "use when" clause
 // after the sentence (pageUseWhen, internal/surface/cli). The front door (internal/surface/cli) sets each
 // command's Short from here, the snapshot records it, and the generator writes
@@ -58,7 +59,7 @@ var sentences = map[string]string{
 	"abcd ahoy worktree trim-cache": "Delete the Go build cache's oldest entries down to its size limit: " +
 		"Writes its answer for the next lane; refuses a cache it cannot prove is Go's.",
 
-	"abcd banlist": "Render both banned-names layers: " +
+	"abcd banlist": "Count both banned-names layers' entries, keys only: " +
 		"Writes nothing; refuses an unknown word without echoing it.",
 	"abcd banlist add": "Add one banned-name entry to the layer a flag names: " +
 		"Writes that layer's store; refuses without exactly one of --private or --public.",
@@ -105,7 +106,7 @@ var sentences = map[string]string{
 	"abcd capture wontfix": "Move an open issue to wontfix/ with the reason it is not acted on: " +
 		"Writes the moved record; refuses with no fresh dry run, or an id this ledger lacks.",
 
-	"abcd checklist": "List this working copy's checklist, every item and field: " +
+	"abcd checklist": "Count this working copy's checklist items by state, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd checklist add": "Add one item to the checklist under a new stable id: " +
 		"Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.",
@@ -327,7 +328,7 @@ var sentences = map[string]string{
 	"abcd intent unhold": "Lift an intent's hold: " +
 		"Writes the removal of its held line; refuses a record not held.",
 
-	"abcd embargo": "Keep private advisories off the public ledger, naming those ready to publish: " +
+	"abcd embargo": "Keep private advisories off the public ledger, counting those ready to publish: " +
 		"Writes nothing bare, only the embargo store; refuses an unknown sub-verb.",
 	"abcd embargo check": "Check a commit range or texts for what would disclose an advisory under embargo: " +
 		"Writes nothing; refuses on each id, reserved CVE id, title or store path found.",
@@ -344,7 +345,7 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
-	"abcd lab": "List this repository's labs with their pins, probe counts and halts: " +
+	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd lab harvest": "Assemble a lab's harvest with its capture candidates: " +
 		"Writes harvest/harvest.md; refuses a finding its probe records cannot back, or a hand-written harvest.",
@@ -375,6 +376,8 @@ var sentences = map[string]string{
 		"Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
 	"abcd launch archive": "Render the release's plugin archive: " +
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
+	"abcd launch pin": "Move the marketplace entry to a published release archive: " +
+		"Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.",
 	"abcd launch manifests": "Check the release manifests agree on the version, or carry none on a dev tree: " +
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
 	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +
@@ -384,7 +387,7 @@ var sentences = map[string]string{
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +
 		"Writes its workflows and runbook; refuses an undeclared kind, or a hand-edited file without --confirm.",
 	"abcd launch ship": "Cut a release, deriving its version and records from what shipped: " +
-		"Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+		"Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
 
 	"abcd library": "Render the sources corpus and the checkout's memory store, read-only: " +
 		"Writes nothing; refuses only when neither store can be read.",

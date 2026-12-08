@@ -4,11 +4,15 @@
     {
       "path": "abcd rules",
       "sentence": "Render the active rule set, or the one domain named: Writes nothing; refuses an unknown domain.",
-      "usage": "abcd rules [domain] [flags]",
+      "usage": "abcd rules [domain] [--full] [flags]",
       "flags": [
         {
           "name": "fill",
           "type": "number"
+        },
+        {
+          "name": "full",
+          "type": "bool"
         },
         {
           "name": "prompt",

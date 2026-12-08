@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612070916409391"
+slug: "fence-comparison-predates-the-field"
+severity: "minor"
+category: "documentation"
+source: "agent-finding"
+found_during: "sandbox lab lab-261205163207-db84663, 7 December 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: ".abcd/development/specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md"
+remedy: "Refresh the spec's comparison from the lab's candidate table (state/table.md in lab-261205163207-db84663) and settle the restricted user namespace case as a scope condition."
+---
+
+The fence spec's comparison of fences predates the field: it weighs nono without its host list or its advisories, names neither cplt nor the microVM tools one by one, and leaves open how a Landlock fence behaves on a Linux host that restricts unprivileged user namespaces.

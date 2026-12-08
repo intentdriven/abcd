@@ -59,10 +59,9 @@ already there, it holds that binary to this verb's own provenance check, for the
 release the cache's record or the copy's build metadata names. Like this verb's,
 that reach is keyed by a release already chosen, so it discovers nothing.
 
-The check is a flag of this verb (itd-2609212130136102): it prints the
-version report [`08-abcd.md`](08-abcd.md#what-the-version-flag-reports) describes, fetches the latest
+The check is a flag of this verb (itd-2609212130136102): in the JSON form it emits the version report [`08-abcd.md`](08-abcd.md#what-the-version-flag-reports) describes with a `check` object, and its plain render is the short form described below (install, vintage and staleness in the verbose form); it fetches the latest
 release's tag once, compares, and names its source, swapping nothing and taking
-no tag. When an update is available, its `next:` line names the command to type,
+no tag. When an update is available, its closing line (`next_step` in the JSON form) names the command to type,
 chosen by the same on-disk classification this verb dispatches on, so the check
 never constructs the updater that swaps a binary.
 
@@ -158,12 +157,20 @@ and would otherwise be called current; its remedy is to retry once GitHub's API
 and the TUF repository are reachable, or to check the release by hand against
 the same policy and copy it over the installed one.
 
-A tag abcd resolved rather than one the caller typed is confirmed before the
-fetch, unless the caller has already said yes. The question is only put where somebody is there
+Before anything is asked, the installed file is compared with the resolved
+release: its digest against the release's checksums for this platform and, on a
+match, its build provenance and build metadata, the checks a swap holds a current
+file to. A file already that release's verified build is answered up to date,
+and a file abcd would refuse to replace is refused, both with no question
+(iss-2611101258315374). A tag abcd resolved rather than one the caller typed is
+confirmed before the fetch only when a swap would happen, unless the caller has
+already said yes, and the question names both releases: `Update <old> to <new>?
+[y/N]`. The swap re-runs the comparison, so nothing read before the answer is
+trusted after it. The question is only put where somebody is there
 to answer it: the input the answer is read from and the stream the question is
 written to both have to be a terminal, so a hooked or scripted run is never left
 blocking on a read. Under the invocation the plugin command issues, pre-confirmed
-and in JSON, nothing is emitted until the receipt, so there the resolved tag is
+and in JSON, nothing is written to stdout until the receipt (stderr carries `Running …` for each plugin copy levelled), so there the resolved tag is
 first named in the receipt itself.
 
 The transport is pinned: no proxy or CA overrides from the environment (set ones
@@ -175,8 +182,9 @@ release is verified in full, against its checksums and its build provenance,
 before anything is written, then staged beside the target and swapped in
 atomically, so a failed download, verification, staging write or swap leaves no
 partial file. Download progress goes to stderr, and only when stderr is a
-terminal: stdout carries the receipt and nothing else, and a piped or hooked run
-shows no progress.
+terminal, as one line drawn in place and cleared when the download ends: stdout
+carries the receipt and nothing else, and a piped or hooked run shows no
+progress.
 
 The target file is not quite the only thing the verb touches. Where this machine's
 install record names the very entry just refreshed, abcd re-stamps that record
@@ -199,7 +207,8 @@ cannot be written leaves the update in place and says so in a note on stderr.
 
 Every swap of the abcd binary announces itself once, when it completes, in one
 wording: `abcd updated from <old> to <new>` (`update.UpdatedFormat`, the ruling
-CJ1b of 2026-09-29). `abcd update` opens its receipt with that line, and the
+CJ1b of 2026-09-29). `abcd update` says the same in the CLI's short form
+(`Updated to <new>` over `from <old>`, iss-2612041752017561), and the
 plugin bootstrap (`hooks/bootstrap.sh`) opens its success notice with it when
 the release it installs replaces an earlier one, and records the replaced
 release as `previous_tag` in the `binary-meta` it writes at the swap (the ruling
@@ -245,8 +254,8 @@ happened:
 
 | `action` | What it means |
 |---|---|
-| `swapped` | the file was replaced, and the render opens `abcd updated from <old> to <tag>`, with the path on the line below |
-| `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched |
+| `swapped` | the file was replaced, and the render reads `Updated to <tag>`, with `from <old> · verified` in grey on the line below |
+| `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched, and the render reads `Up to date: <tag>` over `verified` |
 | `refused` | a dispatch, ownership, newest-release or provenance refusal, naming its shape and its remedy |
 
 On a run that reached the release origin, the receipt carries beside `action` the
@@ -262,10 +271,70 @@ carrying the three fields of the global refusal envelope (`"abcd": "error"`,
 `error`, `exit_code`) beside its own, so a reader expecting one document gets
 the refusal whole rather than a receipt followed by a second envelope.
 
+The plain render is the CLI's short form (iss-2612041752017561): an empty line,
+the title `abcd update` (with the mode in grey, `check` for the check), an empty
+line, `Current <version>` and a grey `Checking for the latest release…`
+(`Checking release <tag>…` for a named release) while the release is looked up, then one line saying what happened and its context in
+grey beneath, within 52 columns, then an empty line. On a terminal the checking
+line is erased when the answer is ready, so the answer takes its place;
+elsewhere it stays as a plain line. The Current line names the running binary
+when that is the file being updated and a stamped release, and otherwise the
+release the check found the file to be. The path, origin, digest and provenance signer are
+left to the JSON form, where every field above stays, and to the verbose form, which adds
+them as grey lines; a digest or a signer's address stands whole on its line even
+where it runs past the width. Colour is used only on a terminal, and never under
+`NO_COLOR` or `TERM=dumb`.
+
+**The plugin copies are levelled too** (dcn-2612041806159538,
+itd-2611251834407931). Once the binary stands at the release, swapped or
+already current, the run reads the host's record of installed plugins
+(`plugins/installed_plugins.json` in the host's configuration folder) and,
+for each abcd plugin copy at an older release, runs the host's own
+`claude plugin update <plugin> --scope <scope>`, the command the host's
+`plugin update --help` shows, in the project's folder for a project copy.
+Only a copy from abcd's own marketplace (`abcd@abcd-marketplace`) is given
+that command; a copy from another marketplace is levelled in words.
+It runs only on the person's yes: at a terminal the run names each command on
+stderr and asks once there,
+`Level the plugin (user) to v0.18.1? [y/N]`, and the yes flag on the
+command line is that yes. On the plugin surface that yes is the person's own:
+the command page runs the check in its JSON form first, whose `level` list names
+each plugin copy's host command, puts the plan to the person, and passes
+the yes flag only on their yes (dcn-2612041912499655); under the yes flag each host
+command is printed on stderr, `Running …`, before it runs. abcd passes the
+host no yes of its own and attaches
+the terminal, so the host asks what it asks; the host's output goes to stderr. It then reads the record again
+and draws each copy as it stands: `✓ Plugin, user scope: v0.18.1` over a grey
+`from v0.17.1 · start a new session to load it`, or `✗ … still v0.17.1` with
+the reason and the command to try again. Without a yes (piped, the JSON form
+without the yes flag, or a no) nothing runs, and each copy is drawn `↑` with the
+command that levels it. Where the host's help shows no scoped update command,
+the step is said in words. A copy at or past the release is left alone: the
+host's update moves a copy forward only. A plugin copy at project scope is
+named `! A second plugin copy` with
+`claude plugin uninstall <plugin> --scope project --keep-data`, printed and
+never run, since abcd keeps one copy, at user scope (dcn-2612041814302005);
+a copy at local scope is such a gap too, its command naming `--scope local`.
+A copy whose project's committed settings enable it is declared by the
+repository and is no gap: no removal is printed, and the run levels it like
+every other copy (dcn-2612071544547822).
+The JSON form carries the same as `copies`: the target, the steps, whether the
+person declined, what the second read showed, and the gaps. When more than
+one copy was found and they all stand at one release, the receipt says so in
+grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
+could not be read` when a copy's version was not read). A refused update
+levels nothing. The check draws the same lines against the latest
+release, when that release is known and the binary is a stamped release, and runs none of them, and the version flag adds a `copies:` line
+with one line for each copy beneath it, and `next: abcd update, then start a
+new session` when they differ; the line appears only when more than one copy
+was found or they differ, and not under the check; its JSON form carries the
+inventory as `copies`.
+
 An old version number is only derivable when a release manifest dated the file it
 replaced. A file swapped under either local proof has no published release naming
-those bytes, so the receipt opens `abcd updated from an unpublished build to
-<tag>` and reports the old digest on its `replaced:` line instead. An absent old version is therefore the
+those bytes, so the receipt reads `from an unpublished build` and the verbose form
+reports the old digest on its `replaced` line, with the proof that allowed the
+swap, instead. An absent old version is therefore the
 documented shape, never a broken receipt.
 
 ## References
@@ -287,6 +356,7 @@ Sub-verbs: `abcd update news`.
 | Flag | Type |
 |---|---|
 | `--check` | bool |
+| `--verbose` | bool |
 | `--yes` | bool |
 
 ### `abcd update news`

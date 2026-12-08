@@ -101,10 +101,11 @@ anyone is asked about it.
 - Ahead of time or only after: the 2 December default was announced on 17 September with its
   enforcement date. Does abcd read the forge's announced changes and raise the question before the
   work stops, or only react once it has stopped?
-- One change or a class: does the product thinker's yes cover the one change asked about, or a class
-  of changes (for example, re-allowing an event a workflow already listens to)? A standing yes would
-  let an agent write remote state without a per-change confirmation, which invariant 10 and adr-44
-  reserve to a confirmed apply; that reading is flagged here for the person to confirm, not assumed.
+- resolved: One change or a class: does the product thinker's yes cover the one change asked about,
+  or a class of changes (for example, re-allowing an event a workflow already listens to)? Answered
+  by the person on 2026-12-04 (dcn-2612041633535392): each change gets its own yes, and a yes never
+  covers a class, so invariant 10 and adr-44's confirmed apply stand as they are and no new ADR is
+  needed. The routing above, FILE-AS-IS, was confirmed at the same time.
 - Workflows that are not required checks: a stop of a workflow no ruleset requires holds no pull
   request back at once. Is it raised in the same question as a required one, separately, or only
   when its own work is missed?

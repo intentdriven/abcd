@@ -12,6 +12,10 @@ package drivescreen
 //
 //	 ▸ working 14m   3/9 · 1 landed · 1 in hand · 6 queued   ! 1 yours        09:43
 //
+// Before the first lane it names the stage in place of the counts:
+//
+//	 ▸ working 2m   judging 988 issues                                    15:58
+//
 // When narrow it sheds from the middle, from its right end, then the clock,
 // then the wait's end; the state is cut last and the yours count is never
 // shed, so the two things a person reads it for stand at every width.
@@ -190,6 +194,21 @@ func (f Frame) StatusBarWith(m *Model, now time.Time, v BarView) Line {
 		strconv.Itoa(c.Landed) + " landed",
 		strconv.Itoa(c.InHand) + " in hand",
 		strconv.Itoa(c.Queued) + " queued",
+	}
+	// Before the first lane the counts are all nought and the fraction names no
+	// unit, so the bar names the stage instead: the drain judging, while the drive
+	// works, the eligible count where known (iss-2612071558445690).
+	if c.Taken == 0 {
+		middle = []string{"no lanes yet"}
+		if s.Word == "working" {
+			middle = []string{"judging the issues"}
+			switch n := max(c.Eligible, m.Candidates); {
+			case n == 1:
+				middle = []string{"judging 1 issue"}
+			case n > 1:
+				middle = []string{"judging " + strconv.Itoa(n) + " issues"}
+			}
+		}
 	}
 	if v.lookNamed(now) {
 		middle = []string{"look: " + f.Look.String()}

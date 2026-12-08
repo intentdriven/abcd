@@ -43,6 +43,12 @@ var driveKillGrace = 5 * time.Second
 // driveSayWait is how long closing the handling waits on a line a signal is still saying.
 var driveSayWait = driveKillGrace
 
+// driveNoticeWait is how long a stop now waits on its notice before it takes
+// effect, so the notice stands above the end the stop brings
+// (iss-2612071556025819). A notice held by an output that stopped reading holds the
+// stop no longer than this. A further signal kills meanwhile, as it would after.
+var driveNoticeWait = time.Second
+
 // driveKilledExit is the exit an interrupt that killed the drive ends the
 // process with, and the exit of a stop made before the loop began that a kill
 // followed.
@@ -201,8 +207,25 @@ func (s *driveSignals) stopNowLocked(code int) {
 		return
 	}
 	s.stopped, s.stopExit = true, code
-	close(s.stop)
-	s.sayLocked(s.stopping)
+	if s.stopping == nil || s.waiting {
+		close(s.stop)
+		return
+	}
+	noticed := make(chan struct{})
+	stopping := s.stopping
+	s.sayLocked(func() {
+		defer close(noticed)
+		stopping()
+	})
+	// The stop takes effect once its notice is said, or after driveNoticeWait,
+	// off the lock, so a further signal still reaches the kill meanwhile.
+	go func() {
+		select {
+		case <-noticed:
+		case <-time.After(driveNoticeWait):
+		}
+		close(s.stop)
+	}()
 }
 
 // sayLocked says notice on a goroutine of its own, unless the handling has

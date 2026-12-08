@@ -67,6 +67,25 @@ board is drawn without colour at 80 columns. One core renderer,
 `internal/core/board`, draws both views in both forms; the JSON form carries
 every field whichever view it names, with `view` naming it.
 
+With no form named either view is drawn as a summary (Design labs, CLI
+output) rather than as its rows, which naming the text form keeps. Both open
+on building, grouped into issues and intents rather than a row each (a
+drive's state in grey beneath), ready to build (the next intent up in grey
+beneath) and parked, and close their counts on the copy of abcd in use (a
+build from source as `dev`, its commit left to the JSON form). The product
+thinker's adds the facilitator mode with where it is set, and the command
+that lists the items as the one to run, with no record id and no other
+command. The
+facilitator's adds the model roles and the facilitator mode with where each
+is set, a count line for each thing waiting on someone with the command that
+clears it, a short warning for a review out of date, and the build of the
+next intent up as the command to run. Both warn, in a few words, of copies
+that differ, a facilitator mode or a readiness not read, or no record.
+Asked for the list, either view draws the items themselves, each record
+being built and then each intent ready to build in pick order, its title
+over its id and state; the list is refused beside a form or a record id. The text form named, the
+markdown form and the JSON form carry the rows.
+
 The full board, the facilitator's view, is a snapshot of the current
 directory: the directory itself, whether it is a git repo, whether an abcd
 record is present, and which of the `.abcd/` work tiers exist. The directory is named home-relative
@@ -120,15 +139,35 @@ plain render and a `ledger` member in the machine-readable one
 (iss-2609202053570475). For an issue or an intent in a checkout with a remote
 named `origin`, it names the record's reservation on the shared remote
 (itd-2609091034175565), read from disk alone through the reader every render
-shares (`claim.View`), with no fetch and no push: a `reservation:` line in the
-plain render and a `reservation` member in the machine-readable one (`state`,
+shares (`claim.View`), with no fetch and no push: a grey line under the plain
+render's state and a `reservation` member in the machine-readable one (`state`,
 `holder`, `copy`, `effective_expiry`, `released_by`, `unreadable`,
-`fetched_at`, `age_seconds`, `text`). The line says the holder, `this copy` or
-`another copy of yours` when the reservation is the reader's own, the
-effective expiry and the view's age (`as of the last fetch 12 minutes ago`).
-A view no abcd fetch dated, holding nothing for the record, reads `unknown`,
-saying nothing has been fetched here and that `abcd peers` fetches, never
-`none`; one a plain `git fetch` left is shown with its age unknown.
+`fetched_at`, `age_seconds`, `text`). The grey line says `not reserved`,
+`reserved by <holder>`, `reserved here` or `reserved by your other copy`; the
+member's `text` carries the effective expiry and the view's age (`as of the last
+fetch 12 minutes ago`). A view no abcd fetch dated, holding nothing for the
+record, reads `unknown` in the member, never `none`, and the plain render warns
+`Reservations not fetched` with `abcd peers`, which fetches; one a plain `git
+fetch` left is shown with its age unknown.
+
+The plain render is a summary (Design labs, CLI output), at most 52
+columns: the record's text cut at a word, then its link, then its state (the
+status, an issue's severity or a held intent's hold beside it) with the
+reservation in grey beneath,
+then the first next move's command, up to its first flag or placeholder, as the
+Run line. The link is `Open on GitHub ↗`, pointing at the file on origin's
+default branch, when origin is a github.com https or ssh URL and that branch as
+last fetched holds the file (`record.WebLink`, no fetch); otherwise the record's
+path, whole, with the command that opens it in grey beneath it. On a terminal
+the link is an OSC 8 hyperlink, underlined; piped, the words stand alone with
+the URL whole on the grey line beneath. The edit form opens the record's file:
+with a terminal of its own (stdin and stdout both terminals) it runs `$VISUAL`
+(else `$EDITOR`) in place through `sh`, the path an argument, never script
+text; without one it hands the file to the system's text-file handler
+(`open -t` on macOS, `xdg-open` on Linux with a display), running nothing taken from
+the environment and writing no file. It needs a record id, has no
+machine-readable form, and exits 2 at a terminal with neither variable set, or
+with no terminal and no handler (dcn-2612050158438591).
 
 A bundle's shared spec is read through every member it lists, as its close
 reads them (itd-34): its links carry `intents` beside `intent`, a superseded
@@ -274,6 +313,13 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title once, at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
+The title carries the version of the copy answering after the name, `Alice
+(v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy is
+newer, or `Alice (dev <short commit>)` for a build from source or the dogfood
+build (dcn-2612041812481804); a session that takes the next free name carries
+it too. The suffix is display only: the register holds the bare name, and
+every comparison of names reads the session's title without it, so a title
+already carrying it is never read as a name the person gave.
 The status line can show the name directly after the badge; the bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
@@ -338,16 +384,21 @@ and one with no records at the committed layout is named with the reason and
 not read; when the worktree is gone or git refuses it, its branch is read from
 the object store instead, so a dead worktree never hides an unmerged commit. The board carries one `peers:` line (JSON `peers`: `live`, `ids`)
 only when some peer holds a record that differs here; `abcd peers` prints the
-whole picture, as text or in its JSON form, with every worktree named
+whole picture: as text, a summary counting the peers, the reservations held
+and the records that differ, each record once (a narrowing flag lists one
+kind's records, the full listing each peer's rows), or in its JSON form, with every worktree named
 home-relative, or by its directory name outside HOME, never by an absolute
 path (iss-2609281329007423). The same reader answers the not-found paths of `abcd <record-id>`, of
 resolving a capture and of the intent audit, consulted only after the local
 lookup fails. That reader writes nothing, takes no lock and fetches nothing.
 
 **The reservations in `/abcd:peers`** (itd-2609091034175565,
-spc-2610031753359849). Below the peer rows, `abcd peers` lists the
-reservations on the shared remote. Its first network act is a fetch
-from `origin` of every `abcd-reserved/` branch, with pruning, of the default
+spc-2610031753359849). `abcd peers` reads the reservations on the shared
+remote; its JSON form carries them, its text counts those held, and both its
+own full listing and the status verb's list each one with its
+holder, footprint and expiry. Its first network act is a fetch
+from `origin` of every `abcd/reserve/` branch, and every `abcd-reserved/`
+branch an older release wrote, with pruning, of the default
 branch and of `origin`'s release tags, which updates the remote-tracking
 reservation branches and the release tags abcd keeps under
 `refs/abcd/release-tags/` ([`37-reserve.md`](37-reserve.md#the-release-hold)),
@@ -591,6 +642,32 @@ the first line stays the view label alone. The plugin's board page carries
 what the retired version page told an agent: run the version flag for the
 install mode, vintage and staleness, and say a superseded root first.
 
+The version in use is also drawn near the board's top, in both views and both
+forms (dcn-2612041812481804): in the facilitator's view under the checkout's
+heading, indented as a row so the label, the heading and the version line stay
+the only rows at column 0, and in the product view under the label: `abcd
+v0.17.1 · plugin, user scope`, naming the copy answering (the plugin at user
+or project scope, the binary on the command path, a build from source as `dev`
+and its commit), read from `internal/core/copies`. When the copies on the
+computer stand at more than one version, one warning follows, said as the ahoy
+copies list and the session-start line say it (dcn-2612071545079102): the copy
+behind in plain words with its version (`! This session's plugin behind:
+v0.18.1`, or `! 2 copies behind v0.18.2` with each copy beneath, its version
+first), then in grey `abcd update` when it levels a copy behind, `levels every
+copy; /plugin updates one scope` when a plugin copy is behind and plugin copies sit at more than one scope,
+and `then start a new session` when the copy answering is a plugin the host
+loaded and it is behind; a session's plugin behind copies that already agree is
+told only to start a new session. A plugin copy at
+project scope for this project adds `! A second plugin copy` with the host
+command that removes it beneath, whole on one grey line so it can be copied in one, and never
+run (dcn-2612041814302005); a copy the project's committed settings enable is
+the repository's own and adds none (dcn-2612071544547822). In the text form the in-use line, the warning and its grey lines keep to 52 columns with their indent; a command stands whole on its line, past that width where it must.
+The Markdown form draws each as one list item instead, the in-use line as
+`- abcd v0.17.1 (plugin, user scope)`, the warning as an item with its grey
+lines as items beneath it, and each removal command on its gap's item. The JSON form
+carries the same as `in_use`: `version`, `what`, `differ`, `behind`, `context`,
+`step`, `notes` and `gaps`.
+
 The full answer is a flag on the root, where every tool keeps its version, and
 not a verb (itd-2609212130136102); the appendix below lists it. It tells
 whether the abcd you are running is the one you think it is: its version, how
@@ -615,8 +692,11 @@ dropped. The JSON form emits the same facts as `name`, `version`, `vintage` and
 `staleness`, with `install_mode` present only when it resolves, and
 `superseded_root` present only when the answering binary sits in a plugin root
 other than the one this session resolves (see *A superseded plugin root names
-itself* below); the plain render prints that note on a `note:` line. The update
-verb's check prints the same report with a `check` object added.
+itself* below); the plain render prints that note on a `note:` line. When more than one copy of
+abcd was found or they differ, a `copies:` line follows with one line for each
+copy beneath it and, when they differ, `next: abcd update, then start a new
+session`; the JSON form carries the same as `copies`. The update
+verb's check emits the same report with a `check` object added in its JSON form; its plain render is the short form [`21-update.md`](21-update.md) describes.
 
 When the online check finds an update, the answer carries the command that takes it,
 so the reader's next move is on screen rather than inferred: `abcd update` for
@@ -680,10 +760,10 @@ plugin root this session resolves — through the same ladder every other surfac
 uses, which prefers the environment's own plugin-root variable over the
 executable's ancestors — against the plugin root the running binary sits in,
 found by that ladder's own executable-ancestor walk and layout check. When those
-are two different roots, the version flag's report (and the update verb's check,
+are two different roots, the version flag's report (and, in its JSON form, the update verb's check,
 which extends it) and bare `ahoy` add a `superseded_root` note naming both roots
 by the commit each was installed from, in the plain render as well as in the
-JSON form. It is a note beside the answer: the reported version, vintage and
+JSON form; the check's plain render, the short form, carries no such note. It is a note beside the answer: the reported version, vintage and
 staleness are unchanged, and nothing refuses.
 
 The two names are directory names read off the disk, so each passes through the
@@ -816,8 +896,10 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 | Flag | Type |
 |---|---|
 | `--agent` | bool |
+| `--edit` | bool |
 | `--format` | string |
 | `--json` | bool |
+| `--list` | bool |
 | `--no-color` | bool |
 | `--version` | bool |
 | `--view` | string |
@@ -826,6 +908,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
+| `--show` | string |
 
 <!-- surface-appendix:end -->

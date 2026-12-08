@@ -4,7 +4,7 @@
     {
       "path": "abcd drain",
       "sentence": "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.",
-      "usage": "abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]",
+      "usage": "abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]",
       "flags": [
         {
           "name": "accessible",
@@ -39,12 +39,20 @@
           "type": "string"
         },
         {
+          "name": "full",
+          "type": "bool"
+        },
+        {
           "name": "in-work",
           "type": "int"
         },
         {
           "name": "judgement",
           "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "bool"
         },
         {
           "name": "max",
@@ -69,6 +77,10 @@
         },
         {
           "name": "reason",
+          "type": "string"
+        },
+        {
+          "name": "show",
           "type": "string"
         },
         {
@@ -102,7 +114,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
+      "example": "abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --list\n  abcd drain --show notes\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --full\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
       "next": [
         {
           "command": "abcd implement status",

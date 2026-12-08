@@ -253,7 +253,7 @@ func (f Frame) Fold(s string, width int) []string {
 }
 
 // HeaderLine is the drive's header after the yes: what runs, the issues the
-// drain counted eligible, and when it started. issues below zero, a count the
+// drain counted eligible, labelled as such, and when it started. issues below zero, a count the
 // start could not read, leaves the count out. At a terminal the clock is the
 // hour and minute here, and the line is cut to the window; in plain output it
 // is the instant in UTC with its zone.
@@ -262,11 +262,13 @@ func HeaderLine(f Frame, issues int, started time.Time) string {
 		f = plainFrame(f)
 	}
 	parts := []string{"abcd drain --drive"}
+	// The count is of the eligible issues, never the ledger's open ones, and says
+	// so in a word that leaves the clock room at 50 columns (iss-2612071554256792).
 	switch {
 	case issues == 1:
-		parts = append(parts, "1 issue")
+		parts = append(parts, "1 eligible")
 	case issues >= 0:
-		parts = append(parts, fmt.Sprintf("%d issues", issues))
+		parts = append(parts, fmt.Sprintf("%d eligible", issues))
 	}
 	parts = append(parts, "started "+f.Clock(started))
 	return f.Fit(strings.Join(parts, f.Sep()))

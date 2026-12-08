@@ -8,10 +8,12 @@ name: ci
 # queue entry already tested, so a push run repeated that run in full
 # (iss-2610110938294826). The nightly run keeps the default branch itself
 # checked on macOS and against what changes outside the tree (runner images, the
-# advisory databases) and saves its Go build cache (see the check job). The check job
-# builds, vets and tests on Linux on every event, with race-enabled internal
+# advisory databases) and saves its Go build cache (see the ubuntu-suite job). The
+# required context check (ubuntu-latest) reports from two Linux jobs that run on
+# every event: ubuntu-suite builds, vets and tests, with race-enabled internal
 # tests and the `make fmt-check` format gate, record-lint, the issue-drift check,
-# docs-lint and the site-render gate in that job. The macOS suite runs as shard
+# docs-lint and the site-render gate, and ubuntu-loop-race runs the race tests of
+# internal/core/implement/loop on a runner of its own (see check). The macOS suite runs as shard
 # jobs nightly and on demand: on a pull request and on a merge-queue entry its
 # required context reports from an ubuntu runner without taking a macOS one, and
 # says so (see macos-suite and check-macos). release.yml runs the same suite on
@@ -109,7 +111,7 @@ permissions:
   contents: read
 
 # The margin the job clock's watchdog leaves before a test job's cap
-# (cmd/ci-watchdog; see the check job), declared once for both jobs that run it.
+# (cmd/ci-watchdog; see the ubuntu-suite job), declared once for every job that runs it.
 # GOFLAGS is the Makefile's, so the local gates judge the form of the tests these
 # jobs run and every job here saves and restores one form of the build cache.
 env:
@@ -251,28 +253,33 @@ jobs:
   # stands down, while the job builds, vets, tests and runs the record gates as
   # usual. macOS has jobs of its own below: macos-suite and check-macos.
   #
+  # This was the check job until internal/core/implement/loop's race run moved to
+  # ubuntu-loop-race below: beside every other package it took 3378 to 3592
+  # seconds, and three merge-group runs in two days met the watchdog with no test
+  # failing. The check job further down reports the required context from both.
+  #
   # `!cancelled()` rather than the implicit `success()`: a classifier that fails
   # for its own reasons — a flaky checkout, the timeout — must not skip this job.
   # An unset output is empty, which reads as not inert, so the fallback is the
   # full matrix.
-  check:
+  ubuntu-suite:
     needs: changes
     if: ${{ !cancelled() }}
-    # The name is the context the ruleset requires
-    # (.abcd/work/rulesets/main-protection.json), written out so it reads the
-    # same as check (macos-latest), the other half of the pair.
-    name: check (ubuntu-latest)
+    # Not the required context's name: the check job reports that, from this
+    # job's result and ubuntu-loop-race's.
+    name: ubuntu suite
     # This ceiling exists only to free the queue when something is truly stuck; it
     # does not judge speed (dcn-2611062201286033, which withdrew the rule that a
     # second cancellation stops a pull request). A run nearing it is reported by the
     # warning step below and answered by speed work, a queue entry dropped with no
     # failing test is re-armed until it lands, and a real failure gets fixed.
     #
-    # It sits just under the merge queue's check response timeout (90 minutes
-    # since 2026-10-11, recorded in .abcd/work/rulesets/main-protection.json),
-    # which is the outer ceiling on a merge-group run: the queue fails the group
-    # when this required check has not concluded by then, so a job ceiling above
-    # it would be unreachable there. The drain bundle (spc-2610161044461448) grew
+    # It sits just under the merge queue's check response timeout (120 minutes
+    # since the person raised it from 90 on 2026-12-06, recorded in
+    # .abcd/work/rulesets/main-protection.json), which is the outer ceiling on a
+    # merge-group run: the queue fails the group when the required check this job
+    # feeds has not concluded by then, so a job ceiling above it would be
+    # unreachable there. The drain bundle (spc-2610161044461448) grew
     # the loop package's race run until the job reached 31 minutes, and it spent
     # from 2026-10-17 at 45 (dcn-2610171803056931). It came back to 30 when the
     # job's plain pass stopped rerunning every internal test the race lane
@@ -285,24 +292,25 @@ jobs:
     # 40, the cap less its margin, and queue runs reach about 40 with no test
     # failing, so an entry left the queue with nothing failed; 60
     # (iss-2611061904457784) moved that to 55 and stayed close to the same runs. It
-    # is 85 since dcn-2611062201286033, 5 under the queue's timeout: the watchdog
-    # fires at 80 and the warning, ten minutes ahead of the cap, at 75. The test
+    # was 85 from dcn-2611062201286033, and is 115 since dcn-2612060940111236, 5
+    # under the queue's timeout, the room the check job needs after it: the
+    # watchdog fires at 110 and the warning, ten minutes ahead of the cap, at 105. The test
     # steps' -timeout, 70m, lifts go test's 10m per-package default, so a slow
     # package is not failed while the job has room. The step names its slowest
     # packages first, so they start with the step rather than behind every faster
-    # package; a hang in a package that starts within the job's first ten minutes
+    # package; a hang in a package that starts within the job's first forty minutes
     # fails at its own timeout, with a goroutine dump, and a hang in one that starts
     # later meets the job clock's watchdog below first.
     # TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds the ceiling below the queue's
     # cap, and TestEachTestJobWarnsBeforeItsCap holds the warning step at the
     # end of the job below it.
-    timeout-minutes: 85
+    timeout-minutes: 115
     runs-on: ubuntu-latest
     # The job clock's watchdog (cmd/ci-watchdog). go test's -timeout counts
     # from each test binary's own start, so a package that starts late meets
     # this job's cap first and is cancelled with no goroutine dump: on a
     # passing merge-group run the last package started 23.8 minutes into this
-    # job, so a 70m -timeout there would run to 93.8, past the cap of 85. Every
+    # job, so a 70m -timeout there would run to 93.8, past the cap of 85 then. Every
     # step that runs go test, here and in macos-suite, therefore runs under the
     # watchdog, which sends the test binaries under go test SIGQUIT (each prints
     # its goroutines and fails) at the cap less the margin on the clock the
@@ -319,8 +327,8 @@ jobs:
       contents: read
       pull-requests: read
     env:
-      ABCD_CI_LEG: check (ubuntu-latest)
-      ABCD_CI_JOB_CAP_MINUTES: 85
+      ABCD_CI_LEG: ubuntu suite
+      ABCD_CI_JOB_CAP_MINUTES: 115
     steps:
       # The clock for the warning step at the end of the job. It is the first step
       # that runs, so the time the runner spent before it (queueing, set-up) is not
@@ -512,7 +520,7 @@ jobs:
       # 2026-10-17, and is 70m since dcn-2611062201286033, so a slow package is not
       # failed at 40 minutes while the job has room. A real hang still fails with a
       # goroutine dump where the enclosing ceiling leaves room for it: in a package
-      # that starts within this job's first ten minutes it does, while on a later
+      # that starts within this job's first forty minutes it does, while on a later
       # package the job clock's watchdog, held below the merge queue's response cap,
       # is the binding one (see the job header). release.yml's verify job carries the
       # same flag, so a package this lane passed does not then fail a cut; the
@@ -530,6 +538,14 @@ jobs:
       # started last in import-path order and were still running when two
       # checks were cancelled at the job's 30-minute ceiling.
       #
+      # internal/core/implement/loop runs in ubuntu-loop-race instead, so this
+      # step names the Makefile preflight recipe's list less that package, in the
+      # same order, and computes the rest of ./internal/... with go list, since go
+      # test has no exclude flag. Each assignment fails the step if go list fails,
+      # so the step never runs a narrower set in silence. The two steps together
+      # are exactly ./internal/...: TestRaceLaneBudgetIsDeclaredAndFitsItsJob runs
+      # this script to prove it.
+      #
       # ABCD_TEST_SHARDS runs each package that opts in through
       # internal/testshard (internal/core/implement/loop, internal/core/claim
       # and internal/surface/cli) as that many test processes, each with its
@@ -546,7 +562,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
-        run: go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
+        run: |
+          loop=$(go list ./internal/core/implement/loop)
+          rest=$(go list ./internal/... | grep -vxF "$loop")
+          go test -race -count=1 -timeout 70m ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site $rest
 
       # Promote-join drift gate (itd-4 AC3): both halves of every promote join
       # (`related_issues` on the intent, `related_intents` on the ledger record)
@@ -601,8 +620,8 @@ jobs:
         continue-on-error: true
         env:
           STARTED_AT: ${{ steps.started.outputs.epoch }}
-          WARN_AFTER_MINUTES: 75
-          CEILING_MINUTES: 85
+          WARN_AFTER_MINUTES: 105
+          CEILING_MINUTES: 115
         run: |
           case "${STARTED_AT:-}" in
             '' | *[!0-9]*)
@@ -617,6 +636,125 @@ jobs:
             msg="${ABCD_CI_LEG} ran ${minutes} minutes, past the ${WARN_AFTER_MINUTES}-minute warning line and close to the job's ${CEILING_MINUTES}-minute cap. The cap only frees a stuck run and does not judge speed, so nearing it calls for speed work on the suite. A queue entry dropped at the cap with no failing test is re-armed until it lands, and a real failure gets fixed."
             echo "::warning title=${ABCD_CI_LEG} near its cap::${msg}"
             printf '### %s near its cap\n\n%s\n' "$ABCD_CI_LEG" "$msg" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The race tests of internal/core/implement/loop, on a runner of their own.
+  # Beside every other package in ubuntu-suite's race step they took 3378 to
+  # 3592 seconds, and three merge-group runs in two days met the job clock's
+  # watchdog with no test failing; naming the package first made it slower
+  # (4202s). Only another runner shortens what one runner has to do, as the
+  # macOS suite's shards found. The job's cap, watchdog, warning, shard count and
+  # -timeout are ubuntu-suite's, for the same reasons, and it stands down where
+  # that job's race step does: on an inert change, where ubuntu-suite's plain pass
+  # runs the whole module, this package included. Its set-up repeats
+  # ubuntu-suite's, and its Go cache is the same key: on a miss whichever of the
+  # two finishes first saves it, as with the macOS shards.
+  # TestUbuntuCheckFailsUnlessBothJobsSucceeded holds when it runs and what.
+  ubuntu-loop-race:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.inert != 'true' }}
+    name: ubuntu loop race
+    timeout-minutes: 115
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ABCD_CI_LEG: ubuntu loop race
+      ABCD_CI_JOB_CAP_MINUTES: 115
+    steps:
+      # The clock for the warning and the watchdog, as in ubuntu-suite.
+      - name: Record the job's start
+        id: started
+        run: |
+          epoch=$(date +%s)
+          echo "epoch=${epoch}" >>"$GITHUB_OUTPUT"
+          echo "ABCD_CI_JOB_STARTED=${epoch}" >>"$GITHUB_ENV"
+
+      # Full history, as in ubuntu-suite: the tests read the same repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # ABCD_TEST_SHARDS runs the package as three test processes through
+      # internal/testshard, as preflight and ubuntu-suite's race step do;
+      # TestCIRacePassesShardLikePreflight holds the count.
+      - name: Test (race, internal/core/implement/loop)
+        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
+        env:
+          ABCD_TEST_SKIP_FLUSH: "1"
+          ABCD_TEST_SHARDS: "3"
+        run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop
+
+      # ubuntu-suite's warning, against this job's ceiling.
+      - name: Warn when the check nears its job's cap
+        if: always()
+        continue-on-error: true
+        env:
+          STARTED_AT: ${{ steps.started.outputs.epoch }}
+          WARN_AFTER_MINUTES: 105
+          CEILING_MINUTES: 115
+        run: |
+          case "${STARTED_AT:-}" in
+            '' | *[!0-9]*)
+              echo "::notice::no job start was recorded, so the elapsed-time warning did not run"
+              exit 0
+              ;;
+          esac
+          elapsed=$(($(date +%s) - STARTED_AT))
+          minutes=$((elapsed / 60))
+          echo "${ABCD_CI_LEG} has run ${minutes}m $((elapsed % 60))s; the warning line is ${WARN_AFTER_MINUTES}m"
+          if [ "$elapsed" -gt $((WARN_AFTER_MINUTES * 60)) ]; then
+            msg="${ABCD_CI_LEG} ran ${minutes} minutes, past the ${WARN_AFTER_MINUTES}-minute warning line and close to the job's ${CEILING_MINUTES}-minute cap. The cap only frees a stuck run and does not judge speed, so nearing it calls for speed work on the suite. A queue entry dropped at the cap with no failing test is re-armed until it lands, and a real failure gets fixed."
+            echo "::warning title=${ABCD_CI_LEG} near its cap::${msg}"
+            printf '### %s near its cap\n\n%s\n' "$ABCD_CI_LEG" "$msg" >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  # The required context `check (ubuntu-latest)`: the ruleset requires that name
+  # (.abcd/work/rulesets/main-protection.json), written out so it reads the same
+  # as check (macos-latest), the other half of the pair. It runs however the two
+  # Linux test jobs ended and passes only when ubuntu-suite succeeded and
+  # ubuntu-loop-race succeeded, or stood down on an inert change, where
+  # ubuntu-suite's plain pass ran the whole module. A failure, a cancellation, or
+  # a skip anywhere else fails it, and `always()` on the job and the step makes a
+  # run cancelled midway read as failed, as in check-macos. Its own ceiling is
+  # small, so the jobs it needs keep their room under the merge queue's response
+  # timeout. release.yml's verify reads this job's success on the released commit.
+  # TestUbuntuCheckFailsUnlessBothJobsSucceeded runs this script over every result.
+  check:
+    name: check (ubuntu-latest)
+    needs: [changes, ubuntu-suite, ubuntu-loop-race]
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require both Linux test jobs' success
+        if: always()
+        env:
+          INERT: ${{ needs.changes.outputs.inert }}
+          SUITE_RESULT: ${{ needs.ubuntu-suite.result }}
+          LOOP_RESULT: ${{ needs.ubuntu-loop-race.result }}
+        run: |
+          echo "ubuntu-suite concluded '${SUITE_RESULT}' and ubuntu-loop-race '${LOOP_RESULT}' (inert '${INERT}')"
+          if [ "$SUITE_RESULT" != success ]; then
+            echo "::error title=check (ubuntu-latest)::ubuntu-suite's result is '${SUITE_RESULT}', not success; read that job of this run"
+            exit 1
+          fi
+          if [ "$LOOP_RESULT" = skipped ] && [ "$INERT" = true ]; then
+            msg="The loop package's race job stood down on this inert change, as the race lane does; ubuntu-suite's plain pass ran the whole module, that package included."
+            echo "::notice title=loop race job stood down::${msg}"
+            printf '### Loop race job stood down\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$LOOP_RESULT" != success ]; then
+            echo "::error title=check (ubuntu-latest)::ubuntu-loop-race's result is '${LOOP_RESULT}', not success; read that job of this run"
+            exit 1
           fi
 
   # The macOS suite, as shard jobs (iss-2610181757540736). It keeps its runner's
@@ -846,7 +984,7 @@ jobs:
   # The working-tier ledger gates: the .abcd/work/reviews/ charter (RD001-RD004)
   # and the issue-resolution gate (RS001-RS006), each after the cases that prove
   # it can fail. The design-record
-  # drift gate, cmd/record-lint, is NOT here: it is a step of the `check` job.
+  # drift gate, cmd/record-lint, is NOT here: it is a step of the `ubuntu-suite` job.
   # The job keeps the id `record-lint` because that id is the required status
   # check the main-protection ruleset names (.abcd/work/rulesets/
   # main-protection.json); renaming the job alone leaves the merge gate waiting

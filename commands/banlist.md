@@ -1,6 +1,6 @@
 ---
 name: banlist
-description: "Render both banned-names layers: Writes nothing; refuses an unknown word without echoing it."
+description: "Count both banned-names layers' entries, keys only: Writes nothing; refuses an unknown word without echoing it."
 argument-hint: "[list --private|--public] | add --private|--public <key> <pattern> [--severity blocker|warn] [--successor <text>] | remove --private|--public <key> | migrate"
 block: agents
 user-invocable: false
@@ -41,8 +41,13 @@ Summarise the JSON: for `private`, its `present` flag and each entry's `key` —
 emit; for `public`, each entry's `id`, `severity`, `pattern`, and whether it is
 `managed` (verb-owned, id under `names/`) or hand-curated.
 
+In a terminal, bare `abcd banlist` counts each layer's entries and shows the
+private layer's faults and reach as short warnings; `abcd banlist list` (or
+`--private`, `--public`) lists each store's entries, the private ones by key
+and line only, and names each faulty line by its number.
+
 State the private layer's reach **as the binary states it**: relay the `reach`
-sentence the render carries rather than paraphrasing it. Paraphrase drops the
+sentence the JSON carries rather than paraphrasing it. Paraphrase drops the
 second half, and the way it drops is by omission — "protects only machines that
 have opted in" alone leaves a reader believing an opted-in machine is fully
 covered. It is not: a hook sees the commits git asks it about, so a fast-forward

@@ -226,7 +226,7 @@ issue-drift:
 # folder (resolved/ or wontfix/) in the same change, so resolution lands INSIDE
 # the fix and no post-merge step
 # exists to forget. RS002/RS003: a resolved_by.commit sha must name a commit
-# that is actually reachable — `--commit` is shape-checked only, and the repo
+# that is actually reachable — `--commit` checks it against HEAD, and the repo
 # allows squash and rebase merges, either of which rewrites a cited branch sha
 # out of existence. RS005: a `Delivers: itd-N` trailer must be accompanied by
 # that intent entering intents/shipped/ in the same change — the intent-store
@@ -383,12 +383,12 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # site-render gate and both tagged eval lanes (smoke, evals-cold-reading) as
 # prerequisites, then build, vet, test,
 # and race-enabled internal tests natively — every Go step on the toolchain
-# go.mod declares, which is the one CI's check job runs those same four Go
+# go.mod declares, which is the one CI's ubuntu-suite job runs those same four Go
 # steps and its format gate on. Host-native `go build` (not the
 # cross-compiling build target) because it mirrors CI.
 #
 # The unit stage runs what the race stage cannot assert, the same two plain
-# passes as CI's check job (iss-2610171803053186): the packages outside
+# passes as CI's ubuntu-suite job (iss-2610171803053186): the packages outside
 # internal/, and by name the tests that assert only without the race detector.
 # The race stage runs every other test under internal/, so a plain rerun of them
 # was about nine minutes of a preflight for a verdict CI does not hold a change
@@ -443,8 +443,9 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # still does; and the race gate is shut while another go test
 # -race run or race waiter ahead is live, the load is at the limit or the race
 # gate's own hold is in force. That keeps race stages apart among checkouts
-# that have this gate: one at a time within an account, and across accounts
-# all but a narrow window (a race waiter gone before its race run shows, or,
+# that have this gate: one at a time within an account (or as many as the
+# person's own load.race_runs allows, two at most), and one at a time across
+# accounts all but a narrow window (a race waiter gone before its race run shows, or,
 # after a pid wrap, two waiters whose start and pid disagree: one running abcd
 # v0.15.1, or two of the start order whose whole-second ages read a tie
 # differently or the later of which stopped counting the earlier past its
@@ -489,8 +490,17 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # run decides. A run of precheck's first two lines has that line's own flags, so
 # a result precheck left in go's test cache can replay; the third line's runs
 # each name only their own packages' audits, so they rerun.
+#
+# Before all of that, cmd/merge-check fetches origin's default branch and merges
+# HEAD against it with git merge-tree (iss-2612060710383977): a branch that no
+# longer merges cleanly is refused in seconds, its conflicting paths named,
+# rather than after an hour on a tree the queue will never take. Offline, with
+# no origin/HEAD, or where git cannot compute the merge, it warns and the run
+# goes on; it touches nothing the receipt reads. The records-only rule, minutes
+# long, runs no merge check; abcd land checks every branch before its push.
 preflight:
-	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h -- $(PREFLIGHT_STAGES_MAKE)
+	@go run ./cmd/merge-check
+	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- $(PREFLIGHT_STAGES_MAKE)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
 
 # Both test stages run through cmd/check-tests (internal/testreuse,
@@ -556,16 +566,29 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # for `preflight` below reach it through the environment. It is the full
 # rule's alone: the records-only rule below waits at no gate and runs no stages
 # make, and TestPreflightRecordsRuleRunsPrechecksTests holds its gates to these.
+#
+# A run whose checkout's HEAD moved, or whose tree went dirty, since it began
+# can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
+# next stage rather than run an hour of stages for nothing
+# (iss-2612050806308979): the `still` lines before the build and before the
+# unit stage compare the checkout with the state `make preflight` recorded
+# (ABCD_PREFLIGHT_BEGAN, exported below), and the race gate gives up on the
+# same comparison at every look (--preflight-state). Run alone, with no state
+# recorded, the stages check nothing. The race stage takes its -p from
+# `test-parallelism -race`, which above one race run at a time
+# (load.race_runs) divides the cores among the live race runs.
 preflight-stages: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...
 	go vet ./...
+	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	p=$$(go run ./cmd/test-parallelism) && \
 	t=$$(go run ./cmd/test-parallelism -timeout 40m) && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) unit go test -p "$$p" -timeout "$$t" ./cmd/... && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) unit go test -p "$$p" -timeout "$$t" $(PLAIN_ONLY_GUARDS)
 	@scripts/preflight-receipt.sh clock mark race
-	go run ./cmd/abcd implement load --race-gate --timeout 2h && scripts/preflight-receipt.sh clock since race
-	p=$$(go run ./cmd/test-parallelism) && \
+	go run ./cmd/abcd implement load --race-gate --timeout 2h --preflight-state="$$ABCD_PREFLIGHT_BEGAN" && scripts/preflight-receipt.sh clock since race
+	p=$$(go run ./cmd/test-parallelism -race) && \
 	t=$$(go run ./cmd/test-parallelism -timeout 40m) && \
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) race go test -race -p "$$p" -timeout "$$t" ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
 
@@ -577,7 +600,7 @@ preflight: load-check fmt-check lint-reviews lint-issues record-lint issue-drift
 	go vet ./...
 	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
 	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
 endif
 
@@ -596,7 +619,18 @@ endif
 # words in its name, which is how a new one joins without a list to keep,
 # and the audit tests of every other package, chosen by what they do: cmd/precheck-audits
 # picks each test that reaches the repository root, so a new one there joins with no
-# word and no list (its own comment says what it cannot see). It skips
+# word and no list (its own comment says what it cannot see). Beside them it
+# runs, in every package the change since the default branch touches, the tests
+# that compare against committed testdata (iss-2612052312590004), which are fast
+# and which a lane's own gated run, naming only the tests it changed, misses, and
+# every test of each such package whose tests take seconds (iss-2612052215167256):
+# all but the two lists above and PRECHECK_LONG_PACKAGES, whose tests take
+# minutes. A refusal ledger test in a package that runs in under a second lost a
+# preflight after a clean precheck. The words of the pattern also hold the
+# command package's audits of its own tree, which reach no file: a test reading
+# the whole command tree, or named Test...AreThe..., is one the pattern must
+# match, and cmd/precheck-audits's TestPrecheckRunsEveryCommandTreeAudit fails
+# on one it misses. It skips
 # the full unit and race stages, needs no load gate, mints no receipt and replaces
 # no preflight: a pass says only that what it ran passes.
 # TestPrecheckRunsEveryPreflightGateButTheLoadCheck holds its gates to preflight's
@@ -608,14 +642,15 @@ endif
 # it does instead. make preflight runs the same three lines beside its wait.
 PRECHECK_AUDIT_PACKAGES := ./internal/core/lint ./internal/core/launch/scaffold ./internal/core/mdrecord ./internal/core/issueschema ./internal/core/guard ./internal/core/glossary ./internal/core/reading ./internal/core/recordid ./internal/core/changelog ./internal/core/intent ./internal/core/release ./internal/core/releasedigest ./internal/core/decisions ./internal/core/record/match ./internal/core/lifeboat ./internal/reachaudit ./internal/abcdhome ./cmd/precheck-audits
 PRECHECK_NAMED_PACKAGES := ./internal/surface/cli ./internal/core/site
-PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Appendices|Paragraph|Vocabulary|Scope|Relay|Chapter|Baseline|Domain|Definitions|Committed|Docs|Identity|InstallBlock|InstallCommand|Sentence|HookEvent|SalvageEntry|FilledInInput|SeparateLogin|StartsASession
+PRECHECK_LONG_PACKAGES := ./internal/surface/cli ./internal/core/site ./internal/core/claim ./internal/core/implement/loop ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy
+PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Appendices|Paragraph|Vocabulary|Scope|Relay|Chapter|Baseline|Domain|Definitions|Committed|Docs|Identity|InstallBlock|InstallCommand|Sentence|HookEvent|SalvageEntry|FilledInInput|SeparateLogin|StartsASession|AreThe|Annotation|ClosedSet|ListSet|CommandFacts|WorkedExample|ExplainAnswersEvery|InputRegistry|JSONInputFlag|NextCommandAndRaiser|FactsCarry|ReviewAnswers
 
 precheck: fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	go build ./...
 	go vet ./...
 	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
 	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
 
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 
@@ -636,6 +671,13 @@ precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 ifneq ($(filter preflight,$(MAKECMDGOALS)),)
 PREFLIGHT_BEGAN := $(shell scripts/preflight-receipt.sh state)
 endif
+
+# The starting state reaches the stages' make, which the load gate starts and
+# which reads this Makefile afresh, through the environment, so its race gate
+# and its checks between stages compare the checkout with it
+# (iss-2612050806308979). No waiter reads the variable itself: each is passed
+# it as --preflight-state, so nothing else that inherits it is affected.
+preflight: export ABCD_PREFLIGHT_BEGAN := $(PREFLIGHT_BEGAN)
 
 # The marker tells a check started inside this preflight (the eval harness's own,
 # under `smoke` and `evals-cold-reading`) that the preflight's check already
@@ -665,8 +707,8 @@ endif
 # in parallel, since nearly every one sets HOME through t.Setenv. Each opts in
 # from its TestMain through internal/testshard, which shards only a whole-package
 # run, so a -run, a profile or -json runs as before, and go test's cache still
-# reads every shard's inputs. CI's two race passes set the same shard count
-# as preflight. A sharded package counts as one of the stage's -p packages
+# reads every shard's inputs. CI's race passes set the same shard count as
+# preflight; on Linux the loop package races in a job of its own. A sharded package counts as one of the stage's -p packages
 # and runs three processes, so the stage can run up to six more test processes
 # than its -p while all three are running at once; none of the three uses
 # t.Parallel, so each process keeps to about one core.

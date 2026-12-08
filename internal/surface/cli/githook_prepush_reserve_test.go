@@ -17,7 +17,7 @@ import (
 // other branch is, and a non-fast-forward is refused as on any other branch.
 
 // reservedRef is the reservation branch the fixtures push to.
-const reservedRef = "refs/heads/abcd-reserved/iss-2609020716570699"
+const reservedRef = "refs/heads/abcd/reserve/iss-2609020716570699"
 
 // emptyTreeCommit writes an empty-tree commit with git commit-tree, as the
 // reservation writer does: parent "" makes a parentless one.
@@ -143,7 +143,7 @@ func TestPrePushRefusesANonFastForwardReservationPush(t *testing.T) {
 func TestPrePushRefusesDeletingAReservation(t *testing.T) {
 	for name, del := range map[string][]string{
 		"colon refspec": {"origin", ":" + reservedRef},
-		"--delete":      {"--delete", "origin", "abcd-reserved/iss-2609020716570699"},
+		"--delete":      {"--delete", "origin", "abcd/reserve/iss-2609020716570699"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := newPrePushCase(t)
