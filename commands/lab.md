@@ -98,7 +98,8 @@ of the lab home, then sweep again.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab harvest --json <lab-id>
 ```
 
-It writes `harvest/harvest.md` in the lifeboat's section shape, citing each
+It writes `harvest/harvest.md` in sections of its own, graded grounded,
+partial or blank as a lifeboat's are, citing each
 finding's probe records. `candidates` are the product findings, each with the
 `command` that files it as a capture found during the lab once `--remedy "<the
 fix it proposes>"` is added to it (capture refuses a new issue without one).
