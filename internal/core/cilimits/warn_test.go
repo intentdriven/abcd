@@ -145,3 +145,36 @@ jobs:
 		t.Errorf("a workflow that does not parse gave limits")
 	}
 }
+
+// TestANearFlatTrendGivesNoPredictedDate: a line that rises by a hair would
+// reach the limit thousands of years out, past what a duration holds, so no
+// date is predicted and no warning drawn from it, rather than a date the
+// overflow made up.
+func TestANearFlatTrendGivesNoPredictedDate(t *testing.T) {
+	var s []Sample
+	for d := -9; d <= 0; d++ {
+		s = append(s, Sample{Job: "ubuntu-loop-race", RunURL: fmt.Sprintf("run-%d", d), At: dec6.AddDate(0, 0, d),
+			Duration: 3000*time.Second + time.Duration(d+10)*time.Nanosecond})
+	}
+	f := evaluate(loopRace, s, dec6, Defaults)
+	if !f.Trend || f.Predicted != nil || f.Warning {
+		t.Fatalf("a near-flat line: trend %v, predicted %v, warning %v; want a trend, no date and no warning", f.Trend, f.Predicted, f.Warning)
+	}
+}
+
+// TestMatrixLegsCountAsOneRunAndTheSlowestLegIsTheSample: a job's matrix legs
+// in one run are one run, measured by its slowest leg, so two runs of a
+// three-leg job are two runs, too few for a trend.
+func TestMatrixLegsCountAsOneRunAndTheSlowestLegIsTheSample(t *testing.T) {
+	var s []Sample
+	for r := range 2 {
+		for leg := 1; leg <= 3; leg++ {
+			s = append(s, Sample{Job: fmt.Sprintf("ubuntu-loop-race (%d)", leg), RunURL: fmt.Sprintf("run-%d", r),
+				At: dec6.AddDate(0, 0, r-2), Duration: time.Duration(40+leg+r*10) * time.Minute})
+		}
+	}
+	f := evaluate(loopRace, s, dec6, Defaults)
+	if f.Runs != 2 || f.Trend || f.SlowestSeconds != 53*60 || f.SlowestRun != "run-1" {
+		t.Fatalf("two runs of three legs: runs %d, trend %v, slowest %ds (%s); want 2 runs, no trend, the slowest leg 53m of run-1", f.Runs, f.Trend, f.SlowestSeconds, f.SlowestRun)
+	}
+}

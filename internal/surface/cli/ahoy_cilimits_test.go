@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -110,5 +111,45 @@ func TestTheBoardShowsOneLineWhileAWarningHolds(t *testing.T) {
 	}
 	if got := boardCILimits(dir, &stderr); got != nil || ciLimitsRow(got) != nil {
 		t.Errorf("no warning holds: %+v; want no line", got)
+	}
+}
+
+// TestTheRemoteAuditPrintsTheRuleInForceAndATruncatedRecord: the window,
+// horizon, fraction and queue ceiling in force are printed with where they
+// came from, so an envelope that restates them is seen, and a record the
+// page cap cut is said.
+func TestTheRemoteAuditPrintsTheRuleInForceAndATruncatedRecord(t *testing.T) {
+	rep := warningReport()
+	rep.Rule = cilimits.Rule{WindowDays: 28, HorizonDays: 7, Fraction: 0.95, Source: "envelope"}
+	rep.QueueCeilingMinutes = 120
+	rep.Truncated = true
+	var b bytes.Buffer
+	renderCILimits(&b, &rep)
+	out := b.String()
+	for _, want := range []string{
+		"ci rule:   window 28 days, horizon 7 days, fraction 0.95, queue ceiling 120m, from the envelope",
+		"the forge held more passed runs than one reading reads, so the oldest of the window went unread",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the remote audit printed:\n%s\nwant it to carry %q", out, want)
+		}
+	}
+}
+
+// TestARefusedRemoteReadAsksTheForgeNothing: where the read is refused, an
+// unmanaged folder, the CI limits are not read at all.
+func TestARefusedRemoteReadAsksTheForgeNothing(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	asked := false
+	old := ciLimitsRead
+	ciLimitsRead = func(context.Context, string) *cilimits.Report { asked = true; return nil }
+	t.Cleanup(func() { ciLimitsRead = old })
+	out := string(runCLI(t, "ahoy", "--remote"))
+	if !strings.Contains(out, "refused") {
+		t.Fatalf("an unmanaged folder was not refused:\n%s", out)
+	}
+	if asked {
+		t.Fatalf("a refused read took the CI limits reading")
 	}
 }

@@ -19,7 +19,9 @@ import (
 // Forge is what the reading asks the forge, handed in by the front door: the
 // workflow's runs created at or after since, and one run's jobs.
 type Forge interface {
-	Runs(ctx context.Context, workflow, branch string, since time.Time) ([]Run, error)
+	// Runs answers truncated when the forge held more runs in the window
+	// than one reading asks for, so the oldest of them went unread.
+	Runs(ctx context.Context, workflow, branch string, since time.Time) (runs []Run, truncated bool, err error)
 	Jobs(ctx context.Context, runID int64) ([]Job, error)
 }
 
@@ -28,12 +30,19 @@ type Forge interface {
 // figure and the raise prepared for it, and when it was read. Unread says in
 // one line why nothing is reported; it never guesses.
 type Report struct {
-	Workflow     string    `json:"workflow,omitempty"`
-	Branch       string    `json:"branch,omitempty"`
-	ReadAt       time.Time `json:"read_at"`
-	Unread       string    `json:"unread,omitempty"`
-	QueueMinutes int       `json:"queue_minutes,omitempty"`
-	Envelope     bool      `json:"envelope"`
+	Workflow string    `json:"workflow,omitempty"`
+	Branch   string    `json:"branch,omitempty"`
+	ReadAt   time.Time `json:"read_at"`
+	Unread   string    `json:"unread,omitempty"`
+	// Truncated says the forge held more runs in the window than the reading
+	// asks for, so its oldest runs went unread and the window read is shorter.
+	Truncated bool `json:"truncated,omitempty"`
+	// Rule is the warning rule's numbers in force and where they came from,
+	// and QueueCeilingMinutes the envelope's queue ceiling, 0 with none.
+	Rule                Rule `json:"rule"`
+	QueueCeilingMinutes int  `json:"queue_ceiling_minutes,omitempty"`
+	QueueMinutes        int  `json:"queue_minutes,omitempty"`
+	Envelope            bool `json:"envelope"`
 	// EnvelopeError is why a present envelope was not read; no raise is then
 	// proposed.
 	EnvelopeError string   `json:"envelope_error,omitempty"`
@@ -42,6 +51,15 @@ type Report struct {
 	// Next is each warning's next move, by job: the speed work first, then the
 	// raise the envelope allows or the plain word that only speed work is left.
 	Next map[string]string `json:"next,omitempty"`
+}
+
+// Rule is the warning rule's numbers as a reading applied them: the window
+// and horizon in days, the fraction, and "defaults" or "envelope".
+type Rule struct {
+	WindowDays  int     `json:"window_days"`
+	HorizonDays int     `json:"horizon_days"`
+	Fraction    float64 `json:"fraction"`
+	Source      string  `json:"source"`
 }
 
 // Warnings is the figures whose warning holds.
@@ -77,6 +95,17 @@ var workflowNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml
 // job with a cap, no forge answer or no passed runs, the report says so in
 // Unread and carries no figure.
 func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) Report {
+	rep := read(ctx, root, branch, forge, now)
+	// A reason can carry a path under the home folder (a forge error, a file
+	// that would not read); it is redacted before it is printed, kept or put
+	// in --json, as the front doors' stderr lines are.
+	rep.Unread = fsutil.RedactHome(rep.Unread)
+	rep.EnvelopeError = fsutil.RedactHome(rep.EnvelopeError)
+	return rep
+}
+
+// read is Read before its reasons are redacted.
+func read(ctx context.Context, root, branch string, forge Forge, now time.Time) Report {
 	rep := Report{ReadAt: now.UTC(), Branch: branch}
 	workflow, err := scheduledWorkflow(root)
 	if err != nil {
@@ -109,16 +138,22 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 	rep.Envelope = env != nil
 	rep.QueueMinutes = queueMinutes(root)
 	p := env.Params(Defaults)
+	rep.Rule = Rule{WindowDays: int(p.Window.Hours() / 24), HorizonDays: int(p.Horizon.Hours() / 24), Fraction: p.Fraction, Source: "defaults"}
+	if env != nil {
+		rep.Rule.Source = "envelope"
+		rep.QueueCeilingMinutes = env.QueueCeiling()
+	}
 	since := now.Add(-p.Window)
 	if forge == nil {
 		rep.Unread = "no forge to ask, so no run is read"
 		return rep
 	}
-	runs, err := forge.Runs(ctx, workflow, branch, since)
+	runs, truncated, err := forge.Runs(ctx, workflow, branch, since)
 	if err != nil {
 		rep.Unread = "the forge's runs were not read: " + err.Error()
 		return rep
 	}
+	rep.Truncated = truncated
 	var counted []Run
 	for _, r := range runs {
 		if isCounted(r, branch, since) {
@@ -148,6 +183,10 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 			rep.Next = map[string]string{}
 		}
 		speed := "speed work first: a shard, or a job of its own, for the slowest package"
+		if env == nil && rep.EnvelopeError != "" {
+			rep.Next[f.Job] = speed + "; no raise is proposed: the envelope could not be read (" + EnvelopeRelPath + ")"
+			continue
+		}
 		if env == nil {
 			rep.Next[f.Job] = speed + "; no raise is proposed while no envelope is set (" + EnvelopeRelPath + ")"
 			continue
@@ -260,7 +299,8 @@ func readIn(root, rel string) ([]byte, error) {
 	return fsutil.ReadGuardedInRoot(r, rel, maxReadBytes)
 }
 
-// WriteCache keeps rep in the local tier for the bare board.
+// WriteCache keeps rep in the local tier for the bare board, readable by its
+// owner alone.
 func WriteCache(root string, rep Report) error {
 	data, err := json.Marshal(rep)
 	if err != nil {
@@ -274,7 +314,7 @@ func WriteCache(root string, rep Report) error {
 	if err := r.MkdirAll(path.Dir(CacheRelPath), 0o755); err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomicInRoot(r, CacheRelPath, data, 0o644)
+	return fsutil.WriteFileAtomicInRoot(r, CacheRelPath, data, 0o600)
 }
 
 // ReadCache reads the kept reading; nil and no error when none is kept.

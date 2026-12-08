@@ -1555,8 +1555,13 @@ still shows and no raise is proposed. A raise restores the room at the
 horizon's end, is rounded up to five minutes, is cut at the ceiling, and is only
 printed: nothing here applies it, and abcd never writes the envelope. With no
 forge, no sign-in or no passed runs, one `ci limits:` line says so. `--json`
-carries the reading under `ci_limits`. The reading is kept in the local tier,
-and the bare board shows one `ci limits:` line from it while a warning holds.
+carries the reading under `ci_limits`. A `ci rule:` line prints the window,
+horizon, fraction and queue ceiling in force and whether they come from the
+defaults or the envelope, and a line says when the forge held more passed runs
+than one reading pages through, so the oldest of the window went unread. A
+matrix job's legs in one run count as one run, measured by the slowest leg. The
+reading is kept in the local tier, readable by its owner alone, and the bare
+board shows one `ci limits:` line from it while a warning holds.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" ahoy remote apply --json

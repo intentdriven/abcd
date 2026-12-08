@@ -17,6 +17,10 @@ type Params struct {
 	MinRuns  int
 }
 
+// maxPredictDays bounds how far ahead, or back, a predicted date is drawn:
+// ten years.
+const maxPredictDays = 3650
+
 // Defaults are the rule's defaults: 28 days, 14 days, nine tenths, five runs.
 var Defaults = Params{Window: 28 * 24 * time.Hour, Horizon: 14 * 24 * time.Hour, Fraction: 0.9, MinRuns: 5}
 
@@ -65,12 +69,30 @@ func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
 	setting := l.First()
 	f := Figure{Job: l.Job, Limit: l.FirstName(), SettingSeconds: int64(setting / time.Second), CapMinutes: l.CapMinutes}
 	since := now.Add(-p.Window)
-	var xs, ys []float64
-	var slowest time.Duration
-	for _, s := range samples {
+	// One run is one point however many matrix legs it ran: its slowest leg,
+	// so a three-leg job does not count each run three times towards MinRuns.
+	var runs []Sample
+	byRun := map[string]int{}
+	for i, s := range samples {
 		if !l.Matches(s.Job) || s.At.Before(since) || s.At.After(now) {
 			continue
 		}
+		key := s.RunURL
+		if key == "" {
+			key = fmt.Sprintf("\x00%d", i)
+		}
+		if k, ok := byRun[key]; ok {
+			if s.Duration > runs[k].Duration {
+				runs[k] = s
+			}
+			continue
+		}
+		byRun[key] = len(runs)
+		runs = append(runs, s)
+	}
+	var xs, ys []float64
+	var slowest time.Duration
+	for _, s := range runs {
 		f.Runs++
 		if s.Duration > slowest {
 			slowest, f.SlowestRun = s.Duration, s.RunURL
@@ -92,8 +114,10 @@ func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
 			if proj := at0 + slope*horizonDays; proj > slowest.Seconds() {
 				f.projected = time.Duration(proj * float64(time.Second))
 			}
-			if slope > 0 {
-				days := (setting.Seconds() - at0) / slope
+			// A date is predicted only within maxPredictDays either way: a
+			// near-flat line reaches the limit past what a duration holds,
+			// and converting that overflows into a made-up date.
+			if days := (setting.Seconds() - at0) / slope; slope > 0 && !math.IsNaN(days) && !math.IsInf(days, 0) && math.Abs(days) <= maxPredictDays {
 				d := now.Add(time.Duration(days * 24 * float64(time.Hour))).UTC().Truncate(24 * time.Hour)
 				f.Predicted = &d
 				if days <= horizonDays {

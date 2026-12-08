@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestPassedRunsAsksEachCountedEventAndKeepsOnlyPassedRunsForTheBranch(t *tes
 		"event=schedule": `{"total_count":1,"workflow_runs":[` + passedEntry("21", "schedule", "main", "success") + `]}`,
 	})
 	since := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC)
-	got, err := PassedRuns(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), "ci.yml", "main", since)
+	got, _, err := PassedRuns(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), "ci.yml", "main", since)
 	if err != nil {
 		t.Fatalf("PassedRuns: %v", err)
 	}
@@ -65,7 +66,7 @@ func TestPassedRunsRefusesARunItCannotVouchFor(t *testing.T) {
 		if body == `{"message":"nothing"}` {
 			fakeByPath(t, []string{"event=schedule"}, map[string]string{"event=schedule": body})
 		}
-		if got, err := PassedRuns(context.Background(), root, "ci.yml", "main", time.Now()); err == nil {
+		if got, _, err := PassedRuns(context.Background(), root, "ci.yml", "main", time.Now()); err == nil {
 			t.Errorf("%s: PassedRuns = %+v; want an error", name, got)
 		}
 	}
@@ -93,5 +94,50 @@ func TestRunJobsReadsEachJobsNameAndTimes(t *testing.T) {
 	fakeByPath(t, []string{"/jobs"}, map[string]string{"/jobs": `{"total_count":1,"jobs":[` + long + `]}`})
 	if _, err := RunJobs(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), 41809971949); err == nil {
 		t.Errorf("a job named past %d bytes was read; want an error", maxJobName)
+	}
+}
+
+// queuePage is a page of n passed queue runs for main, numbered from first.
+func queuePage(first, n int) string {
+	var entries []string
+	for i := range n {
+		entries = append(entries, passedEntry(strconv.Itoa(first+i), "merge_group", "gh-readonly-queue/main/pr-1-abc", "success"))
+	}
+	return `{"total_count":999,"workflow_runs":[` + strings.Join(entries, ",") + `]}`
+}
+
+// queueQuery is the queue question's path up to its page, as a shell pattern
+// for the stand-in gh: each ? stands for the & between parameters.
+const queueQuery = "event=merge_group?exclude_pull_requests=true?page="
+
+// TestPassedRunsReadsEveryPageOfTheWindow: a busy queue fills more than one
+// page; the pages are read until one comes back short, so the window is read
+// whole and not cut to its newest days.
+func TestPassedRunsReadsEveryPageOfTheWindow(t *testing.T) {
+	logPath := fakeByPath(t, []string{queueQuery + "1?", queueQuery + "2?"}, map[string]string{
+		queueQuery + "1?": queuePage(1000, passedRunsPage), queueQuery + "2?": queuePage(2000, 30)})
+	got, truncated, err := PassedRuns(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), "ci.yml", "main", time.Now())
+	if err != nil {
+		t.Fatalf("PassedRuns: %v", err)
+	}
+	if len(got) != passedRunsPage+30 || truncated {
+		t.Fatalf("PassedRuns read %d runs, truncated %v; want %d and not truncated", len(got), truncated, passedRunsPage+30)
+	}
+	argv, _ := os.ReadFile(logPath)
+	if strings.Contains(string(argv), "&page=3&") {
+		t.Errorf("a third page was asked for after a short second one:\n%s", argv)
+	}
+}
+
+// TestPassedRunsSaysWhenThePageCapCutTheWindow: past the page cap the
+// reading stops and says the record was truncated.
+func TestPassedRunsSaysWhenThePageCapCutTheWindow(t *testing.T) {
+	old := passedPagesCap
+	passedPagesCap = 1
+	t.Cleanup(func() { passedPagesCap = old })
+	fakeByPath(t, []string{queueQuery + "1?"}, map[string]string{queueQuery + "1?": queuePage(1000, passedRunsPage)})
+	got, truncated, err := PassedRuns(context.Background(), originAt(t, "https://github.com/example-org/example-app.git"), "ci.yml", "main", time.Now())
+	if err != nil || !truncated || len(got) != passedRunsPage {
+		t.Fatalf("PassedRuns at the cap = %d runs, truncated %v, %v; want %d and truncated", len(got), truncated, err, passedRunsPage)
 	}
 }

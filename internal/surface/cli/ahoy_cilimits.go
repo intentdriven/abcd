@@ -28,16 +28,16 @@ var ciLimitsBudget = 90 * time.Second
 // ghLimitsForge is the forge the reading asks, through gh.
 type ghLimitsForge struct{ root string }
 
-func (f ghLimitsForge) Runs(ctx context.Context, workflow, branch string, since time.Time) ([]cilimits.Run, error) {
-	runs, err := github.PassedRuns(ctx, f.root, workflow, branch, since)
+func (f ghLimitsForge) Runs(ctx context.Context, workflow, branch string, since time.Time) ([]cilimits.Run, bool, error) {
+	runs, truncated, err := github.PassedRuns(ctx, f.root, workflow, branch, since)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out := make([]cilimits.Run, 0, len(runs))
 	for _, r := range runs {
 		out = append(out, cilimits.Run{ID: r.ID, Event: r.Event, HeadBranch: r.HeadBranch, Conclusion: r.Conclusion, CreatedAt: r.CreatedAt, URL: r.URL})
 	}
-	return out, nil
+	return out, truncated, nil
 }
 
 func (f ghLimitsForge) Jobs(ctx context.Context, id int64) ([]cilimits.Job, error) {
@@ -114,6 +114,17 @@ func renderCILimits(w io.Writer, rep *cilimits.Report) {
 		queue = fmt.Sprintf("merge queue timeout %dm", rep.QueueMinutes)
 	}
 	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci limits: %s on %s, read %s; %s; %s", rep.Workflow, rep.Branch, rep.ReadAt.Format("2006-01-02"), queue, envelope)))
+	// The rule in force is printed whole, so an envelope that restates the
+	// horizon or the fraction, which can quiet a warning, is seen.
+	ceiling := "no queue ceiling"
+	if rep.QueueCeilingMinutes > 0 {
+		ceiling = fmt.Sprintf("queue ceiling %dm", rep.QueueCeilingMinutes)
+	}
+	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci rule:   window %d days, horizon %d days, fraction %.2f, %s, from the %s",
+		rep.Rule.WindowDays, rep.Rule.HorizonDays, rep.Rule.Fraction, ceiling, rep.Rule.Source)))
+	if rep.Truncated {
+		fmt.Fprintln(w, "  ci limits: the forge held more passed runs than one reading reads, so the oldest of the window went unread")
+	}
 	for _, f := range rep.Figures {
 		fmt.Fprintln(w, termsafe.Sanitize("  ci limit:  "+figureText(f)))
 		if next := rep.Next[f.Job]; f.Warning && next != "" {
