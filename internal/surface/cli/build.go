@@ -788,7 +788,7 @@ type implementStatusRuns struct {
 }
 
 // renderStatusOutage renders the outage in force above the runs, as
-// `abcd implement outage` renders it; nothing when there is none.
+// renderOutage writes it; nothing when there is none.
 func renderStatusOutage(w io.Writer, o *implement.Outage) {
 	if o != nil {
 		renderOutage(w, o)
@@ -1115,10 +1115,10 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	var runID, release, discard, restart, yielded string
-	var acceptConfig bool
+	var acceptConfig, full bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]...",
+		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]...",
 		Long: "Perform the run's next move, write the state, and exit. At a stage that hands work to\n" +
 			"an agent, the result names the agent to start, the brief it is handed and the path its\n" +
 			"receipt goes to; that work advances on `abcd implement receipt`. One thing is taken\n" +
@@ -1363,8 +1363,11 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"in the run record, and takes the step. With --release, --discard or --restart the\n" +
 			"acceptance is written in the move's own write, so a move that is refused writes nothing,\n" +
 			"the acceptance included.\n\n" +
-			"--run names the run; without it, the one run in progress in this checkout. Exit 2 on a\n" +
-			"refusal, exit 3 on a pause or a locked run state.",
+			"--run names the run; without it, the one run in progress in this checkout. The text is a\n" +
+			"summary: what the step did, the lanes it found blocked, the paths an agent's brief,\n" +
+			"receipt and a discard's bundle are at, and the command to run next; --full prints the\n" +
+			"whole result instead (the routes, fallbacks, retries, checkpoints and next steps), and\n" +
+			"--json the result itself. Exit 2 on a refusal, exit 3 on a pause or a locked run state.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd implement step"
@@ -1523,10 +1526,17 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%s: warning: --route %s was not used: a landing ahead of its role moved first; the run record says so\n",
 					prefix, termsafe.Sanitize(text))
 			}
-			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "step", res) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				if full {
+					renderStepResult(w, "step", res)
+					return
+				}
+				writeSummary(w, stepSummary(stepMode(release, discard), res, time.Now()), false)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run to step (run-<16 digits>); the one run in progress when omitted")
+	cmd.Flags().BoolVar(&full, stepFullFlag, false, "print the whole result instead of the summary")
 	cmd.Flags().StringVar(&release, "release", "", "land a held lane as it is (lane-<n>), once no lane has work left")
 	cmd.Flags().StringVar(&discard, "discard", "", "discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request")
 	cmd.Flags().StringVar(&restart, "restart", "", "restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside")

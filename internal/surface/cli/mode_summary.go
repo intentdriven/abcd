@@ -90,3 +90,31 @@ func modePromptsSummary(o modeOutput) summary.Model {
 	}
 	return m
 }
+
+// modeQueueSummary is bare `abcd mode queue`: the count of steps queued in a
+// record not yet ended, and each step on its own line, oldest first, cut to
+// the width; --json carries each whole.
+func modeQueueSummary(o queueListOutput) summary.Model {
+	m := summary.Model{Title: summary.Title{Name: "abcd mode", Mode: "queue"}}
+	count := countOf(o.Queued, "queued step")
+	if len(o.Steps) == 0 {
+		m.Facts = []summary.Fact{{Count: o.Queued, Noun: nounFor(o.Queued, "queued step", "queued steps")}}
+		return m
+	}
+	// The count opens the body rather than standing as a fact, so the steps
+	// under it are cut to the summary's width, not to the count's.
+	m.Body = []summary.Line{{Lead: count}, {}}
+	for _, s := range o.Steps {
+		m.Body = append(m.Body, summary.Line{Text: s})
+	}
+	return m
+}
+
+// modeQueuedSummary is `abcd mode queue "<step>"`: the count queued now that
+// the step is, and whom the queue waits on.
+func modeQueuedSummary(o queueOutput) summary.Model {
+	return summary.Model{
+		Title: summary.Title{Name: "abcd mode", Mode: "queue"},
+		Facts: []summary.Fact{{Count: o.Queued, Noun: nounFor(o.Queued, "queued step", "queued steps"), Sub: "for the person's return"}},
+	}
+}

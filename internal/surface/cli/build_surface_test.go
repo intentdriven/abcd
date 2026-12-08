@@ -317,7 +317,7 @@ func TestTheHostDrivesALaneThroughTheCLI(t *testing.T) {
 func TestImplementStepSaysStageForTheLanesAndStepForTheSpecs(t *testing.T) {
 	buildRepo(t)
 	mustImplement(t, "build", "itd-10", "--json")
-	out := mustImplement(t, "implement", "step")
+	out := mustImplement(t, "implement", "step", "--full")
 	if !strings.Contains(out, "completed lane-1's worktree stage") || strings.Contains(out, "worktree step") {
 		t.Fatalf("the step names the stage it completed:\n%s", out)
 	}

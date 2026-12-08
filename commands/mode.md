@@ -282,10 +282,10 @@ To read what is queued without ending the mode, run it bare:
 "${CLAUDE_PLUGIN_ROOT}/abcd" mode queue --json
 ```
 
-It lists the steps queued in a record not yet ended, oldest first (one per
-line in the plain form; `queued` and `steps` in the JSON), and writes
-nothing: it takes no lock, and the away mode holds as before. With no record,
-or one already ended, it lists nothing and exits 0.
+It counts and lists the steps queued in a record not yet ended, oldest first
+(a summary in the plain form, each step on its own line; `queued` and `steps`
+in the JSON), and writes nothing: it takes no lock, and the away mode holds as
+before. With no record, or one already ended, it counts none and exits 0.
 
 A queue with no away record holding is refused (exit 2): ask the person
 instead, the product thinker or the technical facilitator, whichever the

@@ -1229,6 +1229,7 @@ Sub-verbs: none.
 |---|---|
 | `--accept-config-change` | bool |
 | `--discard` | string |
+| `--full` | bool |
 | `--release` | string |
 | `--restart` | string |
 | `--route` | stringArray |
