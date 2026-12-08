@@ -243,8 +243,10 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 		rc = d.Config.modelled(rc, req.Model)
 	} else if rc.Model != "" {
 		// Admitted when the configuration was read; consulted again so a
-		// runner never launches on a stale answer.
-		if err := d.Config.admitModel(rc.Model); err != nil {
+		// runner never launches on a stale answer, and for the launch, since
+		// the claude runner's own vendor's route with no block is taken by
+		// name on a drive's walled launch alone (admitRunnerModel).
+		if err := d.Config.admitModelFor(name, rc.Model); err != nil {
 			return Answer{}, fmt.Errorf("runner: %s is %q, %w", where, rc.Model, err)
 		}
 	}

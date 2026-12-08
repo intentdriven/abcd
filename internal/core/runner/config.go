@@ -302,7 +302,7 @@ func (c *Config) readRunners(s *layered.Stack) error {
 			if err != nil {
 				return fmt.Errorf("runner: %s: %w", where, err)
 			}
-			if err := c.admitModel(text); err != nil {
+			if err := c.admitRunnerModel(n, text); err != nil {
 				return fmt.Errorf("runner: %s is %q, %w", where, layered.BoundKey(text), err)
 			}
 			rc = c.modelled(rc, text)
@@ -356,6 +356,32 @@ func (c *Config) admitModel(route string) error {
 	return nil
 }
 
+// admitRunnerModel is the admission runner.<name>.model passes when it is
+// read: admitModel, except for the claude runner's route of the harness's own
+// vendor (claudeVendor) where this machine configures no block for that
+// vendor, as on a machine that runs on a subscription alone
+// (iss-2612081002083867). That route is kept once its shape and the
+// oracle.denylist pass, and is admitted at each launch by admitModelFor: by
+// name on a drive's walled launch of the claude harness, as a class map's
+// route is (byName), since the runner namespace is the machine's alone as the
+// class map is, and against the provider allowlist everywhere else, so a
+// launch outside a drive is refused before anything starts, as the read
+// refused it before. It is the one place the implementer's model can be set,
+// since the implementer launches at no class.
+func (c *Config) admitRunnerModel(name, route string) error {
+	provider, model, ok := strings.Cut(route, "/")
+	if name != Claude || !ok || model == "" || provider != claudeVendor || c.providerConfigured(provider) {
+		return c.admitModel(route)
+	}
+	if !modelRe.MatchString(route) {
+		return fmt.Errorf("which is not a <provider>/<model> route of at most 128 plain characters")
+	}
+	if err := c.api.Refuses(provider, model); err != nil {
+		return fmt.Errorf("which is refused before any runner is launched: %w", err)
+	}
+	return nil
+}
+
 // noClassMapNames is what a refusal adds for a route of the harness's own
 // vendor that a walled launch would take by name but no class map read during
 // this process names, as a run in progress may hold after the map changed. A
@@ -399,11 +425,12 @@ func (c *Config) admitModelFor(target, route string) error {
 // with no provider block: only on a drive's walled launch (Walled) of the
 // claude harness, only for a route of the harness's own vendor that the
 // machine's class map resolved during this process (WithClassRoutes,
-// AddClassRoutes), and only where this machine configures no block for that
-// vendor, whose list would otherwise decide.
+// AddClassRoutes) or that the machine's runner.claude.model names
+// (admitRunnerModel, iss-2612081002083867), and only where this machine
+// configures no block for that vendor, whose list would otherwise decide.
 func (c *Config) byName(target, route string) bool {
 	provider, _, _ := strings.Cut(route, "/")
-	return c.ownVendorUnblocked(target, provider) && c.classRoutes.has(route)
+	return c.ownVendorUnblocked(target, provider) && (c.classRoutes.has(route) || c.runners[target].Model == route)
 }
 
 // ownVendorUnblocked reports whether target is a walled launch of the claude

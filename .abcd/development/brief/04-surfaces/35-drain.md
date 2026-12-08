@@ -387,7 +387,9 @@ typed in a plain terminal, on the person's own yes, it makes these moves itself,
 one separate login under `~/.abcd.noindex/profiles/`, one subscription and no other.
 On that separate login the harness takes a model of its own vendor by name,
 with no provider block, when it is one the machine's class map resolves
-(iss-2611080057001367); everything else keeps the provider allowlist. The map is
+(iss-2611080057001367) or the one `runner.claude.model` names, which is how the
+implementer's model is set there (iss-2612081002083867; the configuration
+chapter holds the rule); everything else keeps the provider allowlist. The map is
 read at the drive's start and again as each run starts; a run in progress whose
 model no map read during the drive names is refused at its next reviewer, naming
 the model and the class map. The runner settings, the provider blocks and the

@@ -547,8 +547,17 @@ rather than skipped:
   refuse a shorter alias a person maps a class to; a person who denies a
   model maps no class to an alias of it. Everything else keeps the provider
   allowlist: a launch outside a drive, a route outside the class map, another
-  vendor's route, opencode and the host. `runner.<name>.model` and a `--route`'s model are admitted against a
-  configured provider when they are read, as before.
+  vendor's route, opencode and the host. A `--route`'s model and
+  `runner.<name>.model` are admitted against a configured provider when they
+  are read, with one exception (iss-2612081002083867): `runner.claude.model`
+  naming the harness's own vendor, on a machine that configures no block for
+  that vendor, is kept when read (its shape and the denylist checked) and
+  admitted at each launch by the rule above, the class map's routes and that
+  one route alike, since the runner namespace is the machine's alone as the
+  class map is. It is how a subscription-only machine sets the model a drive's
+  implementer runs on, as the implementer launches at no class; a launch of it
+  outside a drive is refused before anything starts, naming the unconfigured
+  provider.
 - **A route is `<provider>/<model>`.** A role or a judgement type the
   machine's file points at a model its provider does not list is refused naming
   the list. The same route in a repository's `.abcd/config.json`, to a provider
