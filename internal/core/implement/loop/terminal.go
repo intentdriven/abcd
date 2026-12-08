@@ -2479,7 +2479,9 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	} else {
 		line += "; " + t.ffWhoseNext(r)
 	}
-	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Quiet: true, Sentence: line})
+	// The let-go goes to the log alone where a drive hands its events to one, as
+	// sayToLog's lines do; a terminal with only Say has no other place to say it.
+	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Quiet: t.o.Event != nil, Sentence: line})
 	return false
 }
 
