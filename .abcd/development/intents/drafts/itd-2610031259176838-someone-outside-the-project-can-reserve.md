@@ -15,7 +15,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> Someone outside the project can reserve a piece of work too. They cannot push the reservation branch (`abcd-reserved/`) abcd lists, which the project's own people use, so their agent opens a draft pull request named after the item instead, and everyone sees it on the website. abcd treats that draft as taken, so no agent of yours starts the same item, and a check refuses a second draft for the same item. When the draft is merged or closed, the item is free again.
+> Someone outside the project can reserve a piece of work too. They cannot push the reservation branch (`abcd/reserve/`) abcd lists, which the project's own people use, so their agent opens a draft pull request named after the item instead, and everyone sees it on the website. abcd treats that draft as taken, so no agent of yours starts the same item, and a check refuses a second draft for the same item. When the draft is merged or closed, the item is free again.
 
 ## Why This Matters
 
