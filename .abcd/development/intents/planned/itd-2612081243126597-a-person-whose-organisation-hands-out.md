@@ -1,8 +1,8 @@
 ---
 id: itd-2612081243126597
 slug: a-person-whose-organisation-hands-out
-spec_id: null
-kind: null
+spec_id: spc-2612081304326083
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609221009495079]
@@ -30,11 +30,11 @@ production_mode: hand-written
 
 ## Scope Conditions
 
-- The key is a Vertex AI API key accepted in the x-goog-api-key header, for a Google Cloud project and location the person's organisation has enabled; OAuth and service-account sign-in are out of scope.
-- Only single-call steps are served: the typed judgements and the self-contained cold-reading roles. Runner agents (the drain's builder and reviewers, any build lane) are not, and a runner route to a Vertex provider is refused.
-- The provider block lives in the person's machine layer, as every block that names a key does.
-- Vertex reports token counts and no price, so cost is recorded as not reported.
-- Proof runs against local fakes of Vertex's HTTP API; a live call to Vertex costs money and is the person's to make.
+- The key is a Vertex AI API key accepted in the x-goog-api-key header, for a Google Cloud project and location the person's organisation has enabled; OAuth and service-account sign-in are out of scope. <!-- cond: cond-2612081304327062 -->
+- Only single-call steps are served: the typed judgements and the self-contained cold-reading roles. Runner agents (the drain's builder and reviewers, any build lane) are not, and a runner route to a Vertex provider is refused. <!-- cond: cond-2612081304322537 -->
+- The provider block lives in the person's machine layer, as every block that names a key does. <!-- cond: cond-2612081304322251 -->
+- Vertex reports token counts and no price, so cost is recorded as not reported. <!-- cond: cond-2612081304328310 -->
+- Proof runs against local fakes of Vertex's HTTP API; a live call to Vertex costs money and is the person's to make. <!-- cond: cond-2612081304328066 -->
 
 ## Acceptance Criteria
 
