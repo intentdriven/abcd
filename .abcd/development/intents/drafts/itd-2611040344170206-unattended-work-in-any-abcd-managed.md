@@ -72,8 +72,8 @@ _None open. The planning interview's rulings of 2026-11-04 are decisions 9 to 17
 
 The product thinker's, on 2026-11-03, restated:
 
-1. Every session that coordinates unattended work starts on the wall itself; a stage run as a host sub-agent gets file and shell tools only; a stage that cannot run within that limit does not run (dcn-2611031722512037, refining dcn-2611031720012399). Read with decision 11: a coordinating session is walled where abcd starts it, and one the person starts off a profile is warned.
-2. Watching is no control: a person cannot interrupt a tool call as it runs, so a person's presence never makes an unwalled agent acceptable (dcn-2611031722512037).
+1. Every session that coordinates unattended work starts on the wall itself; a stage run as a host sub-agent gets file and shell tools only; a stage that cannot run within that limit does not run (dcn-2611031722512037, refining dcn-2611031720012399; refined in turn by dcn-2612081019379088, under which a session on facilitator auto builds and lands while the person is away, the sub-agent limit kept). Read with decision 11: a coordinating session is walled where abcd starts it, and one the person starts off a profile is warned.
+2. Watching is no control: a person cannot interrupt a tool call as it runs, so a person's presence never makes an unwalled agent acceptable (dcn-2611031722512037; see dcn-2612081019379088 for a session on facilitator auto).
 3. The dedicated directory's home is `~/.abcd.noindex/profiles/`, one directory per agent subscription, named for what it is: a profile, a separate login and settings on one account, never a sandbox or an isolated environment (recorded in iss-2611032326573729's remedy).
 4. Each profile's name carries no provider or account, and a registry the person can read says what each holds (the same remedy). The random name this decision first gave is replaced by decision 15.
 5. Each tool's wall is proved on its own before that tool runs a stage; a tool that cannot carry abcd's guard does not run one (the same remedy).

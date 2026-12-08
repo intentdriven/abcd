@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -37,7 +38,7 @@ func warnOffProfile(cmd *cobra.Command, prefix string) bool {
 	if !off {
 		return false
 	}
-	fmt.Fprintln(cmd.ErrOrStderr(), offProfileLine(prefix, why))
+	fmt.Fprintln(cmd.ErrOrStderr(), offProfileLine(prefix, why, offProfileAuto(cmd)))
 	return true
 }
 
@@ -64,12 +65,31 @@ func sessionOffProfile() (bool, string) {
 // on a separate login is. It holds for a first join in the
 // managed mode too, which is why it says what the verb can start, not that it
 // started.
-func offProfileLine(prefix, why string) string {
+func offProfileLine(prefix, why string, onAuto bool) string {
+	end := " This is a warning, not a stop: nothing was refused."
+	if onAuto {
+		// The person's ruling of 2026-12-08 (dcn-2612081019379088): with the
+		// facilitator on auto a session builds and lands while they are away,
+		// whatever it holds. Elsewhere the line says nothing of carrying on.
+		end += " With the facilitator on auto, the session carries on with the work."
+	}
 	return "WARNING: " + prefix + " \u2014 THIS SESSION'S CONFIGURATION DIRECTORY SETTING READS AS OFF A PROFILE (it " + why + "), " +
 		"and this verb starts or coordinates work that can run unattended. Pass this line on to the person. " +
 		"abcd reads that one setting and proves no wall: it cannot check what the session holds, so the person's connected " +
 		"services and personal memory may be in its reach, and the setting's value changes nothing the session holds. " +
-		"abcd start, typed by the person in a plain terminal, starts a session on a profile. " + offProfilePointer + " This is a warning, not a stop: nothing was refused, and the session carries on with the work."
+		"abcd start, typed by the person in a plain terminal, starts a session on a profile. " + offProfilePointer + end
+}
+
+// offProfileAuto reports whether facilitator.mode resolves to auto for the
+// checkout the command runs in, the one case the line says the session carries
+// on; any doubt reads as not auto. A seam the tests replace.
+var offProfileAuto = func(cmd *cobra.Command) bool {
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cwd, err := os.Getwd()
+	return err == nil && decideFacilitatorAuto(ctx, cwd)
 }
 
 // warnOffProfileWhileAway is warnOffProfile for a build or a drain, which start

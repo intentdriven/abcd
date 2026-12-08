@@ -247,12 +247,15 @@ root commit to key the record on. None makes a network request.
 The away mode says sessions work on unattended. A session the person started is
 warned when it reads as off a profile and never refused (dcn-2611041550129278),
 since no host shows a session's tools to any hook. With the facilitator on auto,
-such a session starts builds, drives their lanes and lands the work while the
-person is away, whatever it holds: the person ruled so on 2026-12-08
-(dcn-2612081019379088), refining dcn-2611031722512037, whose rule that a session
-coordinating unattended work starts on a profile no longer stops it. The acts
-the away mode names as the person's stay theirs, and the drive stays the
-unattended start on a separate login.
+such a session starts builds, runs their lanes and lands its own built and
+reviewed work while the person is away, the session that told them it held
+their connectors and personal memory among them: the person ruled so on
+2026-12-08 (dcn-2612081019379088), refining dcn-2611031722512037, whose rule that
+a session coordinating unattended work starts on a profile no longer stops it.
+The ruling is the person's standing instruction for that landing, and a hold on
+pushes still holds. A stage run as a host sub-agent still gets file and shell
+tools only. The other acts the away mode names as the person's stay theirs, and
+the drive stays the unattended start on a separate login.
 
 Setting the away mode warns; so does a build or a drain move while the mode
 holds ([`34-build.md`](34-build.md), [`35-drain.md`](35-drain.md)), a first
@@ -264,8 +267,9 @@ starts from a plain terminal, not from a session of the person's
 
 The warning is one line on stderr whatever the output form, printed after the
 move, opening `WARNING:`, worded as the setting's reading, naming what abcd cannot
-check, asking to be passed on to the person, and saying it is not a stop: the
-session carries on with the work. What remains owed about the line is
+check, asking to be passed on to the person, and saying it is not a stop; where
+the facilitator is on auto it adds that the session carries on with the work
+(dcn-2612081019379088). What remains owed about the line is
 in dcn-2611050931229356. The exit code and the verb's behaviour do not change, and
 a refused verb started nothing and owes no line.
 
