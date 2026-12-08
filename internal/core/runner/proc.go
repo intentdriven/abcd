@@ -256,6 +256,8 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	done := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
+		// Between Wait reaping the leader and forget, procgroup.SignalLed
+		// may still send to what is left of its group, as KillLeft does.
 		forget()
 		done <- err
 	}()

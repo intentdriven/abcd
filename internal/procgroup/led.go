@@ -47,6 +47,8 @@ func SignalLed(sig syscall.Signal) int {
 	led.mu.Lock()
 	defer led.mu.Unlock()
 	n := 0
+	// A leader reaped by Wait stays here until its forget runs: in that short
+	// window a send reaches what is left of its group, as KillLeft's does.
 	for pid := range led.groups {
 		if syscall.Kill(-pid, sig) == nil {
 			n++
