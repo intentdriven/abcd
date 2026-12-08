@@ -1119,9 +1119,9 @@ its text:
   the protected set alone: bounding them is the job of the OS sandbox the
   open spec spc-2610161751056096 builds, not the approver's
   (dcn-2610161930191632). This is the one bare launch; a drive's stage
-  launches walled, with hooks on and no `--bare`, and the approver's
-  `--stage-home`, `--protect` and `--declared` bound its writes and refuse a
-  further agent, as the run's walls in
+  launches walled, with hooks on and not bare, and the approver, told the
+  stage's home, the directories it may not write and the paths its work
+  declares, bounds its writes and refuses a further agent, as the run's walls in
   [`35-drain.md`](35-drain.md#the-run) set out;
 - `git config` writing outside the repository's own file (its global or
   system scope, or a file it names), setting a key that starts a program (the keys `gitutil.ExecPins` pins and the others git
