@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/00-meta.md:9"
 remedy: "In the press release's Open Questions section, drop the sentence 'A future intent (likely paired with itd-15 ...) may quantify it' and register the round-trip fidelity floor question in 03-evidence/03-open-questions.md (or carry it as an inline 'Open question (adr-35)' note); retire the stale Pass B bullet in the same edit."
 finding_ref: cfk-d8712271d2a7c944
+resolution: "the press release drops its aspirational sentence and the fidelity floor question is registered in the open-questions page (ruling dcn-2612080923386808)"
+impact: internal
+resolved_by:
+  commit: "3764ae11af36089601fa6711426a7ef5cfbd667e"
 ---
 
 Meta's truth rule bans aspirational maybes from the brief; the press release's open questions carry one outside the registered question homes

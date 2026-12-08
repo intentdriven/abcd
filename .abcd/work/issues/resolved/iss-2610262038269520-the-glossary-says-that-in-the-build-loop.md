@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/glossary/core/step.md:18"
 remedy: "In 01-agents.md line 229 change 'the implement loop's audit step' to 'the audit on the closing lane' (or the validate stage), keeping 'step' for a spec's piece."
 finding_ref: cfk-04707417f0b777b5
+resolution: "01-agents.md places the loop's audit in the validate stage, keeping step for a spec's piece (ruling dcn-2612080923594501)"
+impact: internal
+resolved_by:
+  commit: "3764ae11af36089601fa6711426a7ef5cfbd667e"
 ---
 
 The glossary says that in the build loop "step" names only a spec's piece; the agent catalog calls part of a lane's validate stage the implement loop's audit step.

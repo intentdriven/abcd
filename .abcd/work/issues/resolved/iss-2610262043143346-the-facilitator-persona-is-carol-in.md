@@ -13,6 +13,10 @@ remedy: "itd-115 line 29: change 'said Carol, a facilitator' to 'said Nia, a fac
 related_intents: [itd-115, itd-120]
 finding_ref: cfk-e87b36002a8c58fd
 refines: [iss-371]
+resolution: "itd-115 credits its facilitator quote to Nia, the registry's facilitator (ruling dcn-2612080923545653)"
+impact: internal
+resolved_by:
+  commit: "3764ae11af36089601fa6711426a7ef5cfbd667e"
 ---
 
 The facilitator persona is Carol in itd-115 and Nia in itd-120.

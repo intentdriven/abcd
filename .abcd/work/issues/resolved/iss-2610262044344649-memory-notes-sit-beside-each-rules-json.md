@@ -12,6 +12,10 @@ found_at: ".abcd/development/intents/planned/itd-2610091918433290-an-agent-worki
 remedy: "Add an inline amendment to itd-3's out-of-scope bullet on a global rules file: reversed by itd-117 (spc-23), which layers a machine-level rules file between the bundled domains and the repository's; no intent edit is needed in the memory-notes intent."
 related_intents: [itd-2610091918433290, itd-3]
 finding_ref: cfk-c3f50407433727fb
+resolution: "itd-3 carries a dated amendment naming its reversal by itd-117 (ruling dcn-2612080924031758)"
+impact: internal
+resolved_by:
+  commit: "3764ae11af36089601fa6711426a7ef5cfbd667e"
 ---
 
 Memory notes sit beside each rules.json layer, including a machine layer, but the shipped rules loader rejected any machine-wide rules.json

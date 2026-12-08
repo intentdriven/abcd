@@ -12,6 +12,10 @@ found_at: ".abcd/development/brief/01-product/04-scope.md:19"
 remedy: "Edit draft itd-97: cite the run machinery of itd-2609201916151817 (the build and implement loop, whose decision 7 supersedes itd-29) in place of the superseded itd-29 run seam, in the scope line, the open question on itd-29's operator verbs, the References list and the related-intents line."
 related_intents: [itd-97]
 finding_ref: cfk-a65851931342f1ab
+resolution: "itd-97 cites the build and implement loop (itd-2609201916151817) in place of the superseded itd-29 (ruling dcn-2612080924088447)"
+impact: internal
+resolved_by:
+  commit: "3764ae11af36089601fa6711426a7ef5cfbd667e"
 ---
 
 Scope says itd-29 is superseded, but itd-97 builds solo mode over the pluggable run seam it names as itd-29.
