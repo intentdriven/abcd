@@ -421,17 +421,19 @@ func installSeams() map[string]string {
 		"osExecutable": osExecutable, "afterHistoryReloadHook": afterHistoryReloadHook,
 		"beforeHistoryIndexCreateHook": beforeHistoryIndexCreateHook, "currentVintage": currentVintage,
 		"waitingRange": waitingRange, "waitingDefaultChanges": waitingDefaultChanges,
-		"runningBuild": runningBuild, "behindClock": behindClock,
+		"runningBuild": runningBuild, "behindClock": behindClock, "aclWriteGrant": aclWriteGrant,
 	}
 	seams := map[string]string{
-		"claudeCodeAgentsFloor": fmt.Sprint(claudeCodeAgentsFloor),
-		"core.Version":          core.Version,
-		"earlierShimSHA256":     fmt.Sprint(earlierShimSHA256),
-		"hostVersionTimeout":    hostVersionTimeout.String(),
-		"historyLockTimeout":    historyLockTimeout.String(),
-		"http.DefaultTransport": fmt.Sprintf("%p", http.DefaultTransport),
-		"oracleAdapterShipped":  fmt.Sprint(oracleAdapterShipped),
-		"rewriteLockTimeout":    rewriteLockTimeout.String(),
+		"claudeCodeAgentsFloor":  fmt.Sprint(claudeCodeAgentsFloor),
+		"core.Version":           core.Version,
+		"earlierShimSHA256":      fmt.Sprint(earlierShimSHA256),
+		"hostVersionTimeout":     hostVersionTimeout.String(),
+		"historyLockTimeout":     historyLockTimeout.String(),
+		"hostReachCeilings":      fmt.Sprint(hostReachCeilings),
+		"http.DefaultTransport":  fmt.Sprintf("%p", http.DefaultTransport),
+		"oracleAdapterShipped":   fmt.Sprint(oracleAdapterShipped),
+		"rewriteLockTimeout":     rewriteLockTimeout.String(),
+		"statusLineWalkCeilings": fmt.Sprint(statusLineWalkCeilings),
 	}
 	for name, f := range funcs {
 		seams[name] = fmt.Sprint(reflect.ValueOf(f).Pointer())
@@ -446,6 +448,7 @@ var seamsNotInTheKey = map[string]string{
 	// Each swaps an unexported variable of fsutil, which this package cannot read.
 	"fsutil.SwapHomeScopeVettedForTest": neverBesideAFixture,
 	"fsutil.SwapOwnerUIDForTest":        neverBesideAFixture,
+	"fsutil.SwapGroupMembersForTest":    neverBesideAFixture,
 	// These two read and change nothing: a test's way of looking at the record
 	// and the floors, named *ForTest because only a test wants to.
 	"identity.LoadRecordForTest": "reads a record, swaps nothing",
@@ -454,6 +457,12 @@ var seamsNotInTheKey = map[string]string{
 	// install writes.
 	"runstop.AccountHome":     "keeps the board's read of the setting to the fixture's home",
 	"runstop.WellKnownFolder": "keeps the board's read of the platform's folder to the fixture's",
+	// The copies list's read of the host's help, which no install reaches;
+	// only the copies tests swap it.
+	"readHostHelp": "the copies' read of the host's help, which no install reaches",
+	// The account home is read on an install's path too
+	// (HomeInsideWorkingTree), but no test that swaps it keeps an install.
+	"gitutil.SwapAccountHomeForTest": neverBesideAFixture,
 }
 
 // neverBesideAFixture marks a seam no test reaching a swap of it reaches a kept

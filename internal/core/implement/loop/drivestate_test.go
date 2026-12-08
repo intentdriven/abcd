@@ -712,7 +712,7 @@ func TestAJudgesCallNamesTheJudgementNotTheLastLane(t *testing.T) {
 	}
 	judges, after := 0, false
 	for i, l := range log {
-		if l != "starting the "+RoleDrainJudge {
+		if !strings.HasPrefix(l, "judging iss-") {
 			continue
 		}
 		judges++
@@ -854,4 +854,298 @@ func TestOnlyAPersonsRemedyIsShownAsTheirAct(t *testing.T) {
 	if got := (driveAct{Words: r.Remedy, Person: r.personAct}).shown(); got != "" {
 		t.Fatalf("a take-over's resume remedy is shown as the person's act: %q", got)
 	}
+}
+
+// The checkout's block (spc-2611251808377435 step 6; itd-2611141610201875 criterion 2): a
+// declined fast-forward is named in the drive's state, which `abcd implement status`
+// prints under the state line and the view by login will carry.
+
+// ffTip is a tip as origin reports one in the block's tests.
+var ffTip = strings.Repeat("c", 40)
+
+// A declined fast-forward sets Checkout with the count behind, the tip, the default
+// branch, the kind, the sentence, at most five paths and since when, at once and in every
+// value the drive writes after it; a reason that changes keeps the since; a fast-forward
+// that moves clears it, and so does a checkout found level, after which a decline is
+// dated afresh.
+func TestADeclinedFastForwardSetsTheCheckoutBlock(t *testing.T) {
+	root := stateRoot(t, 60, 3)
+	d := newStateDrive(t, root)
+	d.tm.showWorking("iss-1 at implement")
+	if got := d.last(t).Checkout; got != nil {
+		t.Fatalf("a drive that declined nothing names a checkout: %+v", got)
+	}
+	paths := []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt"}
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 3, Kind: ffDirtyPath,
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: paths})
+	got := d.last(t).Checkout
+	if got == nil {
+		t.Fatalf("a declined fast-forward does not set the block at once:\n%s", strings.Join(d.lines, "\n"))
+	}
+	want := DriveCheckout{Behind: 3, Default: "main", Tip: ffTip, Kind: string(ffDirtyPath),
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: paths[:5], Since: driveT0}
+	if got.Behind != want.Behind || got.Default != want.Default || got.Tip != want.Tip || got.Kind != want.Kind ||
+		got.Sentence != want.Sentence || !slices.Equal(got.Paths, want.Paths) || !got.Since.Equal(want.Since) {
+		t.Fatalf("the block is %+v, want %+v", *got, want)
+	}
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(DriveStateRel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored DriveState
+	if err := json.Unmarshal(data, &stored); err != nil || stored.Checkout == nil || stored.Checkout.Kind != string(ffDirtyPath) {
+		t.Fatalf("the file does not carry the block (%v):\n%s", err, data)
+	}
+
+	d.clk.t = driveAt(10)
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 4, Kind: ffInTheWay,
+		Sentence: "a file the incoming commits add is in the way", Paths: []string{"new.txt"}})
+	if got := d.last(t).Checkout; got == nil || got.Kind != string(ffInTheWay) || got.Behind != 4 || !got.Since.Equal(driveT0) {
+		t.Fatalf("a reason that changes keeps the since and takes the new kind and count: %+v", got)
+	}
+	d.clk.t = driveAt(12)
+	d.tm.showWorking("iss-2 at implement")
+	if got := d.last(t).Checkout; got == nil || got.Kind != string(ffInTheWay) {
+		t.Fatalf("a value written after the decline drops the block: %+v", got)
+	}
+	d.tm.waitFor(driveOnOrigin, time.Time{}, driveAct{})
+	d.tm.sleep(context.Background(), time.Minute, "origin")
+	if got := d.last(t).Checkout; got == nil || got.Kind != string(ffInTheWay) {
+		t.Fatalf("a wait written after the decline drops the block: %+v", got)
+	}
+
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffMoved, From: strings.Repeat("a", 40), To: ffTip, Commits: 4})
+	if got := d.last(t).Checkout; got != nil {
+		t.Fatalf("a fast-forward that moved does not clear the block: %+v", got)
+	}
+	d.clk.t = driveAt(30)
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 1, Kind: ffStaged, Sentence: "the index holds staged changes"})
+	if got := d.last(t).Checkout; got == nil || !got.Since.Equal(driveAt(30)) || len(got.Paths) != 0 {
+		t.Fatalf("a decline after a move is dated afresh: %+v", got)
+	}
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffNothing})
+	if got := d.last(t).Checkout; got != nil {
+		t.Fatalf("a checkout found level does not clear the block: %+v", got)
+	}
+	d.tm.showWorking("iss-3 at implement")
+	if got := d.last(t).Checkout; got != nil {
+		t.Fatalf("a cleared block comes back: %+v", got)
+	}
+}
+
+// A decline before the drive has written any state is carried by its first value.
+func TestADeclineBeforeTheFirstStateIsCarriedByIt(t *testing.T) {
+	d := newStateDrive(t, stateRoot(t, 60, 3))
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 2, Kind: ffDiverged, Sentence: "this checkout's main holds commits origin's does not"})
+	d.tm.showWorking("iss-1 at implement")
+	if got := d.last(t).Checkout; got == nil || got.Kind != string(ffDiverged) || got.Behind != 2 || !got.Since.Equal(driveT0) {
+		t.Fatalf("the first value does not carry the decline: %+v", got)
+	}
+}
+
+// A fast-forward declined again for the same reason leaves the block as it stood, so the
+// state is not rewritten for it (iss-2612051001101058); one that changes any field of the
+// block is written at once.
+func TestARepeatedDeclineDoesNotRewriteTheState(t *testing.T) {
+	d := newStateDrive(t, stateRoot(t, 60, 3))
+	d.tm.showWorking("iss-1 at implement")
+	decline := ffResult{Outcome: ffDeclined, Commits: 3, Kind: ffDirtyPath,
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"a.txt", "b.txt"}}
+	d.tm.noteCheckout("main", ffTip, decline)
+	written := len(d.states)
+	d.clk.t = driveAt(10)
+	d.tm.noteCheckout("main", ffTip, decline)
+	d.clk.t = driveAt(20)
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written {
+		t.Fatalf("a decline repeated for the same reason rewrote the state %d times", len(d.states)-written)
+	}
+	decline.Commits = 4
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written+1 {
+		t.Fatalf("a decline with a new count wrote the state %d times, want once", len(d.states)-written)
+	}
+	if got := d.last(t).Checkout; got == nil || got.Behind != 4 || !got.Since.Equal(driveT0) {
+		t.Fatalf("the changed block is %+v", got)
+	}
+	decline.Paths = []string{"a.txt", "c.txt"}
+	d.tm.noteCheckout("main", ffTip, decline)
+	if len(d.states) != written+2 {
+		t.Fatalf("a decline naming another path wrote the state %d times, want twice in all", len(d.states)-written)
+	}
+}
+
+// The kind is always one of checkoutff's fixed list: each kind a declined result can
+// carry is stored as its word, and a kind outside the list sets no block.
+func TestTheCheckoutBlocksKindIsAlwaysOneOfTheFixedList(t *testing.T) {
+	d := newStateDrive(t, stateRoot(t, 60, 3))
+	d.tm.showWorking("iss-1 at implement")
+	for _, k := range ffKinds {
+		d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 1, Kind: k, Sentence: "why"})
+		got := d.last(t).Checkout
+		if got == nil || got.Kind != string(k) || !slices.Contains(ffKinds, ffKind(got.Kind)) {
+			t.Fatalf("kind %s is stored as %+v", k, got)
+		}
+	}
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffNothing})
+	d.tm.noteCheckout("main", ffTip, ffResult{Outcome: ffDeclined, Commits: 1, Kind: ffKind("no-such-kind"), Sentence: "why"})
+	d.tm.showWorking("iss-2 at implement")
+	if got := d.last(t).Checkout; got != nil {
+		t.Fatalf("a kind outside the fixed list is stored: %+v", got)
+	}
+}
+
+// The kind and the count are kept apart from the sentence and the paths: a block that
+// carries only those two reads them, and neither field carries the sentence's words or
+// a path. As stored, the sentence and the paths are masked and their home redacted, the
+// since is in UTC, and the paths are a copy of the drive's own.
+func TestTheCheckoutBlocksKindAndCountReadWithoutTheSentence(t *testing.T) {
+	var bare DriveCheckout
+	if err := json.Unmarshal([]byte(`{"behind":4,"kind":"dirty-path"}`), &bare); err != nil {
+		t.Fatal(err)
+	}
+	if bare.Behind != 4 || bare.Kind != "dirty-path" || bare.Sentence != "" || bare.Paths != nil {
+		t.Fatalf("the kind and the count do not read alone: %+v", bare)
+	}
+	home, _ := os.UserHomeDir()
+	paths := []string{"notes\x1b[2J.txt", filepath.Join(home, "x.txt")}
+	in := DriveState{State: DriveWorking, Since: driveT0, Checkout: &DriveCheckout{Behind: 2, Default: "main", Tip: ffTip,
+		Kind: string(ffDirtyPath), Sentence: "git refused\x07 in " + filepath.Join(home, "repo"), Paths: paths,
+		Since: driveT0.In(time.FixedZone("x", 3600))}}
+	stored := storedDriveState(in, driveAt(1), terminalRenewEvery)
+	c := stored.Checkout
+	if c == nil || c == in.Checkout {
+		t.Fatalf("the stored block is the drive's own: %p %p", c, in.Checkout)
+	}
+	if strings.ContainsAny(c.Sentence+strings.Join(c.Paths, ""), "\x1b\x07") || (home != "" && strings.Contains(c.Sentence+strings.Join(c.Paths, ""), home)) {
+		t.Fatalf("the block is stored with a control code or the home: %+v", *c)
+	}
+	if c.Since.Location() != time.UTC || !c.Since.Equal(driveT0) {
+		t.Fatalf("the since is not stored in UTC: %v", c.Since)
+	}
+	if in.Checkout.Paths[0] != "notes\x1b[2J.txt" {
+		t.Fatalf("storing masked the drive's own paths in place: %q", in.Checkout.Paths)
+	}
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["behind"]) != "2" || string(fields["kind"]) != `"dirty-path"` {
+		t.Fatalf("the kind and the count are not fields of their own: %s", data)
+	}
+}
+
+// The state line does not read the block: it is byte for byte the same with the block set
+// and unset, in each of the four states.
+func TestTheDriveLineIsTheSameWithTheCheckoutBlock(t *testing.T) {
+	until := driveAt(90)
+	block := &DriveCheckout{Behind: 7, Default: "main", Tip: ffTip, Kind: string(ffDirtyPath),
+		Sentence: "a file with uncommitted changes is one the incoming commits change", Paths: []string{"notes.txt"}, Since: driveT0}
+	for _, s := range []DriveState{
+		{State: DriveWorking, Since: driveT0, On: "iss-1 at implement"},
+		{State: DriveWaiting, Since: driveT0, Until: &until, On: driveOnPace},
+		{State: DriveStalled, Since: driveT0, On: driveOnOrigin},
+		{State: DriveStopped, Since: driveT0, On: "its end: until", Do: "run `abcd drain --drive` to go on"},
+	} {
+		unset := DriveLine(s, driveAt(45))
+		s.Checkout = block
+		if set := DriveLine(s, driveAt(45)); set != unset {
+			t.Fatalf("%s: the line reads the block:\nunset %q\nset   %q", s.State, unset, set)
+		}
+		if strings.Contains(unset, "notes.txt") || strings.Contains(unset, "behind") {
+			t.Fatalf("%s: the line names the checkout: %q", s.State, unset)
+		}
+	}
+}
+
+// Through the terminal: a boundary whose fast-forward a file in the way declines sets the
+// block naming the path, the tip origin reported and the count behind; once the file is
+// gone the boundary moves the checkout and clears it; declined again, a checkout the
+// person brought level by hand clears it at the next boundary. A start whose
+// fast-forward is declined carries the block in its first value.
+func TestADriveSetsAndClearsTheCheckoutBlockAtItsFastForwards(t *testing.T) {
+	t.Run("at a boundary", func(t *testing.T) {
+		repo, bare, first := hookedOrigin(t)
+		tm, said := boundaryTerminal(t, repo)
+		var states []DriveState
+		tm.o.State = func(s DriveState) { states = append(states, s) }
+		lastBlock := func() *DriveCheckout {
+			t.Helper()
+			if len(states) == 0 {
+				t.Fatalf("no state was handed:\n%s", strings.Join(*said, "\n"))
+			}
+			return states[len(states)-1].Checkout
+		}
+		boundary := func() {
+			t.Helper()
+			if ended, err := tm.boundaryFastForward(context.Background()); err != nil || ended != "" {
+				t.Fatalf("the boundary goes on: %q %v\n%s", ended, err, strings.Join(*said, "\n"))
+			}
+		}
+		tm.showWorking("iss-1 at implement")
+		tip := peerPushes(t, repo, bare)
+		mine := filepath.Join(repo.Root(), "notes.txt")
+		if err := os.WriteFile(mine, []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		boundary()
+		headIs(t, repo, first, "a file in the way declines the fast-forward")
+		c := lastBlock()
+		if c == nil || c.Kind != string(ffInTheWay) || c.Behind != 1 || c.Tip != tip || c.Default != "main" ||
+			!slices.Equal(c.Paths, []string{"notes.txt"}) || c.Sentence == "" {
+			t.Fatalf("the declined boundary sets %+v", c)
+		}
+		if err := os.Remove(mine); err != nil {
+			t.Fatal(err)
+		}
+		boundary()
+		headIs(t, repo, tip, "with the file gone the boundary fast-forwards")
+		if c := lastBlock(); c != nil {
+			t.Fatalf("a boundary that moved the checkout leaves the block: %+v", c)
+		}
+
+		again := peerLands(t, repo, bare, map[string]string{"later.txt": "theirs\n"})
+		later := filepath.Join(repo.Root(), "later.txt")
+		if err := os.WriteFile(later, []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		boundary()
+		if c := lastBlock(); c == nil || c.Tip != again || !slices.Equal(c.Paths, []string{"later.txt"}) {
+			t.Fatalf("the second decline sets %+v", c)
+		}
+		if err := os.Remove(later); err != nil {
+			t.Fatal(err)
+		}
+		repo.Git("merge", "-q", "--ff-only", again)
+		boundary()
+		headIs(t, repo, again, "the person brought the checkout level")
+		if c := lastBlock(); c != nil {
+			t.Fatalf("a checkout found level leaves the block: %+v", c)
+		}
+	})
+	t.Run("at the start", func(t *testing.T) {
+		repo, bare, _ := hookedOrigin(t)
+		tip := peerPushes(t, repo, bare)
+		if err := os.WriteFile(filepath.Join(repo.Root(), "notes.txt"), []byte("mine\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var said []string
+		var states []DriveState
+		tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: func(s string) { said = append(said, s) },
+			State: func(s DriveState) { states = append(states, s) }})
+		if _, err := tm.startHold(); err != nil {
+			t.Fatalf("a declined fast-forward does not stop the start: %v", err)
+		}
+		tm.showWorking("iss-1 at implement")
+		if len(states) == 0 {
+			t.Fatalf("no state was handed:\n%s", strings.Join(said, "\n"))
+		}
+		if c := states[len(states)-1].Checkout; c == nil || c.Kind != string(ffInTheWay) || c.Tip != tip || !slices.Equal(c.Paths, []string{"notes.txt"}) {
+			t.Fatalf("the start's decline is not carried by the first value: %+v", c)
+		}
+	})
 }

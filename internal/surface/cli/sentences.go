@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
@@ -19,7 +20,9 @@ import (
 // sentence is declared once, in the surface manifest (internal/core/surface,
 // sentences.go), and this front door renders it in every place a reader meets
 // the verb: as the command's Short it is the line the parent's command list,
-// the root's groups and the agents block print; the help template puts it first
+// and the root's groups and agents block under `abcd --help --agent`, print
+// (the plain `abcd --help` lists a short phrase, surface.PhraseFor, instead);
+// the help template puts it first
 // in the verb's own --help; and the generator writes it as the `description:`
 // of the verb's plugin page (SentencePages). No constructor declares a Short
 // for a visible command, so there is no second copy to drift.
@@ -33,15 +36,17 @@ import (
 // command and fails naming the verb and the defect when a sentence is missing,
 // is not of the form, runs past the cap, or differs between those places.
 
-// verbHelpTemplate is cobra's help template with one change: the sentence
+// verbHelpTemplate is cobra's help template with two changes: the sentence
 // opens the help and the long help follows it, where cobra prints the long help
-// INSTEAD of the short line whenever there is one. The root's help is
-// renderRootHelp, which opens the same way.
-const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces}}
+// INSTEAD of the short line whenever there is one; and every part is folded
+// within helpWidth columns, the sentence and the long help reflowed as prose
+// (wrapProse) and the flag and command lists folded under their descriptions
+// (wrapHelp). The root's help is renderRootHelp, which opens the same way.
+const verbHelpTemplate = `{{with .Short}}{{. | trimTrailingWhitespaces | wrapProse}}
 
-{{end}}{{with .Long}}{{. | trimTrailingWhitespaces}}
+{{end}}{{with .Long}}{{. | trimTrailingWhitespaces | wrapProse}}
 
-{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString}}{{end}}`
+{{end}}{{if or .Runnable .HasSubCommands}}{{.UsageString | wrapHelp}}{{end}}`
 
 // applySentences sets every command's Short from the manifest and installs the
 // help template that opens each verb's help with it. A command the manifest has
@@ -58,8 +63,17 @@ func applySentences(root *cobra.Command, lookup func(path string) (string, bool)
 		}
 	}
 	walk(root)
+	helpFuncsOnce.Do(func() {
+		cobra.AddTemplateFunc("wrapHelp", wrapHelp)
+		cobra.AddTemplateFunc("wrapProse", wrapProse)
+	})
 	root.SetHelpTemplate(verbHelpTemplate)
 }
+
+// helpFuncsOnce adds the help template's functions to cobra's one shared
+// table once, so root commands built at the same time never write it
+// together.
+var helpFuncsOnce sync.Once
 
 // UseWhenCap is the most characters a page's use-when text may run to. The
 // longest use-when clause of the deleted pages whose trigger phrases it carries

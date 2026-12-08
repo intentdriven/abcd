@@ -337,13 +337,16 @@ func readRemoteIdentity(repoRoot string) (*remoteIdentity, error) {
 // readRemoteIdentityUnder is readRemoteIdentity under a salt already drawn:
 // the hold a boundary's fast-forward reads again keeps the salt of the one it
 // replaces, so the two readings' hashes and masked names compare
-// (changedOutside).
+// (changedOutside). The reading keeps what git answered (keeping), for the
+// comparisons that follow to reuse where nothing it follows from changed.
 func readRemoteIdentityUnder(repoRoot, salt string) (*remoteIdentity, error) {
 	id := &remoteIdentity{salt: salt}
-	r, err := readHeld(repoRoot, salt, "", boundsNow(driveEnvs()...), everyLane)
+	b := boundsNow(driveEnvs()...).keeping()
+	r, err := readHeld(repoRoot, salt, "", b, everyLane)
 	if err != nil {
 		return nil, err
 	}
+	b.keepConfirmed()
 	id.envs, id.lanes, id.checkoutOwn, id.files, id.hooks, id.hooksDirs = r.envs, r.lanes, r.checkoutOwn, r.files, r.hooks, r.dirs
 	id.hooksDir = r.dirs[0]
 	return id, nil
@@ -476,10 +479,12 @@ func readSettings(repoRoot, salt string, b readBounds, which lanesRead) (setting
 // reading's bounds b, which mark it the comparison's own: gitutil.WithinCheck);
 // unset is false. A value git refuses is a readFailure, as git then refuses
 // every command in the repository, and so is any other answer it does not
-// take.
+// take. The repository's own settings file is in the isolated listing at
+// repoRoot, every entry by its origin, so an answer kept under that listing
+// is reused while it stands (derivedBy).
 func worktreeScopeRead(repoRoot string, b readBounds) (bool, error) {
 	what := "asking git whether it reads a worktree's own settings (git config --local --no-includes --type=bool --get extensions.worktreeConfig)"
-	a, err := isolatedEnv.readBy(b, repoRoot, what, 4096, "config", "--local", "--no-includes", "--type=bool", "--get", "extensions.worktreeConfig")
+	a, err := isolatedEnv.derivedBy(b, repoRoot, nil, what, 4096, "config", "--local", "--no-includes", "--type=bool", "--get", "extensions.worktreeConfig")
 	if err != nil {
 		return false, err
 	}
@@ -711,12 +716,15 @@ var errHooksPastCap = fmt.Errorf("the checkout's hooks directory holds more than
 // when ""), and the one git names in each other environment whose commands
 // run hooks (the landing push's and the reservation's, in the person's own),
 // each distinct directory once, hashed with info/attributes and the
-// sparse-checkout patterns file (readCheckoutHooks). The reads of the
-// directories, of the common git directory and of the patterns file's path
-// run side by side, under the reading's bounds b, and are waited for. It
-// returns the record and the directories, stageDir first. Past the
-// comparison's deadline it walks nothing, and a walk that outlasted it
-// (compareGrace) is errCompareUnfinished, its record its own.
+// sparse-checkout patterns file (readCheckoutHooks). The read of the common
+// git directory and the patterns file's path (layoutBy) and each
+// environment's listing run side by side, under the reading's bounds b; each
+// directory is asked of git once the layout is known, side by side, its
+// answer kept under that environment's listing and the layout (derivedBy),
+// and all are waited for. It returns the record and the directories,
+// stageDir first. Past the comparison's deadline it walks nothing, and a walk
+// that outlasted it (compareGrace) is errCompareUnfinished, its record its
+// own.
 func readHooks(repoRoot, salt, stageDir string, b readBounds) (map[string]string, []string, error) {
 	var envs []*gitEnv
 	if stageDir == "" {
@@ -730,36 +738,40 @@ func readHooks(repoRoot, salt, stageDir string, b readBounds) (map[string]string
 	found := make([]string, len(envs))
 	errs := make([]error, len(envs))
 	var common, sparse string
-	var cerr, perr error
+	var lerr error
+	laidOut := make(chan struct{})
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer close(laidOut)
+		common, sparse, lerr = layoutBy(repoRoot, b)
+	}()
 	for i, e := range envs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			found[i], errs[i] = hooksDirBy(e, repoRoot, b)
+			if b.memo != nil {
+				// The listing the answer is kept under, asked while the
+				// layout is.
+				_, _ = e.listingBy(b, repoRoot)
+			}
+			<-laidOut
+			if lerr != nil {
+				found[i], errs[i] = hooksDirBy(e, repoRoot, b)
+				return
+			}
+			found[i], errs[i] = hooksDirKept(e, repoRoot, []string{common, sparse}, b)
 		}()
 	}
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		common, cerr = commonDirBy(repoRoot, b)
-	}()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		sparse, perr = sparsePatternsBy(repoRoot, b)
-	}()
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
 			return nil, nil, err
 		}
 	}
-	if cerr != nil {
-		return nil, nil, cerr
-	}
-	if perr != nil {
-		return nil, nil, perr
+	if lerr != nil {
+		return nil, nil, lerr
 	}
 	var dirs []string
 	if stageDir != "" {
@@ -780,55 +792,44 @@ func readHooks(repoRoot, salt, stageDir string, b readBounds) (map[string]string
 	return hooks, dirs, err
 }
 
-// commonDirBy is the common git directory at repoRoot, asked of git
-// (`git rev-parse --path-format=absolute --git-common-dir`, isolated) under
-// the reading's bounds b, bounded as every read the hold makes is
-// (gitEnv.readBy).
-func commonDirBy(repoRoot string, b readBounds) (string, error) {
-	return absGitPathBy(repoRoot, b, "resolving the common git directory (git rev-parse --git-common-dir)", "--git-common-dir")
-}
-
-// sparsePatternsBy is the sparse-checkout patterns file git reads at
-// repoRoot, asked of git (`git rev-parse --path-format=absolute --git-path
-// info/sparse-checkout`, isolated) under the reading's bounds b. git keeps the
-// file per worktree, and `git worktree add` copies the one of the worktree it
-// runs in into the worktree it makes, so a drive's preflight checkout, made
-// from repoRoot, starts from this file's patterns.
-func sparsePatternsBy(repoRoot string, b readBounds) (string, error) {
-	return absGitPathBy(repoRoot, b, "resolving the sparse-checkout patterns file (git rev-parse --git-path info/sparse-checkout)", "--git-path", "info/sparse-checkout")
-}
-
-// absGitPathBy is the one absolute path `git rev-parse --path-format=absolute`
-// answers with for flag at repoRoot, isolated, under the reading's bounds b,
-// bounded as every read the hold makes is (gitEnv.readBy); what names the
-// read in its error.
-func absGitPathBy(repoRoot string, b readBounds, what string, flag ...string) (string, error) {
-	a, err := isolatedEnv.readBy(b, repoRoot, what, 1<<16, append([]string{"rev-parse", "--path-format=absolute"}, flag...)...)
+// layoutBy is the common git directory at repoRoot and the sparse-checkout
+// patterns file git reads there, asked of git in one read (`git rev-parse
+// --path-format=absolute --git-common-dir --git-path info/sparse-checkout`,
+// isolated) under the reading's bounds b, bounded as every read the hold
+// makes is (gitEnv.readBy). git keeps the patterns file per worktree, and
+// `git worktree add` copies the one of the worktree it runs in into the
+// worktree it makes, so a drive's preflight checkout, made from repoRoot,
+// starts from this file's patterns. git answers each on a line of its own:
+// an answer of other than two lines, each one absolute path (a path holding a
+// newline answers more), is a readFailure, as is any git that fails. Neither
+// is kept from one reading to the next: they follow from the files that make
+// the checkout a repository, not from its settings, and the hooks
+// directory's kept answer is keyed on them as each reading reads them
+// (readHooks).
+func layoutBy(repoRoot string, b readBounds) (common, sparse string, err error) {
+	what := "resolving the common git directory and the sparse-checkout patterns file (git rev-parse --git-common-dir --git-path info/sparse-checkout)"
+	a, err := isolatedEnv.readBy(b, repoRoot, what, 1<<16, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-path", "info/sparse-checkout")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if a.code != 0 {
-		return "", isolatedEnv.exited(what, a)
+		return "", "", isolatedEnv.exited(what, a)
 	}
-	p, ok := onePath(a.out)
-	if !ok || !filepath.IsAbs(p) {
-		return "", isolatedEnv.failed(what, "git did not answer with one absolute path (--path-format needs git 2.31 or later), so the answer is not taken")
+	lines := strings.Split(strings.TrimSuffix(a.out, "\n"), "\n")
+	if len(lines) != 2 || slices.ContainsFunc(lines, func(p string) bool { return p == "" || strings.ContainsRune(p, 0) || !filepath.IsAbs(p) }) {
+		return "", "", isolatedEnv.failed(what, "git did not answer with two absolute paths, one a line (--path-format needs git 2.31 or later), so the answer is not taken")
 	}
-	return p, nil
+	return lines[0], lines[1], nil
 }
 
 // readCheckoutHooks hashes, under salt, each entry at every depth of each
 // of dirs (directories git names at the checkout: readHooks), through the
 // fingerprint's own walk (hashDir), the common git directory's
 // info/attributes, and the checkout's sparse-checkout patterns file
-// (sparsePatternsBy). It fails when the common git directory or the patterns
+// (layoutBy). It fails when the common git directory or the patterns
 // file cannot be resolved or a tree is past maxHookEntries entries.
 func readCheckoutHooks(repoRoot, salt string, dirs ...string) (map[string]string, error) {
-	common, err := commonDirBy(repoRoot, boundsNow(isolatedEnv))
-	if err != nil {
-		return nil, err
-	}
-	sparse, err := sparsePatternsBy(repoRoot, boundsNow(isolatedEnv))
+	common, sparse, err := layoutBy(repoRoot, boundsNow(isolatedEnv))
 	if err != nil {
 		return nil, err
 	}
@@ -907,12 +908,15 @@ func readHeldSettings(env *gitEnv, repoRoot, salt string, files map[string]strin
 
 // readHeldSettingsBy is readHeldSettings under the reading's bounds b: the
 // listing and the two asks for the attributes files run side by side, then
-// the include paths, side by side, each waited for.
+// the include paths, side by side, each waited for. On a reading that keeps
+// answers the listing is the reading's one listing of env at repoRoot
+// (listingBy), and the attributes files' and include paths' answers, which
+// follow from it, are reused where kept under it (derivedBy).
 func readHeldSettingsBy(env *gitEnv, repoRoot, salt string, files map[string]string, b readBounds) (map[string]string, error) {
 	asked := make(chan [2]attributeAnswer, 1)
 	go func() { asked <- askAttributes(env, repoRoot, b) }()
-	what := "listing " + Remote + "'s and the other settings a drive holds (git config --list --show-scope --show-origin)"
-	a, err := env.readBy(b, repoRoot, what, maxSettingsBytes, "config", "--null", "--list", "--show-scope", "--show-origin")
+	what := heldListingWhat
+	a, err := env.listingBy(b, repoRoot)
 	attrs := <-asked
 	if err != nil {
 		return nil, err
@@ -1005,7 +1009,7 @@ func includePath(env *gitEnv, repoRoot, salt string, r scopedSetting, b readBoun
 	// as the path.
 	// The value is the option's own word (--default=<value>), so a value that
 	// starts with a dash is never read as an option, by git or by abcd.
-	a, err := env.readBy(b, repoRoot, what, 4096, "config", "--file", os.DevNull, "--type=path", "--default="+r.value, "--get", "abcd.include")
+	a, err := env.derivedBy(b, repoRoot, nil, what, 4096, "config", "--file", os.DevNull, "--type=path", "--default="+r.value, "--get", "abcd.include")
 	if err != nil {
 		var rf *readFailure
 		if errors.As(err, &rf) && r.value != "" {
@@ -1837,7 +1841,9 @@ func laneMade(c Context, laneID, path string) error {
 // reservation, a renewal made while an agent runs, the network probe:
 // gitutil.SetBeforeHookedGitAt, which the drive sets), which is not run on a
 // difference. Each comparison answers for the git it precedes: none is
-// reused. A difference, a read that gives no answer the comparison can take,
+// reused, and each lists the settings afresh, reusing only answers that
+// follow from a listing byte for byte the same (What a reading keeps,
+// gitenvs.go). A difference, a read that gives no answer the comparison can take,
 // or a comparison that does not finish stops it at the config stage, naming
 // which; the drive reads what it holds once, as it starts, so the remedy for
 // a difference is to stop it and start it again. With nothing held (a step

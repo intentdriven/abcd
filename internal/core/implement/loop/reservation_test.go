@@ -278,7 +278,7 @@ func TestARenewalFailureOutsideLandIsNamedAndTheStageRuns(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	reserveRun(t, f.repo, f.runID, "itd-10", now.Add(-61*time.Minute), "internal/widget")
 	before := originReservation(t, f.bare, reservedRef)
-	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) echo 'reservations are closed here' >&2; exit 1;; esac; done\nexit 0\n"
+	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) echo 'reservations are closed here' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(f.bare, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +545,7 @@ func TestLaneBranchRemovalLeavesTheReservationBranch(t *testing.T) {
 	if got := f.repo.Git("for-each-ref", "--format=%(refname)", claim.TrackingPrefix); !strings.Contains(got, claim.TrackingPrefix+"itd-10") {
 		t.Fatalf("the reservation's remote-tracking ref is gone: %q", got)
 	}
-	if got := f.repo.Git("for-each-ref", "refs/heads/abcd-reserved/"); got != "" {
+	if got := f.repo.Git("for-each-ref", "refs/heads/abcd/reserve/"); got != "" {
 		t.Fatalf("a local branch under the reservation prefix: %s", got)
 	}
 }
@@ -584,7 +584,7 @@ func TestAFailedTombstonePushDoesNotUndoTheLanding(t *testing.T) {
 	l := f.armReserved(t)
 	held := originReservation(t, f.bare, reservedRef)
 	f.merged(t, l.Landing.Pushed)
-	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) echo 'reservations are closed here' >&2; exit 1;; esac; done\nexit 0\n"
+	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) echo 'reservations are closed here' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(f.bare, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestATombstoneRefusalIsWrittenTerminalSafe(t *testing.T) {
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	l := f.armReserved(t)
 	f.merged(t, l.Landing.Pushed)
-	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) printf 'closed \\342\\200\\256here\\n' >&2; exit 1;; esac; done\nexit 0\n"
+	hook := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) printf 'closed \\342\\200\\256here\\n' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(f.bare, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}

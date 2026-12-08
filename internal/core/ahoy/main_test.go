@@ -44,6 +44,17 @@ func TestMain(m *testing.M) {
 		e.Shell, e.ZDotDir = "", ""
 		return e
 	}
+	// The fixtures live in the host's temporary folder, or under GOTMPDIR,
+	// whose modes, and those of the directories above them, no test chooses:
+	// /tmp on Linux is writable by every account. The status-line trust check
+	// takes those folders and those above them as judged and judges every
+	// directory a test makes (statusline_trust_walk_test.go holds the shipped
+	// value to none). Those it makes come out writable by their owner alone,
+	// whatever umask the caller runs the tests under.
+	pinTestUmask()
+	shippedStatusLineWalkCeilings = statusLineWalkCeilings
+	shippedHostReachCeilings = hostReachCeilings
+	StatusLineTrustBelowTempForTest()
 	defaultInstallSeams = installSeams()
 	os.Exit(m.Run())
 }

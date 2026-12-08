@@ -285,15 +285,19 @@ func readsRunning() int {
 
 // TestNoReadOfAComparisonIsLeftRunningOnceItEndsAtItsDeadline: with every
 // read of the comparison slow, each one's git leaving a program behind that
-// holds its output open for four seconds after git is killed, a comparison
-// bounded at one second ends saying it did not finish, and when it has
-// returned no read of it is still running, and none starts afterwards. The
+// holds its output open for eight seconds, past the deadline and after git
+// is killed, a comparison bounded at six seconds ends saying it did not
+// finish, and when it has returned no read of it is still running, and none
+// starts afterwards. The bound is longer than compareGrace, so the grace is
+// seen to start at the deadline, not with the comparison: a grace started
+// with the comparison has run out by then and waits for nothing. The
 // stand-in records each read's start; it cannot record an end, since a read
 // the deadline cuts has its git killed, so the end is counted in the test:
 // no goroutine is inside a read once the comparison has returned. Watched
 // failing at f2f1169a: the comparison returned at its bound with the reads
 // in the person's own environment and the stage's still waiting on their
-// git's output.
+// git's output; and at 5e0d71b87, whose grace started with the comparison,
+// with the reads still running at its six-second bound.
 func TestNoReadOfAComparisonIsLeftRunningOnceItEndsAtItsDeadline(t *testing.T) {
 	repo, _, _ := hookedOrigin(t)
 	id, err := readRemoteIdentity(repo.Root())
@@ -301,10 +305,10 @@ func TestNoReadOfAComparisonIsLeftRunningOnceItEndsAtItsDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "reads")
-	standInGit(t, `*"--show-scope --show-origin"*|*"var GIT_ATTR_"*|*"--git-path hooks"*|*"--git-common-dir"*|*"--git-path info/sparse-checkout"*) echo start >> '`+log+`'; /bin/sleep 4; exit 0 ;;`)
+	standInGit(t, `*"--show-scope --show-origin"*|*"var GIT_ATTR_"*|*"--git-path hooks"*|*"--git-common-dir"*|*"--git-path info/sparse-checkout"*) echo start >> '`+log+`'; /bin/sleep 8; exit 0 ;;`)
 	const retry = 200 * time.Millisecond
 	bound, wait, overall := heldReadTimeout, heldReadRetryWait, heldCompareTimeout
-	heldReadTimeout, heldReadRetryWait, heldCompareTimeout = 10*time.Minute, retry, time.Second
+	heldReadTimeout, heldReadRetryWait, heldCompareTimeout = 10*time.Minute, retry, compareGrace+time.Second
 	t.Cleanup(func() { heldReadTimeout, heldReadRetryWait, heldCompareTimeout = bound, wait, overall })
 	starts := func() int {
 		b, _ := os.ReadFile(log)
@@ -312,7 +316,7 @@ func TestNoReadOfAComparisonIsLeftRunningOnceItEndsAtItsDeadline(t *testing.T) {
 	}
 	err = heldBeforeGit(repo.Root(), id)
 	running, started := readsRunning(), starts()
-	configRefused(t, err, "did not finish within 1s", "neither as changed nor as unchanged")
+	configRefused(t, err, "did not finish within 6s", "neither as changed nor as unchanged")
 	if running != 0 {
 		t.Fatalf("no read of the comparison is still running once it has returned: %d are", running)
 	}

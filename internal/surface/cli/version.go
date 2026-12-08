@@ -9,6 +9,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -54,6 +55,13 @@ type versionOutput struct {
 	// is unchanged: this is a note beside the answer, never a different answer.
 	SupersededRoot string       `json:"superseded_root,omitempty"`
 	Check          *checkResult `json:"check,omitempty"`
+	// Copies is every copy of abcd on this computer, read from the disk
+	// (itd-2611251834407931); omitted when there is only the one running.
+	Copies *copies.Inventory `json:"copies,omitempty"`
+	// Level is, under update --check, each plugin copy behind the latest
+	// release with the host's command that levels it: what a yes to abcd
+	// update would run, so it can be put to the person before it is given.
+	Level []copies.Step `json:"level,omitempty"`
 }
 
 // ahoyOutput is `abcd ahoy`'s bare render: the detection envelope plus the
@@ -71,6 +79,9 @@ type ahoyOutput struct {
 	// Q1 alone, then the parts as tabs of at most four (spc-2610031704338417).
 	// The plugin page passes each on unchanged.
 	ReadmeTool []*hostQuestionCall `json:"readme_tool,omitempty"`
+	// Copies is every copy of abcd on this computer, beneath the version
+	// block (itd-2611251834407931).
+	Copies *copiesView `json:"copies,omitempty"`
 	// SessionsTool is the live brief session questions, while they are open,
 	// as the host's question tool takes them: Q1 alone, then Q2 alone
 	// (spc-2610141709430146 step 6). The plugin page passes each on
@@ -88,7 +99,20 @@ type checkResult struct {
 	// swappable copy, the host's plugin update for a plugin root, brew for a
 	// Cellar install). Set only when an update is available.
 	NextStep string `json:"next_step,omitempty"`
+	// state is the outcome as update --check's plain output draws it: one of
+	// the checkState values. Never serialised; Verdict is the JSON's.
+	state checkState
 }
+
+// checkState is the outcome of the release check.
+type checkState int
+
+const (
+	checkUnknown checkState = iota
+	checkCurrent
+	checkBehind
+	checkDevBuild
+)
 
 // runVersion prints abcd's version, install mode and vintage — `abcd
 // --version` — and, when check is set, the explicit network check `abcd update
@@ -113,28 +137,48 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if check {
 		out.Check = runReleaseCheck(v.Version)
 	}
-	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
-		fmt.Fprintf(w, "%s %s\n", v.Name, v.Version)
-		if out.InstallMode != "" {
-			fmt.Fprintf(w, "  install:   %s\n", out.InstallMode)
+	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
+		out.Copies = &inv
+	}
+	if out.Check != nil && out.Check.Latest != "" {
+		_, out.Level = planLevel(cwd, out.Check.Latest)
+	}
+	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
+}
+
+// renderVersion prints the version report out holds, the check's lines
+// after it when update --check made one.
+func renderVersion(w io.Writer, out versionOutput) {
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "%s %s\n", wholeField(wf, out.Name), wholeField(wf, out.Version))
+	if out.InstallMode != "" {
+		fmt.Fprintf(w, "  install:   %s\n", wholeField(wf, out.InstallMode))
+	}
+	fmt.Fprintf(w, "  vintage:   %s\n", wholeField(wf, out.Vintage))
+	fmt.Fprintf(w, "  staleness: %s\n", wholeField(wf, out.Staleness))
+	// Never --json-only: a field only a machine sees is invisible to the
+	// reader whose question this answers wrongly.
+	if out.SupersededRoot != "" {
+		fmt.Fprintf(w, "  note:      %s\n", wholeField(wf, out.SupersededRoot))
+	}
+	if out.Check != nil {
+		if out.Check.Latest != "" {
+			fmt.Fprintf(w, "  latest:    %s (source: %s)\n", wholeField(wf, out.Check.Latest), wholeField(wf, out.Check.Source))
 		}
-		fmt.Fprintf(w, "  vintage:   %s\n", out.Vintage)
-		fmt.Fprintf(w, "  staleness: %s\n", out.Staleness)
-		// Never --json-only: a field only a machine sees is invisible to the
-		// reader whose question this answers wrongly.
-		if out.SupersededRoot != "" {
-			fmt.Fprintf(w, "  note:      %s\n", out.SupersededRoot)
+		fmt.Fprintf(w, "  check:     %s\n", wholeField(wf, out.Check.Verdict))
+		if out.Check.NextStep != "" {
+			fmt.Fprintf(w, "  next:      %s\n", termsafe.SanitizeLine(out.Check.NextStep))
 		}
-		if out.Check != nil {
-			if out.Check.Latest != "" {
-				fmt.Fprintf(w, "  latest:    %s (source: %s)\n", out.Check.Latest, out.Check.Source)
-			}
-			fmt.Fprintf(w, "  check:     %s\n", out.Check.Verdict)
-			if out.Check.NextStep != "" {
-				fmt.Fprintf(w, "  next:      %s\n", termsafe.Sanitize(out.Check.NextStep))
-			}
+	}
+	if out.Copies != nil && out.Check == nil {
+		fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), wholeField(wf, copies.Summary(*out.Copies)))
+		for _, c := range out.Copies.Copies {
+			fmt.Fprintf(w, "    %s\n", wholeField(wf, copyLine(c)))
 		}
-	})
+		if out.Copies.Verdict == copies.Differ {
+			fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
+		}
+	}
 }
 
 // runReleaseCheck fetches the latest release exactly once and compares it
@@ -157,13 +201,16 @@ func runReleaseCheck(currentVersion string) *checkResult {
 	cur := vintage.Current{Revision: currentVersion, Known: currentVersion != "" && currentVersion != "dev"}
 	if !cur.Known {
 		res.Verdict = "latest is " + res.Latest + "; this is an unversioned (dev) build, so there is nothing to compare"
+		res.state = checkDevBuild
 		return res
 	}
 	// Compare through the shared comparator over the tag already fetched, so the
 	// fetch is not repeated.
 	if vintage.Compare(cur, vintage.PinnedVersion(exp.Revision)).Outcome == vintage.Fresh {
 		res.Verdict = "up to date"
+		res.state = checkCurrent
 	} else {
+		res.state = checkBehind
 		res.Verdict = "update available: " + currentVersion + " -> " + res.Latest
 		// The next line is the verb (itd-130): classify the install on disk —
 		// no second fetch — and name the command its shape takes.

@@ -414,10 +414,28 @@ func hooksDirAt(dir string) (string, error) { return hooksDirIn(stageEnv, dir) }
 // stops rather than hash a directory git would not run.
 func hooksDirIn(e *gitEnv, dir string) (string, error) { return hooksDirBy(e, dir, boundsNow(e)) }
 
+// hooksDirWhat names the read of the hooks directory git runs.
+const hooksDirWhat = "asking git for the hooks directory it runs (git rev-parse --git-path hooks)"
+
 // hooksDirBy is hooksDirIn under the reading's bounds b (gitEnv.readBy).
 func hooksDirBy(e *gitEnv, dir string, b readBounds) (string, error) {
-	what := "asking git for the hooks directory it runs (git rev-parse --git-path hooks)"
-	a, err := e.readBy(b, dir, what, 4096, "rev-parse", "--git-path", "hooks")
+	a, err := e.readBy(b, dir, hooksDirWhat, 4096, "rev-parse", "--git-path", "hooks")
+	return hooksDirFrom(e, dir, a, err)
+}
+
+// hooksDirKept is hooksDirBy on a reading that keeps answers: git's answer
+// follows from e's settings at dir, its variables, and also (the common git
+// directory and the patterns file's path as this reading read them: layoutBy),
+// so one kept under the same of each is reused (derivedBy).
+func hooksDirKept(e *gitEnv, dir string, also []string, b readBounds) (string, error) {
+	a, err := e.derivedBy(b, dir, also, hooksDirWhat, 4096, "rev-parse", "--git-path", "hooks")
+	return hooksDirFrom(e, dir, a, err)
+}
+
+// hooksDirFrom is the hooks directory git's answer a (or err) names at dir in
+// e: one path, a relative one under dir, else a readFailure.
+func hooksDirFrom(e *gitEnv, dir string, a answer, err error) (string, error) {
+	what := hooksDirWhat
 	if err != nil {
 		return "", err
 	}

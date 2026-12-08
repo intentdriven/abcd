@@ -52,10 +52,12 @@ const (
 	ActionRefused Action = "refused"
 )
 
-// UpdatedFormat is the one wording of the line every binary swap prints when it
-// completes: `abcd update`'s receipt and hooks/bootstrap.sh's success notice
-// both lead with it, and the session check uses it for the one swap whose
-// output nobody sees (the ruling CJ1b, dcn-2609300000000011). The
+// UpdatedFormat is the one wording of the line a binary swap announces itself
+// with when it completes: hooks/bootstrap.sh's success notice leads with it,
+// and the session check uses it for the one swap whose output nobody sees (the
+// ruling CJ1b, dcn-2609300000000011). `abcd update`'s plain receipt says the
+// same, both versions, in the CLI's short form ("Updated to <new>" over "from
+// <old>", iss-2612041752017561). The
 // bootstrap is POSIX sh and cannot import it, so
 // TestBootstrapUpdateLineIsTheSharedWording holds the script's printf literal
 // to this constant.
@@ -441,6 +443,32 @@ func (u *Updater) ResolveTag(requested string) (string, error) {
 // machine; a file they carry has no derivable version, so the receipt names it
 // an unpublished build and reports its digest.
 func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) {
+	rep, settled, wantHex, err := u.check(target, tag)
+	if err != nil || settled {
+		return rep, err
+	}
+	return u.swap(target, tag, wantHex, rep, progress)
+}
+
+// Check decides everything Apply decides before it downloads: whether the file
+// at target is already tag's verified build, and if not, whether abcd may
+// replace it. settled is true when the report is final, the file already
+// current (every check Apply holds a current file to, the build provenance
+// included) or refused; a caller then has nothing to ask and nothing to swap.
+// When settled is false a swap would happen, and the report carries what it
+// would replace (OldVersion, or OldDigest for an unpublished build) and the
+// ownership proof, so the caller can name both versions before asking
+// (iss-2611101258315374). It fetches only the release manifests the
+// comparison and the ownership proof read; Apply runs it again at the swap, so
+// nothing between a question and its answer is trusted.
+func (u *Updater) Check(target, tag string) (Report, bool, error) {
+	rep, settled, _, err := u.check(target, tag)
+	return rep, settled, err
+}
+
+// check is Check, also returning the digest tag's manifest names for this
+// platform's asset, which the swap holds the download to.
+func (u *Updater) check(target, tag string) (Report, bool, string, error) {
 	// TargetPath is rendered in the receipt (text and --json) and relayed by the
 	// plugin into agent chat, so the home root is redacted to ~ — the report is a
 	// success envelope the CLI error scrub never touches.
@@ -449,19 +477,19 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 
 	sums, found, err := u.fetchChecksums(tag)
 	if err != nil {
-		return rep, fmt.Errorf("fetching %s checksums: %w", tag, err)
+		return rep, false, "", fmt.Errorf("fetching %s checksums: %w", tag, err)
 	}
 	if !found {
-		return rep, fmt.Errorf("release %s has no checksums.txt at %s", tag, u.origin)
+		return rep, false, "", fmt.Errorf("release %s has no checksums.txt at %s", tag, u.origin)
 	}
 	wantHex, ok := sums[u.assetName]
 	if !ok {
-		return rep, fmt.Errorf("release %s publishes no %s", tag, u.assetName)
+		return rep, false, "", fmt.Errorf("release %s publishes no %s", tag, u.assetName)
 	}
 
 	targetHex, err := fileSHA256(target)
 	if err != nil {
-		return rep, fmt.Errorf("reading %s: %w", target, err)
+		return rep, false, "", fmt.Errorf("reading %s: %w", target, err)
 	}
 	if targetHex == wantHex {
 		// A matching file is called current at tag only once its bytes verify
@@ -471,11 +499,11 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 		// tag, and the CLI would record the newer tag as installed.
 		sum, err := hex.DecodeString(wantHex)
 		if err != nil {
-			return rep, fmt.Errorf("release %s carries a malformed digest for %s", tag, u.assetName)
+			return rep, false, "", fmt.Errorf("release %s carries a malformed digest for %s", tag, u.assetName)
 		}
 		current, err := readMatching(target, sum)
 		if err != nil {
-			return rep, fmt.Errorf("reading %s: %w", target, err)
+			return rep, false, "", fmt.Errorf("reading %s: %w", target, err)
 		}
 		signer, rr := u.verifyRelease(tag, current)
 		if rr != nil {
@@ -489,7 +517,7 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 				rep.Refusal.Detail = "the file at " + fsutil.RedactHome(target) + " matches the release's checksums.txt for " + u.assetName + " and verifies as built by the release workflow, but " + rr.err.Error() + ", so it is not reported current at " + tag
 				rep.Refusal.Remedy = remedyNotThisRelease
 			}
-			return rep, nil
+			return rep, true, wantHex, nil
 		}
 		rep.AttestedBy = signer
 		rep.Action = ActionCurrent
@@ -497,12 +525,12 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 		rep.OldVersion = tag
 		rep.NewVersion = tag
 		rep.Ownership = OwnedByManifest
-		return rep, nil
+		return rep, true, wantHex, nil
 	}
 
 	oldVer, proven, err := u.deriveTargetVersion(targetHex, tag, sums)
 	if err != nil {
-		return rep, err
+		return rep, false, "", err
 	}
 	switch {
 	case proven:
@@ -532,9 +560,15 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 				"), is not the binary running this command, and no " + abcdhome.Display("path-entry") + " record vouches for it, so abcd will not replace it",
 			Remedy: remedyReinstallOverIt,
 		}
-		return rep, nil
+		return rep, true, wantHex, nil
 	}
+	return rep, false, wantHex, nil
+}
 
+// swap downloads tag's asset, verifies it, and swaps it into place over
+// target, which Check has already proven abcd may replace; rep is Check's
+// report, carrying that proof, and wantHex the digest tag's manifest names.
+func (u *Updater) swap(target, tag, wantHex string, rep Report, progress io.Writer) (Report, error) {
 	sum, err := hex.DecodeString(wantHex)
 	if err != nil {
 		return rep, fmt.Errorf("release %s carries a malformed digest for %s", tag, u.assetName)
@@ -596,9 +630,8 @@ func (u *Updater) Apply(target, tag string, progress io.Writer) (Report, error) 
 		_ = os.Remove(staged)
 		return rep, fmt.Errorf("swapping %s into place: %w", u.assetName, err)
 	}
-	if progress != nil {
-		fmt.Fprintln(progress)
-	}
+	// The progress line is left open: the caller ends it, and the CLI clears
+	// it, since a finished download is not worth a line of the receipt.
 	rep.Action = ActionSwapped
 	rep.NewVersion = tag
 	rep.Digest = wantHex
@@ -675,7 +708,7 @@ var stagingWriter = func(w io.Writer) io.Writer { return w }
 // into place is the regular file this open created. O_NOFOLLOW adds nothing
 // past O_EXCL and is kept as a second statement of the same intent.
 func stageVerified(target string, b []byte) (string, error) {
-	staged := filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".new")
+	staged := StagedPath(target)
 	if err := os.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("clearing the staging name %s: %w", staged, err)
 	}

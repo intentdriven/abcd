@@ -54,7 +54,7 @@ func TestReserveSweepIsADryRunUntilApplied(t *testing.T) {
 		t.Fatalf("dry run --json: %v\n%s", err, stdout)
 	}
 	if doc.Mode != "dry_run" || doc.OlderThanDays != 7 || doc.Spent != 1 || doc.Deleted != 0 || len(doc.Branches) != 1 ||
-		doc.Branches[0].Branch != "abcd-reserved/iss-7" || doc.Branches[0].Reason != "released" || doc.Branches[0].Kind != "plain_tombstone" {
+		doc.Branches[0].Branch != "abcd/reserve/iss-7" || doc.Branches[0].Reason != "released" || doc.Branches[0].Kind != "plain_tombstone" {
 		t.Fatalf("dry run = %+v; want iss-7 listed spent as released and nothing deleted", doc)
 	}
 	if w.remoteTip(t, "iss-7") != tip {

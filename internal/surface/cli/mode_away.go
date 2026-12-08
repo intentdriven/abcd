@@ -128,6 +128,9 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 			"with its oldest lines let go and counted; one that does not parse, or is not\n" +
 			"safely this account's, is replaced by a closed record, printing nothing from\n" +
 			"it; and a lock not had in time is gone around. Each is named on its own line.\n" +
+			"Each queued step it hands back is one line of the answers log\n" +
+			"(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from\n" +
+			"the step's time and words, never by its words.\n" +
 			"No network request.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -140,6 +143,9 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 				return awayRefusal("back", err)
 			}
 			out := backOutput{State: res.State, Lines: res.Lines, Notes: res.Notes}
+			if note := modeBackAnswersNote(cwd, res); note != "" {
+				out.Notes = append(out.Notes, note)
+			}
 			if out.Lines == nil {
 				out.Lines = []string{}
 			}

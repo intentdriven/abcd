@@ -16,7 +16,14 @@
 // implement.PreflightTimeout, machineload.GoTestTimeout). On a CI runner, or
 // where the machine cannot be read, it prints the base.
 //
+// Given -race, it prints a race stage's -p: the same, and above one race run
+// at a time (load.race_runs, or ABCD_LOAD_RACE_RUNS; one by default) never
+// more than the cores divided among the live race runs it joins, of every
+// account (implement.PreflightRaceParallelism).
+//
 // Usage: go test -p "$(go run ./cmd/test-parallelism)" ./...
+//
+//	go test -race -p "$(go run ./cmd/test-parallelism -race)" ./...
 //
 //	go test -timeout "$(go run ./cmd/test-parallelism -timeout 40m)" ./...
 //
@@ -58,6 +65,9 @@ func runArgs(args []string, w, errw io.Writer, getenv func(string) string, read 
 	case len(args) == 0:
 		run(w, errw, getenv, read, home)
 		return 0
+	case len(args) == 1 && args[0] == "-race":
+		runRace(w, errw, getenv, read, machineload.ReadArgs, home)
+		return 0
 	case len(args) == 2 && args[0] == "-timeout":
 		base, err := time.ParseDuration(args[1])
 		if err != nil || base <= 0 {
@@ -67,7 +77,7 @@ func runArgs(args []string, w, errw io.Writer, getenv func(string) string, read 
 		fmt.Fprintln(w, implement.PreflightTimeout(getenv, read, base))
 		return 0
 	default:
-		fmt.Fprintln(errw, "usage: test-parallelism [-timeout <base>]")
+		fmt.Fprintln(errw, "usage: test-parallelism [-race | -timeout <base>]")
 		return 2
 	}
 }
@@ -81,4 +91,23 @@ func run(w, errw io.Writer, getenv func(string) string, read func() (machineload
 		slots = 1
 	}
 	fmt.Fprintln(w, implement.PreflightParallelism(getenv, read, slots))
+}
+
+// runRace prints a race stage's parallelism: run's, and above one race run
+// (load.race_runs) at most the cores divided among the live race runs it
+// joins (implement.PreflightRaceParallelism). A race-runs setting it cannot
+// use is named on stderr and read as one, as the slot setting is.
+func runRace(w, errw io.Writer, getenv func(string) string, read func() (machineload.Snapshot, error), readArgs func([]int) (map[int][]string, error), home string) {
+	slots, _, _, err := implement.PreflightSlots(getenv, home)
+	if err != nil {
+		fmt.Fprintf(errw, "test-parallelism: %v; taking one preflight at a time\n", err)
+		slots = 1
+	}
+	raceRuns, _, err := implement.RaceRuns(getenv, home)
+	if err != nil {
+		fmt.Fprintf(errw, "test-parallelism: %v; taking one race run at a time\n", err)
+		raceRuns = 1
+	}
+	self := machineload.Self{PID: os.Getpid(), UID: uint32(os.Geteuid())}
+	fmt.Fprintln(w, implement.PreflightRaceParallelism(getenv, read, readArgs, self, slots, raceRuns))
 }

@@ -5,7 +5,12 @@
       "path": "abcd mode",
       "sentence": "Print or set whose answer the agent loop is waiting on: Writes the state only when setting it; refuses an unknown state or a checkout with no local tier.",
       "usage": "abcd mode [<state>] [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd mode",
       "subcommands": [

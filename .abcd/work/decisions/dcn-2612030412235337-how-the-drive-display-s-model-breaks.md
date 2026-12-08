@@ -1,0 +1,6 @@
+---
+id: dcn-2612030412235337
+slug: how-the-drive-display-s-model-breaks
+date: 2026-12-03
+---
+2026-12-03 — How the drive display's model breaks ties of time and reopens a lane, for itd-2611141610192096 and step 5 of spc-2611251805244246, settled with step 6. Two activities of one run at the same instant keep the one whose stage, then whose kind, sorts later, and runs first seen at the same instant are ordered by their issue id, then their run id, then their lane, a run taking its place by its issue once an event names it; so neither depends on which event came first. A run's other events keep their arrival order on a tie, since the loop hands a stage's end and the next stage's start in the same second and in that order. A lane that a new run opens after it reached an outcome keeps nothing of that outcome but its events: its pull request, what was asked, the command, the cause and the sentence are cleared with its stages. The test fixture is read strictly: an unknown key or a second value fails the read, so a mistyped key cannot leave a field zero unseen. Alternative and its cost: keep arrival order on every tie, which lets two replays of the same events differ in the card's activity and in which issue leads a bundle. To reverse: the loop handing a sequence number on each event, which would order ties exactly.

@@ -4,8 +4,13 @@
     {
       "path": "abcd status",
       "sentence": "List everyone's announcements, reservations and releases being cut: Writes the fetched status branches and reservations; refuses outside a git checkout.",
-      "usage": "abcd status [flags]",
-      "flags": [],
+      "usage": "abcd status [--list] [flags]",
+      "flags": [
+        {
+          "name": "list",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd status",
       "next": [

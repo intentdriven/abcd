@@ -67,8 +67,8 @@ In:
   computer's own user (step 2).
 - `internal/core/dashboard` (new, transport-agnostic): the shared snapshot,
   the board model for both views, the redaction every served text passes
-  through, the brief chapter table, the anchoring and re-attachment, and the
-  review store with its state transitions.
+  through, the brief chapter table, and the reader of the review store the
+  brief editor writes, with its state transitions (step 18 not built, dcn-2612050937559614).
 - `internal/core/site`: an exported in-process render of one document through
   the existing `Renderer` (`RenderDocument`), and the brief citation scan
   (`ScanBriefCitations`) beside `scanMentions`.
@@ -88,7 +88,8 @@ In:
   regenerated `docs/reference/cli/commands.md`, the brief surface chapter
   `04-surfaces/36-dashboard.md`, a glossary entry that keeps the dashboard
   apart from the roadmap dashboard, and the ADR amended in the open for the
-  review's submit (decision 52).
+  hand-back answer route (step 21, dcn-2612050959292450), not for the
+  review's submit, which is not built here (dcn-2612050937559614).
 
 Out:
 
@@ -103,8 +104,11 @@ Out:
   itd-2610040740122709. The window shows what waits, read only, and where to
   answer it. The auto switch, Mark reviewed and Reverse… show their state
   and name the command or session where each is changed, and change nothing
-  from the page (D30); acting from it waits for the ADR's amendment, and any
-  such write is then taken only from the owner's checked device, on the
+  from the page (D30). One act is built here instead, under intent decision
+  94: answering a hand-back by choosing one of its offered wordings (step 21,
+  dcn-2612050959292450), the dashboard's one write. Any other acting waits
+  for the ADR's amendment, and any such write is then taken only from the
+  owner's checked device, on the
   terms decision 27 sets for answers.
 - Other team members: itd-2610040740135705.
 - Any project but abcd's own record (decision 13, scope condition 3).
@@ -296,9 +300,10 @@ One `http.Server` on the gated listener, in `internal/surface/dashboard`:
   `/brief.json` (the brief's contents), `/brief/<part>/<chapter>.json` (one
   chapter), `/computer.json` and `/computer/<store>/<key>.json` (the private
   stores, D22), and `/self-check` (step 1).
-- The only route that accepts anything but GET is `POST /reviews`, the brief
-  review's submit (step 18), added only once the ADR is amended in the open
-  for it (decision 52).
+- The only route that accepts anything but GET is the hand-back answer
+  (step 21, dcn-2612050959292450), added only by the change that amends the
+  ADR in the open for it. The brief review's submit, `POST /reviews`, is not
+  built (step 18, dcn-2612050937559614): the brief is read only here.
 
 - **D7 (facilitator, decided): identity before content.** The steps put the
   gate in step 1 and the first project content in a later step, the reverse of the
@@ -620,7 +625,7 @@ reads. One goroutine rebuilds it when a cheap fingerprint changes, polled
 every two seconds: HEAD, and the sizes and modification times of the record
 folders, the brief, the run and drain state, the away record, the launch
 ledger, the reservation refs as last fetched, the spot-check store's local
-ref, the load gate's hold records, and the dashboard's review store. Every
+ref, the load gate's hold records, and the review store the brief editor writes. Every
 machine-wide source is cut to this project as it is read (D35). The snapshot
 holds every panel's part of
 the board model, read as the table below says, the record graph
@@ -662,7 +667,7 @@ thing is not recorded yet.
 | Questions queued for the person's return | `abcd mode queue`: the away record's queue | none |
 | Hand-backs | written by `abcd drain`: the live drain's `HandBacks` in `.abcd/.work.local/run/drain.json` (the whole state's reader is unexported; step 11 exports a read-only one); and the hand-backs this checkout routed, ended drains' included, in the `handbacks/` folder of the spot-check store's local copy, the ref `refs/abcd/spotcheck`, read with git from the local ref alone, never fetched, so D19 holds (the store exports no reader; step 13 exports a read-only one) | the candidate wordings the lane's judge proposed are kept in neither: step 8 keeps them in the drain's state only |
 | Answered today | none | answers abcd takes are not recorded: step 8; an answer at the host's own prompt is not seen by abcd, and shows only as a wait that ended |
-| Brief changes, Reviews owed | the review store (D14) | built in steps 18 and 19 |
+| Brief changes, Reviews owed | the review store (D14), written by the brief editor | read in step 19 (step 18 not built, dcn-2612050937559614) |
 | Being built, lanes, stages, flow | `abcd build` and `abcd implement`: `loop.ListRuns` and `loop.ReadState` (no network), `.abcd/.work.local/run/<run>/state.json`, its `control.json`, and the drain's lanes; plan and plan review from the run's auto-plan record, review from validation, audit from the validator's audit | none; `abcd implement status` is never called, since it renews reservations and pushes |
 | Intents, issues, specs | the board, `abcd intent`, `abcd capture`: `lint.LoadRecordGraph`, `intent.Load`, `spec.Load`, `spec.ReadSteps`, the committed record folders | none |
 | Computed order | the bare board's `statusblock.Read` with `intent.PickLess` | none |
@@ -846,8 +851,8 @@ chapter:
   the person viewing last confirmed it, or never. The change is the day the
   last commit touched the file, or today, not yet committed, when the working
   tree differs from HEAD. The confirmation is the newest Still right stamp:
-  the device's own draft first (P7, before it is submitted), then the stamps
-  the review store holds for the Tailscale person the gate named, matched by
+  the stamps the review store holds (the brief editor's own draft date is
+  the editor's, step 18 not built, dcn-2612050937559614) for the Tailscale person the gate named, matched by
   their stable user id (step 2) and never by the login name.
 - says under the heading how many intents and decisions rely on it, folded
   until tapped, opening onto their titles, each opening its record. Round 5's
@@ -870,6 +875,11 @@ chapter:
   for the invariants chapter, for the words "brief invariant <n>".
 
 ### The brief's review: the draft, the threads and the submit
+
+Not built on the dashboard (step 18, dcn-2612050937559614): since intent
+decision 93 the brief is read only here and the brief editor carries the
+draft, the threads and the submit this section describes. Step 19 reads the
+reviews the editor submitted, and the field checks below apply to its import.
 
 A paragraph edited in place is kept as a suggestion as it is typed (decision
 52): the script compares the paragraph's text with the text the server
@@ -919,14 +929,14 @@ days.
   <login name>`, and `--apply` checks that field again before it builds the
   line, so a store edited by hand puts no other words there and the line can
   never take a trailer's shape; the user id, the device and the key are never
-  printed. Tests: `TestSubmitRefusesAnUnknownChapter`,
-  `TestSubmitRefusesAMalformedAnchor`, `TestReviewIdentityFieldsAreChecked`
+  printed. Tests: `TestReviewIdentityFieldsAreChecked`
   (a login name holding a line break and a trailer-shaped line after it, one
   holding a colon, one holding a bidi rune, one holding a space, one holding
   a non-ASCII letter, one of 65 characters, a device
   outside the label's shape, a user id with a letter, and a key that is not
-  32 hexadecimal characters, each refused whole with nothing stored: on the
-  submit through the fake lookup in step 18, and on the import in step 19),
+  32 hexadecimal characters, each refused whole with nothing stored, created
+  in step 19 on the import alone, since step 18's submit is not built and the
+  review is submitted from the brief editor (dcn-2612050937559614)),
   `TestApplyCreditsOnlyACheckedPerson` (step 19: a stored review whose login
   name was edited by hand to hold a line break, which `--apply` refuses,
   printing no credit line and writing no chapter). To reverse: none is
@@ -1006,20 +1016,32 @@ has many to read first.
 
 ### Writes
 
-The one write route, `POST /reviews`, accepts only JSON (`application/json`,
-decoded with `jsonstrict.Decode`), only from a connection the gate let in
-(D2), and only through Go's `http.CrossOriginProtection`, which over plain
-HTTP judges by the request's Origin against its Host (D1a). Its body is
-capped at 256 KiB, the one route above the server's 64 KiB, with at most 200
-threads a review; a larger draft is refused with a line saying to submit it
-a part at a time. The script mints one key per draft, 32 lowercase
-hexadecimal characters from the browser's random source (D37), and sends it
-with the submit, so a retry after a lost answer stores one review. The words of every
-thread are drawn as text, escaped, everywhere they appear; they are never
-rendered as Markdown. The route is added only by the change that amends
-adr-2610032150581128 in the open for it (decision 52), and in that change
-the ADR's sentence naming notes and Still right as the only writes names the
-review's submit.
+The one write route is the hand-back answer (step 21,
+dcn-2612050959292450). It accepts only JSON (`application/json`, decoded with
+`jsonstrict.Decode`, so an unknown field is refused) holding four fields:
+the hand-back's id, its routed time, the chosen wording's number and the
+digest of the wording the page drew, each checked to its shape before
+anything is read: the id in the drain's hand-back id shape, the routed time
+as RFC 3339 in UTC, the number a small positive integer within the offered
+count, and the digest 64 lowercase hexadecimal characters of SHA-256 over
+the wording's bytes. The id is looked up only among this checkout's
+hand-backs that still wait, never as a path. It accepts it only from the computer owner's checked device (step 2, D39),
+through the gate's own Tailscale lookup (D2), and only through Go's
+`http.CrossOriginProtection`, which over plain HTTP judges by the request's
+Origin against its Host (D1a). Its body stays within the server's 64 KiB
+cap. The server re-reads the offered wordings from its own store and refuses
+the answer unless the page's digest equals its own digest of the wording it
+holds under that number and routed time, so the answer is bound to the
+wording the page drew; it stores no text the page sent. The answers log line
+carries the checked person, by stable user id and login name, beside the
+role, each checked to D37's shape before the append, so the line still holds
+no free text. It takes the answer once: the check that the hand-back still waits
+and the append to the answers log both run under the log's lock. The route
+is added only by the change that amends adr-2610032150581128 in the open for
+it, and in that change the ADR's sentence naming notes and Still right as
+the only writes names this route instead, since decision 93 moved notes and
+Still right to the brief editor. The brief review's submit, `POST /reviews`,
+is not built (step 18, dcn-2612050937559614).
 
 ### The exchange: from the submit to the brief's change
 
@@ -1155,8 +1177,9 @@ chapter key the table does not hold.
   line naming the act among `personOnlyActs` (`internal/core/autonomy`) stays
   as prose that routes an away agent's wish to `abcd mode queue`; it is
   advice, and these checks are the enforcement. **Residual:** an agent of the
-  same account that forges a terminal, clears the markers and types the id,
-  or that edits the record file by hand, is not told apart by any check a
+  same account that forges a terminal, clears the markers and the home it
+  reads the away record from, and types the id, or that edits the record file
+  by hand, is not told apart by any check a
   process can make, as `owedAtTerminal` says of its own test; such a mark is
   a change to a committed record, so it reaches the default branch only in a
   pull request whose diff shows it and whose commit carries its
@@ -1237,8 +1260,12 @@ theirs to reverse on their return.
   taken only from the owner's checked device, on decision 27's terms (D39).
   Grounds: each is a write, the auto setting a file committed on the default
   branch that no verb sets, and the ADR lets the page write nothing but the
-  review's submit; acting from the page is itd-2610040740122709. Steps 14
-  and 15. To reverse: amend the ADR and add the writes as steps.
+  one route it names; acting from the page is itd-2610040740122709. Steps 14
+  and 15. To reverse: amend the ADR and add the writes as steps. Overridden
+  for one act by intent decision 94 (dcn-2612050959292450): answering a
+  hand-back by choosing one of its offered wordings is built here as step 21,
+  which amends the ADR in the open to name that route; the three controls
+  above stay as this decision sets them.
 - **D31 (decided while the product thinker is away,
   dcn-2612021650256118): the facilitator answers a brief review in their
   session.** `abcd dashboard review` takes the answers; the page draws the
@@ -1316,9 +1343,11 @@ another package is given.
   is refused before any lookup once it has answered (D7: another account on
   the same computer, or a Serve or Funnel configured after `start`):
   `TestThisComputerIsRefusedOnceTheSelfCheckAnswered`.
-- **What the page may change**: the brief's review alone, through one route,
-  once the ADR names it (decision 52); before step 18 no route writes.
-  `TestOnlyTheReviewRouteWrites` enumerates the route table.
+- **What the page may change**: a hand-back's answer alone, chosen from its
+  offered wordings, through one route, once the ADR names it (step 21,
+  dcn-2612050959292450); before step 21 no route writes, and the brief's
+  review is not written here (step 18 not built, dcn-2612050937559614).
+  `TestOnlyTheAnswerRouteWrites` enumerates the route table.
 - **Nothing leaves the person's devices**: no third-party script, font or
   tracker. `TestPagesLoadNothingFromOffTheHost` parses the page, the
   stylesheet and the script for anything loaded and refuses an absolute or
@@ -1337,9 +1366,8 @@ another package is given.
 - **Nothing of another project or another account** (D35).
   `TestBoardModelReadsThisProjectOnly`.
 - **A review names no file, and its fields are checked before anything is
-  stored** (D24, D37). `TestSubmitRefusesAnUnknownChapter`,
-  `TestSubmitRefusesAMalformedAnchor`, `TestReviewIdentityFieldsAreChecked`,
-  `TestImportRefusesATraversingID`, `TestApplyWritesOnlyBriefChapters`,
+  stored** (D24, D37). `TestReviewIdentityFieldsAreChecked` (on the import,
+  step 19), `TestImportRefusesATraversingID`, `TestApplyWritesOnlyBriefChapters`,
   `TestApplyCreditsOnlyACheckedPerson`.
 - **Words from the forge or the network never reach a session** (D15, D38).
   `TestSessionStartGreetingCountsOnly`, `TestHeartbeatPrintsNoForgeText`
@@ -1398,7 +1426,7 @@ another package is given.
   connection the gate let in, through cross-origin protection.
   `TestWritesNeedTailnetIdentity` (step 1: no write route exists, and a write
   from a connection the lookup did not name gets no byte),
-  `TestWritesNeedCrossOriginProtection` (step 18). `TestPlainHTTPIsNeverAnswered`
+  `TestWritesNeedCrossOriginProtection` (step 21). `TestPlainHTTPIsNeverAnswered`
   was written for the TLS listener and is retired with D4.
 - **On the local network: foreground, idle stop, Wi-Fi warning; running
   unattended only behind Serve.** The home-network draft. Under D1 nothing
@@ -1406,10 +1434,9 @@ another package is given.
   Serve or Funnel configuration names, in `TestStartRefusesAServedPort`.
 - **Pairing state lives under abcd's home.** The run file and the devices
   seen do, through `internal/abcdhome`, held by its existing boundary test.
-- **Reviews in the checkout's local tier until reviewed** (T7, D14).
-  `TestReviewsLiveInTheLocalTier`, `TestServerNeverRewritesAReview`
-  (`internal/core/dashboard`); the draft before that on the device alone,
-  `TestDraftNeverLeavesTheDevice` (fake DOM).
+- **Reviews in the checkout's local tier until reviewed** (T7, D14): kept
+  by the brief editor, which writes the review store; this dashboard only
+  reads it (step 18 not built, dcn-2612050937559614).
 - **The session channel carries counts only** (D15).
   `TestSessionStartGreetingCountsOnly` (`internal/surface/cli`) stores a
   review holding an instruction and asserts stdout carries none of its words.
@@ -1433,15 +1460,13 @@ desktop, in Chromium and WebKit.
 - **P4** (each chapter laid out for a phone, with its dates and reliance,
   folded): step 17. `TestBriefChapterHeading`, `TestBriefCitationCounts`, and
   the browser check of a chapter at the phone size.
-- **P5** (a comment stays attached, or is shown struck through): step 18.
-  `TestThreadReattaches`, `TestPassageChangedThreadIsKept`.
+- **P5** (a comment stays attached, or is shown struck through): the brief editor, not this dashboard, since step 18 is not built (dcn-2612050937559614).
 - **P6** (what was touched reaches the facilitator's next session one at a
   time; the answer comes back; the brief waits for a yes): step 19.
   `TestReviewHandsBackOneThreadAtATime`, `TestAnswersReachDashboardAndSession`,
   `TestBriefUnchangedUntilConfirmed`.
-- **P7** (Still right shows today and goes to review like any comment): step
-  18 for the date, step 19 for the review. `TestStillRightShowsTodayFromTheDraft`,
-  `TestStillRightResolvesOnAcknowledgement`.
+- **P7** (Still right shows today and goes to review like any comment): the date
+  in the brief editor, not this dashboard, since step 18 is not built (dcn-2612050937559614); step 19 for the review. `TestStillRightResolvesOnAcknowledgement`.
 - **P8** (one start line; stop answers nothing; never starts by itself):
   step 1. `TestStartLineNamesAddressAndWhoCan`,
   `TestStopLeavesNothingListening`, `TestOnlyStartStartsTheServer`.
@@ -1452,9 +1477,7 @@ desktop, in Chromium and WebKit.
   `TestBoardModelCarriesNoCommandLine` (the want as program and sub-command
   words alone, D36).
 - **P10** (closing the brief lists the changes by chapter and asks, on
-  Cancel; nothing leaves the device before): step 18.
-  `TestDraftNeverLeavesTheDevice`, `TestClosingWithChangesListsThemByChapter`,
-  `TestSubmitConfirmOpensOnCancel` (fake DOM), and the browser check.
+  Cancel; nothing leaves the device before): the brief editor, not this dashboard, since step 18 is not built (dcn-2612050937559614).
 - **P11** (what waits on the other role is never orange and opens read
   only): step 13. `TestOtherRolesWaitIsNeverOrange` (model),
   `TestOtherRolesRequestOpensReadOnly` (fake DOM), and the browser check in
@@ -1487,11 +1510,11 @@ desktop, in Chromium and WebKit.
 - **T4** (one renderer, by id, no path, CSP, nothing off the host): step 10
   for the page, its script and stylesheet, step 12 for the renderer.
 - **T5** (writes only from a tailnet device the gate let in, with
-  cross-origin protection; reworded by decision 23): step 18, the one write
-  route.
+  cross-origin protection; reworded by decision 23): step 21, the one write
+  route, narrowed to the owner's checked device (D39).
 - **T6** (anchored by quote, offsets and commit; a thread whose passage
-  changed kept): step 18.
-- **T7** (in the local tier until reviewed): step 18.
+  changed kept): the brief editor, not this dashboard, since step 18 is not built (dcn-2612050937559614).
+- **T7** (in the local tier until reviewed): the brief editor, not this dashboard, since step 18 is not built (dcn-2612050937559614).
 
 ## Decisions taken in this design
 
@@ -1517,7 +1540,7 @@ dcn-2612021650339711), each theirs to reverse._
 ## Footprint
 
 - packages: internal/surface/dashboard, internal/core/dashboard, internal/adapter/tailscale, internal/core/site, internal/surface/cli, internal/core/statusline, internal/core/launch, internal/core/autonomy, internal/core/landing, internal/core/decisions, internal/core/implement, internal/core/implement/loop, internal/core/ideate, internal/core/spotcheck, scripts, Makefile, commands/dashboard.md, commands/decide.md, commands/drain.md, commands/ideate.md, commands/implement.md, .github/workflows, docs/how-to, docs/reference, .abcd/development/brief/02-constraints, .abcd/development/brief/04-surfaces, .abcd/development/brief/glossary, .abcd/development/decisions/adrs
-- tests: TestOnlyTheDashboardOpensAListener, TestListenerScannerIsArmed, TestListensOnTailnetAddressesOnly, TestConnectionWithoutIdentityGetsNoBytes, TestTaggedNodeIsRefused, TestTailscaleHeadersAreIgnored, TestASharedInNodeIsRefused, TestARelayedRequestIsRefused, TestWhoIsReportsASharer, TestThisComputerIsRefusedOnceTheSelfCheckAnswered, TestUnexpectedHostIsRefusedBeforeAnyRead, TestServerLimits, TestSecurityHeadersOnEveryResponse, TestStartLineNamesAddressAndWhoCan, TestStartChecksItCanReachItself, TestStartRefusesAServedPort, TestStopLeavesNothingListening, TestStopChecksTheProcessBeforeSignalling, TestOnlyStartStartsTheServer, TestStatusListsDevicesSeen, TestWhoIsReportsTheStableUserID, TestSelfReportsThisComputersUser, TestOwnerCheckUsesTheStableUserIDNotTheLogin, TestStatusMarksTheOwnersDevices, TestStatuslineKeepsTheLastPayload, TestStatuslineReadsAnOlderFillFile, TestDryRunReportCarriesTheCut, TestHeartbeatRecordsTheMergeQueue, TestHeartbeatRecordsOpenPullRequests, TestHeartbeatPrintsNoForgeText, TestReadHeartbeatAcceptsAnOlderFile, TestDecideRecordsDoorRiskAndReversal, TestDecideStampsTheRunAndIntent, TestDecideMarksDecisionsTakenOnAuto, TestDecideHoldsAOneWayDoorOnAuto, TestDecideMarksReviewed, TestDecideReviewedIsAPersonsAct, TestDecideFileTakesRepositoryPathsOnly, TestReadListingAcceptsTheOlderShape, TestPromptRecordNamesTheAgent, TestWaitingPromptClosesWhenItsSessionMovesOn, TestPromptsReadAnOlderFile, TestAnswersLogRecordsModeBack, TestAnswersLogRecordsAHandBackAnswer, TestHandBackKeepsCandidateWordings, TestIdeateRecordKeepsTheVerdictFields, TestIdeateListShowsThisProjectsVerdicts, TestIdeateListReadsAnOlderVerdict, TestBoardPageIsFixedAndEmbedded, TestPagesLoadNothingFromOffTheHost, TestScriptSetsNoMarkup, TestServeAuditFixture, TestLayersCloseOneAtATime, TestEveryLayerClosesTopRight, TestThemeSwitchesAndStaysOnTheDevice, TestThemeDropsAStoredValueItDoesNotKnow, TestPillOverlayTakesTheWholeWidth, TestViewSwitchOffersOnlyTheOtherView, TestRippedOutStaysOut, TestWholeScreenLayersHideTheCorners, TestListsCloseOnAChoice, TestViewStartsAsProductThinker, TestViewSwitchAsksFirst, TestConfirmOpensOnCancel, TestSwitchViewIsInContentsOnEveryDevice, TestTheViewIsNeverSentToTheServer, TestRedrawKeepsWhatIsAboutToBePressed, TestReducedMotionMovesNothing, TestEveryControlLeadsSomewhere, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped, TestLiveRefreshIsARead, TestNoResponseCarriesAPathOrASecret, TestBoardModelReadsThisProjectOnly, TestSnapshotMakesNoNetworkCall, TestNoRouteReadsTranscripts, TestProductThinkersWordsCarryNoHandles, TestOtherRolesWaitIsNeverOrange, TestStatusTilesReadTheirSources, TestReadDrainWritesNothing, TestStatusRowPagesAndNeverWraps, TestOpenedTileCoversItsSection, TestItemRecordShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestLinkHookDrawsOtherDestinationsAsText, TestBuildingModelReadsRunsWithoutNetwork, TestLaneStagesMapFromTheRunState, TestDerivedMarksNameTheirRule, TestPillsStackAndExplain, TestOpenedCardCoversItsSection, TestRecordOpensOverItsCard, TestRecordHeadingIdsNeverMeetTheBoards, TestRecordTextIsDrawnAsText, TestWaitingOnYouListsHeldAndRefusedRequests, TestBoardModelCarriesNoCommandLine, TestRequestCommandLineServedOnlyToTheOwner, TestHandBacksReadFromTheDrainAndTheLocalRef, TestReadLocalWritesNothing, TestHeldOneWayDoorWaitsOnTheFacilitator, TestWindowSaysWhereToAnswer, TestHistoryListsTodayNewestFirst, TestOtherRolesRequestOpensReadOnly, TestChosenRoleDrivesTheIslandAndWhoseTurn, TestIslandFlashesOnANewItem, TestWindowMovesByKeysAndFinger, TestNewerEntriesWaitAboveTheList, TestAgentTreeFromTheLaunchLedger, TestInferredEdgeFromOverlappingFootprints, TestReservationsReadAsLastFetched, TestPreflightSlotsAndWaiters, TestReadHoldsWritesNothing, TestMergeQueueFromTheHeartbeat, TestStatusFootShowsAutoAndAwayApart, TestStatusFootChangesNothing, TestAgentDragAndAltArrow, TestFullScreenShowsOneControl, TestReservationsCoverTheAgents, TestTimelineGroupsByIntentThenRun, TestTimelineCountsAndFilters, TestDecidedWithoutYouInPlainWords, TestTimelineTakesNoWrite, TestTimelineReadsSpotcheckDecisionsFromTheLocalRef, TestTimelineHidesEveryControlButItsClose, TestPrivateStoresServeOnlyTheOwnersDevice, TestPrivateStoresAreNotInTheBoardModel, TestPrivateStoresReadThisProjectOnly, TestLabProbeOutcomeIsDerivedFromItsExit, TestWorktreeRowsReadGitOnly, TestExportIsDrawnNotBuilt, TestAnotherDeviceSeesOneLine, TestBriefChapterHeading, TestBriefCitationCounts, TestChapterTableRefusesAnUnknownChapter, TestBriefHidesIslandViewAndLive, TestThreadReattaches, TestPassageChangedThreadIsKept, TestOnlyTheReviewRouteWrites, TestWritesNeedTailnetIdentity, TestWritesNeedCrossOriginProtection, TestReviewsLiveInTheLocalTier, TestServerNeverRewritesAReview, TestSubmitIsTakenOnce, TestReviewCapsRefuseALargeDraft, TestSubmitRefusesAnUnknownChapter, TestSubmitRefusesAMalformedAnchor, TestReviewIdentityFieldsAreChecked, TestDraftNeverLeavesTheDevice, TestClosingWithChangesListsThemByChapter, TestSubmitConfirmOpensOnCancel, TestStillRightShowsTodayFromTheDraft, TestSessionStartGreetingCountsOnly, TestBoardRowCountsReviews, TestReviewHandsBackOneThreadAtATime, TestAnswersReachDashboardAndSession, TestBriefUnchangedUntilConfirmed, TestApplyMergesOnlyConfirmedSuggestions, TestStillRightResolvesOnAcknowledgement, TestExportImportRoundTrips, TestImportRefusesATraversingID, TestApplyWritesOnlyBriefChapters, TestApplyCreditsOnlyACheckedPerson, TestAnswersLogRecordsReviewAnswers, TestExchangeHidesAllButItsClose, TestDocsPageStatesTheRelayResidual; the surface parity test; the browser audit (D27) at the phone, the tablet and the desktop at 1440, 960 and 800 wide, in Chromium and WebKit; dated receipts in the local tier; docs-lint and record-lint clean
+- tests: TestOnlyTheDashboardOpensAListener, TestListenerScannerIsArmed, TestListensOnTailnetAddressesOnly, TestConnectionWithoutIdentityGetsNoBytes, TestTaggedNodeIsRefused, TestTailscaleHeadersAreIgnored, TestASharedInNodeIsRefused, TestARelayedRequestIsRefused, TestWhoIsReportsASharer, TestThisComputerIsRefusedOnceTheSelfCheckAnswered, TestUnexpectedHostIsRefusedBeforeAnyRead, TestServerLimits, TestSecurityHeadersOnEveryResponse, TestStartLineNamesAddressAndWhoCan, TestStartChecksItCanReachItself, TestStartRefusesAServedPort, TestStopLeavesNothingListening, TestStopChecksTheProcessBeforeSignalling, TestOnlyStartStartsTheServer, TestStatusListsDevicesSeen, TestWhoIsReportsTheStableUserID, TestSelfReportsThisComputersUser, TestOwnerCheckUsesTheStableUserIDNotTheLogin, TestStatusMarksTheOwnersDevices, TestStatuslineKeepsTheLastPayload, TestStatuslineReadsAnOlderFillFile, TestDryRunReportCarriesTheCut, TestHeartbeatRecordsTheMergeQueue, TestHeartbeatRecordsOpenPullRequests, TestHeartbeatPrintsNoForgeText, TestReadHeartbeatAcceptsAnOlderFile, TestDecideRecordsDoorRiskAndReversal, TestDecideStampsTheRunAndIntent, TestDecideMarksDecisionsTakenOnAuto, TestDecideHoldsAOneWayDoorOnAuto, TestDecideMarksReviewed, TestDecideReviewedIsAPersonsAct, TestDecideFileTakesRepositoryPathsOnly, TestReadListingAcceptsTheOlderShape, TestPromptRecordNamesTheAgent, TestWaitingPromptClosesWhenItsSessionMovesOn, TestPromptsReadAnOlderFile, TestAnswersLogRecordsModeBack, TestAnswersLogRecordsAHandBackAnswer, TestHandBackKeepsCandidateWordings, TestIdeateRecordKeepsTheVerdictFields, TestIdeateListShowsThisProjectsVerdicts, TestIdeateListReadsAnOlderVerdict, TestBoardPageIsFixedAndEmbedded, TestPagesLoadNothingFromOffTheHost, TestScriptSetsNoMarkup, TestServeAuditFixture, TestLayersCloseOneAtATime, TestEveryLayerClosesTopRight, TestThemeSwitchesAndStaysOnTheDevice, TestThemeDropsAStoredValueItDoesNotKnow, TestPillOverlayTakesTheWholeWidth, TestViewSwitchOffersOnlyTheOtherView, TestRippedOutStaysOut, TestWholeScreenLayersHideTheCorners, TestListsCloseOnAChoice, TestViewStartsAsProductThinker, TestViewSwitchAsksFirst, TestConfirmOpensOnCancel, TestSwitchViewIsInContentsOnEveryDevice, TestTheViewIsNeverSentToTheServer, TestRedrawKeepsWhatIsAboutToBePressed, TestReducedMotionMovesNothing, TestEveryControlLeadsSomewhere, TestOneSnapshotServesEveryViewer, TestLiveUpdateConnectionsAreCapped, TestLiveRefreshIsARead, TestNoResponseCarriesAPathOrASecret, TestBoardModelReadsThisProjectOnly, TestSnapshotMakesNoNetworkCall, TestNoRouteReadsTranscripts, TestProductThinkersWordsCarryNoHandles, TestOtherRolesWaitIsNeverOrange, TestStatusTilesReadTheirSources, TestReadDrainWritesNothing, TestStatusRowPagesAndNeverWraps, TestOpenedTileCoversItsSection, TestItemRecordShowsTheWholePrivateRecord, TestRecordsAreLookedUpByIDOnly, TestPagesRenderThroughTheSiteRenderer, TestLinkHookDrawsOtherDestinationsAsText, TestBuildingModelReadsRunsWithoutNetwork, TestLaneStagesMapFromTheRunState, TestDerivedMarksNameTheirRule, TestPillsStackAndExplain, TestOpenedCardCoversItsSection, TestRecordOpensOverItsCard, TestRecordHeadingIdsNeverMeetTheBoards, TestRecordTextIsDrawnAsText, TestWaitingOnYouListsHeldAndRefusedRequests, TestBoardModelCarriesNoCommandLine, TestRequestCommandLineServedOnlyToTheOwner, TestHandBacksReadFromTheDrainAndTheLocalRef, TestReadLocalWritesNothing, TestHeldOneWayDoorWaitsOnTheFacilitator, TestWindowSaysWhereToAnswer, TestHistoryListsTodayNewestFirst, TestOtherRolesRequestOpensReadOnly, TestChosenRoleDrivesTheIslandAndWhoseTurn, TestIslandFlashesOnANewItem, TestWindowMovesByKeysAndFinger, TestNewerEntriesWaitAboveTheList, TestAgentTreeFromTheLaunchLedger, TestInferredEdgeFromOverlappingFootprints, TestReservationsReadAsLastFetched, TestPreflightSlotsAndWaiters, TestReadHoldsWritesNothing, TestMergeQueueFromTheHeartbeat, TestStatusFootShowsAutoAndAwayApart, TestStatusFootChangesNothing, TestAgentDragAndAltArrow, TestFullScreenShowsOneControl, TestReservationsCoverTheAgents, TestTimelineGroupsByIntentThenRun, TestTimelineCountsAndFilters, TestDecidedWithoutYouInPlainWords, TestTimelineTakesNoWrite, TestTimelineReadsSpotcheckDecisionsFromTheLocalRef, TestTimelineHidesEveryControlButItsClose, TestPrivateStoresServeOnlyTheOwnersDevice, TestPrivateStoresAreNotInTheBoardModel, TestPrivateStoresReadThisProjectOnly, TestLabProbeOutcomeIsDerivedFromItsExit, TestWorktreeRowsReadGitOnly, TestExportIsDrawnNotBuilt, TestAnotherDeviceSeesOneLine, TestBriefChapterHeading, TestBriefCitationCounts, TestChapterTableRefusesAnUnknownChapter, TestBriefHidesIslandViewAndLive,TestOnlyTheAnswerRouteWrites, TestAnswerNeedsTheOwnersDevice, TestAnswerIsTakenOnce, TestAnswerBodyIsBounded, TestAnswerMatchesAnOfferedWording, TestAnswerRecordsTheProductThinkersChoice, TestChoiceCanBeLeftUnmade, TestWritesNeedTailnetIdentity, TestWritesNeedCrossOriginProtection,TestReviewIdentityFieldsAreChecked,TestSessionStartGreetingCountsOnly, TestBoardRowCountsReviews, TestReviewHandsBackOneThreadAtATime, TestAnswersReachDashboardAndSession, TestBriefUnchangedUntilConfirmed, TestApplyMergesOnlyConfirmedSuggestions, TestStillRightResolvesOnAcknowledgement, TestExportImportRoundTrips, TestImportRefusesATraversingID, TestApplyWritesOnlyBriefChapters, TestApplyCreditsOnlyACheckedPerson, TestAnswersLogRecordsReviewAnswers, TestExchangeHidesAllButItsClose, TestDocsPageStatesTheRelayResidual; the surface parity test; the browser audit (D27) at the phone, the tablet and the desktop at 1440, 960 and 800 wide, in Chromium and WebKit; dated receipts in the local tier; docs-lint and record-lint clean
 
 ## Steps
 
@@ -1650,15 +1673,24 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/core/dashboard, internal/surface/dashboard, .abcd/development/decisions/adrs
    - tests: TestThreadReattaches (position, exact words, similar words, passage changed, as a table), TestPassageChangedThreadIsKept, TestOnlyTheReviewRouteWrites, TestWritesNeedTailnetIdentity, TestWritesNeedCrossOriginProtection, TestReviewsLiveInTheLocalTier, TestServerNeverRewritesAReview, TestSubmitIsTakenOnce, TestReviewCapsRefuseALargeDraft, TestSubmitRefusesAnUnknownChapter, TestSubmitRefusesAMalformedAnchor, TestReviewIdentityFieldsAreChecked (on the submit, each case D37 names through the fake lookup, and a key outside its shape in the body); fake DOM: TestDraftNeverLeavesTheDevice, TestClosingWithChangesListsThemByChapter, TestSubmitConfirmOpensOnCancel, TestStillRightShowsTodayFromTheDraft, TestRecordTextIsDrawnAsText (a thread holding markup), TestEveryControlLeadsSomewhere; the browser audit at every size in Chromium and WebKit
    - needs: 2, 10, 17
+   - not built: the brief on the dashboard is read only since intent decision 93 (dcn-2612050937559614); the dashboard serves no review write route, step 17 draws the brief's top-right corner as the link to the brief editor, and the ADR amendment this step carried moves to step 21
 19. The exchange: review, confirm and apply in a session, the counts, and the exchange drawn on the dashboard
-   - criteria: P6, P7 (the review); D15, D16, D24, D31, D37; draws the exchange read only, the Brief changes and Reviews owed tiles in step 11's row, and the review's rows in step 13's Waiting on you; the import checks the review's key, person and device as the submit does, and `--apply` builds its credit line from the checked login name alone (D37)
+   - criteria: P6, P7 (the review); D15, D16, D24, D31, D37; draws the exchange read only, the Brief changes and Reviews owed tiles in step 11's row, and the review's rows in step 13's Waiting on you; the import checks the review's key, person and device each as D37 sets, and `--apply` builds its credit line from the checked login name alone (D37)
    - decided: D31, the facilitator answers in their session
    - security review: required before landing (words from the network reaching a session, the one verb that edits the brief, the exported file)
    - packages: internal/core/dashboard, internal/surface/cli, internal/surface/dashboard, commands/dashboard.md, docs/reference
-   - tests: TestSessionStartGreetingCountsOnly, TestBoardRowCountsReviews, TestReviewHandsBackOneThreadAtATime (with the untrusted line), TestAnswersReachDashboardAndSession, TestBriefUnchangedUntilConfirmed, TestApplyMergesOnlyConfirmedSuggestions (a conflict handed back; nothing committed), TestStillRightResolvesOnAcknowledgement, TestExportImportRoundTrips (no absolute path in the file; written to the main checkout's local tier unless a path is named; a clashing id refused), TestImportRefusesATraversingID, TestReviewIdentityFieldsAreChecked (extended to the import, each case D37 names read from the file), TestApplyWritesOnlyBriefChapters, TestApplyCreditsOnlyACheckedPerson, TestAnswersLogRecordsReviewAnswers, TestStatusTilesReadTheirSources (extended: the Brief changes and Reviews owed tiles' goldens, and both quiet with no review stored); fake DOM: TestExchangeHidesAllButItsClose, TestEveryControlLeadsSomewhere; the page tests for commands/dashboard.md; the surface parity test; the command reference regenerated; the browser audit at every size in Chromium and WebKit
-   - needs: 8, 10, 11, 13, 18
+   - tests: TestSessionStartGreetingCountsOnly, TestBoardRowCountsReviews, TestReviewHandsBackOneThreadAtATime (with the untrusted line), TestAnswersReachDashboardAndSession, TestBriefUnchangedUntilConfirmed, TestApplyMergesOnlyConfirmedSuggestions (a conflict handed back; nothing committed), TestStillRightResolvesOnAcknowledgement, TestExportImportRoundTrips (no absolute path in the file; written to the main checkout's local tier unless a path is named; a clashing id refused), TestImportRefusesATraversingID, TestReviewIdentityFieldsAreChecked (created here on the import alone, each case D37 names read from the file), TestApplyWritesOnlyBriefChapters, TestApplyCreditsOnlyACheckedPerson, TestAnswersLogRecordsReviewAnswers, TestStatusTilesReadTheirSources (extended: the Brief changes and Reviews owed tiles' goldens, and both quiet with no review stored); fake DOM: TestExchangeHidesAllButItsClose, TestEveryControlLeadsSomewhere; the page tests for commands/dashboard.md; the surface parity test; the command reference regenerated; the browser audit at every size in Chromium and WebKit
+   - needs: 8, 10, 11, 13
+   - reads: the reviews the brief editor submitted, not a dashboard store, since step 18 is not built (dcn-2612050937559614)
 20. The docs page, the brief chapter, the receipts, and the close
-   - criteria: the end-to-end receipts for P1, P2, P5 and P12; the docs page says what D22's check cannot tell apart (a raw TCP relay on another of the owner's nodes) and how to see and remove such a relay; the intent's close
+   - criteria: the end-to-end receipts for P1, P2, P12 and step 21's answer; the docs page says what D22's check cannot tell apart (a raw TCP relay on another of the owner's nodes), that it holds for step 21's write as for private items, and how to see and remove such a relay; the intent's close
    - packages: docs/how-to, .abcd/development/brief/04-surfaces, .abcd/development/brief/glossary, internal/core/dashboard (tests only)
-   - tests: TestDocsPageStatesTheRelayResidual (`internal/core/dashboard`, tests only: it reads `docs/how-to/dashboard.md` from the repository root and fails unless one section says that a raw TCP relay on another of the owner's own devices adds no header and is taken for the owner, private items included, and says how to see and remove such a relay in Tailscale); docs-lint and record-lint clean; dated receipts in the local tier from a phone on the tailnet (the board in both views, an item's record, a comment submitted and placed again after a rewording, nothing moving sideways under live changes) and from one off it (no answer); the browser audit's last receipt; a docs-fidelity review recorded for HEAD, then `abcd spec close spc-2610040741034208` (the intent already declares `impact: additive`) with a `Delivers: itd-2610032150577708` trailer
-   - needs: 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
+   - tests: TestDocsPageStatesTheRelayResidual (`internal/core/dashboard`, tests only: it reads `docs/how-to/dashboard.md` from the repository root and fails unless one section says that a raw TCP relay on another of the owner's own devices adds no header and is taken for the owner, private items and step 21's answer included, and says how to see and remove such a relay in Tailscale); docs-lint and record-lint clean; dated receipts in the local tier from a phone on the tailnet (the board in both views, an item's record, a hand-back answered by choosing an offered wording, nothing moving sideways under live changes) and from one off it (no answer); the browser audit's last receipt; a docs-fidelity review recorded for HEAD, then `abcd spec close spc-2610040741034208` (the intent already declares `impact: additive`) with a `Delivers: itd-2610032150577708` trailer
+   - needs: 1, 2, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21
+21. A hand-back answered on the dashboard by choosing one of its offered wordings
+   - criteria: the criterion of 4 December on a hand-back answered by choosing a wording (intent decision 94); the person's rule that every choice can be left unmade; D39's terms for any write from the page (dcn-2612050959292450); the Writes section's terms (JSON only, strict decode, the 64 KiB cap, taken once under the log's lock)
+   - security review: required before landing (the dashboard's one write route)
+   - record: adr-2610032150581128 amended in the open in the same change, naming this route in place of the notes and Still right decision 93 moved to the brief editor, and the route-table test re-pointed
+   - packages: internal/core/dashboard, internal/surface/dashboard, internal/core/autonomy, internal/core/implement/loop, .abcd/development/decisions/adrs
+   - tests: TestOnlyTheAnswerRouteWrites, TestAnswerNeedsTheOwnersDevice, TestWritesNeedTailnetIdentity, TestWritesNeedCrossOriginProtection, TestAnswerIsTakenOnce (a hand-back no longer waiting refused; the check and the append under the answers log's lock), TestAnswerBodyIsBounded (a body that is not JSON, holds an unknown field, misses a field or passes the server's 64 KiB cap refused, and each field outside its shape refused: an id not in the hand-back shape or naming no waiting hand-back of this checkout, a routed time not RFC 3339 UTC, a number of zero or past the offered count, a digest not 64 lowercase hexadecimal characters; nothing appended), TestAnswerMatchesAnOfferedWording (the digest the page sends of the wording it drew must equal the server's digest of the wording it holds under that number and routed time, one refused case each for a wrong number, routed time and digest; no text from the page stored), TestAnswerRecordsTheProductThinkersChoice (the line carries the checked person's stable user id and login name beside the role, a login name outside D37's shape refused with nothing appended); fake DOM: TestChoiceCanBeLeftUnmade (press again or Clear unselects, Confirm disabled with nothing chosen, closing writes nothing), TestEveryControlLeadsSomewhere; the browser audit at every size in Chromium and WebKit
+   - needs: 2, 8, 10, 11, 13

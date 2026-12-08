@@ -152,7 +152,37 @@ type Row struct {
 	// person runs names them on the remove row and removes it; the sweep abcd
 	// runs on its own keeps the worktree. nil when there are none.
 	Ignored *store.IgnoredState `json:"ignored,omitempty"`
+	// Why is the cause a kept row was kept for, where a summary groups it by
+	// what clears it (KeepWhy); "" for every other cause. It is not part of
+	// the --json row: the reason says the same in words.
+	Why KeepWhy `json:"-"`
 }
+
+// KeepWhy is the cause a row was kept for, as a summary groups kept rows by
+// what clears them; a row kept for any other cause carries none.
+type KeepWhy string
+
+const (
+	// WhyProtected is a branch never deleted by its kind: the default
+	// branch, a release branch, a status branch or origin's HEAD.
+	WhyProtected KeepWhy = "protected"
+	// WhyUnmerged is a branch the sweep cannot show merged into the default
+	// branch.
+	WhyUnmerged KeepWhy = "unmerged"
+	// WhyBehind is a merged local branch `git branch -d` would refuse
+	// because HEAD, which it checks, has not caught up with the merge, HEAD
+	// being the default branch checked out on a branch.
+	WhyBehind KeepWhy = "behind"
+	// WhyHeadBehind is the same branch when HEAD is not the default branch
+	// (another branch, or detached): HEAD lacks the merge, and pulling the
+	// default branch would not change what `git branch -d` checks.
+	WhyHeadBehind KeepWhy = "head-behind"
+	// WhyHandBack is a reservation a hand-back stands on, its record open.
+	WhyHandBack KeepWhy = "hand-back"
+	// WhyRecent is a reservation touched or held too recently to judge
+	// spent; it clears once untouched for reservesweep.DefaultAge.
+	WhyRecent KeepWhy = "recent"
+)
 
 // The exit codes a sweep maps to (spc-2610230730269295, Rows).
 const (
@@ -189,6 +219,9 @@ type Result struct {
 	// Applied marks a run that acted, each row carrying its Outcome; a dry
 	// run leaves it false.
 	Applied bool `json:"applied,omitempty"`
+	// reservationRefs are the refs the reservations half listed a row for,
+	// the only origin rows the whole run drops as listed twice.
+	reservationRefs map[string]bool
 }
 
 // Notes are the lines a rendering puts once at the top: each failed-closed

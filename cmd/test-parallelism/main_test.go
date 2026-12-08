@@ -129,6 +129,27 @@ func TestTimeoutRefusesABaseItCannotRead(t *testing.T) {
 	}
 }
 
+// TestRaceAtOneRaceRunPrintsTheStagesParallelism (iss-2612050804534648):
+// `-race` at the default of one race run prints exactly what no argument
+// does, and an unusable race-runs setting is named and read as one.
+func TestRaceAtOneRaceRunPrintsTheStagesParallelism(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runArgs([]string{"-race"}, &out, &errOut, func(string) string { return "" }, idle, t.TempDir()); code != 0 || out.String() != "16\n" || errOut.Len() != 0 {
+		t.Fatalf("-race: exit %d, printed %q (stderr %q), want 0 and the -p %q", code, out.String(), errOut.String(), "16\n")
+	}
+	out.Reset()
+	errOut.Reset()
+	env := func(k string) string {
+		if k == "ABCD_LOAD_RACE_RUNS" {
+			return "9"
+		}
+		return ""
+	}
+	if code := runArgs([]string{"-race"}, &out, &errOut, env, idle, t.TempDir()); code != 0 || out.String() != "16\n" || !strings.Contains(errOut.String(), "ABCD_LOAD_RACE_RUNS") {
+		t.Fatalf("-race with an unusable setting: exit %d, printed %q (stderr %q), want 0, the -p at one race run and a note", code, out.String(), errOut.String())
+	}
+}
+
 // TestArgumentsItDoesNotKnowAreRefused: anything but no argument or
 // `-timeout <base>` exits 2 and prints nothing, so a mistyped recipe line fails
 // loudly instead of being read as a -p.

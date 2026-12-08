@@ -42,7 +42,7 @@ func init() {
 			Summary: "no intent in this checkout's store has that id",
 			Explanation: "The id (itd-N) is in none of the intent store's folders here, or is not an\n" +
 				"intent id at all. Check the id against the store's listing; when the record is\n" +
-				"on another branch, `abcd peers` shows where. Nothing was written.",
+				"on another branch, `abcd peers --list` shows where. Nothing was written.",
 			Next: "abcd intent",
 			RaisedBy: []string{"abcd intent audit", "abcd intent condition", "abcd intent consistency",
 				"abcd intent edge", "abcd intent hold", "abcd intent interview", "abcd intent link",
@@ -55,7 +55,7 @@ func init() {
 			Explanation: "The record is on another branch or worktree, not here. The refusal names each\n" +
 				"holder's branch, path and folder. Work on it where it is, or bring that branch's\n" +
 				"record here; nothing was written.",
-			Next:     "abcd peers",
+			Next:     "abcd peers --list",
 			RaisedBy: []string{"abcd intent audit", "abcd intent consistency"},
 		},
 		Entry{
@@ -109,8 +109,8 @@ func init() {
 			Code:    SpecUnknownSpec,
 			Summary: "no spec in this checkout's store has that id",
 			Explanation: "The spec id (spc-N) is in neither specs/open/ nor specs/closed/ here. Check the\n" +
-				"id; when the spec is on another branch, `abcd peers` shows where. Nothing was\n" +
-				"written.",
+				"id; when the spec is on another branch, `abcd peers --list` shows where.\n" +
+				"Nothing was written.",
 			Next:     "abcd spec",
 			RaisedBy: []string{"abcd spec close"},
 		},

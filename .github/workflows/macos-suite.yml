@@ -74,16 +74,18 @@ jobs:
   # shard, five macOS jobs at most across the nightly suite and a release cut,
   # and a shard that must wait waits here rather than for a runner. GitHub cancels
   # a pending job when a newer one joins its group unless the group queues, so
-  # `queue: max` keeps every waiting shard, first in first out (up to 100), and a
+  # `queue: max` keeps every waiting shard, first in first out, up to GitHub's
+  # limit of 100 pending runs per group (further ones are cancelled), and a
   # release shard waiting behind a nightly one is never cancelled by a dispatched
   # run or a re-run that joins after it. cancel-in-progress stays false, as
   # `queue: max` requires, so neither suite ends the other's shard: a release
-  # that meets a running nightly shard waits for it, about 45 minutes for a
-  # healthy one and up to that shard's 160-minute ceiling for a hung one.
-  # Cancelling the shard that waits and re-running it puts it at the back of the
-  # group's queue, so to hurry a release past a hung nightly shard, cancel the
-  # nightly run instead. TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare
-  # holds it.
+  # shard waits for every shard ahead of it in its group, the nightly suite's, a
+  # hand-started ci.yml suite's and a release.yml rehearsal's alike, each about
+  # 45 minutes when healthy and up to its 160-minute ceiling when hung.
+  # Cancelling the shard that waits and
+  # re-running it puts it at the back of the group's queue, so to hurry a
+  # release, cancel the runs whose shards are ahead of it instead.
+  # TestMacOSShardsWaitTheirTurnInGroupsBothSuitesShare holds it.
   shard:
     concurrency:
       group: macos-shard-${{ inputs.shard }}
@@ -97,7 +99,7 @@ jobs:
       ABCD_CI_LEG: macos-suite (${{ inputs.shard }})
       ABCD_CI_JOB_CAP_MINUTES: 160
     steps:
-      # The clock for the warning and the watchdog, as in ci.yml's check job.
+      # The clock for the warning and the watchdog, as in ci.yml's ubuntu-suite job.
       - name: Record the job's start
         id: started
         run: |
@@ -105,7 +107,7 @@ jobs:
           echo "epoch=${epoch}" >>"$GITHUB_OUTPUT"
           echo "ABCD_CI_JOB_STARTED=${epoch}" >>"$GITHUB_ENV"
 
-      # Full history, as in ci.yml's check job: the tests read the same repository.
+      # Full history, as in ci.yml's ubuntu-suite job: the tests read the same repository.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
@@ -115,7 +117,7 @@ jobs:
       # On a key miss every shard reaches the cache's save at its end, and the
       # first to finish wins it, so the macOS cache the nightly run saves holds
       # that shard's packages' builds, the standard library and third-party
-      # dependencies under -race among them. ci.yml's check job has the rest of
+      # dependencies under -race among them. ci.yml's ubuntu-suite job has the rest of
       # why. The release path turns it off, as its verify job does: a cache in a
       # run that publishes is a cache-poisoning vector.
       - name: Set up Go
@@ -152,7 +154,7 @@ jobs:
       # shard; internal/testshard deals the package's tests into k parts by their
       # weights and runs the i-th as ABCD_TEST_SHARDS processes, so the last shards
       # run every one of its tests once between them (iss-2612021244212147).
-      # ABCD_TEST_SKIP_FLUSH and ABCD_TEST_SHARDS are ci.yml's check job's, for the
+      # ABCD_TEST_SKIP_FLUSH and ABCD_TEST_SHARDS are ci.yml's ubuntu-suite job's, for the
       # reasons given there. -timeout is this job's own budget, above the local
       # gate's (see the job's header), and a package that starts late meets the job
       # clock's watchdog first.
@@ -170,7 +172,7 @@ jobs:
           go test -race -count=1 -timeout 150m $pkgs
 
       # The plain-only guards on macOS (iss-2610180542030806): the same command as
-      # the check job's "Test (plain-only guards)", about a minute, in the first
+      # the ubuntu-suite job's "Test (plain-only guards)", about a minute, in the first
       # shard after its race pass. TestEveryLegRunsEveryPlainOnlyGuard holds both
       # steps to the list it derives from the test files.
       - name: Test (plain-only guards, macOS)
@@ -180,7 +182,7 @@ jobs:
           ABCD_TEST_SKIP_FLUSH: "1"
         run: go test -count=1 -run '^(TestAHereDocBodyFeedStaysLinear|TestAPatternPastTheStepBudgetIsNotGenerated|TestAVeryDeepPathIsJudgedQuickly|TestAdjacencyProbeStaysLinearOnLongLines|TestAdjacencyProbeWindowIsBounded|TestBacktickPrePassStaysLinear|TestBraceScanStaysLinear|TestCarriedValuesCostWhatTheLineHolds|TestClosedOverDocumentsStayLinear|TestClosingScansAreLinear|TestDoubleQuotedBraceExpansionStaysLinear|TestExpandedHeredocBodyStaysLinear|TestForgeTextWorkIsLinear|TestFunctionCallReadingStaysWithinItsBudget|TestFunctionFormStaysLinear|TestGallopingProbeCostIsLinearInLineLength|TestGallopingProbeStaysBoundedOnLongLines|TestGluedFixedOutputStaysLinear|TestGluedSweepWorkIsLinear|TestHeadingTextStaysLinear|TestHereDocumentPayloadStaysLinear|TestHistoryCaptureAcceptsWhatTheHooksAccept|TestHomeSpellingsStayLinear|TestHookGitCallsMatchBaseline|TestIFSSplitCheckStaysLinear|TestJunctionBacktrackIsBounded|TestKillFeedGroupsAndStringsStayLinear|TestKillFeedReadingStaysLinear|TestMakerNoteWorkIsLinear|TestMetadataViewsWorkIsLinear|TestNestedHereDocumentPayloadStaysLinear|TestParameterExpansionReadingStaysLinear|TestPatternShapesStayLinear|TestQuotedSubstitutionStaysLinear|TestRawHeadingScanStaysLinearInTheOpenerCount|TestRedirectionTargetSubstitutionStaysLinear|TestScanLineWorkIsLinear|TestScriptReadingStaysLinearOnAdversarialLines|TestSpeculationIsBoundedAtTheStdinCap|TestSpellingSetsStayLinear|TestSurfaceChapterProseStatesNoShape|TestSweepCallerHomeWorkIsLinear|TestSynopsisScanIsLinearInThePage|TestTheBudgetBoundsWallTimeOverLongLiterals|TestTheBudgetBoundsWallTimeOverManyLines|TestTheHiddenHTMLReadersStayLinear|TestTheScrubIsLinearOnAdversarialText|TestTheTagWalksStayLinear|TestUTF16ViewWorkIsLinear|TestUnknownWordWalksStayLinear)$' ./internal/adapter/scanner ./internal/core/ahoy ./internal/core/claim ./internal/core/guard ./internal/core/matrix ./internal/core/reading ./internal/surface/cli
 
-      # ci.yml's check job's warning, against this job's ceiling.
+      # ci.yml's ubuntu-suite job's warning, against this job's ceiling.
       - name: Warn when the check nears its job's cap
         if: always()
         continue-on-error: true

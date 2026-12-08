@@ -24,16 +24,18 @@ import (
 // or as a make argument where the step is rendered from the release scaffold,
 // whose gates carry a run line only), and the
 // job's timeout-minutes must hold that budget after everything before it: the
-// -timeout of every earlier step in the job (release.yml's verify job runs smoke
-// after its 70m race step) plus evalJobHeadroom for the untimed steps.
+// -timeout of every earlier step in the job plus evalJobHeadroom for the
+// untimed steps. release.yml is read too, though its verify job runs no eval
+// lane now: the merge queue's required smoke check ran it on the released
+// commit (iss-2612031238180751).
 
 const minLocalEvalBudget = 20 * time.Minute
 
 // evalJobHeadroom is what a job spends in steps that declare no -timeout before
 // its eval step: checkout, setup-go and the load check took about half a minute
 // in CI's smoke and cold-reading-evals jobs (merge-group runs of 2026-10-24), and
-// release.yml's verify job about two outside its timed steps on the v0.16.2 cut.
-// Rounded up to three.
+// release.yml's verify job, when it still ran smoke, about two outside its timed
+// steps on the v0.16.2 cut. Rounded up to three.
 const evalJobHeadroom = 3 * time.Minute
 
 var (

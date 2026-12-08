@@ -282,7 +282,7 @@ func TestAReservationIsAParentlessEmptyTreeCommitAndLeavesTheCheckoutAlone(t *te
 	if h, i, s := p.git("rev-parse", "HEAD"), p.git("ls-files", "-s"), p.git("status", "--porcelain"); h != head || i != index || s != status {
 		t.Fatalf("the checkout moved: HEAD %s→%s, index changed %v, status %q→%q", head, h, i != index, status, s)
 	}
-	if local := p.git("for-each-ref", "refs/heads/abcd-reserved/"); local != "" {
+	if local := p.git("for-each-ref", "refs/heads/abcd/reserve/"); local != "" {
 		t.Fatalf("the reservation left a local branch: %s", local)
 	}
 }
@@ -369,7 +369,7 @@ func TestAStaleViewLosesTheRaceAndNamesTheWinner(t *testing.T) {
 			if !strings.Contains(w.remoteMessage(w.remoteTip("iss-5")), "Abcd-Holder: "+p.keptHolderID()+"\n") {
 				t.Fatalf("origin's tip is not P's")
 			}
-			if local := q.git("for-each-ref", "refs/heads/abcd-reserved/"); local != "" {
+			if local := q.git("for-each-ref", "refs/heads/abcd/reserve/"); local != "" {
 				t.Fatalf("Q wrote a reservation locally: %s", local)
 			}
 		})
@@ -696,7 +696,7 @@ func TestAMissingOriginFailsAndMakesNoReservation(t *testing.T) {
 		!strings.Contains(err.Error(), "gone.git") || !strings.HasSuffix(err.Error(), "; no reservation was made") {
 		t.Fatalf("reserve = %v; want the fetch failure naming its cause", err)
 	}
-	if refs := p.git("for-each-ref", "refs/heads/abcd-reserved/", TrackingPrefix); refs != "" {
+	if refs := p.git("for-each-ref", "refs/heads/abcd/reserve/", TrackingPrefix); refs != "" {
 		t.Fatalf("a failed reservation left refs: %s", refs)
 	}
 	if _, err := os.Stat(filepath.Join(p.dir, filepath.FromSlash(fetchedAtRel))); !errors.Is(err, os.ErrNotExist) {
@@ -709,18 +709,18 @@ func TestAMissingOriginFailsAndMakesNoReservation(t *testing.T) {
 // proxy that rejects the push.
 func TestARejectingRemoteIsQuotedAndMakesNoReservation(t *testing.T) {
 	w := newWorld(t)
-	hook := "#!/bin/sh\nwhile read old new ref; do case $ref in refs/heads/abcd-reserved/*) " +
-		"echo 'the proxy refuses abcd-reserved pushes' >&2; exit 1;; esac; done\nexit 0\n"
+	hook := "#!/bin/sh\nwhile read old new ref; do case $ref in refs/heads/abcd/reserve/*) " +
+		"echo 'the proxy refuses abcd/reserve pushes' >&2; exit 1;; esac; done\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(w.bare, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	p := w.clone("1234+octo@users.noreply.github.com", "")
 	_, err := p.reserve("iss-5", "a.go")
 	if !errors.Is(err, ErrRefused) || !strings.HasPrefix(err.Error(), "origin refused the reservation push: ") ||
-		!strings.Contains(err.Error(), "the proxy refuses abcd-reserved pushes") || !strings.HasSuffix(err.Error(), "; no reservation was made") {
+		!strings.Contains(err.Error(), "the proxy refuses abcd/reserve pushes") || !strings.HasSuffix(err.Error(), "; no reservation was made") {
 		t.Fatalf("reserve = %v; want the rejection quoted", err)
 	}
-	if w.remoteTip("iss-5") != "" || p.git("for-each-ref", "refs/heads/abcd-reserved/") != "" {
+	if w.remoteTip("iss-5") != "" || p.git("for-each-ref", "refs/heads/abcd/reserve/") != "" {
 		t.Fatalf("a rejected reservation left a ref")
 	}
 }

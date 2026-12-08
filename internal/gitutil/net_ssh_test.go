@@ -80,11 +80,11 @@ func TestNetsSSHNeverPrompts(t *testing.T) {
 	}
 }
 
-// TestTheSSHCommandsReadEndsWithItsContext: NetAskContext gives git the ssh
+// TestTheSSHCommandsReadEndsWithItsContext: NetContext gives git the ssh
 // command Net composes, reading core.sshCommand first; that read runs under
-// the ask's own context, so a git that hangs on it holds the ask no longer
-// than its deadline. Watched failing before: the read ran unbounded, and the
-// ask returned only once the stand-in's ten seconds were up.
+// the command's own context, so a git that hangs on it holds the command no
+// longer than its deadline. Watched failing before: the read ran unbounded,
+// and the command returned only once the stand-in's ten seconds were up.
 func TestTheSSHCommandsReadEndsWithItsContext(t *testing.T) {
 	gittest.Env(t)
 	for _, k := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
@@ -107,9 +107,9 @@ func TestTheSSHCommandsReadEndsWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	_, err = gitutil.NetAskContext(ctx, r.Root(), 4096, "var", "GIT_ATTR_GLOBAL")
+	_, err = gitutil.NetContext(ctx, r.Root(), "var", "GIT_ATTR_GLOBAL")
 	if took := time.Since(began); err == nil || took > 5*time.Second {
-		t.Fatalf("the ask ends at its deadline, its read of core.sshCommand with it (%s): %v", took.Round(time.Millisecond), err)
+		t.Fatalf("the command ends at its deadline, its read of core.sshCommand with it (%s): %v", took.Round(time.Millisecond), err)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestTheSSHCommandIsComposedOnlyOnGitsAnswerOfNone(t *testing.T) {
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			_, err := gitutil.NetAskContext(ctx, r.Root(), 4096, "var", "GIT_ATTR_GLOBAL")
+			_, err := gitutil.NetContext(ctx, r.Root(), "var", "GIT_ATTR_GLOBAL")
 			got, readErr := os.ReadFile(record)
 			if !tc.runs {
 				var nr *gitutil.NotRunError
@@ -178,5 +178,119 @@ func TestTheSSHCommandIsComposedOnlyOnGitsAnswerOfNone(t *testing.T) {
 				t.Fatalf("the networked git was given GIT_SSH_COMMAND %q, want %q", strings.TrimSpace(string(got)), tc.want)
 			}
 		})
+	}
+}
+
+// TestAnAskComposesNoSSHCommand: NetAskContext reaches no remote, so it
+// composes no ssh command and starts no read of core.sshCommand for one: with
+// that read failing, the ask still answers, and git is given no
+// GIT_SSH_COMMAND (iss-2612031247307145). Watched failing before: the ask was
+// not run, its error naming the read of core.sshCommand.
+func TestAnAskComposesNoSSHCommand(t *testing.T) {
+	gittest.Env(t)
+	for _, k := range []string{"GIT_SSH_COMMAND", "GIT_SSH"} {
+		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := gittest.NewRepo(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	record := filepath.Join(dir, "ran")
+	script := "#!/bin/sh\ncase \"$*\" in *core.sshCommand*) echo 'fatal: bad config line 1' >&2; exit 3 ;; esac\n" +
+		"printf '%s\\n' \"${GIT_SSH_COMMAND-unset}\" > '" + record + "'\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := gitutil.NetAskContext(ctx, r.Root(), 4096, "rev-parse", "--git-path", "hooks"); err != nil {
+		t.Fatalf("the ask answers whatever a read of core.sshCommand would: %v", err)
+	}
+	got, err := os.ReadFile(record)
+	if err != nil || strings.TrimSpace(string(got)) != "unset" {
+		t.Fatalf("the ask's git is given no GIT_SSH_COMMAND: %q %v", got, err)
+	}
+}
+
+// TestAnAskRunsOnlyWhatReachesNoRemote: NetAskContext composes no ssh
+// command, so it refuses, before any git starts, every command line but the
+// read forms its callers pass: a subcommand that could reach a remote or run
+// a hook, a config that would start an editor in any spelling git accepts
+// (edit, a prefix of --edit, a bundle of short options holding e) or write a
+// setting, a var that lists, and a rev-parse of anything but a --git-path
+// (an object named in a partial clone can be fetched from its promisor
+// remote); the forms its callers pass still answer. A stand-in git first on
+// PATH records every start. Watched failing before: the ask ran git
+// ls-remote; and at c025b554c, config edit, --ed, -ze, set, --unset, --add,
+// --replace-all and rev-parse of HEAD all ran.
+func TestAnAskRunsOnlyWhatReachesNoRemote(t *testing.T) {
+	gittest.Env(t)
+	r := gittest.NewRepo(t)
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	record := filepath.Join(dir, "ran")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + record + "'\nexec '" + git + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, args := range [][]string{
+		{"ls-remote", "origin"},
+		{"fetch", "origin"},
+		{"-c", "core.editor=true", "push", "origin", "HEAD"},
+		{"config", "--edit"},
+		{"config", "-e"},
+		{"config", "edit"},
+		{"config", "--ed"},
+		{"config", "-ze"},
+		{"config", "set", "core.editor", "true"},
+		{"config", "core.editor", "true"},
+		{"config", "--unset", "core.editor"},
+		{"config", "--add", "core.editor", "true"},
+		{"config", "--replace-all", "core.editor", "true"},
+		{"config", "--blob=HEAD:.gitmodules", "--list"},
+		{"config"},
+		{"var", "-l"},
+		{"var"},
+		{"rev-parse", "HEAD"},
+		{"rev-parse", "--verify", "HEAD^{commit}"},
+		{"rev-parse", "--git-path"},
+		{"-c", "core.pager=true", "config", "--list"},
+		{},
+	} {
+		if _, err := gitutil.NetAskContext(ctx, r.Root(), 4096, args...); err == nil || !strings.Contains(err.Error(), "NetAskContext") {
+			t.Errorf("the ask refuses %q: %v", args, err)
+		}
+	}
+	if b, _ := os.ReadFile(record); len(b) != 0 {
+		t.Fatalf("no git starts for a refused ask: %s", b)
+	}
+	for _, args := range [][]string{
+		{"config", "--null", "--list", "--show-scope", "--show-origin"},
+		{"config", "--type=path", "--get", "core.attributesFile"},
+		{"config", "-z", "--type=path", "--get-all", "core.hooksPath"},
+		{"config", "--file", os.DevNull, "--type=path", "--default=~/inc.cfg", "--get", "abcd.include"},
+		{"config", "--local", "--get-regexp", "^core\\."},
+		{"config", "get", "core.bare"},
+		{"config", "list"},
+		{"var", "GIT_ATTR_SYSTEM"},
+		{"rev-parse", "--git-path", "hooks"},
+	} {
+		// git config exits 1 for a setting that is not there: git ran.
+		var exit *exec.ExitError
+		if _, err := gitutil.NetAskContext(ctx, r.Root(), 1<<16, args...); err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+			t.Errorf("the ask runs %q: %v", args, err)
+		}
 	}
 }

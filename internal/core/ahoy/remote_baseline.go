@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/github"
 	"github.com/intentdriven/abcd/internal/core/launch/scaffold"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -58,6 +59,9 @@ const (
 	settingRequiredChecks   = "required_status_checks"
 	settingCodeOwnerReview  = "code_owner_review"
 	settingReleaseTags      = "release_tags"
+	settingSpotcheckBranch  = "spotcheck_branch"
+	settingReserveBranches  = "reserve_branches"
+	settingStatusBranches   = "status_branches"
 	settingCodeowners       = "codeowners"
 	settingSHAPinning       = "actions_sha_pinning"
 	settingWorkflowToken    = "workflow_token"
@@ -70,7 +74,7 @@ var baselineSettings = []string{
 	settingDependabotAlerts, settingDependabotFixes,
 	settingDeleteBranch, settingWiki, settingProjects,
 	settingBranchDeletion, settingBranchForcePush, settingRequiredChecks, settingCodeOwnerReview,
-	settingReleaseTags, settingCodeowners,
+	settingReleaseTags, settingSpotcheckBranch, settingReserveBranches, settingStatusBranches, settingCodeowners,
 	settingSHAPinning, settingWorkflowToken, settingOrgActions,
 }
 
@@ -105,6 +109,10 @@ type SettingsAudit struct {
 	Findings          []Finding           `json:"findings"`
 	// Notes say what the audit left out of its reading, and why.
 	Notes []string `json:"notes,omitempty"`
+	// AppID is the declared abcd GitHub App (github.app_id) the apply gives
+	// the reserve branches' ruleset as its one bypass when it creates it; 0
+	// when none is declared.
+	AppID int64 `json:"app_id,omitempty"`
 }
 
 // CheckApp is the GitHub App a required check is pinned to, by the id
@@ -135,6 +143,10 @@ type githubOverrides struct {
 	keep           map[string]bool
 	requiredChecks []string
 	requiredSet    bool
+	// appID is the repository's declared abcd GitHub App (github.app_id), 0
+	// when none is declared: the one bypass of the reserve branches' ruleset,
+	// which the reservation sweep deletes spent branches with.
+	appID int64
 }
 
 // requiredCheckNameRe is the allowlist for a configured check name: the
@@ -179,11 +191,27 @@ func readGitHubOverrides(cfg map[string]any) (githubOverrides, error) {
 				}
 			}
 			ov.requiredChecks, ov.requiredSet = dedupeSorted(items), true
+		case "app_id":
+			id, err := appIDValue(v)
+			if err != nil {
+				return ov, err
+			}
+			ov.appID = id
 		default:
-			return ov, fmt.Errorf("github.%s is not a key abcd reads (it reads github.keep and github.required_checks)", k)
+			return ov, fmt.Errorf("github.%s is not a key abcd reads (it reads github.keep, github.required_checks and github.app_id)", k)
 		}
 	}
 	return ov, nil
+}
+
+// appIDValue reads github.app_id: a GitHub App's numeric id, a whole number
+// from 1 to 15 digits, as GitHub numbers its Apps.
+func appIDValue(v any) (int64, error) {
+	f, ok := v.(float64)
+	if !ok || f < 1 || f != float64(int64(f)) || f > 999999999999999 {
+		return 0, errors.New("github.app_id is not a GitHub App's numeric id (a whole number such as 123456)")
+	}
+	return int64(f), nil
 }
 
 // stringList reads a JSON array of strings.
@@ -273,7 +301,7 @@ type auditInput struct {
 // leaves its settings unknown, owed, or (for the toggles abcd always managed)
 // as before.
 func auditSettings(in auditInput) *SettingsAudit {
-	a := &SettingsAudit{Visibility: in.obj.Visibility, DeclaredVisibility: in.declared, DefaultBranch: in.obj.DefaultBranch}
+	a := &SettingsAudit{Visibility: in.obj.Visibility, DeclaredVisibility: in.declared, DefaultBranch: in.obj.DefaultBranch, AppID: in.ov.appID}
 	add := func(f Finding) {
 		if in.ov.keep[f.Setting] {
 			f.State, f.Note = findingKept, "kept as it is by github.keep in .abcd/config.json"
@@ -324,6 +352,9 @@ func auditSettings(in auditInput) *SettingsAudit {
 		add(f)
 	}
 	add(ghReleaseTags(in.root, in.repo, priv))
+	for _, b := range abcdBranches {
+		add(ghAbcdBranch(in, priv, b))
+	}
 	add(codeownersFinding(in.root))
 
 	facts := readWorkflowFacts(in.root)
@@ -951,6 +982,91 @@ func ghReleaseTags(root, repo string, priv bool) Finding {
 		f.Current, f.State = "unprotected from "+strings.Join(missing, ", "), findingDiffers
 	default:
 		f.State = findingDiffers
+	}
+	return f
+}
+
+// abcdBranch is one family of the branches abcd itself writes in a managed
+// repository, all in its folder abcd/ (dcn-2612021307051685), and the
+// ruleset that keeps it from deletion and forced pushes
+// (dcn-2612021307052202): its setting, its ruleset's name and ref pattern,
+// and the branch name the audit asks GitHub's effective rules for.
+type abcdBranch struct {
+	setting, ruleset, ref, probe string
+	// app is true for the family whose ruleset's one bypass is the
+	// repository's declared abcd App.
+	app bool
+}
+
+// abcdBranches is every family, in report order: the spot-check's store, the
+// reservations and the status branches.
+var abcdBranches = []abcdBranch{
+	{setting: settingSpotcheckBranch, ruleset: rulesetSpotcheckBranch, ref: claim.FolderRefPrefix + "spotcheck", probe: claim.SpotcheckBranch},
+	{setting: settingReserveBranches, ruleset: rulesetReserveBranches, ref: claim.RefPrefix + "**", probe: strings.TrimPrefix(claim.RefPrefix, "refs/heads/") + "iss-1", app: true},
+	{setting: settingStatusBranches, ruleset: rulesetStatusBranches, ref: claim.StatusRefPrefix + "**", probe: strings.TrimPrefix(claim.StatusRefPrefix, "refs/heads/") + "probe"},
+}
+
+// abcdBranchTarget is every family's target.
+const abcdBranchTarget = "no deletion or forced push"
+
+// ghAbcdBranch judges whether one family of abcd's branches is kept from
+// deletion and forced pushes, from GitHub's effective rules for a branch of
+// it (`GET /repos/{repo}/rules/branches/{branch}`, which merges every active
+// ruleset that targets the name, whether or not the branch exists). The
+// reserve family's ruleset bypasses the repository's declared abcd App alone,
+// so with none declared (github.app_id) a missing rule is owed, never applied
+// without the App or without its deletion rule.
+// appBypassNote says which App a created reserve ruleset lets delete spent
+// reservations: the id github.app_id declares, shown before the apply asks and
+// in its change line, since the bypass is the one thing the ruleset allows.
+func appBypassNote(ruleset string, id int64) string {
+	return "a new " + ruleset + " ruleset is created with the GitHub App " + strconv.FormatInt(id, 10) +
+		" (github.app_id in .abcd/config.json) as its one bypass, which may delete spent reservations; an existing one keeps its own bypass list"
+}
+
+func ghAbcdBranch(in auditInput, priv bool, b abcdBranch) Finding {
+	f := Finding{Setting: b.setting, Current: "unknown", Target: abcdBranchTarget}
+	out, err := github.API(in.root, nil, "repos/"+in.repo+"/rules/branches/"+b.probe)
+	if err != nil {
+		if planRefusal(err) && priv {
+			f.State, f.Note = findingOwed, "rulesets are not offered for a private repository on this plan; owed until the repository is public"
+			return f
+		}
+		f.State, f.Note = findingUnknown, readFailure("the rules of "+b.probe, err)
+		return f
+	}
+	var rules []effectiveRule
+	if json.Unmarshal(out, &rules) != nil {
+		f.State, f.Note = findingUnknown, "the rules of "+b.probe+" could not be read as JSON"
+		return f
+	}
+	var deletion, forcePush bool
+	for _, r := range rules {
+		switch r.Type {
+		case "deletion":
+			deletion = true
+		case "non_fast_forward":
+			forcePush = true
+		}
+	}
+	switch {
+	case deletion && forcePush:
+		f.Current, f.State = "blocked", findingOK
+		return f
+	case deletion:
+		f.Current = "forced pushes allowed"
+	case forcePush:
+		f.Current = "deletion allowed"
+	default:
+		f.Current = "deletion and forced pushes allowed"
+	}
+	f.State = findingDiffers
+	switch {
+	case b.app && in.ov.appID == 0:
+		f.State, f.Note = findingOwed, "the ruleset "+b.ruleset+" lets the repository's own abcd GitHub App alone delete spent reservations, "+
+			"and none is declared (github.app_id in .abcd/config.json); owed until one is"
+	case b.app:
+		f.Note = appBypassNote(b.ruleset, in.ov.appID)
 	}
 	return f
 }

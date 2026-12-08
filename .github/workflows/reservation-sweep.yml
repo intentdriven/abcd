@@ -1,7 +1,8 @@
 name: reservation-sweep
 
-# Deletes spent reservation branches, refs/heads/abcd-reserved/**, from this
-# repository once a day (iss-2610142200389875, adr-2610161940004937).
+# Deletes spent reservation branches, refs/heads/abcd/reserve/**, and those an
+# older release wrote under refs/heads/abcd-reserved/**, from this repository
+# once a day (iss-2610142200389875, adr-2610161940004937, dcn-2612021307051685).
 #
 # `abcd reserve` never deletes a reservation branch: a release pushes a
 # tombstone, and the reservations ruleset forbids deleting the branches to

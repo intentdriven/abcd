@@ -5,7 +5,9 @@ project (itd-2609151838312703, spc-2610150728396006 step 3, decision 21 of the
 intent): the announcements every session posted with `/abcd:announce`, on this
 computer, under a colleague's account on another computer or in a hosted cloud
 session, then who holds which reservation and each release being cut. It is a
-person's verb, listed in the records group. The same announcements reach a
+person's verb, listed in the records group. Its text is a summary in the
+CLI's output style, a short warning per thing not read and one fact per count;
+the full listing lists the announcements and reservations. The same announcements reach a
 running session through the prompt hook, once each, from disk alone (below).
 
 ## Sub-verbs
@@ -24,14 +26,16 @@ running session through the prompt hook, once each, from disk alone (below).
 ## What it reads
 
 The verb reads the remote once. It lists the status branches on `origin`
-(`git ls-remote origin refs/heads/abcd-status/*`), then fetches, in one
+(`git ls-remote origin refs/heads/abcd/status/* refs/heads/abcd-status/*`,
+the second the name an older release wrote, read until a later release drops
+it, a name held under both counted once), then fetches, in one
 command, the reservations with `origin`'s release tags, the first 500 status
 branches whose names are holder ids or GitHub usernames in lower case (the
 names status branches had before the holder id, iss-2610290809526033), in
 `origin`'s order,
 each by its own refspec, and `origin`'s default branch, and stamps when in the
 local tier. Such branches past the 500 are counted and not fetched. A branch under
-`abcd-status/` by any other name is never fetched: two names that differ only
+`abcd/status/` (or `abcd-status/`) by any other name is never fetched: two names that differ only
 in case make every fetch fail on a case-insensitive filesystem, and the
 no-deletion ruleset would keep the bad branch for ever (decision 10), so such
 names are counted as doubtful, never shown: a pusher chose each, and agents
@@ -300,6 +304,8 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 <!-- surface-appendix:end -->

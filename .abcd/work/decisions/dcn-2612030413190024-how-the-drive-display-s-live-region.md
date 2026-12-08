@@ -1,0 +1,6 @@
+---
+id: dcn-2612030413190024
+slug: how-the-drive-display-s-live-region
+date: 2026-12-03
+---
+2026-12-03 — How the drive display's live region sheds, for itd-2611141610192096 and step 7 of spc-2611251805244246. The region takes lines and knows nothing of the card: each card line comes with a Drop rank (with the card, stages done, failed round, what follows), and the region drops the highest rank first, then the card whole once its header and running line no longer fit together, then the key bar, keeping the status bar. Its height is the window's rows less one; a window of one row gets no region, and a height of 0, not known, sheds nothing. The region fits each line to the row's room and produces lines only; the live writer draws them. The spinner's ten frames turn at five a second (SpinnerEvery, 200 ms; SpinnerFrame from the running round's start), and RedrawEvery asks for a draw at that pace only while the lane in hand runs a stage outside a wait in a look that animates, else once a minute, following the plan's correction of the spec's 'five-frame' wording. Alternative and its cost: the card handing the region a fixed five-line shape, which ties the two files together. To reverse: a card whose lines need more ranks.

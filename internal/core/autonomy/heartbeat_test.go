@@ -57,13 +57,13 @@ func TestHeartbeatStateRoundTripsInTheLocalTier(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 22, 9, 30, 0, 0, time.UTC)
 	items := []BeatItem{{Kind: BeatDisk, Key: "disk", State: "ok", Line: "disk: ok"}}
-	if err := WriteHeartbeat(root, at, items); !errors.Is(err, ErrHeartbeatNoTier) {
+	if _, err := WriteHeartbeat(root, at, items, nil); !errors.Is(err, ErrHeartbeatNoTier) {
 		t.Fatalf("a checkout with no local tier: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(root, ".abcd", ".work.local"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteHeartbeat(root, at, items); err != nil {
+	if _, err := WriteHeartbeat(root, at, items, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, gotAt, err := ReadHeartbeat(root)
@@ -75,5 +75,38 @@ func TestHeartbeatStateRoundTripsInTheLocalTier(t *testing.T) {
 	}
 	if _, _, err := ReadHeartbeat(root); err == nil {
 		t.Fatal("a state file that does not parse reads")
+	}
+}
+
+// TestReadHeartbeatAcceptsAnOlderFile (spc-2610040741034208 step 5): a
+// heartbeat's file written before the forge listing was kept reads as it did,
+// its facts and time whole, and its listing reads as not recorded yet rather
+// than as an error or an empty listing the forge answered.
+func TestReadHeartbeatAcceptsAnOlderFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".abcd", ".work.local"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	older := `{
+  "schema_version": 1,
+  "at": "2026-11-22T09:30:00Z",
+  "items": [
+    {"kind": "disk", "key": "disk", "state": "ok", "line": "disk: ok"}
+  ]
+}
+`
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(HeartbeatRel)), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items, at, err := ReadHeartbeat(root)
+	if err != nil || len(items) != 1 || items[0].Key != "disk" || !at.Equal(time.Date(2026, 11, 22, 9, 30, 0, 0, time.UTC)) {
+		t.Fatalf("the older file reads %+v at %v (%v)", items, at, err)
+	}
+	listing, recorded, err := ReadHeartbeatListing(root)
+	if err != nil || recorded || listing.Answered || len(listing.MergeQueue) != 0 || len(listing.PullRequests) != 0 {
+		t.Fatalf("the older file's listing: %+v recorded %v (%v); want not recorded yet", listing, recorded, err)
+	}
+	if _, recorded, err := ReadHeartbeatListing(t.TempDir()); err != nil || recorded {
+		t.Fatalf("no heartbeat yet: recorded %v (%v)", recorded, err)
 	}
 }

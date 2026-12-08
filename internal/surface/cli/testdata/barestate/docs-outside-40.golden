@@ -1,0 +1,9 @@
+
+  abcd docs
+
+  ! Not in a checkout
+
+  ├─ Refresh the citation baseline
+  │  abcd docs cite refresh
+  └─ Judge the brief against the binary
+     abcd docs fidelity

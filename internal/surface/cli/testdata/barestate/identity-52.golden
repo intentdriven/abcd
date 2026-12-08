@@ -1,0 +1,9 @@
+
+  abcd identity
+
+  ✓ In step with the block  5
+  ✗ Adrift from the block   1
+    abcd identity render
+    Absent from the repo    1
+
+  Run abcd identity render

@@ -20,17 +20,17 @@ import (
 // macOS runner measured 417.9s, 472.0s and 567.9s on three passing runs, and
 // a merge-group run on a slow runner crossed 600s with no test hung and ejected
 // an unrelated pull request from the queue. The lane's ceiling was the default
-// rather than a budget anyone had sized, so it is written down here, in four
+// rather than a budget anyone had sized, so it is written down here, in three
 // places: the merge gate (ci.yml's race lane on ubuntu), the macOS suite (the
-// race pass of macos-suite.yml's shards, nightly and on each release cut), the
-// release gate (release.yml's verify job) and the local pre-push gate (make
-// preflight). The merge gate, the macOS suite and the release gate each carry a
-// longer budget than the local gate's, because a limit there only frees a stuck
-// runner and does not judge speed (dcn-2611062201286033, dcn-2611062222587959).
-// Each stays at or above the local gate's, so what the local gate passes has room
-// in CI, and inside its job's clock, so a hang in a package that starts with the
-// step still fails at its own timeout. The release gate's equals the merge gate's,
-// so a package the merge gate passed does not then fail the cut.
+// race pass of macos-suite.yml's shards, nightly and on each release cut) and
+// the local pre-push gate (make preflight). The merge gate and the macOS suite
+// each carry a longer budget than the local gate's, because a limit there only
+// frees a stuck runner and does not judge speed (dcn-2611062201286033). Each
+// stays at or above the local gate's, so what the local gate passes has room in
+// CI, and inside its job's clock, so a hang in a package that starts with the
+// step still fails at its own timeout. release.yml's verify job runs no Linux
+// test: it reads the merge gate's check on the released commit instead
+// (iss-2612031238180751, TestReleaseVerifyTrustsTheMergeQueueCheck).
 //
 // The enclosing ceilings are the other half, and they differ by job.
 //
@@ -39,8 +39,9 @@ import (
 // concluded within the ruleset's check_response_timeout_minutes. That cap is the
 // outer ceiling on the event the lane was ejected on, and a job ceiling above it
 // is unreachable there: the queue gives up first, with no job failure to read.
-// So the check job's timeout-minutes stays below the cap the ruleset mirror
-// records, and it carries 85 (dcn-2611062201286033), after 60
+// So each ubuntu test job's timeout-minutes stays below the cap the ruleset mirror
+// records, and it carries 115 (dcn-2612060940111236), after 85
+// (dcn-2611062201286033), 60
 // (iss-2611061904457784), 45 from 2026-10-28 (dcn-2610280635092222), a first
 // spell at 45 from 2026-10-17 (dcn-2610171803056931) and 30 between
 // (iss-2610171803053186).
@@ -49,30 +50,28 @@ import (
 // any wait for a macOS runner run on the queue's clock. Off the queue a shard's
 // own timeout-minutes is its ceiling. On an entry `check (macos-latest)` reports
 // at once from its stand-in, so the aggregator's own ceiling is the whole of that
-// context's time, and it may not pass the queue's cap either. The queue's cap is
-// 90 minutes since 2026-10-11. Raising it is an admin act on the live ruleset,
-// left to the technical facilitator; this test reads the mirror, so the check
-// job's ceiling can rise only after the mirror records the raise. The step's
+// context's time, and it may not pass the queue's cap either. The queue's cap was
+// 90 minutes from 2026-10-11 and is 120 since the person raised it on 2026-12-06.
+// Raising it is an admin act on the live ruleset; this test reads the mirror, so
+// the ubuntu jobs' ceiling can rise only after the mirror records the raise. The step's
 // -timeout still earns its place under that cap: it lifts the ten-minute
 // per-package default, so a slow package runs on rather than failing at ten
 // minutes.
-//
-// release.yml's verify job is not a merge-queue job, so its own timeout-minutes
-// is its ceiling. A package timeout that reaches past it never fires: the
-// runner cancels the job first, and a cancellation carries no goroutine dump,
-// so a real hang would read as a slow runner. verify therefore holds the
-// package timeout plus the time its slowest package waits before it starts on a
-// slow runner: the steps ahead of the race step, and the packages `go test` runs
-// ahead of it inside the step.
 //
 // The commands also name one package list, in one order. go test starts
 // packages in the order its arguments list them, a few at a time on a runner
 // with few cores, so the slowest packages are named ahead of the pattern and
 // start first instead of last (iss-2609281715083637). The order may change; the
 // set may not: go list must resolve the command's packages to exactly the ones
-// ./internal/... matches. A macOS shard is the one exception, by design: it
-// tests what cmd/ci-shard assigns it, heaviest first, and the shards together
-// are the whole module (TestMacOSSuiteShardsCoverTheModule).
+// ./internal/... matches. The merge gate splits that set over two ubuntu jobs,
+// since internal/core/implement/loop's race run alone took 3378 to 3592 seconds
+// beside every other package and the job met its watchdog with no test failing:
+// the suite job names preflight's packages less that one, in the same order,
+// with the rest of ./internal/... computed in the step, and the loop job names
+// that one alone. The step's own script is run here to prove the two add up to
+// the pattern with nothing run twice. A macOS shard is the other exception, by
+// design: it tests what cmd/ci-shard assigns it, heaviest first, and the shards
+// together are the whole module (TestMacOSSuiteShardsCoverTheModule).
 func TestRaceLaneBudgetIsDeclaredAndFitsItsJob(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 
@@ -106,37 +105,52 @@ func TestRaceLaneBudgetIsDeclaredAndFitsItsJob(t *testing.T) {
 		}
 		return pkg, true
 	}
-	// raceJob returns a workflow job's block and the -timeout its race step
-	// carries, holding that timeout to budget.
-	raceJob := func(file, job string, budget time.Duration) (string, time.Duration, bool) {
-		where := file + " job " + job
-		block, ok := workflowJobBlock(readRepoFile(t, root, file), job)
+	// The merge gate's race lane is two ubuntu jobs: the suite's race step runs
+	// every internal package but internal/core/implement/loop, in preflight's
+	// order, and a job of its own runs that one. Each runs on the queue's clock
+	// under the same budget and ceiling, and between them they run exactly what
+	// preflight's race stage runs.
+	queue := mergeQueueResponseTimeout(t, root)
+	ci := readRepoFile(t, root, ".github/workflows/ci.yml")
+	suiteWant, loopWant := ubuntuRaceLists(localPkgs)
+	suiteStep := ""
+	for _, lane := range []struct {
+		job, step string
+		want      []string
+	}{
+		{ubuntuSuiteJob, ubuntuRaceStep, suiteWant},
+		{ubuntuLoopJob, ubuntuLoopRaceStep, loopWant},
+	} {
+		where := ".github/workflows/ci.yml job " + lane.job
+		block, ok := workflowJobBlock(ci, lane.job)
 		if !ok {
 			t.Errorf("%s: no such job; the parser or the workflow changed shape", where)
-			return "", 0, false
+			continue
 		}
-		pkg, ok := raceStep(where, block, "Test (race, internal)", budget, localPkgs)
-		return block, pkg, ok
-	}
-
-	queue := mergeQueueResponseTimeout(t, root)
-	if check, pkg, ok := raceJob(".github/workflows/ci.yml", "check", checkPackageTimeoutMinutes*time.Minute); ok {
-		const where = ".github/workflows/ci.yml job check"
-		capMin := jobTimeoutMinutes(t, where, check)
+		pkg, ok := raceStep(where, block, lane.step, checkPackageTimeoutMinutes*time.Minute, lane.want)
+		if !ok {
+			continue
+		}
+		if lane.job == ubuntuSuiteJob {
+			suiteStep, _ = workflowStepBlock(block, lane.step)
+		}
+		capMin := jobTimeoutMinutes(t, where, block)
 		if capMin >= queue {
 			t.Errorf("%s: timeout-minutes is %s, not below the merge queue's %s check response timeout in "+
 				"%s; on a merge-group run the queue fails the group first, so the job ceiling is "+
 				"unreachable there and any budget sized against it is false. Raise the live "+
 				"ruleset's cap (an admin act) before the job's", where, capMin, queue, rulesetMirror)
 		}
-		// It carries 85 (dcn-2611062201286033).
+		// It carries 115 (dcn-2612060940111236).
 		if capMin != checkUbuntuCeilingMinutes*time.Minute {
 			t.Errorf("%s: timeout-minutes is %s; want %dm, the ubuntu job's ceiling", where, capMin, checkUbuntuCeilingMinutes)
 		}
 		packageTimeoutFitsItsWatchdog(t, root, ".github/workflows/ci.yml", where, pkg, capMin)
 	}
+	if suiteStep != "" {
+		ubuntuRaceLanesRunThePattern(t, root, suiteStep)
+	}
 
-	ci := readRepoFile(t, root, ".github/workflows/ci.yml")
 	where := macOSSuiteWorkflow + " job " + macOSShardJob
 	if suite, ok := workflowJobBlock(readRepoFile(t, root, macOSSuiteWorkflow), macOSShardJob); !ok {
 		t.Errorf("%s: no such job; the parser or the workflow changed shape", where)
@@ -171,52 +185,100 @@ func TestRaceLaneBudgetIsDeclaredAndFitsItsJob(t *testing.T) {
 			}
 		}
 	}
+}
 
-	// The slowest package here is internal/core/implement/loop, named seventh, so it
-	// waits inside the step as well as behind the steps before it. On the v0.16.2
-	// cut (run 42201072965, ubuntu, uncached toolchain, one process) it started 25.0
-	// minutes into the job: 18.7 before the race step and 6.3 inside it. Shards do
-	// not clearly move that: in the check job (three runs of 2026-11-06) it starts
-	// 7.1 to 9.1 minutes into the race step, against which the plain step should
-	// shorten, though no verify run has measured that yet. Twice 25 on a slow runner
-	// is 50, which leaves the job's clock five minutes past the package timeout.
-	const verifyHeadroom = 50 * time.Minute
-	if verify, pkg, ok := raceJob(".github/workflows/release.yml", "verify", checkPackageTimeoutMinutes*time.Minute); ok {
-		const where = ".github/workflows/release.yml job verify"
-		capMin := jobTimeoutMinutes(t, where, verify)
-		if need := pkg + verifyHeadroom; capMin < need {
-			t.Errorf("%s: timeout-minutes is %s, below the package timeout %s plus %s of headroom (%s); "+
-				"the runner would cancel the job before go test could report a hang",
-				where, capMin, pkg, verifyHeadroom, need)
+// ci.yml's Linux jobs. The required context `check (ubuntu-latest)` is reported
+// by ubuntuCheckJob from the result of the two that test: the suite job, which
+// builds, vets, runs the record gates and every test but one package's race run,
+// and the loop job, which runs that one.
+const (
+	// ubuntuCheckJob reports `check (ubuntu-latest)` from both jobs' results.
+	ubuntuCheckJob = "check"
+	// ubuntuSuiteJob is the job that was the check job until the loop package's
+	// race run moved out of it.
+	ubuntuSuiteJob = "ubuntu-suite"
+	// ubuntuLoopJob runs ubuntuLoopPackage under -race, and nothing else.
+	ubuntuLoopJob = "ubuntu-loop-race"
+	// ubuntuRaceStep is the suite job's race step.
+	ubuntuRaceStep = "Test (race, internal)"
+	// ubuntuLoopRaceStep is the loop job's race step.
+	ubuntuLoopRaceStep = "Test (race, internal/core/implement/loop)"
+	// ubuntuLoopPackage is the package the loop job races and the suite's race
+	// step leaves out.
+	ubuntuLoopPackage = "./internal/core/implement/loop"
+	// ubuntuRestWord is the word the suite's race step names the rest of
+	// ./internal/... by, which its script computes with go list.
+	ubuntuRestWord = "$rest"
+)
+
+// ubuntuRaceLists derives what the two ubuntu race steps name from preflight's
+// race list: the suite's is preflight's in its order, less ubuntuLoopPackage and
+// with the pattern replaced by ubuntuRestWord; the loop job's is
+// ubuntuLoopPackage alone.
+func ubuntuRaceLists(local []string) (suite, loop []string) {
+	for _, p := range local {
+		if p != ubuntuLoopPackage && p != raceLanePattern {
+			suite = append(suite, p)
 		}
-		if capMin != verifyCeilingMinutes*time.Minute {
-			t.Errorf("%s: timeout-minutes is %s; want %dm", where, capMin, verifyCeilingMinutes)
+	}
+	return append(suite, ubuntuRestWord), []string{ubuntuLoopPackage}
+}
+
+// ubuntuRaceLanesRunThePattern runs the suite's race step's own script, with its
+// go test line printing the packages it would hand go test instead, and holds
+// what it prints, as go list resolves it, to ./internal/... less
+// ubuntuLoopPackage: so the suite and the loop job run every package the
+// pattern matches, and none of them twice.
+func ubuntuRaceLanesRunThePattern(t *testing.T, root, step string) {
+	t.Helper()
+	const where = ".github/workflows/ci.yml job " + ubuntuSuiteJob + " step " + ubuntuRaceStep
+	script := jobStep{body: step}.script()
+	cmd := raceCommand(t, where, script)
+	pkgs := racePackages(t, where, script)
+	probe := strings.Replace(script, cmd, `printf '%s\n' `+strings.Join(pkgs, " "), 1)
+	run := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", probe)
+	run.Dir = root
+	out, err := run.Output()
+	if err != nil {
+		t.Fatalf("%s: its script failed with its go test line printing the packages instead: %v\n%s", where, err, probe)
+	}
+	list := func(args ...string) []string {
+		c := exec.Command("go", append([]string{"list"}, args...)...)
+		c.Dir = root
+		o, err := c.Output()
+		if err != nil {
+			t.Fatalf("%s: go list %s: %v", where, strings.Join(args, " "), err)
 		}
-		// The plain step runs ahead of the race step in the same job, and each
-		// package in it gets the whole of this limit.
-		if step, ok := workflowStepBlock(verify, "Test"); !ok {
-			t.Errorf("%s: no `Test` step", where)
-		} else if m := regexp.MustCompile(`\bgo test\b.*\s-timeout[ =](\S+)`).FindStringSubmatch(step); m == nil {
-			t.Errorf("%s step Test sets no -timeout, so each package inherits go test's 10m default", where)
-		} else if d, err := time.ParseDuration(m[1]); err != nil {
-			t.Errorf("%s step Test: -timeout %q: %v", where, m[1], err)
-		} else if d != verifyPlainTimeoutMinutes*time.Minute {
-			t.Errorf("%s step Test runs under -timeout %s; want %dm", where, d, verifyPlainTimeoutMinutes)
-		}
+		return strings.Fields(string(o))
+	}
+	printed := strings.Fields(string(out))
+	if len(printed) == 0 {
+		t.Fatalf("%s: its script hands go test no packages", where)
+	}
+	got := list(printed...)
+	loop := list(ubuntuLoopPackage)
+	if slices.Contains(got, loop[0]) {
+		t.Errorf("%s: the suite's race step runs %s, which the %s job runs; it would run twice, on the "+
+			"runner it was moved off", where, ubuntuLoopPackage, ubuntuLoopJob)
+	}
+	want := slices.DeleteFunc(list(raceLanePattern), func(p string) bool { return p == loop[0] })
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		missing, extra := setDiff(got, setOf(want))
+		t.Errorf("%s: the suite's race step and the %s job do not add up to %s:\n  missing: %q\n  extra: %q",
+			where, ubuntuLoopJob, raceLanePattern, missing, extra)
 	}
 }
 
-// verifyCeilingMinutes is the timeout-minutes of release.yml's verify job. It holds
-// the limits that run in sequence, 40, 70 and the smoke step's 8, with three minutes
-// for the untimed steps, 121 in all (TestEvalLaneBudgetIsDeclaredAndFitsItsJob), and
-// about twice the job's 58.3 minutes on the v0.16.2 cut (dcn-2611062222587959). No
-// caller holds a shorter limit.
-const verifyCeilingMinutes = 125
-
-// verifyPlainTimeoutMinutes is the -timeout of the verify job's plain Test step:
-// twice its slowest package's 844 seconds on the v0.16.2 cut is about 28 minutes,
-// and the margin is left for that package's growth (dcn-2611062222587959).
-const verifyPlainTimeoutMinutes = 40
+// setOf is ss as a set.
+func setOf(ss []string) map[string]bool {
+	m := make(map[string]bool, len(ss))
+	for _, s := range ss {
+		m[s] = true
+	}
+	return m
+}
 
 // checkMacOSCeilingMinutes is the timeout-minutes of each shard of the macOS suite,
 // on the nightly run and on a release cut alike. The suite ran as one job until 2026-11-04, whose ceiling rose from
@@ -246,14 +308,18 @@ const macOSPackageTimeoutMinutes = 150
 // merge-group runs took 29 minutes and one was cancelled at 30 a second after
 // its race tests passed (dcn-2610280635092222); 60 since the job clock's watchdog,
 // at 40 under that cap, ended queue runs with no test failed
-// (iss-2611061904457784); 85 since dcn-2611062201286033, because the limit only
-// frees a stuck queue, so it sits just under the queue's own 90.
-const checkUbuntuCeilingMinutes = 85
+// (iss-2611061904457784); 85 from dcn-2611062201286033, because the limit only
+// frees a stuck queue, so it sat just under the queue's own 90. It is 115 since
+// the person raised the queue's cap to 120 on 2026-12-06 (dcn-2612060940111236),
+// in both ubuntu test jobs, leaving the check (ubuntu-latest) aggregator its five
+// minutes under that cap.
+const checkUbuntuCeilingMinutes = 115
 
-// checkPackageTimeoutMinutes is the -timeout of the check job's go test steps. A
+// checkPackageTimeoutMinutes is the -timeout of the ubuntu jobs' go test steps. A
 // slow package is not failed at the local gate's 40 minutes when the job has room,
-// and a hang in a package that starts within the job's first ten minutes still
-// fails at this timeout, ahead of the watchdog at 80 (dcn-2611062201286033).
+// and a hang in a package that starts early in the job still fails at this
+// timeout, ahead of the watchdog at 110 (dcn-2611062201286033,
+// dcn-2612060940111236).
 const checkPackageTimeoutMinutes = 70
 
 // packageTimeoutFitsItsWatchdog holds a job's package -timeout inside the job
@@ -338,9 +404,17 @@ func TestEachTestJobWarnsBeforeItsCap(t *testing.T) {
 			t.Errorf("%s step %q warns after %s, %s before the job's %s ceiling; the line sits %s before it",
 				where, checkWarnStep, warnAfter, ceiling-warnAfter, ceiling, lead)
 		}
-		if jobName == "check" && warnAfter >= queue {
-			t.Errorf("%s step %q warns after %s, not below the merge queue's %s cap in %s",
-				where, checkWarnStep, warnAfter, queue, rulesetMirror)
+		if testJob.file == ".github/workflows/ci.yml" {
+			if warnAfter >= queue {
+				t.Errorf("%s step %q warns after %s, not below the merge queue's %s cap in %s",
+					where, checkWarnStep, warnAfter, queue, rulesetMirror)
+			}
+			// Each ubuntu test job warns at 105, ten minutes under its 115
+			// (dcn-2612060940111236).
+			if want := checkUbuntuCeilingMinutes*time.Minute - lead; warnAfter != want {
+				t.Errorf("%s step %q warns after %s; want %s, ten minutes under the ubuntu jobs' %dm ceiling",
+					where, checkWarnStep, warnAfter, want, checkUbuntuCeilingMinutes)
+			}
 		}
 		// The cap the message names comes from the step's own env, held to the
 		// job's ceiling here, so the message cannot name a cap the job no longer
@@ -412,9 +486,10 @@ func TestEachTestJobWarnsBeforeItsCap(t *testing.T) {
 type ciTestJob struct{ file, job string }
 
 // ciTestJobs are the jobs that run go test under the job clock's watchdog: ci.yml's
-// check job and the shard job both of the macOS suite's callers reach.
+// two ubuntu test jobs and the shard job both of the macOS suite's callers reach.
 var ciTestJobs = []ciTestJob{
-	{".github/workflows/ci.yml", "check"},
+	{".github/workflows/ci.yml", ubuntuSuiteJob},
+	{".github/workflows/ci.yml", ubuntuLoopJob},
 	{macOSSuiteWorkflow, macOSShardJob},
 }
 
@@ -606,8 +681,8 @@ const outsideInternalPattern = "./cmd/..."
 // pattern to the module's packages less the race lane's.
 func TestTheOutsideInternalStepRunsWhatTheRaceLaneDoesNot(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	const where = ".github/workflows/ci.yml job check"
-	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), "check")
+	const where = ".github/workflows/ci.yml job " + ubuntuSuiteJob
+	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), ubuntuSuiteJob)
 	if !ok {
 		t.Fatalf("%s: no such job; the parser or the workflow changed shape", where)
 	}
@@ -652,8 +727,8 @@ func TestTheOutsideInternalStepRunsWhatTheRaceLaneDoesNot(t *testing.T) {
 // on 2026-10-30 with no test hung (iss-2610302058222905).
 func TestPlainTestStepRunsTheWholeModule(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	const where = ".github/workflows/ci.yml job check"
-	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), "check")
+	const where = ".github/workflows/ci.yml job " + ubuntuSuiteJob
+	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), ubuntuSuiteJob)
 	if !ok {
 		t.Fatalf("%s: no such job; the parser or the workflow changed shape", where)
 	}
@@ -809,13 +884,13 @@ func TestPreflightUnitStageRunsWhatCIPlainPassRuns(t *testing.T) {
 			plain = append(plain, strings.TrimPrefix(l, flags))
 		}
 	}
-	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), "check")
+	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), ubuntuSuiteJob)
 	if !ok {
-		t.Fatal(".github/workflows/ci.yml: no check job; the parser or the workflow changed shape")
+		t.Fatal(".github/workflows/ci.yml: no " + ubuntuSuiteJob + " job; the parser or the workflow changed shape")
 	}
 	guards, ok := workflowStepBlock(check, "Test (plain-only guards)")
 	if !ok {
-		t.Fatal(`.github/workflows/ci.yml job check: no "Test (plain-only guards)" step`)
+		t.Fatal(".github/workflows/ci.yml job " + ubuntuSuiteJob + `: no "Test (plain-only guards)" step`)
 	}
 	want := []string{outsideInternalPattern, strings.TrimPrefix(oneGoTest(t, "the check job's guards", guards), "go test -count=1 ")}
 	if !slices.Equal(plain, want) {

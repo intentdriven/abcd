@@ -38,8 +38,8 @@ type batchWant struct {
 	size int
 }
 
-// readSeenTips reads each of refs, reservation refs under TrackingPrefix
-// that the caller has already vetted, in order, each as readSeen(root, id,
+// readSeenTips reads each of refs, reservation refs under TrackingPrefix or
+// LegacyTrackingPrefix that the caller has already vetted, in order, each as readSeen(root, id,
 // ref, tree, fetchedAt, keep) reads it: the same tip, the same ok and the
 // same error.
 func readSeenTips(root string, refs []string, tree string, fetchedAt time.Time, keep bool) []tipRead {
@@ -53,7 +53,7 @@ func readSeenTipsWithin(g viewGit, root string, refs []string, tree string, fetc
 	bodies := batchedTipBodies(g, root, refs, budget)
 	out := make([]tipRead, len(refs))
 	for i, ref := range refs {
-		id := strings.TrimPrefix(ref, TrackingPrefix)
+		id := subject(ref)
 		if b, ok := bodies[ref]; ok {
 			// As readTip reads a commit within the bound: the object as
 			// storedGit hands it over, trailing whitespace trimmed, then
@@ -98,7 +98,7 @@ func batchedTipBodies(g viewGit, root string, refs []string, budget int) map[str
 	for _, r := range refs {
 		asked[r] = true
 	}
-	listing, err := g.stored(root, 1<<20, "for-each-ref", "--format=%(refname) %(objectname) %(objecttype)", TrackingPrefix)
+	listing, err := g.stored(root, 1<<20, "for-each-ref", "--format=%(refname) %(objectname) %(objecttype)", TrackingPrefix, LegacyTrackingPrefix)
 	if err != nil {
 		return nil
 	}

@@ -93,7 +93,7 @@ func TestLaunchDryRunRendersTheCut(t *testing.T) {
 			"---\nid: itd-73\nimpact: additive\n---\n\n# A Version Is A Fact\n\nthe version is derived.\n")
 		r.Commit("ship an intent")
 
-		out, err := shipIn(t, r, "launch", "--dry-run")
+		out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 		if code := exitCodeOf(err); code != 0 {
 			t.Fatalf("exit = %d, want 0\n%s\n%v", code, out, err)
 		}
@@ -130,7 +130,7 @@ func TestLaunchDryRunRendersTheCut(t *testing.T) {
 	t.Run("refused", func(t *testing.T) {
 		r := previewFixture(t)
 
-		out, err := shipIn(t, r, "launch", "--dry-run")
+		out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 		if code := exitCodeOf(err); code != 0 {
 			t.Fatalf("a refused cut changed the dry run's exit: %d, want 0\n%s\n%v", code, out, err)
 		}

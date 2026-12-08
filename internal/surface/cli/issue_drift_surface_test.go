@@ -105,7 +105,7 @@ func TestCaptureMigrateReportsThenApplies(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(repo, itdRel)); !strings.Contains(string(data), "\nrelated_issues: [iss-3]\n") {
 		t.Fatalf("the intent was not migrated:\n%s", data)
 	}
-	list := string(runCLI(t, "capture", "list", "--open"))
+	list := string(runCLI(t, "capture", "list", "--open", "--json"))
 	if !strings.Contains(list, "iss-3") {
 		t.Fatalf("the migrated record must read back:\n%s", list)
 	}

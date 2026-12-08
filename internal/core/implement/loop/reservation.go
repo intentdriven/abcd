@@ -2,7 +2,7 @@ package loop
 
 // reservation.go is the run's reservation on the shared remote
 // (itd-2609091034175565, spc-2610031753359849 spec 2): the run's key reserved
-// as `refs/heads/abcd-reserved/<key>` on origin, held for the copy the run
+// as `refs/heads/abcd/reserve/<key>` on origin, held for the copy the run
 // lives in, renewed by `implement step` at half its lease, fenced before the
 // landing arms a merge, and tombstoned once the run's last lane has landed. A
 // run whose state records no reservation (ReservedAt nil: one started before
@@ -914,7 +914,7 @@ func reservedNote(res claim.Result, err error, now time.Time) (reserved, error) 
 	if err != nil {
 		if errors.Is(err, claim.ErrBackOff) {
 			r := contend(StageReservation, CheckReservation, "", err.Error(),
-				"take other work; `abcd peers` lists the reservations on "+claim.Remote)
+				"take other work; `abcd peers --list` lists the reservations on "+claim.Remote)
 			r.recordFinished = errors.Is(err, claim.ErrFinished)
 			return reserved{}, r
 		}

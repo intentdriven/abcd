@@ -71,7 +71,12 @@ const (
 	ffMergeOptions   ffKind = "merge-options"
 )
 
-// ffKinds is every kind a declined result can carry.
+// ffKinds is every kind a declined result can carry. The drive's state stores
+// the kind in its checkout block (drivestate_checkout.go), so a kind added here
+// raises DriveStateVersion, and an older abcd refuses the newer file whole by its
+// version (parseDriveState) before it reads any kind. The drop of a block whose
+// kind is not listed here (readCheckout) defends against a file edited by hand or
+// damaged, not against a newer abcd's.
 var ffKinds = []ffKind{
 	ffOtherBranch, ffDetached, ffDiverged, ffInProgress, ffStaged, ffDirtyPath,
 	ffInTheWay, ffHiddenChange, ffSubmodule, ffTooLarge, ffLaneInProgress, ffGitRefused, ffReplaced,

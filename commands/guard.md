@@ -25,6 +25,14 @@ question where the badge shows, it also writes the waiting-on mode and the
 marker saying a question is open (below), and when it judges a sub-agent's write
 it keeps what it found (below).
 
+## Bare — the registry in force
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" guard` counts the hazards the registry in force
+refuses and those it warns about, warns when the guard is switched off or the
+repository's `.abcd/guard.json` layer was dropped, and names `abcd rules SHELL`,
+which lists every rule. It writes nothing. `--help` prints the sub-verbs;
+`--json` prints the same help.
+
 ## `check` — decide one command
 
 Pass the candidate on **stdin**, inside a quoted-delimiter heredoc:
@@ -830,7 +838,10 @@ answer:
   fetched; only a delete that touches origin asks the network, and a tip origin
   holds that this checkout has not fetched is refused until it is.
 - **In no worktree**: a branch checked out anywhere is refused.
-- **No live reservation**: an `abcd-reserved/` or `abcd-status/` branch is never
+- **No live reservation**: a branch in abcd's own folder, `abcd/` (a
+  reservation under `abcd/reserve/`, a status branch under `abcd/status/`, the
+  spot-check's store `abcd/spotcheck`), or under the names an older release
+  wrote (`abcd-reserved/`, `abcd-status/`, `abcd-spotcheck`), is never
   deleted by hand (`abcd reserve --sweep --apply` clears the spent ones), and a
   worktree a live reservation, a running loop or a process holds is refused, as
   is every worktree removal in a checkout that has never fetched the
@@ -2004,7 +2015,9 @@ both halves together, since a title has no room for a trailer. Neither check
 judges a body the line does not fix or the guard could not read, and the mention
 check judges nothing when any of the pull request's text is hidden from it (a
 variable title, a body on standard input): the hidden part may hold the
-declaration.
+declaration. A pull request's body holding an HTML comment outside a fenced
+block is a **warn** (`forge-text-comment`), naming its line: the rendered page
+hides it, and every gate reads it whole.
 
 It does not see: a body or a path the line does not fix (`--body "$BODY"`,
 `--body-file "$F"`, a substitution other than the `cat` document above), a body

@@ -20,8 +20,18 @@ them on the board (bare `/abcd:abcd`) and on a record's page
 (`/abcd:abcd <record-id>`), not by typing either.
 
 **What it does to the remote.** The command's documented meaning is a push: it
-writes one commit to the branch `abcd-reserved/<record-id>` on the remote named
-`origin`. The commit changes no file (its tree is the
+writes one commit to the branch `abcd/reserve/<record-id>` on the remote named
+`origin`, in the one folder, `abcd/`, that holds every branch abcd writes. A
+reservation an older release wrote as `abcd-reserved/<record-id>` is read as
+well, and the first act on it after writes `abcd/reserve/<record-id>` on top
+of it, so the new branch carries its history; nothing writes the old name, and
+a later release stops reading it. A subject held under both names is one
+reservation: the branch that carries the other's history is shown, else the
+one written later. A clone that wants none of abcd's branches keeps the whole
+folder out with one negative fetch refspec, `git config --add
+remote.origin.fetch '^refs/heads/abcd/*'`; abcd's own reads name their
+refspecs on the command line, which git reads in place of the configured ones,
+so they still see every reservation. The commit changes no file (its tree is the
 empty tree); its trailers name the record, the holder (by an opaque holder id,
 never the user's GitHub login), this working copy, the footprint and the
 lease. The commit's author and committer fields carry the user's git identity
@@ -828,7 +838,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd reserve iss-2609010000000001 --footprint internal/core/example/example.go`.
   - What usually follows:
     - `abcd reserve <record-id> --release`, once the work on the record is done.
-    - `abcd peers`, to see the reservation beside the others.
+    - `abcd peers --list`, to see the reservation beside the others.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

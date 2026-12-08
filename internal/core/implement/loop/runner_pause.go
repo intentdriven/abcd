@@ -502,6 +502,9 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 		Timeout:   timeout,
 		Work:      runner.LaunchWork{Run: runID, Lane: laneID, Await: aw.Receipt},
 	}
+	// What the agent does is asked for only where a drive takes it, with a count
+	// of what was lost fresh for this launch (driveevent.go).
+	lost := o.activityRequest(&req, runID, laneID, aw.Role)
 	// A drive holds what it wrote, so a line that rewrites the run in the agent's
 	// call is seen before anything is done on what the line wrote.
 	var watched [sha256.Size]byte
@@ -565,6 +568,7 @@ func dispatchAwait(ctx context.Context, repoRoot, runID string, steps Stages, o 
 	o.startingLaunch(aw.Role)
 	var held atomic.Bool
 	out, err := d.Dispatch(runner.OnOutputHeld(ctx, func() { held.Store(true) }), req)
+	o.activityDone(lost, runID, laneID, aw.Role)
 	o.failedLaunch(aw.Role, err, out.Failure)
 	if cerr := changed(); cerr != nil {
 		if rerr := release(); rerr != nil {

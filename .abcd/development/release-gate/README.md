@@ -13,30 +13,63 @@ Design of record: [`../plans/2026-07-11-iss35-semantic-release-gate.md`](../plan
 ## Deterministic gates (CI-enforced)
 
 The [`release.yml`](../../../.github/workflows/release.yml) `verify` job runs
-these, in order, on Linux (`ubuntu-latest`); `ci.yml`'s `check` job gates the
-merge on Linux as well. `release.yml` is authoritative; this list is the
-human-readable mirror. The macOS suite runs beside `verify` on the same commit
-(see *The macOS gate* below).
+these, in order, on Linux (`ubuntu-latest`). `release.yml` is authoritative;
+this list is the human-readable mirror. The macOS suite runs beside `verify` on
+the same commit (see *The macOS gate* below).
 
-1. Format (gofmt)
-2. Build
-3. Vet
-4. Test
-5. Test (race, internal)
-6. Record-lint (design-record drift gate)
-7. Docs-lint (docs-currency gate)
-8. Reviews-charter discipline (RD001-RD004)
-9. Smoke every command (self-discovering harness)
-10. Plugin archive reproduces the committed pin (fail-closed)
-11. The release tag names the released CHANGELOG version (fail-closed)
+1. Merge queue check passed on the released commit (fail-closed)
+2. Record-lint (design-record drift gate)
+3. Docs-lint (docs-currency gate)
+4. Reviews-charter discipline (RD001-RD004)
+5. Plugin archive reproduces the committed pin (fail-closed)
+6. The release tag names the released CHANGELOG version (fail-closed)
 
-Gate 11 runs on a real release only too: it refuses unless the release tag is
+`verify` runs no Linux test of its own. The merge queue already ran `ci.yml`'s
+`check (ubuntu-latest)` job (which passes only when `ubuntu-suite`, with format,
+build, vet and the plain and race passes, and `ubuntu-loop-race` both did) and
+its `smoke` job on exactly the commit a release cuts, because the queue merges
+the commit it tested. Running them again cost 55 to 85 Linux minutes a release
+attempt, and the only `verify` failures in a month were flaky tests on trees the
+queue had passed (iss-2612031238180751). Gate 1 reads that run instead, with
+the job token's `actions: read` alone, in two REST reads. The first lists this
+repository's workflow runs for the released commit that the `merge_group` event
+started, every page of them, and keeps each run of `.github/workflows/ci.yml`
+in this repository at that commit. Exactly one such run must remain: none
+refuses, and so do several, rather than choose between them. A re-run is
+another attempt of the same run and keeps its id, so re-running a job does not
+add a run. The second read lists that run's jobs in its latest attempt, and
+Gate 1 requires **both** `check (ubuntu-latest)` and `smoke` there: exactly one
+job of each name, each in that run, on the released commit, completed with
+success, and each the job of its own check run in this repository. Only a job
+of the run counts; a check run made through the Checks API is never one. A
+pull-request or dispatched run, another workflow file, another repository or
+commit, a job that failed, was skipped or cancelled or has not finished, a job
+missing from the run, a read that fails, and a commit with no such run all
+refuse, before anything is checked out. A commit that never went through the
+queue is the last case: a rehearsal dispatched on a branch head is refused here
+by design, and one dispatched on the default branch's tip, which the queue
+tested, passes. The refusal tags nothing; land the change through the queue,
+and its push starts the release again.
+
+Gate 1 finds the run from the commit's runs, not from its check suites, so the
+nightly, dispatched and retried runs that gather on a default-branch tip that
+does not move never crowd it out: a late re-release of an old tag reads the same
+single queue run. The one ambiguity it refuses is two distinct `merge_group`
+runs of `ci.yml` on one commit: a queue entry starts one run, and its re-runs
+are attempts of that run.
+
+The ruleset still requires `smoke` and `check (ubuntu-latest)` at merge
+(`.abcd/work/rulesets/main-protection.json`); Gate 1 checks both again on the
+released commit, so a ruleset change that dropped either from the required list
+would not let a commit whose run did not pass it reach a release.
+
+Gate 6 runs on a real release only too: it refuses unless the release tag is
 `v` plus the version `record-lint --released-version` reads from the released
-tree, the reader the semantic receipts are bound with. Gate 10 refuses such a
-tag first on this repository's own release; gate 11 is the check a scaffolded
+tree, the reader the semantic receipts are bound with. Gate 5 refuses such a
+tag first on this repository's own release; gate 6 is the check a scaffolded
 repository, which has no archive gate, relies on (iss-2609251945586202).
 
-Gate 10 runs on a real release only (a rehearsal has no release tag to bind). It
+Gate 5 runs on a real release only (a rehearsal has no release tag to bind). It
 re-renders the release's plugin archive from the tagged commit and refuses unless
 its SHA-256 is the one the ship pinned in `.claude-plugin/marketplace.json`
 ([adr-2609231048308186](../decisions/adrs/2609231048308186-the-catalog-pins-the-latest-release-s.md)).
@@ -91,12 +124,15 @@ it starts the release again.
 
 The five shards take every macOS runner the account has, so shard n of a cut and
 shard n of the nightly suite take turns in the concurrency group `macos-shard-<n>`,
-which queues them first in first out and cancels neither. A cut that meets a
-nightly shard running waits for it before its own starts: about 45 minutes for a
-healthy shard, and up to that shard's 160-minute ceiling for a hung one. Cancelling
-the waiting release shard and re-running it puts it at the back of the group's
-queue. To hurry a cut past a hung nightly shard, cancel the nightly run instead, and
-the waiting release shard starts.
+which queues every waiting run in order, up to GitHub's limit of 100, and cancels neither. A cut's
+shard waits for every shard ahead of it in its group: the nightly suite's, that of a
+suite started by hand on `ci.yml`, and that of a rehearsal of `release.yml`, all of
+which run the same shards. Each takes about 45 minutes when healthy and up to its
+160-minute ceiling when hung, so a cut behind one running shard and one queued
+shard can wait up to 320 minutes, and longer for each further shard queued ahead.
+Cancelling the waiting release shard and re-running it puts it at the back of the
+group's queue. To hurry a cut, cancel the runs whose shards are ahead of it, the one
+running and every one queued before it; the release shard starts once it is first.
 
 A job's `timeout-minutes` starts when a runner takes it, so the wait for a macOS
 runner has no ceiling of its own. While a run waits, a later push to `main` queues
@@ -108,7 +144,8 @@ repository pays for each macOS minute.
 
 ## Enforced at merge only
 
-`verify` is a subset of what CI enforces at merge, not a substitute for it: the
+`verify` reads two of the merge gate's checks and does not repeat them, and the
+rest of what CI enforces at merge it does not re-check at all: the
 merge gate additionally runs the issue-resolution gate (RS001-RS003 plus its
 cases), the site-render gate, secret scanning, the workflow audit, dependency
 review, `govulncheck`, the attribution gate and the external review. The macOS

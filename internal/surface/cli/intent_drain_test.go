@@ -363,13 +363,20 @@ func TestIntentAuditOwedRefusesANegativeCapFirst(t *testing.T) {
 		t.Fatalf("the history was walked before the cap was refused: %q", stderr)
 	}
 	help := string(runCLI(t, "intent", "audit", "--help"))
-	owedLine := ""
+	owedLine, inOwed := "", false
 	for _, l := range strings.Split(help, "\n") {
 		// The flag's name is the line's first field; pflag writes a boolean
 		// flag as `--owed[=true|false]`, so the suffix is trimmed before the
-		// name is compared.
-		if f := strings.Fields(l); len(f) > 0 && strings.TrimSuffix(f[0], "[=true|false]") == "--owed" {
-			owedLine = l
+		// name is compared. The help folds within 80 columns, so the entry's
+		// indented continuation lines belong to it too.
+		f := strings.Fields(l)
+		switch {
+		case len(f) > 0 && strings.TrimSuffix(f[0], "[=true|false]") == "--owed":
+			owedLine, inOwed = l, true
+		case inOwed && len(f) > 0 && strings.HasPrefix(l, "  ") && !strings.HasPrefix(f[0], "-"):
+			owedLine += " " + strings.Join(f, " ")
+		default:
+			inOwed = false
 		}
 	}
 	if !strings.Contains(owedLine, "writes") {

@@ -41,6 +41,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/issuemention"
 	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -60,6 +61,9 @@ const personQuoteKind = lint.PersonQuoteKind
 type outboundReport struct {
 	Label    string            `json:"label"`
 	Findings []scanner.Finding `json:"findings"`
+	// Warnings are reported and never refuse: an HTML comment in a
+	// pull-request body.
+	Warnings []scanner.Finding `json:"warnings,omitempty"`
 	Policy   string            `json:"policy"`
 }
 
@@ -79,7 +83,10 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 			"comment, a release note — against abcd's outbound policy: never a live\n" +
 			"agent-session URL, never a tool's own attribution footer, and never a\n" +
 			"quotation of a person (the product thinker, the technical facilitator or\n" +
-			"the person given a quoting word and then a quoted span).\n\n" +
+			"the person given a quoting word and then a quoted span). With --label pr-body\n" +
+			"it also holds the body to RS004, refusing an issue id no Resolves: or Refs:\n" +
+			"line declares, and warns, without refusing, of an HTML comment, which the\n" +
+			"rendered page hides and every gate reads.\n\n" +
 			"Reads FILE, or standard input when FILE is absent or `-`. It REPORTS and REFUSES;\n" +
 			"it never rewrites the text it was given, because the text belongs to whoever\n" +
 			"wrote it. Exit 0 clean, 1 the artefact is refused, 2 the check could not run.",
@@ -105,9 +112,14 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "lint outbound: " + scrubPaths(checkErr)}
 			}
 			findings = append(findings, personQuoteFindings(text)...)
+			var warnings []scanner.Finding
+			if label == prBodyLabel {
+				findings = append(findings, prMentionFindings(text)...)
+				warnings = prCommentWarnings(text)
+			}
 
 			if *asJSON {
-				report := outboundReport{Label: label, Findings: findings, Policy: scanner.OutboundPolicy}
+				report := outboundReport{Label: label, Findings: findings, Warnings: warnings, Policy: scanner.OutboundPolicy}
 				if report.Findings == nil {
 					report.Findings = []scanner.Finding{}
 				}
@@ -122,6 +134,7 @@ func newLintOutboundCommand(asJSON *bool) *cobra.Command {
 				}
 			} else {
 				renderOutboundHuman(cmd.OutOrStdout(), label, findings)
+				renderOutboundWarnings(cmd.OutOrStdout(), warnings)
 			}
 
 			if len(findings) > 0 {
@@ -154,6 +167,58 @@ func personQuoteFindings(text string) []scanner.Finding {
 		})
 	}
 	return out
+}
+
+// prBodyLabel is the --label that names a pull-request body, which is also
+// held to RS004's pull-request form and warned of an HTML comment
+// (iss-2612052215175468).
+const prBodyLabel = "pr-body"
+
+// The kinds a pull-request body's own findings carry.
+const (
+	undeclaredMentionKind = "rs004:undeclared_issue_mention"
+	htmlCommentKind       = "pr-body:html_comment"
+)
+
+// prMentionFindings is RS004 over a pull-request body, as CI's
+// issue-resolution gate applies it (check-issue-resolution.sh pr, through
+// issuemention): each issue id the body names that no `Resolves:` or `Refs:`
+// line declares, at the line it is first named. A hard fail, since the hosted
+// check refuses the pull request for it after it is public.
+func prMentionFindings(text string) []scanner.Finding {
+	var out []scanner.Finding
+	for _, id := range issuemention.Undeclared("", text) {
+		out = append(out, scanner.Finding{
+			Line: issuemention.FirstLine(text, id), Column: 1, Kind: undeclaredMentionKind,
+			Severity: scanner.SeverityHardFail,
+			Suggested: id + " is named without a declaration: add 'Resolves: " + id + "' if this change fixes it, or 'Refs: " + id +
+				"' if it is touched but not fixed, on a line of its own (RS004)",
+		})
+	}
+	return out
+}
+
+// prCommentWarnings is a warning for each HTML comment a pull-request body
+// opens outside a fenced block: the rendered page hides it and every gate
+// reads it whole.
+func prCommentWarnings(text string) []scanner.Finding {
+	var out []scanner.Finding
+	for _, line := range issuemention.CommentLines(text) {
+		out = append(out, scanner.Finding{
+			Line: line, Column: 1, Kind: htmlCommentKind, Severity: scanner.SeverityWarn,
+			Suggested: "an HTML comment is hidden on the rendered pull request and read whole by every gate; move what it says into the visible body, or drop it",
+		})
+	}
+	return out
+}
+
+// renderOutboundWarnings writes the warnings after the verdict.
+func renderOutboundWarnings(w io.Writer, warnings []scanner.Finding) {
+	fr := summaryFrame(w, false)
+	for _, f := range warnings {
+		fmt.Fprintf(w, "  ! line %d, column %d — %s (a warning; it does not refuse)\n", f.Line, f.Column, wholeField(fr, f.Kind))
+		fmt.Fprintf(w, "      fix: %s\n", wholeField(fr, f.Suggested))
+	}
 }
 
 // outboundArtefact resolves the text to judge: the positional file, or stdin when

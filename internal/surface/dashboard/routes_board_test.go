@@ -82,7 +82,7 @@ func startBoardServerTuned(t *testing.T, src coredash.Sources, tune func(*http.S
 	port := raw.Addr().(*net.TCPAddr).Port
 	ts := &testServer{addr: raw.Addr().String(), spy: &handlerSpy{}, seen: &seenSpy{}, nonce: []byte("0123456789abcdef0123456789abcdef")}
 	sc := newSelfCheck(ts.nonce, nil)
-	ts.gl = newGatedListener([]net.Listener{raw}, newGate(passing().lookup, loopbackPrefixes, sc))
+	ts.gl = newGatedListener([]net.Listener{raw}, newGate(passing().lookup, loopbackPrefixes, sc, ""))
 	board := newBoardServer(coredash.NewHolder(src))
 	if tuneBoard != nil {
 		tuneBoard(board)

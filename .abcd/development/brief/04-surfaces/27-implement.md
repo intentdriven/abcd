@@ -437,8 +437,10 @@ shut only by another live `go test -race` run, a race waiter queued ahead of
 it by the same rule (started earlier, or within two seconds of it with the
 lower pid) or running its command, the load limit, memory pressure at or
 above the floor or its settle after the pressure falls, and the race gate's own hold, so race stages are kept apart among the preflights
-whose checkouts have the race gate, one at a time within an account and across
-accounts all but a narrow window: a race waiter exits as it opens, before its
+whose checkouts have the race gate, one at a time within an account (or as
+many as the person's own `load.race_runs` allows, two at most, each race
+stage's `-p` then at most the cores divided among the live race runs) and one
+at a time across accounts all but a narrow window: a race waiter exits as it opens, before its
 preflight's race run shows in the table, and after a pid wrap two race waiters
 whose start and pid disagree can both open: one of v0.15.1 and an earlier one
 of the start order with a higher pid wait on neither, and two of the start
@@ -583,11 +585,36 @@ and record verbs, each over the run's state file in the checkout's local tier ([
 checks and the step interface). The status render reads every run, or the one
 named, and writes only the renewal of a due reservation of each run it shows,
 logged in the run record as a step logs it. Above the runs, for one run as for all, it prints
-the drive's state as `drive: <line>`, the line the drive's terminal and the board's facilitator view show, composed
+the drive's state as `drive: <line>`, the line the drive's log, its plain lines and the board's facilitator view show, composed
 from the value a drive stores in the checkout and read through the loop, which reads a drive
 whose process is gone as `stopped`, and its machine-readable form carries the value and the
-line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). With no state file it
-says nothing; where a file is there and shows no line it says why on stderr. For each run it names the slots in use out of the run's ceiling,
+line under `drive` ([`35-drain.md`](35-drain.md), the drive's state). Under that line, where
+the drive's last fast-forward of the checkout to origin's default branch was declined (at
+its start or between lanes, `checkoutff.go`), it prints `checkout: <n> behind
+origin/<default> since <time>, not fast-forwarded: <why>`, the time worded as the board
+words a wait's end and every word masked, and the machine-readable form carries the block as
+`checkout` in the drive's value; a fast-forward that moved, or a checkout found level,
+clears it (spc-2611251808377435 step 6), and a drive that reads `stopped`, gone or on its
+own last line, shows none, since nothing keeps the block current once the drive no longer
+runs (iss-2612051001121350). A block naming a kind this abcd does not know is
+dropped and the line reads `checkout: not shown: <why>` instead (iss-2612051000577109).
+That drop is a defence against a file edited by hand or damaged: a kind added to the list
+raises the file's version, so a file a newer abcd wrote is refused whole by its version and
+shows no drive line, and never reaches the drop. With no state file it
+says nothing; where a file is there and shows no line it says why on stderr. Under those lines it
+prints what the last drive left the person, from `.abcd/.work.local/logs/drive-yours.json`, the
+list a drive's writer keeps whole by rename each time the set of the person's issues changes:
+the drive's log, then each issue handed back or held with the yours mark and its whole id, its
+title, what is asked led by the outcome's word (`handed back` or `held`) and wrapped at word
+breaks, and its command whole on a line of its own. The file holds no command; each is composed
+on read from the issue's, the intent draft's or the run's whole id, so nothing written into the
+file is shown as a command to type. Every word read from it is masked and cut, since the file
+may have been changed since the drive wrote it; an entry whose id or route is not whole, or
+whose ask is not one of the loop's own wordings, and a log that is not a path in the drive's
+logs folder or that git tracks, are not shown, and stderr names each. Its machine-readable form
+carries the same fields under `yours`. With no list it says nothing; a list that cannot be
+read, is newer or is tracked by git (a drive keeps it, as it keeps its state, for this checkout
+alone, so neither is read where a commit carried it) shows nothing and says why on stderr. For each run it names the slots in use out of the run's ceiling,
 every lane alive with its stage and each agent it awaits, and each held lane with
 its cause, the head judged, the landing step it stopped before and the two flags
 that decide it. The step verb performs the run's next move and exits (a lane's
@@ -1017,7 +1044,9 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 Sub-verbs: `abcd implement check`, `abcd implement claim`, `abcd implement heartbeat`, `abcd implement join`, `abcd implement leave`, `abcd implement load`, `abcd implement log`, `abcd implement mode`, `abcd implement outage`, `abcd implement receipt`, `abcd implement record`, `abcd implement release`, `abcd implement report`, `abcd implement resume`, `abcd implement status`, `abcd implement step`, `abcd implement stop`, `abcd implement widen`.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--list` | bool |
 
 ### `abcd implement check`
 
@@ -1073,6 +1102,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |
 | `--timeout` | duration |

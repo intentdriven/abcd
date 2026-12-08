@@ -32,7 +32,8 @@ The following are non-negotiable invariants — any architectural choice that vi
    The reservations on the shared remote (itd-2609091034175565) are fetched
    and pushed only by verbs whose documented meaning says so: `reserve`, whose
    meaning is one fetch of the reservations and one push to the record's
-   `abcd-reserved/` branch, and, for a release, the forge client's withdrawal,
+   `abcd/reserve/` branch (reading the `abcd-reserved/` branches an older
+   release wrote as well), and, for a release, the forge client's withdrawal,
    admission and re-arming of armed merges, with a comment on each pull request
    ([`37-reserve.md`](../04-surfaces/37-reserve.md)); `reserve --sweep`, whose meaning is one fetch of
    the reservations and the default branch and, with `--apply`, one push per
@@ -126,8 +127,9 @@ The following are non-negotiable invariants — any architectural choice that vi
    person's but carries neither a GitHub no-reply address nor a machine key;
    (b) git's identity is not a person's (unset, or a machine's), in which case
    the machine key is skipped.
-   The status branches (itd-2609151838312703, `abcd-status/<holder id>` on
-   `origin`, one per person; a branch made before the holder id is named by a
+   The status branches (itd-2609151838312703, `abcd/status/<holder id>` on
+   `origin`, one per person, the `abcd-status/<holder id>` an older release
+   wrote read as well; a branch made before the holder id is named by a
    username) are fetched and pushed only by verbs whose
    documented meaning says so: `announce`, whose meaning is one listing of
    the status branches on origin (`git ls-remote`), then one fetch of the
@@ -214,8 +216,9 @@ The following are non-negotiable invariants — any architectural choice that vi
    around each such delete, and the reservation sweep's workflow started
    through the forge client (`gh workflow run`) with its newest run read
    back. It never pushes a reservation deletion itself.
-   The spot-check's store (itd-2610301750162657, `abcd-spotcheck` on
-   `origin`) is fetched and pushed only where a landing has just been proved:
+   The spot-check's store (itd-2610301750162657, `abcd/spotcheck` on
+   `origin`, read from `abcd-spotcheck` while only an older release's name
+   holds it) is fetched and pushed only where a landing has just been proved:
    `land` once a re-run finds the branch landed, and `implement step` once a
    lane's landing is proved, whose meaning includes the spot-check's
    observation. While the window has not passed the observation reads the

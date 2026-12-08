@@ -281,6 +281,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	var viewFlag, formatFlag string
 	var agentHelp bool
 	var showVersion bool
+	var editRecord bool
+	var listItems bool
 
 	root := &cobra.Command{
 		Use: "abcd [<record-id>]",
@@ -305,6 +307,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 		// declares a pre-run hook of its own, which would replace this one.
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			installNextSteps(cmd, asJSON, nextFor)
+			installLedgerNotes(cmd, asJSON)
 			return nil
 		},
 		// Bare answers "what can I do"; `abcd <id>` answers "what is this, and
@@ -331,7 +334,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				if len(args) > 0 {
 					return &exitError{Code: 2, Msg: "--version takes no argument; run `abcd --version`"}
 				}
-				for _, f := range []string{"view", "format"} {
+				for _, f := range []string{"view", "format", "list"} {
 					if cmd.Flags().Changed(f) {
 						return &exitError{Code: 2, Msg: fmt.Sprintf("--version answers alone; --%s chooses how the board is drawn, so pass one or the other", f)}
 					}
@@ -352,12 +355,26 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			if asJSON && cmd.Flags().Changed("format") {
 				return &exitError{Code: 2, Msg: "--json and --format each choose the board's form; pass one of them"}
 			}
+			// --list draws the summary's items as rows; --format names another
+			// form, so the two are one question asked twice. --json carries
+			// every item whichever is asked.
+			if listItems && cmd.Flags().Changed("format") {
+				return &exitError{Code: 2, Msg: "--list and --format each choose the board's form; pass one of them"}
+			}
 			if len(args) == 1 {
-				for _, f := range []string{"view", "format"} {
+				for _, f := range []string{"view", "format", "list"} {
 					if cmd.Flags().Changed(f) {
 						return &exitError{Code: 2, Msg: fmt.Sprintf("--%s chooses how the board is drawn; a record id's answer has one form, so pass one or the other", f)}
 					}
 				}
+			}
+			// --edit opens a record's file, so it needs the record and answers
+			// in the editor, not on stdout.
+			switch {
+			case editRecord && len(args) == 0:
+				return &exitError{Code: 2, Msg: "--edit opens one record's file; name it: abcd <id> --edit (nothing opened)"}
+			case editRecord && asJSON:
+				return &exitError{Code: 2, Msg: "--edit opens the record in your editor and prints nothing, so it takes no --json (nothing opened)"}
 			}
 			cwd, err := os.Getwd()
 			if err != nil {
@@ -380,30 +397,39 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 					if root, rerr := capture.LedgerRoot(cwd); rerr == nil {
 						if !asJSON {
 							id := ledgerIdentityOf(root)
-							fmt.Fprintf(cmd.ErrOrStderr(), "abcd: ledger of %s%s\n",
-								termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+							sayLedger(cmd, fmt.Sprintf("abcd: ledger of %s%s",
+								termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 						}
 						emit = func(w io.Writer, asJSON bool, v any, text func(io.Writer)) error {
 							return renderLedger(w, asJSON, root, v, text)
 						}
 					}
 				}
+				// The file's root: the ledger's for an issue, the checkout's
+				// for every other family; d.Path is relative to it.
+				fileRoot := cwd
+				if r, rerr := gitutil.CheckoutRoot(cwd, "the record"); rerr == nil {
+					fileRoot = r
+				}
+				if strings.HasPrefix(args[0], "iss-") {
+					if r, rerr := capture.LedgerRoot(cwd); rerr == nil {
+						fileRoot = r
+					}
+				}
+				abs := filepath.Join(fileRoot, filepath.FromSlash(d.Path))
+				if editRecord {
+					if err := recordOpener().open(abs); err != nil {
+						return &exitError{Code: 2, Msg: "abcd " + args[0] + ": " + err.Error()}
+					}
+					return nil
+				}
 				return emit(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
-					// Title and link values come from record files a hostile
-					// clone can shape — sanitise before the terminal.
-					fmt.Fprintf(w, "%s (%s, %s) — %s\n", d.ID, d.Family, d.Status, termsafe.Sanitize(d.Title))
-					fmt.Fprintf(w, "  path: %s\n", termsafe.Sanitize(d.Path))
-					for _, k := range slices.Sorted(maps.Keys(d.Links)) {
-						fmt.Fprintf(w, "  %s: %s\n", k, termsafe.Sanitize(d.Links[k]))
-					}
-					for _, m := range d.NextMoves {
-						fmt.Fprintf(w, "  next: %s\n", termsafe.Sanitize(m))
-					}
-					// The reservation as last fetched, from disk alone; its
-					// holder is a username a writer chose, so it is masked.
-					if d.Reservation != nil {
-						fmt.Fprintf(w, "  reservation: %s\n", termsafe.Sanitize(d.Reservation.Text))
-					}
+					// The text is a summary (record_summary.go): the record's
+					// text, its link, its state and its next move; the links
+					// and every next move are --json's. Title and link values
+					// come from record files a hostile clone can shape, so the
+					// renderer masks every string before the terminal.
+					writeSummary(w, recordSummary(d, record.WebLink(fileRoot, d.Path)), noColor)
 				})
 			}
 			// The banner: interactive-TTY bare invocation only, per adr-49 —
@@ -425,7 +451,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			st.Dir = fsutil.DisplayPath(st.Dir)
 			ver := core.NewVersion()
 			peersLine, worktreesLine := boardScan(cwd, cmd.ErrOrStderr())
-			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr())}
+			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr()), InUse: boardInUse(cwd)}
 			// One renderer draws both views in both forms; the surface reads
 			// the window, the colour rung and the locale and hands them in
 			// (spc-2610031844142274). In a pipe the board is drawn at Mono and
@@ -440,7 +466,23 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				ASCII: !term.UTF8Locale(os.Getenv),
 			}
 			return render(cmd.OutOrStdout(), asJSON, bo, func(w io.Writer) {
-				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard()}, frame) {
+				// The board, its form not named, is a summary in either view
+				// (board_summary.go), and --list its items as rows; `--format
+				// text` keeps the full rows, and the markdown form is the
+				// board's own render.
+				switch {
+				case listItems:
+					writeSummary(w, boardListSummary(bo), noColor)
+					return
+				case cmd.Flags().Changed("format"):
+				case view == board.Facilitator:
+					writeSummary(w, facilitatorSummary(st, bo), noColor)
+					return
+				default:
+					writeSummary(w, productSummary(st, bo), noColor)
+					return
+				}
+				for _, l := range board.Render(board.Input{Dir: st.Dir, Status: bo.Status, Rows: boardRows(st, bo), Version: ver, Merges: bo.Facilitator.merges(), Drive: bo.Drive.forBoard(), InUse: bo.InUse}, frame) {
 					fmt.Fprintln(w, l)
 				}
 			})
@@ -459,7 +501,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// the bare invocation (spc-2610031844142274, open question 1).
 	enumFlag(root.Flags(), &viewFlag, "view", "", "the board's view: ", boardViews, " (default product)")
 	enumFlag(root.Flags(), &formatFlag, "format", "", "the board's form: ", boardForms,
-		" (default text); markdown is a list a host session pastes unchanged")
+		" (default text); markdown is a list a host session pastes unchanged; with no form named either view is a summary, and text names its full rows")
+	// Root-local for the same reason: the board's items exist only on the bare
+	// invocation.
+	root.Flags().BoolVar(&listItems, "list", false,
+		"list the board's items, one row each: what is building, then what is ready to build in pick order, by id and title")
 	// Root-local for the same reason: only the root's help has blocks (itd-146).
 	root.Flags().BoolVar(&agentHelp, "agent", false,
 		"with --help, list the verbs agents and hosts call as well, each naming the page to read next")
@@ -470,6 +516,9 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// word as the flag's argument placeholder.
 	root.Flags().BoolVar(&showVersion, "version", false,
 		"print abcd's version, install mode, and vintage, from disk alone (the release check is: abcd update --check)")
+	// Root-local: only a record id's answer has a file to open.
+	root.Flags().BoolVar(&editRecord, "edit", false,
+		"with a record id, open the record's file: in $VISUAL or $EDITOR at a terminal, else with the system's text-file handler")
 
 	root.AddCommand(newUpdateCommand(&asJSON))
 	root.AddCommand(newModeCommand(&asJSON))
@@ -500,14 +549,20 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	root.AddCommand(newGuardCommand(&asJSON))
 	root.AddCommand(newIdentityCommand(&asJSON))
 
-	var launchDryRun, launchDeepSmoke, launchFetchBaseline bool
-	var launchBaseline string
+	var launchDryRun, launchDeepSmoke, launchFetchBaseline, launchList bool
+	var launchBaseline, launchShow string
 	launchCmd := &cobra.Command{
-		Use: "launch",
+		Use: "launch [--dry-run [--list | --show <part>]]",
 		Long: "Preview the release bundle and run the release gates with --dry-run; nothing is\n" +
 			"published. The preview also renders the release cut the next `launch ship` would\n" +
 			"make: the derived version, the deciding impact, the records, and the guard verdict.\n" +
 			"A refused cut is reported, and changes nothing about the preview's exit.\n\n" +
+			"The text is a summary: a short warning for each gate not run or verdict not known,\n" +
+			"then the secret or PII hits and the other refusals a cut would meet, the checks\n" +
+			"that passed, the stale markers and the records in the next cut, each with the\n" +
+			"command that shows it, and the command to run next. --show <part> lists one part\n" +
+			"(" + strings.Join(launchShowParts, ", ") + "); --list prints the whole bundle\n" +
+			"report and the cut. --json carries everything whichever is asked.\n\n" +
 			"The dirty-tree gate compares the working tree with HEAD byte for byte. The repository's\n" +
 			"content filters (filter.<name>.clean, .smudge and .process) are switched off for that\n" +
 			"comparison, so no program a filter names runs. A filter the repository marks required\n" +
@@ -526,6 +581,14 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			}
 			if !launchDryRun {
 				return fmt.Errorf("abcd launch: pass --dry-run to preview the bundle (publishing is not wired at this stage)")
+			}
+			switch {
+			case launchList && cmd.Flags().Changed(launchShowFlag):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --list shows the whole preview and --show one part of it; give one of them"}
+			case cmd.Flags().Changed(launchShowFlag) && !slices.Contains(launchShowParts, launchShow):
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show takes " + strings.Join(launchShowParts, ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(launchShowFlag) && asJSON:
+				return &exitError{Code: 2, Msg: "abcd launch --dry-run: --show narrows the text to one part, and --json already carries every part; leave one out"}
 			}
 			// The preview carries the release cut, which is a fact about the
 			// repository, so the whole preview reads the checkout root wherever
@@ -586,72 +649,26 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			pre.Cut = reportCut(cut)
 			rep.ReportPath, rep.ReportError = writePreflight(cwd, pre)
 			preview := launchPreview{DryRunReport: rep, Cut: cut, CutError: cutErr}
+			if b, why := cutBlockers(cwd); why == "" {
+				preview.Blockers = &b
+			} else {
+				preview.BlockersError = why
+			}
 			return render(cmd.OutOrStdout(), asJSON, preview, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd launch (dry-run) — version %s\n", rep.Version)
-				fmt.Fprintf(w, "  artefact kind:  %s\n", rep.Kind)
-				fmt.Fprintf(w, "  scanned tree:   %s\n", rep.ScannedTree)
-				fmt.Fprintf(w, "  files bundled:  %d\n", len(rep.Bundle.Included))
-				fmt.Fprintf(w, "  scan hardfails: %d\n", rep.Scan.HardFails)
-				for _, g := range rep.Gates {
-					if g.Name == "citation-baseline" && g.Status == "ran" {
-						fmt.Fprintf(w, "  citations:      %s\n", termsafe.Sanitize(g.Detail))
-					}
-					// A passing macOS suite names its run, commit and ages here;
-					// a failure or a doubt is among the refusals or warnings below.
-					if g.Name == "macos-suite" && g.Status == "ran" && len(g.Findings) == 0 {
-						fmt.Fprintf(w, "  macOS suite:    %s\n", termsafe.Sanitize(g.Detail))
-					}
+				switch {
+				case launchList:
+					renderLaunchList(w, preview)
+				case cmd.Flags().Changed(launchShowFlag):
+					renderLaunchShow(w, preview, launchShow)
+				default:
+					writeSummary(w, launchSummary(preview), false)
 				}
-				// Every row that did not run — host-run, not_armed,
-				// not_implemented — is staged here with its status and why: a
-				// row only --json shows is invisible to everyone who does not
-				// know to ask (iss-2608231226342272, iss-2609251827290265). The
-				// semantic-receipt row is among them, and is the one a release
-				// fails on most expensively.
-				for _, g := range rep.Gates {
-					if g.Status != "ran" {
-						fmt.Fprintf(w, "  not run:        %s (%s) — %s\n",
-							termsafe.Sanitize(g.Name), termsafe.Sanitize(g.Status), termsafe.Sanitize(g.Detail))
-					}
-				}
-				renderDeepSmoke(w, rep.DeepSmoke)
-				renderParity(w, rep.Parity)
-				// The cut below lists the same targeted intents and says which
-				// it moves, so they are listed here only when it was not read.
-				if preview.Cut == nil {
-					for _, tg := range rep.Targets {
-						fmt.Fprintf(w, "  targeted:       %s\n", targetLine(tg))
-					}
-				}
-				fmt.Fprintf(w, "  would publish:  %v\n", rep.WouldPublish)
-				for _, reason := range rep.WouldRefuseOn {
-					// Each reason embeds a raw repo filename (a control-char-rejected
-					// path carries the offending bytes), so it is untrusted terminal
-					// output and passes through the canonical sanitiser, matching the
-					// citation line above.
-					fmt.Fprintf(w, "  would refuse on: %s\n", termsafe.Sanitize(reason))
-				}
-				// Warn-tier concerns refuse nothing, so they are printed apart
-				// from the refusals — but printed: a warning only --json shows is
-				// one nobody reads.
-				for _, warning := range rep.Warnings {
-					fmt.Fprintf(w, "  warning:        %s\n", termsafe.Sanitize(warning))
-				}
-				if rep.ReportPath != "" {
-					fmt.Fprintf(w, "  report:         %s\n", termsafe.Sanitize(rep.ReportPath))
-				} else {
-					fmt.Fprintf(w, "  report:         not written — %s\n", termsafe.Sanitize(rep.ReportError))
-				}
-				if preview.Cut == nil {
-					fmt.Fprintf(w, "  cut:            not read — %s\n", termsafe.Sanitize(preview.CutError))
-					return
-				}
-				fmt.Fprintln(w)
-				renderCut(w, "abcd launch --dry-run", *preview.Cut)
 			})
 		},
 	}
 	launchCmd.Flags().BoolVar(&launchDryRun, "dry-run", false, "preview the launch bundle, its gates and the release cut without publishing")
+	launchCmd.Flags().BoolVar(&launchList, launchListFlag, false, "with --dry-run, print the whole bundle report and the release cut")
+	launchCmd.Flags().StringVar(&launchShow, launchShowFlag, "", "with --dry-run, list one part of the preview: "+strings.Join(launchShowParts, ", "))
 	launchCmd.Flags().BoolVar(&launchDeepSmoke, "deep-smoke", false,
 		"also run the installability smoke's deep tier: render every command, skill and agent page's help in an isolated subprocess (always on in the cut)")
 	launchCmd.Flags().StringVar(&launchBaseline, "baseline", "",
@@ -663,9 +680,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	// off one command because they gate the same event.
 	launchCmd.AddCommand(newLaunchShipCommand(&asJSON))
 	// `archive` is the release gate's half of the pinned plugin archive
-	// (adr-2609231048308186): the ship pins the archive's digest, the release
-	// workflow re-renders it from the tagged commit and refuses a mismatch.
+	// (adr-2609231048308186): the release workflow renders it from the tagged
+	// commit and publishes it, and `pin` moves the marketplace entry to it once
+	// the release serves it (iss-2612040956085416).
 	launchCmd.AddCommand(newLaunchArchiveCommand(&asJSON))
+	launchCmd.AddCommand(newLaunchPinCommand(&asJSON))
 	// `scaffold` writes the changelog-driven release machinery (release.yml,
 	// auto-release.yml, runbook) into a managed repo that lacks it (itd-93). It
 	// extends 04-launch because launch already owns how a release is cut and gated.
@@ -918,7 +937,7 @@ func newDocsCommand(asJSON *bool) *cobra.Command {
 	docsCmd := &cobra.Command{
 		Use:  "docs",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareDocs),
 	}
 	// `cite` maintains the baseline `lint docs` enforces: the refresh does the
 	// live fetching the gate refuses to do, and confirm closes the manual queue.
@@ -937,11 +956,29 @@ func newDocsCommand(asJSON *bool) *cobra.Command {
 func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	var configPath string
 	var rootDir string
-	var releaseGate bool
+	var releaseGate, list bool
+	var show string
 	lintCmd := &cobra.Command{
-		Use:  "docs",
-		Args: cobra.NoArgs,
+		Use: "docs [--list | --show <family>]",
+		Long: "Check the documentation against .abcd/docs-lint.json: change-narration, broken links,\n" +
+			"banned words and the other rules it arms, over the roots it names.\n\n" +
+			"At a terminal the text counts the findings by severity, each broken into rule families,\n" +
+			"largest first, with the command that lists a family's locations under it.\n" +
+			"--show <family> lists those locations; --list prints every finding, one\n" +
+			"`path:line: [SEVERITY rule] message` row each, then the count, which is what it prints\n" +
+			"whenever its output is not a terminal, so the gate's log in CI names each finding.\n" +
+			"--json carries every finding whichever is asked.\n\n" +
+			"Exit 0 when no blocker survives, 1 on a blocker, 2 when the lint could not run.",
+		Example: "  abcd lint docs\n  abcd lint docs --show present_tense\n  abcd lint docs --list\n  abcd lint docs --json",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			switch {
+			case list && cmd.Flags().Changed(lintShowFlag):
+				return &exitError{Code: 2, Msg: "abcd lint docs: --list shows every finding and --show the findings of one family; give one of them"}
+			case cmd.Flags().Changed(lintShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd lint docs: --show narrows the text to one family, and --json already carries every finding; leave one out"}
+			}
+			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			root := rootDir
 			if root == "" {
 				cwd, err := os.Getwd()
@@ -1033,29 +1070,17 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 			// exit would turn every older prepared repository's CI red, but a
 			// quiet 0 is a green that means nothing (loud-staging).
 			if res.NothingChecked {
-				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", termsafe.Sanitize(res.Warning))
+				fmt.Fprintf(cmd.ErrOrStderr(), "abcd lint docs: WARNING: %s\n", wholeField(wf, res.Warning))
 			}
 			if err := render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
-				for _, f := range findings {
-					// Every non-numeric field embeds untrusted repo content: File and
-					// Message carry paths and link targets, and Severity/RuleID come
-					// verbatim from the committed config (LoadConfig validates rule
-					// severities, but a banned token's id is free text), so all four
-					// are sanitised.
-					fmt.Fprintf(w, "%s:%d: [%s %s] %s\n",
-						termsafe.Sanitize(f.File), f.Line, termsafe.Sanitize(strings.ToUpper(f.Severity)), termsafe.Sanitize(f.RuleID), termsafe.Sanitize(f.Message))
+				switch {
+				case cmd.Flags().Changed(lintShowFlag):
+					renderDocsLintShow(w, res, show)
+				case !list && bannerTTY(w):
+					writeSummary(w, docsLintSummary(res, ref), false)
+				default:
+					renderDocsLintRows(w, res, ref)
 				}
-				// A config that armed nothing ran nothing: "0 finding(s)" would
-				// manufacture a false green (loud-staging, iss-2609150805167646).
-				if res.Checks == 0 {
-					fmt.Fprintf(w, "abcd lint docs — no rules configured in %s: nothing was checked\n", termsafe.Sanitize(ref))
-					return
-				}
-				if len(pruned) > 0 {
-					fmt.Fprintf(w, "abcd lint docs — skipped %d gitignored path(s) under the roots: %s\n",
-						len(pruned), termsafe.Sanitize(strings.Join(pruned, ", ")))
-				}
-				fmt.Fprintf(w, "abcd lint docs — %d finding(s), %d blocker(s)\n", len(findings), blockers)
 			}); err != nil {
 				return err
 			}
@@ -1067,6 +1092,8 @@ func newLintDocsCommand(asJSON *bool) *cobra.Command {
 	}
 	lintCmd.Flags().StringVar(&configPath, "config", "", "path to docs-lint.json (default: <root>/.abcd/docs-lint.json)")
 	lintCmd.Flags().StringVar(&rootDir, "root", "", "repo root to lint (default: current working directory)")
+	lintCmd.Flags().BoolVar(&list, lintListFlag, false, "print every finding, one row each, then the count: the text a pipe or CI always gets")
+	lintCmd.Flags().StringVar(&show, lintShowFlag, "", "list the locations of one rule family's findings, named as the summary's commands name it")
 	lintCmd.Flags().BoolVar(&releaseGate, "release-gate", false,
 		"run as the release gate: a citation past its staleness threshold blocks instead of warning (release-time only)")
 	return lintCmd
@@ -1101,7 +1128,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	disembarkCmd := &cobra.Command{
 		Use:  "disembark",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, disembarkModel),
 	}
 
 	// --include-ignored widens the walk to files git ignores. Off by default:
@@ -1110,10 +1137,15 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored bool
+	var probeIgnored, planIgnored, packIgnored, probeList bool
 
 	probeCmd := &cobra.Command{
-		Use:  "probe [repo]",
+		Use: "probe [repo] [--list]",
+		Long: "Probe a repository for what a lifeboat would carry: how many brief sections its\n" +
+			"git history, conventions and abcd record ground, leave partial or leave blank. The\n" +
+			"text counts the sections and the commits, says where they were read from, and names\n" +
+			"the plan as the command to run next; --list prints every section with its status,\n" +
+			"tier, confidence and evidence. --json is the coverage report, whichever is asked.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := "."
@@ -1132,7 +1164,11 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark probe: %s", scrubPaths(err))}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, cov, func(w io.Writer) {
-				fmt.Fprint(w, cov.Render())
+				if probeList {
+					fmt.Fprint(w, cov.Render())
+					return
+				}
+				writeSummary(w, disembarkProbeSummary(cov, target), false)
 			})
 		},
 	}
@@ -1456,6 +1492,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	disembarkCmd.AddCommand(coverageCmd)
 	const includeIgnoredUsage = "also read files git ignores (widens the scan; the report says so)"
 	probeCmd.Flags().BoolVar(&probeIgnored, "include-ignored", false, includeIgnoredUsage)
+	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
 
@@ -1585,7 +1622,7 @@ func newEmbarkCommand(asJSON *bool) *cobra.Command {
 	embarkCmd := &cobra.Command{
 		Use:  "embark",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, embarkModel),
 	}
 
 	// resolveDirs turns the args into absolute lifeboat + target dirs; the target
@@ -2411,7 +2448,11 @@ outside the dedup ledger.`,
 			// checklist last, in what the rest leaves of the host's cap
 			// (hook_checklist.go).
 			out := new(strings.Builder)
-			defer func() { emitSessionStart(ctx, cmd, out.String(), cwd) }()
+			// The person's one line about the copies of abcd on this computer
+			// (itd-2611251834407931): read from disk, shown as the host's
+			// systemMessage, never in what the model is handed.
+			person := sessionStartCopiesLine(ctx, cwd)
+			defer func() { emitSessionStart(ctx, cmd, out.String(), person, cwd) }()
 			// Naming first, before the drain's time budget: it reserves the
 			// name the first prompt sets, and writes nothing to stdout
 			// (hook_session_name.go).
@@ -2661,7 +2702,7 @@ outside the dedup ledger.`,
 			// so its gist reaches the context too. A constant, like the line
 			// above: the notice's own words stay on stderr.
 			if hooksOff {
-				fmt.Fprintln(cmd.OutOrStdout(),
+				fmt.Fprintln(out,
 					"abcd: git does not run this repository's committed commit checks in this clone, so no commit made here is checked; `abcd ahoy` names the fix.")
 			}
 			return nil
@@ -3085,14 +3126,22 @@ type rulesView struct {
 func newRulesCommand(asJSON *bool) *cobra.Command {
 	var prompt string
 	var fillUsed float64
+	var full bool
 	cmd := &cobra.Command{
-		Use: "rules [domain]",
+		Use: "rules [domain] [--full]",
 		Long: `Render the rule set the modular-rules loader injects: the bundled default
 domains, overridden by this machine's ` + abcdhome.Display("rules.json") + ` and then by this repo's
 .abcd/rules.json, each layer per field, so the repo wins a field both set.
 Either file may be absent. Bare, it renders every active domain; a positional
 DOMAIN (case-insensitive) renders that one domain regardless of its state or the
 kill switch, so a dormant domain is still inspectable.
+
+At a terminal, bare it counts the domains active and dormant and the overrides
+by layer, with a tree of the domains and each one's rule count; with a DOMAIN
+it counts that domain's rules and shows each rule's first line. --full prints
+the whole listing there instead, every rule's full text, which is what it
+prints whenever its output is not a terminal: an agent reads it, and the hook
+names this command for the rules it could not send.
 
 Every domain says which layer it came from. A domain an override names — its
 rules replaced, its state changed, or a custom domain declared — renders as
@@ -3160,12 +3209,15 @@ the share of the window still free, are the loader's one table:
 
 ` + bracketHelp() + `
 
---prompt and a DOMAIN are two forms and are refused together, exit 2, as is
---fill without --prompt or outside 0 to 100.
+--prompt and a DOMAIN are two forms and are refused together, exit 2, as are
+--prompt and --full, and --fill without --prompt or outside 0 to 100.
 Read-only.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			byPrompt := cmd.Flags().Changed("prompt")
+			if byPrompt && full {
+				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt shows what one prompt brings back and --full every rule of the set or a domain; give one of them (nothing rendered)`)
+			}
 			if byPrompt && len(args) == 1 {
 				return refused(2, refusal.UsageFlagConflict, `abcd rules: --prompt and a DOMAIN are two forms; run abcd rules <DOMAIN> to render one domain, or abcd rules --prompt "<text>" to see what one prompt brings back (nothing rendered)`)
 			}
@@ -3216,20 +3268,37 @@ Read-only.`,
 					return refused(2, refusal.RulesUnknownDomain, "abcd rules: no domain of that name (the name is not repeated here); the domains are "+strings.Join(known, ", "))
 				}
 				return render(cmd.OutOrStdout(), *asJSON, d, func(w io.Writer) {
-					fmt.Fprint(w, rules.RenderListing([]rules.ResolvedDomain{d}))
+					if rulesDrawSummary(w, full) {
+						writeSummary(w, rulesDomainSummary(d), false)
+						return
+					}
+					fmt.Fprint(w, wholeLines(summaryFrame(w, false), rules.RenderListing([]rules.ResolvedDomain{d})))
 				})
 			}
 			// Bare: render the full active set.
 			active := rs.Active()
 			return render(cmd.OutOrStdout(), *asJSON, rulesView{Disabled: rs.Disabled, Domains: active}, func(w io.Writer) {
+				if rulesDrawSummary(w, full) {
+					var all []rules.ResolvedDomain
+					for _, name := range slices.Sorted(maps.Keys(rs.Domains)) {
+						d, _ := rs.Lookup(name)
+						all = append(all, d)
+					}
+					killedBy := ""
+					if rs.Disabled {
+						killedBy = strings.Join(killSwitchFiles(rs), " and ")
+					}
+					writeSummary(w, rulesSummary(all, killedBy), false)
+					return
+				}
 				if rs.Disabled {
 					// The switch is sticky across layers, so name every file
 					// that set it: each has to clear it.
-					fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s)\n", strings.Join(killSwitchFiles(rs), " and "))
+					fmt.Fprintf(w, "abcd rules — disabled (kill switch set in %s)\n", wholeField(summaryFrame(w, false), strings.Join(killSwitchFiles(rs), " and ")))
 					return
 				}
 				if out := rules.RenderListing(active); out != "" {
-					fmt.Fprint(w, out)
+					fmt.Fprint(w, wholeLines(summaryFrame(w, false), out))
 					return
 				}
 				fmt.Fprintln(w, "abcd rules — no active domains")
@@ -3237,6 +3306,7 @@ Read-only.`,
 		},
 	}
 	cmd.Flags().StringVar(&prompt, "prompt", "", "show what this one prompt would bring back to a fresh session: the domains it matches and the memory notes and pages it recalls")
+	cmd.Flags().BoolVar(&full, rulesFullFlag, false, "print every rule's full text, as an agent or a pipe reads it, instead of the summary a terminal shows")
 	cmd.Flags().Float64Var(&fillUsed, "fill", 0, "with --prompt, the share of the context window used, 0 to 100, which sets the context bracket shown; without it the fill is unknown")
 	return cmd
 }
@@ -3316,7 +3386,13 @@ func specRefusalCode(err error) refusal.Code {
 func newIntentCommand(asJSON *bool) *cobra.Command {
 	var intentTitle, intentImpact, intentProductionMode string
 	intentCmd := &cobra.Command{
-		Use:  "intent [text]",
+		Use: "intent [text]",
+		Long: "File a draft intent from quoted text, or show the intent store bare.\n\n" +
+			"Bare, abcd intent writes nothing: it counts the intents ready to build and those parked\n" +
+			"(drafts not yet planned, planned intents not yet ready), each with its share, any a lane is\n" +
+			"building, and the shipped ones with the reviews owed, and names the build of the next intent\n" +
+			"up as the command to run. --json carries the buckets, the links and every intent.\n\n" +
+			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := intentStoreRoot(cmd)
@@ -3375,19 +3451,12 @@ func newIntentCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// The text is a summary (intent_summary.go): ready and parked by the
+			// board's own readiness read, shipped with the reviews owed (bare
+			// `abcd intent audit`'s owed total, read by the same reader). The
+			// links and every listing are --json's.
 			return render(cmd.OutOrStdout(), *asJSON, v, func(w io.Writer) {
-				// The owed count is bare `abcd intent audit`'s owed total, read by the
-				// same reader, so the board and the listing agree.
-				fmt.Fprintf(w, "abcd intent — drafts %d · planned %d · shipped %d · disciplines %d · superseded %d · reviews owed %d\n",
-					v.Buckets[intent.BucketDrafts], v.Buckets[intent.BucketPlanned], v.Buckets[intent.BucketShipped],
-					v.Buckets[intent.BucketDisciplines], v.Buckets[intent.BucketSuperseded], v.ReviewsOwed)
-				fmt.Fprintf(w, "  specs: open %d · closed %d\n", v.SpecsOpen, v.SpecsClosed)
-				for _, p := range v.Linked {
-					// p.Spec is the intent file's spec_id frontmatter, not charset-validated.
-					fmt.Fprintf(w, "  link: %s -> %s\n", termsafe.Sanitize(p.Intent), termsafe.Sanitize(p.Spec))
-				}
-				fmt.Fprint(w, ledgerDecisionRule)
-				fmt.Fprint(w, ideateRoutingRule)
+				writeSummary(w, intentSummary(v, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
@@ -3927,9 +3996,11 @@ func renderConditionStanding(w io.Writer, standing []intent.StandingEntry) {
 }
 
 // ledgerDecisionRule is the one-line capture-vs-intent decision rule shown in
-// both ledgers' bare-form help (itd-46 AC5), so a user knows which ledger to reach
-// for. It stays host-agnostic (binary command forms, no plugin/tool names).
-const ledgerDecisionRule = "  which ledger? half-formed observation, question, or nitpick -> `abcd capture \"…\" --remedy \"…\"`; a user-facing change you want to ship -> `abcd intent \"…\"`\n"
+// both ledgers' help (itd-46 AC5), so a user knows which ledger to reach for.
+// The bare forms draw state alone (Design labs, CLI output, rule 16), so the
+// rule sits in the help each one's --help prints. It stays host-agnostic
+// (binary command forms, no plugin/tool names).
+const ledgerDecisionRule = "which ledger? half-formed observation, question, or nitpick -> `abcd capture \"…\" --remedy \"…\"`; a user-facing change you want to ship -> `abcd intent \"…\"`\n"
 
 // ideateRoutingRule sits beside the ledger rule and names the optional third
 // route: a big, unproven idea can go through the admission gauntlet first
@@ -3939,7 +4010,7 @@ const ledgerDecisionRule = "  which ledger? half-formed observation, question, o
 // precondition for capture or intent, so this line offers a route and never
 // implies one is missed — no "should", no "first", no warning when it is skipped.
 // The one line of capture friction the ledgers promise stays one line.
-const ideateRoutingRule = "  a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way\n"
+const ideateRoutingRule = "a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and records the verdict either way\n"
 
 // resolveProductionMode turns the --production-mode flag into the value a MINT
 // path stamps: the operator's declared choice, or the repo's own declared
@@ -4215,7 +4286,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 		"walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0")
 	auditCmd.Flags().BoolVar(&strict, "strict", false, "with --issue-drift: exit 1 when any finding is reported (the CI mode)")
 	auditCmd.Flags().BoolVar(&owed, "owed", false,
-		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer")
+		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested")
 	auditCmd.Flags().IntVar(&maxOwed, "max", 0, "with --owed: list at most n owed reviews (0: no cap); the summary names how many remain")
 	return auditCmd
 }
@@ -4320,8 +4391,8 @@ func runIssueDrift(cmd *cobra.Command, asJSON, strict bool) error {
 	// the read in the text render, as the `ledger` member under --json.
 	if !asJSON {
 		id := ledgerIdentityOf(repoRoot)
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd intent audit --issue-drift: ledger of %s%s\n",
-			termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+		sayLedger(cmd, fmt.Sprintf("abcd intent audit --issue-drift: ledger of %s%s",
+			termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 	}
 	res, err := capture.IssueDrift(capture.IssueDriftRequest{RepoRoot: repoRoot})
 	if err != nil {
@@ -4420,11 +4491,11 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 					view.Open++
 				}
 			}
+			// The text is a summary (intent_summary.go): the open specs by
+			// where each one's intent stands, the closed counted; every spec
+			// is --json's.
 			return render(cmd.OutOrStdout(), *asJSON, view, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd spec — open %d · closed %d\n", view.Open, view.Closed)
-				for _, sp := range store.Specs {
-					fmt.Fprintf(w, "  %s  %s  %s  (%s)\n", termsafe.Sanitize(sp.ID), sp.Status, termsafe.Sanitize(sp.Slug), termsafe.Sanitize(sp.Intent))
-				}
+				writeSummary(w, specSummary(store.Specs, boardStatus(repoRoot, cmd.ErrOrStderr())), false)
 			})
 		},
 	}
@@ -4636,14 +4707,30 @@ func newSpecCommand(asJSON *bool) *cobra.Command {
 // remote report — are flags rather than sub-verbs (itd-2609212130136102): a
 // sub-verb is a distinct action, a flag a mode of the same one.
 func newAhoyCommand(asJSON *bool) *cobra.Command {
-	var dryRun, identityMode, remoteMode, providersMode bool
+	var dryRun, identityMode, remoteMode, providersMode, ahoyList bool
+	var ahoyShow string
 	ahoyCmd := &cobra.Command{
-		Use:  "ahoy",
+		Use: "ahoy [--list | --show <part>]",
+		Long: "Detect abcd's install state in this folder and list its gaps.\n\n" +
+			"The text is a summary: a short warning for what was not checked or is out of date,\n" +
+			"how far this binary is behind what it is compared with, and the gaps by what\n" +
+			"clears them, largest first: every gap an install closes in one row under\n" +
+			"`abcd ahoy install`, every other gap in a row with its own step. --show gaps lists\n" +
+			"every gap with its step, --show banlist the banlist's hooks, layers and reach, and\n" +
+			"--list prints the whole detection. --json carries everything whichever is asked.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
+			}
+			switch {
+			case ahoyList && cmd.Flags().Changed(ahoyShowFlag):
+				return &exitError{Code: 2, Msg: "abcd ahoy: --list shows the whole detection and --show one part of it; give one of them"}
+			case cmd.Flags().Changed(ahoyShowFlag) && !slices.Contains(ahoyShowParts, ahoyShow):
+				return &exitError{Code: 2, Msg: "abcd ahoy: --show takes " + strings.Join(ahoyShowParts, ", ") + " (the value given is not repeated here)"}
+			case cmd.Flags().Changed(ahoyShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd ahoy: --show narrows the text to one part, and --json already carries every part; leave one out"}
 			}
 			switch {
 			case dryRun:
@@ -4668,7 +4755,7 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				// this render reports the same comparator's verdict, so a
 				// superseded plugin root answers here just as confidently
 				// (iss-2609020113012227).
-				SupersededRoot: supersededRootNote()}
+				SupersededRoot: supersededRootNote(), Copies: readCopiesView(cwd)}
 			if res.Readme != nil {
 				for _, a := range res.Readme.Asks {
 					out.ReadmeTool = append(out.ReadmeTool, hostCall(a))
@@ -4680,101 +4767,17 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd ahoy — %s\n", res.FolderKind)
-				fmt.Fprintf(w, "  plugin root: %s\n", res.PluginRootStatus)
-				fmt.Fprintf(w, "  root sha:    %s\n", res.RootSHA)
-				if mode, _ := res.Signals["install_mode"].(string); mode != "" {
-					fmt.Fprintf(w, "  install:     %s\n", mode)
+				switch {
+				case ahoyList:
+					renderAhoyList(w, res, out)
+				case cmd.Flags().Changed(ahoyShowFlag):
+					renderAhoyShow(w, res, ahoyShow)
+				default:
+					writeSummary(w, ahoySummary(out, vin), false)
 				}
-				// The host's status line as abcd sees it (spc-70): wired, absent,
-				// foreign, dangling, or no harness detected at all.
-				if sl, _ := res.Signals["statusline"].(string); sl != "" {
-					fmt.Fprintf(w, "  statusline:  %s\n", sl)
-				}
-				fmt.Fprintf(w, "  vintage:     %s\n", out.Vintage)
-				fmt.Fprintf(w, "  staleness:   %s\n", out.Staleness)
-				if out.SupersededRoot != "" {
-					fmt.Fprintf(w, "  note:        %s\n", out.SupersededRoot)
-				}
-				// The citation baseline's coverage and age, present only in a repo
-				// that has armed the citation gate. The line embeds counts and a
-				// date derived from repo content, so it is sanitised.
-				if citations, _ := res.Signals["citations"].(string); citations != "" {
-					fmt.Fprintf(w, "  citations:   %s\n", termsafe.Sanitize(citations))
-				}
-				if shared, _ := res.Signals["shared_folder"].(string); shared != "" {
-					fmt.Fprintf(w, "  shared:      %s\n", termsafe.Sanitize(shared))
-				}
-				fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
-				// Each gap by its title, the words the install's approvals
-				// list (iss-2610071528375981), and under the title of a gap
-				// no install closes the step that does, so the text render
-				// is not the one without a way on (iss-2611252138558553).
-				for _, g := range res.Gaps {
-					fmt.Fprintf(w, "               %s\n", termsafe.Sanitize(g.Title))
-					if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
-						fmt.Fprintf(w, "                 %s\n", termsafe.Sanitize(step))
-					}
-				}
-				// The provider adapter's explanation (itd-2609081951381895
-				// criterion 6): optional, and named so a person meets it here.
-				for _, g := range res.Gaps {
-					// abcd commands in the harness's user settings: report-only,
-					// so the board is the place a person learns of them, and a
-					// count alone would hide which entry and what to do. The
-					// command is the person's own text, so it is sanitised.
-					if strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".") || g.ID == ahoy.StatusLineUntrustedGapID {
-						fmt.Fprintf(w, "  harness:     %s — %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					}
-					switch g.ID {
-					case ahoy.ProviderAdapterGapID:
-						fmt.Fprintf(w, "  provider:    none configured (optional); every delegated step runs on the host — `abcd ahoy --providers` explains the adapter\n")
-					case ahoy.ProviderAdapterRefusedGapID:
-						fmt.Fprintf(w, "  provider:    configuration refused — %s\n", termsafe.Sanitize(g.Detail))
-					case ahoy.ProviderAdapterRouteSkippedGapID:
-						for _, d := range strings.Split(g.Detail, "\n") {
-							fmt.Fprintf(w, "  provider:    route skipped — %s\n", termsafe.Sanitize(d))
-						}
-					case ahoy.StoreWorktreeUnlinkedGapID:
-						// Report-only, so `ahoy install` never closes it and
-						// this line is where a person meets it: the worktree,
-						// home-relative, and the one repair for it
-						// (iss-2610050728100598).
-						fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					case ahoy.FilterRootsIgnoredGapID:
-						// Report-only too: the check the file failed and its
-						// repair (iss-2610091920437492).
-						fmt.Fprintf(w, "  filters:     %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					case ahoy.MainCheckoutBehindGapID:
-						// Report-only: how far behind the main checkout is,
-						// and the way on (iss-2612022220481334).
-						fmt.Fprintf(w, "  checkout:    %s %s\n", termsafe.Sanitize(g.Detail), termsafe.Sanitize(g.FixHint))
-					}
-				}
-				if res.FolderKind != ahoy.UnmanagedFolder {
-					fmt.Fprintf(w, "  guard:       %s\n", guardHealthLine(*res.Guard))
-					for i, line := range banlistHealthLines(*res.Banlist) {
-						label := "  banlist:     "
-						if i > 0 {
-							label = "               "
-						}
-						fmt.Fprintf(w, "%s%s\n", label, line)
-					}
-					fmt.Fprintf(w, "               reach: %s\n", res.Banlist.Reach)
-				}
-				// Classification is read-only; the human report names the
-				// next step per folder kind (itd-40 AC2/AC3).
-				switch rerr := res.RepoIdentity.RootErr(); {
-				case res.RootSHA == "" && rerr != nil:
-					// git not answering is not a repository abcd does not
-					// manage: it may be registered (iss-2610051434156079).
-					fmt.Fprintf(w, "  git gave no root commit for this repository (%s), so abcd cannot tell whether it manages it; run this again.\n",
-						termsafe.Sanitize(fsutil.RedactHome(rerr.Error())))
-				case res.FolderKind == ahoy.UnmanagedRepo:
-					fmt.Fprintf(w, "  unmanaged git repo — run `/abcd:ahoy install` to adopt it.\n")
-				case res.FolderKind == ahoy.UnmanagedFolder:
-					fmt.Fprintf(w, "  not a git repository — nothing to act on.\n")
-				}
+				// Every copy of abcd, beneath the report and its version
+				// block, in its own render (copies_render.go).
+				renderCopies(w, out.Copies, greyFor(cmd.OutOrStdout()))
 			})
 		},
 	}
@@ -4786,7 +4789,10 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 		"audit this repository's GitHub settings against abcd's baseline, one line per setting, and say what the remote apply sub-verb would change")
 	ahoyCmd.Flags().BoolVar(&providersMode, "providers", false,
 		"explain the optional OpenAI-compatible provider adapter, list the providers configured on this machine and where a key can live")
-	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers")
+	ahoyCmd.Flags().BoolVar(&ahoyList, ahoyListFlag, false, "print the whole detection: plugin root, vintage, every gap, the guard and the banlist")
+	ahoyCmd.Flags().StringVar(&ahoyShow, ahoyShowFlag, "", "list one part of the detection: "+strings.Join(ahoyShowParts, ", "))
+	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers", ahoyListFlag)
+	ahoyCmd.MarkFlagsMutuallyExclusive("dry-run", "identity", "remote", "providers", ahoyShowFlag)
 
 	// install
 	var (
@@ -5115,6 +5121,109 @@ func newAhoyCommand(asJSON *bool) *cobra.Command {
 	ahoyCmd.AddCommand(newAhoySharedFolderCommand(asJSON))
 
 	return ahoyCmd
+}
+
+// renderAhoyList is bare ahoy's whole detection, --list: the folder kind, the
+// plugin root, the vintage, every gap by title with the step of one no install
+// closes, the report-only lines, the guard and the banlist, and the next step
+// per folder kind.
+func renderAhoyList(w io.Writer, res ahoy.DetectionResult, out ahoyOutput) {
+	f := summaryFrame(w, false)
+	fmt.Fprintf(w, "abcd ahoy — %s\n", wholeField(f, string(res.FolderKind)))
+	fmt.Fprintf(w, "  plugin root: %s\n", wholeField(f, string(res.PluginRootStatus)))
+	fmt.Fprintf(w, "  root sha:    %s\n", wholeField(f, res.RootSHA))
+	if mode, _ := res.Signals["install_mode"].(string); mode != "" {
+		fmt.Fprintf(w, "  install:     %s\n", wholeField(f, mode))
+	}
+	// The host's status line as abcd sees it (spc-70): wired, absent,
+	// foreign, dangling, or no harness detected at all.
+	if sl, _ := res.Signals["statusline"].(string); sl != "" {
+		fmt.Fprintf(w, "  statusline:  %s\n", wholeField(f, sl))
+	}
+	fmt.Fprintf(w, "  vintage:     %s\n", wholeField(f, string(out.Vintage)))
+	fmt.Fprintf(w, "  staleness:   %s\n", wholeField(f, string(out.Staleness)))
+	if out.SupersededRoot != "" {
+		fmt.Fprintf(w, "  note:        %s\n", wholeField(f, out.SupersededRoot))
+	}
+	// The citation baseline's coverage and age, present only in a repo
+	// that has armed the citation gate. The line embeds counts and a
+	// date derived from repo content, so it is sanitised.
+	if citations, _ := res.Signals["citations"].(string); citations != "" {
+		fmt.Fprintf(w, "  citations:   %s\n", wholeField(f, citations))
+	}
+	if shared, _ := res.Signals["shared_folder"].(string); shared != "" {
+		fmt.Fprintf(w, "  shared:      %s\n", wholeField(f, shared))
+	}
+	fmt.Fprintf(w, "  gaps:        %d\n", len(res.Gaps))
+	// Each gap by its title, the words the install's approvals
+	// list (iss-2610071528375981), and under the title of a gap
+	// no install closes the step that does, so the text render
+	// is not the one without a way on (iss-2611252138558553).
+	for _, g := range res.Gaps {
+		fmt.Fprintf(w, "               %s\n", wholeField(f, g.Title))
+		if step := unresolvableGapStep(g); step != "" && !ahoyGapStepPrintedBelow(g) {
+			fmt.Fprintf(w, "                 %s\n", wholeField(f, step))
+		}
+	}
+	// The provider adapter's explanation (itd-2609081951381895
+	// criterion 6): optional, and named so a person meets it here.
+	for _, g := range res.Gaps {
+		// abcd commands in the harness's user settings: report-only,
+		// so the board is the place a person learns of them, and a
+		// count alone would hide which entry and what to do. The
+		// command is the person's own text, so it is sanitised.
+		if strings.HasPrefix(g.ID, ahoy.HarnessStrayHookGapPrefix+".") || g.ID == ahoy.StatusLineUntrustedGapID {
+			fmt.Fprintf(w, "  harness:     %s — %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
+		}
+		switch g.ID {
+		case ahoy.ProviderAdapterGapID:
+			fmt.Fprintf(w, "  provider:    none configured (optional); every delegated step runs on the host — `abcd ahoy --providers` explains the adapter\n")
+		case ahoy.ProviderAdapterRefusedGapID:
+			fmt.Fprintf(w, "  provider:    configuration refused — %s\n", wholeField(f, g.Detail))
+		case ahoy.ProviderAdapterRouteSkippedGapID:
+			for _, d := range strings.Split(g.Detail, "\n") {
+				fmt.Fprintf(w, "  provider:    route skipped — %s\n", wholeField(f, d))
+			}
+		case ahoy.StoreWorktreeUnlinkedGapID:
+			// Report-only, so `ahoy install` never closes it and
+			// this line is where a person meets it: the worktree,
+			// home-relative, and the one repair for it
+			// (iss-2610050728100598).
+			fmt.Fprintf(w, "  worktree:    unlinked — %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
+		case ahoy.FilterRootsIgnoredGapID:
+			// Report-only too: the check the file failed and its
+			// repair (iss-2610091920437492).
+			fmt.Fprintf(w, "  filters:     %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
+		case ahoy.MainCheckoutBehindGapID:
+			// Report-only: how far behind the main checkout is,
+			// and the way on (iss-2612022220481334).
+			fmt.Fprintf(w, "  checkout:    %s %s\n", wholeField(f, g.Detail), wholeField(f, g.FixHint))
+		}
+	}
+	if res.FolderKind != ahoy.UnmanagedFolder {
+		fmt.Fprintf(w, "  guard:       %s\n", wholeField(f, guardHealthLine(*res.Guard)))
+		for i, line := range banlistHealthLines(*res.Banlist) {
+			if i == 0 {
+				fmt.Fprintf(w, "  banlist:     %s\n", wholeField(f, line))
+			} else {
+				fmt.Fprintf(w, "               %s\n", wholeField(f, line))
+			}
+		}
+		fmt.Fprintf(w, "               reach: %s\n", wholeField(f, res.Banlist.Reach))
+	}
+	// Classification is read-only; the human report names the
+	// next step per folder kind (itd-40 AC2/AC3).
+	switch rerr := res.RepoIdentity.RootErr(); {
+	case res.RootSHA == "" && rerr != nil:
+		// git not answering is not a repository abcd does not
+		// manage: it may be registered (iss-2610051434156079).
+		fmt.Fprintf(w, "  git gave no root commit for this repository (%s), so abcd cannot tell whether it manages it; run this again.\n",
+			wholeField(f, fsutil.RedactHome(rerr.Error())))
+	case res.FolderKind == ahoy.UnmanagedRepo:
+		fmt.Fprintf(w, "  unmanaged git repo — run `/abcd:ahoy install` to adopt it.\n")
+	case res.FolderKind == ahoy.UnmanagedFolder:
+		fmt.Fprintf(w, "  not a git repository — nothing to act on.\n")
+	}
 }
 
 // unresolvableGapStep is the step a person takes for a gap no `ahoy install`
@@ -5806,13 +5915,13 @@ func ledgerRootFor(cmd *cobra.Command, verb string) (string, error) {
 	// The ledger is per checkout, so every verb says which one it addressed
 	// (iss-2609202053570475): a record filed in another worktree is otherwise
 	// "not found" here with nothing naming where "here" is. The text render
-	// says it on stderr, before the verb runs, so a refusal carries it too;
-	// --json carries it as the envelope's `ledger` member instead
-	// (renderLedger).
+	// says it on stderr as the run ends (sayLedger), after the summary and
+	// ahead of a refusal's message, so a refusal carries it too; --json
+	// carries it as the envelope's `ledger` member instead (renderLedger).
 	if asJSON, _ := cmd.Flags().GetBool("json"); !asJSON {
 		id := ledgerIdentityOf(root)
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s: ledger of %s%s\n",
-			verb, termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch))
+		sayLedger(cmd, fmt.Sprintf("%s: ledger of %s%s",
+			verb, termsafe.Sanitize(id.Checkout), branchPhrase(id.Branch)))
 	}
 	return root, nil
 }
@@ -5861,8 +5970,8 @@ func branchPhrase(branch string) string {
 
 // renderLedger is render for a capture verb: the --json envelope gains a
 // `ledger` member naming the checkout and branch addressed, appended after the
-// result's own members, and the text render is unchanged (captureLedgerRoot has
-// already said it on stderr).
+// result's own members, and the text render is unchanged (captureLedgerRoot
+// says it on stderr, sayLedger).
 func renderLedger(w io.Writer, asJSON bool, root string, v any, text func(io.Writer)) error {
 	if !asJSON {
 		text(w)
@@ -5996,15 +6105,38 @@ func indefiniteArticle(noun string) string {
 // core.
 func newCaptureCommand(asJSON *bool) *cobra.Command {
 	var severity, category, source, slug, foundDuring, foundAt, lapsedAt, remedy, blockedBy, captureProductionMode string
-	var fixed, fixedImpact string
+	var fixed, fixedImpact, captureShow string
 
 	captureCmd := &cobra.Command{
-		Use:  "capture [text]",
+		Use: "capture [text]",
+		Long: "File an issue from quoted text, or show the ledger bare.\n\n" +
+			"Bare, abcd capture writes nothing: it counts the open issues, by severity, the resolved and\n" +
+			"the wontfix, and the reading items nobody has answered, with a short warning for records the\n" +
+			"reader refused or that are not committed. abcd capture list --open (or --major, …) lists the\n" +
+			"rows, abcd capture list --skipped the refused records, and abcd capture --show reading the\n" +
+			"reading items; --json carries every count, recent issue and outstanding item.\n\n" +
+			ledgerDecisionRule + ideateRoutingRule,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
+			}
+			if cmd.Flags().Changed(captureShowFlag) {
+				switch {
+				case len(args) > 0:
+					return refused(2, refusal.UsageExtraArgument, "capture: --show lists what the bare board counts and files nothing; give it without text")
+				case captureShow != captureShowReading:
+					return refused(2, refusal.UsageInvalidFlagValue, "capture: --show takes "+captureShowReading+" (the value given is not repeated here)")
+				case *asJSON:
+					return refused(2, refusal.UsageFlagConflict, "capture: --show narrows the text to the reading items, and --json already carries every one of them; leave one out")
+				}
+				report, err := lint.ReadReadingOutstanding(repoRoot, capture.LedgerRelPath)
+				if err != nil {
+					return err
+				}
+				writeReadingItems(cmd.OutOrStdout(), report)
+				return nil
 			}
 			if len(args) > 0 {
 				if err := refuseSharedMainCheckout(cmd, "abcd capture", repoRoot); err != nil {
@@ -6026,93 +6158,16 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				// The text is a summary (capture_summary.go): the three counts, the
+				// open issues by severity, the unanswered reading items counted,
+				// and each doubt about a count as a short warning. The rows,
+				// the skipped roster and each outstanding item are --json's.
 				return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, board, func(w io.Writer) {
-					// A refused record is in none of the three totals, so the header
-					// counts it beside them (iss-2609120452071388): the reader sees
-					// what the board excluded in the same line as what it counted.
-					fmt.Fprintf(w, "abcd capture — open %d · resolved %d · wontfix %d%s\n",
-						st.OpenCount, st.ResolvedCount, st.WontfixCount, skippedTally(st.SkippedCount))
-					if len(st.RecentOpen) > 0 {
-						fmt.Fprintf(w, "recent open:\n")
-						for _, iss := range st.RecentOpen {
-							fmt.Fprintf(w, "  %s  %s  %s%s%s\n", iss.ID, iss.Severity, iss.Slug, uncommittedNote(iss), blockedNote(iss))
-						}
+					var open []capture.Issue
+					if l, lerr := capture.List(capture.ListRequest{RepoRoot: repoRoot, State: capture.StateOpen}); lerr == nil {
+						open = l.Issues
 					}
-					// A record held only as an untracked or changed file is in no
-					// state to anyone but this checkout (iss-2609100508570527), so
-					// the board counts them rather than list them as equals.
-					if st.UncommittedCount > 0 {
-						fmt.Fprintf(w, "  %d record(s) not committed — no other branch, worktree or gate reads them until they are\n", st.UncommittedCount)
-					}
-					// The skipped roster, exactly as `capture list` renders it
-					// (iss-2608261437041050): a record the reader refuses is counted
-					// by none of the three totals above, so a board that printed the
-					// totals alone would under-report the ledger and say nothing about
-					// the records it dropped. Path and Error echo the malformed file's
-					// own name and bytes, so both are sanitised before the terminal.
-					for _, sk := range st.Skipped {
-						fmt.Fprint(w, skippedLine(sk))
-					}
-					// Beside the skipped roster, and for the same reason it is
-					// there: a record the board does not name is one nobody is
-					// counting. An unanswered reading item is reported as
-					// outstanding because no state means "already covered", and an
-					// open hold renders WITH its exit condition, which is the only
-					// thing that distinguishes a hold from a parking space.
-					for _, o := range board.Outstanding.Undispositioned {
-						fmt.Fprintf(w, "  outstanding %s (run %s) — no disposition\n",
-							termsafe.Sanitize(o.Item), termsafe.Sanitize(o.Run))
-					}
-					// A widening proposal is answered by an admission carrying its
-					// grounds or by a decline, so it gets its own line: the
-					// disposition-only line above would name the wrong remedy.
-					for _, o := range board.Outstanding.Unadmitted {
-						fmt.Fprintf(w, "  unadmitted %s (run %s) — a widening proposal with neither an admission nor a decline; `abcd capture admit %s --grounds \"<why>\"` writes the admission\n",
-							termsafe.Sanitize(o.Item), termsafe.Sanitize(o.Run), termsafe.Sanitize(o.Item))
-					}
-					// More than one standing answer is named in full, never resolved
-					// by picking one: which is in force is a judgement the ledger
-					// does not contain.
-					for _, c := range board.Outstanding.Contested {
-						fmt.Fprintf(w, "  contested %s (run %s) — %d standing answers: %s\n",
-							termsafe.Sanitize(c.Item), termsafe.Sanitize(c.Run),
-							len(c.Standing), termsafe.Sanitize(strings.Join(c.Standing, ", ")))
-					}
-					// An item answered twice and standing none is a fault, not an
-					// unanswered item, and saying "carries no disposition" about it
-					// would be a confident wrong statement.
-					for _, c := range board.Outstanding.Cyclic {
-						fmt.Fprintf(w, "  tangled %s (run %s) — its dispositions supersede one another, so none stands\n",
-							termsafe.Sanitize(c.Item), termsafe.Sanitize(c.Run))
-					}
-					// An answer that exists and cannot be read is not an absent one.
-					for _, u := range board.Outstanding.Unreadable {
-						fmt.Fprintf(w, "  illegible %s (run %s) — stands on %s, which no reader can read\n",
-							termsafe.Sanitize(u.Item), termsafe.Sanitize(u.Run), termsafe.Sanitize(u.Disposition))
-					}
-					// A tree the walk declined to enter is named, because a tree
-					// nobody walked looks exactly like a tree with nothing in it.
-					for _, u := range board.Outstanding.Unsafe {
-						fmt.Fprintf(w, "  unread %s — %s; what it holds is neither outstanding nor answered\n",
-							termsafe.Sanitize(u.Path), termsafe.Sanitize(u.Reason))
-					}
-					// The per-run count makes the admitted-against-declined
-					// balance a query rather than an inspection.
-					for _, r := range board.Outstanding.WideningRuns {
-						line := fmt.Sprintf("  widening %s — %d proposal(s): %d admitted, %d declined, %d held, %d outstanding",
-							termsafe.Sanitize(r.Run), r.Items, r.Admitted, r.Declined, r.Held, len(r.Outstanding))
-						if len(r.Outstanding) > 0 {
-							line += " (" + termsafe.Sanitize(strings.Join(r.Outstanding, ", ")) + ")"
-						}
-						fmt.Fprintln(w, line)
-					}
-					for _, h := range board.Outstanding.OpenHolds {
-						fmt.Fprintf(w, "  held %s (%s) — exits when: %s\n",
-							termsafe.Sanitize(h.Item), termsafe.Sanitize(h.Disposition),
-							termsafe.Sanitize(h.ExitCondition))
-					}
-					fmt.Fprint(w, ledgerDecisionRule)
-					fmt.Fprint(w, ideateRoutingRule)
+					writeSummary(w, captureBoardSummary(board, open), false)
 				})
 			}
 			// Guard: a mistyped subcommand (e.g. `capture resovle iss-1 …`)
@@ -6230,6 +6285,9 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if res.NoLocation {
 					fmt.Fprintf(cmd.ErrOrStderr(), "abcd capture: no --found-at given — the record names no location in this checkout, so nothing ties it to the repository it is filed into\n")
 				}
+				if res.HoldsCut {
+					fmt.Fprintf(cmd.ErrOrStderr(), "abcd capture: %s is %s, so once committed it holds the next release cut until it is fixed, wontfixed or deferred with `abcd capture defer`\n", res.ID, orDefault(severity, "minor"))
+				}
 				// Redaction alters what the caller filed, so it is never silent: the
 				// text on disk differs from the text handed in, and only the caller
 				// can judge whether the redacted record still says what they meant.
@@ -6249,6 +6307,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	enumFlag(captureCmd.Flags(), &severity, "severity", "", "severity: ", issueschema.Severities, " (default minor)")
 	enumFlag(captureCmd.Flags(), &category, "category", "", "issue category: ", issueschema.Categories, " (default observation)")
 	enumFlag(captureCmd.Flags(), &source, "source", "", "surfacing channel: ", issueschema.Sources, " (default user-observation)")
+	captureCmd.Flags().StringVar(&captureShow, captureShowFlag, "", "bare, list what the board counts: "+captureShowReading+" names each reading item nobody has answered, each held one and each tree not read")
 	captureCmd.Flags().StringVar(&slug, "slug", "", "override the slug derived from the text")
 	captureCmd.Flags().StringVar(&foundDuring, "found-during", "", "session/command context (default manual-capture)")
 	captureCmd.Flags().StringVar(&foundAt, "found-at", "", "optional repo-relative path, which must exist in this checkout, or a conceptual location in words")
@@ -6275,15 +6334,41 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	enumFlag(captureCmd.Flags(), &fixedImpact, "impact", "", "with --fixed, the product impact the resolved record carries: ", changelog.ImpactNames(), "")
 	captureCmd.AddCommand(newCaptureOwedCommand(asJSON))
 
-	// list — the earned SD001 exception: a filter flag is REQUIRED.
-	var lsOpen, lsResolved, lsWontfix, lsAll bool
+	// list — the earned SD001 exception: a filter flag is REQUIRED. A state,
+	// a severity (alone it means the open issues) or both list the matching
+	// rows, and a severity narrows --json to them. --skipped lists the records
+	// the reader refused instead.
+	var lsOpen, lsResolved, lsWontfix, lsAll, lsSkipped bool
+	lsSeverity := map[capture.Severity]*bool{}
 	listCmd := &cobra.Command{
-		Use:  "list",
+		Use:  "list (--open | --resolved | --wontfix | --all | --skipped) [--critical] [--major] [--minor] [--nitpick]",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
+			}
+			var severities []capture.Severity
+			for _, sv := range captureSeverities {
+				if *lsSeverity[sv] {
+					severities = append(severities, sv)
+				}
+			}
+			if lsSkipped {
+				if len(severities) > 0 || lsOpen || lsResolved || lsWontfix || lsAll {
+					return refused(2, refusal.UsageFlagConflict, "capture list: --skipped lists the records the reader refused, across every state; give it alone")
+				}
+				res, err := capture.List(capture.ListRequest{RepoRoot: repoRoot, State: capture.StateAll})
+				if err != nil {
+					return err
+				}
+				res = res.Shown()
+				return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
+					writeSkippedRecords(w, res.Skipped)
+				})
+			}
+			if len(severities) > 0 && !lsOpen && !lsResolved && !lsWontfix && !lsAll {
+				lsOpen = true
 			}
 			state, err := listState(lsOpen, lsResolved, lsWontfix, lsAll)
 			if err != nil {
@@ -6294,22 +6379,25 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				return err
 			}
 			res = res.Shown()
+			if len(severities) > 0 {
+				res.Issues = filterSeverities(res.Issues, severities)
+				if res.Issues == nil {
+					res.Issues = []capture.Issue{}
+				}
+			}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
-				for _, iss := range res.Issues {
-					fmt.Fprintf(w, "%s  %s  %s  %s%s%s\n", iss.ID, iss.Status, iss.Severity, iss.Slug, blockedNote(iss), summaryNote(iss.Body))
-				}
-				for _, sk := range res.Skipped {
-					// Path and Error echo a malformed issue file's own name and content
-					// (err.Error() carries offending bytes), so sanitise before the terminal.
-					fmt.Fprint(w, skippedLine(sk))
-				}
+				writeSummary(w, captureRowsSummary(state, severities, res), false)
 			})
 		},
 	}
-	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/")
-	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/")
-	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/")
-	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states")
+	listCmd.Flags().BoolVar(&lsOpen, "open", false, "issues currently in open/, one row each")
+	listCmd.Flags().BoolVar(&lsResolved, "resolved", false, "issues currently in resolved/, one row each")
+	listCmd.Flags().BoolVar(&lsWontfix, "wontfix", false, "issues currently in wontfix/, one row each")
+	listCmd.Flags().BoolVar(&lsAll, "all", false, "issues across all three states, one row each")
+	listCmd.Flags().BoolVar(&lsSkipped, "skipped", false, "the records the reader refused, each with its path, the layer that refused it and the error")
+	for _, sv := range captureSeverities {
+		lsSeverity[sv] = listCmd.Flags().Bool(string(sv), false, "list the "+string(sv)+" issues, one row each (alone: the open ones); combines with the other severities and a state")
+	}
 	captureCmd.AddCommand(listCmd)
 
 	// mentions — the advisory listing (iss-2609100507421759). Strictly
@@ -6318,10 +6406,14 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// the point, and it is why this is a listing rather than a lint that closes
 	// records.
 	var mentionsRef string
+	var mentionsCode, mentionsRecord bool
 	mentionsCmd := &cobra.Command{
-		Use:  "mentions [--ref <branch>]",
+		Use:  "mentions [--ref <branch>] [--code | --record]",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if mentionsCode && mentionsRecord {
+				return refused(2, refusal.UsageFlagConflict, "capture mentions: --code lists the issues named in code and --record those named in a record; give one of them")
+			}
 			repoRoot, err := captureLedgerRoot(cmd)
 			if err != nil {
 				return err
@@ -6330,31 +6422,24 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return captureRefusal("mentions", err)
 			}
+			// The text is a summary (capture_summary.go): the count, the walk
+			// beneath it, a tree by how each issue was named; --code and
+			// --record list the rows. --json carries every row and its evidence.
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
-				fmt.Fprintf(w, "%s: %d open record(s), %d commit(s) walked, %d possibly already fixed\n",
-					termsafe.Sanitize(res.Ref), res.OpenRecords, res.Commits, len(res.Rows))
-				for _, row := range res.Rows {
-					// The core ranks each row's evidence strongest-first, so the
-					// exemplar shown here is the commit an operator must read —
-					// not merely the latest one that named the record.
-					top := row.Evidence[0]
-					// A subject is a commit author's free text; it reaches a
-					// terminal, so it is sanitised like every other echoed value.
-					fmt.Fprintf(w, "%s  %-8s  %s  %s%s\n", row.ID, row.Strength, top.Commit[:12],
-						termsafe.Sanitize(top.Subject), moreEvidenceNote(len(row.Evidence)))
-				}
-				for _, sk := range res.Skipped {
-					fmt.Fprint(w, skippedLine(sk))
-				}
-				if len(res.Rows) > 0 {
-					fmt.Fprintf(w, "\nA mention is not a fix. Read the commit, then resolve what it fixed, its dry run first:\n"+
-						"  abcd capture resolve <iss-N> \"<what fixed it>\" --impact <…> --grounds \"<…>\" --commit <sha> --dry-run\n"+
-						"  and then the same call without --dry-run\n")
+				switch {
+				case mentionsCode:
+					writeSummary(w, mentionRowsSummary(res, capture.StrengthTree, "code"), false)
+				case mentionsRecord:
+					writeSummary(w, mentionRowsSummary(res, capture.StrengthRecord, "record"), false)
+				default:
+					writeSummary(w, mentionsSummary(res), false)
 				}
 			})
 		},
 	}
 	mentionsCmd.Flags().StringVar(&mentionsRef, "ref", "", "history to walk (default: the repository's default branch)")
+	mentionsCmd.Flags().BoolVar(&mentionsCode, "code", false, "list the issues a commit named while changing something outside the ledger, one row each")
+	mentionsCmd.Flags().BoolVar(&mentionsRecord, "record", false, "list the issues named only by commits that touched the record, one row each")
 	captureCmd.AddCommand(mentionsCmd)
 
 	// resolve — open -> resolved with a note, a required product impact, and
@@ -6421,7 +6506,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	resolveCmd.Flags().StringVar(&resolveGrounds, "grounds", "", groundsFlagUsage)
 	resolveCmd.Flags().StringVar(&resolveByIntent, "intent", "", "resolved_by provenance: the itd-N that fixed it (must exist)")
 	resolveCmd.Flags().StringVar(&resolveBySpec, "spec", "", "resolved_by provenance: the spc-N that fixed it (must exist)")
-	resolveCmd.Flags().StringVar(&resolveByCommit, "commit", "", "resolved_by provenance: the fixing commit sha (7-64 hex chars, shape-checked only)")
+	resolveCmd.Flags().StringVar(&resolveByCommit, "commit", "", "resolved_by provenance: the fixing commit sha (7-64 hex chars, a commit HEAD reaches)")
 	// --shipped-in is a MIGRATION flag, for the ledger-hygiene case only: closing a
 	// record whose fix was released long ago. A repo abcd managed from its first
 	// commit should never reach for it — RS001 makes resolution ride the fixing
@@ -7394,45 +7479,6 @@ func parseRecurs(raw string) ([]string, error) {
 	return ids, nil
 }
 
-// skippedTally is the board header's count of records the reader refused, or
-// "" when it refused none, so an untroubled ledger's header is unchanged.
-func skippedTally(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf(" · skipped %d (refused by the reader, in none of the totals)", n)
-}
-
-// skippedLine renders one refused ledger file: its path, the reader layer that
-// refused it, and the refusal (iss-2609120452071388). The layer is what tells a
-// reader whether the file or the reader is the side to fix. Path and Error echo
-// the file's own name and bytes, so both are sanitised before the terminal.
-func skippedLine(sk capture.SkipRecord) string {
-	layer := "the reader"
-	if sk.Layer != "" {
-		layer = "the " + string(sk.Layer) + " layer"
-	}
-	return fmt.Sprintf("  skipped %s (refused by %s): %s\n",
-		termsafe.Sanitize(sk.Path), layer, termsafe.Sanitize(sk.Error))
-}
-
-// uncommittedNote marks a board row whose record git reports as not committed.
-func uncommittedNote(iss capture.Issue) string {
-	if !iss.Uncommitted {
-		return ""
-	}
-	return " [uncommitted]"
-}
-
-// blockedNote renders the derived-priority annotation for a row: when the issue
-// has blocked_by targets still open, " [blocked-by iss-1,iss-2]"; otherwise "".
-func blockedNote(iss capture.Issue) string {
-	if len(iss.BlockedByOpen) == 0 {
-		return ""
-	}
-	return " [blocked-by " + strings.Join(iss.BlockedByOpen, ",") + "]"
-}
-
 // listSummaryRunes caps the one-line summary a `capture list` row carries.
 const listSummaryRunes = 80
 
@@ -7475,18 +7521,6 @@ func stripMarkdownMarker(line string) string {
 		return rest
 	}
 	return line
-}
-
-// moreEvidenceNote renders the tail of a `capture mentions` row: the render shows
-// the row's FIRST evidence in full and says how many others named the same
-// record, so a row stays one line and nothing is silently dropped. First means
-// strongest, and newest among equals — the core ranks the slice before it leaves,
-// so this render and --json lead with the same commit. The full set is in --json.
-func moreEvidenceNote(n int) string {
-	if n <= 1 {
-		return ""
-	}
-	return fmt.Sprintf("  (+%d more)", n-1)
 }
 
 func orDefault(v, def string) string {
@@ -7535,35 +7569,6 @@ func memoryStoreRoot(cmd *cobra.Command) (string, error) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "abcd library: %s\n", termsafe.Sanitize(note))
 	}
 	return root, nil
-}
-
-// renderMemoryStatus is the memory half of bare `library`: the read-only status
-// of the checkout's store (04-surfaces/07-library.md).
-func renderMemoryStatus(w io.Writer, st memory.BareStatus) {
-	fmt.Fprintf(w, "  memory: %d page(s)", st.Pages)
-	if !st.StorePresent {
-		fmt.Fprintf(w, " (store not present)")
-	}
-	fmt.Fprintln(w)
-	for _, c := range st.ByClass {
-		// Class labels come from page frontmatter; contradiction/headroom lines
-		// are read verbatim from repo files — all untrusted terminal output.
-		fmt.Fprintf(w, "    %s: %d\n", termsafe.Sanitize(c.Class), c.Count)
-	}
-	if st.LastIngest != "" {
-		fmt.Fprintf(w, "    last ingest: %s\n", termsafe.Sanitize(st.LastIngest))
-	}
-	// Drift is the board's one call to action, and it is printed in the
-	// words the JSON carries (iss-2609091647582259).
-	for _, line := range st.Drift {
-		fmt.Fprintf(w, "    %s\n", line)
-	}
-	for _, line := range st.Contradictions {
-		fmt.Fprintf(w, "    contradiction: %s\n", termsafe.Sanitize(line))
-	}
-	for _, line := range st.Headroom {
-		fmt.Fprintf(w, "    %s\n", termsafe.Sanitize(line))
-	}
 }
 
 // addMemorySubcommands puts the memory store's verbs under `library`, over
@@ -7940,6 +7945,24 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 // run is Run with stdin injected, so a test can hand a hook its payload
 // through the same front door the binary uses.
+// writeRefusal draws a refusal for the terminal, its message and then its
+// code's line when it has one, each line a field, so no line or wrapped row
+// of it opens with blanks and the Run line's word. The --json envelope keeps
+// the message as it is.
+func writeRefusal(w io.Writer, msg, line string) {
+	f := summaryFrame(w, false)
+	// A drive's refusal opens with the prefix every line the drive says carries,
+	// so it takes no second one (iss-2612071554438056).
+	if strings.HasPrefix(msg, driveLine) {
+		fmt.Fprintln(w, wholeLines(f, msg))
+	} else {
+		fmt.Fprintln(w, "abcd:", wholeLines(f, msg))
+	}
+	if line != "" {
+		fmt.Fprintln(w, "abcd:", wholeField(f, line))
+	}
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root := NewRootCommand()
 	root.SetArgs(args)
@@ -7960,7 +7983,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// A fresh holder id is told once, on stderr, by the run that minted it
 	// (claim.RegisterMintNotice): the drain and build loops reserve inside
 	// this same run, so their mint is told here too.
-	claim.RegisterMintNotice(func(line string) { fmt.Fprintln(stderr, "abcd: "+line) })
+	claim.RegisterMintNotice(func(line string) { fmt.Fprintln(stderr, "abcd: "+wholeField(summaryFrame(stderr, false), line)) })
 	defer claim.RegisterMintNotice(nil)
 
 	// abcd's home ignores itself (itd-2610140858048004): laid before the
@@ -8009,7 +8032,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				enc.SetIndent("", "  ")
 				_ = enc.Encode(env)
 			} else if line := env.refusalLine(); line != "" {
-				fmt.Fprintln(stderr, "abcd:", line)
+				fmt.Fprintln(stderr, "abcd:", wholeField(summaryFrame(stderr, false), line))
 			}
 		}
 		return code
@@ -8062,10 +8085,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(env)
 		} else {
-			fmt.Fprintln(stderr, "abcd:", msg)
-			if line := env.refusalLine(); line != "" {
-				fmt.Fprintln(stderr, "abcd:", line)
-			}
+			writeRefusal(stderr, msg, env.refusalLine())
 		}
 	}
 	return code

@@ -59,10 +59,27 @@ type marker struct {
 	HostPID       int    `json:"host_pid"`
 	HostStartUnix int64  `json:"host_start_unix"`
 	HostReadMS    int64  `json:"host_read_ms,omitempty"`
+	// HostStartTicks is the host's start on the boot clock
+	// (sessionname.Host.StartTicks), where the reading that found the host gave
+	// one; absent on macOS, whose reader gives none.
+	HostStartTicks int64 `json:"host_start_ticks,omitempty"`
+	// HostBootID names the boot HostStartTicks counts from
+	// (sessionname.Host.BootID); absent where the reading gave none, and in a
+	// marker written before it was kept, which is matched by its start time.
+	HostBootID string `json:"host_boot_id,omitempty"`
 }
 
+// host is the host process the marker was written for, as that reading saw it.
+// A marker holding the host's start on the boot clock is matched by it against
+// a reading that holds one too, which is what keeps a session on its host
+// across a setting of the wall clock: a run's driver is judged alive on that
+// clock, so the session it is must be found on it as well, or a step would
+// take its own host for another driver. A marker holding none is matched by
+// the start time, which on Linux such a setting moves, and it stays so until
+// the session's next start writes it again.
 func (m marker) host() sessionname.Host {
-	return sessionname.Host{PID: m.HostPID, StartUnix: m.HostStartUnix, Slack: time.Duration(m.HostReadMS) * time.Millisecond}
+	return sessionname.Host{PID: m.HostPID, StartUnix: m.HostStartUnix, Slack: time.Duration(m.HostReadMS) * time.Millisecond,
+		StartTicks: m.HostStartTicks, BootID: m.HostBootID}
 }
 
 func validID(id string) bool {
@@ -173,8 +190,17 @@ func removeIfUnchanged(dir *os.Root, home string, f found) {
 	}
 }
 
+// sameHost reports whether two markers name one host process: the same id, and
+// the same start, told on the boot clock where both hold it from the same boot
+// and otherwise by the start time each was written with.
 func sameHost(a, b marker) bool {
-	return a.HostPID == b.HostPID && a.HostStartUnix == b.HostStartUnix
+	if a.HostPID != b.HostPID {
+		return false
+	}
+	if sessionname.SameBoot(a.HostStartTicks, a.HostBootID, b.HostStartTicks, b.HostBootID) {
+		return a.HostStartTicks == b.HostStartTicks
+	}
+	return a.HostStartUnix == b.HostStartUnix
 }
 
 // Note records that the session sessionID, run by host, started in checkout,
@@ -196,6 +222,7 @@ func Note(home, sessionID, checkout string, host sessionname.Host, tab sessionna
 	mine := marker{
 		SessionID: sessionID, Checkout: canonical(checkout),
 		HostPID: host.PID, HostStartUnix: host.StartUnix, HostReadMS: host.Slack.Milliseconds(),
+		HostStartTicks: host.StartTicks, HostBootID: host.BootID,
 	}
 	data, err := json.Marshal(mine)
 	if err != nil {

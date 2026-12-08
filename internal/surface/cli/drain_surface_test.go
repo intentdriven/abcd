@@ -68,7 +68,7 @@ func TestDrainDryRunRendersEveryDispositionAndWritesNothing(t *testing.T) {
 	major := captureWithRemedy(t, "the parser drops a whole record", "--category", "bug", "--severity", "major", "--remedy", "rewrite it")
 
 	before := ledgerIssueCount(t, repo)
-	text := string(runCLI(t, "drain", "--dry-run"))
+	text := string(runCLI(t, "drain", "--list"))
 	for _, want := range []string{eligible, bare, major, "eligible", "ineligible", "handback",
 		"tech-debt, documentation, inconsistency, drift, bug, ux", "adr-", "writes nothing"} {
 		if !strings.Contains(text, want) {
@@ -113,8 +113,8 @@ func TestDrainDryRunRendersEveryDispositionAndWritesNothing(t *testing.T) {
 // performs one move: it first asks the host judgement over the first eligible
 // issue's remedy and opens nothing; given the host's no through --judgement,
 // it opens that issue's lane through the implement loop, names the run to
-// drive, flags every issue the rule hands back naming the rule, and exits 0;
-// --dry-run refuses --max and --judgement.
+// drive, flags every issue the rule hands back naming the rule, and exits 0,
+// all of it said with --full; --dry-run refuses --max and --judgement.
 func TestTheBareDrainOpensALaneAndSaysWhatItDid(t *testing.T) {
 	repo := drainRuleRepo(t, drainrule.ProposalFrontmatter())
 	if err := os.MkdirAll(filepath.Join(repo, ".abcd", ".work.local"), 0o755); err != nil {
@@ -125,7 +125,7 @@ func TestTheBareDrainOpensALaneAndSaysWhatItDid(t *testing.T) {
 	major := captureWithRemedy(t, "the parser drops a record", "--category", "bug", "--severity", "major", "--remedy", "rewrite it")
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--max", "1"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--max", "1", "--full"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("a bare drain exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"the drain begins", "cap:   --max 1", "awaiting the host judgement on " + id, loop.DrainJudgementRequestRel, major, "severity", "--judgement"} {
@@ -166,7 +166,7 @@ func TestTheBareDrainOpensALaneAndSaysWhatItDid(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := Run([]string{"drain", "--judgement", judging.Judging.Answer}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--judgement", judging.Judging.Answer, "--full"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("drain --judgement exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"judged: " + id + ": no", "in-progress", "abcd implement step"} {
@@ -286,7 +286,7 @@ func TestDrainNamesEveryLoosenedFloor(t *testing.T) {
 	major := captureWithRemedy(t, "the parser drops a whole record", "--category", "bug", "--severity", "major", "--remedy", "rewrite it")
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"LOOSENED", "severity major", "security", "adr-2609300000000002", major} {
@@ -329,8 +329,15 @@ func TestDrainNamesEveryLoosenedFloor(t *testing.T) {
 	}
 	code := Run([]string{"drain"}, &stdout, &stderr)
 	msg := stdout.String() + stderr.String()
-	if code != 0 || !strings.Contains(stdout.String(), "LOOSENED: severity major") || !strings.Contains(msg, "loosens abcd's floors") || !strings.Contains(msg, "severity major, security") {
+	if code != 0 || !strings.Contains(stdout.String(), "  ! The rule loosens severity major, security\n") || !strings.Contains(stderr.String(), "loosens abcd's floors") {
 		t.Errorf("the run (exit %d) does not name the loosened floors:\n%s", code, msg)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	code = Run([]string{"drain", "--full"}, &stdout, &stderr)
+	msg = stdout.String() + stderr.String()
+	if code != 0 || !strings.Contains(stdout.String(), "LOOSENED: severity major") || !strings.Contains(msg, "loosens abcd's floors") || !strings.Contains(msg, "severity major, security") {
+		t.Errorf("the run's whole text (exit %d) does not name the loosened floors:\n%s", code, msg)
 	}
 }
 
@@ -340,7 +347,7 @@ func TestDrainOnTheStrictRuleNamesNoLoosening(t *testing.T) {
 	drainRuleRepo(t, drainrule.ProposalFrontmatter())
 	captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "loosens none of abcd's floors") || strings.Contains(stdout.String(), "LOOSENED") {
@@ -465,7 +472,7 @@ func TestDrainHandsBackADeferralPastATagTheCheckoutLacks(t *testing.T) {
 	before := ledgerIssueCount(t, repo)
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--dry-run"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--list"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("dry run exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"anchor: v0.1.0 is stale", "handback", id, "anchor stale", "git fetch --tags"} {
@@ -869,7 +876,7 @@ func TestDrainSkipHoldsAnIssueBackWithItsReason(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--skip", held, "--reason", "a peer's fix is in flight"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--skip", held, "--reason", "a peer's fix is in flight", "--full"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("drain --skip exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	for _, want := range []string{"held back: " + held, "passed: " + held + " (skipped)", "a peer's fix is in flight", "awaiting the host judgement on " + other} {
@@ -940,7 +947,7 @@ func TestDrainDryRunShowsTheMembersEachLeadWouldTake(t *testing.T) {
 		BundleNote string `json:"bundle_note"`
 	}
 	read := func() (string, preview, []byte) {
-		text := string(runCLI(t, "drain", "--dry-run"))
+		text := string(runCLI(t, "drain", "--list"))
 		out := runCLI(t, "drain", "--dry-run", "--json")
 		var pv preview
 		if err := json.Unmarshal(out, &pv); err != nil {
@@ -1160,7 +1167,7 @@ func TestTheDrainVerbNamesTheBundleItIsForming(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, filepath.FromSlash(first.Judging.Answer)), answer, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	text := string(drain("--judgement", first.Judging.Answer))
+	text := string(drain("--judgement", first.Judging.Answer, "--full"))
 	if want := "  forming: a bundle led by " + lead + ", no member yet, its hold kept until its lane opens\n"; !strings.Contains(text, want) {
 		t.Fatalf("the move that takes the lead's no names the bundle forming, want %q:\n%s", want, text)
 	}
@@ -1185,7 +1192,7 @@ func TestDrainTakesInWork(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	captureWithRemedy(t, "a nil map is written before it is made", "--category", "bug", "--remedy", "make the map first")
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"drain", "--in-work", "3"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"drain", "--in-work", "3", "--full"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("drain --in-work 3 exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
 	if !strings.Contains(stdout.String(), "lanes: 0 opened; 0 of 3 lanes in work (--in-work)") {

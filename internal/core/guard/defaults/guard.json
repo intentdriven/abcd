@@ -195,6 +195,7 @@
         "known_good": [
           "git push origin main",
           "git push --set-upstream origin feat/shell-hazard-registry",
+          "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd/reserve/iss-2609020716570699",
           "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd-reserved/iss-2609020716570699",
           "abcd capture \"an agent tried git push --force on main\"",
           "git log --oneline -5",
@@ -228,6 +229,7 @@
           "git push origin main:main",
           "git push origin HEAD:main",
           "git push --set-upstream origin feat/guard-registry",
+          "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd/reserve/iss-2609020716570699",
           "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd-reserved/iss-2609020716570699",
           "abcd capture \"an agent ran git push origin +main:main and rewrote the branch\"",
           "cat > CONTRIBUTING.md <<'EOF'\nA refspec such as +main:main is a force push.\nEOF"
@@ -1028,7 +1030,7 @@
         "flags": ["--delete|-d"]
       },
       "why": "`git push --delete` removes a branch or tag from the remote, so a commit only that branch held is gone from it for everyone: an open pull request on it closes, and anyone who never fetched it loses the only shared copy.",
-      "successor": "Before deleting a remote branch, show that it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), that no pull request is open on it (`gh pr list --head <branch> --state open`) and that no reservation holds it (`abcd peers`), and delete only a branch you have shown all three for.",
+      "successor": "Before deleting a remote branch, show that it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), that no pull request is open on it (`gh pr list --head <branch> --state open`) and that no reservation holds it (`abcd peers --list`), and delete only a branch you have shown all three for.",
       "fixtures": {
         "known_bad": [
           "git push origin --delete feat/x",
@@ -1055,7 +1057,7 @@
         "arg_prefixes_literal": true
       },
       "why": "A refspec with nothing before its colon (`:feat/x`) pushes nothing onto the remote ref, which deletes it: a remote branch deletion spelled without the flag anyone reviews for.",
-      "successor": "Delete a remote branch only once it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), no pull request is open on it (`gh pr list --head <branch>`) and no reservation holds it (`abcd peers`), and spell it `git push origin --delete <branch>`.",
+      "successor": "Delete a remote branch only once it is merged (`git merge-base --is-ancestor origin/<branch> origin/main`), no pull request is open on it (`gh pr list --head <branch>`) and no reservation holds it (`abcd peers --list`), and spell it `git push origin --delete <branch>`.",
       "fixtures": {
         "known_bad": [
           "git push origin :feat/x",
@@ -1066,6 +1068,7 @@
         "known_good": [
           "git push origin main:main",
           "git push origin HEAD:refs/heads/feat/x",
+          "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd/reserve/iss-2609020716570699",
           "git push --porcelain origin 9f2c41d07be35a6c80e1f4b2a7d39c559f2c41d0:refs/heads/abcd-reserved/iss-2609020716570699",
           "abcd capture \"an agent ran git push origin :feat/x\"",
           "git push origin \"$(git branch --show-current)\":main",

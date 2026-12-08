@@ -100,10 +100,10 @@ func Bare(repoRoot string) (BareStatus, error) {
 				stale[name] = true
 			}
 		}
-		// One wording for both surfaces: the text board prints these lines
-		// verbatim, so a person and a parser read the same sentence, and the
-		// sentence names the verb that heals it (every ingest reconciles the
-		// index and the register before it writes).
+		// --json carries these lines whole, and the text board says each as a
+		// short warning with the verb its sentence names beneath, so each line
+		// names the verb that heals it (every ingest reconciles the index and
+		// the register before it writes).
 		if stale["index.md"] {
 			status.Drift = append(status.Drift, "the index is stale — run `abcd library ingest` to rebuild it")
 		}

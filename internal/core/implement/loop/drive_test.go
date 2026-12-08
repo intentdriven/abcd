@@ -193,6 +193,15 @@ func loopFakeHarness(mode string) int {
 		}
 		return 1
 	}
+	if mode == "authcrash" {
+		// A login past its time limit (iss-2612071552382466): an assistant message
+		// whose error is authentication_failed, a failed result naming no API status,
+		// and exit 1. A synthetic stream, carrying no account data.
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-6","model":"gemma-test-1","tools":[]}`)
+		fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true}`)
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again"}`)
+		return 1
+	}
 	if mode == "startedcrash" {
 		// A launch that reached its init event and then failed.
 		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-4","model":"gemma-test-1"}`)

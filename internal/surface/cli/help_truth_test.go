@@ -49,7 +49,7 @@ func TestUpdateCheckHelpClaimsNoMonopolyOnTheNetwork(t *testing.T) {
 	if code := Run([]string{"update", "--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("update --help exited %d: %s", code, stderr.String())
 	}
-	help := stdout.String()
+	help := strings.Join(strings.Fields(stdout.String()), " ") // the help folds within 80 columns
 	if strings.Contains(help, "the only network touch") {
 		t.Errorf("update --help claims --check is the only network touch:\n%s", help)
 	}

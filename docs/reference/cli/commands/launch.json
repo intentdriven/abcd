@@ -4,7 +4,7 @@
     {
       "path": "abcd launch",
       "sentence": "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
-      "usage": "abcd launch [flags]",
+      "usage": "abcd launch [--dry-run [--list | --show <part>]] [flags]",
       "flags": [
         {
           "name": "baseline",
@@ -21,6 +21,14 @@
         {
           "name": "fetch-baseline",
           "type": "bool"
+        },
+        {
+          "name": "list",
+          "type": "bool"
+        },
+        {
+          "name": "show",
+          "type": "string"
         }
       ],
       "inputs": [],
@@ -28,6 +36,7 @@
       "subcommands": [
         "archive",
         "manifests",
+        "pin",
         "receipts",
         "reland",
         "scaffold",
@@ -98,6 +107,25 @@
       ]
     },
     {
+      "path": "abcd launch pin",
+      "sentence": "Move the marketplace entry to a published release archive: Writes the catalog and surface snapshot; refuses an archive not yet served or failing its checksum.",
+      "usage": "abcd launch pin [--tag <vX.Y.Z>] [flags]",
+      "flags": [
+        {
+          "name": "tag",
+          "type": "string"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd launch pin --tag v1.2.3",
+      "next": [
+        {
+          "command": "abcd land",
+          "when": "to push the branch carrying the moved entry and queue its pull request"
+        }
+      ]
+    },
+    {
       "path": "abcd launch receipts",
       "sentence": "Run the release job's receipt gate locally, or carry receipts to HEAD: Writes only what --carry moves; refuses with exit 1 where the release job would.",
       "usage": "abcd launch receipts [--carry <sha>] [flags]",
@@ -164,7 +192,7 @@
     },
     {
       "path": "abcd launch ship",
-      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading, RELEASE.md, and the archive pin; refuses a cut its gates stop.",
+      "sentence": "Cut a release, deriving its version and records from what shipped: Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
       "usage": "abcd launch ship [--changelog-json <file|->] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] [flags]",
       "flags": [
         {
@@ -217,6 +245,10 @@
         {
           "command": "abcd launch ship",
           "when": "after a --dry-run, to cut the release"
+        },
+        {
+          "command": "abcd launch pin",
+          "when": "once the release is published, to move the plugin marketplace entry to its archive"
         },
         {
           "command": "abcd reflect <release-tag>",

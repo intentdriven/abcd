@@ -33,7 +33,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -41,6 +40,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/reading"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -54,7 +54,9 @@ func newReadingCommand(asJSON *bool) *cobra.Command {
 			"table names what may travel, fields are projected out of records rather than files copied\n" +
 			"whole, and a hashed manifest records what was passed so a reader can judge contamination\n" +
 			"rather than accept a disclosure on trust.\n\n" +
-			"Bare `abcd reading` renders the assembler's state and writes nothing.",
+			"Bare `abcd reading` renders the assembler's state and writes nothing: the table's\n" +
+			"rows, the definitions that resolved, the runs staged, and each interrupted ingest\n" +
+			"or leftover stage by name. --json names each staged run, definition and position.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			status, err := reading.Describe(captureRoot(mustCwd()))
@@ -62,7 +64,7 @@ func newReadingCommand(asJSON *bool) *cobra.Command {
 				return readingRefusal("reading", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, status, func(w io.Writer) {
-				renderReadingStatus(w, status)
+				writeSummary(w, readingSummary(status), false)
 			})
 		},
 	}
@@ -430,44 +432,6 @@ func mustCwd() string {
 	return cwd
 }
 
-// renderReadingStatus writes the bare verb's text render.
-func renderReadingStatus(w io.Writer, s reading.Status) {
-	fmt.Fprintf(w, "reading assembler %s (schema %d)\n", s.AssemblerVersion, s.SchemaVersion)
-	fmt.Fprintf(w, "  include rows:   %d across %d positions (%s)\n",
-		s.IncludeRows, len(s.Positions), positionTokens())
-	fmt.Fprintf(w, "  exclusion rows: %d, asserted into every manifest\n", s.ExclusionRows)
-	fmt.Fprintf(w, "  charter:        %s\n", s.CharterPath)
-	if len(s.Definitions) == 0 {
-		fmt.Fprintf(w, "  definitions:    none found under %s/\n", reading.DefinitionsDir)
-	} else {
-		fmt.Fprintf(w, "  definitions:    %s\n", strings.Join(s.Definitions, ", "))
-	}
-	if len(s.StagedRuns) == 0 {
-		fmt.Fprintln(w, "  staged runs:    none")
-	} else {
-		fmt.Fprintf(w, "  staged runs:    %s\n", strings.Join(s.StagedRuns, ", "))
-	}
-	// Printed only when there is one. An orphan is an abnormal state — an ingest
-	// that reached the ledger and never reached its commit marker, whose reading
-	// records are sitting in the committed ledger for a run that never happened
-	// — so it earns a line, and a "none" every other run would train a reader
-	// past it.
-	if len(s.OrphanedIngests) > 0 {
-		fmt.Fprintf(w, "  interrupted:    %s; their reading records are in the ledger for a run with no "+
-			"commit marker, and the next ingest that validates sweeps them\n",
-			strings.Join(s.OrphanedIngests, ", "))
-	}
-	// A leftover stage is the other state a stage survives in, and it is NOT an
-	// orphan: the run committed and only its stage failed to clear. It gets a
-	// line of its own so it is never listed beside a run whose records are
-	// about to be rolled back (iss-2609012043437282).
-	if len(s.LeftoverStages) > 0 {
-		fmt.Fprintf(w, "  leftover stage: %s; the run committed and its records stay, and the next ingest "+
-			"that validates clears the stage alone\n",
-			strings.Join(s.LeftoverStages, ", "))
-	}
-}
-
 // renderAssembleResult writes one assembly's text render.
 func renderAssembleResult(w io.Writer, res reading.AssembleResult) {
 	fmt.Fprintf(w, "%s: %d item(s) assembled at the %s position of %s\n",
@@ -537,10 +501,10 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 	// and then stat'd the artefact two lines below would have been told a
 	// number that does not describe the file they are looking at.
 	fmt.Fprintf(w, "  size (item text): %s, ~%s tokens (%s)\n",
-		humanBytes(s.Bytes), thousands(s.TokensEst), s.Basis)
+		humanBytes(s.Bytes), summary.Count(s.TokensEst), s.Basis)
 	for _, k := range s.ByKind {
 		fmt.Fprintf(w, "    %-18s %6d item(s)  %9s  ~%s tokens\n",
-			k.Kind, k.Items, humanBytes(k.Bytes), thousands(k.TokensEst))
+			k.Kind, k.Items, humanBytes(k.Bytes), summary.Count(k.TokensEst))
 	}
 	// How much of this assembly the exclusion floor never looked at. Printed
 	// only above zero: under a cold run there is nothing to disclose, and a line
@@ -561,7 +525,7 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 			verdict = "this run EXCEEDS it"
 		}
 		fmt.Fprintf(w, "  window:        %s tokens declared (measured ~%s at %s); %s\n",
-			thousands(s.Window.TokensEst), thousands(s.Window.MeasuredTokensEst),
+			summary.Count(s.Window.TokensEst), summary.Count(s.Window.MeasuredTokensEst),
 			termsafe.Sanitize(s.Window.MeasuredAt), verdict)
 	}
 	// The target is stated and never enforced: any figure inside the reader's
@@ -570,7 +534,7 @@ func renderSizeReport(w io.Writer, s reading.SizeReport) {
 	if s.OverTarget {
 		fmt.Fprintf(w, "  over target: %s estimated tokens against a target of %s; the reader's "+
 			"window decides whether this is acceptable\n",
-			thousands(s.TokensEst), thousands(reading.TargetTokens))
+			summary.Count(s.TokensEst), summary.Count(reading.TargetTokens))
 	}
 	// The entailment reading's yield bound, beside the figures rather than left
 	// for the reader to count (readings companion 6.6; iss-2609012259585189).
@@ -594,25 +558,6 @@ func humanBytes(n int) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
-}
-
-// thousands groups an integer for reading. A token estimate is the number a
-// human compares against a capacity they hold in their head, and an ungrouped
-// seven-digit run is the shape that gets misread by an order of magnitude.
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-	neg := ""
-	if strings.HasPrefix(s, "-") {
-		neg, s = "-", s[1:]
-	}
-	var b strings.Builder
-	for i, c := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(c)
-	}
-	return neg + b.String()
 }
 
 // readingRefusal composes one reading sub-verb's refusal: the verb's own name,

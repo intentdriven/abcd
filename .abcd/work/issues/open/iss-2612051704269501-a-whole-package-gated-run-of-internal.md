@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612051704269501"
+slug: "a-whole-package-gated-run-of-internal"
+severity: "minor"
+category: "bug"
+source: "user-observation"
+found_during: "coordinating tonight's cut"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/implement/load_narrow.go"
+remedy: "Have the narrow gate refuse, or shard on its own, a whole-package run of a package whose recorded duration on two cores exceeds the -timeout given, naming the sharded form (ABCD_TEST_SHARDS) that preflight already uses, so a builder never spends 40 minutes on a run that cannot finish."
+---
+
+A whole-package gated run of internal/core/implement/loop under the narrow gate cannot finish within a 40-minute test timeout: the narrow mode holds each run to two cores and the package has over 2200 tests, so even a third of it times out with no failing test. On 5 December several builders burned repeated 40-minute runs this way before falling back to filtered runs; the lane definition of done still tells lanes to run changed packages whole.

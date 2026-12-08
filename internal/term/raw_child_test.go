@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 	if c := os.Getenv(rawChildEnv); c != "" {
 		os.Exit(rawChild(c))
 	}
+	if c := os.Getenv(keysChildEnv); c != "" {
+		os.Exit(keysChild(c))
+	}
 	os.Exit(m.Run())
 }
 

@@ -55,8 +55,9 @@ func blRepo(t *testing.T, body string) string {
 // so a change to the constant that broke every existing store would fail here.
 const blFormatDecl = "# abcd-banlist: keyed"
 
-// TestBanlistBareRendersPrivateKeysOnly pins AC6 at the surface: the private layer
-// renders by key, and the pattern value appears nowhere in the rendered text.
+// TestBanlistBareRendersPrivateKeysOnly pins AC6 at the surface: bare counts the
+// private keys, `list` renders them by key, and the pattern value appears nowhere
+// in either rendered text.
 func TestBanlistBareRendersPrivateKeysOnly(t *testing.T) {
 	t.Chdir(blRepo(t, "widget-partner   widgetworks\nlab-host         alice-laptop\\.example\\.com\n"))
 
@@ -64,15 +65,25 @@ func TestBanlistBareRendersPrivateKeysOnly(t *testing.T) {
 	if code := Run([]string{"banlist"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
 	}
+	bare := stdout.String()
+	for _, want := range []string{"2 private keys", "1 public entry"} {
+		if !strings.Contains(bare, want) {
+			t.Errorf("bare render missing %q:\n%s", want, bare)
+		}
+	}
+	stdout.Reset()
+	if code := Run([]string{"banlist", "list"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("list exit = %d, stderr = %s", code, stderr.String())
+	}
 	out := stdout.String()
 	for _, want := range []string{"widget-partner", "lab-host", "harness/gemini"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("render missing %q:\n%s", want, out)
+			t.Errorf("list render missing %q:\n%s", want, out)
 		}
 	}
 	for _, leak := range []string{"widgetworks", "alice-laptop"} {
-		if strings.Contains(out, leak) {
-			t.Errorf("render leaks the private pattern %q:\n%s", leak, out)
+		if strings.Contains(bare+out, leak) {
+			t.Errorf("render leaks the private pattern %q:\n%s%s", leak, bare, out)
 		}
 	}
 }
@@ -100,7 +111,7 @@ func TestBanlistBareWarnsWhenThePrivateLayerIsInactive(t *testing.T) {
 	if code := Run([]string{"banlist"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "INACTIVE") {
+	if !strings.Contains(stdout.String(), "Private layer inactive") {
 		t.Errorf("render does not report the absent private store as inactive:\n%s", stdout.String())
 	}
 }
@@ -580,13 +591,13 @@ func TestBanlistReportsInertLinesHonestly(t *testing.T) {
 		t.Fatalf("exit = %d: %s", code, stderr.String())
 	}
 	out := stdout.String()
-	if !strings.Contains(out, "line 3") || !strings.Contains(out, "refuses") {
+	if !strings.Contains(out, "Private line 3 blocks every commit") {
 		t.Errorf("the unusable line is not reported as one the guard refuses:\n%s", out)
 	}
 	// The inert line must be distinguished from the refused one, and worded as a
 	// portability caveat driven by the grep probe — never the false absolute "matches
 	// nothing" (grep implements `\b`/`\w`/`\s`, and reads `\d` as a literal `d`).
-	if !strings.Contains(out, "line 2") || !strings.Contains(out, "may match differently") {
+	if !strings.Contains(out, "Private line 2 may match differently") {
 		t.Errorf("the inert line is not reported as a grep-divergent caveat:\n%s", out)
 	}
 	if strings.Contains(out, "matches nothing") {

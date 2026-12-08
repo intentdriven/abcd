@@ -576,8 +576,10 @@ const formatStepName = "Format (gofmt)"
 // scaffold template. A workflow that grows a format step joins by existing,
 // which is what the hand-written list could not promise. Two floors make a
 // broken sweep fail rather than pass quietly — the roster must be non-empty, and
-// it must find at least the three format gates the tree carries (ci.yml,
-// release.yml, and the template both are checked against).
+// it must find at least the two format gates the tree carries (ci.yml, and the
+// template a managed repository's release.yml is rendered from; abcd's own
+// release.yml runs none, reading the merge queue's check instead,
+// iss-2612031238180751).
 //
 // A managed repo has no Makefile of ours to invoke, so "pinned" cannot mean
 // `make fmt-check` everywhere. What it means is the negative property the helper
@@ -625,7 +627,7 @@ func TestNoShippedWorkflowRunsTheGofmtOnPATH(t *testing.T) {
 				"its own declared toolchain resolves to.", rel, bare)
 		}
 	}
-	const minFormatGates = 3 // ci.yml, release.yml, release.yml.tmpl
+	const minFormatGates = 2 // ci.yml, release.yml.tmpl
 	if gates < minFormatGates {
 		t.Fatalf("found %d %q steps across %d shipped workflows and templates, want at least %d; "+
 			"the step-name parser or the step name itself changed, and a sweep that cannot see the "+

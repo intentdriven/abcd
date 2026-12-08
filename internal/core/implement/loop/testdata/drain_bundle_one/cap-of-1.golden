@@ -66,6 +66,10 @@ Write this JSON to `.abcd/.work.local/run/drain-judgement.json`, strictly in thi
       "reason": "one sentence; with trust-rule, the question the decision record must answer"
     }
 
+With `yes` you may add `"wordings"`: up to 3 candidate wordings, each one line of at most 200 bytes,
+for what the hand-back needs a person to word, such as the words a user would read. A person may
+answer the hand-back by choosing one. Leave the field out when you have none, and always with `no`.
+
 `remedy_sha256` is the digest of the remedy as the ledger holds it; copy it as it stands. Then run
 `abcd drain --judgement .abcd/.work.local/run/drain-judgement.json`. A remedy rewritten in the meantime refuses the answer, and the next
 `abcd drain` asks again.

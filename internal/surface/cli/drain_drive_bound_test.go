@@ -8,6 +8,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // What a drive's start says about how it ends (itd-2611251809580662,
@@ -74,7 +75,7 @@ func TestTheResumeCommandQuotesNothingARepositoryChose(t *testing.T) {
 	// the same days from another origin reads the same, word for word.
 	other := driveBoundFromDays(driveStart, loop.PaceValue{Value: 14, Layer: "repo", Origin: ".abcd/config.json at origin/main"})
 	lines := func(b driveBound) []string {
-		return []string{b.endsLine(), b.endsPlanLine(), b.restartLine("home", 0), loop.DriveResumeCommand(b.end, "home", 0)}
+		return []string{startEnds(b), b.endsPlanLine(), b.restartLine("home", 0), loop.DriveResumeCommand(b.end, "home", 0)}
 	}
 	for i, line := range lines(b) {
 		if line != lines(other)[i] {
@@ -87,6 +88,13 @@ func TestTheResumeCommandQuotesNothingARepositoryChose(t *testing.T) {
 	if !strings.Contains(b.endsPlanLine(), "the repository's default of 14 days") {
 		t.Fatalf("the full plan names the repository's days by its figure alone: %q", b.endsPlanLine())
 	}
+}
+
+// startEnds is the start's ends line after its label for b, as plain output
+// writes it (drivescreen.StartLines).
+func startEnds(b driveBound) string {
+	l := drivescreen.StartLines(drivescreen.Plan{End: b.end, EndSource: b.sourceWord()}, drivescreen.Frame{})[2]
+	return strings.TrimPrefix(l, "  ends     ")
 }
 
 // TestTheEndsLineNamesItsSourceInOneWord: the start's ends line is the
@@ -109,7 +117,7 @@ func TestTheEndsLineNamesItsSourceInOneWord(t *testing.T) {
 			"at 2026-11-28T08:30:15Z (repository)", "the repository's default of 1 day;"},
 		{driveBoundUntil(until), "at 2026-12-01T18:00:00Z (--until)", "at 2026-12-01T18:00:00Z, --until;"},
 	} {
-		if got := c.b.endsLine(); got != c.ends {
+		if got := startEnds(c.b); got != c.ends {
 			t.Errorf("ends line %q, want %q", got, c.ends)
 		}
 		if got := c.b.endsPlanLine(); !strings.Contains(got, c.full) {

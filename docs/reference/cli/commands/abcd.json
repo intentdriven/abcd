@@ -11,6 +11,10 @@
           "type": "bool"
         },
         {
+          "name": "edit",
+          "type": "bool"
+        },
+        {
           "name": "format",
           "type": "string",
           "allowed": [
@@ -22,6 +26,10 @@
           "name": "json",
           "type": "bool",
           "persistent": true
+        },
+        {
+          "name": "list",
+          "type": "bool"
         },
         {
           "name": "no-color",

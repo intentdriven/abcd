@@ -20,6 +20,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -36,14 +37,15 @@ type drainOutput struct {
 // `--dry-run` classifies every open issue by the eligibility rule and writes
 // nothing; the bare verb performs one move of the drain run (loop.Drain).
 func newDrainCommand(asJSON *bool) *cobra.Command {
-	var dryRun, takeOver, drive, yes, noSelfUpdate bool
-	var profile string
+	var dryRun, list, full, takeOver, drive, yes, noSelfUpdate bool
+	var profile, show string
 	var maxLanes, inWork, opened, drainNumber int
 	var driveCounts string
+	var accessible string
 	var pace, subAgents, fixRounds, judgement, skipReason, until, afterUpdate string
 	var skip, unskip, updateRefused []string
 	cmd := &cobra.Command{
-		Use: "drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]",
+		Use: "drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]",
 		Long: "Work the open issue ledger unattended: fix the issues that need no decision, and\n" +
 			"hand the rest back by kind. Which issues need no decision is this repository's own\n" +
 			"recorded decision: an accepted decision record whose frontmatter carries the four\n" +
@@ -80,12 +82,19 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"A probe that fails eight hours into the hourly stage gives up, as the outage gate\n" +
 			"does: the drain ends (stopped \"origin\"), and the next abcd drain begins a new\n" +
 			"drain, waiting again if origin still cannot be read.\n\n" +
-			"--dry-run shows every open issue's disposition, the eligible ones first in the\n" +
+			"--dry-run counts the open issues a drain can fix and those it cannot, with each\n" +
+			"one's share, the second broken into one row per command that clears a kind, largest\n" +
+			"first (notes and ideas, planned, serious, waiting on a ruling, needing a decision,\n" +
+			"not ready yet, deferred, unreadable; under facilitator.mode auto a serious issue is\n" +
+			"built as a planned one is, so the two share a row), a short warning for each thing\n" +
+			"that makes the count doubtful, and the command to run next. --list is its detail:\n" +
+			"every open issue's disposition, the eligible ones first in the\n" +
 			"order a drain takes them (by category, then severity, then the issues naming a\n" +
 			"file before the rest, then each account's own order on origin, drawn from the\n" +
 			"holder git's identity names, when it names one, and the copy's key), and\n" +
 			"writes nothing; on a copy with no key yet it takes each group oldest first and\n" +
-			"says the copy's own order is drawn at its first move. It fetches nothing either: it plans from origin's default branch as\n" +
+			"says the copy's own order is drawn at its first move. --show <kind> lists the open\n" +
+			"issues of one kind (can-fix or a row's kind). None of the three fetches anything: it plans from origin's default branch as\n" +
 			"last fetched, and says how old that view is, how many commits the checkout is\n" +
 			"behind it, and which issues open in the checkout it has already finished; when that\n" +
 			"branch cannot be read, it plans from the checkout's own ledger and says why. The host\n" +
@@ -101,10 +110,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"(a drive runs on a subscription alone, for now), when the judge is routed\n" +
 			"to opencode, when a role is pinned to the host, when a reviewer's model in the review set is\n" +
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
-			"agent's own session. It shows its cap (none unless --max names one), an estimate\n" +
-			"of the agent runs (a lane's, with no cap), the drain it finds with when that began and\n" +
-			"last moved, the runner and the route, and asks once; --yes is the scripted\n" +
-			"answer, and with no terminal nothing else answers. A profile is a separate login and\n" +
+			"agent's own session. Its start is at most seven short lines, cut to fit a window of\n" +
+			"50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
+			"runs (a lane's, with no cap), when it ends, what it runs on, the review and the first\n" +
+			"check, then the question. ? there shows the full plan, wrapped at word breaks to the\n" +
+			"window, with the drain it finds, when that began and last moved, the runner and the\n" +
+			"route, and the models and efforts the review runs, and asks again; --yes is the\n" +
+			"scripted answer, shows the short lines and asks nothing, and with no terminal nothing\n" +
+			"else answers. A profile is a separate login and\n" +
 			"settings on this one account, not a boundary: a stage's shell reads what this account\n" +
 			"can. With one directory there it runs on that one. With several it refuses, naming them,\n" +
 			"until --profile <name> names the one to run on: letters and digits, with '.', '_' or '-'\n" +
@@ -116,8 +129,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"drives each lane to its landing, every role on that separate login, and runs each\n" +
 			"landing's preflight behind the load gate, in a checkout of the lane's head the drive\n" +
 			"makes itself and removes after, never in the lane's worktree, printing one line per\n" +
-			"step and logging them\n" +
-			"under .abcd/.work.local/logs/. A lane that changes the Makefile, scripts/, the active\n" +
+			"step and logging them in one log under .abcd/.work.local/logs/, whose path it says\n" +
+			"once after the yes, under a header naming the issues the drain counts eligible and\n" +
+			"the time it started. A lane that changes the Makefile, scripts/, the active\n" +
 			"hooks, the forge's workflow folder (.github/) or abcd's configuration, receipts or\n" +
 			"approvals is handed back at its landing, and an issue that names one is passed over,\n" +
 			"whatever the case of the name: that change needs a person's own session. The driver's\n" +
@@ -146,11 +160,12 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"drain gives up waiting on origin. With no --until the end time is seven\n" +
 			"days on, or drive.until_days (1 to 31) in the repository's .abcd/config.json read at\n" +
 			"origin's default branch, never in " + abcdhome.Display("config.json") + "; --until <date>, a date (the end of that\n" +
-			"day here) or an RFC 3339 instant, sets one of the person's own. The yes names the end and\n" +
-			"its source, and the one command that carries the drive on to it after a reboot, a logout\n" +
+			"day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and\n" +
+			"its source, and the full plan the one command that carries the drive on to it after a reboot, a logout\n" +
 			"or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>\n" +
-			"when the drive has a cap, printed again\n" +
-			"after the yes; the whole plan heads the drive's log. Until the end the run waits through\n" +
+			"when the drive has a cap, printed once\n" +
+			"after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes\n" +
+			"where no log can be opened. Until the end the run waits through\n" +
 			"limits, outages and stuck queues at a capped interval, says what it waits on, keeps\n" +
 			"renewing what it holds, and at that time ends with the lane on its branch, an agent in a\n" +
 			"call finishing that call first. The bound is a time, not a limit on what the run spends.\n" +
@@ -183,10 +198,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"about three minutes, and if it still cannot, before its first move, it goes back\n" +
 			"to the kept copy, which carries on and does not try that release again. --no-self-update\n" +
 			"turns all of this off. A source build, a plugin root's binary, a package manager's and\n" +
-			"the track-latest shim never self-update, and the question says so. A drive still\n" +
+			"the track-latest shim never self-update, and the full plan says so. A drive still\n" +
 			"compares the binary and the settings with what it started on before every stage, so a\n" +
-			"swap ends any other drive on this account, whatever flags that other drive has, and a\n" +
-			"start that may take a release says so in a line.\n\n" +
+			"swap ends any other drive on this account, whatever flags that other drive has, and the\n" +
+			"full plan of a start that may take a release says so in a line.\n\n" +
 			"--take-over moves your own live reservation of an issue from another copy to this one\n" +
 			"as the move reaches it, as `abcd build --take-over` does: a hosted session that\n" +
 			"restarted lost its local tier, so its new copy reads its own reservations as another\n" +
@@ -201,7 +216,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"a request (.abcd/.work.local/run/drain-judgement.request.md) asking whether the\n" +
 			"remedy changes what a user sees or a trust boundary, and opens nothing. The host\n" +
 			"writes its answer where the request says and hands it back with --judgement <file>,\n" +
-			"which is validated strictly; a refused answer changes nothing. When your machine's\n" +
+			"which is validated strictly; a refused answer changes nothing. Each answer it takes is\n" +
+			"one line of the answers log (.abcd/.work.local/answers.jsonl in the main checkout):\n" +
+			"the issue, the role, the time and the outcome, never the reason. When your machine's\n" +
 			"config routes the drain-judge role to the claude runner (roles.drain-judge.runner), the\n" +
 			"same move asks that runner instead, on a brief of its own in a private directory\n" +
 			"outside every working tree, and takes its answer as\n" +
@@ -358,16 +375,23 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"list clears when the drain ends, except that a drive carries it into each next drain\n" +
 			"it begins and clears it as the drive ends over an ended drain; a drive that ends with\n" +
 			"a drain still in progress leaves the list on that drain until that drain ends.\n\n" +
+			"A move's text is a short summary: the move it made beside the title, each warning in a few words\n" +
+			"with the command that clears it beneath, what the move did, the drain's pull requests and hand-backs\n" +
+			"so far, the hand-backs in one row per command that clears them, largest first, and the one command\n" +
+			"to run next. --full prints instead the whole of what the move read and did: the rule, the order, the\n" +
+			"cap and the pace, every lane with its outcome, every hand-back with its route, the rule's flags, the\n" +
+			"pull requests, the counts and the next step in words. --json carries every field either says.\n\n" +
 			"While the away mode holds (`abcd mode autonomous`), or its record cannot be read, every move from a\n" +
-			"session whose setting reads as off a profile prints one line on stderr opening WARNING:, after the move,\n" +
-			"naming what abcd cannot check and addressed to the person; it never refuses and the exit code does not\n" +
-			"change. In the managed mode and on --dry-run nothing prints. " + offProfileHelp + "\n\n" +
+			"session whose setting reads as off a profile warns, after the move: its summary carries the line\n" +
+			"\"! Session off a profile\" with abcd start beneath, and with --full or --json one line on stderr opening\n" +
+			"WARNING: names what abcd cannot check and is addressed to the person; it never refuses and the exit\n" +
+			"code does not change. In the managed mode and on --dry-run nothing prints. " + offProfileHelp + "\n\n" +
 			"Without the repository's record, the dry run and the run both refuse (exit 2),\n" +
 			"naming how to add it; `abcd ahoy install` offers it. A run that opens nothing or\n" +
 			"merges nothing exits 0 and says why. Exit 2 on a refusal, exit 3 when another\n" +
 			"drain or run holds the state lock, except a run's lock met as a lane starts, which\n" +
 			"passes that issue over as held.",
-		Example: "  abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
+		Example: "  abcd drain --drive\n  abcd drain --drive --yes --max 3\n  abcd drain --dry-run\n  abcd drain --list\n  abcd drain --show notes\n  abcd drain --dry-run --json\n  abcd drain --max 3\n  abcd drain --full\n  abcd drain --json\n  abcd drain --judgement .abcd/.work.local/run/drain-judgement.json --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			defer installAutoSweep()()
@@ -392,14 +416,28 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveOpenedFlag + " and " + driveDrainNumberFlag + " are a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed(driveCountsFlag[2:]) && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveCountsFlag + " is a drive's own, and this is no drive (nothing written)"}
+			case cmd.Flags().Changed("accessible") && !drive:
+				return &exitError{Code: 2, Msg: "abcd drain: --accessible chooses how a drive draws, and this is no drive; add --drive or leave it out (nothing written)"}
+			case cmd.Flags().Changed("accessible") && !validLook(accessible):
+				return driveRefusal("--accessible takes %s (the value given is not repeated here)", driveLookChoices())
 			case cmd.Flags().Changed("profile") && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --profile names what a drive runs on, and this is no drive; add --drive or leave it out (nothing written)"}
 			case cmd.Flags().Changed("profile") && profile == "":
 				return driveRefusal("--profile is empty, which names no directory; give a name or leave the flag out")
 			case cmd.Flags().Changed("until") && until == "":
 				return driveRefusal("--until is empty, which is no time to end at; give a date or leave the flag out")
-			case drive && (dryRun || cmd.Flags().Changed("judgement")):
-				return &exitError{Code: 2, Msg: "abcd drain: --drive makes every move and judges through the runner itself, so it takes no --dry-run and no --judgement (nothing written)"}
+			case drive && (dryRun || list || cmd.Flags().Changed(drainShowFlag) || cmd.Flags().Changed("judgement")):
+				return &exitError{Code: 2, Msg: "abcd drain: --drive makes every move and judges through the runner itself, so it takes no --dry-run, --list, --show or --judgement (nothing written)"}
+			case full && (drive || dryRun || list || cmd.Flags().Changed(drainShowFlag)):
+				return &exitError{Code: 2, Msg: "abcd drain: --full is the whole text of one move, and --drive, --dry-run, --list and --show make no such move; leave one out (nothing written)"}
+			case full && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd drain: --full is the whole text of one move, and --json already carries every field; leave one out (nothing written)"}
+			case list && cmd.Flags().Changed(drainShowFlag):
+				return &exitError{Code: 2, Msg: "abcd drain: --list shows every open issue and --show the issues of one kind; give one of them (nothing written)"}
+			case cmd.Flags().Changed(drainShowFlag) && !slices.Contains(drainGroupKeys(), show):
+				return &exitError{Code: 2, Msg: "abcd drain: --show takes " + strings.Join(drainGroupKeys(), ", ") + " (the value given is not repeated here; nothing written)"}
+			case cmd.Flags().Changed(drainShowFlag) && *asJSON:
+				return &exitError{Code: 2, Msg: "abcd drain: --show narrows the text to one kind, and --json already carries every disposition; leave one out (nothing written)"}
 			case cmd.Flags().Changed("in-work") && (inWork < 1 || inWork > loop.MaxInWorkMax):
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd drain: --in-work %d is not a number of lanes in work from 1 to %d (nothing written)", inWork, loop.MaxInWorkMax)}
 			case drive && maxLanes < 0:
@@ -407,7 +445,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			case cmd.Flags().Changed("in-work") && drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --in-work sets how many lanes a drain holds in work, and a drive drives one lane at a time until its pull request is queued, whatever the limit; leave it out (nothing written)"}
 			case drive:
-				f := driveFlags{yes: yes, maxLanes: maxLanes, takeOver: takeOver, profile: profile, noSelfUpdate: noSelfUpdate,
+				f := driveFlags{yes: yes, maxLanes: maxLanes, takeOver: takeOver, profile: profile, noSelfUpdate: noSelfUpdate, look: driveLook(accessible),
 					afterUpdate: afterUpdate, refused: updateRefused, self: driveSelfUpdateSteps.target(),
 					skips:  drainSkips{skip: skip, reason: skipReason, unskip: unskip},
 					opened: opened, drainNumber: drainNumber,
@@ -443,8 +481,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				}
 				return runDrive(cmd, *asJSON, repoRoot, f)
 			}
-			if !dryRun {
-				return runDrain(cmd, *asJSON, repoRoot, maxLanes, inWork, pace, subAgents, fixRounds, judgement, takeOver,
+			if !dryRun && !list && !cmd.Flags().Changed(drainShowFlag) {
+				return runDrain(cmd, *asJSON, full, repoRoot, maxLanes, inWork, pace, subAgents, fixRounds, judgement, takeOver,
 					drainSkips{skip: skip, reason: skipReason, unskip: unskip})
 			}
 			for _, f := range []string{"max", "in-work", "pace", "sub-agents", "fix-rounds", "judgement", "take-over", "skip", "reason", "unskip"} {
@@ -466,9 +504,16 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			pv.OriginUnread = fsutil.RedactHome(pv.OriginUnread)
 			out := drainOutput{DryRun: true, DrainPreview: pv}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, out, func(w io.Writer) {
-				renderDrainPlanBundled(w, pv.DrainPlan, pv.Bundles)
-				renderDrainBundles(w, pv)
-				renderDrainOrigin(w, pv.Origin, pv.OriginUnread)
+				switch {
+				case list:
+					renderDrainPlanBundled(w, pv.DrainPlan, pv.Bundles)
+					renderDrainBundles(w, pv)
+					renderDrainOrigin(w, pv.Origin, pv.OriginUnread)
+				case cmd.Flags().Changed(drainShowFlag):
+					renderDrainShow(w, pv, show, drainFacilitatorAuto(repoRoot))
+				default:
+					writeSummary(w, drainSummary(pv, drainFacilitatorAuto(repoRoot)), false)
+				}
 			})
 		},
 	}
@@ -476,6 +521,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
 	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")
+	cmd.Flags().StringVar(&accessible, "accessible", drivescreen.LookStandard.String(), "with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe)")
 	cmd.Flags().BoolVar(&noSelfUpdate, "no-self-update", false, "with --drive: take no new release of abcd during the run, and ask the release origin nothing")
 	cmd.Flags().StringVar(&afterUpdate, "after-update", "", "a drive's own, passed when it re-executes itself onto a release: <from>=<to>")
 	cmd.Flags().StringArrayVar(&updateRefused, "update-refused", nil, "a drive's own, passed when it goes back from a release that could not start")
@@ -487,7 +533,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			panic(err)
 		}
 	}
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show every open issue's disposition and the order a drain takes them; writes nothing")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "count what a drain can fix and what it cannot, by the command that clears each kind; writes nothing")
+	cmd.Flags().BoolVar(&list, drainListFlag, false, "the dry run's detail: every open issue's disposition and the order a drain takes them; writes nothing")
+	cmd.Flags().StringVar(&show, drainShowFlag, "", "the dry run's open issues of one kind: "+strings.Join(drainGroupKeys(), ", ")+"; writes nothing")
+	cmd.Flags().BoolVar(&full, drainFullFlag, false, "a move's whole text instead of its summary: the rule, pace and lanes, every lane and hand-back, the rule's flags and the next step, with the session's warnings in full")
 	cmd.Flags().IntVar(&maxLanes, "max", 0, "cap the lanes this drain opens, or with --drive the lanes the drive opens across the drains it works; the default is all")
 	cmd.Flags().IntVar(&inWork, "in-work", 0, "the most lanes a drain beginning now holds in work, 1 to 10; wins over the repository's drain.in_work_max (1 when neither sets it)")
 	cmd.Flags().StringVar(&pace, "pace", "", "the drain's working window and pause, <work-minutes>/<pause-minutes>; wins over every configured layer")
@@ -518,7 +567,7 @@ type drainSkips struct {
 }
 
 // runDrain is the bare verb: one move of the drain run.
-func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
+func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
 	const prefix = "abcd drain"
 	roots, notes := layered.RootsFor(repoRoot)
 	for _, n := range notes {
@@ -557,6 +606,9 @@ func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork
 	for _, l := range res.NotesLeft {
 		fmt.Fprintln(cmd.ErrOrStderr(), "abcd drain: "+termsafe.Sanitize(fsutil.RedactHome(l)))
 	}
+	// A judgement taken and written is logged even when a later step of
+	// the move is refused (refuseMoved keeps it on the result).
+	logDrainAnswer(cmd, repoRoot, judgement, res.Judged)
 	if err != nil {
 		return loopFail(cmd.OutOrStdout(), asJSON, prefix, err)
 	}
@@ -564,7 +616,15 @@ func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork
 	if res.Started {
 		noticeUnattended(cmd, prefix)
 	}
-	warnOffProfileWhileAway(cmd, prefix, repoRoot)
+	// The off-profile warning is the whole line on stderr where the whole
+	// text is asked for (--full, --json), and one short line in the summary
+	// otherwise: a safety notice is shortened, never dropped.
+	offProfile := false
+	if full || asJSON {
+		warnOffProfileWhileAway(cmd, prefix, repoRoot)
+	} else {
+		offProfile = offProfileWhileAway(repoRoot)
+	}
 	for i := range res.Passed {
 		res.Passed[i].Reason = fsutil.RedactHome(res.Passed[i].Reason)
 	}
@@ -582,7 +642,13 @@ func runDrain(cmd *cobra.Command, asJSON bool, repoRoot string, maxLanes, inWork
 	} else {
 		v.Forming = formingView(f)
 	}
-	return render(cmd.OutOrStdout(), asJSON, v, func(w io.Writer) { renderDrainMove(w, v) })
+	return render(cmd.OutOrStdout(), asJSON, v, func(w io.Writer) {
+		if full {
+			renderDrainMove(w, v)
+			return
+		}
+		writeSummary(w, drainMoveSummary(v.DrainResult, offProfile, time.Now()), false)
+	})
 }
 
 // inWorkLine names a drain's lanes in work against its limit and the layer
@@ -647,7 +713,8 @@ func renderDrainRun(w io.Writer, res loop.DrainResult) {
 	renderDrainMove(w, drainMoveView{DrainResult: res})
 }
 
-// renderDrainMove is the text summary of one drain move: the rule, the order,
+// renderDrainMove is the whole text of one drain move, which --full asks for
+// in place of its summary (drainMoveSummary): the rule, the order,
 // the cap and the pace; every lane the drain opened with its outcome, and a
 // bundle's lead and members; the bundle forming; every hand-back with its
 // route and the record change it made; the rule's flags; and the next move.

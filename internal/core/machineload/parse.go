@@ -6,10 +6,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"os"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -197,8 +201,12 @@ func parseAuxvClkTck(raw []byte, wordSize int, order binary.ByteOrder) int {
 // here without a build tag so an fstest.MapFS exercises it on every platform.
 //
 // A process that exits between the listing and the read is skipped, not an
-// error, and so is a zombie. The effective uid comes from the `Uid:` line of
-// status, because the owner of /proc/<pid> is root for a non-dumpable process.
+// error, and so are a zombie and another account's process whose files this
+// account is refused; a listed process that cannot be read for any other
+// reason, a refused one this account owns among them, fails the table
+// (readProcPID). The effective uid comes from the `Uid:` line of status. The
+// owner of /proc/<pid> is that uid too, and is asked only where the files
+// beneath it are refused (procOwner).
 func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot, error) {
 	var snap Snapshot
 	raw, err := fs.ReadFile(proc, "loadavg")
@@ -228,8 +236,37 @@ func readProcFS(proc, cpu fs.FS, wordSize int, order binary.ByteOrder) (Snapshot
 		return snap, fmt.Errorf("could not read the process table (%w)", err)
 	}
 	snap.Procs, snap.HasProcs = procs, true
+	snap.BootID = readBootID(proc)
 	return snap, nil
 }
+
+// maxBootIDBytes bounds the read of the boot id: the kernel writes a UUID, 36
+// characters and a newline.
+const maxBootIDBytes = 64
+
+// readBootID is the boot the table was read in, from sys/kernel/random/boot_id
+// under proc: a UUID the kernel draws at boot. A file that does not read, or
+// does not hold a lowercase UUID, gives "", which no reader matches on: the
+// process table reads without it, and its StartTicks are judged with no boot.
+func readBootID(proc fs.FS) string {
+	f, err := proc.Open("sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxBootIDBytes+1))
+	if err != nil || len(raw) > maxBootIDBytes {
+		return ""
+	}
+	id := strings.TrimSpace(string(raw))
+	if !bootIDRe.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// bootIDRe is the shape the kernel writes a boot id in.
+var bootIDRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // readProcTable reads every numeric /proc/<pid>.
 func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, error) {
@@ -259,7 +296,10 @@ func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, er
 		if err != nil || pid <= 0 {
 			continue
 		}
-		p, ok := readProcPID(proc, e.Name(), pid, uptime, hz)
+		p, ok, err := readProcPID(proc, e.Name(), pid, uptime, hz)
+		if err != nil {
+			return nil, err
+		}
 		if ok {
 			procs = append(procs, p)
 		}
@@ -267,24 +307,105 @@ func readProcTable(proc fs.FS, wordSize int, order binary.ByteOrder) ([]Proc, er
 	return procs, nil
 }
 
-// readProcPID reads one process, or reports it gone (exited, a zombie, or a
-// file that no longer parses because the pid was reused mid-read).
-func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc, bool) {
+// procEnded reports whether err, from reading a file of /proc/<pid>, says the
+// process has ended: the file is no longer there (ENOENT), or the kernel no
+// longer holds the process the open file named (ESRCH).
+func procEnded(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+}
+
+// procNotPermitted reports whether err, from reading a file of /proc/<pid>,
+// says this account is not permitted to read the process (EACCES or EPERM). A
+// /proc mounted hidepid=1, or a unit run under ProtectProc=noaccess, lists
+// every other account's process and refuses each of its files so. It refuses
+// some of this account's own processes the same way (readProcPID).
+func procNotPermitted(err error) bool {
+	return errors.Is(err, fs.ErrPermission)
+}
+
+// procOwner is the uid that owns the listed process dir: the owner of
+// /proc/<dir> itself. The kernel reports the process's effective uid there,
+// whether or not the process is dumpable, and answers the stat where it refuses
+// every file beneath (hidepid=1). An owner the platform's stat does not carry
+// is an error.
+func procOwner(proc fs.FS, dir string) (uint32, error) {
+	info, err := fs.Stat(proc, dir)
+	if err != nil {
+		return 0, err
+	}
+	uid, ok := ownerUID(info)
+	if !ok {
+		return 0, fmt.Errorf("/proc/%s: its owner is not reported", dir)
+	}
+	return uid, nil
+}
+
+// readProcPID reads one listed process. ok is false, with no error, for a
+// process known to have ended: one that exited between the listing and a read
+// of it (procEnded), and a zombie. It is false too for another account's
+// process whose files this account is refused (procNotPermitted). A table that
+// failed on one would never be read where /proc refuses other accounts'
+// processes. The readers that judge one process's liveness (a session, a run's
+// driver, a run's agent) ask after this account's own; the load gate also
+// counts other accounts' runs, and on such a host it does not see them. Whose a
+// refused process is, the owner of /proc/<pid> says (procOwner); one gone by
+// the time its owner is asked has ended.
+//
+// A refused process this account owns fails the table, and so does one whose
+// owner cannot be told. The kernel refuses an account some of its own
+// processes too: one running under another group (a session started from a
+// newgrp or sg shell), one that is not dumpable, and one the host's access
+// policy (SELinux, AppArmor) denies. Any of them may be the live driver a
+// reader asks after, and a table that left it out would say it had ended. A
+// /proc mounted hidepid=2 or hidepid=4 (ptraceable) does not list a process it
+// refuses, so there such a process is absent from the table and reads as ended:
+// nothing in /proc tells it from one that has.
+//
+// A process that is listed and cannot be read for any other reason, or whose
+// stat or status does not parse, is an error and fails the table as well: a
+// table that left it out would say a running process had ended, and every
+// reader takes the table at its word.
+func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (p Proc, ok bool, err error) {
+	unread := func(file string, err error) (Proc, bool, error) {
+		if procEnded(err) {
+			return Proc{}, false, nil
+		}
+		if !procNotPermitted(err) {
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w", dir, file, err)
+		}
+		owner, ownerErr := procOwner(proc, dir)
+		switch {
+		case ownerErr == nil && owner != uint32(os.Geteuid()):
+			return Proc{}, false, nil
+		case ownerErr == nil:
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w (the process is this account's own, so it is not passed over)", dir, file, err)
+		case procEnded(ownerErr):
+			return Proc{}, false, nil
+		default:
+			return Proc{}, false, fmt.Errorf("/proc/%s/%s: %w (whose process it is could not be told: %v)", dir, file, err, ownerErr)
+		}
+	}
+	malformed := func(file string) (Proc, bool, error) {
+		return Proc{}, false, fmt.Errorf("/proc/%s/%s is malformed", dir, file)
+	}
 	stat, err := fs.ReadFile(proc, dir+"/stat")
 	if err != nil {
-		return Proc{}, false
+		return unread("stat", err)
 	}
 	s := string(stat)
 	open, closing := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
 	if open < 0 || closing < open {
-		return Proc{}, false
+		return malformed("stat")
 	}
 	name := s[open+1 : closing]
 	f := strings.Fields(s[closing+1:])
 	// Fields after the name, zero-based: 0 state, 1 ppid, 2 pgrp, 11 utime,
 	// 12 stime, 19 starttime (proc(5) fields 3, 4, 5, 14, 15 and 22).
-	if len(f) < 20 || f[0] == "Z" {
-		return Proc{}, false
+	if len(f) < 20 {
+		return malformed("stat")
+	}
+	if f[0] == "Z" {
+		return Proc{}, false, nil
 	}
 	num := func(i int) (int64, bool) {
 		v, err := strconv.ParseInt(f[i], 10, 64)
@@ -296,27 +417,31 @@ func readProcPID(proc fs.FS, dir string, pid int, uptime float64, hz int) (Proc,
 	stime, ok4 := num(12)
 	start, ok5 := num(19)
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
-		return Proc{}, false
+		return malformed("stat")
 	}
 	status, err := fs.ReadFile(proc, dir+"/status")
 	if err != nil {
-		return Proc{}, false
+		return unread("status", err)
 	}
 	uid, ok := effectiveUID(status)
 	if !ok {
-		return Proc{}, false
+		return malformed("status")
 	}
 	ticks := float64(hz)
 	age := uptime - float64(start)/ticks
 	if age < 0 {
 		age = 0
 	}
+	// Age is the uptime less the start, both on the boot clock; the start itself
+	// is kept as read (StartTicks), for a reader that tells one process from
+	// another by it.
 	return Proc{
 		PID: pid, PPID: int(ppid), PGID: int(pgrp), UID: uid,
-		Age:  time.Duration(age * float64(time.Second)),
-		CPU:  time.Duration(float64(utime+stime) / ticks * float64(time.Second)),
-		Name: name,
-	}, true
+		Age:        time.Duration(age * float64(time.Second)),
+		StartTicks: start,
+		CPU:        time.Duration(float64(utime+stime) / ticks * float64(time.Second)),
+		Name:       name,
+	}, true, nil
 }
 
 // effectiveUID reads the second field of status's `Uid:` line (real, effective,

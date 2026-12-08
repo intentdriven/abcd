@@ -23,6 +23,7 @@ const statusRunning = `{
     "DNSName": "dash.example-tailnet.ts.net.",
     "HostName": "dash",
     "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"],
+    "UserID": 2,
     "Online": true
   },
   "MagicDNSSuffix": "example-tailnet.ts.net"
@@ -34,7 +35,8 @@ const whoisPerson = `{
     "StableID": "nStable1",
     "Name": "phone.example-tailnet.ts.net.",
     "ComputedName": "phone",
-    "Addresses": ["100.101.102.104/32"]
+    "Addresses": ["100.101.102.104/32"],
+    "User": 2
   },
   "UserProfile": {"ID": 2, "LoginName": "pt@example.com", "DisplayName": "Product Thinker"},
   "CapMap": null
@@ -152,9 +154,89 @@ func TestWhoIsNamesThePersonAndDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Identity{Node: "nStable1", Device: "phone", Login: "pt@example.com", Person: "Product Thinker"}
+	want := Identity{Node: "nStable1", Device: "phone", Login: "pt@example.com", Person: "Product Thinker", UserID: "2"}
 	if id != want {
 		t.Errorf("identity = %+v, want %+v", id, want)
+	}
+}
+
+// TestWhoIsReportsTheStableUserID: the lookup carries the person's stable
+// user id, the user profile's numeric id, which the owner check compares and a
+// login or display name never stands in for. Two people may share a login
+// name; each has an id of their own. An id that is absent, zero, not a whole
+// number, or that the node's own user field contradicts reads as no id: the
+// device is still let in as before, and it is nobody's owner device.
+func TestWhoIsReportsTheStableUserID(t *testing.T) {
+	addr := netip.MustParseAddr("100.101.102.104")
+	f := &fakeRun{out: map[string]string{"whois --json 100.101.102.104": whoisPerson}}
+	id, err := client(f).WhoIs(context.Background(), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.UserID != "2" {
+		t.Errorf("user id = %q, want the user profile's id %q", id.UserID, "2")
+	}
+	sameLogin := strings.Replace(strings.Replace(whoisPerson, `"ID": 2,`, `"ID": 9,`, 1), `"User": 2`, `"User": 9`, 1)
+	f = &fakeRun{out: map[string]string{"whois --json 100.101.102.104": sameLogin}}
+	other, err := client(f).WhoIs(context.Background(), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.Login != id.Login || other.UserID != "9" {
+		t.Errorf("another person with the same login read as %+v, want login %q and user id %q", other, id.Login, "9")
+	}
+	for name, body := range map[string]string{
+		"no id":             strings.Replace(whoisPerson, `"ID": 2,`, ``, 1),
+		"zero":              strings.Replace(whoisPerson, `"ID": 2,`, `"ID": 0,`, 1),
+		"negative":          strings.Replace(whoisPerson, `"ID": 2,`, `"ID": -2,`, 1),
+		"a fraction":        strings.Replace(whoisPerson, `"ID": 2,`, `"ID": 2.5,`, 1),
+		"an exponent":       strings.Replace(whoisPerson, `"ID": 2,`, `"ID": 2e0,`, 1),
+		"a string":          strings.Replace(whoisPerson, `"ID": 2,`, `"ID": "2",`, 1),
+		"null":              strings.Replace(whoisPerson, `"ID": 2,`, `"ID": null,`, 1),
+		"node's user other": strings.Replace(whoisPerson, `"User": 2`, `"User": 3`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRun{out: map[string]string{"whois --json 100.101.102.104": body}}
+			got, err := client(f).WhoIs(context.Background(), addr)
+			if err != nil {
+				t.Fatalf("WhoIs = %v: an unreadable user id refused the device", err)
+			}
+			if got.UserID != "" || got.Login != "pt@example.com" || got.Node != "nStable1" {
+				t.Errorf("identity = %+v, want the device and person with no user id", got)
+			}
+		})
+	}
+}
+
+// TestSelfReportsThisComputersUser: the status report names this computer's
+// own Tailscale user by the same stable id. A tagged computer belongs to no
+// person, so it reports none; so does a status with no readable id. Neither
+// stops the status from answering.
+func TestSelfReportsThisComputersUser(t *testing.T) {
+	f := &fakeRun{out: map[string]string{"status --json --peers=false": statusRunning}}
+	self, err := client(f).Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if self.UserID != "2" {
+		t.Errorf("this computer's user id = %q, want %q", self.UserID, "2")
+	}
+	for name, body := range map[string]string{
+		"no id":    strings.Replace(statusRunning, `"UserID": 2,`, ``, 1),
+		"zero":     strings.Replace(statusRunning, `"UserID": 2,`, `"UserID": 0,`, 1),
+		"a string": strings.Replace(statusRunning, `"UserID": 2,`, `"UserID": "2",`, 1),
+		"tagged":   strings.Replace(statusRunning, `"UserID": 2,`, `"UserID": 2, "Tags": ["tag:server"],`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRun{out: map[string]string{"status --json --peers=false": body}}
+			self, err := client(f).Status(context.Background())
+			if err != nil {
+				t.Fatalf("Status = %v: no readable user id stopped the status", err)
+			}
+			if self.UserID != "" || self.Name != "dash.example-tailnet.ts.net" {
+				t.Errorf("self = %+v, want the computer with no user id", self)
+			}
+		})
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/board"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/findings"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/launch/reland"
@@ -35,6 +36,9 @@ type boardOutput struct {
 	// (spc-2610100613109045, decision 4): read from core.NewVersion, so it
 	// reads no network and runs no subprocess (adr-38).
 	Version string `json:"version"`
+	// InUse is the copy of abcd answering and whether the copies on this
+	// computer differ (dcn-2612041812481804), read from disk.
+	InUse *board.InUse `json:"in_use,omitempty"`
 	// Statusline is present in a managed checkout and omitted — not null —
 	// everywhere else, the collection convention of every --json envelope.
 	Statusline *boardStatusline `json:"statusline,omitempty"`
@@ -216,4 +220,34 @@ func boardPresence(cwd string, stderr io.Writer) *boardStatusline {
 		fmt.Fprintf(stderr, "abcd: %s\n", termsafe.Sanitize(n))
 	}
 	return &boardStatusline{State: res.State, Plain: res.Row.Plain(), Elements: res.Row.Elements}
+}
+
+// boardInUse is the copy of abcd answering as the board draws it: its version
+// (or dev and a commit), what it is, whether the copies differ, and the
+// removal of a project-scope copy (dcn-2612041814302005). nil when no copy
+// answering was found.
+func boardInUse(cwd string) *board.InUse {
+	inv := ahoy.Copies(cwd)
+	c, ok := inv.Answering()
+	if !ok {
+		return nil
+	}
+	u := &board.InUse{What: c.What, Differ: inv.Verdict == copies.Differ}
+	if n, ok := copies.NoticeOf(inv); ok {
+		u.Behind, u.Context, u.Step, u.Notes = n.Lead, n.Context, n.Step, n.Notes
+	}
+	switch {
+	case c.Version != "":
+		u.Version = c.Version
+	case c.Commit != "":
+		u.Version = "dev " + c.Commit
+	case !c.Release:
+		u.Version = "dev"
+	default:
+		return nil
+	}
+	for _, g := range copies.Gaps(inv) {
+		u.Gaps = append(u.Gaps, g.Command)
+	}
+	return u
 }

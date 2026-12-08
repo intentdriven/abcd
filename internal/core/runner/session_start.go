@@ -569,16 +569,19 @@ func ProveSession(ctx context.Context, s Session, harness, repo string, ledger *
 	if claudeRateLimit(res.stdout) != "" {
 		return SessionProof{}, &LimitError{ResetsAt: claudeRateLimitReset(res.stdout), Seen: claudeSeen(res)}
 	}
+	if claudeAuthFailed(res.stdout) {
+		return SessionProof{}, &LoginError{Seen: claudeSeen(res), Dir: s.Profile.Dir}
+	}
 	if err := end.Err; err != nil {
 		detail := "it did not complete"
 		var fl *Failure
 		if errors.As(err, &fl) {
 			detail = fl.Detail
 		}
-		return SessionProof{}, &NoVerdictError{Detail: detail + onHarnessFile(harness, res.stdout), Seen: claudeSeen(res)}
+		return SessionProof{}, &NoVerdictError{Detail: onHarnessFile(detail, harness, res.stdout), Seen: claudeSeen(res)}
 	}
 	if claudeResultFailed(res.stdout) {
-		return SessionProof{}, &NoVerdictError{Detail: "its result reports an error" + onHarnessFile(harness, res.stdout), Seen: claudeSeen(res)}
+		return SessionProof{}, &NoVerdictError{Detail: onHarnessFile("its result reports an error", harness, res.stdout), Seen: claudeSeen(res)}
 	}
 	// An interrupt that came as the launch ended opens no session either.
 	if ctx.Err() != nil {

@@ -26,10 +26,18 @@ const statusStore = "the status"
 const localTierDir = ".abcd/.work.local/"
 
 // statusPushers is the forge adapter `abcd status` asks who pushed each
-// announcement (C17): the activity record of pushes to the branch, answered
-// with claim.ErrPartialRecord beside the pushes when its page came back full.
+// announcement (C17): the activity record of pushes to one name of the
+// branch, abcd/status/<branch> for a bare name, or the old name's ref an
+// older release wrote (claim's folder.go) when claim asks with that whole
+// ref, answered with claim.ErrPartialRecord beside the pushes when the page
+// came back full. Each answer is one ref's record alone; claim reads the old
+// name's for the commits on that name's line (claim.PusherLookup).
 var statusPushers claim.PusherLookup = func(ctx context.Context, root, branch string) ([]claim.Push, error) {
-	pushes, partial, err := github.Pushers(ctx, root, claim.StatusRefPrefix+branch)
+	ref := claim.StatusRefPrefix + branch
+	if strings.HasPrefix(branch, claim.LegacyStatusRefPrefix) {
+		ref = branch
+	}
+	pushes, partial, err := github.Pushers(ctx, root, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +107,7 @@ var statusScheduledRun claim.ScheduledRunLookup = func(ctx context.Context, root
 // reads this output; null when the count could not be read), the counts of
 // status branches and kept announcements past what one read takes, what could
 // not be read, and the reservations block
-// `abcd peers` lists, in the same fields.
+// `abcd peers --list` lists, in the same fields.
 type statusOutput struct {
 	StatusView       statusView        `json:"status_view"`
 	Announcements    []announcementRow `json:"announcements"`
@@ -184,19 +192,26 @@ type doubtRow struct {
 // announcements every session posted, who holds which reservation and any
 // release being cut, after one fetch.
 func newStatusCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
-		Use: "status",
-		Long: "List everyone's status on the shared remote: the announcements every session\n" +
-			"posted (abcd announce), newest first, each with its sender, kind, item, the\n" +
-			"time sent and how long it still stands, then who holds which reservation and\n" +
-			"each release being cut, which holds every other session's merge, with a live\n" +
-			"drain lane's stage and each holder's hand-backs from the last day.\n\n" +
+	var list bool
+	cmd := &cobra.Command{
+		Use: "status [--list]",
+		Long: "Count everyone's status on the shared remote: the announcements standing, the\n" +
+			"releases being cut, the reservations held and those spent, with a short warning\n" +
+			"for anything not read or unknown (the scheduled CI's state among them). --list\n" +
+			"lists them: the announcements every session posted (abcd announce), newest\n" +
+			"first, each with its sender, kind, item, the time sent and how long it still\n" +
+			"stands, then who holds which reservation and each release being cut, which\n" +
+			"holds every other session's merge, with a live drain lane's stage and each\n" +
+			"holder's hand-backs from the last day. `abcd peers` counts the reservations\n" +
+			"held and leaves the listing to this verb.\n\n" +
 			"It reads the remote once: it lists the status branches on origin (git\n" +
 			"ls-remote), then fetches, in one command, the reservations with origin's\n" +
 			"release tags, the first 500 status branches whose names are holder ids or\n" +
 			"GitHub usernames in lower case (the names before the holder id), and\n" +
 			"origin's default branch, and stamps when in\n" +
-			"the local tier. A branch under abcd-status/ by any other name is counted,\n" +
+			"the local tier. The status branches sit under abcd/status/, and those an\n" +
+			"older release wrote under abcd-status/ are read too, each announcement\n" +
+			"shown once. A branch under either by any other name is counted,\n" +
 			"never named, and not fetched; branches past the 500 are counted and not\n" +
 			"fetched. Before the fetch, this checkout's copy of each status branch that\n" +
 			"is not among the names it fetches is deleted, so a branch deleted on\n" +
@@ -305,18 +320,27 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			out.Announcements = nonNil(out.Announcements)
 			out.Doubtful = nonNil(out.Doubtful)
 			out.Unread = nonNil(out.Unread)
-			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderStatus(w, out) }); err != nil {
+			if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+				if list {
+					renderStatus(w, out)
+					return
+				}
+				writeSummary(w, statusSummary(out), false)
+			}); err != nil {
 				return err
 			}
 			noteHolderIDsRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDsRefused)
 			noteHolderIDRefused(cmd.ErrOrStderr(), "abcd status", out.HolderIDRefused)
 			if failed != "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "abcd status: "+failed)
+				writeFailed(cmd.ErrOrStderr(), "abcd status", failed)
 				return exitWith(1, refusal.None, "")
 			}
 			return nil
 		},
 	}
+	cmd.Example = "  abcd status\n  abcd status --list\n  abcd status --json"
+	cmd.Flags().BoolVar(&list, "list", false, "list every announcement, reservation and release being cut, with what was not read; --json is the same document")
+	return cmd
 }
 
 // nonNil is s, or an empty slice for nil, so --json lists none as [].
@@ -337,7 +361,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 		out.StatusView.AgeSeconds = &age
 	}
 	for _, a := range v.Announcements {
-		row := announcementRow{Branch: "abcd-status/" + a.Branch, Commit: a.Commit, Kind: a.Kind, Item: a.Item, Sender: a.Sender,
+		row := announcementRow{Branch: claim.StatusLabel(a.Branch), Commit: a.Commit, Kind: a.Kind, Item: a.Item, Sender: a.Sender,
 			FirstFetched: rfc3339(a.FirstFetched), Check: a.Check, Doubtful: a.Doubtful, Pusher: a.Pusher,
 			Unreadable: a.Unreadable, Text: a.Line(now)}
 		if a.Unreadable == "" {
@@ -346,7 +370,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 		out.Announcements = append(out.Announcements, row)
 	}
 	for _, d := range v.Doubts {
-		out.Doubtful = append(out.Doubtful, doubtRow{Branch: "abcd-status/" + d.Branch, Reason: d.Reason, Tip: d.Tip, Text: claim.DoubtLine(d)})
+		out.Doubtful = append(out.Doubtful, doubtRow{Branch: claim.StatusLabel(d.Branch), Reason: d.Reason, Tip: d.Tip, Text: claim.DoubtLine(d)})
 	}
 	if f := v.ScheduledFailure; f != nil {
 		out.ScheduledFailure = &scheduledFailureRow{Workflow: f.Workflow, Branch: f.Branch, Conclusion: f.Conclusion, URL: f.URL,
@@ -374,6 +398,7 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 // renderStatus is the text form: the announcements under a heading that
 // dates them, the doubtful branches, then the reservations block.
 func renderStatus(w io.Writer, out statusOutput) {
+	wf := summaryFrame(w, false)
 	if !out.View.Origin {
 		fmt.Fprintln(w, "abcd status — this checkout has no remote named origin, so there is no status to read")
 		return
@@ -382,16 +407,16 @@ func renderStatus(w io.Writer, out statusOutput) {
 	case out.StatusView.AgeSeconds == nil:
 		fmt.Fprintln(w, "abcd status — announcements; nothing has fetched them here, so the age of this view is unknown")
 	default:
-		fmt.Fprintf(w, "abcd status — announcements as of the fetch %s ago (%s)\n", ageText(*out.StatusView.AgeSeconds), out.StatusView.FetchedAt)
+		fmt.Fprintf(w, "abcd status — announcements as of the fetch %s ago (%s)\n", wholeField(wf, ageText(*out.StatusView.AgeSeconds)), wholeField(wf, out.StatusView.FetchedAt))
 	}
 	for _, u := range out.Unread {
-		fmt.Fprintln(w, "  "+u)
+		fmt.Fprintln(w, "  "+wholeField(wf, u))
 	}
 	if out.ReadError != "" {
-		fmt.Fprintln(w, "  not read: "+out.ReadError)
+		fmt.Fprintln(w, "  not read: "+wholeField(wf, out.ReadError))
 	}
 	if out.LocalTierMissing {
-		fmt.Fprintln(w, "  this checkout has no local tier ("+localTierDir+"), so nothing a fetch brings is kept or read here; `abcd ahoy install` lays it")
+		fmt.Fprintln(w, "  this checkout has no local tier ("+wholeField(wf, localTierDir)+"), so nothing a fetch brings is kept or read here; `abcd ahoy install` lays it")
 	}
 	if len(out.Announcements) == 0 && out.ReadError == "" && !out.LocalTierMissing {
 		// An empty list is said only after a fetch that succeeded (C10).
@@ -402,51 +427,51 @@ func renderStatus(w io.Writer, out statusOutput) {
 		}
 	}
 	for _, a := range out.Announcements {
-		line := "  " + a.Text
 		if a.SentAt != "" {
-			line += "  sent " + a.SentAt
+			fmt.Fprintln(w, "  "+wholeField(wf, a.Text)+"  sent "+wholeField(wf, a.SentAt))
+		} else {
+			fmt.Fprintln(w, "  "+wholeField(wf, a.Text))
 		}
-		fmt.Fprintln(w, line)
 	}
 	for _, d := range out.Doubtful {
-		fmt.Fprintln(w, "  "+d.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, d.Text))
 	}
 	// Counted, never named: git itself lists the names, outside this
 	// output, for a person who wants them.
-	const listNames = "`git ls-remote origin 'refs/heads/abcd-status/*'` lists every name"
+	const listNames = "`git ls-remote origin 'refs/heads/abcd/status/*' 'refs/heads/abcd-status/*'` lists every name"
 	switch {
 	case out.UnreadNames == nil:
-		fmt.Fprintln(w, "  "+claim.UnreadNamesUnknownLine+": "+listNames)
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.UnreadNamesUnknownLine)+": "+listNames)
 	case out.UnreadNames != nil && *out.UnreadNames > 0:
-		fmt.Fprintln(w, "  "+claim.UnreadNamesLine(*out.UnreadNames)+", so not shown: "+listNames)
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.UnreadNamesLine(*out.UnreadNames))+", so not shown: "+listNames)
 	}
 	if out.BranchesNotRead > 0 {
-		fmt.Fprintln(w, "  "+claim.BranchesNotReadLine(out.BranchesNotRead))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.BranchesNotReadLine(out.BranchesNotRead)))
 	}
 	if out.NotRead > 0 {
-		fmt.Fprintln(w, "  "+claim.AnnouncementsNotReadLine(out.NotRead))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.AnnouncementsNotReadLine(out.NotRead)))
 	}
 	if out.BranchesLeft > 0 {
-		fmt.Fprintln(w, "  "+claim.BranchesLeftLine(out.BranchesLeft))
+		fmt.Fprintln(w, "  "+wholeField(wf, claim.BranchesLeftLine(out.BranchesLeft)))
 	}
 	if out.NotDropped != "" {
-		fmt.Fprintln(w, "  not deleted: "+out.NotDropped)
+		fmt.Fprintln(w, "  not deleted: "+wholeField(wf, out.NotDropped))
 	}
 	if out.SendersUnchecked != "" {
-		fmt.Fprintln(w, "  not checked against the forge, so shown as claimed: "+out.SendersUnchecked)
+		fmt.Fprintln(w, "  not checked against the forge, so shown as claimed: "+wholeField(wf, out.SendersUnchecked))
 	}
 	if out.ScheduledFailure != nil {
-		fmt.Fprintln(w, "  "+out.ScheduledFailure.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, out.ScheduledFailure.Text))
 	}
 	if d := out.ScheduledDoubt; d != nil {
-		fmt.Fprintln(w, "  "+d.Text)
+		fmt.Fprintln(w, "  "+wholeField(wf, d.Text))
 	}
 	// An invalid key is one fact, said by both.
 	if out.ScheduledUnread != "" && (out.ScheduledDoubt == nil || out.ScheduledUnread != out.ScheduledDoubt.Text) {
-		fmt.Fprintln(w, "  "+out.ScheduledUnread)
+		fmt.Fprintln(w, "  "+wholeField(wf, out.ScheduledUnread))
 	}
 	renderReservations(w, out.reservationsBlock)
-	fmt.Fprintln(w, out.Grants)
+	fmt.Fprintln(w, wholeField(wf, out.Grants))
 }
 
 // hookBudget is the prompt hook's whole budget (C12), counted from the hook's
@@ -472,7 +497,7 @@ func routerStatus(cmd *cobra.Command, root, session string, rootCommit func() (s
 	o := claim.Options{Now: func() time.Time { return now }, Session: session, RootCommit: rootCommit}
 	n, err := claim.PromptNotes(ctx, root, now, o)
 	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd status: %s\n", wholeField(summaryFrame(cmd.ErrOrStderr(), false), fsutil.RedactHome(err.Error())))
 	}
 	if n.RefreshDue {
 		n = startDueRefresh(cmd, n, root, now, deadline)

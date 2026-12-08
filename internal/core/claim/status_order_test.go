@@ -23,7 +23,7 @@ func withIntakeCap(t *testing.T, n int) {
 	t.Cleanup(func() { maxIntakeCommits = old })
 }
 
-// refill appends n announcements to abcd-status/<branch> on origin, numbered
+// refill appends n announcements to abcd/status/<branch> on origin, numbered
 // from *next on, and moves *next past them.
 func (w *world) refill(branch string, n int, next *int) {
 	w.t.Helper()

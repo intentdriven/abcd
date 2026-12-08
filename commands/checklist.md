@@ -1,6 +1,6 @@
 ---
 name: checklist
-description: "List this working copy's checklist, every item and field: Writes nothing; refuses outside a git checkout."
+description: "Count this working copy's checklist items by state, rows with --list: Writes nothing; refuses outside a git checkout."
 argument-hint: "[add|set|show|render]"
 block: agents
 user-invocable: false
@@ -34,6 +34,12 @@ absent when there is none. The reader validates and scans checklist.json;
 when it fails, it shows the last copy a checked write produced, and when both
 fail it shows nothing. Tell the user the `reason` whenever `source` is not
 `checklist`.
+
+In a terminal, bare `abcd checklist` counts the open and closed items by
+state and names, by id, the items whose next look has passed and the oldest
+working ones. `--list` lists every item's id and state, `--state <state>` the
+ids in one state, and `show <id>` every field of one item; the payload is the
+same whichever is given.
 
 ## Add an item
 

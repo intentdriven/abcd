@@ -46,25 +46,62 @@ import (
 // verb's bare render. It registers one sub-command, `accept`, the lifecycle move
 // the mint leaves to a person or an agent (iss-2610040758569116).
 func newDecideCommand(asJSON *bool) *cobra.Command {
-	var adr bool
+	var adr, list, all bool
+	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" | --adr "<title>"]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
 			"Nothing is appended anywhere, so two branches that each record a decision merge with nothing\n" +
 			"to reconcile. It needs the shared tier .abcd/work/, which `abcd ahoy install` lays.\n\n" +
-			"abcd decide with no operand lists every decision recorded, newest first, read from the folder\n" +
-			"each time: the id, then the decision. Where a frozen .abcd/work/DECISIONS.md also exists, the\n" +
-			"listing ends by naming it as earlier history it does not list. It writes nothing.\n\n" +
+			"abcd decide with no operand counts the decisions recorded, read from the folder each time, by\n" +
+			"period (this week, this month, last month, earlier), counts the ADRs, and shows the newest\n" +
+			"decision. abcd decide --list counts the decisions and lists the newest 20, one row each: the id,\n" +
+			"then the decision cut to the width; --all lists every one. Where a frozen .abcd/work/DECISIONS.md\n" +
+			"also exists, the list ends by naming it as earlier history it does not list. None writes\n" +
+			"anything, and --json is the same listing, every decision, with or without --list or --all.\n\n" +
 			"abcd decide --adr \"<title>\" mints an architecture decision record: its id is\n" +
 			"`adr-<yymmddHHMMSS><rrrr>` and the store's skeleton lands under\n" +
 			".abcd/development/decisions/adrs/, with the filename ordered by the stamp, so two branches\n" +
 			"deciding on the same day cannot allocate the same number. The hand-numbered records\n" +
 			"0001-0058 keep their ids and their filenames. The ADR is EMPTY: the verb owns the id, the\n" +
 			"date, the filename and the four sections, and states nothing; it lands `proposed` until\n" +
-			"`abcd decide accept <adr-id>` accepts it.",
+			"`abcd decide accept <adr-id>` accepts it.\n\n" +
+			"A recording may also keep the decision's door (--door one-way|two-way: whether it can be\n" +
+			"undone), its risk (--risk high|low), the steps that reverse it (--reverse) and the files it\n" +
+			"touched (--file, repeatable, each a path relative to the repository's root). One recorded\n" +
+			"inside a run in progress is stamped with the run, its intent and the agent; one recorded\n" +
+			"while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is\n" +
+			"held for the technical facilitator rather than acted on.\n\n" +
+			"abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a\n" +
+			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
+			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
+			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
+			"No flag answers for the person. The mark records the git author name and the instant.",
 		Args: func(cmd *cobra.Command, args []string) error {
+			// --all is the listing with every row, so it asks for --list.
+			list = list || all
+			recording := f.recording(cmd)
+			if cmd.Flags().Changed("reviewed") {
+				switch {
+				case adr || list || len(recording) > 0:
+					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --list, --door, --risk, --reverse or --file (nothing written)")
+				case len(args) > 0:
+					return refused(2, refusal.UsageExtraArgument, "decide: --reviewed takes the decision's id as its value and no operand — abcd decide --reviewed <dcn-id> (nothing written)")
+				}
+				return nil
+			}
+			if len(recording) > 0 {
+				switch {
+				case adr:
+					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --adr (nothing written)")
+				case list:
+					return refused(2, refusal.UsageFlagConflict, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording, not to --list (nothing written)")
+				case len(args) == 0:
+					return refused(2, refusal.UsageMissingArgument, "decide: "+strings.Join(recording, ", ")+" belong to a decision's recording; give the decision too — abcd decide \"<text>\" (nothing written)")
+				}
+			}
 			if !adr {
 				// A mistyped sub-verb (`decide acept`, `decide acept adr-N`) is
 				// named with a did-you-mean rather than refused as a lone word
@@ -83,6 +120,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			switch {
+			case list && (adr || len(args) > 0):
+				return refused(2, refusal.UsageFlagConflict, `decide --list: --list lists the decisions and takes no operand and no --adr; abcd decide --list (nothing recorded)`)
 			case adr && len(args) != 1:
 				return exitWith(2, argCountCode(len(args), 1), `decide --adr: one quoted title is required — abcd decide --adr "<title>"`)
 			case len(args) > 1:
@@ -96,16 +135,26 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("reviewed") {
+				return reviewDecision(cmd, *asJSON, f.reviewed)
+			}
 			if adr {
 				return mintADR(cmd, *asJSON, args[0])
 			}
 			if len(args) == 0 {
-				return listDecisions(cmd, *asJSON)
+				return listDecisions(cmd, *asJSON, list, all)
 			}
-			return recordDecision(cmd, *asJSON, args[0])
+			return recordDecision(cmd, *asJSON, args[0], f)
 		},
 	}
 	cmd.Flags().BoolVar(&adr, "adr", false, "mint an architecture decision record from the operand as its title, instead of recording a decision")
+	cmd.Flags().BoolVar(&list, "list", false, "count the decisions and list the newest 20, one row each; writes nothing")
+	cmd.Flags().BoolVar(&all, "all", false, "with --list, or alone, list every decision, newest first, one row each; writes nothing")
+	enumFlag(cmd.Flags(), &f.door, "door", "", "whether the decision can be undone: ", decisions.Doors(), "; on auto a one-way door is held for the technical facilitator")
+	enumFlag(cmd.Flags(), &f.risk, "risk", "", "the decision's risk: ", decisions.Risks(), "")
+	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
+	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
+	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
 }
@@ -214,7 +263,7 @@ func mintADR(cmd *cobra.Command, asJSON bool, title string) error {
 
 // recordDecision is `abcd decide "<text>"`: one decision record, written by
 // the folder's one writer.
-func recordDecision(cmd *cobra.Command, asJSON bool, text string) error {
+func recordDecision(cmd *cobra.Command, asJSON bool, text string, f decideFlags) error {
 	repoRoot, err := decideStoreRoot(cmd, decisions.RelDir, "decisions folder")
 	if err != nil {
 		return err
@@ -222,19 +271,28 @@ func recordDecision(cmd *cobra.Command, asJSON bool, text string) error {
 	if err := refuseSharedMainCheckout(cmd, "abcd decide", repoRoot); err != nil {
 		return err
 	}
-	d, err := decisions.Record(repoRoot, text)
+	m, err := decideMeta(cmd, repoRoot, f)
 	if err != nil {
+		return err
+	}
+	d, err := decisions.RecordWith(repoRoot, text, m)
+	if err != nil {
+		if errors.Is(err, decisions.ErrInvalidField) {
+			return refused(2, refusal.UsageInvalidFlagValue, "decide: "+scrubPaths(err)+" (nothing recorded)")
+		}
 		return exitWith(2, decideRefusalCode(err), "decide: "+scrubPaths(err))
 	}
+	renderHeld(cmd, asJSON, d)
 	return render(cmd.OutOrStdout(), asJSON, d, func(w io.Writer) {
 		fmt.Fprint(w, renderRecorded(d))
 	})
 }
 
-// listDecisions is bare `abcd decide`: the folder, newest first. A file the
+// listDecisions is bare `abcd decide`: the folder counted by period, or with
+// rows the folder newest first, one row each (decide_summary.go). A file the
 // reader skipped is named on stderr, so a malformed record is never dropped in
 // silence.
-func listDecisions(cmd *cobra.Command, asJSON bool) error {
+func listDecisions(cmd *cobra.Command, asJSON, rows, all bool) error {
 	repoRoot, err := decideStoreRoot(cmd, decisions.RelDir, "decisions folder")
 	if err != nil {
 		return err
@@ -243,11 +301,20 @@ func listDecisions(cmd *cobra.Command, asJSON bool) error {
 	if err != nil {
 		return exitWith(1, refusal.None, "decide: "+scrubPaths(err))
 	}
+	f := summaryFrame(cmd.ErrOrStderr(), false)
 	for _, s := range l.Skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: skipped %s: %s\n", termsafe.Sanitize(s.Path), termsafe.Sanitize(s.Reason))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: skipped %s: %s\n", wholeField(f, s.Path), wholeField(f, s.Reason))
 	}
 	return render(cmd.OutOrStdout(), asJSON, l.Entries(), func(w io.Writer) {
-		fmt.Fprint(w, termsafe.SanitizeBlock(l.Text()))
+		if rows {
+			writeSummary(w, decideRowsSummary(l, all), false)
+			return
+		}
+		adrs, err := decide.Count(repoRoot)
+		if err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: the ADRs could not be counted: %s\n", wholeField(f, scrubPaths(err)))
+		}
+		writeSummary(w, decideSummary(l.Decisions, adrs, decideNow()), false)
 	})
 }
 
@@ -257,6 +324,20 @@ func renderRecorded(d decisions.Decision) string {
 	out += fmt.Sprintf("  date:   %s\n", d.Date)
 	out += fmt.Sprintf("  record: %s\n", d.Path)
 	out += fmt.Sprintf("  %s\n", termsafe.Sanitize(d.Text))
+	for _, kv := range [][2]string{
+		{"door:   ", d.Door}, {"risk:   ", d.Risk}, {"reverse: ", d.Reverse}, {"files:  ", strings.Join(d.Files, ", ")},
+		{"run:    ", d.Run}, {"intent: ", d.Intent}, {"agent:  ", d.Agent},
+	} {
+		if kv[1] != "" {
+			out += fmt.Sprintf("  %s%s\n", kv[0], termsafe.Sanitize(kv[1]))
+		}
+	}
+	if d.OnAuto {
+		out += "  taken while the technical facilitator was on auto\n"
+	}
+	if d.HeldFor != "" {
+		out += decideHeldLine + "\n"
+	}
 	return out
 }
 
@@ -285,6 +366,7 @@ func renderRecorded(d decisions.Decision) string {
 // would leave those decisions where nothing will ever look again. It REPORTS and
 // moves nothing.
 func decideStoreRoot(cmd *cobra.Command, storeRel, noun string) (string, error) {
+	wf := summaryFrame(cmd.ErrOrStderr(), false)
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", err
@@ -294,7 +376,7 @@ func decideStoreRoot(cmd *cobra.Command, storeRel, noun string) (string, error) 
 		return "", refused(2, refusal.DecideOutsideCheckout, "abcd decide: "+err.Error()+" (nothing written)")
 	}
 	for _, note := range strayStoreNotes(cwd, root, storeRel, noun) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: %s\n", termsafe.Sanitize(note))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd decide: %s\n", wholeField(wf, note))
 	}
 	return root, nil
 }

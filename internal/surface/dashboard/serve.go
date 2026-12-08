@@ -94,8 +94,8 @@ func Serve(ctx context.Context) error {
 	}
 	port := raws[0].Addr().(*net.TCPAddr).Port
 	self := newSelfCheck([]byte(cfg.SelfCheck), addrs)
-	gl := newGatedListener(raws, newGate(tailscale.New(cfg.Tailscale).WhoIs, tailnetPrefixes, self))
-	seen := newSeenRecorder(cfg.Home)
+	gl := newGatedListener(raws, newGate(tailscale.New(cfg.Tailscale).WhoIs, tailnetPrefixes, self, cfg.Owner))
+	seen := newSeenRecorder(cfg.Home, cfg.Owner)
 	// Start runs the server in the checkout the dashboard reads.
 	root, err := os.Getwd()
 	if err != nil {

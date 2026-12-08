@@ -26,8 +26,12 @@ import (
 // exception is the bootstrap: every release up to and including
 // archiveBootstrapRelease was published before archives existed, so while the
 // newest dated CHANGELOG heading is one of those, the relative-path source is
-// still what the tree carries. The first ship past it writes the pin, and from
-// then on a catalog that does not name the newest release fails here.
+// still what the tree carries. Past it, the catalog names the newest release,
+// or the release before it: the ship leaves the pin on the previous release and
+// `launch pin` moves it only once the new archive is published
+// (iss-2612040956085416), so a rolled release branch and the tip of main between
+// the merge and the pin carry the previous release's archive. Any other release
+// fails here.
 func TestCommittedTreeSatisfiesDevPolarity(t *testing.T) {
 	root := repoRootForTest(t)
 	res := CheckLockstep(TreeDev, root, root)
@@ -38,7 +42,7 @@ func TestCommittedTreeSatisfiesDevPolarity(t *testing.T) {
 		t.Fatalf("adr-19: the committed tree must be version-ABSENT, got drifts %v", res.Drifts)
 	}
 
-	latest := newestDatedRelease(t, root)
+	latest, previous := newestDatedReleases(t, root)
 	pin, pinned, err := ReadArchivePin(root)
 	if err != nil {
 		t.Fatalf("read the committed catalog's plugin source: %v", err)
@@ -55,7 +59,15 @@ func TestCommittedTreeSatisfiesDevPolarity(t *testing.T) {
 		t.Fatalf("derive the newest release's archive address: %v", err)
 	}
 	if pin.URL != want {
-		t.Errorf("the catalog pins %s, but the newest release is published at %s", pin.URL, want)
+		prevURL := "none"
+		if previous != "" {
+			if prevURL, err = ArchiveReleaseURL(root, previous); err != nil {
+				t.Fatalf("derive the previous release's archive address: %v", err)
+			}
+		}
+		if pin.URL != prevURL {
+			t.Errorf("the catalog pins %s, but the newest release is published at %s and the one before it at %s", pin.URL, want, prevURL)
+		}
 	}
 	if err := validatePin(pin); err != nil {
 		t.Errorf("the committed pin is malformed: %v", err)
@@ -66,20 +78,24 @@ func TestCommittedTreeSatisfiesDevPolarity(t *testing.T) {
 // archive. It is a fixed historical fact, never bumped.
 const archiveBootstrapRelease = "0.9.0"
 
-// newestDatedRelease reads the first dated CHANGELOG heading, the release
-// auto-release.yml tags. (The changelog package owns the canonical reader but
-// imports this one, so the test reads the heading itself.)
-func newestDatedRelease(t *testing.T, root string) string {
+// newestDatedReleases reads the first two dated CHANGELOG headings: the release
+// auto-release.yml tags, and the one before it ("" when there is none). (The
+// changelog package owns the canonical reader but imports this one, so the test
+// reads the headings itself.)
+func newestDatedReleases(t *testing.T, root string) (string, string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
 	if err != nil {
 		t.Fatalf("read CHANGELOG.md: %v", err)
 	}
-	m := regexp.MustCompile(`(?m)^## \[v?([0-9]+\.[0-9]+\.[0-9]+)\] - `).FindSubmatch(data)
-	if m == nil {
+	m := regexp.MustCompile(`(?m)^## \[v?([0-9]+\.[0-9]+\.[0-9]+)\] - `).FindAllSubmatch(data, 2)
+	if len(m) == 0 {
 		t.Fatal("CHANGELOG.md carries no dated release heading")
 	}
-	return string(m[1])
+	if len(m) == 1 {
+		return string(m[0][1]), ""
+	}
+	return string(m[0][1]), string(m[1][1])
 }
 
 // releaseAtOrBefore reports whether version a is no later than b.

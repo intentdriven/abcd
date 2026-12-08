@@ -249,7 +249,7 @@ func TestAPausedDrainDoesNotRenewALaneHandedBack(t *testing.T) {
 			o := Options{Now: c.now}
 			repo, bare, runID := stuckDrain(t, c)
 			hook := filepath.Join(bare, "hooks", "pre-receive")
-			refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd-reserved/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
+			refuseReservations := "#!/bin/sh\nwhile read old new ref; do case \"$ref\" in refs/heads/abcd/reserve/*) echo 'origin is closed' >&2; exit 1;; esac; done\nexit 0\n"
 			if err := os.WriteFile(hook, []byte(refuseReservations), 0o755); err != nil {
 				t.Fatal(err)
 			}

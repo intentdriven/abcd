@@ -12,7 +12,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/term"
@@ -46,16 +48,18 @@ var ahoyDownloadRelease ahoy.DownloadRelease = func(tag string) (ahoy.Downloaded
 	return ahoy.DownloadedRelease{Bytes: r.Bytes, SHA256: r.SHA256, Signer: r.Signer}, nil
 }
 
-// updater is what the verb asks of the release client: resolve a tag, then
-// apply it. An interface so a test drives the swap path with no network, the
-// way version.go's newReleaseFetcher hands back a vintage.ReleaseFetcher.
+// updater is what the verb asks of the release client: resolve a tag, compare
+// the installed binary with it, then apply it. An interface so a test drives
+// the swap path with no network, the way version.go's newReleaseFetcher hands
+// back a vintage.ReleaseFetcher.
 type updater interface {
 	ResolveTag(requested string) (string, error)
+	Check(target, tag string) (update.Report, bool, error)
 	Apply(target, tag string, progress io.Writer) (update.Report, error)
 }
 
 func newUpdateCommand(asJSON *bool) *cobra.Command {
-	var yes, check bool
+	var yes, check, verbose bool
 	cmd := &cobra.Command{
 		Use: "update [tag]",
 		Long: "Fetches the named release (or resolves the latest, naming it before acting),\n" +
@@ -80,9 +84,22 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"the older tag installs it and records it, which is the one way back.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
-			"install's shape, and swaps nothing.",
+			"install's shape, and swaps nothing.\n\n" +
+			"A binary already at the release is reported up to date with no question;\n" +
+			"at a terminal a bare update asks only when a swap would happen, naming\n" +
+			"both versions. The plain receipt is one line and a grey line beneath;\n" +
+			"--verbose adds the path, origin, digest and provenance signer, which\n" +
+			"--json always carries.\n\n" +
+			"With the binary at the release, each plugin copy the host recorded at an\n" +
+			"older release is levelled by the host's own plugin update command for\n" +
+			"that copy's scope, as the host's help shows it, run only on the person's\n" +
+			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
+			"of abcd's own passed to the host; the host's record is then read again\n" +
+			"and each copy drawn as it stands. Without a yes the command is printed.\n" +
+			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			wf := summaryFrame(cmd.ErrOrStderr(), false)
 			// --check is the explicit release check (itd-2609212130136102,
 			// which moved it here from `version --check`): one fetch of the
 			// latest release, compared through the shared comparator. It
@@ -92,8 +109,10 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				if len(args) > 0 {
 					return &exitError{Code: 2, Msg: "update --check asks about the latest release and takes no tag; run `abcd update --check`"}
 				}
-				return runVersion(cmd, *asJSON, true)
+				return runUpdateCheck(cmd, *asJSON, verbose)
 			}
+			res := updateResult{Verbose: verbose}
+			in := bufio.NewReader(cmd.InOrStdin())
 			requested := ""
 			if len(args) == 1 {
 				requested = args[0]
@@ -102,9 +121,21 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// the updater exists.
 			tgt := ahoy.ResolveUpdateTarget()
 			if r := update.Plan(tgt); r != nil {
-				return refuseUpdate(cmd.OutOrStdout(), *asJSON, refusalReport(tgt, r))
+				res.Report = refusalReport(tgt, r)
+				return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
 			}
 
+			// The plain output opens before the network is reached: the
+			// title, the version installed when it is known on disk, and a
+			// checking line the answer replaces (iss-2612041752017561).
+			if !*asJSON {
+				checking := "Checking for the latest release…"
+				if requested != "" {
+					checking = "Checking release " + termsafe.Sanitize(requested) + "…"
+				}
+				res.head = startUpdateHead(cmd.OutOrStdout(), updateStyleFor(cmd.OutOrStdout()), "", installedRelease(tgt.Path), checking)
+				defer res.head.done()
+			}
 			u := newUpdater()
 			tag, err := u.ResolveTag(requested)
 			if err != nil {
@@ -116,7 +147,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// to go back on purpose (iss-2609151847117977).
 			if requested == "" {
 				if mark, ok := ahoy.ReadReleaseMark(); ok && ahoy.ReleaseOlder(tag, mark) {
-					return refuseUpdate(cmd.OutOrStdout(), *asJSON, update.Report{
+					res.Report = update.Report{
 						Action:     update.ActionRefused,
 						TargetPath: fsutil.RedactHome(tgt.Path),
 						Refusal: &update.Refusal{
@@ -126,22 +157,46 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 							Remedy: "to go back to " + tag + " on purpose, run `" + ahoy.LowerReleaseMarkCommand(tag) +
 								"`, which installs it and records it as the newest release",
 						},
-					})
+					}
+					return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
 				}
 			}
-			// Name the tag before acting. On a TTY the bare form asks; an
-			// explicit tag was already the user's own naming.
-			if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "resolved latest release: %s — proceed? [y/N] ", termsafe.Sanitize(tag))
-				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-					fmt.Fprintln(cmd.ErrOrStderr(), "declined — nothing was fetched.")
-					return nil
-				}
-			}
-			rep, err := u.Apply(tgt.Path, tag, progressWriter(cmd.ErrOrStderr()))
+			// Compare before asking (iss-2611101258315374): a binary already
+			// at the release, verified as Apply verifies it, or one abcd would
+			// refuse to replace, is settled here, and there is nothing to ask.
+			rep, settled, err := u.Check(tgt.Path, tag)
 			if err != nil {
 				return err
+			}
+			switch {
+			case rep.Action == update.ActionCurrent:
+				res.head.name(termsafe.Sanitize(rep.Tag))
+			case !settled:
+				res.head.name(installedVersion(rep))
+			}
+			if !settled {
+				// Name both versions before acting. On a TTY the bare form
+				// asks; an explicit tag was already the user's own naming.
+				if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
+					res.head.done()
+					errw := cmd.ErrOrStderr()
+					st := updateStyleFor(errw)
+					fmt.Fprintf(errw, "%sUpdate %s to %s? [y/N] ", updateMargin,
+						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))
+					line, _ := in.ReadString('\n')
+					if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+						fmt.Fprintf(errw, "\n%sDeclined: nothing was changed.\n\n", updateMargin)
+						return nil
+					}
+					fmt.Fprintln(errw)
+				}
+				res.head.done()
+				progress := progressWriter(cmd.ErrOrStderr())
+				rep, err = u.Apply(tgt.Path, tag, progress.writer())
+				progress.clear()
+				if err != nil {
+					return err
+				}
 			}
 			// The swap changed the bytes an owned-copy PATH entry hashes to, so
 			// the provenance record (spc-35) is re-stamped with the digest the
@@ -156,17 +211,24 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// (iss-2609151847117977).
 				if err := ahoy.RecordReleaseMark(tag, requested != ""); err != nil {
 					fmt.Fprintf(cmd.ErrOrStderr(), "note: the newest-release mark could not be recorded (%s)\n",
-						termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+						wholeField(wf, fsutil.RedactHome(err.Error())))
 				}
 			}
+			res.Report = rep
 			if rep.Refusal != nil {
-				return refuseUpdate(cmd.OutOrStdout(), *asJSON, rep)
+				return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
 			}
-			renderUpdateReport(cmd.OutOrStdout(), *asJSON, rep)
+			// The plugin copies are levelled to the release the binary now
+			// stands at (dcn-2612041806159538), each by the host's own command.
+			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
+				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head)
+			}
+			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&yes, "yes", false, "skip the TTY confirmation of a freshly resolved tag")
+	cmd.Flags().BoolVar(&yes, "yes", false, "skip the TTY confirmations: the swap to a freshly resolved tag, and levelling each plugin copy with the host's own update command")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, "add the path, origin, digest and provenance signer to the plain receipt (--json always carries them)")
 	cmd.Flags().BoolVar(&check, "check", false, "fetch the latest release once and compare it with this binary, swapping nothing (it reaches the network only when invoked; abcd never fetches implicitly — adr-38); names its source and the command that takes the update")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.AddCommand(newUpdateNewsCommand(asJSON))
@@ -200,15 +262,16 @@ var releaseTagStart = regexp.MustCompile(`^v[0-9]`)
 var isTTY = term.IsTerminal
 
 // progressWriter is the download-progress gate: progress goes to stderr, and
-// only when stderr is a terminal. The gate reads the stream the progress is
+// only when stderr is a terminal, as a line drawn in place and cleared once the
+// download is over (iss-2612041752017561). The gate reads the stream the progress is
 // written to, so a piped or hooked run, or a stderr redirected to a log, gets
 // none, and stdout — the receipt's stream — never carries a progress byte
 // whatever it is attached to. This is criterion 9's silence as the record
 // reads it (iss-2609300015353414): the progress convention git and curl
 // follow, keyed on the stream that would carry it.
-func progressWriter(stderr io.Writer) io.Writer {
+func progressWriter(stderr io.Writer) *transientProgress {
 	if f, ok := stderr.(*os.File); ok && isTTY(f) {
-		return f
+		return &transientProgress{f: f}
 	}
 	return nil
 }
@@ -240,54 +303,201 @@ type updateRefusal struct {
 // In text mode the receipt goes to stdout and Run prints the error line on
 // stderr, as before. Under --json the receipt IS the refusal envelope, so the
 // returned error carries no message and Run adds no second document.
-func refuseUpdate(w io.Writer, asJSON bool, rep update.Report) error {
-	msg := fmt.Sprintf("update refused (%s)", rep.Refusal.Shape)
+func refuseUpdate(w io.Writer, asJSON bool, res updateResult) error {
+	msg := fmt.Sprintf("update refused (%s)", res.Report.Refusal.Shape)
 	if !asJSON {
-		renderUpdateReport(w, false, rep)
+		renderUpdateResult(w, false, res)
 		return errors.New(msg)
 	}
-	_ = renderRefused(w, true, updateRefusal{Abcd: "error", Report: rep, Error: msg, ExitCode: 1}, nil)
+	_ = renderRefused(w, true, updateRefusal{Abcd: "error", Report: res.Report, Error: msg, ExitCode: 1}, nil)
 	return &exitError{Code: 1, Msg: ""}
 }
 
-// renderUpdateReport prints the receipt in both modes. Tags and paths pass
-// through termsafe on the text render: the tag is read off HTTP responses.
-func renderUpdateReport(w io.Writer, asJSON bool, rep update.Report) {
-	_ = render(w, asJSON, rep, func(w io.Writer) {
+// updateResult is everything one run of `abcd update` reports, and the one
+// thing renderUpdateResult draws: the receipt (--json's document, unchanged),
+// whether the plain form adds the receipt's details, and the head the run
+// already wrote above it, if any. A caller that has more to report adds it
+// here and draws it in renderUpdateResult, so the plain output keeps one
+// author.
+type updateResult struct {
+	Report  update.Report
+	Verbose bool
+	// Copies is what the run did about the plugin copies; nil when every
+	// plugin copy already stood at the release.
+	Copies *updateCopies
+	// head is the opening this run wrote (title, Current, checking line); nil
+	// when none was written, and renderUpdateResult then writes the title.
+	head *updateHead
+}
+
+// updateDocument is update's --json receipt: the report's fields, unchanged,
+// and copies when the run had plugin copies to level.
+type updateDocument struct {
+	update.Report
+	Copies *updateCopies `json:"copies,omitempty"`
+}
+
+// installedRelease is the release the file being updated holds, when that is
+// known on disk before anything is fetched: the file is the binary running
+// this command and this binary is a stamped release. Otherwise "", and the
+// Current line waits for the check to name the file.
+func installedRelease(target string) string {
+	v := core.Version
+	if !ahoy.ReleaseTagShape.MatchString(v) || target == "" {
+		return ""
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	efi, err := os.Stat(exe)
+	if err != nil {
+		return ""
+	}
+	tfi, err := os.Stat(target)
+	if err != nil || !os.SameFile(efi, tfi) {
+		return ""
+	}
+	return termsafe.Sanitize(v)
+}
+
+// installedVersion names the binary a swap would replace: its release, or an
+// unpublished build when no published release names its bytes.
+func installedVersion(rep update.Report) string {
+	if rep.OldVersion == "" {
+		return "an unpublished build"
+	}
+	return termsafe.Sanitize(rep.OldVersion)
+}
+
+// renderUpdateResult prints the receipt in both modes. --json carries every
+// field; the plain receipt is the short form (iss-2612041752017561): the title
+// block, one line saying what happened and a grey line beneath, with the
+// details --json carries added by --verbose. Tags and paths pass through
+// termsafe on the text render: the tag is read off HTTP responses.
+func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
+	rep := res.Report
+	doc := updateDocument{Report: rep, Copies: res.Copies}
+	_ = render(w, asJSON, doc, func(w io.Writer) {
+		st := updateStyleFor(w)
+		wf := summaryFrame(w, false)
+		if res.head == nil {
+			writeUpdateTitle(w, st, "")
+		}
+		res.head.done()
 		switch rep.Action {
 		case update.ActionSwapped:
 			// A file abcd owned but could not date — its release objects are
 			// gone from the forge — has no old version to print, and an empty
 			// left-hand side would read as a broken receipt. It is named for
-			// what it is, and the digest and the ownership proof that allowed
-			// the swap follow on their own line (iss-2609012000222546).
-			old := termsafe.Sanitize(rep.OldVersion)
-			if rep.OldVersion == "" {
-				old = "an unpublished build"
-			}
-			// The first line is the one wording every swap prints when it
-			// completes (update.UpdatedFormat, the ruling CJ1b); the bootstrap's
-			// success notice leads with the same line.
-			fmt.Fprintln(w, update.UpdatedLine(old, termsafe.Sanitize(rep.NewVersion)))
-			fmt.Fprintf(w, "  path:     %s\n", termsafe.Sanitize(rep.TargetPath))
-			fmt.Fprintf(w, "  origin:   %s\n", rep.Origin)
-			if rep.OldDigest != "" {
-				fmt.Fprintf(w, "  replaced: sha256 %s — in no published release; %s\n", termsafe.Sanitize(rep.OldDigest), rep.Ownership.Prose())
-			}
-			fmt.Fprintf(w, "  verified: sha256 %s (release checksums.txt)\n", termsafe.Sanitize(rep.Digest))
-			if rep.AttestedBy != "" {
-				fmt.Fprintf(w, "  attested: SLSA build provenance signed by %s\n", termsafe.Sanitize(rep.AttestedBy))
-			}
+			// what it is (iss-2609012000222546), and --verbose adds its digest
+			// and the ownership proof that allowed the swap.
+			fmt.Fprintf(w, "%s%s Updated to %s\n", updateMargin, st.green("✓"), st.bold(wholeField(wf, rep.NewVersion)))
+			updateSub(w, st, "from "+installedVersion(rep)+" · verified")
 		case update.ActionCurrent:
-			fmt.Fprintf(w, "already current: %s is %s (verified against the release checksums)\n", termsafe.Sanitize(rep.TargetPath), termsafe.Sanitize(rep.Tag))
+			fmt.Fprintf(w, "%s%s Up to date: %s\n", updateMargin, st.green("✓"), st.bold(wholeField(wf, rep.Tag)))
+			updateSub(w, st, "verified")
 		case update.ActionRefused:
+			// The shape and the remedy are abcd's own words, drawn as written:
+			// a remedy that opens with "run" is not quoted. The detail can
+			// carry outside text (a provenance check's error), so it is a
+			// field drawn whole on its line, never wrapped by abcd: a row
+			// wrapped at a word could open with blanks and the Run line's word.
 			if rep.Refusal != nil {
-				fmt.Fprintf(w, "refused (%s): %s\n", rep.Refusal.Shape, termsafe.Sanitize(rep.Refusal.Detail))
-				fmt.Fprintf(w, "  remedy: %s\n", rep.Refusal.Remedy)
+				fmt.Fprintf(w, "%s%s Refused: %s\n", updateMargin, st.red("✗"), st.bold(termsafe.SanitizeLine(rep.Refusal.Shape)))
+				fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, rep.Refusal.Detail)))
 			}
 		}
 		if len(rep.EnvIgnored) > 0 {
-			fmt.Fprintf(w, "  ignored from the environment: %s\n", strings.Join(rep.EnvIgnored, ", "))
+			fmt.Fprintln(w, updateIndent+st.grey("ignored from the environment: "+wholeField(wf, strings.Join(rep.EnvIgnored, ", "))))
 		}
+		if res.Verbose && rep.Action != update.ActionRefused {
+			updateLabelled(w, st, "path", rep.TargetPath)
+			updateLabelled(w, st, "origin", rep.Origin)
+			if rep.OldDigest != "" {
+				updateLabelled(w, st, "replaced", "sha256 "+rep.OldDigest+" (in no published release)")
+				updateLabelled(w, st, "allowed", rep.Ownership.Prose())
+			}
+			if rep.Digest != "" {
+				updateLabelled(w, st, "sha256", rep.Digest)
+			}
+			if rep.AttestedBy != "" {
+				updateLabelled(w, st, "signed by", rep.AttestedBy)
+			}
+		}
+		drawUpdateCopies(w, st, res.Copies)
+		if rep.Action == update.ActionRefused && rep.Refusal != nil {
+			fmt.Fprintln(w)
+			updatePlain(w, termsafe.SanitizeLine(rep.Refusal.Remedy))
+		}
+		fmt.Fprintln(w)
 	})
+}
+
+// runUpdateCheck is `abcd update --check`. Under --json it is the version
+// report with its check object, as it has been since the check moved here
+// (itd-2609212130136102). The plain output is the short form
+// (iss-2612041752017561), opened as the update itself opens: the title with
+// the mode in grey, this binary's version, a checking line the answer
+// replaces, then one line saying whether this binary is behind, the source
+// beneath it, and, when it is, the command that takes the update; --verbose
+// adds the install, vintage and staleness the version report carries.
+func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
+	if asJSON {
+		return runVersion(cmd, true, true)
+	}
+	v := core.NewVersion()
+	w := cmd.OutOrStdout()
+	st := updateStyleFor(w)
+	current := termsafe.Sanitize(v.Version)
+	if current == "" || current == "dev" {
+		current = "an unversioned (dev) build"
+	}
+	head := startUpdateHead(w, st, "check", current, "Checking for the latest release…")
+	res := runReleaseCheck(v.Version)
+	head.done()
+	switch res.state {
+	case checkCurrent:
+		fmt.Fprintf(w, "%s%s Up to date: %s\n", updateMargin, st.green("✓"), st.bold(res.Latest))
+	case checkBehind:
+		fmt.Fprintf(w, "%s%s Update available: %s to %s\n", updateMargin, st.amber("↑"),
+			st.bold(termsafe.Sanitize(v.Version)), st.bold(res.Latest))
+	case checkDevBuild:
+		fmt.Fprintf(w, "%s%s Latest: %s\n", updateMargin, st.amber("↑"), st.bold(res.Latest))
+		updateSub(w, st, "this is an unversioned (dev) build, so there is nothing to compare")
+	default:
+		fmt.Fprintf(w, "%s%s Latest release unknown\n", updateMargin, st.red("✗"))
+		updateSub(w, st, strings.TrimPrefix(res.Verdict, "the latest release "))
+	}
+	updateSub(w, st, "from "+res.Source)
+	// The plugin copies behind the latest release, each with the host's
+	// command that levels it; --check runs none of them.
+	if res.state == checkCurrent || res.state == checkBehind {
+		if cwd, err := os.Getwd(); err == nil {
+			if inv, steps := planLevel(cwd, res.Latest); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv)})
+			} else {
+				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
+			}
+		}
+	}
+	if verbose {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		vin := ahoy.Vintage(cwd)
+		updateLabelled(w, st, "running", v.Version)
+		if vin.Mode != "" {
+			updateLabelled(w, st, "install", vin.Mode)
+		}
+		updateLabelled(w, st, "vintage", vin.DisplayVintage())
+		updateLabelled(w, st, "staleness", vin.Staleness())
+	}
+	if res.NextStep != "" {
+		fmt.Fprintln(w)
+		updatePlain(w, termsafe.SanitizeLine(res.NextStep))
+	}
+	fmt.Fprintln(w)
+	return nil
 }

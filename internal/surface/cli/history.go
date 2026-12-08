@@ -37,7 +37,7 @@ func newHistoryCommand(asJSON *bool) *cobra.Command {
 	historyCmd := &cobra.Command{
 		Use:  "history",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareHistory),
 	}
 
 	// capture — the redacting write path: read a raw transcript from a file

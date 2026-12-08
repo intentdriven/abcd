@@ -32,8 +32,9 @@ explicitly.
 An add or a remove each names its layer, private or public, and neither
 defaults: a write that guessed the layer would be a private pattern
 published, or a public ban nobody can see. On a listing the layer is
-optional and narrows the render to one layer; naming neither renders both, which
-is what bare invocation already does. An add takes a key and a pattern, and the
+optional and narrows the render to one layer; naming neither renders both.
+Bare invocation counts both layers' entries and shows the private layer's
+faults and reach as short warnings, leaving the entries to the listing. An add takes a key and a pattern, and the
 pattern `-` reads one line from **stdin** instead, so a private pattern never has
 to sit in a shell history or a process list. A severity and a successor shape a public
 entry only, because a private entry has one severity and its refusal names

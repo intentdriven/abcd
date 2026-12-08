@@ -1,0 +1,6 @@
+---
+id: dcn-2612030318174277
+slug: how-the-drive-display-s-model-marks-and
+date: 2026-12-03
+---
+2026-12-03 — How the drive display's model marks and ends a run, for itd-2611141610192096 and step 5 of spc-2611251805244246. A run landed or merged takes the done mark, or the retried mark where any stage's round was repeated, and its retry count is the rounds past each stage's first, summed. A run handed back or held takes the yours mark; a lane set aside takes the waiting mark, since the drive tries it again within the hour; a lane passed over takes the not-started mark, since the drive did not work it. A run's outcome is said once: a merge after its landing changes the outcome to merged and writes no second pair of outcome lines. A round still running when its run reaches an outcome is ended with no verdict, in the state stopped. A lane set aside or passed over that a new run opens again starts its stages afresh and keeps its events. The status bar's state marks are running for working, waiting for waiting, yours for stalled and for a stop that names an act, and done for a stop that names none. Alternative and its cost: the failed mark for a lane set aside, which reads as final for a lane that will be tried again. To reverse: a ruling that a lane set aside is the person's.

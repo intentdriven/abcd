@@ -369,7 +369,7 @@ func TestAReservationsReadTheDeadlineEndsIsMarkedCutShort(t *testing.T) {
 		}
 		log := calls()
 		at := slices.IndexFunc(log, func(c string) bool {
-			return strings.HasSuffix(c, "for-each-ref --format=%(refname) "+claim.TrackingPrefix)
+			return strings.HasSuffix(c, "for-each-ref --format=%(refname) %(objectname) %(committerdate:unix) "+claim.TrackingPrefix+" "+claim.LegacyTrackingPrefix)
 		})
 		if at < 0 {
 			t.Fatalf("the view never listed the reservations; the test proves nothing: %q", log)

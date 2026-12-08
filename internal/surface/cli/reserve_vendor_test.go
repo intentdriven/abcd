@@ -59,11 +59,11 @@ func TestReserveUnderVendorIdentityShowsItNowhere(t *testing.T) {
 	}
 	const person = "octo-person <4242+octo-person@users.noreply.github.com>"
 	for _, id := range []string{"iss-5", "iss-6"} {
-		who := gitCmd(t, w.origin, "log", "-1", "--format=%an <%ae>%n%cn <%ce>", "refs/heads/abcd-reserved/"+id)
+		who := gitCmd(t, w.origin, "log", "-1", "--format=%an <%ae>%n%cn <%ce>", "refs/heads/abcd/reserve/"+id)
 		if who != person+"\n"+person {
 			t.Fatalf("%s's reservation is authored and committed by\n%s\nwant %s in both roles", id, who, person)
 		}
-		shown.WriteString(gitCmd(t, w.origin, "log", "--format=%an%n%ae%n%cn%n%ce%n%B", "refs/heads/abcd-reserved/"+id))
+		shown.WriteString(gitCmd(t, w.origin, "log", "--format=%an%n%ae%n%cn%n%ce%n%B", "refs/heads/abcd/reserve/"+id))
 	}
 	for _, dir := range []string{p, q, w.origin} {
 		shown.WriteString(gitCmd(t, dir, "for-each-ref", "--format=%(refname)"))

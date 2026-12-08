@@ -1,0 +1,56 @@
+
+  abcd help
+
+  Agent-based configuration for development.
+
+  Usage
+    abcd [<record-id>] [flags]
+    abcd <verb> [flags]
+
+  Set-up
+    ahoy        Install state and its gaps
+    completion  Shell completion script
+    dashboard   Where the dashboard runs
+    help        Help for any verb
+    session     Live brief sessions
+    start       Work on abcd in its own login
+    sweep       Clear what is left lying around
+    update      Swap in a verified release
+
+  Records
+    agents      Agents started this session
+    build       Take a ready intent to delivered
+    capture     File an issue
+    decide      Record a decision
+    ideate      Judge an idea
+    intent      File a draft intent
+    land        Push a branch and queue its PR
+    landings    How each change landed
+    library     The sources corpus and memory
+    status      What everyone else is doing
+
+  Checks
+    lab         This repository's labs
+    reading     The cold-reading state
+
+  Portability
+    disembark   Pack a repository into a lifeboat
+    embark      Unpack a lifeboat into a repository
+
+  Release
+    embargo     Keep advisories off the ledger
+    launch      Preview the release cut
+
+  Flags
+    --agent     With --help, list every verb
+    --edit      Open a record id's file
+    --format    Board form: text or markdown
+    -h, --help  This help
+    --json      Machine-readable JSON
+    --list      Board items, one row each
+    --no-color  Draw without colour
+    --version   Version, install mode, vintage
+    --view      Board view: product or facilitator
+
+  One verb      abcd <verb> --help
+  Every verb    abcd --help --agent

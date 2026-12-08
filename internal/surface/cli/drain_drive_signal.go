@@ -17,11 +17,18 @@ import (
 )
 
 // driveKillGrace is how long a second signal leaves the drive to kill the group
-// and say so before the process exits whatever it is doing.
-const driveKillGrace = 5 * time.Second
+// and say so before the process exits whatever it is doing; a seam the tests
+// shorten.
+var driveKillGrace = 5 * time.Second
 
 // driveSayWait is how long closing the handling waits on a line a signal is still saying.
 var driveSayWait = driveKillGrace
+
+// driveNoticeWait is how long the first signal waits on its notice before the stop
+// takes effect, so the notice stands above the end the stop brings
+// (iss-2612071556025819). A notice held by an output that stopped reading holds the
+// stop no longer than this.
+var driveNoticeWait = time.Second
 
 // driveKilledExit is the exit a second signal ends the process with.
 const driveKilledExit = 130
@@ -55,18 +62,50 @@ func watchDriveSignals(first, second func()) *driveSignals {
 	signal.Notify(s.pipes, syscall.SIGPIPE)
 	signal.Notify(s.ch, os.Interrupt, syscall.SIGHUP, syscall.SIGTERM)
 	go func() {
-		defer close(s.done)
+		// A panic here, while key mode stands, restores the terminal first.
+		defer driveRecoverRestoring()
+		// Each signal's notice is said on a goroutine of its own: a notice
+		// goes to standard error, which a region routes through the screen's
+		// lock, and a loop goroutine can hold that lock in a write to an
+		// output that stopped reading. The first notice is waited on, for
+		// driveNoticeWait at most, before the stop is asked for, so it is said
+		// before the end the stop brings; nothing stands between the second
+		// read and the kill.
+		var said sync.WaitGroup
+		defer func() {
+			said.Wait()
+			close(s.done)
+		}()
+		say := func(notice func()) {
+			said.Go(func() {
+				defer driveRecoverRestoring()
+				notice()
+			})
+		}
 		if _, ok := <-s.ch; !ok {
 			return
+		}
+		noticed := make(chan struct{})
+		say(func() {
+			defer close(noticed)
+			first()
+		})
+		select {
+		case <-noticed:
+		case <-time.After(driveNoticeWait):
 		}
 		close(s.stop)
-		first()
 		if _, ok := <-s.ch; !ok {
 			return
 		}
-		second()
 		cancel()
-		time.AfterFunc(driveKillGrace, func() { driveExit(driveKilledExit) })
+		// The kill's exit outlives every deferred restore, so it ends key
+		// mode itself first (driveExitRestoring). It is never stopped, by a
+		// drive that ends inside the grace either: a second signal asks the
+		// process to end, and a drive whose last words stall after it has
+		// returned still ends.
+		time.AfterFunc(driveKillGrace, func() { driveExitRestoring(driveKilledExit) })
+		say(second)
 	}()
 	return s
 }

@@ -51,7 +51,7 @@ func startAuditFixture(t *testing.T) (base string, stop func()) {
 	port := raw.Addr().(*net.TCPAddr).Port
 	sc := newSelfCheck([]byte("0123456789abcdef0123456789abcdef"), nil)
 	lookup := func(context.Context, netip.Addr) (tailscale.Identity, error) { return auditViewer, nil }
-	g := newGate(lookup, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, sc)
+	g := newGate(lookup, []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, sc, "")
 	// The board model is a real one, read from a checkout laid for it.
 	board := newBoardServer(coredash.NewHolder(newBoardProject(t).sources()))
 	srv := newHTTPServer(newHandler(handlerConfig{name: "127.0.0.1", port: port, self: sc, board: board}))

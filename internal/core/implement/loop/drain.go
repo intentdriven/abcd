@@ -467,8 +467,8 @@ func retireDrainKept(ctx context.Context, repoRoot string, o TerminalOptions) (e
 		if !errors.Is(err, fsutil.ErrLockContention) {
 			return "", left, err
 		}
-		if !said && o.Say != nil {
-			o.Say(startDrainLockWaitLine)
+		if !said && (o.Say != nil || o.Event != nil) {
+			sayBeforeStart(o, startDrainLockWaitLine)
 			said = true
 		}
 		select {
@@ -1279,8 +1279,12 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		if tookPace {
 			notes = append(notes, "the new pace given was not taken: give it again once this is settled")
 		}
-		// The notes the move left unread are still the front door's to say.
+		// The notes the move left unread are still the front door's to say,
+		// and a judgement it took and wrote is still the answers log's.
 		left := DrainResult{NotesLeft: res.NotesLeft}
+		if live {
+			left.Judged = res.Judged
+		}
 		if len(notes) == 0 {
 			return left, err
 		}
@@ -1390,6 +1394,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 				r.Wrote += "; " + pend(&st, j.Issue, j.Kind, judgedBlob(repoRoot, j.Issue, origin), pending, now)
 			}
 			r.Blob = blobs.of(j.Issue)
+			if note := keepWordings(repoRoot, st, r, j.wordings); note != "" {
+				r.Wrote += "; " + note
+			}
 			st.HandBacks = append(st.HandBacks, r)
 			res.Routed = append(res.Routed, r)
 		} else if !j.Applied {

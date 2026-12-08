@@ -49,34 +49,46 @@ const (
 type LiveDriver struct {
 	// Session is the host session's id where the session-start hook recorded
 	// one; "" for a plain terminal.
-	Session   string    `json:"session,omitempty"`
-	PID       int       `json:"pid"`
-	StartUnix int64     `json:"start_unix"`
-	SlackMS   int64     `json:"slack_ms,omitempty"`
-	At        time.Time `json:"at"`
+	Session   string `json:"session,omitempty"`
+	PID       int    `json:"pid"`
+	StartUnix int64  `json:"start_unix"`
+	SlackMS   int64  `json:"slack_ms,omitempty"`
+	// StartTicks is the process's start on the boot clock where the process table
+	// gives one (sessionname.Host.StartTicks), which a later reading judges it by; 0
+	// where the table gave none, and in a record written before it was kept.
+	StartTicks int64 `json:"start_ticks,omitempty"`
+	// BootID names the boot StartTicks counts from (sessionname.Host.BootID): a
+	// later reading judges the driver by StartTicks only where it names the same
+	// boot. "" where the table gave none, and in a record written before it was kept.
+	BootID string    `json:"boot_id,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 func (d LiveDriver) host() sessionname.Host {
-	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond}
+	return sessionname.Host{PID: d.PID, StartUnix: d.StartUnix, Slack: time.Duration(d.SlackMS) * time.Millisecond, StartTicks: d.StartTicks, BootID: d.BootID}
 }
 
 // Launch is one in-flight launch: an agent a step started through a runner, the
 // route it runs on, and the process that started it. It stands while the await
 // names the same runner claim; a launch's own process is what says it is alive.
 type Launch struct {
-	Lane      string    `json:"lane"`
-	Role      string    `json:"role"`
-	Runner    string    `json:"runner"`
-	Route     string    `json:"route,omitempty"`
-	Session   string    `json:"session"`
-	PID       int       `json:"pid,omitempty"`
-	StartUnix int64     `json:"start_unix,omitempty"`
-	SlackMS   int64     `json:"slack_ms,omitempty"`
-	At        time.Time `json:"at"`
+	Lane      string `json:"lane"`
+	Role      string `json:"role"`
+	Runner    string `json:"runner"`
+	Route     string `json:"route,omitempty"`
+	Session   string `json:"session"`
+	PID       int    `json:"pid,omitempty"`
+	StartUnix int64  `json:"start_unix,omitempty"`
+	SlackMS   int64  `json:"slack_ms,omitempty"`
+	// StartTicks is the process's start on the boot clock, as a driver's is kept
+	// (LiveDriver.StartTicks), and the boot it counts from (LiveDriver.BootID).
+	StartTicks int64     `json:"start_ticks,omitempty"`
+	BootID     string    `json:"boot_id,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 func (l Launch) host() sessionname.Host {
-	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond}
+	return sessionname.Host{PID: l.PID, StartUnix: l.StartUnix, Slack: time.Duration(l.SlackMS) * time.Millisecond, StartTicks: l.StartTicks, BootID: l.BootID}
 }
 
 // RunStop is the stop a run took: who set it and when, what is left of the
@@ -128,6 +140,16 @@ type control struct {
 
 func controlRel(runID string) string { return runRel(runID) + "/" + ControlFileName }
 
+// removingControl is what a remedy says of removing a control record that cannot be
+// read. A run with no record reads as one that names nothing (readControl), so the
+// remedy for a record that does not read is to restore it, and a remedy that names
+// removing it says what the run then reads as and when that is safe.
+const removingControl = "Removing it instead makes the run read as one that names no driver, no stop's mark and no folder its stop is read from, " +
+	"so remove it only once no session or drive is at work on the run and no stop is meant to hold it"
+
+// controlRemedy is the remedy for a control record that cannot be read.
+const controlRemedy = "the loop is the file's only writer; restore it as the loop last wrote it. " + removingControl
+
 // readControl reads the run's control record; a run with none has an empty one.
 func readControl(root *os.Root, runID string) (control, error) {
 	rel := controlRel(runID)
@@ -139,13 +161,11 @@ func readControl(root *os.Root, runID string) (control, error) {
 		return control{SchemaVersion: controlVersion}, nil
 	}
 	if err != nil {
-		return control{}, refuse("state", "", "", fmt.Sprintf("%s cannot be read: %s", rel, fsutil.RedactHome(err.Error())),
-			"the loop is the file's only writer; restore it or remove it")
+		return control{}, refuse("state", "", "", fmt.Sprintf("%s cannot be read: %s", rel, fsutil.RedactHome(err.Error())), controlRemedy)
 	}
 	var c control
 	if err := json.Unmarshal(data, &c); err != nil || c.SchemaVersion != controlVersion {
-		return control{}, refuse("state", "", "", rel+" does not parse as this abcd's control record",
-			"the loop is the file's only writer; restore it or remove it")
+		return control{}, refuse("state", "", "", rel+" does not parse as this abcd's control record", controlRemedy)
 	}
 	return c, nil
 }
@@ -171,14 +191,10 @@ var readProcs = func() (sessionname.Table, error) { return sessionname.Live().Re
 var hereFrom = os.Getppid
 
 // procOf is the table's reading of pid, as a Host a later read can judge; ok is
-// false when the table does not hold it.
+// false when the table does not hold it. The reading is the table's own
+// (sessionname.Table.HostOf), so it holds all a later read judges it by.
 func procOf(tab sessionname.Table, pid int) (sessionname.Host, bool) {
-	for _, p := range tab.Procs {
-		if p.PID == pid {
-			return sessionname.Host{PID: pid, StartUnix: tab.ReadAt.Add(-p.Age).Unix(), Slack: tab.Took}, true
-		}
-	}
-	return sessionname.Host{}, false
+	return tab.HostOf(pid)
 }
 
 // ClaimDriver is the one call a driver makes before it steps a run: it records
@@ -225,7 +241,73 @@ func claimRun(repoRoot, runID string, o Options) (claimMade, error) {
 		}
 		return claimMade{}, nil
 	}
-	return claimDriverMade(repoRoot, runID, o, false)
+	made, err := claimDriverMade(repoRoot, runID, o, false)
+	if r, ok := AsRefusal(err); ok && r.driverUnjudged {
+		// A step is never stopped by the machine's process listing: a driver its claim
+		// could not judge stays the run's driver, and the step claims nothing.
+		return claimMade{}, nil
+	}
+	return made, err
+}
+
+// driverUnjudged is the refusal of a claim over d, the run's recorded driver, where no
+// reading of the process table judged it, for why none did and what the failed read
+// said: the claim recorded nothing. The remedy is the claim's own; a caller that stops
+// on it names its own way on.
+func driverUnjudged(runID string, d LiveDriver, why string, tableErr error) *Refusal {
+	return unjudged(why, driverName(d)+" still drives "+runID, tableErr)
+}
+
+// controlUnjudged is driverUnjudged where the run's control record could not be read
+// either, for controlErr, so the claim cannot say whether the run names a driver at all.
+// It is not a run that names none: only a record that was read says that.
+func controlUnjudged(runID string, tableErr, controlErr error) *Refusal {
+	return unjudged(fmt.Sprintf("the process table could not be read, and neither could the run's control record (%s)", safeCause(refusalReason(controlErr))),
+		"a driver still holds "+termsafe.Sanitize(runID), tableErr)
+}
+
+// unjudged builds the refusal driverUnjudged and controlUnjudged give.
+func unjudged(why, whether string, tableErr error) *Refusal {
+	r := contend(StageDriver, "", "", fmt.Sprintf("%s, so whether %s cannot be told, and nothing was changed%s", why, whether, tableSaid(tableErr)),
+		"run it again once the process table can be read")
+	r.driverUnjudged = true
+	return r
+}
+
+// tableSaid ends a refusal's reason with what the failed read of the process table said,
+// which is what tells a table that did not read this once from one that cannot.
+func tableSaid(err error) string {
+	return "; the read of the process table failed with: " + safeCause(err.Error())
+}
+
+// safeCause is a failed read's own words as a refusal may carry them: the home folder
+// left out, and nothing a terminal would act on.
+func safeCause(said string) string {
+	return termsafe.Sanitize(fsutil.RedactHome(said))
+}
+
+// openRunRoot opens a checkout's root for a read of a run's control record made without
+// the run's lock (controlRead, and runControl through it); a test stands one in.
+var openRunRoot = os.OpenRoot
+
+// controlRead is the run's control record as a read made now, without the run's lock,
+// finds it. A record that could not be read is never one that names nothing: an id that
+// names no run, a root that cannot be opened and a record that cannot be read are each an
+// error, and a root that cannot be opened is refused, its home named as ~. A run with no
+// record yet is read, and names nothing (readControl).
+func controlRead(repoRoot, runID string) (control, error) {
+	if !ValidRunID(runID) {
+		return control{}, errors.New("its id names no run")
+	}
+	root, err := openRunRoot(repoRoot)
+	if err != nil {
+		// Refused as a record that cannot be read is (readControl), and so with the
+		// home left out of what the failed open said.
+		return control{}, refuse("state", "", "", fmt.Sprintf("the checkout could not be opened to read the control record of run %s: %s", runID, safeCause(err.Error())),
+			"make the checkout readable by this account, then run it again")
+	}
+	defer root.Close()
+	return readControl(root, runID)
 }
 
 // hereSelf is this process; a test stands one in.
@@ -259,17 +341,36 @@ func driverOf(tab sessionname.Table, from int, home string) (sessionname.Host, s
 // lets a live driver give way where the run, as read under the lock, is halted and the
 // driver claimed before the halt: every lane has settled, so no agent is in its call,
 // and an idle session does not hold it from being taken over. One that claimed since
-// is a take-over at work, which holds the run as any driver does.
+// is a take-over at work, which holds the run as any driver does. Unlike a step's claim
+// it is refused where the process table could not judge the recorded driver
+// (driverUnjudged): what follows it takes the run from that driver.
 func claimDriver(repoRoot, runID string, o Options, overHalted bool) error {
 	_, err := claimDriverMade(repoRoot, runID, o, overHalted)
 	return err
 }
 
-// claimDriverMade is claimDriver, saying what the claim recorded.
+// claimDriverMade is claimDriver, saying what the claim recorded. A recorded driver is
+// replaced only once a reading of the process table has judged it: one whose reading
+// failed is not judged, so it is not taken for gone, and the claim records nothing and
+// answers driverUnjudged. A take-over stops on that (takeRun) and a step goes on past it
+// (claimRun). A run that names no driver has none to judge, and only its control record,
+// read, says it names none: where neither the table nor the record could be read the
+// answer is the same refusal (controlUnjudged).
 func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made claimMade, err error) {
 	tab, err := readProcs()
 	if err != nil {
-		return claimMade{}, nil
+		// With no table this call cannot name its own process, so it claims nothing;
+		// what is left to say is whether the run names a driver nothing judged. Only
+		// a control record that was read and names none says it does not: one that
+		// could not be read may name a driver, which is then unjudged too.
+		c, cerr := controlRead(repoRoot, runID)
+		switch {
+		case cerr != nil:
+			return claimMade{}, controlUnjudged(runID, err, cerr)
+		case c.Driver == nil:
+			return claimMade{}, nil
+		}
+		return claimMade{}, driverUnjudged(runID, *c.Driver, "the process table could not be read", err)
 	}
 	home := o.stopHomeOf()
 	here, marked, hostErr := o.driverHere(tab)
@@ -297,10 +398,11 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 			}
 			if !alive {
 				// The table was read before the lock, so a driver that claimed
-				// since is not in it and is not gone.
+				// since is not in it and is not gone: it is judged by a reading
+				// made under the lock, and not judged where that reading fails.
 				fresh, err := readProcs()
 				if err != nil {
-					return false, nil
+					return false, driverUnjudged(st.RunID, *d, "the process table could not be read again under the run's lock", err)
 				}
 				alive = fresh.Alive(d.host())
 			}
@@ -351,7 +453,7 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 		if hostErr != nil {
 			return false, nil
 		}
-		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), At: now}
+		c.Driver = &LiveDriver{Session: session, PID: here.PID, StartUnix: here.StartUnix, SlackMS: here.Slack.Milliseconds(), StartTicks: here.StartTicks, BootID: here.BootID, At: now}
 		if err := writeControl(root, runID, c); err != nil {
 			return false, err
 		}
@@ -383,11 +485,11 @@ func (o Options) takesFromTerminal(d LiveDriver) bool {
 // there is a home to read session markers from; the walk up from this process reaches the
 // machine's first process; no process on that walk is named by a session marker, and no
 // file in the markers' folder was passed over unread (ReadSessionOnCounted); the walk's
-// answer is d (the same process id and a start time agreeing within each reading's slack;
-// the caller has already found d alive in tab, so this is the comparison Alive made, kept
-// so the answer stands without the caller's); and every live process beneath d is a shell
-// (sessionname.IsShell), leaving out this process, the processes it runs under (its
-// ancestors) and the ones it started (its descendants).
+// answer is d (the same process id and the same start, as sessionname.SameHost compares
+// two readings of a process; the caller has already found d alive in tab, so this is the
+// comparison Alive made, kept so the answer stands without the caller's); and every live
+// process beneath d is a shell (sessionname.IsShell), leaving out this process, the
+// processes it runs under (its ancestors) and the ones it started (its descendants).
 //
 // What it does not establish: that the process is a terminal rather than a host that
 // left no marker and has no other process beneath it. An agent a host runs inside its own
@@ -560,8 +662,13 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		return wholeSave{runID: runID, stated: stated}, nil
 	}
 	id := termsafe.Sanitize(runID)
-	takeUp := "`abcd implement step --run " + id + "` claims it for this abcd while no stop's mark stands on it, and `abcd implement resume --take " +
-		id + "` takes it over while one does; either names the driver it replaces in the run's record"
+	// Each clause carries its own condition, when, so a line that leaves out
+	// the step's (hostFreeNote) still reads whole.
+	takeUpWhen := func(when string) string {
+		return "`abcd implement step --run " + id + "` claims it for this abcd " + when + "no stop's mark stands on it and names the driver it replaces in the run's record; " +
+			when + "a stop's mark stands on it, `abcd implement resume --take " + id + "` takes it over and names the driver it replaces in the run's record"
+	}
+	takeUp := takeUpWhen("where ")
 	var why, remedy string
 	switch c, err := readControl(root, runID); {
 	case o.afar:
@@ -569,7 +676,7 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		remedy = "nothing is needed here: the run's driver saves it at its next step"
 	case err != nil:
 		why = "its control record cannot be read, so whether this session drives it cannot be told"
-		remedy = "restore " + controlRel(id) + ", which the loop alone writes, or remove it; then " + takeUp
+		remedy = "restore " + controlRel(id) + ", which the loop alone writes, as the loop last wrote it; then " + takeUp + ". " + removingControl
 	case c.Driver == nil:
 		why = "its control record names no driver, and this session has not claimed it"
 		remedy = takeUp
@@ -585,12 +692,13 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		switch {
 		case hostErr != nil:
 			why = "the session this call runs under cannot be found, so whether it is the run's driver cannot be told"
-			remedy = "run it from the session that is to drive the run, where " + takeUp
+			remedy = "run it from the session that is to drive the run; there " + takeUp
 		case alive && here.PID == c.Driver.PID:
 			return wholeSave{runID: runID, stated: stated}, nil
 		case alive:
 			why = "it is driven by " + driverName(*c.Driver) + ", which is alive"
-			remedy = "back off: that session steps it on; once it is gone, " + takeUp
+			// Both clauses wait for the live driver to be gone, each on its own.
+			remedy = "back off: that session steps it on; " + takeUpWhen("once it is gone and ")
 		default:
 			why = "its driver " + driverName(*c.Driver) + " is gone, and this session has not claimed it"
 			remedy = takeUp
@@ -820,7 +928,7 @@ func recordLaunch(root *os.Root, st *State, l Launch) {
 	c.Launches = slices.DeleteFunc(c.Launches, func(old Launch) bool { return !st.claimStands(old) })
 	if tab, err := readProcs(); err == nil {
 		if h, ok := procOf(tab, os.Getpid()); ok {
-			l.PID, l.StartUnix, l.SlackMS = h.PID, h.StartUnix, h.Slack.Milliseconds()
+			l.PID, l.StartUnix, l.SlackMS, l.StartTicks, l.BootID = h.PID, h.StartUnix, h.Slack.Milliseconds(), h.StartTicks, h.BootID
 		}
 	}
 	c.Launches = append(c.Launches, l)

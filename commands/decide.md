@@ -1,7 +1,7 @@
 ---
 name: decide
 description: "Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able."
-argument-hint: "[\"<the decision>\" | --adr \"<title>\" | accept <adr-id>]"
+argument-hint: "[\"<the decision>\" | --adr \"<title>\" | --list [--all] | accept <adr-id>]"
 block: people
 ---
 
@@ -11,17 +11,20 @@ block: people
 Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide`, and where its answer and this page disagree, follow the binary, since this page may be older than it.
 <!-- /generated -->
 
-One verb, four forms:
+One verb, five forms:
 
 - `abcd decide "<text>"` **records a decision**: one new file in
   `.abcd/work/decisions/`, the repository's decision log.
-- `abcd decide`, with no operand, **lists every decision recorded**, newest
-  first.
+- `abcd decide`, with no operand, **counts the decisions recorded** by period
+  and shows the newest; `abcd decide --list` lists the newest twenty, and
+  `--all` every one, newest first.
 - `abcd decide --adr "<title>"` **mints an architecture decision record**: the
   id, the date, the filename, and the four empty sections the ADR store
   specifies.
 - `abcd decide accept <adr-id>` **accepts a proposed ADR**: it sets
   `status: accepted` and stamps who accepted it and when.
+- `abcd decide --reviewed <dcn-id>` **marks a decision reviewed**. It is the
+  person's own act, typed at their terminal, and never yours: see below.
 
 Most decisions are the first kind: a dated line saying what was settled and
 why, the way the old single log held them. A decision that is hard to reverse,
@@ -57,8 +60,36 @@ sub-verb rather than a decision; one a letter or two from `accept` is answered
 with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
-Report the `id` and the `path` from the JSON. A record is never edited: a
-correction is a new decision that says what it corrects.
+Report the `id` and the `path` from the JSON. A record is never edited, short
+of the person's review mark below: a correction is a new decision that says
+what it corrects.
+
+### What a decision keeps beside its line
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" decide "<the decision>" --door one-way|two-way --risk high|low --reverse "<the steps that reverse it>" --file <path> --json
+```
+
+Each flag is optional, and each lands in the record's frontmatter:
+
+- `--door`: whether the decision can be undone, `two-way` (it can) or
+  `one-way` (it cannot).
+- `--risk`: `high` or `low`.
+- `--reverse`: the exact steps that reverse it, in one line. It passes the
+  secret scanner, and a control character in it is refused.
+- `--file`: a file the decision touched, repeatable, each a path relative to
+  the repository's root. An absolute path, one that climbs out of the
+  repository, and one holding a comma, a quote, a bracket, a backslash or a
+  control character are refused, and nothing is recorded.
+
+A decision recorded while a run is in progress in the checkout is stamped with
+the run, the intent it delivers and the agent (in a lane's worktree, the lane);
+with no run in progress, or more than one, nothing is stamped. One recorded
+while `facilitator.mode` resolves to auto is marked `on_auto`. **On auto, a
+one-way door is held**: the record says `held_for: facilitator`, and the verb
+tells you, on standard output or beside `--json` on standard error, that it
+waits for the technical facilitator. Do not act on a held decision; carry on
+with other work, and the facilitator answers it in their own session.
 
 It needs the shared tier `.abcd/work/`. A repository without one is refused,
 naming `ahoy install`, which lays it.
@@ -82,12 +113,72 @@ Reads are never refused.
 "${CLAUDE_PLUGIN_ROOT}/abcd" decide
 ```
 
-Every decision recorded, newest first, read from the folder each time: the id,
-then the decision. `--json` returns `[{id, date, slug, path, text}]`. A
-repository that kept a single `.abcd/work/DECISIONS.md`, now frozen, before the
-folder still has it as history: the listing ends with one line naming it, and does not
-list its entries. A file in the folder that cannot be read as a record is named
-on stderr; relay it. The listing writes nothing.
+Read from the folder each time, the text form is a summary: the decisions
+counted over a tree by period (this week from Monday, the rest of this month and
+last month by name, earlier), the ADRs counted, the newest decision cut at a word
+with its date in grey, and `abcd decide --list` as the command to run next:
+
+      abcd decide
+
+      1,614 decisions
+         ├─ This week               114
+         ├─ November                599
+         └─ Earlier                 901
+      137 ADRs
+
+      v0.18.1 release run failed
+      4 Dec · newest
+
+      Run abcd decide --list
+
+`abcd decide --list` counts the decisions recorded, then lists the newest twenty,
+one row each: the id, then the decision without its date, cut at a word to 52
+columns. With more than twenty, a grey line under the count says how many are
+shown, and `abcd decide --list --all` is the command to run next:
+
+      abcd decide list
+
+      1,803 decisions
+      Newest 20 shown
+
+      dcn-2612071450112233  Rules show a summary at a…
+      …
+
+      Run abcd decide --list --all
+
+`--all`, alone or with `--list`, lists every decision under the count. `--list`
+and `--all` take no operand, no `--adr`, no `--reviewed` and none of a
+recording's flags (exit 2). `--json` returns `[{id, date, slug, path, text}]`,
+every decision, with or without `--list` or `--all`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
+`agent`, `intent`, `on_auto`, `held_for`, `reviewed_by` and `reviewed_at` the
+record carries; a record written before those fields existed reads with none of
+them. A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
+before the folder still has it as history: `--list` ends by naming it, and does
+not list its entries. A file in the folder that cannot be read as a record is
+named on stderr; relay it. No form of the listing writes anything.
+
+## Marking a decision reviewed is the person's
+
+The command is `abcd decide --reviewed <dcn-id>`, and the person types it at
+their own terminal; you never run it, and never for
+them. It writes its mark only when every check passes, in this order: the away
+record does not hold (and can be read: back from away, `abcd mode back` ends
+it); the process is no part of a run, no agent abcd launched and no agent
+host's session; standard input and output are both a terminal; and, shown the
+decision's line, the person types its id back. A failed check is refused at
+exit 2 with `decide/person-only`, naming the check, and nothing is written.
+There is no `--yes`, and no flag answers for the person. The mark stamps
+`reviewed_by` (the checkout's git author name) and `reviewed_at` (the instant,
+UTC); a decision already marked is refused (`decide/already-reviewed`), and an
+id naming no decision is refused (`decide/unknown-decision`).
+
+The checks filter a cooperating agent's mistakes and are not a wall; what they
+cannot tell apart is named in the dashboard spec's D39. A mark made past them
+is a change to a committed record, seen in the diff of the pull request that
+lands it.
+
+When a decision needs the person's review, tell them the command to type; while
+they are away, queue it for their return with `abcd mode queue "<step>"`.
 
 ## Mint an ADR
 
@@ -176,8 +267,11 @@ Exit codes:
 - **2** — refused, and **nothing was written**. Relay the diagnostic. The faults
   are a text or title with no slug-able characters in it, `--adr` with no title,
   more than one operand, a single bare word such as `list` (for a recording), a
-  repository without the shared tier (for a recording), and a working directory
-  with no repository above it, or one whose repository git will not answer for.
+  repository without the shared tier (for a recording), a `--door`, `--risk`,
+  `--reverse` or `--file` the record cannot carry, a review mark refused by one
+  of its checks, an id naming no decision, or a decision already marked, and a
+  working directory with no repository above it, or one whose repository git
+  will not answer for.
 - **3**: Backed off in a main checkout two or more live sessions started in, and
   **nothing was written**. Run the verb from a worktree of your own, as the
   refusal names.
@@ -200,7 +294,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd decide ["<text>" | --adr "<title>"] [flags]`
+- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
   - An example call is `abcd decide "Decisions are one flat file each"`.
   - What usually follows:
     - `abcd decide "<text>"`, to record the next decision.

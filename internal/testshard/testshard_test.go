@@ -25,6 +25,11 @@ func TestMain(m *testing.M) {
 			os.Exit(code)
 		}
 	}
+	// A part run below appends its count to the job summary the runner names, and
+	// each self-test inherits this process's environment: without this, every CI
+	// job that tests this package would show the self-tests' counts as its own.
+	// The one test that reads the summary names a file of its own.
+	_ = os.Unsetenv("GITHUB_STEP_SUMMARY")
 	os.Exit(m.Run())
 }
 
@@ -271,6 +276,24 @@ func TestAPartThatCannotBeReadIsRefused(t *testing.T) {
 	}
 }
 
+// listed is this package's test list, as runShards reads it.
+func listed(t *testing.T) []string {
+	t.Helper()
+	list := exec.Command(os.Args[0], "-test.list", ".")
+	list.Env = append(os.Environ(), selfTestEnv+"=")
+	out, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "ok ") {
+			names = append(names, l)
+		}
+	}
+	return names
+}
+
 // partRun runs this binary as a package that opts in, as part of parts over procs
 // processes, its probes recording under dir, and returns its output, exit code and
 // the test log go test would read.
@@ -309,19 +332,7 @@ func TestThePartsRunEveryTestOnceBetweenThem(t *testing.T) {
 	if os.Getenv(selfTestEnv) != "" {
 		return
 	}
-	list := exec.Command(os.Args[0], "-test.list", ".")
-	list.Env = append(os.Environ(), selfTestEnv+"=")
-	listed, err := list.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The listing as runShards reads it.
-	var names []string
-	for _, l := range strings.Split(string(listed), "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "ok ") {
-			names = append(names, l)
-		}
-	}
+	names := listed(t)
 	const parts = 3
 	shares := split(names, parts, probeWeights)
 	share := map[string]int{}
@@ -434,6 +445,31 @@ func TestDealMatchesEachNameInExactlyOneShare(t *testing.T) {
 	}
 	if got := deal([]string{"TestA"}, 4, Weights{}); len(got) != 1 {
 		t.Errorf("one name over four shares made %d shares; want 1", len(got))
+	}
+}
+
+// TestAPartsTestCountReachesTheJobSummary: go test drops a passing package's
+// output, stdout and stderr alike, unless it runs with -v, so the count of tests a
+// part ran is also appended to the job summary file the runner names, where a
+// green shard still shows it.
+func TestAPartsTestCountReachesTheJobSummary(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s")
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+t.TempDir(), ShardsEnv+"=2", PartEnv+"=2/3",
+		failEnv+"=", "GITHUB_STEP_SUMMARY="+summary)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("part run failed: %v\n%s", err, out)
+	}
+	// Part 2 of 3 holds the second share of the deal the part run makes, by the
+	// weights TestMain hands it.
+	names := listed(t)
+	share := len(split(names, 3, probeWeights)[1])
+	want := fmt.Sprintf("testshard: part 2 of 3: %d of the package's %d tests\n", share, len(names))
+	if got, _ := os.ReadFile(summary); string(got) != want {
+		t.Errorf("the job summary holds %q; want exactly %q", got, want)
 	}
 }
 

@@ -106,9 +106,8 @@ func TestCaptureAdmitRendersAndRedacts(t *testing.T) {
 		b.Outstanding.WideningRuns[0].Outstanding == nil {
 		t.Fatalf("widening_runs = %+v\n%s", b.Outstanding.WideningRuns, board)
 	}
-	text := string(runCLI(t, "capture"))
-	if !strings.Contains(text, "widening "+admitRun+" — 1 proposal(s): 1 admitted, 0 declined, 0 held, 0 outstanding") {
-		t.Fatalf("the board must render the run's count:\n%s", text)
+	if text := string(runCLI(t, "capture")); strings.Contains(text, "unanswered") {
+		t.Fatalf("an admitted run leaves nothing unanswered on the board:\n%s", text)
 	}
 }
 
@@ -145,7 +144,8 @@ func TestCaptureSurpriseRequiresAnOccasion(t *testing.T) {
 	}
 	// And `abcd srp-N` dispatches to it.
 	d := string(runCLI(t, r.ID))
-	if !strings.Contains(d, "surprise, recorded") || !strings.Contains(d, "occasioned_by: "+admitItem) {
+	if !strings.Contains(d, "\n  abcd "+r.ID+"\n") || !strings.Contains(d, "\n  Recorded\n") ||
+		!strings.Contains(string(runCLI(t, r.ID, "--json")), `"occasioned_by": "`+admitItem+`"`) {
 		t.Fatalf("abcd %s:\n%s", r.ID, d)
 	}
 }

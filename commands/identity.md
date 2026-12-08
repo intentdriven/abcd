@@ -18,6 +18,14 @@ edited at different moments, until three surfaces tell three stories. This
 command records the one canonical identity block and proposes the correction for
 every surface that no longer says it.
 
+## Bare — surfaces in step
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" identity` counts the registered surfaces in step
+with the identity block, those adrift (drifted or unlocatable, corrected by
+`abcd identity render`) and those absent. With no block recorded it says so and
+names `abcd identity init`. It writes nothing. `--help` prints the sub-verbs;
+`--json` prints the same help.
+
 ## The report — what this repo says about itself
 
 The block and every surface held to it is `/abcd:lint identity` — run `abcd lint

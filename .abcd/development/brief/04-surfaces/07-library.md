@@ -506,6 +506,7 @@ Sub-verbs: `abcd library add`, `abcd library ask`, `abcd library cite-check`, `a
 | Flag | Type |
 |---|---|
 | `--corpus` | string |
+| `--list` | bool |
 
 ### `abcd library add`
 

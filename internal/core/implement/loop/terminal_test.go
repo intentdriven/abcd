@@ -76,6 +76,8 @@ func terminalFakeTurn(role string) string {
 		return "apicrash"
 	case "accountfails":
 		return "accountzero"
+	case "authfails":
+		return "authcrash"
 	case "tamper":
 		// A stage's line rewriting the driver's own run state.
 		if p := os.Getenv(terminalTamperEnv); p != "" {
@@ -84,6 +86,15 @@ func terminalFakeTurn(role string) string {
 			}
 		}
 		return "ok"
+	case "tamperauth":
+		// A stage's line rewriting the run state, in a call the harness then
+		// refuses the login of: one step meeting both.
+		if p := os.Getenv(terminalTamperEnv); p != "" {
+			if raw, err := os.ReadFile(p); err == nil {
+				_ = os.WriteFile(p, []byte(strings.ReplaceAll(string(raw), `"stage": "implement"`, `"stage": "land"`)), 0o600)
+			}
+		}
+		return "authcrash"
 	case "unreadstate":
 		// The run's state goes unreadable while the agent is in its call.
 		if p := os.Getenv(terminalTamperEnv); p != "" {

@@ -31,6 +31,7 @@ var personOnlyActs = []string{
 	"a step only a website or a browser can do",
 	"a destructive act: deleting what the session did not create, overwriting uncommitted work, a force push, discarding a peer's work",
 	"anything that spends money",
+	"marking a decision reviewed with `abcd decide --reviewed <dcn-id>`, which the person types at their own terminal; the verb refuses a session, and you never type it for them",
 	"any other act a command page or a brief invariant names as the person's",
 }
 

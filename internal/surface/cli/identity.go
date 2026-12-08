@@ -4,18 +4,22 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/positioning"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // newIdentityCommand wires the `abcd identity` family: the repo's canonical
 // self-description and the surfaces held to it.
 //
-//   - bare — prints the sub-verbs; the read-only status (the block, and every
-//     registered surface's verdict) is `abcd lint identity`
+//   - bare — counts the surfaces in step with, adrift from and absent from
+//     the block, and lists the sub-verbs only where no block can be read; the
+//     read-only status (the block, and every registered surface's verdict) is
+//     `abcd lint identity`
 //     (newLintIdentityCommand, itd-2609212130136102).
 //   - render — the proposed correction for each drifted surface, as a unified
 //     diff on stdout. It writes nothing, and no flag makes it: a deliberate
@@ -30,7 +34,7 @@ func newIdentityCommand(asJSON *bool) *cobra.Command {
 	identityCmd := &cobra.Command{
 		Use:  "identity",
 		Args: cobra.NoArgs,
-		RunE: helpRunE,
+		RunE: stateRunE(asJSON, bareIdentity),
 	}
 
 	identityCmd.AddCommand(&cobra.Command{
@@ -145,7 +149,8 @@ func identityGlyph(s positioning.Status) string {
 // and every surface string is repo content, so it passes through the canonical
 // terminal sanitiser.
 func renderIdentity(w io.Writer, rep positioning.Report) {
-	fmt.Fprintf(w, "abcd lint identity — %s (%s)\n", termsafe.Sanitize(rep.Block.File), rep.Severity)
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "abcd lint identity — %s (%s)\n", wholeField(wf, rep.Block.File), wholeField(wf, rep.Severity))
 	renderBlockFields(w, rep.Block)
 	for _, s := range rep.Surfaces {
 		loc := termsafe.Sanitize(s.File)
@@ -154,12 +159,12 @@ func renderIdentity(w io.Writer, rep positioning.Report) {
 		} else if s.Line > 0 {
 			loc = fmt.Sprintf("%s:%d", loc, s.Line)
 		}
-		fmt.Fprintf(w, "%s [%s] %s — %s\n", identityGlyph(s.Status), termsafe.Sanitize(s.ID), loc, s.Status)
+		fmt.Fprintf(w, "%s [%s] %s — %s\n", wholeField(wf, identityGlyph(s.Status)), wholeField(wf, s.ID), wholeField(wf, loc), wholeField(wf, string(s.Status)))
 		if s.Status == positioning.StatusDrifted {
-			fmt.Fprintf(w, "    says:      %s\n", termsafe.Sanitize(s.Found))
-			fmt.Fprintf(w, "    canonical: %s\n", termsafe.Sanitize(s.Canonical))
+			fmt.Fprintf(w, "    says:      %s\n", wholeField(wf, s.Found))
+			fmt.Fprintf(w, "    canonical: %s\n", wholeField(wf, s.Canonical))
 			if s.Reason != "" {
-				fmt.Fprintf(w, "    reason:    %s\n", termsafe.Sanitize(s.Reason))
+				fmt.Fprintf(w, "    reason:    %s\n", wholeField(wf, s.Reason))
 			}
 		}
 	}
@@ -173,6 +178,7 @@ func renderIdentity(w io.Writer, rep positioning.Report) {
 // before the lockup fields existed prints byte for byte as it did, and a caller
 // that prints more labelled lines below lines them up with that width.
 func renderBlockFields(w io.Writer, b positioning.Block) int {
+	wf := summaryFrame(w, false)
 	type field struct{ name, value string }
 	var fields []field
 	width := len("tagline:")
@@ -185,7 +191,7 @@ func renderBlockFields(w io.Writer, b positioning.Block) int {
 		width = max(width, len(name)+1)
 	}
 	for _, f := range fields {
-		fmt.Fprintf(w, "  %-*s %s\n", width, f.name+":", termsafe.Sanitize(f.value))
+		fmt.Fprintf(w, "  %-*s %s\n", width, wholeField(wf, f.name)+":", wholeField(wf, f.value))
 	}
 	return width
 }
@@ -199,12 +205,37 @@ func renderProposal(w io.Writer, p positioning.Proposal) {
 	}
 	fmt.Fprintf(w, "abcd identity render — %d proposed change(s), nothing written. Adopt what you agree with.\n\n", len(p.Diffs))
 	for _, d := range p.Diffs {
-		// The diff body is the repo's own file content, so it is sanitised
-		// before it reaches a terminal — per line, because a diff IS lines and
-		// masking its newlines would smear it into one unreadable string.
-		fmt.Fprint(w, termsafe.SanitizeBlock(d.Unified))
+		fmt.Fprint(w, proposalLines(w, d.Unified))
 		fmt.Fprintln(w)
 	}
+}
+
+// proposalLines is diff, a unified diff of the repository's own files, as
+// the proposal draws it on w. It is made terminal-safe per line, because a
+// diff IS lines and masking its newlines would smear it into one
+// unreadable string, and kept line for line and byte for byte, so the
+// patch still applies, except a line in the shape of the summary's Run
+// line (blank cells, two at least, then the Run line's word: a context
+// line of a file that says "Run" past a blank at its margin). That line is
+// drawn past its leading spaces as summary.AtMargin draws text, quoted,
+// its carriage return kept at its end, so no line of the proposal opens as
+// the Run line does. A line with a diff mark of its own opens with that
+// mark.
+func proposalLines(w io.Writer, diff string) string {
+	f := summaryFrame(w, false)
+	lines := strings.Split(termsafe.SanitizeBlock(diff), "\n")
+	for i, l := range lines {
+		body, cr := strings.CutSuffix(l, "\r")
+		if !summary.OpensAsRunLine(body) {
+			continue
+		}
+		rest := strings.TrimLeft(body, " ")
+		lines[i] = body[:len(body)-len(rest)] + summary.AtMargin(rest, f)
+		if cr {
+			lines[i] += "\r"
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // renderIdentityInit prints what onboarding did.

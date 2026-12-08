@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -55,49 +56,79 @@ func readFileString(t *testing.T, path string) string {
 	return string(data)
 }
 
-// TestLaunchShipPinsTheReleaseArchive is the wiring detector for the ship half:
-// a ship that lands the dated heading also renders the release archive and
-// commits its address and digest into the catalog — and that pin is exactly
-// what an independent re-render by the release gate reproduces.
-func TestLaunchShipPinsTheReleaseArchive(t *testing.T) {
+// pinPreviousRelease pins the catalog to the previous release's archive, the
+// state a repository is in between two releases, and commits it. The pin is
+// part of the previous release's tree, as it is in a repository whose earlier
+// releases already published archives, so the v0.4.0 tag moves onto it; the
+// intent the cut ships is taken out across the move and put back after it, so
+// it still entered the ledger since the tag.
+func pinPreviousRelease(t *testing.T, r *gittest.Repo) launch.ArchivePin {
+	t.Helper()
+	return pinReleaseBeforeTheCut(t, r, "0.4.0")
+}
+
+// pinReleaseBeforeTheCut is pinPreviousRelease with the pinned release named:
+// a version other than 0.4.0 leaves the catalog on a release the CHANGELOG
+// does not date immediately before the cut.
+func pinReleaseBeforeTheCut(t *testing.T, r *gittest.Repo, version string) launch.ArchivePin {
+	t.Helper()
+	url, err := launch.ArchiveReleaseURL(r.Root(), version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := launch.ArchivePin{URL: url, SHA256: strings.Repeat("b", 64)}
+	if err := launch.WriteArchivePinForTest(r.Root(), pin); err != nil {
+		t.Fatal(err)
+	}
+	const intent = ".abcd/development/intents/shipped/itd-73-derived-versioning.md"
+	body := readFileString(t, filepath.Join(r.Root(), intent))
+	r.Remove(intent)
+	r.Commit("the previous release's pin")
+	refreshSurface(t, r)
+	r.Git("tag", "-f", "v0.4.0")
+	r.Write(intent, body)
+	r.Commit("ship an intent")
+	return pin
+}
+
+// TestLaunchShipLeavesTheCatalogOnThePreviousRelease is the wiring detector for
+// the ship half (iss-2612040956085416): a ship that lands the dated heading
+// renders the release archive and reports its address and digest, but leaves
+// the catalog naming the previous release's archive, which exists, until the
+// release publishes the new one — and the release gate's re-render of the cut
+// passes on that previous pin.
+func TestLaunchShipLeavesTheCatalogOnThePreviousRelease(t *testing.T) {
 	r := shipArchiveRepo(t)
+	prev := pinPreviousRelease(t, r)
 	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
 	pluginBefore := readFileString(t, filepath.Join(r.Root(), ".claude-plugin/plugin.json"))
+	catalogBefore := readFileString(t, filepath.Join(r.Root(), ".claude-plugin/marketplace.json"))
+	snapshotBefore := readFileString(t, filepath.Join(r.Root(), SurfaceSnapshotPath))
 
 	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s\n%v", code, out, err)
 	}
 	if !strings.Contains(string(out), "archive:") || !strings.Contains(string(out), "abcd-plugin-v0.4.1.zip") {
-		t.Errorf("the ship must report the archive it pinned:\n%s", out)
+		t.Errorf("the ship must report the archive the release will publish:\n%s", out)
 	}
-
-	pin, ok, err := launch.ReadArchivePin(r.Root())
-	if err != nil || !ok {
-		t.Fatalf("the catalog must carry the archive pin after a ship: ok=%v err=%v", ok, err)
+	if !strings.Contains(string(out), "abcd launch pin --tag v0.4.1") {
+		t.Errorf("the ship must name the move that follows the publish:\n%s", out)
 	}
-	wantURL := fixtureRepository + "/releases/download/v0.4.1/abcd-plugin-v0.4.1.zip"
-	if pin.URL != wantURL {
-		t.Errorf("pin url = %q, want %q", pin.URL, wantURL)
+	if got := readFileString(t, filepath.Join(r.Root(), ".claude-plugin/marketplace.json")); got != catalogBefore {
+		t.Errorf("the ship moved the catalog before the archive is published:\n%s", got)
+	}
+	if pin, ok, _ := launch.ReadArchivePin(r.Root()); !ok || pin.URL != prev.URL {
+		t.Errorf("the catalog must still name %s, got %+v", prev.URL, pin)
+	}
+	if got := readFileString(t, filepath.Join(r.Root(), SurfaceSnapshotPath)); got != snapshotBefore {
+		t.Error("the surface snapshot was rewritten for a catalog that did not change")
 	}
 	if got := readFileString(t, filepath.Join(r.Root(), ".claude-plugin/plugin.json")); got != pluginBefore {
 		t.Error("adr-19: the ship mutated the working tree's plugin.json")
 	}
-	if res := launch.CheckLockstep(launch.TreeDev, r.Root(), r.Root()); !res.OK {
-		t.Errorf("a pinned working tree must stay version-absent, got %+v", res)
-	}
 
-	// The surface snapshot follows the catalog's new shape, so the ship's own
-	// commit carries a snapshot that matches its tree.
-	live, err := GenerateSurface(r.Root())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if committed := readFileString(t, filepath.Join(r.Root(), SurfaceSnapshotPath)); committed != string(live) {
-		t.Error("the ship rewrote the catalog but left the surface snapshot stale")
-	}
-
-	// The release gate's independent re-render of the same tree reproduces the pin.
+	// The release gate's re-render of the cut passes on the previous pin.
 	r.Commit("the release cut")
 	outDir := t.TempDir()
 	out, err = shipIn(t, r, "launch", "archive", "--out", outDir, "--tag", "v0.4.1", "--verify", "--json")
@@ -105,8 +136,7 @@ func TestLaunchShipPinsTheReleaseArchive(t *testing.T) {
 		t.Fatalf("launch archive --verify exit = %d, want 0\n%s\n%v", code, out, err)
 	}
 	var rep struct {
-		Archive launch.PluginArchive `json:"archive"`
-		Pin     struct {
+		Pin struct {
 			Checked bool `json:"checked"`
 			OK      bool `json:"ok"`
 		} `json:"pin"`
@@ -114,8 +144,8 @@ func TestLaunchShipPinsTheReleaseArchive(t *testing.T) {
 	if err := json.Unmarshal(out, &rep); err != nil {
 		t.Fatalf("parse --json: %v\n%s", err, out)
 	}
-	if rep.Archive.SHA256 != pin.SHA256 || !rep.Pin.Checked || !rep.Pin.OK {
-		t.Errorf("the re-render must reproduce the pinned digest %s, got %+v", pin.SHA256, rep)
+	if !rep.Pin.Checked || !rep.Pin.OK {
+		t.Errorf("the release gate must pass the previous release's pin, got %+v", rep)
 	}
 	if _, err := os.Stat(filepath.Join(outDir, "abcd-plugin-v0.4.1.zip")); err != nil {
 		t.Errorf("the verified archive must be written to --out: %v", err)
@@ -181,15 +211,30 @@ func TestLaunchShipArchiveRefusalsWriteNothing(t *testing.T) {
 func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 	r := shipArchiveRepo(t)
 	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
-	if out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload); exitCodeOf(err) != 0 {
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload, "--json")
+	if exitCodeOf(err) != 0 {
 		t.Fatalf("ship: %v\n%s", err, out)
 	}
-	pin, _, _ := launch.ReadArchivePin(r.Root())
+	// The catalog moved to this release by hand, ahead of the publish: the gate
+	// then holds it to the digest the cut's tree renders.
+	var shipped struct {
+		Archive struct {
+			URL    string `json:"url"`
+			SHA256 string `json:"sha256"`
+		} `json:"archive"`
+	}
+	if err := json.Unmarshal(out, &shipped); err != nil {
+		t.Fatalf("parse ship --json: %v\n%s", err, out)
+	}
+	pin := launch.ArchivePin{URL: shipped.Archive.URL, SHA256: shipped.Archive.SHA256}
+	if err := launch.WriteArchivePinForTest(r.Root(), pin); err != nil {
+		t.Fatal(err)
+	}
 	r.Write(".claude-plugin/extra.json", `{"late": true}`+"\n")
 	r.Commit("the release cut, plus a payload change the pin never saw")
 
 	outDir := t.TempDir()
-	out, err := shipIn(t, r, "launch", "archive", "--out", outDir, "--verify")
+	out, err = shipIn(t, r, "launch", "archive", "--out", outDir, "--verify")
 	if code := exitCodeOf(err); code != 1 {
 		t.Fatalf("exit = %d, want 1\n%s\n%v", code, out, err)
 	}
@@ -201,6 +246,71 @@ func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 	}
 }
 
+// TestLaunchArchiveVerifyRefusesAPinOlderThanThePreviousRelease: the gate
+// passes a carried-over pin only for the release the CHANGELOG dates
+// immediately before the cut. A catalog left on an older release, by a hand
+// edit or a missed move, is refused (exit 1) and no archive is left behind.
+func TestLaunchArchiveVerifyRefusesAPinOlderThanThePreviousRelease(t *testing.T) {
+	r := shipArchiveRepo(t)
+	pinReleaseBeforeTheCut(t, r, "0.3.9")
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	if out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload); exitCodeOf(err) != 0 {
+		t.Fatalf("ship: %v\n%s", err, out)
+	}
+	r.Commit("the release cut")
+
+	outDir := t.TempDir()
+	out, err := shipIn(t, r, "launch", "archive", "--out", outDir, "--tag", "v0.4.1", "--verify")
+	if code := exitCodeOf(err); code != 1 {
+		t.Fatalf("a pin older than the previous release: exit = %d, want 1\n%s\n%v", code, out, err)
+	}
+	if !strings.Contains(string(out), "MISMATCH") || !strings.Contains(string(out), "v0.4.0") {
+		t.Errorf("the refusal must name the previous release it expected:\n%s", out)
+	}
+	if entries, _ := os.ReadDir(outDir); len(entries) != 0 {
+		t.Errorf("a refused archive must not be left in --out, found %v", entries)
+	}
+}
+
+// TestLaunchShipRollsTheCutBackWhenTheRenderRefusesAfterTheIngest drives the
+// rollback through the verb: the archive render refuses after the ingest has
+// written the dated heading and the release page, and the verb must hand the
+// ingest's own undo plan to the rollback, so CHANGELOG.md and RELEASE.md, and
+// the whole tree, return to their pre-ship bytes.
+func TestLaunchShipRollsTheCutBackWhenTheRenderRefusesAfterTheIngest(t *testing.T) {
+	r := shipArchiveRepo(t)
+	r.Write("RELEASE.md", "# Release 0.4.0 (2026-07-01)\n\nThe base. (itd-1)\n")
+	r.Commit("the previous release page")
+	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
+	changelogBefore := readFileString(t, filepath.Join(r.Root(), "CHANGELOG.md"))
+	releaseBefore := readFileString(t, filepath.Join(r.Root(), "RELEASE.md"))
+	before := cliTreeDigest(t, r.Root())
+
+	orig := shipArchiveRender
+	shipArchiveRender = func(string, string, string, release.Cut, time.Time) (shipArchive, launch.PayloadRenderResult, error) {
+		return shipArchive{}, launch.PayloadRenderResult{}, errors.New("the render refused after the ingest")
+	}
+	t.Cleanup(func() { shipArchiveRender = orig })
+
+	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2 (the post-ingest refusal)\n%s\n%v", code, out, err)
+	}
+	if msg := err.Error(); strings.Contains(msg, "THE ROLLBACK FAILED") ||
+		!strings.Contains(msg, "the release record and page were rolled back") {
+		t.Errorf("the rollback must report success, got:\n%s", msg)
+	}
+	if got := readFileString(t, filepath.Join(r.Root(), "CHANGELOG.md")); got != changelogBefore {
+		t.Error("the refused cut left its dated heading in CHANGELOG.md")
+	}
+	if got := readFileString(t, filepath.Join(r.Root(), "RELEASE.md")); got != releaseBefore {
+		t.Error("the refused cut left its release page in RELEASE.md")
+	}
+	if after := cliTreeDigest(t, r.Root()); after != before {
+		t.Error("the refused cut left the tree different from before it")
+	}
+}
+
 // TestLaunchArchiveVerifyJudgesNoArmedMerge: --verify reproduces a committed
 // pin and cuts nothing, so it does not judge the merges armed on the forge;
 // the release workflow runs it on the pushed commit, where no listing of the
@@ -209,6 +319,7 @@ func TestLaunchArchiveVerifyRefusesADrift(t *testing.T) {
 // merges cannot be listed.
 func TestLaunchArchiveVerifyJudgesNoArmedMerge(t *testing.T) {
 	r := shipArchiveRepo(t)
+	pinPreviousRelease(t, r)
 	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
 	if out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload); exitCodeOf(err) != 0 {
 		t.Fatalf("ship: %v\n%s", err, out)
@@ -497,8 +608,18 @@ func TestRollbackCutAfterTheArchivePinRestoresEverything(t *testing.T) {
 	if err := os.Mkdir(zipDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := pinReleaseArchive(r.Root(), filepath.Join(scratch, "payload"), zipDir, ingested.Cut, at); err != nil {
-		t.Fatalf("pin: %v", err)
+	a, _, err := renderReleaseArchive(r.Root(), filepath.Join(scratch, "payload"), zipDir, ingested.Cut, at)
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	// The ship no longer moves the catalog (iss-2612040956085416), but it
+	// still holds the catalog and the snapshot, so a write to either after the
+	// ingest is undone with the rest: make one here.
+	if err := launch.WriteArchivePinForTest(r.Root(), launch.ArchivePin{URL: a.URL, SHA256: a.SHA256}); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshSurfaceSnapshot(r.Root()); err != nil {
+		t.Fatal(err)
 	}
 	for _, rel := range watched {
 		data, ok := read(rel)
@@ -518,68 +639,6 @@ func TestRollbackCutAfterTheArchivePinRestoresEverything(t *testing.T) {
 	}
 	if after := cliTreeDigest(t, r.Root()); after != before {
 		t.Error("the rollback left the tree different from before the cut")
-	}
-}
-
-// shipWithUnwritableDir runs a real `abcd launch ship` ingest against a
-// repository whose relDir cannot take a new file, so the write the cut makes
-// there fails AFTER the dated heading, the release page and the archived page
-// have landed. It returns the refusal and the tree digests either side.
-func shipWithUnwritableDir(t *testing.T, relDir string) (err error, before, after string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("a directory's mode does not bind the superuser")
-	}
-	r := shipArchiveRepo(t)
-	r.Write("RELEASE.md", "# Release 0.4.0 (2026-07-01)\n\nThe base. (itd-1)\n")
-	r.Commit("the previous release page")
-	payload := composedPayload(t, t.TempDir(), "v0.4.1", "itd-73")
-
-	dir := filepath.Join(r.Root(), filepath.FromSlash(relDir))
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-
-	before = cliTreeDigest(t, r.Root())
-	out, err := shipIn(t, r, "launch", "ship", "--changelog-json", payload)
-	if code := exitCodeOf(err); code != 2 {
-		t.Fatalf("exit = %d, want 2 (the post-write fault)\n%s\n%v", code, out, err)
-	}
-	return err, before, cliTreeDigest(t, r.Root())
-}
-
-// TestLaunchShipRollbackSkipsAFileTheCutNeverChanged: a fault that stops the
-// archive pin's own write leaves the catalog as it was, so the rollback has
-// nothing to put back there. Rewriting it anyway fails the same way the pin did
-// and reports THE ROLLBACK FAILED for a file the cut never changed, sending an
-// operator to recover by hand a tree that is already clean.
-func TestLaunchShipRollbackSkipsAFileTheCutNeverChanged(t *testing.T) {
-	err, before, after := shipWithUnwritableDir(t, ".claude-plugin")
-	if msg := err.Error(); strings.Contains(msg, "THE ROLLBACK FAILED") ||
-		!strings.Contains(msg, "the release record and page were rolled back") {
-		t.Errorf("a rollback that restored everything the cut changed must report success, got:\n%s", msg)
-	}
-	if after != before {
-		t.Error("the refused cut left the tree different from before it")
-	}
-}
-
-// TestLaunchShipRollbackGetsTheCutsUndoAndSavedFiles drives the rollback
-// through the verb rather than calling it directly: the surface snapshot's
-// directory refuses the refresh, which runs after the ingest's three writes
-// AND the catalog pin. Only a rollback handed the ingest's real undo plan
-// (CHANGELOG, RELEASE.md, the archived page) and the ship's saved catalog
-// returns the tree to its pre-ship digest, so a call site that passes an empty
-// plan or drops the saved files fails here.
-func TestLaunchShipRollbackGetsTheCutsUndoAndSavedFiles(t *testing.T) {
-	err, before, after := shipWithUnwritableDir(t, filepath.Dir(filepath.FromSlash(SurfaceSnapshotPath)))
-	if msg := err.Error(); strings.Contains(msg, "THE ROLLBACK FAILED") ||
-		!strings.Contains(msg, "the release record and page were rolled back") {
-		t.Errorf("the rollback must report success, got:\n%s", msg)
-	}
-	if after != before {
-		t.Error("the refused cut left the tree different from before it: the rollback was not handed every write the cut made")
 	}
 }
 

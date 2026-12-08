@@ -132,6 +132,26 @@ type Request struct {
 	// Key is the configured name of the key abcd hands this launch, never its
 	// value, which the ledger's route reads; "" when it hands none.
 	Key string
+	// OnActivity, when set, is called with each step the agent takes as the
+	// runner reads its harness's stream (activity.go): a kind from the closed
+	// list and the time it was read, never a word the agent wrote. It is
+	// called on a goroutine of the runner's own, one call at a time and in
+	// order, and never holds the read of the stream. Run's return waits for
+	// the calls still due, each given up to activityDrain (1 s) before the
+	// rest are dropped, and at most activityQueue (64) wait: a callback that
+	// never returns holds Run's return about a second, but one slow on every
+	// call can hold it up to about a minute, so a callback should return at
+	// once. A panic in it is recovered and costs only that activity, counted
+	// in ActivityLost. No call begins after Run returns, but one call given up
+	// on may still be running then and return after it, so the caller must
+	// tolerate one late call landing once its run has ended (the loop's
+	// activity event, step 4 of spc-2611251805244246). A runner whose harness
+	// gives no such stream never calls it.
+	OnActivity func(Activity)
+	// ActivityLost, when set beside OnActivity, is written as Run returns
+	// with what the callback was not handed whole: calls that panicked and
+	// activities dropped. A late call's panic after Run returns is not in it.
+	ActivityLost *ActivityLoss
 }
 
 // Answer is the one answer shape every adapter parses its harness's events
@@ -190,6 +210,11 @@ const (
 	// the budget the run's window paces, so the caller ends the window
 	// (itd-2609201925079472 criterion 8).
 	ReasonRateLimited Reason = "rate-limited"
+	// ReasonLogin: the harness answered that its login failed to authenticate
+	// (authentication_failed): the login has lapsed or was revoked. Only a person
+	// can log in again, so a drive never waits it out as an outage
+	// (iss-2612071552382466).
+	ReasonLogin Reason = "login"
 )
 
 // Quota is what a runner reports of its budget before a run starts
@@ -316,6 +341,31 @@ func (e *NoVerdictError) Error() string { return e.wall().Error() }
 func (e *NoVerdictError) Unwrap() error { return e.wall() }
 
 func (e *NoVerdictError) wall() *WallError { return &WallError{WallLaunch, e.Detail} }
+
+// LoginError is a launch the harness answered that its login failed to
+// authenticate (authentication_failed): a verdict on the login wall, never a
+// launch that came to no verdict. A lapsed login is not an outage: only a person
+// can log in again, so nothing waits it out or tries it again
+// (iss-2612071552382466). It reads as the login wall to whoever does not ask
+// for this type.
+type LoginError struct {
+	// Seen is what the launch showed.
+	Seen *HarnessSeen
+	// Dir is the profile directory the launch ran on, "" when not known.
+	Dir string
+}
+
+func (e *LoginError) Error() string { return e.wall().Error() }
+
+// Unwrap reads as the login wall to whoever does not ask for this type.
+func (e *LoginError) Unwrap() error { return e.wall() }
+
+// wall is the login wall's detail for a login the harness refused, naming the
+// profile's directory where the launch knew it.
+func (e *LoginError) wall() *WallError {
+	return &WallError{WallLogin, "the harness answered that the login failed to authenticate (authentication_failed, or API status 401), so it has lapsed; " +
+		"log in again, " + LoginSteps(e.Dir)}
+}
 
 // LimitError is a limit a launch met before it could show anything else: a
 // limit, never the thing it was launched to check.

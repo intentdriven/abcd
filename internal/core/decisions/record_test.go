@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func TestRecordWritesOneFileAndNothingElse(t *testing.T) {
 		t.Errorf("body = %q, want it to open with %s — and the text", d.Text, d.Date)
 	}
 	listed, skipped, err := List(root)
-	if err != nil || len(skipped) != 0 || len(listed) != 1 || listed[0] != d {
+	if err != nil || len(skipped) != 0 || len(listed) != 1 || !reflect.DeepEqual(listed[0], d) {
 		t.Errorf("List after Record = %+v, %+v, %v; want exactly %+v", listed, skipped, err, d)
 	}
 }
@@ -158,8 +159,8 @@ func TestTwoBranchesRecordingMergeCleanly(t *testing.T) {
 }
 
 // TestListingIsDateOrderedAndDerived is A2 for the listing: records written out
-// of id order list newest first, in both forms, each with its id and full text,
-// and reading the listing changes no file.
+// of id order list newest first, each with its id and full text, and reading
+// the listing changes no file.
 func TestListingIsDateOrderedAndDerived(t *testing.T) {
 	root := sharedTierRepo(t)
 	writeRecord(t, root, "dcn-2610141200005555-the-third.md", record("dcn-2610141200005555", "the-third", "2026-10-14", "the third"))
@@ -174,17 +175,8 @@ func TestListingIsDateOrderedAndDerived(t *testing.T) {
 	}
 	want := []string{"dcn-2610141200005555", "dcn-2610010930002222", "dcn-2609010000001111"}
 
-	text := l.Text()
-	last := -1
-	for _, id := range want {
-		i := strings.Index(text, id+"\n")
-		if i < 0 || i < last {
-			t.Fatalf("the text listing does not hold %s after the one before it:\n%s", id, text)
-		}
-		last = i
-	}
-	if !strings.Contains(text, "dcn-2609010000001111\n2026-09-01 — the first\n") {
-		t.Errorf("a block is not the id and then the body:\n%s", text)
+	if got := l.Entries(); len(got) != 3 || got[2].Text != "2026-09-01 — the first" {
+		t.Errorf("the oldest record is not last with its full text: %+v", got)
 	}
 
 	raw, err := json.Marshal(l.Entries())
@@ -217,14 +209,14 @@ func TestListingIsDateOrderedAndDerived(t *testing.T) {
 	if s := status(t, root); len(s) != 0 {
 		t.Errorf("reading the listing changed the tree: %q", s)
 	}
-	if strings.Contains(text, "DECISIONS.md") {
-		t.Errorf("with no frozen log the listing names one:\n%s", text)
+	if l.Frozen != "" {
+		t.Errorf("with no frozen log the listing names one: %q", l.Frozen)
 	}
 }
 
 // TestListingNamesAFrozenLog: where a managed repository kept a single log
-// before the folder, the listing ends with one line naming it as earlier
-// history it does not list, and reads nothing from it.
+// before the folder, the listing names it as earlier history it does not
+// list, and reads nothing from it.
 func TestListingNamesAFrozenLog(t *testing.T) {
 	root := sharedTierRepo(t)
 	frozen := filepath.Join(root, ".abcd", "work", "DECISIONS.md")
@@ -238,14 +230,13 @@ func TestListingNamesAFrozenLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadListing: %v", err)
 	}
-	text := l.Text()
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	tail := lines[len(lines)-1]
-	if !strings.Contains(tail, ".abcd/work/DECISIONS.md") || !strings.Contains(tail, "does not list") {
-		t.Errorf("the listing's last line does not name the frozen log as unlisted history: %q\n%s", tail, text)
+	if l.Frozen != ".abcd/work/DECISIONS.md" {
+		t.Errorf("the listing does not name the frozen log as earlier history: %q", l.Frozen)
 	}
-	if strings.Contains(text, "an old entry") {
-		t.Errorf("the listing read entries out of the frozen log:\n%s", text)
+	for _, d := range l.Entries() {
+		if strings.Contains(d.Text, "an old entry") {
+			t.Errorf("the listing read an entry out of the frozen log: %+v", d)
+		}
 	}
 	if len(l.Entries()) != 1 {
 		t.Errorf("the JSON form holds %d records, want only the folder's one", len(l.Entries()))

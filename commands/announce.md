@@ -25,8 +25,11 @@ ls-remote`, which changes nothing here), fetches the first 500 named by holder
 ids or lower-case GitHub usernames (the names status branches had before the
 holder id), in origin's order and with your own among them, each by
 name, with origin's default branch, then writes one commit to your own status
-branch, `abcd-status/<your holder id>` on the remote named `origin`, and to
-nothing else.
+branch, `abcd/status/<your holder id>` on the remote named `origin`, and to
+nothing else. The listing and the fetch read the status branches an older
+release wrote under `abcd-status/` as well; while only that name holds your
+branch, the commit is written on its tip, so `abcd/status/<your holder id>`
+carries its history on. Nothing writes the old name.
 The status branches are named on the fetch's standard input (`git fetch
 --stdin`), which needs git 2.29 or later: Once origin holds a status branch,
 an older git fetches nothing, and the refusal names the status fetch and the

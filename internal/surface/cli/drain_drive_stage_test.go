@@ -168,7 +168,7 @@ func TestAPreflightRunsInTheStagesEnvironment(t *testing.T) {
 	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
 		t.Fatal(err)
 	}
-	if err := drivePreflight(os.Stderr, p, dir)(context.Background(), dir, ""); err != nil {
+	if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(out)
@@ -230,7 +230,7 @@ func TestAPreflightIsHandedTheTipOriginReports(t *testing.T) {
 				return c.answer, c.err
 			}
 			root := t.TempDir()
-			if err := drivePreflight(os.Stderr, p, root)(context.Background(), dir, ""); err != nil {
+			if err := drivePreflight(os.Stderr, p, root, takenDriveTools(p))(context.Background(), dir, ""); err != nil {
 				t.Fatal(err)
 			}
 			if want := []string{root, "ls-remote", "--symref", "origin", "HEAD"}; !slices.Equal(asked, want) {
@@ -301,7 +301,7 @@ func TestThePreflightsAskOfOriginIsComparedFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = drivePreflight(os.Stderr, p, r.Root())(context.Background(), r.Root(), "")
+			err = drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), r.Root(), "")
 			unset()
 			if err != nil {
 				t.Fatal(err)
@@ -357,7 +357,7 @@ func TestThePreflightsAskOfOriginReadsTheDrivesOwnCheckout(t *testing.T) {
 	drivePreflightProgram = func() (string, []string, error) {
 		return "/bin/sh", []string{"-c", "/usr/bin/env > '" + out + "'"}, nil
 	}
-	if err := drivePreflight(os.Stderr, p, r.Root())(context.Background(), checkout, ""); err != nil {
+	if err := drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), checkout, ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(out)
@@ -367,6 +367,115 @@ func TestThePreflightsAskOfOriginReadsTheDrivesOwnCheckout(t *testing.T) {
 	got := slices.DeleteFunc(strings.Split(string(raw), "\n"), func(l string) bool { return !strings.HasPrefix(l, "ABCD_RECORDS_ONLY_BASE=") })
 	if want := []string{"ABCD_RECORDS_ONLY_BASE=" + tip}; !slices.Equal(got, want) {
 		t.Errorf("the preflight's environment states %q, want %q", got, want)
+	}
+}
+
+// TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan: a file
+// named make placed, after the drive began, in a directory its PATH searches
+// first refuses the preflight, naming the directory, and nothing of the
+// preflight runs.
+func TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	was := drivePreflightProgram
+	t.Cleanup(func() { drivePreflightProgram = was })
+	drivePreflightProgram = func() (string, []string, error) {
+		return "/bin/sh", []string{"-c", ": > '" + ran + "'"}, nil
+	}
+	w := newDriveWorld(t)
+	p, err := runner.DriveProfile(w.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Repo = w.repo
+	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
+		t.Fatal(err)
+	}
+	ahead := t.TempDir()
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	preflight := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))
+	if err := os.WriteFile(filepath.Join(ahead, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err = preflight(context.Background(), dir, "")
+	var changed *runner.ToolChangedError
+	if !errors.As(err, &changed) || changed.Dir != ahead {
+		t.Fatalf("the preflight was not refused naming %s: %v", ahead, err)
+	}
+	if _, err := os.Lstat(ran); err == nil {
+		t.Fatal("the preflight ran after a program it runs changed")
+	}
+}
+
+// stagePreflightWorld is a drive's profile with its wall settings written
+// for bin, a preflight program that runs script under /bin/sh, and an empty
+// directory first on PATH, which it returns.
+func stagePreflightWorld(t *testing.T, bin, script string) (runner.Profile, string) {
+	t.Helper()
+	was := drivePreflightProgram
+	t.Cleanup(func() { drivePreflightProgram = was })
+	drivePreflightProgram = func() (string, []string, error) {
+		return "/bin/sh", []string{"-c", script}, nil
+	}
+	w := newDriveWorld(t)
+	p, err := runner.DriveProfile(w.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Repo = w.repo
+	if _, err := runner.WriteWallSettings(p, bin); err != nil {
+		t.Fatal(err)
+	}
+	ahead := t.TempDir()
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return p, ahead
+}
+
+// TestAPreflightIsRefusedWhenTheDrivesBinaryChangedBeforeItStarts: the
+// drive's binary, which the preflight starts first, is held to the digest the
+// drive pinned directly before the preflight starts, so one changed since the
+// turn's own check refuses it and nothing of it runs.
+func TestAPreflightIsRefusedWhenTheDrivesBinaryChangedBeforeItStarts(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	bin := filepath.Join(t.TempDir(), "abcd")
+	if err := os.WriteFile(bin, []byte("pinned"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := stagePreflightWorld(t, bin, ": > '"+ran+"'")
+	preflight := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))
+	if err := os.WriteFile(bin, []byte("changed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := preflight(context.Background(), dir, "")
+	var wall *runner.WallError
+	if !errors.As(err, &wall) {
+		t.Fatalf("the preflight was not refused after the drive's binary changed: %v", err)
+	}
+	if _, err := os.Lstat(ran); err == nil {
+		t.Fatal("the preflight ran after the drive's binary changed")
+	}
+}
+
+// TestAPreflightIsRefusedWhenAProgramItRunsChangedWhileItRan: the reading is
+// compared again once the preflight ends, so a program placed while it ran,
+// and left there, refuses a preflight that passed.
+func TestAPreflightIsRefusedWhenAProgramItRunsChangedWhileItRan(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(t.TempDir(), "abcd")
+	if err := os.WriteFile(bin, []byte("pinned"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ahead := filepath.Join(t.TempDir(), "ahead")
+	if err := os.Mkdir(ahead, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := stagePreflightWorld(t, bin, "printf '#!/bin/sh\\nexit 0\\n' > '"+filepath.Join(ahead, "make")+"' && chmod +x '"+filepath.Join(ahead, "make")+"'")
+	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
+	err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "")
+	var changed *runner.ToolChangedError
+	if !errors.As(err, &changed) || changed.Dir != ahead {
+		t.Fatalf("a preflight that passed while a program it runs changed was not refused naming %s: %v", ahead, err)
 	}
 }
 
@@ -731,7 +840,7 @@ func TestAPreflightReadsNoGoWorkspaceOrGoSettingsFile(t *testing.T) {
 			drivePreflightProgram = func() (string, []string, error) {
 				return "/bin/sh", []string{"-c", script}, nil
 			}
-			if err := drivePreflight(os.Stderr, p, dir)(context.Background(), dir, head); err != nil {
+			if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, head); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(env)
@@ -786,7 +895,7 @@ func TestAPreflightLeavesNoProcessBehind(t *testing.T) {
 			drivePreflightProgram = func() (string, []string, error) {
 				return "/bin/sh", []string{"-c", "/bin/sleep 60 >/dev/null 2>&1 & echo $! > '" + left + "'; exit " + exit}, nil
 			}
-			_ = drivePreflight(os.Stderr, p, dir)(context.Background(), dir, "")
+			_ = drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "")
 			pid := waitPidFile(t, left)
 			if !pidGone(pid, 5*time.Second) {
 				t.Fatalf("process %d outlived the preflight", pid)
@@ -924,8 +1033,8 @@ func TestADrivesJSONIsJSON(t *testing.T) {
 	if !json.Valid([]byte(out.String())) {
 		t.Fatalf("standard output is not JSON:\n%s", out.String())
 	}
-	if !strings.Contains(errb.String(), "cap:") {
-		t.Fatalf("the consent is on standard error:\n%s", errb.String())
+	if !strings.Contains(errb.String(), "abcd drain --drive: works through the issues\n  lanes    ") {
+		t.Fatalf("the start is on standard error:\n%s", errb.String())
 	}
 }
 
@@ -978,7 +1087,8 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
 	withTerminal(t)
-	consent, err := runCLIPipedStdin(t, "n\n", "drain", "--drive")
+	// What a profile is, is said in the full plan, which `?` shows.
+	consent, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, consent)
 	}
@@ -999,6 +1109,7 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 		// path and by its name.
 		text = strings.ReplaceAll(text, abcdhome.Display("profiles", "walled"), "")
 		text = strings.ReplaceAll(text, "profile:  walled,", "profile:")
+		text = strings.ReplaceAll(text, "runs on  claude, login walled", "runs on  claude")
 		flat := strings.Join(strings.Fields(text), " ")
 		for _, want := range []string{"separate login and settings", "reads what this account can"} {
 			if !strings.Contains(flat, want) {
@@ -1187,8 +1298,9 @@ func TestTheConsentSaysALaneOnAGateIsHandedBack(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if !strings.Contains(out.String(), "a person's own session") {
-		t.Fatalf("the consent does not say who handles it:\n%s", out.String())
+	// The full plan says so; a drive started with --yes keeps it in its log.
+	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "  gates:    ") || !strings.Contains(logged, "a person's own session") {
+		t.Fatalf("the full plan does not say who handles it:\n%s", logged)
 	}
 }
 

@@ -145,13 +145,20 @@ surface is for, and let the appendix say how it is spelled.
 
 ## How the help lists the verbs
 
-`abcd --help` lists the verbs a person runs under five labelled groups, with one
-line above them saying that `abcd --help --agent` expands the list. With
-`--agent` the help renders two blocks: the person's groups, then the verbs agents
-and hosts call, each line naming the command page an agent reads next (itd-146).
-Each block sizes its own name column, so the person's groups read the same in
-both forms, and asking for the expanded list any other way, on the bare call or
-through the help verb, is refused naming the one spelling that works.
+`abcd --help` lists the verbs a person runs under five labelled groups, in the
+CLI output style: a title, one line on what abcd is, the usage, each verb with a
+short phrase, each flag with a short phrase, and two closing lines naming a
+verb's own `--help` and `abcd --help --agent`, all within 52 columns
+(iss-2612071542595793). The phrases are the listing's alone, declared in the
+surface manifest (`internal/core/surface/phrases.go`) beside the sentences, and
+a test fails on a listed verb or a root flag without one. With `--agent` the
+help is the long text: the root's sentence and its prose, two blocks, the
+person's groups with each verb's whole sentence, then the verbs agents and hosts
+call, each line naming the command page an agent reads next (itd-146), and each
+flag's whole help. The two forms list the same verbs in the same groups; each
+block sizes its own name column, and asking for the expanded list any other
+way, on the bare call or through the help verb, is refused naming the one
+spelling that works.
 Every other command's help is the framework's own, except that it opens with
 the command's sentence (the section below).
 
@@ -257,8 +264,8 @@ a refusing clause opening with "refuses" or "never refuses", at most 160
 characters, under the [writing-style guide](../../../../docs/reference/writing-style.md)
 (itd-2609212113220149). The sentence is declared once, in the surface manifest
 (`internal/core/surface/sentences.go`), and rendered from there byte for byte:
-it is the line every command list prints (a parent's list, the root's groups
-and the agents block), the first line of the verb's own `--help`, and, for a
+it is the line every command list prints (a parent's list, and the root's
+groups and agents block under `abcd --help --agent`), the first line of the verb's own `--help`, and, for a
 top-level verb with a plugin page, that page's `description:`. The committed
 command-tree snapshot records it, `go generate ./internal/surface/cli` writes
 the pages' descriptions from it, and the generated CLI reference carries it,
@@ -290,9 +297,16 @@ read-only render of their own state, and close on the next move where there is
 one to name.
 
 It is a convention rather than a universal, and the exceptions are where the
-tree does not yet meet its own discipline. Eight parents print usage with no state
-at all: `disembark`, `docs`, `embark`, `guard`, `history`, `ideate`, `scribe`,
-and `session`, whose running relay keeps its sessions in that process's memory alone. Bare
+tree does not yet meet its own discipline. The group parents that once
+printed usage render what they can read offline and without writing: `docs`
+its citations and the brief's coverage, `history` the transcripts stored and
+waiting, `guard` the hazards in force, `ideate` the verdicts recorded,
+`identity` the surfaces in step and adrift, `scribe` the reading runs and their
+items, and `session` where live sessions may run, beside its sub-verbs, since
+a running relay keeps its sessions in that process's memory alone. `embark`
+and `disembark` list their sub-verbs with one command each, because a lifeboat
+sits wherever a person packed it and nothing records where. Their `--help`
+still prints usage, and so does `--json`, as it always has. Bare
 `abcd explain` prints its own help, because its operand is the command it explains. Bare
 `abcd launch` refuses with a hint to pass `--dry-run`. Bare
 `abcd build` refuses as a usage error because its one operand is the intent it
@@ -304,15 +318,15 @@ what a drain would do renders through its dry run. Bare `abcd announce`
 refuses as a usage error naming the kinds, because its two operands are the
 kind and the item it announces. Bare `abcd reserve` refuses
 as a usage error because its one operand is the record it reserves; the
-reservations render through `abcd peers`. Bare `abcd land` is the landing of
+reservations render through the full listing of `abcd peers`. Bare `abcd land` is the landing of
 the checkout's current branch, so it acts rather than renders; it refuses on
 the default branch, a detached HEAD or uncommitted work and pushes nothing. Bare
 `abcd landings` lists the changes since the last release tag the default
 branch reaches, so in a checkout with no release tag it refuses, naming where
 the person can say the range starts, and lists nothing. Bare `abcd start` is the
 start itself, so it acts rather than renders; anywhere but a person's terminal it
-refuses and writes nothing. Bare `abcd identity` and bare `abcd ahoy remote` list their sub-verbs,
-because their reports are `abcd lint identity` and `abcd ahoy --remote`. Bare `abcd report` opens the editor on a
+refuses and writes nothing. Bare `abcd ahoy remote` lists its sub-verbs,
+because its report is `abcd ahoy --remote`. Bare `abcd report` opens the editor on a
 terminal and refuses anywhere else, because it files a report rather than
 rendering one, and bare `abcd statusline` renders abcd's row only in a managed
 repository, where it needs none of the payload the harness hands it on stdin,
@@ -357,7 +371,15 @@ the bundled default domains, then the machine's `~/.abcd.noindex/rules.json`, th
 checkout's `.abcd/rules.json`, each layer replacing a field wholesale, and reads
 the checkout from the root the loader resolves for the working directory.
 
-- **Bare**, it renders every domain whose state is not dormant, under a
+- **At a terminal**, bare, it draws a summary: the domains counted active and
+  dormant, each a tree row with its rule count, largest first, and the
+  overrides counted by layer; with a `DOMAIN`, that domain's rule count (split
+  into those sent ahead and those the guard carries, where it carries any) and
+  each rule's first line, numbered. `--full` prints the listing below there
+  instead. Off a terminal it always prints the listing, byte for byte, since an
+  agent reads it: the hook names `abcd rules <DOMAIN>` for the rules it could
+  not send. `--full` beside `--prompt` exits 2.
+- **Bare**, the listing renders every domain whose state is not dormant, under a
   `# abcd rules — N domain(s) active` heading, one `## NAME` block per domain. A
   domain an override names reads `## NAME (user override)` or
   `## NAME (repo override)`. With the kill switch set it prints one line naming

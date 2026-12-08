@@ -606,7 +606,7 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 	}
 	tm, said := boundaryTerminal(t, repo)
 	if !slices.ContainsFunc(*said, func(l string) bool {
-		return strings.Contains(l, "run "+runID) && strings.Contains(l, "no drive takes it up again until a person steps it")
+		return strings.Contains(l, "run "+runID) && strings.Contains(l, "no drive takes it up again until a person takes it over")
 	}) {
 		t.Fatalf("the let-go line names the person's acts for a lane the drain no longer has in progress: %q", *said)
 	}
@@ -647,12 +647,13 @@ func TestATakenOverDrainLaneLetGoStaysLetGo(t *testing.T) {
 // a person, an unmarked one that no drive takes it up, and a marked run under
 // an unreadable drain that a drive takes it over.
 func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
+	const runID = "run-2612030000000001"
 	const (
 		unknown = "the drain's state could not be read, so this drive takes nothing up"
 		stopped = "it carries a stop's mark, so a drive takes it over as soon as no stop of the person's holds over it"
 		drain   = "the drain has its lane in progress, so this drive takes it up again as the lane comes to hand"
 		next    = "this drive passed its lane over, so the next drive takes it up again as the lane comes to hand"
-		person  = "no drive takes it up again until a person steps it"
+		person  = "no drive takes it up again until a person takes it over (`abcd implement resume --take " + runID + "`)"
 	)
 	type row struct {
 		drain   string // "listed", "ended", "unlisted", "absent" or "unreadable"
@@ -699,7 +700,6 @@ func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
 			}
 		}
 	}
-	const runID = "run-2612030000000001"
 	for _, r := range rows {
 		name := fmt.Sprintf("%s/%s/passed=%v/stop=%s/intent=%v", r.drain, r.outcome, r.passed, r.stop, r.intent)
 		t.Run(name, func(t *testing.T) {
@@ -738,6 +738,13 @@ func TestTheLetGoLinePromisesOnlyWhatTheDrivesPathsDo(t *testing.T) {
 			got := tm.ffWhoseNext(ffRun{run: State{RunID: runID, Key: key}, gone: true, stop: r.stop != "none"})
 			if !strings.HasPrefix(got, r.want) {
 				t.Fatalf("the let-go line ends %q; want it to begin %q", got, r.want)
+			}
+			// A drive line names only acts a person may take: never a host
+			// session's verb (hostOnlyVerbs), whatever the row.
+			for _, v := range hostOnlyVerbs {
+				if strings.Contains(got, v) {
+					t.Fatalf("the let-go line names %q: %q", v, got)
+				}
 			}
 		})
 	}

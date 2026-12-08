@@ -89,6 +89,11 @@ func (c *ClaudeCLI) probeLimit(ctx context.Context, ledger *Ledger, model string
 		fl.Seen = claudeSeen(res)
 		return false, fl
 	}
+	if claudeAuthFailed(res.stdout) {
+		fl := loginFailed()
+		fl.Seen = claudeSeen(res)
+		return false, fl
+	}
 	var fl *Failure
 	switch {
 	case errors.As(end.Err, &fl):

@@ -42,7 +42,7 @@ whose bytes already match is an idempotent skip, so a re-run is a clean no-op.
 | `probe` | — | shipped |
 
 
-Bare `/abcd:embark` prints dispatcher help and mutates nothing.
+Bare `/abcd:embark` lists its sub-verbs, each with one command, and mutates nothing.
 
 - **The unpack** takes the lifeboat directory and an optional target, which
   defaults to the working directory. The lifeboat path is required and is always
@@ -231,8 +231,8 @@ there is nothing to answer.
 ## 6. Acceptance
 
 - **Given** any abcd-aware terminal, **when** the user runs bare
-  `/abcd:embark`, **then** the dispatcher prints help listing the shipped
-  sub-verbs and the global flags, and mutates nothing.
+  `/abcd:embark`, **then** the dispatcher prints the three sub-verbs, each with
+  one example command, and the command to run next, and mutates nothing.
 - **Given** a lifeboat and a conflict-free target, **when** the unpack runs
   (the target defaulting to the working directory), **then** the five record
   families land at their canonical locations under the target, the current abcd

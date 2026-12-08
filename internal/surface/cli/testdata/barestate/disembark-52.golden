@@ -1,0 +1,21 @@
+
+  abcd disembark
+
+  ├─ See what a lifeboat could ground
+  │  abcd disembark probe .
+  ├─ See the files a pack writes
+  │  abcd disembark plan .
+  ├─ Pack a lifeboat
+  │  abcd disembark pack . <dest>
+  ├─ Review it against the repository
+  │  abcd disembark review <lifeboat> .
+  ├─ Distil its principles
+  │  abcd disembark principles <lifeboat>
+  ├─ Compose its press release
+  │  abcd disembark press-release <lb>
+  ├─ Check its graveyard lessons
+  │  abcd disembark graveyard <lifeboat>
+  └─ Tabulate saved probe reports
+     abcd disembark coverage <report>
+
+  Run abcd disembark probe .

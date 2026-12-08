@@ -67,25 +67,27 @@ func TestAResumeOverADrainInProgressKeepsTheDrivesCap(t *testing.T) {
 // to it.
 func TestAStartThatMayTakeAReleaseSaysWhatItDoesToOtherDrives(t *testing.T) {
 	const line = "any other drive on this account ends when this one moves to a new release, whatever flags it has"
-	consent := func(t *testing.T, args ...string) string {
+	// consent is what the drive said and the full plan, which a drive started with
+	// --yes keeps in its log.
+	consent := func(t *testing.T, repo string, args ...string) string {
 		t.Helper()
 		var out, errb strings.Builder
 		if code := Run(append([]string{"drain", "--drive", "--yes"}, args...), &out, &errb); code != 0 {
 			t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 		}
-		return strings.Join(strings.Fields(out.String()+errb.String()), " ")
+		return strings.Join(strings.Fields(out.String()+errb.String()+driveLogText(t, repo)), " ")
 	}
 	t.Run("may take one", func(t *testing.T) {
 		w := newUpdateWorld(t)
 		w.passWalls(t)
-		if text := consent(t); !strings.Contains(text, line) {
+		if text := consent(t, w.repo); !strings.Contains(text, line) {
 			t.Fatalf("the start lacks the line:\n%s", text)
 		}
 	})
 	t.Run("takes none", func(t *testing.T) {
 		w := newUpdateWorld(t)
 		w.passWalls(t)
-		if text := consent(t, "--no-self-update"); strings.Contains(text, "ends when this one moves") {
+		if text := consent(t, w.repo, "--no-self-update"); strings.Contains(text, "ends when this one moves") {
 			t.Fatalf("a drive that never moves says it does:\n%s", text)
 		}
 	})
@@ -95,7 +97,7 @@ func TestAStartThatMayTakeAReleaseSaysWhatItDoesToOtherDrives(t *testing.T) {
 		driveSelfUpdateSteps.target = func() update.SelfTarget {
 			return update.SelfTarget{Path: w.target, Refusal: &update.Refusal{Shape: update.ShapeSourceBuild, Detail: "a source build"}}
 		}
-		if text := consent(t); strings.Contains(text, "ends when this one moves") {
+		if text := consent(t, w.repo); strings.Contains(text, "ends when this one moves") {
 			t.Fatalf("a drive that never moves says it does:\n%s", text)
 		}
 	})
@@ -423,9 +425,10 @@ func TestWhatAnOlderReleaseStartsThisOneWith(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		args []string
-		// ran says the loop is reached; say is text the answer must hold.
-		ran bool
-		say string
+		// ran says the loop is reached; say is text the answer must hold, or with
+		// logged, the drive's log.
+		ran, logged bool
+		say         string
 	}{
 		{name: "a re-execution", ran: true, say: "abcd updated from v0.17.0 to v0.18.0",
 			args: []string{"drain", "--drive", "--after-update", "v0.17.0=v0.18.0", "--yes", "--profile", "walled"}},
@@ -435,7 +438,9 @@ func TestWhatAnOlderReleaseStartsThisOneWith(t *testing.T) {
 			args: []string{"drain", "--drive", "--update-refused", "v0.18.0", "--yes", "--profile", "walled"}},
 		{name: "a kept copy's start twice over", ran: true, say: "v0.18.0 could not start",
 			args: []string{"drain", "--drive", "--update-refused", "v0.19.0", "--update-refused", "v0.18.0", "--yes"}},
-		{name: "the switch", ran: true, say: "none (--no-self-update)",
+		// The switch's own line is the full plan's, which a drive started with
+		// --yes keeps in its log.
+		{name: "the switch", ran: true, logged: true, say: "none (--no-self-update)",
 			args: []string{"drain", "--drive", "--yes", "--no-self-update"}},
 		{name: "a bound", ran: true, say: "abcd updated from v0.17.0 to v0.18.0",
 			args: []string{"drain", "--drive", "--until", "2099-01-01", "--after-update", "v0.17.0=v0.18.0", "--yes", "--profile", "walled"}},
@@ -461,7 +466,11 @@ func TestWhatAnOlderReleaseStartsThisOneWith(t *testing.T) {
 			if code := Run(tt.args, &out, &errb); code != 0 {
 				t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 			}
-			if text := out.String() + errb.String(); !strings.Contains(text, tt.say) {
+			text := out.String() + errb.String()
+			if tt.logged {
+				text = driveLogText(t, w.repo)
+			}
+			if !strings.Contains(text, tt.say) {
 				t.Fatalf("no %q in:\n%s", tt.say, text)
 			}
 			if tt.ran != (w.terminalCalls == 1) {
@@ -770,7 +779,7 @@ func TestAStopInsideAFailingTryEndsTheDrive(t *testing.T) {
 			calls := 0
 			driveWalls.static = func(context.Context, runner.Profile) ([]string, error) {
 				calls++
-				signalThisProcess(t, func() bool { return strings.Contains(errb.String(), "stopping:") })
+				signalThisProcess(t, func() bool { return strings.Contains(errb.String(), driveLine+"stopping") })
 				return nil, errors.New("a file was held for a moment")
 			}
 			proved := 0
@@ -802,7 +811,7 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 		if calls == 1 {
 			return nil, errors.New("a file was held for a moment")
 		}
-		signalThisProcess(t, func() bool { return strings.Contains(errb.String(), "stopping:") })
+		signalThisProcess(t, func() bool { return strings.Contains(errb.String(), driveLine+"stopping") })
 		return nil, nil
 	}
 	proved := 0
@@ -819,16 +828,14 @@ func TestAStopThatLeftTheTryPassingLaunchesNothing(t *testing.T) {
 	}
 	// A stop that cannot be applied to a run keeps its reservation (itd-2611141610197753
 	// criterion 10), left to lapse unless a live driver renews it (keepUnstopped), so the
-	// stop's line never says the reservation is always released.
-	if said := errb.String(); !strings.Contains(said, "where the stop cannot be applied, kept, and left to lapse unless a live driver renews it") {
-		t.Errorf("the stop's line does not say where the reservation is kept:\n%s", said)
-	}
-	// Where only some of the run's holds could be left, the run is not left to lapse and a
-	// renewal of it keeps every hold, so the drive's end names the run's renewers (sayKept,
-	// runRenewers); the stop's line, printed before that is known, says so too
-	// (dcn-2611271952390075).
-	if said := errb.String(); !strings.Contains(said, "unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one)") {
-		t.Errorf("the stop's line does not say a renewal of the run keeps every hold where only some could be left:\n%s", said)
+	// stop's line never says the reservation is always released; the drive's end names
+	// what is kept (sayKept, runRenewers), and the notice is short (iss-2612071556025819).
+	// This stop comes before any run, so nothing is kept here: the end's line naming the
+	// kept run and the release by hand is pinned by
+	// TestALetGoTheComparisonStopsNamesAKeptHoldAsKept, and its renewers by
+	// TestAKeptHoldALiveDriverWorksKeepsItsRenewals, both in the loop package.
+	if said := errb.String(); strings.Contains(said, "reservation is released") || !strings.Contains(said, "press Ctrl-C again") {
+		t.Errorf("the stop's line claims every reservation is released, or says no way to quit now:\n%s", said)
 	}
 	w.restoredNothing(t, "new-bytes")
 }

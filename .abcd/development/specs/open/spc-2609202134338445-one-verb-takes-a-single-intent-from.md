@@ -298,3 +298,11 @@ spec stays open until the last lane closes it.
   itd-2611251725209625, which dcn-2611251726008978 schedules after
   itd-2611251725190796 and itd-2611251725203320. Nothing in the step changes
   here.
+- **Step 12 unblocked, 2026-12-07** (dcn-2612071605047900). itd-2610222215485265
+  shipped on the subscription route when spc-2611051628562376 closed, so step 12
+  now waits on nothing outside this spec. Its own needs, steps 3 and 11, still
+  apply. The close settled the ideate verdict's question above: the live proof
+  is met (dcn-2612071552587181), a lane paused past an outage stays on its
+  branch with its reservation released (dcn-2612071556578864), and the key route
+  moved to itd-2611011230226453 (dcn-2612071557207696). Until that intent ships,
+  a build drive asked for a key refuses, as a drain drive does.

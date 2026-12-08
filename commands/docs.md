@@ -16,6 +16,14 @@ One job lives here: `cite` maintains the committed citation baseline that the
 docs lint enforces offline. The lint itself, which grades the documentation and
 writes nothing, is `/abcd:lint docs` — run `abcd lint docs`.
 
+## Bare — where the docs stand
+
+`"${CLAUDE_PLUGIN_ROOT}/abcd" docs` reads, offline and writing nothing, the
+citations current and owed (an owed one grouped under `abcd docs cite refresh`,
+or `abcd lint docs` for a broken one) and the shipped surfaces the brief names,
+with the saved docs review for HEAD on the line beneath. Its `Run` line names
+the next command. `--help` prints the sub-verbs; `--json` prints the same help.
+
 ## `cite refresh` — the one verb that reaches the network
 
 Run:

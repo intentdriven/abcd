@@ -281,7 +281,7 @@ func TestLaunchDryRunCutWritesNothing(t *testing.T) {
 	r.Commit("ship an intent")
 
 	before := cliTreeDigest(t, r.Root())
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0 (a preview always reports)\n%s", code, out)
 	}
@@ -300,7 +300,7 @@ func TestLaunchDryRunRefusedCutStillExitsZero(t *testing.T) {
 	r := previewFixture(t)
 	r.Commit("nothing shipped at all")
 
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
@@ -402,7 +402,7 @@ func TestCutReadsTheWholeCheckoutFromASubdirectory(t *testing.T) {
 	r.Commit("ship an intent")
 	sub := filepath.Join(r.Root(), ".abcd", "development")
 
-	for _, args := range [][]string{{"launch", "--dry-run"}, {"launch", "ship"}} {
+	for _, args := range [][]string{{"launch", "--dry-run", "--list"}, {"launch", "ship"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Chdir(sub)
 			out, err := runCLIErr(t, args...)
@@ -536,7 +536,7 @@ func TestLaunchDryRunCutListsThePageSet(t *testing.T) {
 	r.Write(".abcd/work/issues/resolved/iss-51-crash.md", "---\nid: iss-51\nimpact: fix\n---\n# x\n")
 	r.Commit("ship a mixed cut")
 
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
@@ -565,7 +565,7 @@ func TestLaunchDryRunCutSaysNoPageForAFixesOnlyCut(t *testing.T) {
 	r.Write(".abcd/work/issues/resolved/iss-51-crash.md", "---\nid: iss-51\nimpact: fix\n---\n# x\n")
 	r.Commit("a fix alone")
 
-	out, err := shipIn(t, r, "launch", "--dry-run")
+	out, err := shipIn(t, r, "launch", "--dry-run", "--list")
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}

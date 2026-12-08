@@ -24,7 +24,7 @@ func TestBoardPresenceLineIsTheRendersPlainForm(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	// The row names the facilitator's mode and whose it is in both values
 	// (itd-2611252117557299), so off a terminal, at 80 columns, the labelled
 	// line wraps as every board row does: its continuation lines, indented
@@ -85,7 +85,7 @@ func TestBoardOmitsPresenceWhereUnmanaged(t *testing.T) {
 	t.Chdir(repo)
 	writeUserSettings(t, `{"schema_version":1,"previous_command":"echo THE-PREVIOUS-COMMAND-RAN"}`)
 
-	text := string(runCLI(t, "--view", "facilitator"))
+	text := string(runCLI(t, "--view", "facilitator", "--format", "text"))
 	if strings.Contains(text, "presence:") {
 		t.Errorf("an unmanaged checkout rendered a presence line:\n%s", text)
 	}

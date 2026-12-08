@@ -43,21 +43,25 @@ binary.
 ## 1. What each form does
 
 **Bare `/abcd:capture`** renders read-only status: the open, resolved and
-wontfix counts, the most recent open issues, and a three-way routing hint that
-closes on the next move (capture it, shape it as an intent, or, for a big
-unproven idea, run the optional `abcd ideate` admission gauntlet). It creates,
-moves and mutates nothing. A file that claims to be a record and that the reader
-refuses is counted in none of the three totals, so the board counts it beside
-them and names, for each one, the reader layer that refused it: the filename,
-the guarded read, the frontmatter parse, the schema or the folder and filename
-invariants. The layer is what tells a reader whether the record or the reader is
+wontfix counts and the most recent open issues in the machine-readable form; in
+the plain form a summary (Design labs, CLI output), the open issues counted over
+a tree by severity with the command that lists each, the resolved and wontfix
+counted, the reading items nobody has answered counted, and the drain's dry run
+as the next move. The three-way routing hint (capture it, shape it as an intent,
+or, for a big unproven idea, run the optional `abcd ideate` admission gauntlet)
+is in its `--help`. It creates, moves and mutates nothing. A file that claims to
+be a record and that the reader refuses is counted in none of the three totals,
+so the plain form warns of it and the machine-readable form names, for each
+one, the reader layer that refused it: the filename, the guarded read, the
+frontmatter parse, the schema or the folder and filename invariants. The layer is what tells a reader whether the record or the reader is
 the side to fix (iss-2609120452071388). A status directory that exists and
 cannot be listed is not counted as empty and is not an entry: the board faults
 naming the directory, as the list, the transitions and the mint do
 (iss-2609261241121312, iss-2609261631120364). The board also counts the records git
 reports as untracked or changed and marks each such row: folder membership is a
 status only once the file is committed, so an uncommitted record is in no state to
-any other branch, worktree or gate (iss-2609100508570527).
+any other branch, worktree or gate (iss-2609100508570527); the plain form warns
+of them.
 
 **`/abcd:capture "<text>"`** is the fast path: it appends a structured entry
 with an auto-assigned `iss-N` and writes it to `open/`, and says that the record
@@ -154,7 +158,16 @@ or all of them — is required. The unfiltered form is rejected with exit 2 and 
 message naming the four. These filters are the only earned exception to the
 naming discipline under this surface, and each must appear immediately adjacent
 to the list sub-verb's name. There is no implicit default: bare `/abcd:capture` is
-what renders status.
+what renders status. The plain form of a filter lists every matching issue in
+derived-priority order within 52 columns, one row each: the id, the severity,
+the slug cut to fit, the open records still blocking it and whether it is
+uncommitted, with the first line of the record under it cut at a word. A
+severity filter (critical, major, minor, nitpick, any of them together)
+narrows the rows; a severity alone means the open issues, and with one the
+machine-readable form carries only the issues it lists. A skipped-records
+filter, given alone, lists each record the reader refused with its path, the
+layer that refused it and the error, and the bare board's reading line names
+the listing of each outstanding reading item.
 
 **Linking** adds or removes `blocked_by` edges on a record that
 already exists (iss-2609200951237670). The capture-time blocked-by flag can
@@ -185,7 +198,14 @@ commit that declared `Refs:`, whose author said in so many words that it was
 touched and not fixed. It is the backward-looking half of a rule whose
 forward-looking half is a merge gate (RS004 in
 `scripts/check-issue-resolution.sh`), which cannot reach the history a
-repository already has.
+repository already has. Its plain form is a summary: the count of open records
+named, the walk beneath it, a tree by how each was named (declared fixed, named
+in code, named in a record), then each record a commit declared fixed, its
+id and that commit's subject, with the read of that commit beneath, and the
+first of those reads as the next move, under the caution that a mention is not
+a fix; a code or a record filter lists the rows of
+that kind, the id and the subject of the commit that named it, with the read of
+the first row's commit as the next move.
 
 **Promotion** graduates an issue, or an accepted reading item,
 into an intent draft. One invocation mints the draft under `intents/drafts/`
@@ -525,9 +545,13 @@ clock at write-up. Where that source names only a day, the stamp is midnight UTC
 of that day: the day is the whole of the claim, and midnight makes it an instant
 without inventing an hour nobody recorded.
 
-**Verify a commit stamp is reachable before writing it.** The flag is
-shape-checked and nothing more, so a stamp that points at nothing reads exactly
-like a good one. The check belongs at write time:
+**A commit stamp is reachable when it is written.** Resolve refuses a stamp
+that names no commit in the repository, and one the checkout's HEAD does not
+reach, naming the branches that hold it, so a fix not yet merged in is stamped
+once it is, rather than refused an hour later by RS003 on every branch carrying
+the record (iss-2612061106219727). A ledger in no repository keeps the shape
+check alone. HEAD is the branch being worked on, not the default branch, so the
+stamp's survival of the merge still wants checking before it lands:
 
 ```sh
 git merge-base --is-ancestor <sha> origin/main
@@ -666,7 +690,7 @@ history, with no migration code built. No migrator is owed.
   line of the body, less a leading markdown heading or blockquote marker,
   clipped) in derived-priority order:
   unblocked first, then severity, with rows blocked by an open dependency
-  demoted and annotated with their blockers.
+  demoted and carrying their blockers.
 - **Given** an abcd-installed repo, **when** the user runs bare
   `/abcd:capture`, **then** the output is a read-only status render and no
   record is created, moved or field-mutated by the invocation itself.
@@ -732,6 +756,7 @@ Sub-verbs: `abcd capture admit`, `abcd capture defer`, `abcd capture disposition
 | `--production-mode` | string |
 | `--remedy` | string |
 | `--severity` | string |
+| `--show` | string |
 | `--slug` | string |
 | `--source` | string |
 
@@ -782,8 +807,13 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--all` | bool |
+| `--critical` | bool |
+| `--major` | bool |
+| `--minor` | bool |
+| `--nitpick` | bool |
 | `--open` | bool |
 | `--resolved` | bool |
+| `--skipped` | bool |
 | `--wontfix` | bool |
 
 ### `abcd capture mentions`
@@ -792,6 +822,8 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--code` | bool |
+| `--record` | bool |
 | `--ref` | string |
 
 ### `abcd capture migrate`

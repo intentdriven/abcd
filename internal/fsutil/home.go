@@ -109,11 +109,12 @@ func HomeScopeLink(home, rel string) error {
 // wrapped in a *HomeScopeExposedError, so errors.Is finds it.
 //
 // A directory its group can write is refused too, unless that group's sole
-// member is the directory's owner (ownersPrivateGroup): under a
-// user-private-group umask of 002, a ~/.abcd.noindex made by hand is 0775 and
-// its group is the caller alone, so nobody else can write it. That is the
-// product thinker's ruling of 2026-10-11 on iss-2609290703091174, and the
-// shape Debian's OpenSSH admits for the same umask.
+// member is the directory's owner and it carries no access ACL
+// (ownersPrivateGroup): under a user-private-group umask of 002, a
+// ~/.abcd.noindex made by hand is 0775 and its group is the caller alone, so
+// nobody else can write it. That is the product thinker's ruling of
+// 2026-10-11 on iss-2609290703091174, and the shape Debian's OpenSSH admits for
+// the same umask.
 var ErrHomeScopeExposed = errors.New("fsutil: a directory of this home-scoped path can be changed by another account")
 
 // HomeScopeExposedError names the exposed directory in tilde form. Its message
@@ -171,10 +172,10 @@ func swapHomeScopeDirOwnerForTest(fn func(os.FileInfo) (uint32, bool)) (restore 
 // group can and that group is not its owner's alone (ownersPrivateGroup), or
 // when it is owned by an account that is neither this uid nor root (root can
 // replace anything anywhere, so refusing it would protect nothing).
-func vetDeclarationDir(st os.FileInfo, shown string) error {
+func vetDeclarationDir(st os.FileInfo, full, shown string) error {
 	perm := st.Mode().Perm()
 	uid, owned := homeScopeDirOwner(st)
-	group := perm&0o020 != 0 && !(owned && ownersPrivateGroup(st, uid))
+	group := perm&0o020 != 0 && !(owned && ownersPrivateGroup(full, st, uid))
 	if perm&0o002 != 0 || group {
 		return &HomeScopeExposedError{Dir: shown, Perm: perm, Group: group}
 	}
@@ -185,15 +186,29 @@ func vetDeclarationDir(st os.FileInfo, shown string) error {
 }
 
 // ownersPrivateGroup reports whether the group of the directory fi describes
-// has exactly one member, its owner uid: then the group write bit lets nobody
-// else write it. A group whose members cannot be read is not.
-func ownersPrivateGroup(fi os.FileInfo, owner uint32) bool {
+// has exactly one member, its owner uid, and path carries no access ACL: then
+// the group write bit lets nobody else write it. A group whose members cannot
+// be read is not. Nor is a path with an access ACL (hasAccessACL), whatever its
+// group: there the group bits show the ACL's mask, the most any named entry
+// may be granted, so a write bit in them can be another account's.
+func ownersPrivateGroup(path string, fi os.FileInfo, owner uint32) bool {
 	sys, ok := fi.Sys().(*syscall.Stat_t)
 	if !ok {
 		return false
 	}
 	members, ok := groupMembers(sys.Gid)
-	return ok && len(members) == 1 && members[0] == owner
+	return ok && len(members) == 1 && members[0] == owner && !hasAccessACL(path)
+}
+
+// hasAccessACL reports whether path carries an access ACL beyond its mode bits
+// (probeAccessACL). It is a var so a test on any platform can stand one in;
+// production never reassigns it.
+var hasAccessACL = probeAccessACL
+
+func swapAccessACLForTest(fn func(string) bool) (restore func()) {
+	prev := hasAccessACL
+	hasAccessACL = fn
+	return func() { hasAccessACL = prev }
 }
 
 // groupMembers is every account in the group gid, as uids, and whether they
@@ -201,10 +216,15 @@ func ownersPrivateGroup(fi os.FileInfo, owner uint32) bool {
 // never reassigns it.
 var groupMembers = accountFileGroupMembers
 
+// swapGroupMembersForTest stands fn in for groupMembers and, so a test of the
+// private-group admission does not turn on whether the host's filesystem
+// keeps ACLs, stands in no access ACL; a test of the ACL reading swaps
+// hasAccessACL after it.
 func swapGroupMembersForTest(fn func(uint32) ([]uint32, bool)) (restore func()) {
-	prev := groupMembers
+	prev, prevACL := groupMembers, hasAccessACL
 	groupMembers = fn
-	return func() { groupMembers = prev }
+	hasAccessACL = func(string) bool { return false }
+	return func() { groupMembers, hasAccessACL = prev, prevACL }
 }
 
 // SwapGroupMembersForTest is swapGroupMembersForTest for the packages whose refusal
@@ -482,7 +502,7 @@ func EnsureHomeDeclarationScope(home, dir string, perm os.FileMode) (*os.Root, e
 // openHomeScope is OpenHomeScope and EnsureHomeScope; vet, when non-nil, is
 // also given the FileInfo of each level's own descriptor, once that descriptor
 // is confirmed to be the level vetted, and its error ends the walk.
-func openHomeScope(home, dir string, create bool, perm os.FileMode, vet func(st os.FileInfo, shown string) error) (*os.Root, error) {
+func openHomeScope(home, dir string, create bool, perm os.FileMode, vet func(st os.FileInfo, full, shown string) error) (*os.Root, error) {
 	if dir != "." && !ValidRelPath(dir) {
 		return nil, &os.PathError{Op: "openhomescope", Path: dir, Err: os.ErrInvalid}
 	}
@@ -515,7 +535,7 @@ func openHomeScope(home, dir string, create bool, perm os.FileMode, vet func(st 
 
 // openHomeScopeLevel is one level of openHomeScope: part, inside parent, judged
 // and then opened as the directory that was judged.
-func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, perm os.FileMode, vet func(os.FileInfo, string) error) (*os.Root, error) {
+func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, perm os.FileMode, vet func(os.FileInfo, string, string) error) (*os.Root, error) {
 	if create {
 		if err := parent.Mkdir(part, perm); err != nil && !errors.Is(err, os.ErrExist) {
 			return nil, err
@@ -546,7 +566,7 @@ func openHomeScopeLevel(parent *os.Root, part, full, shown string, create bool, 
 		return nil, swappedLevel(parent, part, shown, ErrHomeScopeSwapped)
 	}
 	if vet != nil {
-		if err := vet(st, shown); err != nil {
+		if err := vet(st, full, shown); err != nil {
 			next.Close()
 			return nil, err
 		}

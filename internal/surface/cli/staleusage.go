@@ -205,8 +205,10 @@ func staleUsageNote(root *cobra.Command, args []string, msg string) string {
 	if inRoot {
 		remedy = update.RemedyPluginUpdate
 	}
-	return fmt.Sprintf("this binary is %s and the plugin cache pinned release %s — the two differ, so %s",
-		termsafe.Sanitize(vin.Report.Current), termsafe.Sanitize(vin.Report.Expected), remedy)
+	// The reference is named as what it is: the plugin root's own manifest,
+	// or its download record (iss-2611251806207803).
+	return fmt.Sprintf("this binary is %s and the %s names %s — the two differ, so %s",
+		termsafe.Sanitize(vin.Report.Current), vin.Source, termsafe.Sanitize(vin.Report.Expected), remedy)
 }
 
 // classifyUsageError reads the skew out of a cobra usage error. An unknown

@@ -91,6 +91,7 @@ type libraryStatus struct {
 // under `source` or `memory` (decision 7).
 func newLibraryCommand(asJSON *bool) *cobra.Command {
 	var corpusFlag string
+	var list bool
 	cmd := &cobra.Command{
 		Use: "library",
 		Long: "Two stores under one verb, never connected to each other.\n\n" +
@@ -108,8 +109,11 @@ func newLibraryCommand(asJSON *bool) *cobra.Command {
 			"The checkout's memory store (.abcd/memory/): cited pages distilled from a source with\n" +
 			"ingest, queried with ask, and health-checked with lint. Its verbs refuse outside a\n" +
 			"checkout.\n\n" +
-			"Bare `abcd library` is read-only and renders both: a store that cannot be read is one\n" +
-			"line naming what would create it, and the verb refuses only when neither can be read.",
+			"Bare `abcd library` is read-only and counts both: the sources by class, the ledger\n" +
+			"lines and the memory pages by class, with a warning for a store that cannot be read\n" +
+			"(naming what would create it), memory drift, a contradiction or a corpus problem.\n" +
+			"--list names each ledger, problem, class, contradiction and the quotation-budget\n" +
+			"headroom. The verb refuses only when neither store can be read.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			dir, err := sourceCorpusDir(corpusFlag)
@@ -140,9 +144,16 @@ func newLibraryCommand(asJSON *bool) *cobra.Command {
 			if st.Corpus == nil && st.Memory == nil {
 				return &exitError{Code: 2, Msg: "abcd library: neither store can be read — " + st.CorpusNote + "; " + st.MemoryNote}
 			}
-			return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) { renderLibraryStatus(w, st) })
+			return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) {
+				if list {
+					writeSummary(w, libraryRowsSummary(st), false)
+					return
+				}
+				writeSummary(w, librarySummary(st), false)
+			})
 		},
 	}
+	cmd.Flags().BoolVar(&list, "list", false, "name each ledger, corpus problem, memory class, contradiction and the quotation-budget headroom; --json carries the same either way")
 	cmd.PersistentFlags().StringVar(&corpusFlag, "corpus", "", "the sources corpus directory (absolute; default "+abcdhome.Display("sources")+")")
 	cmd.AddCommand(newSourceInitCommand(asJSON, &corpusFlag))
 	cmd.AddCommand(newSourceAddCommand(asJSON, &corpusFlag))
@@ -152,42 +163,6 @@ func newLibraryCommand(asJSON *bool) *cobra.Command {
 	cmd.AddCommand(newSourceCiteCheckCommand(asJSON, &corpusFlag))
 	addMemorySubcommands(cmd, asJSON)
 	return cmd
-}
-
-// renderLibraryStatus is bare `library`'s text: the corpus half, then the
-// memory half, each either rendered or one line.
-func renderLibraryStatus(w io.Writer, st libraryStatus) {
-	fmt.Fprintln(w, "abcd library")
-	if st.Corpus != nil {
-		renderSourceStatus(w, *st.Corpus)
-	} else {
-		fmt.Fprintf(w, "  corpus: %s\n", st.CorpusNote)
-	}
-	if st.Memory != nil {
-		renderMemoryStatus(w, *st.Memory)
-	} else {
-		fmt.Fprintf(w, "  memory: %s\n", st.MemoryNote)
-	}
-}
-
-func renderSourceStatus(w io.Writer, st source.StatusReport) {
-	fmt.Fprintf(w, "  corpus: %s\n", st.Dir)
-	fmt.Fprintf(w, "    sources:  %d confidential, %d public\n", st.Confidential, st.Public)
-	if len(st.Ledgers) == 0 {
-		fmt.Fprintln(w, "    ledgers:  none")
-	}
-	for _, l := range st.Ledgers {
-		fmt.Fprintf(w, "    ledger:   %s (%d line%s)\n", l.Repo, l.Lines, pluralS(l.Lines))
-	}
-	if len(st.Problems) == 0 {
-		fmt.Fprintln(w, "    problems: none")
-	}
-	for _, p := range st.Problems {
-		fmt.Fprintf(w, "    problem:  %s — %s\n", termsafe.Sanitize(p.Key), termsafe.Sanitize(p.Reason))
-	}
-	if st.Remotes > 0 {
-		fmt.Fprintf(w, "    WARNING:  the corpus repository has %d remote(s); documents and ledgers never leave this machine (adr-41) — remove it\n", st.Remotes)
-	}
 }
 
 func newSourceInitCommand(asJSON *bool, corpusFlag *string) *cobra.Command {

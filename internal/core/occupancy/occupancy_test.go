@@ -91,6 +91,98 @@ func TestSharersIgnoresAReusedPID(t *testing.T) {
 	}
 }
 
+// testBoot and nextTestBoot are two boots' ids, as Linux's reader gives them.
+const (
+	testBoot     = "6f1c2a4e-1d1b-4c3a-9a6e-0b7f8e2d4c11"
+	nextTestBoot = "a3d9e0b2-77c4-4f0e-8b51-c2e6f1a90d37"
+)
+
+// bootTable is a process table as Linux's reader gives one: read at wall once
+// on has passed, by the boot clock, since the first reading, and holding the
+// given pids, each started an hour before that first reading and carrying its
+// start on the boot clock, in the boot testBoot names.
+func bootTable(wall time.Time, on time.Duration, pids ...int) sessionname.Table {
+	const hz = 100
+	up := 10000*time.Second + on
+	t := sessionname.Table{ReadAt: wall, BootID: testBoot}
+	for _, pid := range pids {
+		age := time.Hour + on
+		t.Procs = append(t.Procs, machineload.Proc{PID: pid, PPID: 1, Name: "claude", Age: age,
+			StartTicks: int64((up-age)/time.Second) * hz})
+	}
+	return t
+}
+
+// TestASessionStaysOnItsHostOnceTheWallClockIsSet: a host's start time is the
+// wall clock's moment of a read less an age the boot clock measured, so
+// setting the wall clock between two readings moves it. A marker written from
+// a reading that gave the host's start on the boot clock is matched by that:
+// after the wall clock is set its session is still found on its host, still
+// counts as live and as sharing its checkout, and keeps its marker. A later
+// process given the host's id, which started at another tick, is not the
+// host.
+func TestASessionStaysOnItsHostOnceTheWallClockIsSet(t *testing.T) {
+	for name, set := range map[string]time.Duration{"forward an hour": time.Hour, "back a day": -24 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			main := filepath.Join(home, "src", "repo")
+			first := time.Now()
+			tab := bootTable(first, 0, 901, 902)
+			for id, pid := range map[string]int{"a": 901, "b": 902} {
+				h, ok := tab.HostOf(pid)
+				if !ok || h.StartTicks == 0 {
+					t.Fatalf("the fixture's reading of %d: %+v", pid, h)
+				}
+				if err := Note(home, id, main, h, tab); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			const on = 5 * time.Second
+			later := bootTable(first.Add(set+on), on, 901, 902)
+			h, _ := later.HostOf(901)
+			if s, err := ReadSessionOn(home, h); s != "a" || err != nil {
+				t.Fatalf("the session on its host once the wall clock was set: %q, %v", s, err)
+			}
+			live, err := Live(home, read(later))
+			if want := []Session{{ID: "a", Checkout: main}, {ID: "b", Checkout: main}}; err != nil || !slices.Equal(live, want) {
+				t.Fatalf("Live = %v (%v), want %v", live, err, want)
+			}
+			if got, err := sharers(home, main, read(later)); err != nil || !slices.Equal(got, []string{"a", "b"}) {
+				t.Fatalf("sharers = %v (%v), want [a b]", got, err)
+			}
+			for _, id := range []string{"a", "b"} {
+				if _, err := os.Stat(abcdhome.Path(home, dirLeaf, id+".json")); err != nil {
+					t.Fatalf("a live session's marker was removed: %v", err)
+				}
+			}
+
+			// The machine restarted, and its next boot gave the host's id to a process
+			// at the host's tick: a start on the boot clock names no boot, so the marker
+			// is matched by the start time, which tells the two apart.
+			restarted := later
+			restarted.BootID = nextTestBoot
+			if again, _ := restarted.HostOf(901); again.StartTicks != h.StartTicks {
+				t.Fatalf("the fixture's next boot starts the process at %d, want the host's %d", again.StartTicks, h.StartTicks)
+			} else if s := SessionOn(home, again); s != "" {
+				t.Fatalf("a process of the next boot at the host's id and tick reads as session %q", s)
+			}
+
+			reused := later
+			reused.Procs = slices.Clone(later.Procs)
+			// Started a second before this reading, 10004 seconds after boot.
+			reused.Procs[0] = machineload.Proc{PID: 901, PPID: 1, Name: "claude", Age: time.Second, StartTicks: 10004 * 100}
+			other, _ := reused.HostOf(901)
+			if s := SessionOn(home, other); s != "" {
+				t.Fatalf("a later process given the host's id reads as session %q", s)
+			}
+			if got, err := sharers(home, main, read(reused)); err != nil || !slices.Equal(got, []string{"b"}) {
+				t.Fatalf("a reused pid must not count: %v (%v)", got, err)
+			}
+		})
+	}
+}
+
 // TestSharersReadsNoTableForOneSession: a checkout one session works in is
 // never shared, and costs no process-table read.
 func TestSharersReadsNoTableForOneSession(t *testing.T) {

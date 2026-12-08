@@ -43,6 +43,9 @@ type CitationSummary struct {
 	Stale       int `json:"stale"`
 	Overdue     int `json:"overdue"`
 	Approaching int `json:"approaching"`
+	// Owed counts the cited URLs the gate holds against the docs: missing,
+	// broken or overdue, each counted once however many of the three it is.
+	Owed int `json:"owed"`
 	// OldestChecked is the earliest last_checked date among cited entries.
 	OldestChecked string `json:"oldest_checked,omitempty"`
 	// OverdueURLs and ApproachingURLs name what a nag must list, sorted.
@@ -84,6 +87,7 @@ func CitationAgeSummaryAt(cfg Config, repoRoot string, now time.Time) (CitationS
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			sum.Missing = len(cited)
+			sum.Owed = len(cited)
 			return sum, nil
 		}
 		return CitationSummary{}, err
@@ -94,6 +98,7 @@ func CitationAgeSummaryAt(cfg Config, repoRoot string, now time.Time) (CitationS
 		e, ok := base.Entries[ref.URL]
 		if !ok {
 			sum.Missing++
+			sum.Owed++
 			continue
 		}
 		sum.Recorded++
@@ -113,6 +118,9 @@ func CitationAgeSummaryAt(cfg Config, repoRoot string, now time.Time) (CitationS
 		age := DaysBetween(checked, now)
 		if age >= warnDays {
 			sum.Stale++
+		}
+		if e.Outcome == OutcomeBroken || age >= blockDays {
+			sum.Owed++
 		}
 		switch {
 		case age >= blockDays:

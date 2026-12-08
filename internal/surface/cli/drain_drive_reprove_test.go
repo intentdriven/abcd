@@ -16,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
 // reproveDrive runs a drive whose walls hold on one stand-in harness, and in the loop's
@@ -260,7 +261,16 @@ func TestTheConsentSaysAnUpdateIsProvedInTheRun(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
 	}
-	if !strings.Contains(out.String(), "a harness update during the run carries on only where the new file has the same signing team") {
-		t.Fatalf("the consent:\n%s", out.String())
+	// The full plan says so: on `?`, and in the log of a drive started with --yes.
+	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "  updates:  a harness update during the run carries on only where the new file has the same signing team") {
+		t.Fatalf("the full plan in the log:\n%s", logged)
+	}
+	withTerminal(t)
+	asked, err := runCLIPipedStdin(t, "?\nn\n", "drain", "--drive")
+	if err != nil {
+		t.Fatalf("a no is no failure: %v\n%s", err, asked)
+	}
+	if _, plan, _ := strings.Cut(string(asked), drivescreen.Question); !strings.Contains(plan, "a harness update during the run carries on only where the new file has the same signing team") {
+		t.Fatalf("the full plan on `?`:\n%s", asked)
 	}
 }

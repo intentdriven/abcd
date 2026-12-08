@@ -1,0 +1,11 @@
+
+  abcd identity
+
+  ! No identity block recorded
+
+  ├─ Record the identity block
+  │  abcd identity init
+  └─ Show each drifted surface's fix
+     abcd identity render
+
+  Run abcd identity init

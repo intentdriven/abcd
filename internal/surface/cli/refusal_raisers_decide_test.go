@@ -51,6 +51,13 @@ func decideRaiserProbes(t *testing.T) []raiserProbe {
 			t.Fatal(err)
 		}
 	}
+	// One decision already marked reviewed, for --reviewed's refusal of a
+	// second mark.
+	const reviewed = "dcn-2612040000000005"
+	if err := os.WriteFile(filepath.Join(tiered, filepath.FromSlash(decisions.RelDir), reviewed+"-a-reviewed-decision.md"),
+		[]byte("---\nid: "+reviewed+"\nslug: a-reviewed-decision\ndate: 2026-12-04\nreviewed_by: \"Someone\"\nreviewed_at: 2026-12-04T09:00:00Z\n---\n2026-12-04 — A reviewed decision\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// accept stamps the git author's name, so each of its probes but the
 	// nameless one runs under a name of its own.
 	named := func(t *testing.T) {
@@ -79,6 +86,11 @@ func decideRaiserProbes(t *testing.T) []raiserProbe {
 		probe("decide/malformed-adr", "decide", "accept", "adr-56").apart(named),
 		probe("decide/no-acceptor", "decide", "accept", "adr-57").apart(nameless),
 		probe("usage/missing-argument", "decide", "accept").from(inDir(tiered)),
+		probe("decide/unknown-decision", "decide", "--reviewed", "dcn-x").from(inDir(tiered)),
+		probe("decide/person-only", "decide", "--reviewed", reviewed).from(inDir(tiered)),
+		probe("decide/unknown-decision", "decide", "--reviewed", "dcn-2601010101010101").apart(func(t *testing.T) { named(t); atPersonsTerminal(t, true, true) }),
+		probe("decide/already-reviewed", "decide", "--reviewed", reviewed).apart(func(t *testing.T) { named(t); atPersonsTerminal(t, true, true) }),
+		probe("decide/no-acceptor", "decide", "--reviewed", reviewed).apart(func(t *testing.T) { nameless(t); atPersonsTerminal(t, true, true) }),
 		probe("usage/missing-argument", "ideate", "record", "--verdict-json", verdict),
 		probe("usage/flag-conflict", "ideate", "record", "an-idea", "--private", "--public", "--verdict-json", verdict),
 		probe("ideate/invalid-verdict", "ideate", "record", "an-idea", "--verdict-json", verdict),

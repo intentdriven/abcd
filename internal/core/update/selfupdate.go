@@ -186,6 +186,12 @@ func VerifyKept(keepAs, tag string) ([]byte, error) {
 	return data, nil
 }
 
+// StagedPath is the name a verified release is written to beside target before
+// it is swapped in.
+func StagedPath(target string) string {
+	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".new")
+}
+
 // KeptPath is the name the previous binary is kept under, beside target.
 func KeptPath(target string) string {
 	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".previous")
