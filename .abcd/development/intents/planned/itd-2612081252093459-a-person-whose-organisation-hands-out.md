@@ -1,8 +1,8 @@
 ---
 id: itd-2612081252093459
 slug: a-person-whose-organisation-hands-out
-spec_id: null
-kind: null
+spec_id: spc-2612081330318399
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609201916056194]
@@ -31,11 +31,11 @@ production_mode: hand-written
 
 ## Scope Conditions
 
-- agy 1.5.26, or a later release whose print-mode events, exit codes and hook contract match the recorded ones; the runner records the version it ran.
-- macOS, where agy keeps its sign-in in the keychain; the person signs in to each drive profile once, and one antigravity profile per account (dcn-2612081327556565).
-- A tree with no `.agents/`, `.agent/`, `_agents/` or `_agent/` folder; `AGENTS.md` and `GEMINI.md` are read and named in the record (dcn-2612081327565946).
-- The key route is a Gemini API key in `GEMINI_API_KEY`; a Vertex key is out (dcn-2612081327573585), and inside `drain --drive` the key route waits on itd-2611011230226453.
-- Proof runs against a fake agy and the stream recorded on 2026-12-08; a live run on the person's signed-in profile is the person's to make.
+- agy 1.5.26, or a later release whose print-mode events, exit codes and hook contract match the recorded ones; the runner records the version it ran. <!-- cond: cond-2612081330311500 -->
+- macOS, where agy keeps its sign-in in the keychain; the person signs in to each drive profile once, and one antigravity profile per account (dcn-2612081327556565). <!-- cond: cond-2612081330314971 -->
+- A tree with no `.agents/`, `.agent/`, `_agents/` or `_agent/` folder; `AGENTS.md` and `GEMINI.md` are read and named in the record (dcn-2612081327565946). <!-- cond: cond-2612081330315879 -->
+- The key route is a Gemini API key in `GEMINI_API_KEY`; a Vertex key is out (dcn-2612081327573585), and inside `drain --drive` the key route waits on itd-2611011230226453. <!-- cond: cond-2612081330312301 -->
+- Proof runs against a fake agy and the stream recorded on 2026-12-08; a live run on the person's signed-in profile is the person's to make. <!-- cond: cond-2612081330310080 -->
 
 ## Acceptance Criteria
 
