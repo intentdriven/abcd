@@ -336,3 +336,98 @@ func TestAConfigurationHandedNoClassMapGrowsNone(t *testing.T) {
 		t.Fatal("a configuration handed no class map took a route by name")
 	}
 }
+
+// The runner's own model on a subscription machine (iss-2612081002083867):
+// runner.claude.model naming a model of the harness's own vendor, with no
+// block for that vendor, is kept when the configuration is read and admitted
+// at the launch, by name on a drive's walled launch of the claude harness and
+// against the provider allowlist everywhere else.
+
+// builderModel is the model a person routes the drive's implementer to.
+const builderModel = "anthropic/claude-sonnet-5-5"
+
+// claudeModelled is a subscription machine whose claude runner names
+// builderModel.
+const claudeModelled = `{"runner":{"claude":{"model":"` + builderModel + `"}}}`
+
+// TestTheRunnersOwnVendorModelIsReadWithNoProviderBlock: the configuration
+// is read, the runner holding the route, where before the read refused.
+func TestTheRunnersOwnVendorModelIsReadWithNoProviderBlock(t *testing.T) {
+	rc, ok := mustLoad(t, claudeModelled, "").Runner(Claude)
+	if !ok || rc.Model != builderModel {
+		t.Fatalf("Runner(claude) = %+v, %v; want it enabled at %s", rc, ok, builderModel)
+	}
+}
+
+// TestAWalledHarnessLaunchesTheImplementerOnTheRunnersModel: on a drive's
+// walled launch, a request that asks for no model (the implementer) runs on
+// the runner's model by name, though no class map route names it.
+func TestAWalledHarnessLaunchesTheImplementerOnTheRunnersModel(t *testing.T) {
+	f := newFake(t, "ok", Claude)
+	h := newHarness(t, walledOn(t, claudeModelled, bundledReviewModel), true)
+	out, err := h.d.Dispatch(context.Background(), f.request("implementer"))
+	if err != nil {
+		t.Fatalf("the walled implementer on the runner's model was refused: %v", err)
+	}
+	if argv := f.argv(t, Claude); !slices.Contains(argv, "--model=claude-sonnet-5-5") {
+		t.Errorf("claude argv %q does not carry the runner's model", argv)
+	}
+	if r := out.Receipt.Route; r.Ran != Claude || r.ModelAsked != "claude-sonnet-5-5" {
+		t.Errorf("route = %+v; want claude run at the runner's model", r)
+	}
+}
+
+// TestAWalledHarnessStillTakesOnlyTheRunnersModelByName: the runner's model
+// joins the class map's routes and nothing else; another model of the same
+// vendor that neither names is still refused.
+func TestAWalledHarnessStillTakesOnlyTheRunnersModelByName(t *testing.T) {
+	f := newFake(t, "ok", Claude)
+	h := newHarness(t, walledOn(t, `{"roles":{"ruthless-reviewer":{"runner":"claude"}},"runner":{"claude":{"model":"`+builderModel+`"}}}`, bundledReviewModel), true)
+	req := f.request("ruthless-reviewer")
+	req.Model = "anthropic/claude-haiku-4-5"
+	if out, err := h.d.Dispatch(context.Background(), req); err == nil {
+		t.Fatalf("outcome %+v: a model neither the class map nor the runner names was launched", out)
+	}
+	if f.launched(Claude) {
+		t.Fatal("claude launched")
+	}
+}
+
+// TestAnUnwalledLaunchRefusesTheRunnersModelWithNoBlock: outside a drive the
+// runner's model is held to the allowlist at the launch, refused naming the
+// unconfigured provider, with nothing started and no fallback.
+func TestAnUnwalledLaunchRefusesTheRunnersModelWithNoBlock(t *testing.T) {
+	f := newFake(t, "ok", Claude)
+	h := newHarness(t, mustLoad(t, `{"roles":{"ruthless-reviewer":{"runner":"claude"}},"runner":{"claude":{"model":"`+builderModel+`"}}}`, ""), true)
+	out, err := h.d.Dispatch(context.Background(), f.request("ruthless-reviewer"))
+	var fl *Failure
+	if err == nil || errors.As(err, &fl) || out.Handoff {
+		t.Fatalf("outcome %+v, err %v; want a refusal that is not a fallback", out, err)
+	}
+	if !strings.Contains(err.Error(), `provider "anthropic" is not configured`) {
+		t.Errorf("err = %v, want it to name the unconfigured provider", err)
+	}
+	if f.launched(Claude) || len(h.receipts) != 0 {
+		t.Fatalf("claude launched or a receipt was written: receipts %v", h.receipts)
+	}
+}
+
+// TestTheRunnersModelIsStillRefusedWhenReadOtherwise: what the read keeps is
+// the claude runner's own vendor alone, unconfigured and not denied; another
+// vendor, the opencode runner, a denylisted route, a configured vendor's
+// unlisted model and a malformed route are refused when read, as before.
+func TestTheRunnersModelIsStillRefusedWhenReadOtherwise(t *testing.T) {
+	for name, machine := range map[string]string{
+		"another vendor":  `{"runner":{"claude":{"model":"x/claude-sonnet-5-5"}}}`,
+		"opencode":        `{"runner":{"opencode":{"model":"` + builderModel + `"}}}`,
+		"denylisted":      `{"oracle":{"denylist":["anthropic/*"]},"runner":{"claude":{"model":"` + builderModel + `"}}}`,
+		"configured, off": `{` + anthropicBlock + `,"runner":{"claude":{"model":"` + builderModel + `"}}}`,
+		"malformed":       `{"runner":{"claude":{"model":"anthropic/has space"}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(roots(t, machine, "")); err == nil {
+				t.Fatal("the configuration was read; want the runner's model refused")
+			}
+		})
+	}
+}

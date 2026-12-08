@@ -225,7 +225,10 @@ func listWithHost(ctx context.Context, cfg *runner.Config, role, repo string, wo
 // LoadRunners reads the runner configuration (runner.Load) at the roots a lane
 // starts from, and refuses in the loop's refusal shape on any fault, a model
 // route its provider's allowlist does not admit included, before a run is
-// created or a runner launched (itd-2609201916056194 criterion 5). The
+// created or a runner launched (itd-2609201916056194 criterion 5); the claude
+// runner's own vendor's route with no block configured is the one exception,
+// kept here and admitted at its launch (runner's admitRunnerModel,
+// iss-2612081002083867). The
 // configuration's diagnostics are the caller's to print.
 func LoadRunners(r layered.Roots) (*runner.Config, error) {
 	c, err := runner.Load(r)
