@@ -50,9 +50,10 @@ var knownVerdicts = []string{"NEEDS-INPUT", "FIX FIRST", "APPROVE", "BLOCK", "SH
 var fullSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // verdictEnd is what may follow a verdict word on its line, once the emphasis closing
-// the word is off: what it judges by name, and then the end of the line or a
-// separator. Anything else makes the word the start of another statement.
-var verdictEnd = regexp.MustCompile("^(?:[ \\t]+[*_`]*(?:sha256:)?[0-9a-fA-F]{7,64}[*_`]*)?[*_`]*[ \\t]*(?:$|[\\x{2014}\\x{2013}(]|[:;,.](?:[ \\t]|$)|-{1,2}[ \\t])")
+// the word is off: what it judges by name, written straight after the word or after
+// at (`**APPROVE** at <full sha>`, iss-2612080930497114), and then the end of the
+// line or a separator. Anything else makes the word the start of another statement.
+var verdictEnd = regexp.MustCompile("^(?:[ \\t]+(?:at[ \\t]+)?[*_`]*(?:sha256:)?[0-9a-fA-F]{7,64}[*_`]*)?[*_`]*[ \\t]*(?:$|[\\x{2014}\\x{2013}(]|[:;,.](?:[ \\t]|$)|-{1,2}[ \\t])")
 
 // verdictHeading is the one Verdict heading a return's verdict is read under, at any
 // depth, starting its line. A line indented or quoted, or a heading with more after
@@ -122,7 +123,7 @@ func ReadVerdict(text, subject string) (string, error) {
 	}
 	word, rest, ok := verdictWordOf(line)
 	if !ok {
-		return "", fmt.Errorf("its verdict %s is not one a validator writes", clip(line))
+		return "", fmt.Errorf("its verdict %s is not one a validator writes; %s", clip(line), verdictForm)
 	}
 	abbreviated := false
 	for _, at := range verdictNames.FindAllStringIndex(rest, -1) {
@@ -156,6 +157,10 @@ func ReadVerdict(text, subject string) (string, error) {
 	}
 	return "", fmt.Errorf("its verdict %s names no head; the line under the ### Verdict heading opens with the verdict and names what it judges in full, %s", clip(line), subject)
 }
+
+// verdictForm is the accepted verdict line, as a refusal names it: what a
+// reviewer whose line was not read corrects by (iss-2612080930497114).
+const verdictForm = "the line directly under `### Verdict` reads `**APPROVE <full sha>**` or `**APPROVE** at <full sha>`, with SHIP, APPROVE, FIX FIRST, BLOCK or NEEDS-INPUT as the verdict and the reviewed head named in full"
 
 // isFullName reports whether a name on a verdict line is a whole object name or
 // digest, not an abbreviation of one.
