@@ -1175,6 +1175,17 @@ however it was stopped (dcn-2612022147133051; adr-2610222222326104 as amended on
 read, keys read in the plain look, or no key read, and the full plan and the log of
 every start carry a `stop` line with both cases.
 
+A suspend pauses the drive whole (iss-2612080850202953). Before the drive stops on
+Ctrl-Z it stops every agent and preflight process group it started, which the terminal's
+own stop does not reach since each leads a group of its own, and writes a short paused
+screen naming the runs in hand; on `fg` it continues those groups and says in one line how
+long it stood paused. A start in the same checkout while a drive is paused names the
+paused drive's pid and says that `fg` in its window resumes it and Ctrl-C there stops it.
+From the board, `s` in an opened run, confirmed with `y`, stops that run alone at its next
+step, the agent in a call finishing that call first: its branch is kept, its reservation is
+released, it is passed over for the rest of the drive, and the drive goes on to its next
+issue (dcn-2612080855587672).
+
 A stop now is said first, the stop waiting on its notice for a second at most so the
 end it brings stands below it, one line before the first move and two short ones after
 it (`driveStopLines`, iss-2612071556025819). It leaves the drive's context live, so the agent in a call finishes that call
