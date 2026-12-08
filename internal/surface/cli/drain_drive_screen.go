@@ -229,6 +229,19 @@ type driveScreen struct {
 	// painted says the plain feed may be painted: its output is a terminal
 	// the drive reads (driveWindow).
 	painted bool
+	// drawGap, ticks and termSize are driveDrawGap, driveScreenTicks and
+	// driveTermSize as they stood when the screen was made (takeSeams): a
+	// tick runs on a timer's goroutine, which never reads the package's seams
+	// (iss-2612081134254672).
+	drawGap  time.Duration
+	ticks    bool
+	termSize func(io.Writer) (cols, rows int)
+}
+
+// takeSeams takes the package's seams into s, from the goroutine that makes
+// it.
+func (s *driveScreen) takeSeams() {
+	s.drawGap, s.ticks, s.termSize = driveDrawGap, driveScreenTicks, driveTermSize
 }
 
 // driveScreenConfig is what a screen is made from.
@@ -260,6 +273,7 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	}
 	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{Candidates: max(c.issues, 0)}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath,
 		laneStop: &loop.LaneStop{}, begun: c.now(), until: c.until}
+	s.takeSeams()
 	cols, rows, terminal, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
 	s.frame = drivescreen.Frame{Look: c.look, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
 	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}
@@ -509,9 +523,9 @@ func (s *driveScreen) drawLocked() {
 		s.scheduleLocked(drivescreen.ResizeSettle)
 		return
 	}
-	if !s.last.IsZero() && driveDrawGap > 0 && now.Sub(s.last) < driveDrawGap {
+	if !s.last.IsZero() && s.drawGap > 0 && now.Sub(s.last) < s.drawGap {
 		s.owed = true
-		s.scheduleLocked(s.last.Add(driveDrawGap).Sub(now))
+		s.scheduleLocked(s.last.Add(s.drawGap).Sub(now))
 		return
 	}
 	if !s.started {
@@ -534,7 +548,7 @@ func (s *driveScreen) scheduleLocked(d time.Duration) {
 		s.timer.Stop()
 		s.timer = nil
 	}
-	if s.closed || (!driveScreenTicks && !s.owed && !s.repaint) {
+	if s.closed || (!s.ticks && !s.owed && !s.repaint) {
 		return
 	}
 	s.timer = time.AfterFunc(max(d, time.Millisecond), s.tick)
@@ -606,7 +620,10 @@ func (s *driveScreen) repaintLocked() {
 // now, ok false where no size can be read (an output that is no terminal). The
 // caller holds mu.
 func (s *driveScreen) measuredLocked() (drivescreen.Frame, bool) {
-	cols, rows := clampWindow(driveTermSize(s.out))
+	if s.termSize == nil {
+		return s.frame, false
+	}
+	cols, rows := clampWindow(s.termSize(s.out))
 	if cols <= 0 {
 		return s.frame, false
 	}
@@ -707,6 +724,11 @@ func (s *driveScreen) finish() {
 		}
 	}
 	s.closed = true
+	// The last draw arms the next tick; none runs once the screen is closed.
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
+	}
 	if s.live == nil || !s.live.Standing() {
 		for _, l := range s.frame.Closing(s.model) {
 			fmt.Fprintln(s.out, s.frame.Paint(l))

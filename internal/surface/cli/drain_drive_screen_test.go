@@ -873,6 +873,7 @@ func regionScreen(out io.Writer, log io.Writer, cols, rows int) *driveScreen {
 	s.frame = drivescreen.Frame{Cols: cols, Rows: rows, UTF8: true}
 	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}
 	s.live = drivescreen.NewLive(out)
+	s.takeSeams()
 	return s
 }
 
@@ -1380,7 +1381,9 @@ func TestDriveScreenSayMasksItsLine(t *testing.T) {
 // restarting the wait; the repaint is then drawn at the new width.
 func TestDriveScreenSpacesItsWritesAndHoldsAResize(t *testing.T) {
 	s, out, setCols, advance := narrowScreen(t)
-	driveDrawGap = drivescreen.DrawGap
+	s.mu.Lock()
+	s.drawGap = drivescreen.DrawGap
+	s.mu.Unlock()
 	narrowOpen(t, s, out)
 	at := yoursAt
 	stage := func(name string) {
@@ -1594,5 +1597,43 @@ func TestDriveScreenLogsTheWholeNoteItSaysWithoutHostWords(t *testing.T) {
 	}
 	if !strings.Contains(log.String(), whole) {
 		t.Fatalf("the log does not keep the whole note:\n%s", log.String())
+	}
+}
+
+// TestDriveScreenTickReadsNoPackageSeamAndEndsAtFinish: a screen's tick reads
+// the draw gap, the ticks switch and the window's size as the screen took them
+// when it was made, never the package's seams, which a test may restore while
+// a tick of another screen runs; and once finish returns no tick is armed
+// (iss-2612081134254672). Run under -race, the write below races a tick that
+// reads the seam.
+func TestDriveScreenTickReadsNoPackageSeamAndEndsAtFinish(t *testing.T) {
+	wasGap, wasTicks, wasSize := driveDrawGap, driveScreenTicks, driveTermSize
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks, driveTermSize = wasGap, wasTicks, wasSize })
+	ticked := make(chan struct{}, 1)
+	size := func(io.Writer) (int, int) {
+		select {
+		case ticked <- struct{}{}:
+		default:
+		}
+		return 80, 24
+	}
+	driveDrawGap, driveScreenTicks, driveTermSize = 0, true, size
+	s := regionScreen(io.Discard, io.Discard, 80, 24)
+	s.mu.Lock()
+	s.scheduleLocked(time.Millisecond)
+	s.mu.Unlock()
+	// The seams are restored while the tick may be running.
+	driveDrawGap, driveScreenTicks, driveTermSize = wasGap, wasTicks, size
+	select {
+	case <-ticked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the screen never ticked")
+	}
+	s.finish()
+	s.mu.Lock()
+	armed := s.timer != nil
+	s.mu.Unlock()
+	if armed {
+		t.Fatal("a tick is still armed after finish")
 	}
 }
