@@ -50,6 +50,22 @@ import (
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
+// PromptVersion is the version of the rules the ideate command page gives the
+// legs, and the only one this recorder admits (itd-5). The page states it in
+// its payload example, and a change to what a leg is told raises it on both
+// sides: a verdict composed under another version came from reviewers told
+// something else, so adding the field a newer page asks for would record a
+// verdict over reviews never given that page's rules (iss-2611211025072947).
+// 1.1.0 is the current-state mode, which changed what every leg 3 reviewer is
+// told (iss-2610310815034547). The page's protocol text is pinned beside this
+// constant in prompt_version_test.go, so a protocol edit that leaves it
+// standing fails the package's tests.
+const PromptVersion = "1.1.0"
+
+// PromptPage is the page that states PromptVersion, named in the refusal of a
+// verdict composed under another version.
+const PromptPage = "commands/ideate.md"
+
 // SlugError is the refusal for an idea slug that cannot safely become a filename.
 // It is typed because it is an OPERAND fault, not a payload fault: the fix is to
 // re-run with a different slug, not to re-compose the verdict.
@@ -499,11 +515,23 @@ func decodePayload(repoRoot string, raw []byte) (Payload, error) {
 	// An older shape is refused before the strict decode, which would stop at
 	// the first field version 2 moved (a version-1 adversarial leg's
 	// kill_attempts) and never name the version to compose.
+	//
+	// A verdict composed under another prompt_version is refused there too,
+	// before the strict decode and before any field is checked: a payload an
+	// older page composed lacks what the current page added, and a refusal
+	// naming that field teaches the host to add it to the document when the
+	// reviewers were never told the rule behind it (iss-2611211025072947).
 	var peek struct {
-		SchemaVersion int `json:"schema_version"`
+		SchemaVersion int    `json:"schema_version"`
+		PromptVersion string `json:"prompt_version"`
 	}
-	if json.Unmarshal(raw, &peek) == nil && peek.SchemaVersion > 0 && peek.SchemaVersion < SchemaVersion {
-		return Payload{}, olderSchemaError(peek.SchemaVersion)
+	if json.Unmarshal(raw, &peek) == nil {
+		if peek.SchemaVersion > 0 && peek.SchemaVersion < SchemaVersion {
+			return Payload{}, olderSchemaError(peek.SchemaVersion)
+		}
+		if peek.SchemaVersion == SchemaVersion && promptVersionRe.MatchString(peek.PromptVersion) && peek.PromptVersion != PromptVersion {
+			return Payload{}, otherPromptVersionError(peek.PromptVersion)
+		}
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -526,9 +554,24 @@ func decodePayload(repoRoot string, raw []byte) (Payload, error) {
 		return Payload{}, olderSchemaError(p.SchemaVersion)
 	}
 	if !promptVersionRe.MatchString(p.PromptVersion) {
-		return Payload{}, errors.New("verdict payload is missing a semver prompt_version")
+		return Payload{}, fmt.Errorf("verdict payload is missing a semver prompt_version; "+
+			"the ideate command page (%s) gives %s", PromptPage, PromptVersion)
+	}
+	if p.PromptVersion != PromptVersion {
+		return Payload{}, otherPromptVersionError(p.PromptVersion)
 	}
 	return p, nil
+}
+
+// otherPromptVersionError refuses a verdict composed under another version of
+// the rules the page gives the legs. The version has already matched the
+// semver grammar, so it is safe to echo. The fix is not an edit to the
+// document: the reviews ran under other instructions, so they run again.
+func otherPromptVersionError(got string) error {
+	return fmt.Errorf("the reviewers' instructions changed: this verdict was composed under ideate prompt_version %s, "+
+		"and this abcd records only prompt_version %s — nothing was written; read the ideate command page (%s) again "+
+		"and run the reviews again under it, since adding a field to this document would record a verdict over reviews "+
+		"never given those rules", got, PromptVersion, PromptPage)
 }
 
 // olderSchemaError refuses an older shape, which is never upgraded: version 1
@@ -563,6 +606,9 @@ type verdictDoc struct {
 	// text above, so the surface can say what happened instead of the record
 	// being quietly rewritten under its composer (loud-staging).
 	redactions int
+	// promptVer is the version of the page's rules the run claims its
+	// reviewers followed; the record states it and cannot prove it.
+	promptVer string
 }
 
 // validate runs every gate over the decoded payload and returns the cleaned
@@ -582,6 +628,7 @@ type verdictDoc struct {
 // sourcesDir is the corpus a `source:<key>` is resolved against (Store.SourcesDir).
 func validate(repoRoot, sourcesDir string, red *recordRedactor, p Payload) (verdictDoc, error) {
 	var v verdictDoc
+	v.promptVer = p.PromptVersion
 
 	idea, n := red.field(p.Idea)
 	v.redactions += n

@@ -8,7 +8,7 @@ package ideate
 // holds in any checkout.
 const Example = `{
   "schema_version": 2,
-  "prompt_version": "1.0.0",
+  "prompt_version": "1.1.0",
   "idea": "abcd should gate a new idea before it becomes a record entry",
   "origin_sources": ["https://example.com/origin-post"],
   "current_state": "ignore",

@@ -196,7 +196,7 @@ decision writer mints it when it records the pointer.
 ```json
 {
   "schema_version": 2,
-  "prompt_version": "1.0.0",
+  "prompt_version": "1.1.0",
   "idea": "the idea in the words it entered with",
   "origin_sources": ["https://… the post the idea came from"],
   "current_state": "ignore",
@@ -234,6 +234,13 @@ decision writer mints it when it records the pointer.
 **The verdict is recorded either way.** A killed idea earns exactly as full a
 record as a surviving one — that record is what stops the idea being talked back
 into six months from now.
+
+`prompt_version` is the version of the rules this page gives the legs: copy it
+as shown, and never raise it by hand. The binary records only the version it
+was built with and refuses any other, naming both, because a verdict composed
+under another version came from reviewers told something else; when that
+refusal comes, read this page again and run the reviews again, rather than
+editing the document. The record states the version.
 
 `current_state` is required, `ignore` or `consider`: the mode the person chose
 for leg 3, and `ignore` where they named neither. The record states it in leg 3,
@@ -304,7 +311,9 @@ Exit codes:
   the working tree: tell the user they are theirs to commit. If `redactions` is non-zero, say so — the record no longer
   matches what was composed, and whoever composed it needs to know a credential
   or an identity was in the text.
-- **2** — refused, and **nothing was written**. Relay the diagnostic: a run
+- **2** — refused, and **nothing was written**. Relay the diagnostic: a
+  verdict at another `prompt_version` is refused before any field is checked,
+  naming both versions (run the reviews again under this page), a run
   with both `--private` and `--public` is refused (re-run with the one the
   person chose, or with neither for private), an
   unresolvable citation names the leg and the id, a primary source of no known
