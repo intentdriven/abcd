@@ -89,7 +89,7 @@ func TestAwayQuestionDeniedOneReason(t *testing.T) {
 			// The route carries every person-only act (autonomy's own test
 			// holds the route to the list), so the reason carrying it whole
 			// carries each act.
-			if !strings.Contains(reason, autonomy.QuestionRoute()) {
+			if !strings.Contains(reason, autonomy.QuestionRoute(false)) {
 				t.Errorf("the reason leaves out the question route and its person-only acts:\n%s", reason)
 			}
 			if strings.Contains(reason, "asking rules") {
@@ -236,5 +236,30 @@ func TestAwayRecordUnreadableFailsOpenLoud(t *testing.T) {
 	}
 	if got, _ := mode.ReadAt(root); got != mode.ProductThinker {
 		t.Errorf("mode = %q, want the chip's product-thinker", got)
+	}
+}
+
+// TestAwayQuestionRefusalFollowsTheFacilitatorMode (iss-2612080902589719):
+// with the technical facilitator on auto, the guard's away refusal carries the
+// route that grants the agent's own landing; with the mode human, the route
+// that leaves the arming to the person.
+func TestAwayQuestionRefusalFollowsTheFacilitatorMode(t *testing.T) {
+	for _, c := range []struct {
+		mode string
+		auto bool
+	}{{"auto", true}, {"human", false}} {
+		t.Run(c.mode, func(t *testing.T) {
+			root := mergingCheckout(t, `{"facilitator": {"mode": "`+c.mode+`"}}`)
+			gitAt(t, root, "config", "--local", "user.name", "Alice")
+			ownHookBudgets(t, 10*time.Second)
+			setAwayHere(t)
+			reason := hookDenyOf(t, chipCall(t, root, "Tech Q1"))
+			if !strings.Contains(reason, autonomy.QuestionRoute(c.auto)) {
+				t.Errorf("under %s the refusal does not carry its route:\n%s", c.mode, reason)
+			}
+			if strings.Contains(reason, autonomy.QuestionRoute(!c.auto)) {
+				t.Errorf("under %s the refusal carries the other mode's route:\n%s", c.mode, reason)
+			}
+		})
 	}
 }

@@ -355,8 +355,15 @@ recorded it with `--approve` (below). Then:
   someone with write access is needed. Once one counts, the mode decides as below.
 - **`human`**: the pull request of an author with write access is armed only
   once an approval of its head counts. Until then the note says it waits for the technical
-  facilitator's approval. The product thinker never approves a merge.
-- **`auto`**: the pull request of an author with write access is armed with
+  facilitator's approval and is ready for them to arm. An agent with
+  finished work that has passed the landing gates (its review receipts and a
+  passing preflight) pushes the branch and opens the pull request, and leaves
+  it unarmed: the person arms it, by approving the head or arming it
+  themselves. The product thinker never approves a merge.
+- **`auto`**: the mode itself grants an agent the landing of its own
+  finished work (push, open, arm and merge), with no queued step and no
+  separate grant: it settles the route adr-2610240850193281 proposed. The
+  pull request of an author with write access is armed with
   no one asked, but
   only when a review receipt (`--record-review`, below, or the build loop's own from
   a pair that read that head) names its head; until

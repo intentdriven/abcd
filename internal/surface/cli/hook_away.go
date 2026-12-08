@@ -33,8 +33,10 @@ import (
 // under the home folder (owner-only, checked as rules.json is), never from a
 // tracked file, and every interpolated value is cleaned to one line.
 
-// awayBlock is the agent-facing block for a record that holds.
-func awayBlock(rec *autonomy.Record) string {
+// awayBlock is the agent-facing block for a record that holds. auto is
+// whether facilitator.mode resolves to auto, which grants the agent's own
+// landing in the question route (iss-2612080902589719).
+func awayBlock(rec *autonomy.Record, auto bool) string {
 	var b strings.Builder
 	b.WriteString("## AWAY\n\n")
 	for _, l := range rec.Terms() {
@@ -42,7 +44,7 @@ func awayBlock(rec *autonomy.Record) string {
 	}
 	b.WriteString("\nThe mode is never permission for anything. While it holds, a turn's end is checked: while work is owed the session keeps working, and it waits only with a scheduled wake that fires soon enough.\n\n")
 	b.WriteString("Never ask the person a question while they are away.\n")
-	b.WriteString(autonomy.QuestionRoute() + "\n")
+	b.WriteString(autonomy.QuestionRoute(auto) + "\n")
 	b.WriteString("An intent's open planning question is never a reason to stop: settle it " + intent.OpenQuestionsAwayRoute + " (iss-2611260602175153).\n")
 	b.WriteString(autonomy.DeclinedCallLine() + "\n")
 	b.WriteString("\nRun `abcd mode back` only on the person's word in this session.\n")
@@ -66,7 +68,7 @@ type awayView struct {
 // root (the loader's root for this prompt). It fails open: a record that cannot be read
 // safely is named on stderr and adds nothing; with no root commit (outside a
 // checkout, or git not answering in time) it adds nothing silently.
-func readPromptAway(stderr io.Writer, drained rootLookup, root string) awayView {
+func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool) awayView {
 	if stageActive() || !autonomy.Managed(root) || !drained.asked || drained.err != nil || drained.sha == "" {
 		return awayView{}
 	}
@@ -86,7 +88,7 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string) awayView 
 	}
 	switch {
 	case holds:
-		return awayView{Block: awayBlock(rec), Message: rec.PersonLine(), Holds: true, Record: rec}
+		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec}
 	case rec.Lapsed(now):
 		return awayView{Block: asBlock(rec.LapsedSessionLine()), Message: rec.LapsedLine()}
 	}
@@ -130,27 +132,42 @@ func asBlock(line string) string {
 	return line + "\n"
 }
 
-// promptFacilitatorLine is what facilitator.mode adds to one prompt: while it
-// resolves to auto, one line saying what that means for a session and whose
-// setting it is (landing.AutoSessionLine, iss-2611211700231699), sent beside the away
-// block on every prompt and outside the rules loader's dedup ledger, and ""
-// otherwise. Only in a checkout abcd manages at root, and never on a drive's
+// promptFacilitator is facilitator.mode as one prompt reads it
+// (landing.AutoForSessions), the zero Facilitator, read as human, where it is
+// not read. Only in a checkout abcd manages at root, and never on a drive's
 // stage, as the away record is read. Its git questions are bounded by ctx, the
-// hook's one deadline: a deadline spent sends nothing and names nothing, and
-// any other failed read is named on stderr and sends nothing, the mode read as
-// human, as every other reader of it does.
-func promptFacilitatorLine(ctx context.Context, stderr io.Writer, root string) string {
+// hook's one deadline: a deadline spent reads nothing and names nothing, and
+// any other failed read is named on stderr and reads as human, as every other
+// reader of it does.
+func promptFacilitator(ctx context.Context, stderr io.Writer, root string) landing.Facilitator {
 	if root == "" || stageActive() || ctx.Err() != nil || !autonomy.Managed(root) {
-		return ""
+		return landing.Facilitator{}
 	}
 	f, err := landing.AutoForSessions(ctx, root)
 	if err != nil {
 		if ctx.Err() == nil {
 			msg := strings.ReplaceAll(fsutil.RedactHome(err.Error()), root, ".")
-			diagnosticLine(stderr, "abcd: %s; the facilitator line was not sent", termsafe.CleanProseLine(msg, 300))
+			diagnosticLine(stderr, "abcd: %s; %s reads as %s", termsafe.CleanProseLine(msg, 300), landing.KeyFacilitatorMode, landing.ModeHuman)
 		}
-		return ""
+		return landing.Facilitator{}
 	}
+	return f
+}
+
+// facilitatorAuto reports whether facilitator.mode resolves to auto for the
+// checkout at root (promptFacilitator): what the away block, the guard's away
+// refusal and the stop check's question reason ask, so that under auto their
+// route grants the agent's own landing (iss-2612080902589719).
+func facilitatorAuto(ctx context.Context, stderr io.Writer, root string) bool {
+	return promptFacilitator(ctx, stderr, root).Mode == landing.ModeAuto
+}
+
+// promptFacilitatorLine is what facilitator.mode adds to one prompt: while it
+// resolves to auto, one line saying what that means for a session and whose
+// setting it is (landing.AutoSessionLine, iss-2611211700231699), sent beside the away
+// block on every prompt and outside the rules loader's dedup ledger, and ""
+// otherwise.
+func promptFacilitatorLine(f landing.Facilitator) string {
 	return asBlock(landing.AutoSessionLine(f))
 }
 
@@ -245,7 +262,9 @@ func sessionStartAway(stderr io.Writer, in hookInput, cwd string) string {
 	if !ok || !holds {
 		return ""
 	}
-	return awayBlock(rec)
+	ctx, cancel := context.WithTimeout(context.Background(), hookBudget)
+	defer cancel()
+	return awayBlock(rec, facilitatorAuto(ctx, stderr, root))
 }
 
 // promptOutput is the prompt hook's object when it shows the person a line:

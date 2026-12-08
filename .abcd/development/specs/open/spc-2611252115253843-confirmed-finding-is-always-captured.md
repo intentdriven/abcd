@@ -257,6 +257,7 @@ Each step is one branch and one pull request. After step 1 the list can be kept 
    - needs: none
    - packages: internal/core/findings/list.go (new), internal/core/findings/list_test.go (new), internal/core/findings/records.go (new), internal/core/findings/records_test.go (new), internal/core/capture/capture.go, internal/core/capture/workflow.go, internal/core/capture/redact.go, internal/core/rules/defaults/rules.json, internal/surface/cli/capture_owed.go (new), internal/surface/cli/cli.go, internal/surface/cli/board.go, internal/core/surface/sentences.go, internal/core/surface/examples.go, internal/core/refusal, internal/surface/cli/refusal_raisers_test.go, .abcd/development/release/refusal-codes.json, .abcd/development/release/surface.json, docs/reference/cli/commands.md, docs/reference/cli/commands/capture.json, commands/capture.md, .abcd/development/brief/04-surfaces/06-capture.md, .abcd/development/brief/04-surfaces/08-abcd.md, .abcd/development/specs/open/spc-2611252115253843-confirmed-finding-is-always-captured.md
    - tests: internal/core/findings/list_test.go, internal/core/findings/records_test.go, internal/core/capture/workflow_test.go, internal/core/capture/redact_test.go, internal/core/rules/rules_test.go, internal/surface/cli/capture_owed_test.go, internal/surface/cli/board_view_test.go, internal/surface/cli/refusal_raisers_test.go
+   - landed: #1823
 
    Meets the domain half of 1, the settle side of 2, 3, 4 and 12, 9, 11 (the store and the command), and 10 but its notice.
 
@@ -270,6 +271,7 @@ Each step is one branch and one pull request. After step 1 the list can be kept 
    - needs: 1
    - packages: internal/core/findings/read.go (new), internal/core/findings/read_test.go (new), internal/core/autonomy/findings_hold.go (new), internal/core/runner/claude.go, internal/surface/cli/hook_findings.go (new), internal/surface/cli/hook_stop.go, internal/surface/cli/cli.go, .abcd/development/brief/02-constraints/03-invariants.md, .abcd/development/brief/04-surfaces/01-ahoy.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/specs/open/spc-2611252115253843-confirmed-finding-is-always-captured.md
    - tests: internal/core/findings/read_test.go, internal/core/autonomy/findings_hold_test.go, internal/surface/cli/hook_findings_test.go, internal/surface/cli/hook_stop_test.go, internal/core/landing/review_test.go, internal/core/implement/loop/findings_test.go
+   - landed: #1900
 
    Meets the words half of 2, 3, 4, 7, the notice of 10, the renders of 11 and 12 at the block.
 

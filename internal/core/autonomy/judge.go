@@ -57,6 +57,11 @@ type StopInput struct {
 	// Location is the zone the host reads its tasks' schedules in; nil means
 	// the machine's local time.
 	Location *time.Location
+	// FacilitatorAuto is whether facilitator.mode resolves to auto for the
+	// repository (landing.AutoForSessions): the question reason's route then
+	// grants the agent's own landing (QuestionRoute). A mode that could not
+	// be read is false, read as human.
+	FacilitatorAuto bool
 }
 
 // Verdict is the stop check's answer.
@@ -205,7 +210,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	}
 	switch {
 	case qhash != "" && qhash != st.QuestionHash:
-		v.Row, v.Reason = 1, questionReason()
+		v.Row, v.Reason = 1, questionReason(in.FacilitatorAuto)
 		next.QuestionHash = qhash
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
@@ -348,8 +353,8 @@ func hashText(s string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func questionReason() string {
-	return "abcd: your last message ends on a question, and the person is away, so no one will answer it. Do not ask it.\n" + QuestionRoute()
+func questionReason(auto bool) string {
+	return "abcd: your last message ends on a question, and the person is away, so no one will answer it. Do not ask it.\n" + QuestionRoute(auto)
 }
 
 // DeclinedCallLine is the one line the stop's owed-work note and the away

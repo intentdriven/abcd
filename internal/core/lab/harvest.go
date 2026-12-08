@@ -13,7 +13,8 @@ import (
 // it was written by hand and is never overwritten.
 const harvestMarker = "<!-- assembled by abcd lab harvest; rerunning it replaces this file -->"
 
-// The harvest's sections, in the lifeboat's section shape.
+// The harvest's sections: its own, borrowing the lifeboat's what-worked,
+// what-is-open and coverage sections and its grounded/partial/blank grading.
 var harvestSections = []string{"Intention", "Method", "Findings — what worked", "Findings — open", "Candidates", "Coverage"}
 
 // Candidate is a product finding the harvest lists for filing through capture.
@@ -56,7 +57,7 @@ type Harvested struct {
 	Agreement *Agreement `json:"agreement,omitempty"`
 }
 
-// Harvest assembles the lab's harvest in the lifeboat's section shape —
+// Harvest assembles the lab's harvest in sections of its own —
 // intention, method, what worked, what is open, candidates, coverage — from the
 // INTENTION, the findings log and the probe records, citing each finding's probe
 // records by path. Its product findings are listed as capture candidates, each

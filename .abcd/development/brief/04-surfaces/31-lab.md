@@ -421,8 +421,10 @@ recorded that fails the sweep, since a retracted claim may stand in it unseen.
 A correction whose literal is shorter than three characters is refused as
 noise.
 
-The **harvest** assembles the lab's harvest in the lifeboat's section shape —
-intention, method, what worked, what is open, candidates, coverage — from the
+The **harvest** assembles the lab's harvest in sections of its own —
+intention, method, what worked, what is open, candidates, coverage — borrowing
+the lifeboat's grounded/partial/blank grading and its what-worked, what-is-open
+and coverage sections, from the
 INTENTION, the findings log and the probe records. Every finding cites its
 probe records by path; every product finding is listed as a capture candidate
 with the capture line that files it, found during the lab, which runs once the

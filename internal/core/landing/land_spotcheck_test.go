@@ -253,7 +253,8 @@ func TestTheGatesFactsAreFieldsAndTheRecordReadsThem(t *testing.T) {
 		{"human, contributor, no approval", contributor(human, false), MergeDecision{Why: contributorWaits, Mode: ModeHuman}, false},
 		{"human, maintainer, no approval", with(maintainer(human), func(f *gateFacts) { f.approvalWhy = "none found" }),
 			MergeDecision{Why: humanText + ", so it waits for the technical facilitator's approval of " + h12 +
-				" (a forge review approving that commit by someone with write access other than its author, or abcd land --approve run by the facilitator): none found",
+				" (a forge review approving that commit by someone with write access other than its author, or abcd land --approve run by the facilitator): none found" +
+				"; it is ready for the technical facilitator to arm, and the agent that landed it leaves it unarmed (dcn-2612080932075101)",
 				Mode: ModeHuman, AuthorCanWrite: true}, false},
 		{"human, maintainer, approved", with(maintainer(human), func(f *gateFacts) { f.approvedBy = "maintainer-b" }),
 			MergeDecision{Arm: true, Method: "--merge", Why: humanText + "; approved by maintainer-b" + plain, Mode: ModeHuman, AuthorCanWrite: true, ApprovalCounted: true}, false},

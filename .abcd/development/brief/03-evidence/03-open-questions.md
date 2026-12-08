@@ -42,3 +42,10 @@ For each entry:
 - **What's at stake:** embark lands a lifeboat's record families and only reports its `brief/` sections, so the one brief skeleton has no embark leg. Writing the brief would make a lifeboat's coverage the new repository's starting brief; leaving it unwritten keeps the brief a person's deliberate act.
 - **Current best guess:** two candidate routes, neither decided. Embark could write the brief by walking the brief↔lifeboat mapping in reverse, the amended press release becoming the initial brief. Or the brief-creation interview drafted as `itd-142` could start from `embark probe` coverage.
 - **Source:** `iss-2610262150120055` and `iss-2610262030273891`, which found the reverse walk stated as current in `00-meta.md`.
+
+## What round-trip fidelity floor counts a disembark and embark as successful?
+
+- **Status:** open (not resolved)
+- **What's at stake:** abcd ships with no explicit floor for the share of a source repository's principles, decisions and pitfalls that must survive `disembark → embark`; the lifeboat review verdict stands in as the proxy. A floor would make a round trip pass or fail on a number; leaving it open keeps the review's judgement the only test.
+- **Current best guess:** none recorded.
+- **Source:** the press release's Open Questions ([`01-product/01-press-release.md`](../01-product/01-press-release.md)), registered here by `iss-2610262030391056`.

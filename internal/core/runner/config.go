@@ -25,7 +25,10 @@ package runner
 //     so abcd bundles no vendor denylist and the allowlist alone decides, and
 //     an oracle.denylist entry the configuration writes still refuses a model
 //     it matches), so a route off the list is refused before any runner can
-//     be launched. A model a request asks for (a review set's class) is
+//     be launched. The claude runner's route of the harness's own vendor,
+//     where the machine configures no block for that vendor, is kept when
+//     read and admitted at each launch instead (admitRunnerModel,
+//     iss-2612081002083867). A model a request asks for (a review set's class) is
 //     admitted the same way, with one exception (admitModelFor,
 //     iss-2611080057001367): on a drive's walled launch of the claude harness,
 //     a model of the harness's own vendor is admitted by name where it is a
@@ -118,8 +121,11 @@ func (r Route) Override() string {
 // RunnerConfig is one runner this machine enabled.
 type RunnerConfig struct {
 	Name string
-	// Model is the admitted <provider>/<model> route, "" for the harness's own
-	// default.
+	// Model is the <provider>/<model> route, "" for the harness's own
+	// default: admitted when read, or, for the claude runner's own vendor
+	// with no block configured, kept when read and admitted at each launch
+	// (admitRunnerModel); a reader must not take it as launchable as it
+	// stands.
 	Model string
 	// Pin is the machine's pin for that model on that provider
 	// (oracle.Pin), nil when it sets none; the opencode runner holds a run
@@ -302,7 +308,7 @@ func (c *Config) readRunners(s *layered.Stack) error {
 			if err != nil {
 				return fmt.Errorf("runner: %s: %w", where, err)
 			}
-			if err := c.admitModel(text); err != nil {
+			if err := c.admitRunnerModel(n, text); err != nil {
 				return fmt.Errorf("runner: %s is %q, %w", where, layered.BoundKey(text), err)
 			}
 			rc = c.modelled(rc, text)
@@ -342,7 +348,7 @@ func (c *Config) providerConfigured(provider string) bool {
 }
 
 // admitModel is the allowlist check a model route passes when it is read
-// (runner.<name>.model, a --route's model): the provider is configured on this
+// (runner.<name>.model but the one admitRunnerModel keeps, a --route's model): the provider is configured on this
 // machine, lists the model, and no oracle.denylist entry matches it. A model a
 // request asks of a known runner is admitted by admitModelFor instead.
 func (c *Config) admitModel(route string) error {
@@ -351,6 +357,32 @@ func (c *Config) admitModel(route string) error {
 		return fmt.Errorf("which is not <provider>/<model>")
 	}
 	if err := c.api.Admit(provider, model); err != nil {
+		return fmt.Errorf("which is refused before any runner is launched: %w", err)
+	}
+	return nil
+}
+
+// admitRunnerModel is the admission runner.<name>.model passes when it is
+// read: admitModel, except for the claude runner's route of the harness's own
+// vendor (claudeVendor) where this machine configures no block for that
+// vendor, as on a machine that runs on a subscription alone
+// (iss-2612081002083867). That route is kept once its shape and the
+// oracle.denylist pass, and is admitted at each launch by admitModelFor: by
+// name on a drive's walled launch of the claude harness, as a class map's
+// route is (byName), since the runner namespace is the machine's alone as the
+// class map is, and against the provider allowlist everywhere else, so a
+// launch outside a drive is refused before anything starts, as the read
+// refused it before. It is the one place the implementer's model can be set,
+// since the implementer launches at no class.
+func (c *Config) admitRunnerModel(name, route string) error {
+	provider, model, ok := strings.Cut(route, "/")
+	if name != Claude || !ok || model == "" || provider != claudeVendor || c.providerConfigured(provider) {
+		return c.admitModel(route)
+	}
+	if !modelRe.MatchString(route) {
+		return fmt.Errorf("which is not a <provider>/<model> route of at most 128 plain characters")
+	}
+	if err := c.api.Refuses(provider, model); err != nil {
 		return fmt.Errorf("which is refused before any runner is launched: %w", err)
 	}
 	return nil
@@ -370,11 +402,12 @@ const noClassMapNames = "; no class map read during this drive names %s, so the 
 // (iss-2611080057001367, byName): a drive's walled launch of the claude
 // harness takes a route of the harness's own vendor (claudeVendor) by its
 // model name alone (askedModel) when the route is one the machine's class map
-// resolved during this process (WithClassRoutes, AddClassRoutes) and the
+// resolved during this process (WithClassRoutes, AddClassRoutes) or the
+// machine's runner.claude.model names (iss-2612081002083867), and the
 // machine configures no block for that vendor, provided it is <provider>/<model> in plain characters and no
 // oracle.denylist entry matches it as written. Everything else keeps
-// admitModel whole: an unwalled launch, a route outside the class map,
-// another vendor's route, opencode, the host, and a vendor the machine
+// admitModel whole: an unwalled launch, a route outside the class map and
+// the runner's own, another vendor's route, opencode, the host, and a vendor the machine
 // configures.
 func (c *Config) admitModelFor(target, route string) error {
 	_, model, ok := strings.Cut(route, "/")
@@ -399,11 +432,12 @@ func (c *Config) admitModelFor(target, route string) error {
 // with no provider block: only on a drive's walled launch (Walled) of the
 // claude harness, only for a route of the harness's own vendor that the
 // machine's class map resolved during this process (WithClassRoutes,
-// AddClassRoutes), and only where this machine configures no block for that
-// vendor, whose list would otherwise decide.
+// AddClassRoutes) or that the machine's runner.claude.model names
+// (admitRunnerModel, iss-2612081002083867), and only where this machine
+// configures no block for that vendor, whose list would otherwise decide.
 func (c *Config) byName(target, route string) bool {
 	provider, _, _ := strings.Cut(route, "/")
-	return c.ownVendorUnblocked(target, provider) && c.classRoutes.has(route)
+	return c.ownVendorUnblocked(target, provider) && (c.classRoutes.has(route) || c.runners[target].Model == route)
 }
 
 // ownVendorUnblocked reports whether target is a walled launch of the claude

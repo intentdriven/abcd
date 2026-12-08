@@ -143,6 +143,13 @@ func TestModeListSummaryLayout(t *testing.T) {
 		"",
 		"  abcd mode list",
 		"",
+		"  Queued for the person's return",
+		"  arm pull request #12 once its checks pass",
+		"  queued Sat 12 Dec 05:15",
+		"  the embargo triage verdict on adv-7",
+		"  queued Sat 12 Dec 08:45",
+		"",
+		"  Prompts that met nobody",
 		"  Waiting · Claude needs your permission to use…",
 		"  Sat 12 Dec 08:15 · session s-second",
 		"  Refused · git push origin …",
@@ -154,6 +161,13 @@ func TestModeListSummaryLayout(t *testing.T) {
 		"",
 		"  abcd mode list",
 		"",
+		"  Queued for the person's return",
+		"  arm pull request #12 once its checks…",
+		"  queued Sat 12 Dec 05:15",
+		"  the embargo triage verdict on adv-7",
+		"  queued Sat 12 Dec 08:45",
+		"",
+		"  Prompts that met nobody",
 		"  Waiting · Claude needs your…",
 		"  Sat 12 Dec 08:15 · session s-second",
 		"  Refused · git push origin …",
@@ -161,7 +175,7 @@ func TestModeListSummaryLayout(t *testing.T) {
 		"  Waiting · an approval prompt for Edit",
 		"  Sat 12 Dec 06:15 · no session id",
 	}
-	smallGolden(t, "modeList", modePromptsSummary(smallMode()), want, want40, map[int]string{1: "  \x1b[1mabcd mode\x1b[0m \x1b[2mlist\x1b[0m", 3: "  \x1b[1mWaiting\x1b[0m · Claude needs your permission to use…", 8: "  \x1b[2mSat 12 Dec 06:15 · no session id\x1b[0m"})
+	smallGolden(t, "modeList", modePromptsSummary(smallMode()), want, want40, map[int]string{1: "  \x1b[1mabcd mode\x1b[0m \x1b[2mlist\x1b[0m", 3: "  \x1b[1mQueued for the person's return\x1b[0m", 10: "  \x1b[1mWaiting\x1b[0m · Claude needs your permission to use…"})
 }
 
 // TestDashboardSummaryLayout: the approved layout, drawn from the fixture in

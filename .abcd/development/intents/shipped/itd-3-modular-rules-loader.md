@@ -39,6 +39,7 @@ This is also the keystone for retiring `~/ABCDevelopment/.claude/` entirely. Wit
 ## What's Out of Scope
 
 - **Global `~/.abcd/rules.json`** — explicitly rejected. Keeping a personal cross-repo rules file recreates exactly the "scaffolding accumulates outside the repo" failure mode this intent exists to fix. Per-repo only.
+  > **Amendment (2026-12-08):** reversed by itd-117 (spc-23), shipped: a machine-level `~/.abcd.noindex/rules.json` layers between the bundled domains and each repository's own, and the repository still wins a field both set.
 - **MCP server for runtime rule editing** — CARL ships one (`carl_v2_add_rule`, `toggle_domain`, etc.). abcd ships JSON-only; the agent edits `rules.json` via the standard file-edit tools. MCP integration is a candidate if friction is real.
 - **Star-command bibliography** — only domain activation; no arbitrary `*<command>` macros (CARL's broader capability).
 - **Cross-`prompt` rule chaining** — keyword recall is independent per `prompt`. No "session sticky" mode.

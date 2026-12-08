@@ -118,8 +118,11 @@ core and the packaging boundary holds.
 - **review**: the oracle seam, **host-delegated by default**
   ([adr-25](../../decisions/adrs/0025-host-delegated-llm-default.md)): abcd emits
   a prompt, the host's subagent dispatch runs it, abcd consumes the structured
-  result. Native, CLI, API and MCP adapters are opt-in for an operator who wants
-  abcd to reach a model directly; the default install needs no API keys.
+  result. Three opt-in adapters ship for an operator who wants abcd to reach a
+  model directly: the OpenAI-compatible provider API, a model CLI runner, and
+  RepoPrompt over MCP for a build lane's reviews alone; a native adapter is a
+  design target ([`../05-internals/01-agents.md`](../05-internals/01-agents.md)).
+  The default install needs no API keys.
 - **MCP front door** *(design target)*: another thin door over the unchanged
   core (adr-23). `internal/surface/` holds `cli`, `dashboard`, the network listener
   behind `abcd dashboard`, and `session`, the brief session relay's listener behind

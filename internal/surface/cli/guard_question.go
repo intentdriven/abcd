@@ -120,7 +120,7 @@ func isQuestionTool(name string) bool {
 func questionGate(cmd *cobra.Command, cwd, sessionID string, raw json.RawMessage, outer error) error {
 	reads := questionState(cmd, cwd, sessionID)
 	if reads.state.Away {
-		return denyCall(awayQuestionRefusal())
+		return denyCall(awayQuestionRefusal(cmd.ErrOrStderr(), reads.root))
 	}
 	if reads.state.AwayErr == nil {
 		return presentQuestionGate(cmd, reads, raw, outer)
@@ -245,9 +245,13 @@ const questionConversationBudget = 2 * time.Second
 // head line saying why, then the route by the act (autonomy.QuestionRoute).
 // It names none of the asking rules, so the agent reroutes the question
 // rather than redrafting it.
-func awayQuestionRefusal() string {
+// Under facilitator.mode auto the route grants the agent's own landing
+// (iss-2612080902589719); a mode that cannot be read in the budget is human.
+func awayQuestionRefusal(stderr io.Writer, root string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), questionConversationBudget)
+	defer cancel()
 	return "Blocked by the abcd guard (question tool): the person is away (abcd mode autonomous), so no question is put to them, whatever its chip and whoever wrote it.\n" +
-		autonomy.QuestionRoute()
+		autonomy.QuestionRoute(facilitatorAuto(ctx, stderr, root))
 }
 
 // wroteWriter records whether anything was written through it.

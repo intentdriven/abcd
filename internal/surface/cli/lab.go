@@ -214,11 +214,11 @@ func newLabHarvestCommand(asJSON *bool) *cobra.Command {
 	return &cobra.Command{
 		Use: "harvest <lab-id>",
 		Long: "Assemble harvest/harvest.md from INTENTION.md, the findings log and the probe\n" +
-			"records, in the lifeboat's section shape: intention, method, findings that\n" +
-			"worked, findings still open, candidates, coverage. Each finding cites its probe\n" +
-			"records by path; each product finding is listed as a capture candidate with\n" +
-			"the capture line that files it, found during the lab, and flagged where no\n" +
-			"refutation was attempted. Nothing is filed.\n\n" +
+			"records, in sections of its own graded as a lifeboat's are: intention, method,\n" +
+			"findings that worked, findings still open, candidates, coverage. Each finding\n" +
+			"cites its probe records by path; each product finding is listed as a capture\n" +
+			"candidate with the capture line that files it, found during the lab, and\n" +
+			"flagged where no refutation was attempted. Nothing is filed.\n\n" +
 			"No claim outlives its input: a finding citing no probe record or evidence\n" +
 			"file, or one missing or incomplete, is listed and the harvest refuses (exit 1,\n" +
 			"nothing written). A hand-written harvest.md is never overwritten. A halted lab\n" +

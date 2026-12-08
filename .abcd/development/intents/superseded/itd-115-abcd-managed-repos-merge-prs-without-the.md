@@ -31,7 +31,7 @@ superseded_by: itd-2610261025516272
 >
 > "Three of my routines were opening PRs in parallel and every one of them kept
 > stalling `BEHIND` — I was hand-updating branches and burning CI to land a
-> one-line change," said Carol, a facilitator. "Now they queue and land
+> one-line change," said Nia, a facilitator. "Now they queue and land
 > themselves, and I never think about it."
 
 ## Why This Matters

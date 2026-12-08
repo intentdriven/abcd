@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/recall"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -293,10 +294,11 @@ func promptReserved(stderr io.Writer, root string, here recall.RootFunc) int {
 		diagnosticLine(stderr, "abcd mode: this repository's root commit: %s; the away record was not read, so nothing is reserved for it",
 			fsutil.RedactHome(err.Error()))
 	}
-	away := readPromptAway(stderr, rootLookup{sha: sha, err: err, asked: true}, root).Block
 	ctx, cancel := context.WithTimeout(context.Background(), hookBudget)
 	defer cancel()
-	return len(joinBlocks(away, promptFacilitatorLine(ctx, stderr, root)))
+	fac := promptFacilitator(ctx, stderr, root)
+	away := readPromptAway(stderr, rootLookup{sha: sha, err: err, asked: true}, root, fac.Mode == landing.ModeAuto).Block
+	return len(joinBlocks(away, promptFacilitatorLine(fac)))
 }
 
 // rulesPrompt answers `rules --prompt "<text>"`: what that one prompt brings

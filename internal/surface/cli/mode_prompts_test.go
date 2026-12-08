@@ -99,3 +99,48 @@ func TestPromptLineWithNoMessageKept(t *testing.T) {
 		}
 	}
 }
+
+// TestModeListShowsTheQueuedSteps (iss-2612080930513119): while the away
+// mode holds, `abcd mode --list` prints each queued step with when it was
+// queued under a heading of its own, oldest first, and --json carries the
+// steps as a list beside the count.
+func TestModeListShowsTheQueuedSteps(t *testing.T) {
+	root := awayCheckout(t)
+	t.Chdir(root)
+	setAway(t)
+	for _, step := range []string{"arm pull request #12 once its checks pass", "the embargo triage verdict on adv-7"} {
+		if _, stderr, err := runSplit(t, "", "mode", "queue", step); err != nil {
+			t.Fatalf("mode queue: %v\n%s", err, stderr)
+		}
+	}
+	stdout, stderr, err := runSplit(t, "", "mode", "--list")
+	if err != nil {
+		t.Fatalf("mode --list: %v\n%s", err, stderr)
+	}
+	head, first, second := strings.Index(stdout, "Queued for the person's return"), strings.Index(stdout, "arm pull request #12"), strings.Index(stdout, "the embargo triage verdict")
+	if head < 0 || first < head || second < first {
+		t.Fatalf("the queued steps are not listed under their heading, oldest first:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, time.Now().Local().Format("Mon 2 Jan")) {
+		t.Errorf("the queued steps carry no time:\n%s", stdout)
+	}
+	so, _, err := runSplit(t, "", "mode", "--list", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Away struct {
+			Queued int `json:"queued"`
+			Steps  []struct {
+				At   time.Time `json:"at"`
+				Step string    `json:"step"`
+			} `json:"steps"`
+		} `json:"away"`
+	}
+	if err := json.Unmarshal([]byte(so), &out); err != nil {
+		t.Fatalf("--json: %v\n%s", err, so)
+	}
+	if out.Away.Queued != 2 || len(out.Away.Steps) != 2 || out.Away.Steps[0].Step != "arm pull request #12 once its checks pass" || out.Away.Steps[1].At.IsZero() {
+		t.Errorf("--json away = %+v", out.Away)
+	}
+}
