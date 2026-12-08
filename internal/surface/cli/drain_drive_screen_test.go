@@ -138,6 +138,12 @@ func (v *lockedVT) wrapped() int {
 	return v.vt.Wrapped()
 }
 
+func (v *lockedVT) palette(on bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.vt.Palette = on
+}
+
 func (v *lockedVT) writes() int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -242,6 +248,10 @@ type replayed struct {
 	now    time.Time
 	out    string
 	repo   string
+	// before is how many rows had wrapped when the screen was made: the plan and
+	// the lines said before it wrap as a terminal wraps any text, and only what
+	// the screen draws after is held to the width.
+	before int
 }
 
 // replayDrive runs a drive whose loop replays the fixture, at a terminal of
@@ -274,16 +284,30 @@ func replayDrive(t *testing.T, c replayConfig) *replayed {
 		return clock
 	}
 	driveAnswerInput = func(io.Reader) io.Reader { return r.vt }
-	driveScreenMade = func(s *driveScreen, stderr io.Writer) { r.scr, r.stderr = s, stderr }
+	// The start's art paints at the terminal's depth; from the moment the screen is
+	// made, what is drawn is held to the codes the region paints with.
+	r.vt.palette(true)
+	driveScreenMade = func(s *driveScreen, stderr io.Writer) {
+		r.scr, r.stderr, r.before = s, stderr, r.vt.wrapped()
+		r.vt.palette(false)
+	}
 	if c.keys != "" {
 		r.vt.typeKeys(c.keys)
 	}
-	sw := &switchWriter{w: &bytes.Buffer{}}
+	// The drive's whole output reaches the terminal from the start, as at a real one:
+	// the plan, the header and the lines said before the first frame stand above the
+	// region, so it is anchored where a person sees it. Their clocks are pinned, and
+	// read in UTC, so what stands above it is the same on every machine.
+	at := clock
+	pinDriveStart(t, 10, at)
+	wasClock, wasLocal := driveClock, time.Local
+	t.Cleanup(func() { driveClock, time.Local = wasClock, wasLocal })
+	driveClock, time.Local = func() time.Time { return at }, time.UTC
+	sw := &switchWriter{w: r.vt}
 	driveTerminal = func(_ context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
 		if o.Event == nil || o.State == nil {
 			t.Fatal("the drive hands the loop no Event or no State")
 		}
-		sw.set(r.vt)
 		for _, s := range steps {
 			switch {
 			case s.Event != nil:
@@ -299,7 +323,7 @@ func replayDrive(t *testing.T, c replayConfig) *replayed {
 				o.State(*s.State)
 			default:
 				r.now = driveScreenNow()
-				if n := r.vt.wrapped(); n != 0 {
+				if n := r.vt.wrapped() - r.before; n != 0 {
 					t.Errorf("%d columns, at %s: %d rows wrapped", c.cols, s.Moment, n)
 				}
 				shot := "== " + s.Moment + "\n"
@@ -314,7 +338,8 @@ func replayDrive(t *testing.T, c replayConfig) *replayed {
 		}
 		return c.result, nil
 	}
-	args := []string{"drain", "--drive", "--yes"}
+	// The end is given, so the resume line the start prints is the same on every run.
+	args := []string{"drain", "--drive", "--yes", "--until", "2030-01-01T00:00:00Z"}
 	if c.look != "" {
 		args = append(args, "--accessible", c.look)
 	}
@@ -432,7 +457,7 @@ func TestDriveScreenPrintsAStandardErrorLineAboveTheRegion(t *testing.T) {
 		if at < 0 || keys < 0 || at > keys {
 			t.Fatalf("the line is not above the region (line row %d, key bar row %d):\n%s", at, keys, strings.Join(screen, "\n"))
 		}
-		if r.vt.wrapped() != 0 {
+		if r.vt.wrapped() != r.before {
 			t.Fatal("a row wrapped")
 		}
 		checked = true
@@ -826,7 +851,7 @@ func TestDriveScreenWrapsALongStandardErrorLineWholeAndLogsIt(t *testing.T) {
 			}
 			fmt.Fprintln(r.stderr, driveStopNotice)
 			screen := r.vt.screen()
-			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping:") })
+			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping") })
 			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
 			if first < 0 || keys < 0 || first > keys {
 				t.Fatalf("%d columns: the notice is not above the region:\n%s", cols, strings.Join(screen, "\n"))

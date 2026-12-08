@@ -96,6 +96,12 @@ type Options struct {
 	// RunnerStarting is told of each agent about to start, by role; nil tells no
 	// one. A terminal run says so on its screen and in its log.
 	RunnerStarting func(role string)
+	// JudgeStarting is told of the drain's judge about to start, with the issue it
+	// judges, and JudgeEnded of what came of it, in words a person reads; nil tells no
+	// one, and a judge with no JudgeStarting tells RunnerStarting by its role
+	// (iss-2612071601127378).
+	JudgeStarting func(issue string)
+	JudgeEnded    func(issue, said string)
 	// RunnerActivity is told of each step a lane's agent takes as its runner
 	// reads the harness's stream (runner.Request.OnActivity), with the run, the
 	// lane and the role, and RunnerActivityLost of what a launch's callback was
@@ -241,6 +247,23 @@ func (o Options) roots(repoRoot string) layered.Roots {
 func (o Options) startingLaunch(role string) {
 	if o.RunnerStarting != nil {
 		o.RunnerStarting(role)
+	}
+}
+
+// startingJudge tells JudgeStarting of the drain's judge about to start over issue,
+// or RunnerStarting by role where none is told.
+func (o Options) startingJudge(issue string) {
+	if o.JudgeStarting != nil {
+		o.JudgeStarting(issue)
+		return
+	}
+	o.startingLaunch(RoleDrainJudge)
+}
+
+// judgeEnded tells JudgeEnded what came of the judge's launch over issue.
+func (o Options) judgeEnded(issue, said string) {
+	if o.JudgeEnded != nil {
+		o.JudgeEnded(issue, said)
 	}
 }
 

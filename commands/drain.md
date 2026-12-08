@@ -187,9 +187,16 @@ With several it refuses, naming them, until `--profile <name>` names the one to 
 
 ```bash
 mkdir -p ~/.abcd.noindex/profiles/first ~/.abcd.noindex/profiles/second
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then the harness's own login step
-CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then the harness's own login step
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/first claude    # then /login, the subscription account, /exit
+CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/second claude   # then /login, the subscription account, /exit
 ```
+
+The login step is the harness's `/login`, choosing the subscription account. A session that
+opens on the profile already showing API Usage Billing, with no login prompt, is not that
+login, and the drive refuses it. A profile with no login is refused before the question,
+with the steps in that order and the profile's own directory in them:
+`CLAUDE_CONFIG_DIR=~/.abcd.noindex/profiles/<name> claude`, then `/login` and the
+subscription account, then `/exit`.
 
 Then the person types `abcd drain --drive --profile second`. The name is letters and digits, with `.`, `_` or `-` after the first, and the directory
 meets every check the one directory does, as does each folder above it: a link, or a
@@ -333,7 +340,9 @@ terminal and in UTC elsewhere; `runs on`, the runner and the
 login; `review`, the reviewers by name (`ruthless and security reviewers`); `first`, the
 one short live check of the login; and the question,
 `Start? [y/N, ? shows the full plan]`. `?` at the question shows the full plan,
-wrapped at word breaks to the window, and asks again: its cap and estimate in full, the
+wrapped at word breaks to the window, and asks again: its cap and estimate in full (where
+the drain in progress carries a cap of its own, the `cap:` line names it and the lanes it
+has left, since that cap holds and the drive begins the next drain itself after it), the
 end, the drain it finds on its `drain:` line, the runner and the route, the models and
 efforts the review runs, and the rest of what the yes covers. `y` or `yes` starts, and
 any other answer is a no. `--yes` is the scripted answer: it shows the short lines and
@@ -416,8 +425,11 @@ hand-in refuses that run until you discard its lanes (`abcd implement step --run
 
 It shows each step as it happens and logs every step's full sentence, and a
 `state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
-opened after the yes. It then says, once, a header naming the issues the drain counts
-eligible and the time it started, such as `abcd drain --drive · 9 issues · started 09:00`,
+opened after the yes. Just after the yes it says the drain it found in short facts, its
+times this machine's day and clock, such as `drain: since 7 Nov 14:02, 189 lanes, cap 200`
+(the plan's `drain` line keeps the full form, with its instants in UTC). It then says,
+once, a header naming the issues the drain counts eligible, labelled as such,
+and the time it started, such as `abcd drain --drive · 9 eligible · started 09:00`,
 and below it the log's path, such as
 `log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line where
 the window holds it, and in a window of 50 columns in two, broken after `logs/` with the
@@ -434,7 +446,12 @@ and age; the stages done; the latest failed round and its reason; the stage runn
 its round, how long it has run and the agent's last activity; what follows), a key bar
 (`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
 and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
-clock. Above the region each issue that reaches an outcome takes two lines: its mark
+clock. Before the first lane opens, the counts give way to the stage: `judging 988 issues`
+while the drain judges (the count the header named, until a judgement counts again), and
+`no lanes yet` in a wait. Each judge the drive starts says the issue it judges
+(`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
+decision, so a lane can open on it`, `... it needs a person's decision (user-visible), so it
+is handed back`, or that it gave no answer and why). Above the region each issue that reaches an outcome takes two lines: its mark
 and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
 what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
 each line and sheds the card before the bars. A line the drive writes to standard
@@ -700,6 +717,15 @@ not save** and **A lane it sets aside**, above):
   Each waits, on the schedule a limit or an outage does, with the settings checked
   before each probe, and the check runs again, so a restart during either picks the
   run up. Only a verdict, or no harness to run, is refused then.
+- **A lapsed login.** A launch the harness answers with `authentication_failed`, or whose
+  failed result names API status 401 (`api_error_status`), at the live check, a re-proof, a probe or any stage, is the separate login having lapsed, not
+  an outage: only a person can log in again, so nothing waits it out. The drive ends at
+  once, handing nothing back, on one line naming the profile, the login steps
+  (`CLAUDE_CONFIG_DIR=<profile dir> claude`, then `/login` on the subscription account, then
+  `/exit`) and the
+  `abcd drain --drive --until <end>` line that carries it on; the live check's launch
+  leaves its `drive-suspect-live-proof-<time>.jsonl` as before, and a stage's leaves
+  `drive-suspect-login-<time>.jsonl`.
 - **A limit with a reset.** No agent starts, the judge included, until the time the
   harness named, however far off. A wait counts both the time slept and the wall
   clock, so a machine that sleeps through part of it wakes at the right time and a
@@ -814,13 +840,20 @@ Every drive a person starts hands the loop its probe, since every one has an end
 The first limit a run meets leaves `drive-limit-<time>.jsonl` under
 `.abcd/.work.local/logs/`, and the first of each other kind of failure that may be one
 leaves `drive-suspect-<kind>-<time>.jsonl`: a kill, an outage, a failed exit, an API
-status. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
+status, a lapsed login. A failure that names an API status says it on screen too. Each holds the exit, the end of the event
 stream with every identifier dropped and free text reduced to its length, the first
 stderr line through the scanner's redactor, the reset read, what the loop decided,
 each probe's answer and when the run resumed. A file stops taking the stream's detail at
-64 KiB and goes on taking the answers, and the newest twenty of a kind are kept.
+64 KiB and goes on taking the answers, and the newest twenty of a kind are kept. The
+line that names a file says what it holds in plain words, such as `the live check's
+output is kept at .abcd/.work.local/logs/drive-suspect-live-proof-<time>.jsonl`; the
+kind's own name stays in the file's.
 
-The first interrupt, hang-up or termination is a stop: the agent in a call finishes
+The first interrupt, hang-up or termination is a stop, said before anything the stop
+brings: before the drive's first move, one line (`stopping; press Ctrl-C again to quit
+now`), and the end below it says nothing started; after it, two short lines (`stopping
+after each agent's call; the end says what is kept`, then `press Ctrl-C again to quit
+now`). The agent in a call finishes
 that call, the lane's uncommitted work is saved aside, its reservation is released, the
 lane stays on its branch, and the last lines name the run, the lane and
 `abcd drain --drive`, which takes the run over and resumes it, because that terminal's
@@ -1565,7 +1598,8 @@ hand-back and moves on to the next issue unattended. No verb ends a drain
 early, so a person who interrupts a drain and carries on by
 hand sees the prompts again two hours after it last moved.
 
-A drive prints the line about approval prompts once, as it starts. A drive's
+A drive prints the line about approval prompts once, as it starts, in short
+(`approval prompts are refused while the drive runs`), and writes it whole to its log. A drive's
 moves print no such line as the off-profile warning below, since a drive starts
 from a plain terminal. Otherwise:
 

@@ -215,13 +215,14 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 		},
 		Now: func() time.Time { return now },
 	}
-	o.startingLaunch(RoleDrainJudge)
+	o.startingJudge(iss.ID)
 	out, err := dsp.Dispatch(ctx, req)
 	if ctx.Err() != nil {
 		return nil, "", true, judgeStopped(iss.ID)
 	}
 	o.failedLaunch(RoleDrainJudge, err, out.Failure)
 	noteJudgeOutcome(d, out, err, taken)
+	o.judgeEnded(iss.ID, judgeSaid(iss.ID, out, err, taken))
 	switch {
 	case err != nil:
 		return nil, "the drain judge's runner did not judge " + iss.ID + " (" + termsafe.Sanitize(fsutil.RedactHome(err.Error())) +
@@ -239,6 +240,31 @@ func routedJudgement(repoRoot string, iss capture.Issue, v capture.DrainVerdict,
 	route := out.Receipt.Route
 	taken.Route = &route
 	return taken, "", true, nil
+}
+
+// judgeSaid is what came of the judge's launch over issue, in one line a person
+// reads: its answer and where that sends the issue, or that it gave none and why.
+func judgeSaid(issue string, out runner.Outcome, err error, taken *DrainJudgement) string {
+	var fl *runner.Failure
+	switch {
+	case taken != nil && taken.Answer == JudgementNo:
+		return issue + " judged: it needs no decision, so a lane can open on it"
+	case taken != nil && taken.Answer == JudgementYes:
+		kind := ""
+		if slices.Contains(judgementKinds, taken.Kind) {
+			kind = " (" + taken.Kind + ")"
+		}
+		return issue + " judged: it needs a person's decision" + kind + ", so it is handed back"
+	case taken != nil:
+		return issue + " judged"
+	case errors.As(err, &fl) && fl.Reason == runner.ReasonRateLimited:
+		return issue + ": the judge gave no answer, as the account met its limit"
+	case err != nil:
+		return issue + ": the judge gave no answer, as its launch failed"
+	case out.Handoff:
+		return issue + ": the judge gave no answer, and handed the role back"
+	}
+	return issue + ": the judge gave no answer"
 }
 
 // noteJudgeOutcome tells the caller who asked what a judgement came to.

@@ -7951,7 +7951,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 // the message as it is.
 func writeRefusal(w io.Writer, msg, line string) {
 	f := summaryFrame(w, false)
-	fmt.Fprintln(w, "abcd:", wholeLines(f, msg))
+	// A drive's refusal opens with the prefix every line the drive says carries,
+	// so it takes no second one (iss-2612071554438056).
+	if strings.HasPrefix(msg, driveLine) {
+		fmt.Fprintln(w, wholeLines(f, msg))
+	} else {
+		fmt.Fprintln(w, "abcd:", wholeLines(f, msg))
+	}
 	if line != "" {
 		fmt.Fprintln(w, "abcd:", wholeField(f, line))
 	}

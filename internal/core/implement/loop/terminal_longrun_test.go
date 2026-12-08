@@ -1670,8 +1670,8 @@ func TestARunSaysWhenAnAgentStarts(t *testing.T) {
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range []string{RoleDrainJudge, RoleImplementer} {
-		if !strings.Contains(w.said(), "starting the "+role) {
+	for role, line := range map[string]string{RoleDrainJudge: "judging iss-", RoleImplementer: "starting the " + RoleImplementer} {
+		if !strings.Contains(w.said(), line) {
 			t.Errorf("no line says the %s started:\n%s", role, w.said())
 		}
 	}

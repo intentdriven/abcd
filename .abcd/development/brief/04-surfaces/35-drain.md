@@ -429,7 +429,9 @@ else is a no. A scripted yes prints the six lines and asks nothing. The window i
 whichever needs it first (the start once its own checks hold, a start tried again, the
 way back to a kept copy), and handed to the live proof's wait, to the run and to every
 later attempt, so a drive has one log. Where it opens, the drive says once a header
-(`drivescreen.HeaderLine`) carrying the command that started it, the n issues and the
+(`drivescreen.HeaderLine`) carrying the command that started it, the n issues as
+`n eligible` (so labelled, since n is below the ledger's open count, in a word short
+enough to leave the clock in a window of 50 columns; iss-2612071554256792) and the
 clock it started at, n being
 the issues `loop.DrainDryRun` counts eligible from origin's default branch as last
 fetched, left out where that plan cannot be read, and then the log's path
@@ -458,7 +460,13 @@ is the card for the lane in hand (the header with the lane's mark, short id, tit
 age; the stages done; the latest failed round; the stage running, its round, its time and
 the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
 the last row: the state as `loop.DriveLine` composes it, the issues taken, landed, in
-hand and queued, the yours count, and the clock. Each issue reaching an outcome prints
+hand and queued, the yours count, and the clock. With no lane taken the counts are all
+nought, so the bar names the stage in their place: `judging <n> issues` while the drive
+works, n the latest judgement's eligible count or, before one, the header's
+(`Model.Candidates`), and `no lanes yet` otherwise (iss-2612071558445690). A judge's
+start is a note naming its issue (`judging iss-<id>`, `Options.JudgeStarting`), and its
+return a note with what it answered (`Options.JudgeEnded`, `loop.judgeSaid`), so a run of
+judges reads as progress (iss-2612071601127378). Each issue reaching an outcome prints
 two lines above it, its mark and title and then what became of it. No row wraps; a
 narrow window cuts each line and sheds the card's lines before the bars. A line on
 standard error, where it is the same terminal, prints above the region. While the region
@@ -500,7 +508,9 @@ A drive works many drains (spc-2611251810508418 step 4): the lane cap a person g
 `TerminalOptions.MaxLanes`, counted each time a move opens a lane across every drain
 it works, none by default, and a drain it begins has no cap of its own
 (`TerminalOptions.Drain.Max` is refused). A drain in progress with a cap of its own is
-driven to it. A drain that ends at its own cap is followed by the next; an outage or
+driven to it, and the full plan's `cap:` line says so with the lanes it has left
+(`loop.ReadDrainProgress`), so it never reads none above a `drain:` line naming a cap
+(iss-2612071552396111). A drain that ends at its own cap is followed by the next; an outage or
 origin ends no drain a bounded drive works, since its move waits them out inside it
 (dcn-2611282046227426). The drive says "began drain <n> of this drive", and its next
 move begins a drain, which resolves its
@@ -546,7 +556,10 @@ drain holding it has ended (`clearKeptSkips`). A list a drive left by dying is n
 drain without it. The drive's end and its state's lane counts sum every drain it worked
 (`terminal.driveCounts`), and a re-execution carries the sum of the drains it went on past
 (`TerminalOptions.Carried` and `Folded`), as it carries its lanes opened. The
-start names the drain it finds, with its age (`loop.DrainAgeLine`). The
+start names the drain it finds, with its age (`loop.DrainAgeLine`), in the plan; after the
+yes it says it in short facts with this machine's day and clock (`loop.DrainShortLine`),
+and the approval prompts' notice as one short line, kept whole in the log
+(iss-2612071558432120). The
 yes names the end, as a time and not a limit on what
 is spent, the run ends at that time with the lane on its branch and its reservation
 released, an agent in a call finishing that call first, and until then no limit, outage
@@ -566,7 +579,18 @@ origin is never given up on (`DrainOptions.KeepWaiting`); and a shared outage an
 session gave up on holds the run until it is cleared. A limit the live check meets, and a
 launch that came to no verdict on any check (`runner.LimitError`, `runner.NoVerdictError`),
 are waited out the same way, the settings checked before each probe, and the check run
-again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. Under a bound `Failure.Blame` says what a
+again (`loop.WaitOutProof`); only a verdict, or no harness to run, is refused then. A
+launch the harness answers with `authentication_failed`, or whose failed result names
+API status 401 in `api_error_status`, is such a verdict, at the live
+check, a re-proof, a probe or any stage (`runner.LoginError`, `runner.ReasonLogin`): the
+separate login has lapsed, which only a person can renew, so the drive waits nothing out
+and ends on one line (`loop.LoginLapsed`) naming the profile, the login steps
+(`runner.LoginSteps`: `CLAUDE_CONFIG_DIR=<profile dir> claude`, then the harness's `/login`
+on the subscription account, a session already showing API Usage Billing being not that
+login, then `/exit`) and the command that carries it on to the same end
+(iss-2612071552382466, iss-2612071555493218). A profile with no login at all is refused
+with the same steps and the profile's own directory, never a placeholder
+(iss-2612071554421797). Under a bound `Failure.Blame` says what a
 failed launch shows of its work. An answer the contract refused is the work's. A launch
 that spent, read on every exit, may have lost the service afterwards, so spend decides
 nothing by itself. With nothing spent, a launch that was retrying the model service, or a
@@ -787,7 +811,9 @@ standing; which of them a headless agent really emits is unobserved, so the firs
 run meets, and the first of each other kind of failure that may be one, leave a
 `drive-limit-` or `drive-suspect-<kind>-` evidence file in the local tier's logs: the exit, the stream's shape with
 identifiers dropped and free text reduced to its length, the redacted first stderr line,
-the reset read, the loop's decision, each probe's answer and when the run resumed. What the
+the reset read, the loop's decision, each probe's answer and when the run resumed. The line
+naming the file says what it holds in plain words (`evidenceWords`, iss-2612071554240041),
+the kind's code name staying in the file's name. What the
 harness wrote is redacted before it is cut; a file stops taking that detail at 64 KiB and
 goes on taking the answers; the newest twenty of a kind are kept.
 
@@ -1131,8 +1157,10 @@ its stage's home to itself. A credential variable the harness would bill
 through refuses the start, naming itd-2611011230226453, and so does a start from
 inside an agent's own session.
 
-A stop takes two presses. The first interrupt, hang-up or termination leaves the
-drive's context live, so the agent in a call finishes that call and its receipt is
+A stop takes two presses. The first interrupt, hang-up or termination is said first, the
+stop waiting on its notice for a second at most so the end it brings stands below it,
+one line before the first move and two short ones after it (`driveStopLines`,
+iss-2612071556025819); it leaves the drive's context live, so the agent in a call finishes that call and its receipt is
 recorded; the run then takes the stop in its order, saving the lane's uncommitted work
 aside and releasing its reservation and claims so a peer may take the issue up, leaves
 the lane on its branch, and names the run, the lane and the command that resumes it.

@@ -423,16 +423,17 @@ func TestALaunchThatSpentThenLostTheConnectionIsTheProbes(t *testing.T) {
 	}
 }
 
-// TestAFailedLaunchNamesTheAPIStatusItsResultNamed: an expired login reads as what it
-// is, in abcd's words and with nothing but a plain status repeated.
+// TestAFailedLaunchNamesTheAPIStatusItsResultNamed: a status the API answered reads as
+// what it is, in abcd's words and with nothing but a plain status repeated. (A 401 is
+// the login, TestALapsedLoginReadsAsTheLoginOnAStage.)
 func TestAFailedLaunchNamesTheAPIStatusItsResultNamed(t *testing.T) {
-	f := newFake(t, "api401-exit", Claude)
+	f := newFake(t, "api404-exit", Claude)
 	_, _, err := newClaude("").Run(context.Background(), f.request("implementer"))
 	var fl *Failure
-	if !errors.As(err, &fl) || !strings.Contains(fl.Detail, "API status 401") {
+	if !errors.As(err, &fl) || !strings.Contains(fl.Detail, "API status 404") {
 		t.Fatalf("err = %v", err)
 	}
-	if strings.Contains(fl.Detail, "please log in") {
+	if strings.Contains(fl.Detail, "no such model") {
 		t.Fatalf("the detail is abcd's: %q", fl.Detail)
 	}
 	odd := &Failure{Reason: ReasonFailed, Detail: "exited"}

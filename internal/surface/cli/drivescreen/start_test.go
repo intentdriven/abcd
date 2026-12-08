@@ -289,10 +289,10 @@ func TestTheStartHeaderNamesTheEligibleIssuesAndTheClock(t *testing.T) {
 		issues int
 		want   string
 	}{
-		{Frame{Cols: 50, UTF8: true}, 9, "abcd drain --drive · 9 issues · started 09:00"},
-		{Frame{Cols: 80}, 1, "abcd drain --drive - 1 issue - started 09:00"},
-		{Frame{UTF8: true}, 9, "abcd drain --drive - 9 issues - started 2026-12-02T08:00:00Z"},
-		{Frame{Cols: 80, UTF8: true}, 0, "abcd drain --drive · 0 issues · started 09:00"},
+		{Frame{Cols: 50, UTF8: true}, 9, "abcd drain --drive · 9 eligible · started 09:00"},
+		{Frame{Cols: 80}, 1, "abcd drain --drive - 1 eligible - started 09:00"},
+		{Frame{UTF8: true}, 9, "abcd drain --drive - 9 eligible - started 2026-12-02T08:00:00Z"},
+		{Frame{Cols: 80, UTF8: true}, 0, "abcd drain --drive · 0 eligible · started 09:00"},
 		{Frame{Cols: 80, UTF8: true}, -1, "abcd drain --drive · started 09:00"},
 	} {
 		if got := HeaderLine(c.f, c.issues, at); got != c.want {
@@ -327,5 +327,16 @@ func TestLogLinesAreTwoAtFiftyColumnsAndOneAtEighty(t *testing.T) {
 	}
 	if got := LogLines(Frame{}, rel); len(got) != 1 || got[0] != "log "+rel {
 		t.Errorf("plain output says the path in one line: %q", got)
+	}
+}
+
+// TestTheHeaderSaysTheCountIsOfTheEligible: the count after the yes is of the
+// eligible issues, below the ledger's open count, and the header says so
+// (iss-2612071554256792).
+func TestTheHeaderSaysTheCountIsOfTheEligible(t *testing.T) {
+	at := time.Date(2026, 12, 7, 15, 50, 0, 0, time.UTC).In(time.FixedZone("here", 0))
+	got := HeaderLine(Frame{Cols: 80, UTF8: true}, 988, at)
+	if want := "abcd drain --drive · 988 eligible · started 15:50"; got != want {
+		t.Errorf("the header reads %q, want %q", got, want)
 	}
 }

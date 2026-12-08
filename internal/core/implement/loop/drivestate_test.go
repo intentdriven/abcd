@@ -712,7 +712,7 @@ func TestAJudgesCallNamesTheJudgementNotTheLastLane(t *testing.T) {
 	}
 	judges, after := 0, false
 	for i, l := range log {
-		if l != "starting the "+RoleDrainJudge {
+		if !strings.HasPrefix(l, "judging iss-") {
 			continue
 		}
 		judges++

@@ -74,6 +74,11 @@ func fakeSession(mode string) int {
 		return 1
 	case "session-fails":
 		return 1
+	case "session-auth-failed":
+		// A login past its time limit (iss-2612071552382466), a synthetic stream.
+		fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true,"session_id":"s"}`)
+		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again","session_id":"s"}`)
+		return 1
 	case "session-result":
 		fmt.Println(`{"type":"result","subtype":"error_during_execution","is_error":true,"result":"gave up","session_id":"s"}`)
 		return 0

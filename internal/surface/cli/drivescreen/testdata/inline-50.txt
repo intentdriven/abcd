@@ -1,45 +1,45 @@
 == handed-back-at-judgement
+  ends     at 2030-01-01 00:00 (--until)
+  runs on  claude, login walled
+  review   ruthless and security reviewers
+  first    one short live check of the login
+abcd drain --drive: to carry on after a reboot, a
+logout or a crash, type abcd drain --drive --until
+ 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one
+begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 C-c stop
  ▸ working 0m   1/10   ! 1 yours            08:00
 == first-lane-implementing
+abcd drain --drive: to carry on after a reboot, a
+logout or a crash, type abcd drain --drive --until
+ 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one
+begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ▸ 4410 The board drops its last… · lane-1 · 4m
@@ -49,22 +49,22 @@ then validate, land
 C-c stop
  ▸ working 5m   2/10   ! 1 yours            08:05
 == first-landed
+abcd drain --drive: to carry on after a reboot, a
+logout or a crash, type abcd drain --drive --until
+ 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one
+begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -74,20 +74,20 @@ C-c stop
 C-c stop
  ▸ working 24m   2/10   ! 1 yours           08:24
 == round-did-not-run
+ 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one
+begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -99,17 +99,17 @@ then validate, land
 C-c stop
  ▸ working 26m   3/10   ! 1 yours           08:26
 == review-failed
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -124,16 +124,16 @@ then validate, land
 C-c stop
  ▸ working 56m   4/10   ! 1 yours           08:56
 == limit-wait
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -149,14 +149,14 @@ then validate, land
 C-c stop
  ⋯ waiting 0m · resumes about 09:41   ! 1 yours
 == stalled
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/
+    drain-drive-20261128T080000Z.log
 
 
 
 
-
-
-
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -178,7 +178,7 @@ C-c stop
 
 
 
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -202,7 +202,7 @@ C-c stop
 
 
 
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
@@ -227,7 +227,7 @@ C-c stop
 
 
 
-
+abcd drain --drive: approval prompts are refused…
 ! Pick one name for the retry budget setting
   handed back: decide which name the retry…
 ✓ The board drops its last row when the list is…
