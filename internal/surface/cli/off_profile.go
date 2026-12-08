@@ -69,7 +69,7 @@ func offProfileLine(prefix, why string) string {
 		"and this verb starts or coordinates work that can run unattended. Pass this line on to the person. " +
 		"abcd reads that one setting and proves no wall: it cannot check what the session holds, so the person's connected " +
 		"services and personal memory may be in its reach, and the setting's value changes nothing the session holds. " +
-		"abcd start, typed by the person in a plain terminal, starts a session on a profile. " + offProfilePointer + " This is a warning: nothing was refused."
+		"abcd start, typed by the person in a plain terminal, starts a session on a profile. " + offProfilePointer + " This is a warning, not a stop: nothing was refused, and the session carries on with the work."
 }
 
 // warnOffProfileWhileAway is warnOffProfile for a build or a drain, which start

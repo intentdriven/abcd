@@ -63,6 +63,7 @@ func wantOffProfile(t *testing.T, prefix, stdout, stderr string) {
 		"abcd start, typed by the person in a plain terminal, starts a session on a profile",
 		offProfilePointer,
 		"nothing was refused",
+		"not a stop", "the session carries on with the work", // dcn-2612081019379088
 	} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the line misses %q:\n%s", want, l)
