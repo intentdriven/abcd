@@ -362,3 +362,18 @@ func TestExplainInputRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestExplainCutsNoRealCommandsFlags: no command of the tree has its flag
+// list cut in explain's text answer, since a cut flag's whole help, which
+// the verb's own --help leaves to explain, would then be on no page but
+// --json. A command that outgrows the bound fails here, naming it.
+func TestExplainCutsNoRealCommandsFlags(t *testing.T) {
+	facts := CommandFacts()
+	for _, f := range facts {
+		for _, l := range explainLines(f, explainHidden(facts, f.Path), explainInherited(facts, f.Path)) {
+			if strings.Contains(l, "more; `abcd explain") {
+				t.Errorf("%s: explain cuts its flag list: %s", f.Path, strings.TrimSpace(l))
+			}
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/textwidth"
+	"github.com/spf13/pflag"
 )
 
 // verbhelp_test.go holds the per-verb help to the CLI output style: every
@@ -69,5 +70,43 @@ func TestModeVerbHelpMatchesItsGolden(t *testing.T) {
 	}
 	if got := verbHelpAt(t, 80, "mode"); got != string(want) {
 		t.Errorf("abcd mode --help differs from testdata/verb-help-mode.golden:\n--- got\n%s--- want\n%s", got, want)
+	}
+}
+
+// TestPersonFlagPhrasesNameRealFlags: every hand-written phrase names a flag
+// the tree has, so a renamed flag or command cannot leave its phrase behind
+// and the first-clause cut silently take its place; and each phrase keeps
+// within the help's width beside its flag.
+func TestPersonFlagPhrasesNameRealFlags(t *testing.T) {
+	root := NewRootCommand()
+	for key, phrase := range personFlagPhrases {
+		path, flag, ok := strings.Cut(key, " --")
+		if !ok {
+			t.Errorf("%q is not \"<command path> --<flag>\"", key)
+			continue
+		}
+		c, _, err := root.Find(strings.Fields(strings.TrimPrefix(path, "abcd")))
+		if err != nil || c.CommandPath() != path || c.Flags().Lookup(flag) == nil {
+			t.Errorf("%q names no flag of the tree", key)
+			continue
+		}
+		if w := textwidth.Columns("    --" + flag + "  " + phrase); w > verbHelpMaxColumns {
+			t.Errorf("%q runs to %d columns beside its flag", key, w)
+		}
+	}
+}
+
+// TestFlagPhraseReadsPastAOneWordCut: a usage whose first clause is one word
+// before its separator reads on past it, so the phrase is never the bare
+// verb ("Refuse", "Remove").
+func TestFlagPhraseReadsPastAOneWordCut(t *testing.T) {
+	for usage, want := range map[string]string{
+		"refuse (exit 1) unless the catalog pins it; without it, a dirty tree refuses": "Refuse unless the catalog pins it",
+		"remove: comma-separated ids to drop from blocked_by; each must be listed":     "Remove comma-separated ids to drop from blocked_by",
+		"the run to step (run-<16 digits>); the one run in progress when omitted":      "The run to step",
+	} {
+		if got := flagPhrase("abcd widget", &pflag.Flag{Name: "x", Usage: usage}); got != want {
+			t.Errorf("flagPhrase(%q) = %q, want %q", usage, got, want)
+		}
 	}
 }

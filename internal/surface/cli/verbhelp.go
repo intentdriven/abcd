@@ -51,11 +51,31 @@ func verbPhrase(cmd *cobra.Command) string {
 	return strings.TrimSuffix(s, ".")
 }
 
-// flagPhrase is a flag's short phrase: the common one, else the first clause
-// of its usage, cut at the first "; ", " (", ": " or " — ", its first letter
-// capitalised.
-func flagPhrase(f *pflag.Flag) string {
+// personFlagPhrases are the hand-written phrases of the flags whose usage
+// says who may use them or what risk they take past its first clause, keyed
+// "<command path> --<flag>": the first-clause cut would drop exactly that.
+// TestPersonFlagPhrasesNameRealFlags holds every key to a flag of the tree.
+var personFlagPhrases = map[string]string{
+	"abcd build --take-over":         "Move your own reservation here; never another person's",
+	"abcd decide --reviewed":         "Mark a decision reviewed; the person's own act",
+	"abcd drain --take-over":         "Move your own reservations here; never another person's",
+	"abcd embargo close --approve":   "The text's digest; only on the person's yes to it",
+	"abcd embargo publish --approve": "The plan's digest; only on the person's yes to it",
+	"abcd land --approve":            "Record the facilitator's approval; the person's own act",
+	"abcd launch ship --allow-dirty": "Cut from an uncommitted tree, waiving that gate alone",
+	"abcd update news --seen":        "Record that the person read the news; only once shown",
+}
+
+// flagPhrase is a flag's short phrase on the command at path: the common one,
+// a hand-written one (personFlagPhrases), else the first clause of its usage,
+// cut at the first "; ", " (", ": " or " — ", its first letter capitalised. A
+// cut that would leave one word ("refuse (exit 1) unless…", "remove: the ids
+// to drop…") reads past that separator instead.
+func flagPhrase(path string, f *pflag.Flag) string {
 	if p, ok := commonFlagPhrases[f.Name]; ok {
+		return p
+	}
+	if p, ok := personFlagPhrases[path+" --"+f.Name]; ok {
 		return p
 	}
 	s := strings.TrimSpace(f.Usage)
@@ -65,9 +85,23 @@ func flagPhrase(f *pflag.Flag) string {
 		s = rest
 	}
 	for _, sep := range []string{"; ", " (", ": ", " — "} {
-		if i := strings.Index(s, sep); i > 0 {
-			s = s[:i]
+		i := strings.Index(s, sep)
+		if i <= 0 {
+			continue
 		}
+		if !strings.Contains(s[:i], " ") {
+			switch sep {
+			case " (":
+				if j := strings.Index(s[i:], ") "); j > 0 {
+					s = s[:i] + " " + s[i+j+2:]
+					continue
+				}
+			case ": ":
+				s = s[:i] + " " + s[i+2:]
+				continue
+			}
+		}
+		s = s[:i]
 	}
 	s = strings.TrimRight(s, ".,;:")
 	if s == "" {
@@ -193,7 +227,7 @@ func renderPlainVerbHelp(w io.Writer, cmd *cobra.Command, f summary.Frame) {
 			if fl.Shorthand != "" {
 				label = "-" + fl.Shorthand + ", " + label
 			}
-			flags = append(flags, row{label, flagPhrase(fl)})
+			flags = append(flags, row{label, flagPhrase(cmd.CommandPath(), fl)})
 		})
 	}
 	addFlags(cmd.LocalFlags())
