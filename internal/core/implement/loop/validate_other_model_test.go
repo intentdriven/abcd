@@ -427,6 +427,21 @@ func TestAReviewerReturnIsCheckedOnEveryModelItHolds(t *testing.T) {
 			t.Fatalf("the line says both: %q, want %q", got, want)
 		}
 	})
+	t.Run("a return naming another model with words after it", func(t *testing.T) {
+		// iss-2612081036121053: the line holds more than a model, and the
+		// refusal says so rather than blaming the writer's model.
+		repo, id := otherModelRun(t, "", writer)
+		a := stepAwait(t, repo, id, DefaultStages(), Options{})
+		body := strings.TrimPrefix(reviewerReturn("SHIP"), testReviewerModelLine)
+		err := hand(t, repo, id, a, ReviewerModelPrefix+" anthropic/claude-haiku-4-5 (effort high)\n\n"+body, reported("claude-haiku-4-5"))
+		r := mustRefusal(t, err)
+		if !strings.Contains(r.Reason, "the model alone") || strings.Contains(r.Reason, "counts as a writer's") {
+			t.Fatalf("the refusal says the line must name the model alone, and does not blame the writer's: %+v", r)
+		}
+		if v := validatorAt(t, repo.Root(), id, a.Receipt); v.Verdict != "" {
+			t.Fatalf("no verdict is recorded: %+v", v)
+		}
+	})
 	t.Run("a return naming the model it was asked for", func(t *testing.T) {
 		repo, id := otherModelRun(t, "", writer)
 		a := stepAwait(t, repo, id, DefaultStages(), Options{})
