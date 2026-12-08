@@ -78,7 +78,11 @@ points agy at another configuration directory in print mode.
   `invoke_subagent`, `manage_subagents`). They also deny reads and writes of the
   home agy runs in and of the person's real home by its absolute path,
   computed at each launch from the account database and never written into a
-  record, a receipt or a committed file. The hook's known set is `run_command`,
+  record, a receipt or a committed file. The tree, the added directories and
+  the profile sit under that home, and agy ranks a deny above an allow, so the
+  deny names, at each level from the real home down to each of them, every
+  entry not on the path to one; the gate step's live run shows the tree still
+  reachable through the hook under these rules. The hook's known set is `run_command`,
   the file tools below, and the turn-control tools the gate step's live run
   shows a turn needs (`finish` among them). A run whose `init.tools` names a
   tool in neither the known set nor the deny list (a later agy adding one) is
@@ -239,7 +243,8 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    for now, an empty `mcp_config.json` and `config.json` with the swarm plugin
    off; the inline settings (default mode, `request-review`, no allow rule, the
    deny-by-default list of the Approach and the person's real home by absolute
-   path, computed at launch); a run whose `init.tools` names a tool in neither
+   path, computed at launch, less the paths to the tree, the added directories
+   and the profile); a run whose `init.tools` names a tool in neither
    set stopped and failed; the refusal of a launch where `.agents/`, `.agent/`,
    `_agents/`, `_agent/` or `.gemini/` sits in the tree or in any directory
    above it up to the filesystem root, naming the path; and the record's list
@@ -248,7 +253,7 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    refused until step 5, and the key route until step 6. `fakeHarness` learns
    `agy`.
    - packages: internal/core/runner/antigravity_seal.go, internal/core/runner/antigravity.go, internal/core/runner/profile.go, internal/surface/cli/start.go, commands/start.md
-   - tests: antigravity_test: the exact argv; a hostile-repository test modelled on TestOpenCodeIsSealedAgainstAHostileRepository: each customization folder, at the root, nested, ignored and in a parent directory above the tree, refused by path before the fake starts; a tree with only AGENTS.md and GEMINI.md launched and both named; the profile's home holds abcd's files and nothing of the person's; the settings carry no allow rule and no automatic mode, deny every tool of the recorded init.tools outside the known set and the person's real home by absolute path, and that path appears in no record or receipt; an init event naming an unknown tool stops the run naming it; a sign-in route with no profile refused naming runner.antigravity.profile; a second antigravity profile refused; a role granted the shell or the file tools still refused
+   - tests: antigravity_test: the exact argv; a hostile-repository test modelled on TestOpenCodeIsSealedAgainstAHostileRepository: each customization folder, at the root, nested, ignored and in a parent directory above the tree, refused by path before the fake starts; a tree with only AGENTS.md and GEMINI.md launched and both named; the profile's home holds abcd's files and nothing of the person's; the settings carry no allow rule and no automatic mode, deny every tool of the recorded init.tools outside the known set and the person's real home by absolute path while leaving the paths to the tree, the added directories and the profile open, and that path appears in no record or receipt; an init event naming an unknown tool stops the run naming it; a sign-in route with no profile refused naming runner.antigravity.profile; a second antigravity profile refused; a role granted the shell or the file tools still refused
    - needs: 2
 4. **The live gate**
    A live run on a signed-in antigravity profile, the person's sign-in and one
@@ -258,7 +263,8 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    input it was given. It must show that each leaves a shell call unrun, and
    that a tool outside the known set is denied; it reads the file tools'
    argument names and the turn-control tools a turn needs from the logged
-   inputs, and whether agy's rule vocabulary names each denied tool. The run's
+   inputs, whether agy's rule vocabulary names each denied tool, and that the
+   tree stays reachable through the hook under the home deny. The run's
    result is recorded in this step's pull request, and the logged inputs,
    redacted as the Testdata streams are (conversation id fixed, paths neutral,
    no account), are committed as `internal/core/runner/testdata/agy-hook-1.5.26.jsonl`.

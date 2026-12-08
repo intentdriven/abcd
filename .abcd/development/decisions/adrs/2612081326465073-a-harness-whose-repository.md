@@ -86,7 +86,8 @@ only on these four terms.
    of its own, so abcd's guard hook is the only approver of any tool call. The
    inline settings deny every tool the hook does not know, and reads and
    writes of the person's real home by its absolute path, computed at each
-   launch and never written into a record. A hook that crashes, times out or
+   launch and never written into a record, less the paths to the tree, the
+   directories the launch adds and the profile, which may sit under it. A hook that crashes, times out or
    answers something unreadable must leave the call unrun, and the hook denies
    every tool it does not know. This binds the build and is unconfirmed for
    agy: its documentation has a failing hook fall back to the permission
