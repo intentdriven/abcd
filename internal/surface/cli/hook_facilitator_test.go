@@ -77,6 +77,47 @@ func TestPromptRouterFacilitatorLineBesideAway(t *testing.T) {
 	}
 }
 
+// TestAwayBlockLandingFollowsTheFacilitatorMode (iss-2612080902589719,
+// dcn-2612080902430433, dcn-2612080932075101): the away block sent with the
+// technical facilitator on auto lacks the person-only landing line and carries
+// the line saying auto grants landing; sent with the mode human, it keeps the
+// landing line, which leaves the arming to the person, and no grant.
+func TestAwayBlockLandingFollowsTheFacilitatorMode(t *testing.T) {
+	const landingLine = "arming or merging a pull request, which waits for the person"
+	const grantLine = "auto grants landing your own finished work"
+	for _, c := range []struct {
+		mode        string
+		want, avoid string
+	}{
+		{"auto", grantLine, landingLine},
+		{"human", landingLine, grantLine},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			root := mergingCheckout(t, `{"facilitator": {"mode": "`+c.mode+`"}}`)
+			gitAt(t, root, "config", "--local", "user.name", "Alice")
+			ownHookBudgets(t, 10*time.Second)
+			setAway(t)
+			for _, hook := range []struct{ name, payload string }{
+				{"prompt-router", awayPromptPayload("fl-"+c.mode, root, "hello")},
+				{"session-start", awayStartPayload("fs-"+c.mode, root, "startup")},
+			} {
+				so, stderr, err := runSplit(t, hook.payload, "hook", hook.name)
+				if err != nil {
+					t.Fatalf("%s: %v\n%s", hook.name, err, stderr)
+				}
+				text := decodePromptHook(t, so).Context
+				assertAwayBlock(t, hook.name+" under "+c.mode, text)
+				if !strings.Contains(text, c.want) {
+					t.Errorf("%s under %s: the away block misses %q:\n%s", hook.name, c.mode, c.want, text)
+				}
+				if strings.Contains(text, c.avoid) {
+					t.Errorf("%s under %s: the away block carries %q:\n%s", hook.name, c.mode, c.avoid, text)
+				}
+			}
+		})
+	}
+}
+
 // TestPromptRouterNoFacilitatorLineUnlessAuto: human, no configuration, and
 // an auto written only in the working tree send no line: the setting is read
 // the way the status line reads it, from the last-fetched default branch and

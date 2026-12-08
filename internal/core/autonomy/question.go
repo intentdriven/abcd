@@ -17,15 +17,16 @@ import "strings"
 // prose) says the same thing.
 
 // personOnlyActs are the acts only the person may approve, in the spec's
-// order, each one line, the catch-all last.
+// order, each one line, the catch-all last. The landing line is not among
+// them: it depends on the facilitator's mode (humanLandingAct), and the route
+// puts it in its place, after the release sign-off.
 var personOnlyActs = []string{
 	"an embargo close's `--approve <digest>`, passed only after the person has read the text and said yes in their own session: never supply it on your own",
 	"the embargo triage verdict, which is the person's decision",
 	"the drain's hand-back, which is a person's decision",
 	"the confirmed apply verb for remote configuration",
 	"a release sign-off: a cut, or a step of one, that asks for the person by name, or that no standing instruction of theirs allows (a standing permission for automatic cuts stands, and the away mode adds none)",
-	"pushing, opening or merging a pull request without a standing instruction of the person's that allows it: the away mode is never that instruction",
-	"publishing anything, changing a repository's visibility, or posting a comment or message outward, other than a pull request a standing instruction allows",
+	"publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work as this route allows",
 	"adding a dependency",
 	"a secret, a credential or an App",
 	"a step only a website or a browser can do",
@@ -35,16 +36,43 @@ var personOnlyActs = []string{
 	"any other act a command page or a brief invariant names as the person's",
 }
 
+// humanLandingAct is the person-only list's landing line while the technical
+// facilitator is not on auto (dcn-2612080932075101), and autoLandingGrant the
+// line that replaces it under auto (dcn-2612080902430433).
+//
+// Under auto the mode itself grants landing, which settles the route
+// adr-2610240850193281 proposed for a grant the person sets: the facilitator's
+// mode is one setting, and auto applies to everything it governs, so there is
+// no separate grant (dcn-2612080928283552, P1). The landing gates still hold.
+var (
+	humanLandingAct  = "arming or merging a pull request, which waits for the person while the technical facilitator is not on auto: once your finished work passes the landing gates (the review receipts and a passing preflight), push its branch and open its pull request, then leave it unarmed: the person arms it (dcn-2612080932075101), and the away mode adds nothing to this"
+	autoLandingGrant = "The technical facilitator is on auto, and auto grants landing your own finished work"
+)
+
+// autoLandingLine is the whole grant line under auto. It says that the guard
+// and land judge the mode as origin's default branch holds it, while the line
+// is chosen from the copy's last fetch (landing.AutoForSessions), so a stale
+// local ref cannot promise an act the guard then refuses.
+const autoLandingLine = " (dcn-2612080902430433): once it passes the landing gates (the review receipts and a passing preflight), push its branch, open its pull request, arm it and let it merge, and close your own pull request a merged change has superseded, without queuing it or asking. The facilitator's mode grants it, never the away mode. This line reads the mode from this copy's last fetch, while the guard and abcd land judge the mode as origin's default branch holds it: where they refuse a landing, their reading stands, so queue the step instead."
+
 // QuestionRoute is how a question is routed while the person is away, one
 // line each: the queue route and the person-only acts, then the decide route
 // for every other question, then that nothing detects the act and the away
-// mode grants nothing. A front door puts its own head line above it.
-func QuestionRoute() string {
+// mode grants nothing. A front door puts its own head line above it. auto is
+// whether facilitator.mode resolves to auto for the repository, as the
+// prompt hook's facilitator line reads it.
+func QuestionRoute(auto bool) string {
 	var b strings.Builder
 	b.WriteString("Route the question by the act it asks about, not by its chip.\n")
 	b.WriteString("Queue it with `abcd mode queue \"<step>\"` for the person's return, and carry on with other work, when it asks about an act only the person may approve:\n")
 	for _, a := range personOnlyActs {
 		b.WriteString("- " + a + ";\n")
+		if !auto && strings.HasPrefix(a, "a release sign-off") {
+			b.WriteString("- " + humanLandingAct + ";\n")
+		}
+	}
+	if auto {
+		b.WriteString(autoLandingGrant + autoLandingLine + "\n")
 	}
 	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\"`, with its grounds and how to reverse it; then carry on.\n")
 	b.WriteString("Nothing detects the act for you: classify your own question from this list. The away mode grants no rights, so it never allows an act on the list.")

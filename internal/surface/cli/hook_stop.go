@@ -263,6 +263,12 @@ nothing.`,
 				SessionCrons: p.SessionCrons, BackgroundTasks: p.BackgroundTasks, Cap: stopBlockCap(cmd.ErrOrStderr()),
 				Location: loc,
 			}
+			// The facilitator's mode, while away: under auto the question
+			// reason's route grants the agent's own landing
+			// (iss-2612080902589719). A failed read is human.
+			if away && awayErr == nil {
+				in.FacilitatorAuto = facilitatorAuto(ctx, cmd.ErrOrStderr(), root)
+			}
 			// The session's state is read first, under a short bound of its
 			// own: the findings part needs it to know whether the person is
 			// talking to this session. It is read while present too, so the

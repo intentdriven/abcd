@@ -31,10 +31,12 @@ Bare invocation is read-only. Run:
 Then tell the user the `state`. An absent store reads as `managed`; outside any git checkout the print form refuses (exit 2), because there is no repository whose state could be read.
 
 While an away record holds (below), the JSON also carries `away`: `until`,
-the time the away mode ends, `open_ended`, and `queued`, how many steps wait
-for the person's return; the plain form shows them beneath the state, as
-`away until Mon 19 Oct 09:00` with `2 steps queued` under it. Tell the user
-both. With no away record holding, `away` is absent and the plain form shows
+the time the away mode ends, `open_ended`, `queued`, how many steps wait
+for the person's return, and `steps`, those steps oldest first, each with `at`
+and `step`; the plain form shows them beneath the state, as
+`away until Mon 19 Oct 09:00` with `2 steps queued` under it, and
+`abcd mode --list` prints each step with when it was queued under its own
+heading, above the prompts. Tell the user both. With no away record holding, `away` is absent and the plain form shows
 the state alone.
 
 When the host's approval prompts met nobody at the terminal in the last 24
@@ -122,8 +124,15 @@ working tree), every prompt carries one line saying so, whether or not the
 person is away. Act on it: decide a technical question and record it with
 `abcd decide` instead of asking it, and do not hold finished work for a person
 to read. An act a command page reserves to the person is still theirs: it
-waits for them and holds back nothing else, so carry on with the rest. The
-line grants nothing a standing instruction does not.
+waits for them and holds back nothing else, so carry on with the rest. Auto
+is itself the person's standing permission to land your own finished work:
+once the landing gates pass (the review receipts and a passing preflight),
+push its branch, open its pull request, arm it and let it merge, without
+queuing a step; the away block's list says so. That list reads the mode from
+this copy's last fetch, while the guard and `abcd land` judge it as origin's
+default branch holds it: where they refuse a landing, their reading stands, so
+queue the step. With the mode not on auto, you
+push and open, and the person arms it.
 
 ## The away mode — `autonomous`, `queue`, `back`
 

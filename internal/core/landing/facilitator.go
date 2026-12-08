@@ -35,7 +35,10 @@ package landing
 //     nothing until an approval of its head counts, in either mode; then the
 //     mode decides as for a maintainer's;
 //   - human arms a maintainer's pull request only once an approval of its head
-//     counts, and until then says it waits for the technical facilitator's;
+//     counts, and until then says it waits for the technical facilitator's
+//     and is ready for them to arm: with the facilitator not on auto, an
+//     agent pushes its finished, gated work and opens its pull request, and
+//     the person arms it (humanLandingRuling), here by their approval;
 //   - auto arms a maintainer's pull request only when a review receipt names
 //     its head, and otherwise names the commit with no recorded review pair. A
 //     delta's receipt names the head only while the delta stands (delta.go);
@@ -69,6 +72,11 @@ import (
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
+
+// humanLandingRuling is the ruling that, with the technical facilitator not
+// on auto, an agent with finished, gated work pushes its branch and opens the
+// pull request but does not arm it: the person arms it.
+const humanLandingRuling = "dcn-2612080932075101"
 
 // ApprovalsRelDir holds the technical facilitator's recorded approvals, one
 // file per commit named by its full object name, beside the review receipts.
@@ -770,7 +778,8 @@ func mergeGate(f gateFacts) gateDecision {
 			", so it waits for an approval of " + head + " (a forge review approving that commit by someone with write access other than its author, or abcd land --approve run by the facilitator), or for its author to land it: " + f.approvalWhy}
 	case !auto && f.approvedBy == "":
 		return gateDecision{why: modeText(f.mode) + ", so it waits for the technical facilitator's approval of " + head +
-			" (a forge review approving that commit by someone with write access other than its author, or abcd land --approve run by the facilitator): " + f.approvalWhy}
+			" (a forge review approving that commit by someone with write access other than its author, or abcd land --approve run by the facilitator): " + f.approvalWhy +
+			"; it is ready for the technical facilitator to arm, and the agent that landed it leaves it unarmed (" + humanLandingRuling + ")"}
 	case auto && f.reviewWhy != "" && f.reviewUnread:
 		return gateDecision{why: modeText(f.mode) + ", but the review receipts cannot be read (" + f.reviewWhy + "), so whether a review pair passed " + head + " is unknown and nothing is armed"}
 	case auto && f.reviewWhy != "":

@@ -365,3 +365,39 @@ func TestARecordIDOnTheVerdictLineNamesNoOtherCommit(t *testing.T) {
 		t.Fatalf("ReadVerdict = %q; want a Head: line over another commit in underscores refused", word)
 	}
 }
+
+// TestTheAtFormCountsAndTheRefusalNamesTheForm (iss-2612080930497114): the
+// verdict written as the bold word, then at and the full head, is the same
+// verdict as the word and the head in one bold span; a line that states no
+// verdict a validator writes is refused naming the accepted form and quoting
+// the line it read.
+func TestTheAtFormCountsAndTheRefusalNamesTheForm(t *testing.T) {
+	sha := strings.Repeat("ab12", 10)
+	section := func(line string) string { return "Reviewed head: " + sha[:9] + "\n\n### Verdict\n\n" + line + "\n" }
+	for line, want := range map[string]string{
+		"**APPROVE " + sha + "**":     "APPROVE",
+		"**APPROVE** at " + sha:       "APPROVE",
+		"**SHIP** at `" + sha + "`":   "SHIP",
+		"APPROVE at " + sha + " — ok": "APPROVE",
+	} {
+		got, err := ReadVerdict(section(line), sha)
+		if err != nil || got != want {
+			t.Errorf("%q: got %q, %v; want %s", line, got, err, want)
+		}
+	}
+	for _, line := range []string{"APPROVE at noon", "**APPROVE** at " + sha[:9]} {
+		if got, err := ReadVerdict(section(line), sha); err == nil {
+			t.Errorf("%q read as %q; want it refused", line, got)
+		}
+	}
+	line := "**LGTM** at " + sha
+	_, err := ReadVerdict(section(line), sha)
+	if err == nil {
+		t.Fatalf("%q was not refused", line)
+	}
+	for _, want := range []string{"**APPROVE <full sha>**", "### Verdict", "**APPROVE** at <full sha>", `"**LGTM** at ` + sha[:20]} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not carry %q: %v", want, err)
+		}
+	}
+}

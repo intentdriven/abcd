@@ -37,6 +37,16 @@ type modeAway struct {
 	Until     time.Time `json:"until"`
 	OpenEnded bool      `json:"open_ended"`
 	Queued    int       `json:"queued"`
+	// Steps are the queued steps themselves, oldest first, beside the count
+	// (iss-2612080930513119).
+	Steps []modeQueuedStep `json:"steps"`
+}
+
+// modeQueuedStep is one step queued for the person's return: when it was
+// queued and what it is.
+type modeQueuedStep struct {
+	At   time.Time `json:"at"`
+	Step string    `json:"step"`
 }
 
 // newModeCommand builds the `mode` verb — the front door onto
@@ -59,9 +69,12 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"mode ends, with how many steps are queued beneath; --json carries both under\n" +
 			"`away`, absent otherwise. Below that, it counts the host's approval prompts that\n" +
 			"met nobody at the terminal in the last 24 hours, by whether abcd refused them\n" +
-			"and the agent went on or they waited for an answer. --list shows one line each,\n" +
-			"newest first: whether it was refused or waited, what it wanted, since when and\n" +
-			"which session. --json carries them under `prompts`, absent when there are none.\n\n" +
+			"and the agent went on or they waited for an answer. --list shows the queued\n" +
+			"steps under a heading of their own, oldest first, each with when it was queued,\n" +
+			"then the prompts one line each, newest first: whether it was refused or waited,\n" +
+			"what it wanted, since when and which session. --json carries the steps under\n" +
+			"`away.steps` beside the count, and the prompts under `prompts`, absent when\n" +
+			"there are none.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
 			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
@@ -150,7 +163,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&list, "list", false, "list the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries them either way")
+	cmd.Flags().BoolVar(&list, "list", false, "list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way")
 	cmd.AddCommand(newModeAutonomousCommand(asJSON), newModeBackCommand(asJSON), newModeQueueCommand(asJSON))
 	return cmd
 }
@@ -193,7 +206,11 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 	if !away {
 		return nil
 	}
-	return &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: len(rec.Queue)}
+	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: len(rec.Queue), Steps: []modeQueuedStep{}}
+	for _, q := range rec.Queue {
+		a.Steps = append(a.Steps, modeQueuedStep{At: q.At, Step: termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)})
+	}
+	return a
 }
 
 // stateWords is the closed vocabulary as strings, for shell completion.

@@ -41,6 +41,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/interview"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/lifeboat"
@@ -2139,14 +2140,16 @@ outside the dedup ledger.`,
 			// reason, from the drain's root-commit lookup, and inside the
 			// hook's one deadline: the status read below takes what it leaves.
 			root := rulesRoot(cwd, cmd.ErrOrStderr())
-			away := readPromptAway(cmd.ErrOrStderr(), drained, root)
-			// The facilitator line (iss-2611211700231699): while
-			// facilitator.mode is auto, as the status line reads it, one
-			// line beside the away block saying what that means, on every
-			// prompt and inside the hook's one deadline.
+			// The facilitator's mode, read once inside the hook's one
+			// deadline: under auto the away block's route grants the
+			// agent's own landing (iss-2612080902589719), and the
+			// facilitator line (iss-2611211700231699), while it is auto,
+			// rides beside the away block on every prompt.
 			facCtx, facCancel := context.WithDeadline(context.Background(), deadline)
-			away.Block = joinBlocks(away.Block, promptFacilitatorLine(facCtx, cmd.ErrOrStderr(), root))
+			fac := promptFacilitator(facCtx, cmd.ErrOrStderr(), root)
 			facCancel()
+			away := readPromptAway(cmd.ErrOrStderr(), drained, root, fac.Mode == landing.ModeAuto)
+			away.Block = joinBlocks(away.Block, promptFacilitatorLine(fac))
 			// The conversation window (iss-2611260602137306): a prompt the
 			// person typed while away has this session read them as present
 			// for a while, and the agent is told so.
