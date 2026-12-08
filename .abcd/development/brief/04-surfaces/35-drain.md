@@ -916,8 +916,10 @@ checkout, and in one short live launch the tools the launch named, the approver 
 only server with the harness reporting it connected, no plugin but the harness's own
 built-ins (every plugin the harness synced from the account into the profile directory,
 read from its synced folder and its state file before each launch, is turned off by name in
-the launch's own settings, and one loaded all the same is refused named as synced from the
-account, with the restart that turns it off; iss-2612081401038761), no key, the guard refusing a command it is meant to refuse, the approver
+the launch's own settings, up to 256 of them, past which no launch starts; one loaded all
+the same is refused named as synced from the account, with the restart that turns it off,
+and every stage judges the plugins its own launch reports the same way, failing the stage
+on one not the harness's own; iss-2612081401038761), no key, the guard refusing a command it is meant to refuse, the approver
 having answered for the step that reads the shell, the home and the variable names a
 stage's shell shows, and a settings file in the working tree having no effect, since the
 launch's setting sources name the profile directory alone. That step reads the flags of

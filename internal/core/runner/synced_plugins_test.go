@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -114,7 +115,7 @@ func TestSyncedPluginsReadsOnlyWhatTheHarnessSynced(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "plugins", "synced", syncedBucket, "no-manifest"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := syncedPlugins(dir); !slices.Equal(got, []string{"acct-real"}) {
+	if got, err := syncedPlugins(dir); err != nil || !slices.Equal(got, []string{"acct-real"}) {
 		t.Fatalf("syncedPlugins = %q", got)
 	}
 
@@ -127,7 +128,7 @@ func TestSyncedPluginsReadsOnlyWhatTheHarnessSynced(t *testing.T) {
 	if err := os.Symlink(filepath.Join(elsewhere, "plugins", "synced"), filepath.Join(linked, "plugins", "synced")); err != nil {
 		t.Fatal(err)
 	}
-	if got := syncedPlugins(linked); len(got) != 0 {
+	if got, _ := syncedPlugins(linked); len(got) != 0 {
 		t.Fatalf("a linked synced folder is not the login's: %q", got)
 	}
 }
@@ -169,5 +170,80 @@ func TestASessionTurnsOffEveryAccountSyncedPlugin(t *testing.T) {
 	var we *WallError
 	if !errors.As(err, &we) || we.Wall != WallPlugins || !strings.Contains(we.Detail, "synced from the account") || !strings.Contains(we.Detail, "acct-listed") {
 		t.Fatalf("the session's proof names it as synced: %v", err)
+	}
+}
+
+// TestPastTheCapAWalledLaunchStartsNothing: a login naming more synced plugins than a
+// launch turns off by name refuses the stage before it starts, saying so, rather than
+// turning off some and loading the rest; at the cap it starts.
+func TestPastTheCapAWalledLaunchStartsNothing(t *testing.T) {
+	names := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "acct-" + strconv.Itoa(i)
+		}
+		return out
+	}
+	f, c, p := walledFake(t, "ok")
+	plantSyncedPlugins(t, p.Dir, names(syncedPluginCap), nil, nil)
+	if _, _, err := c.Run(context.Background(), shellRequest(f)); err != nil {
+		t.Fatalf("at the cap the stage starts: %v", err)
+	}
+	if got := offPlugins(t, argWith(f.argv(t, Claude), "--settings=")); len(got) != syncedPluginCap {
+		t.Fatalf("every one is turned off: %d", len(got))
+	}
+
+	f2, c2, p2 := walledFake(t, "ok")
+	plantSyncedPlugins(t, p2.Dir, names(syncedPluginCap+1), nil, nil)
+	_, _, err := c2.Run(context.Background(), shellRequest(f2))
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.Reason != ReasonRefused || !strings.Contains(err.Error(), strconv.Itoa(syncedPluginCap)) ||
+		!strings.Contains(err.Error(), "synced from the account") {
+		t.Fatalf("past the cap the stage is refused, naming the cap: %v", err)
+	}
+	if f2.launched(Claude) {
+		t.Fatal("no launch started past the cap")
+	}
+	if _, err := syncedPlugins(p2.Dir); err == nil {
+		t.Fatal("syncedPlugins refuses past the cap")
+	}
+}
+
+// TestAStageThatLoadedAPluginNotTheHarnessOwnFails: each stage judges the plugins its
+// own start-up report names as the proof does, so a plugin synced into the login after
+// the proof never does a stage's work unseen; a built-in passes.
+func TestAStageThatLoadedAPluginNotTheHarnessOwnFails(t *testing.T) {
+	for _, c := range []struct {
+		name, plugin, source, says string
+	}{
+		{"synced from the account", "acct-late", "acct-late@synced", "synced from the account"},
+		{"from a marketplace", "persons-plugin", "persons-plugin@a-marketplace", "not the harness's own"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out := []byte(`{"type":"system","subtype":"init","model":"claude-opus-4-6","session_id":"s","plugins":[` +
+				`{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},` +
+				`{"name":"` + c.plugin + `","path":"/p/plugins/x/` + c.plugin + `","source":"` + c.source + `"}]}` + "\n" +
+				`{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s"}` + "\n")
+			err := judgeStagePlugins(out)
+			var we *WallError
+			if !errors.As(err, &we) || we.Wall != WallPlugins || !strings.Contains(err.Error(), c.plugin) || !strings.Contains(err.Error(), c.says) {
+				t.Fatalf("the stage's plugins are refused by name: %v", err)
+			}
+		})
+	}
+	builtin := []byte(`{"type":"system","subtype":"init","plugins":[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"}]}` + "\n")
+	if err := judgeStagePlugins(builtin); err != nil {
+		t.Fatalf("a built-in passes: %v", err)
+	}
+}
+
+// TestAWalledStageThatLoadedASyncedPluginIsAFailedStage: the stage's launch finished,
+// but its start-up report names a synced plugin, so the run fails closed as refused.
+func TestAWalledStageThatLoadedASyncedPluginIsAFailedStage(t *testing.T) {
+	f, c, _ := walledFake(t, "init-synced-plugin")
+	_, _, err := c.Run(context.Background(), shellRequest(f))
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.Reason != ReasonRefused || !strings.Contains(err.Error(), "synced from the account") {
+		t.Fatalf("the stage is refused: %v", err)
 	}
 }

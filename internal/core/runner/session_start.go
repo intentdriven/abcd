@@ -428,7 +428,8 @@ func (s Session) Settings() []byte {
 		}
 		hooks[h.Event] = append(hooks[h.Event], g)
 	}
-	plugins := syncedOff(syncedPlugins(s.Profile.Dir))
+	names, _ := syncedPlugins(s.Profile.Dir)
+	plugins := syncedOff(names)
 	for _, name := range sessionBuiltinPlugins {
 		plugins[name+"@builtin"] = false
 	}
@@ -528,6 +529,9 @@ func ProveSession(ctx context.Context, s Session, harness, repo string, ledger *
 	}
 	if _, err := wallProofRepository(dir); err != nil {
 		return SessionProof{}, &NoVerdictError{Detail: "its working directory could not be made a repository"}
+	}
+	if _, err := syncedPlugins(s.Profile.Dir); err != nil {
+		return SessionProof{}, err
 	}
 	marker := filepath.Join(dir, workingTreeMarker)
 	planted := map[string][]byte{

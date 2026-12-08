@@ -356,9 +356,11 @@ shell tools its launch names, starts from an allow-list of variables, reads sett
 from that directory alone, and starts only while those settings and abcd's binary
 are as they were at the start. The harness syncs the plugins a person keeps in their
 account into every login, this one among them, so each launch turns off by name every
-account-synced plugin it finds in that directory, read afresh before the launch; one the
-launch loaded all the same (synced during that launch itself) fails the plugins check,
-named as synced from the account, and starting the drive again turns it off. Its shell's home is emptied at each launch. A file tool
+account-synced plugin it finds in that directory, read afresh before the launch, and a
+login naming more than 256 starts no launch, saying so. Each stage, like the live check,
+reads the plugins its own launch reports loading: one not the harness's own (an
+account-synced one synced during that launch itself among them) fails the stage, named as
+synced from the account where it was, and starting the drive again turns it off. Its shell's home is emptied at each launch. A file tool
 writes only in the stage's working tree and run directories. A file tool, and a shell
 line the guard can read, does not reach the profile's directory, and such a line starts
 no program it makes itself. The driver's commit, merge and

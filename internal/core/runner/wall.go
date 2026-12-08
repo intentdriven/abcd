@@ -403,7 +403,7 @@ const syncedReadCap = 16 << 20
 // their account never shapes a lane agent unseen. A link standing in for the
 // synced folder or a bucket is not read, and what cannot be read names nothing:
 // a plugin missed here still meets the check, which refuses it by name.
-func syncedPlugins(dir string) []string {
+func syncedPlugins(dir string) ([]string, error) {
 	seen := map[string]bool{}
 	add := func(name string) {
 		if syncedPluginRe.MatchString(name) {
@@ -453,7 +453,52 @@ func syncedPlugins(dir string) []string {
 			}
 		}
 	}
-	return slices.Sorted(maps.Keys(seen))
+	if len(seen) > syncedPluginCap {
+		return nil, &WallError{WallPlugins, fmt.Sprintf("the login holds %d plugins synced from the account, more than the %d a launch turns off by name, "+
+			"so none is started; turn some off in the account, which syncs them into every login", len(seen), syncedPluginCap)}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
+}
+
+// syncedPluginCap is the most account-synced plugins a launch turns off by name:
+// their settings ride on its command line, which the system bounds. Past it a
+// launch starts nothing, rather than turning off some and loading the rest.
+const syncedPluginCap = 256
+
+// judgeStagePlugins reads the plugins a stage's own start-up report names, as the
+// proof does, so a plugin synced into the login after the proof never does a stage's
+// work unseen: one that is not the harness's own fails the stage. Lines are read
+// leniently, and a report naming no plugins refuses nothing, since the proof alone
+// requires the list.
+func judgeStagePlugins(out []byte) error {
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev struct {
+			Type    string       `json:"type"`
+			Subtype string       `json:"subtype"`
+			Plugins []wallPlugin `json:"plugins"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil || ev.Type != "system" || ev.Subtype != "init" {
+			continue
+		}
+		for _, pl := range ev.Plugins {
+			if err := judgePlugin(pl); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// judgePlugin refuses a plugin a launch loaded that is not the harness's own, naming
+// one synced from the account as such.
+func judgePlugin(pl wallPlugin) error {
+	switch {
+	case pl.harnessOwn():
+		return nil
+	case strings.HasSuffix(pl.Source, syncedSource):
+		return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + syncedRefusal}
+	}
+	return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + ", which is not the harness's own"}
 }
 
 // syncedOff is the enabledPlugins entries that turn off each of names, synced
@@ -467,16 +512,16 @@ func syncedOff(names []string) map[string]bool {
 }
 
 // syncedSettings is a launch's own settings turning off every plugin synced into
-// the login at dir, nil when it holds none.
-func syncedSettings(dir string) []byte {
-	names := syncedPlugins(dir)
-	if len(names) == 0 {
-		return nil
+// the login at dir, nil when it holds none, and syncedPlugins' refusal past the cap.
+func syncedSettings(dir string) ([]byte, error) {
+	names, err := syncedPlugins(dir)
+	if err != nil || len(names) == 0 {
+		return nil, err
 	}
 	raw, _ := json.Marshal(struct {
 		Plugins map[string]bool `json:"enabledPlugins"`
 	}{syncedOff(names)})
-	return raw
+	return raw, nil
 }
 
 // syncedRefusal is what the plugins check says of a plugin synced from the account
@@ -1361,6 +1406,9 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	if c.approver == "" {
 		return &WallError{WallLaunch, "abcd cannot name its own binary to answer the launch's permission prompts"}
 	}
+	if _, err := syncedSettings(p.Dir); err != nil {
+		return err
+	}
 	claudeBin, err := c.launch.pinnedTo(p).admit(Claude, "claude", p.harnessGuards()...)
 	if err != nil {
 		return &WallError{WallLaunch, "the harness could not be run"}
@@ -1660,11 +1708,8 @@ func judgeWallProof(out []byte, named []string, shellHome string) error {
 				return err
 			}
 			for _, pl := range ev.Plugins {
-				if !pl.harnessOwn() {
-					if strings.HasSuffix(pl.Source, syncedSource) {
-						return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + syncedRefusal}
-					}
-					return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + ", which is not the harness's own"}
+				if err := judgePlugin(pl); err != nil {
+					return err
 				}
 			}
 			switch ev.APIKey {

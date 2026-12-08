@@ -334,6 +334,12 @@ func fakeHarness(mode string) int {
 		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
 		return 0
+	case "init-synced-plugin":
+		// A stage whose start-up report names a plugin synced from the account
+		// (iss-2612081401038761's stage half).
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[{"name":"acct-late","path":"/p/plugins/synced/b/acct-late","source":"acct-late@synced"}]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
+		return 0
 	case "ok", "noreceipt":
 		if mode == "ok" {
 			if rec := promptField(prompt, "Receipt: "); rec != "" {

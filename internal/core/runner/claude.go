@@ -230,8 +230,10 @@ func (c *ClaudeCLI) walledFlags(req Request) []string {
 	a := []string{"--print", "--output-format", "stream-json", "--verbose", "--permission-mode", mode}
 	a = append(a, c.profile.Args...)
 	// Every plugin the harness synced from the account into the login is turned off
-	// by name, read afresh at each launch (iss-2612081401038761).
-	if off := syncedSettings(c.profile.Dir); off != nil {
+	// by name, read afresh at each launch (iss-2612081401038761). Past the cap the
+	// launch was refused before its flags were built, and a plugin added since then
+	// meets the stage's own judgement of its start-up report.
+	if off, _ := syncedSettings(c.profile.Dir); off != nil {
 		a = append(a, "--settings="+string(off))
 	}
 	// The stage's file tools answer to no approver, so the walled directory is a deny rule.
@@ -303,6 +305,9 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 		if err := CheckWallSettings(*c.profile, c.approver); err != nil {
 			return Answer{}, nil, fail(Claude, ReasonRefused, "%s", err.Error())
 		}
+		if _, err := syncedSettings(c.profile.Dir); err != nil {
+			return Answer{}, nil, fail(Claude, ReasonRefused, "%s", err.Error())
+		}
 	}
 	if c.pinned {
 		return Answer{}, nil, fail(Claude, ReasonFailed,
@@ -354,6 +359,16 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 		*req.ActivityLost = tap.loss()
 	}
 	transcript := res.transcript()
+	// A walled stage judges the plugins its own start-up report names, as the proof
+	// does, however the launch ended: one that loaded a plugin not the harness's own
+	// fails closed, whatever it did (iss-2612081401038761's stage half).
+	if c.profile != nil {
+		if werr := judgeStagePlugins(res.stdout); werr != nil {
+			fl := fail(Claude, ReasonRefused, "%s", werr.Error())
+			keepSeen(fl, res, req.modelOr(c.model))
+			return Answer{}, transcript, fl
+		}
+	}
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that
 		// reported a limit and then waited until it was killed is that limit
