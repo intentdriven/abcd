@@ -51,7 +51,9 @@ func TestExplainAnswersEveryCommandFromItsFactsWithinTheBound(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
-			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+			// The long help follows the facts under About:, past the bound.
+			shown, _, _ := strings.Cut(out, "\nAbout:\n")
+			lines := strings.Split(strings.TrimRight(shown, "\n"), "\n")
 			if len(lines) > explainMaxLines {
 				t.Errorf("the answer runs to %d lines, over the bound of %d:\n%s", len(lines), explainMaxLines, out)
 			}
@@ -68,12 +70,13 @@ func TestExplainAnswersEveryCommandFromItsFactsWithinTheBound(t *testing.T) {
 			// (TestExplainCutsAnOverlongFlagListAtTheBound holds the cut).
 			cut := strings.Contains(out, " more; `abcd explain ")
 			for _, fl := range f.Flags {
-				line := "\n  " + explainFlagLine(fl) + "\n"
-				shown := strings.Contains(out, line)
+				// The flag's whole help, when it has one, follows on its line.
+				line := "\n  " + explainFlagLine(fl)
+				listed := strings.Contains(shown+"\n", line+"\n") || strings.Contains(shown, line+" — ")
 				switch {
-				case fl.Hidden && shown:
+				case fl.Hidden && listed:
 					t.Errorf("the hidden flag --%s is shown:\n%s", fl.Name, out)
-				case !fl.Hidden && !shown && !cut:
+				case !fl.Hidden && !listed && !cut:
 					t.Errorf("the flag --%s is not shown as %q:\n%s", fl.Name, strings.TrimSpace(line), out)
 				}
 			}
@@ -256,8 +259,7 @@ func TestExplainBarePrintsItsHelp(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	sentence, _ := surface.SentenceFor("abcd explain")
-	if !strings.HasPrefix(strings.Join(strings.Fields(out), " "), sentence) || !strings.Contains(out, "Usage:") {
+	if !strings.HasPrefix(out, "\n  abcd explain help\n\n") || !strings.Contains(out, "\n  Usage\n") {
 		t.Errorf("bare explain is not its help:\n%s", out)
 	}
 }

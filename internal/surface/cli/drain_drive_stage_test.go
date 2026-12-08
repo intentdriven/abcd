@@ -1092,7 +1092,7 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, consent)
 	}
-	help, herr := runCLIPipedStdin(t, "", "drain", "--help")
+	help, herr := runCLIPipedStdin(t, "", "explain", "drain")
 	if herr != nil {
 		t.Fatal(herr)
 	}

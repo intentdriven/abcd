@@ -115,7 +115,7 @@ func TestEveryVerbWithARequiredInputCarriesAWorkedExample(t *testing.T) {
 		if !strings.Contains(c.Example, want) {
 			t.Errorf("`%s --help` does not render its worked example %q (Example = %q)", c.CommandPath(), want, c.Example)
 		}
-		help := string(runCLI(t, append(strings.Fields(strings.TrimPrefix(c.CommandPath(), "abcd ")), "--help")...))
+		help := string(runCLI(t, append([]string{"explain"}, strings.Fields(strings.TrimPrefix(c.CommandPath(), "abcd "))...)...))
 		if !strings.Contains(help, want) {
 			t.Errorf("`%s --help` output lacks the example:\n%s", c.CommandPath(), help)
 		}
