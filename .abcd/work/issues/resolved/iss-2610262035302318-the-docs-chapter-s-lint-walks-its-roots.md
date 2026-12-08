@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/10-docs.md:202"
 remedy: "In 06-lint.md:48 replace 'read git-tracked bytes' with: the gates read the working tree under each root, pruning git-ignored untracked paths (internal/core/lint), so an untracked unignored file is read and a tree outside git is read whole."
 finding_ref: cfk-dd8a1ddcc3dbfb87
+resolution: "already fixed: 06-lint.md says the tree gates read the working tree with ignored paths pruned (ruling dcn-2612080926085474)"
+impact: internal
+resolved_by:
+  commit: "dd1b7f645"
 ---
 
 The docs chapter's lint walks its roots and prunes only git-ignored untracked paths; the lint contract says the tree gates read git-tracked bytes.

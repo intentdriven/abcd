@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/05-internals/04-universal-patterns.md:139"
 remedy: "Edit 04-universal-patterns.md section 6: remove the multi-agent claims (itd-33) from the .abcd/coordination/ note and the coordination/audit and active-work.json sibling bullet; point to the reservation branch (itd-2609091034175565) and the run store (27-implement.md); keep only shape.lock if still designed."
 finding_ref: cfk-ad09e984cb3b7cba
+resolution: "already fixed: universal patterns puts claims on the reservation branch and keeps only the shape lock under .abcd/coordination/ (ruling dcn-2612080926126128)"
+impact: internal
+resolved_by:
+  commit: "dd1b7f645"
 ---
 
 Multi-agent claims live in-tree under `.abcd/coordination/` per the universal patterns, but in the machine-scoped run store per the implement chapter

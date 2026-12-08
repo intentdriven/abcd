@@ -12,6 +12,10 @@ found_at: ".abcd/development/intents/shipped/itd-2609091014076309-session-and-ag
 remedy: "In 04-surfaces/README.md drop row 25 (/abcd:worktree) or restate it as the staged ahoy worktree sub-verb: decision 5 of itd-2609091014076309 makes it a sub-verb of ahoy, so no top-level command page will exist, and the sub-verb belongs in 01-ahoy.md's sub-verb table when built."
 related_intents: [itd-2609091014076309]
 finding_ref: cfk-fb7437d0a5e70412
+resolution: "already fixed: the surfaces register's row says the store's verbs ship under ahoy worktree (ruling dcn-2612080926172542)"
+impact: internal
+resolved_by:
+  commit: "f8de4f61c"
 ---
 
 The worktree-store intent makes its verb a sub-verb of `ahoy`, but the surfaces register lists it as a top-level `/abcd:worktree`

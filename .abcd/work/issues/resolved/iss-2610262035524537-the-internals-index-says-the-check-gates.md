@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/05-internals/README.md:16"
 remedy: "In the index row for 10-site.md say the abcd lint site gates and the explorer pages ship, not 'the check gates'."
 finding_ref: cfk-b3ce36a04af0243c
+resolution: "already fixed: the internals index no longer says the check gates ship (ruling dcn-2612080925575281)"
+impact: internal
+resolved_by:
+  commit: "dd1b7f645"
 ---
 
 The internals index says 'the `check` gates' ship; the lint chapter says the former check sub-verbs are unknown commands

@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/00-meta.md:44"
 remedy: "Reword 'in the lifeboat's section shape' at 31-lab.md:99 (and the same phrase in commands/lab.md:92 and the Harvest comment in internal/core/lab/harvest.go) to say the harvest borrows the lifeboat's grounded/partial/blank grading and its what-worked, what-is-open and coverage sections, with intention, method and candidates its own."
 finding_ref: cfk-86e3bd635db4907a
+resolution: "the lab chapter, command page, harvest comments and help say the harvest's sections are its own, graded as a lifeboat's (ruling dcn-2612080925427041)"
+impact: internal
+resolved_by:
+  commit: "505274b5781845581c72dcd248eb5e65f8badca1"
 ---
 
 The meta page says the brief/lifeboat skeleton is the one canonical shape, but the lab chapter calls an intention/method/candidates layout 'the lifeboat's section shape'

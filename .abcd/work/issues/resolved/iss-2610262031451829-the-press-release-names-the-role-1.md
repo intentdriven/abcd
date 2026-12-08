@@ -13,6 +13,10 @@ remedy: "Rename 'intent-fidelity-reviewer' to 'intent-auditor' in itd-30; adr-40
 related_intents: [itd-30]
 finding_ref: cfk-4cd38483a5d1f00c
 refines: [itd-48, itd-32]
+resolution: "itd-30 names the intent-auditor agent, as adr-40 and the shipped agent do (ruling dcn-2612080925376807)"
+impact: internal
+resolved_by:
+  commit: "505274b5781845581c72dcd248eb5e65f8badca1"
 ---
 
 The press release names the Role 1 auditor `intent-auditor`, but itd-30 calls the same reader `intent-fidelity-reviewer`.
