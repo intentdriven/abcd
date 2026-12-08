@@ -61,12 +61,30 @@ func modeWaiting(st mode.State) string {
 // date place it.
 func modeWhen(t time.Time) string { return t.Local().Format("Mon 2 Jan 15:04") }
 
-// modePromptsSummary is `abcd mode --list`: one line per recorded prompt,
-// newest first, its outcome and what it wanted, with when and which session
-// beneath; why it met nobody (away, or a build or drain running) is --json's
-// reason.
+// modePromptsSummary is `abcd mode --list`: while the away mode holds, the
+// steps queued for the person's return under a heading of their own, oldest
+// first, each with when it was queued beneath (iss-2612080930513119); then
+// one line per recorded prompt, newest first, its outcome and what it wanted,
+// with when and which session beneath; why it met nobody (away, or a build or
+// drain running) is --json's reason. With steps queued the prompts take a
+// heading too. No Run line names `abcd mode back`: it is the person's word
+// alone, and its writer is not yet held to the summary's promise.
 func modePromptsSummary(o modeOutput) summary.Model {
 	m := summary.Model{Title: summary.Title{Name: "abcd mode", Mode: "list"}}
+	var steps []modeQueuedStep
+	if o.Away != nil {
+		steps = o.Away.Steps
+	}
+	if len(steps) > 0 {
+		m.Body = append(m.Body, summary.Line{Lead: "Queued for the person's return"})
+		for _, q := range steps {
+			m.Body = append(m.Body, summary.Line{Text: termsafe.SanitizeLine(q.Step), Sub: "queued " + modeWhen(q.At)})
+		}
+		if len(o.Prompts) == 0 {
+			return m
+		}
+		m.Body = append(m.Body, summary.Line{}, summary.Line{Lead: "Prompts that met nobody"})
+	}
 	if len(o.Prompts) == 0 {
 		m.Facts = []summary.Fact{{Count: 0, Noun: "prompts met nobody", Sub: "last 24 hours"}}
 		return m

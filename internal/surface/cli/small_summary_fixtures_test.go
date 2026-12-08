@@ -48,7 +48,10 @@ func smallMemory() memoryBareOutput {
 
 func smallMode() modeOutput {
 	return modeOutput{State: mode.Managed,
-		Away: &modeAway{Until: smallAt, Queued: 2},
+		Away: &modeAway{Until: smallAt, Queued: 2, Steps: []modeQueuedStep{
+			{At: smallAt.Add(-4 * time.Hour), Step: "arm pull request #12 once its checks pass"},
+			{At: smallAt.Add(-30 * time.Minute), Step: "the embargo triage verdict on adv-7"},
+		}},
 		Prompts: []autonomy.Prompt{
 			{At: smallAt.Add(-time.Hour), Session: "s-second", Summary: "Claude needs your permission to use Write", Reason: autonomy.PromptReasonUnattended, Outcome: autonomy.PromptWaiting},
 			{At: smallAt.Add(-2 * time.Hour), Session: "s-first", Tool: "Bash", Summary: "git push origin …", Reason: autonomy.PromptReasonAway, Outcome: autonomy.PromptRefused},

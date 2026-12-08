@@ -6840,9 +6840,12 @@ store reads as `managed`. While an away record holds, it says when the away
 mode ends, with how many steps are queued beneath; --json carries both under
 `away`, absent otherwise. Below that, it counts the host's approval prompts that
 met nobody at the terminal in the last 24 hours, by whether abcd refused them
-and the agent went on or they waited for an answer. --list shows one line each,
-newest first: whether it was refused or waited, what it wanted, since when and
-which session. --json carries them under `prompts`, absent when there are none.
+and the agent went on or they waited for an answer. --list shows the queued
+steps under a heading of their own, oldest first, each with when it was queued,
+then the prompts one line each, newest first: whether it was refused or waited,
+what it wanted, since when and which session. --json carries the steps under
+`away.steps` beside the count, and the prompts under `prompts`, absent when
+there are none.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
 when it stops for a verdict or before it asks a question, naming whom it is
@@ -6883,7 +6886,7 @@ mode grants no rights; the person's standing instruction decides what is pushed.
 **Flags:**
 
 ```
-      --list[=true|false]   list the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries them either way
+      --list[=true|false]   list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way
 ```
 
 **Example:**

@@ -31,10 +31,12 @@ Bare invocation is read-only. Run:
 Then tell the user the `state`. An absent store reads as `managed`; outside any git checkout the print form refuses (exit 2), because there is no repository whose state could be read.
 
 While an away record holds (below), the JSON also carries `away`: `until`,
-the time the away mode ends, `open_ended`, and `queued`, how many steps wait
-for the person's return; the plain form shows them beneath the state, as
-`away until Mon 19 Oct 09:00` with `2 steps queued` under it. Tell the user
-both. With no away record holding, `away` is absent and the plain form shows
+the time the away mode ends, `open_ended`, `queued`, how many steps wait
+for the person's return, and `steps`, those steps oldest first, each with `at`
+and `step`; the plain form shows them beneath the state, as
+`away until Mon 19 Oct 09:00` with `2 steps queued` under it, and
+`abcd mode --list` prints each step with when it was queued under its own
+heading, above the prompts. Tell the user both. With no away record holding, `away` is absent and the plain form shows
 the state alone.
 
 When the host's approval prompts met nobody at the terminal in the last 24
