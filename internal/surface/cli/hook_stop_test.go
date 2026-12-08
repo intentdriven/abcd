@@ -836,3 +836,28 @@ func TestPromptRouterCleansAPlantedChecklistNote(t *testing.T) {
 		t.Fatalf("the planted note was not cleaned (%d bytes): %q", len(line), line[:min(len(line), 300)])
 	}
 }
+
+// TestHookStopQuestionReasonFollowsTheFacilitatorMode (iss-2612080902589719):
+// while away, the stop hook's refusal of a question asked in prose carries
+// the route for the facilitator's mode: under auto the landing grant, under
+// human the landing line that leaves the arming to the person.
+func TestHookStopQuestionReasonFollowsTheFacilitatorMode(t *testing.T) {
+	for _, c := range []struct {
+		mode string
+		auto bool
+	}{{"auto", true}, {"human", false}} {
+		t.Run(c.mode, func(t *testing.T) {
+			root := mergingCheckout(t, `{"facilitator": {"mode": "`+c.mode+`"}}`)
+			pinStopClock(t, stopTestNow, time.UTC)
+			fakeOwed(t, &autonomy.Owed{})
+			setAwayAt(t, root, stopTestNow, false)
+			out, so, _ := runStop(t, stopHookPayload(t, "q-"+c.mode, root, false, "Done.\nShall I merge it?"))
+			if out.Decision != "block" {
+				t.Fatalf("under %s the question was not refused: %s", c.mode, so)
+			}
+			if !strings.Contains(out.Reason, autonomy.QuestionRoute(c.auto)) || strings.Contains(out.Reason, autonomy.QuestionRoute(!c.auto)) {
+				t.Errorf("under %s the reason does not carry its mode's route:\n%s", c.mode, out.Reason)
+			}
+		})
+	}
+}

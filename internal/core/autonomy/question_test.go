@@ -78,7 +78,10 @@ func TestAwayRouteUnderAutoGrantsLanding(t *testing.T) {
 	if strings.Contains(auto, humanLandingAct) {
 		t.Errorf("under auto the route still lists landing as the person's:\n%s", auto)
 	}
-	for _, want := range []string{autoLandingGrant, "the review receipts and a passing preflight", "push its branch, open its pull request, arm it"} {
+	for _, want := range []string{autoLandingGrant, "the review receipts and a passing preflight", "push its branch, open its pull request, arm it",
+		// The guard and land read the mode as origin holds it, not this
+		// copy's last fetch, so a stale ref cannot promise what they refuse.
+		"the guard and abcd land judge the mode as origin's default branch holds it"} {
 		if !strings.Contains(auto, want) {
 			t.Errorf("under auto the route does not carry %q:\n%s", want, auto)
 		}
@@ -93,5 +96,22 @@ func TestAwayRouteUnderAutoGrantsLanding(t *testing.T) {
 	}
 	if strings.Contains(human, autoLandingGrant) {
 		t.Errorf("with the mode not auto the route carries the auto grant:\n%s", human)
+	}
+}
+
+// TestJudgeQuestionReasonFollowsTheFacilitatorMode (iss-2612080902589719):
+// the stop check's refusal of a question asked in prose carries the route for
+// the mode its input names: under auto the landing grant, otherwise the
+// landing line that leaves the arming to the person.
+func TestJudgeQuestionReasonFollowsTheFacilitatorMode(t *testing.T) {
+	now := at(t, "2026-10-18 21:01")
+	for _, auto := range []bool{true, false} {
+		v := judgeAt(t, awayRec(now, false), Owed{}, StopInput{LastAssistantMessage: "Shall I merge it?", FacilitatorAuto: auto}, SessionState{}, now)
+		if v.Row != 1 || !v.Block {
+			t.Fatalf("auto %v: row %d, block %v; want the question row", auto, v.Row, v.Block)
+		}
+		if !strings.Contains(v.Reason, QuestionRoute(auto)) || strings.Contains(v.Reason, QuestionRoute(!auto)) {
+			t.Errorf("auto %v: the reason does not carry its mode's route:\n%s", auto, v.Reason)
+		}
 	}
 }
