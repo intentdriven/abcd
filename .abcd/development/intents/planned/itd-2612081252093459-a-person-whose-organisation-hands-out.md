@@ -8,7 +8,6 @@ reclassification_history: []
 builds_on: [itd-2609201916056194]
 related_intents: [itd-2612081243126597, itd-2611011230226453]
 related_adrs: [adr-2612081326465073, adr-2610222222326104]
-related_issues: [iss-2612081327385416]
 severity: minor
 impact: additive
 origin: researcher-authored
