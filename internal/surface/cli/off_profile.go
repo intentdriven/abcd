@@ -69,8 +69,8 @@ func offProfileLine(prefix, why string, onAuto bool) string {
 	end := " This is a warning, not a stop: nothing was refused."
 	if onAuto {
 		// The person's ruling of 2026-12-08 (dcn-2612081019379088): with the
-		// facilitator on auto a session builds and lands while they are away,
-		// whatever it holds. Elsewhere the line says nothing of carrying on.
+		// facilitator on auto a session starts builds and lands finished work
+		// while they are away. Elsewhere the line says nothing of carrying on.
 		end += " With the facilitator on auto, the session carries on with the work."
 	}
 	return "WARNING: " + prefix + " \u2014 THIS SESSION'S CONFIGURATION DIRECTORY SETTING READS AS OFF A PROFILE (it " + why + "), " +

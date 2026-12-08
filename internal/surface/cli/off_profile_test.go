@@ -617,3 +617,24 @@ func TestTheLineSaysTheSessionCarriesOnOnlyOnAuto(t *testing.T) {
 		t.Errorf("off auto the line says %q, or misses that it is not a stop:\n%s", carries, l)
 	}
 }
+
+// TestTheWarningCarriesOnOnlyWhereTheFacilitatorReadsAuto: a verb's warning
+// takes the carry-on clause from the facilitator's reading, not a fixed value.
+func TestTheWarningCarriesOnOnlyWhereTheFacilitatorReadsAuto(t *testing.T) {
+	const carries = "the session carries on with the work"
+	for _, auto := range []bool{true, false} {
+		awayCheckout(t)
+		t.Setenv(runner.ConfigDirEnv, "relative/dir")
+		prev := offProfileAuto
+		offProfileAuto = func(*cobra.Command) bool { return auto }
+		_, stderr, err := runSplit(t, "", "mode", "autonomous")
+		offProfileAuto = prev
+		if err != nil {
+			t.Fatalf("mode autonomous: %v\n%s", err, stderr)
+		}
+		lines := offProfileLines(stderr)
+		if len(lines) != 1 || strings.Contains(lines[0], carries) != auto {
+			t.Fatalf("facilitator auto %v: the warning's carry-on clause does not follow it:\n%s", auto, stderr)
+		}
+	}
+}
