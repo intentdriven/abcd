@@ -106,6 +106,13 @@ func (c *Client) fetchList(ctx context.Context) ([]byte, error) {
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
+		if c.key != "" {
+			// The key went as the bearer token, so the service refused that
+			// key; telling the person it wants a key sends them away from
+			// the cause (iss-2612081237070593).
+			return nil, c.listFail(true, fmt.Sprintf("answered HTTP %d: it refused the key given, which is not valid for this "+
+				"service or not enabled for this API, or is restricted to other APIs or other callers", resp.StatusCode))
+		}
 		return nil, c.listFail(true, fmt.Sprintf("answered HTTP %d: it lists its models only for a key", resp.StatusCode))
 	case http.StatusNotFound:
 		return nil, c.listFail(false, "answered not found")

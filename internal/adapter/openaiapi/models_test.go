@@ -245,6 +245,20 @@ func TestListModelsNamesWhyThereIsNoList(t *testing.T) {
 		t.Fatalf("two ways of having no list share a reason: %v", reasons)
 	}
 
+	// With a key sent, a 401 or 403 is the service refusing that key, never
+	// a list kept for a key the person already gave (iss-2612081237070593).
+	for _, code := range []int{401, 403} {
+		f := newFake(t, status(code, `forbidden`))
+		_, err := mustClient(t, f.base(), "sk-given").Models(context.Background(), nil)
+		le := listError(t, err)
+		if !le.NeedsKey || strings.Contains(le.Reason, "only for a key") || !strings.Contains(le.Reason, "refused the key") {
+			t.Fatalf("HTTP %d with a key: ListError = %+v, want NeedsKey and a reason saying the key was refused", code, le)
+		}
+		if strings.Contains(err.Error(), "sk-given") {
+			t.Fatalf("HTTP %d with a key: the error carries the key: %q", code, err.Error())
+		}
+	}
+
 	// Usable ids are kept in order; every other entry is dropped and counted.
 	long := "vendor/" + strings.Repeat("m", 128-len("vendor/"))
 	f := newFake(t, lists(t, "vendor/a", "", 7, nil, "esc\x1b[31m", "bidi‮name", "zw​name", long, long+"x", "  ", "vendor/b"))
