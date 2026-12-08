@@ -182,8 +182,9 @@ func rejudgeEmbark(targetAbs string, planned []PlannedEmbark) ([]PlannedEmbark, 
 // verifyManifest re-hashes every non-excluded file in the lifeboat and compares
 // the result to _provenance.json's manifest_sha256. It enforces the trust
 // boundary during the walk: it refuses a symlink anywhere in the tree, a path
-// that fails validRelPath, a file over maxEmbarkFileBytes, a tree over
-// maxEmbarkFiles / maxEmbarkTotalBytes. A flipped, missing, or extra
+// that fails validRelPath, a file anywhere in the tree over maxEmbarkFileBytes
+// (the excluded set included), a tree over maxEmbarkFiles, and hashed content
+// over maxEmbarkTotalBytes. A flipped, missing, or extra
 // manifest-relevant file changes the reproduced hash and is fatal. It returns
 // nil iff the lifeboat is intact. The excluded set (_provenance.json, the
 // post-pack layer-3 graveyard/lessons.json and graveyard/low-confidence/**) is
@@ -217,7 +218,13 @@ func verifyManifest(dir string) error {
 	total := 0
 	for _, rel := range rels {
 		if isManifestExcluded(rel) {
-			continue // the layer-3 interpretation and the header are not sealed
+			// The layer-3 interpretation and the header are not sealed, but they
+			// are still untrusted input: the per-file cap covers them too
+			// (iss-2611060809535371). Their size is judged without reading them.
+			if err := capExcludedLifeboatFile(root, rel); err != nil {
+				return err
+			}
+			continue
 		}
 		data, err := readLifeboatFile(root, rel)
 		if err != nil {
@@ -820,6 +827,27 @@ func readLifeboatFile(root *os.Root, rel string) ([]byte, error) {
 		return nil, err
 	}
 	return data, nil
+}
+
+// capExcludedLifeboatFile refuses a manifest-excluded lifeboat file over
+// maxEmbarkFileBytes, naming it and the cap in the same form readLifeboatFile
+// uses for a hashed file. It reads no content: an excluded file is not hashed,
+// and every later read of one goes through its own bounded, guarded read.
+func capExcludedLifeboatFile(root *os.Root, rel string) error {
+	fi, err := root.Lstat(rel)
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("lifeboat file %q is a symlink (refusing to follow)", rel)
+	}
+	if !fi.Mode().IsRegular() {
+		return fmt.Errorf("lifeboat file %q is not a regular file", rel)
+	}
+	if fi.Size() > maxEmbarkFileBytes {
+		return fmt.Errorf("lifeboat file %q exceeds the %d-byte cap", rel, maxEmbarkFileBytes)
+	}
+	return nil
 }
 
 // readProvenance reads and parses the lifeboat's _provenance.json behind the
