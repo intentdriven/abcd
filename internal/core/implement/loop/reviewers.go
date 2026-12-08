@@ -923,7 +923,11 @@ func (v *ValidatorRun) recordReviewerModel(l Lane, rel, reported, text string, u
 		// A value that is no plain model id is refused for what it is, not
 		// blamed on the writer's model (iss-2612081036121053).
 		if !modelWritten(h.model) {
-			return refused(fmt.Sprintf("holds %s as the model %s, which is no plain model id: the line names the model alone, with nothing after it", spannedModel(h.model), h.from))
+			why := fmt.Sprintf("holds %s as the model %s, which is no plain model id", spannedModel(h.model), h.from)
+			if h.from == "its return names" {
+				why += ": the line names the model alone, with nothing after it"
+			}
+			return refused(why)
 		}
 		if !differsFromAll(writers, h.model) {
 			return refused(fmt.Sprintf("holds %s, the model %s, which counts as a writer's (%s)", spannedModel(h.model), h.from, writersPhrase(writers)))
