@@ -12,7 +12,7 @@ import (
 // request under .abcd/.work.local/reviews/. The help is where the verb is met,
 // so the caller learns there that the audit is owed and where its input is.
 func TestSpecCloseHelpNamesTheOwedReview(t *testing.T) {
-	out := string(runCLI(t, "spec", "close", "--help"))
+	out := string(runCLI(t, "explain", "spec", "close"))
 	for _, want := range []string{
 		"OWED",
 		"abcd-review: OWED",

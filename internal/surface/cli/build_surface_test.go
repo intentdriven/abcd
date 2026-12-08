@@ -325,7 +325,7 @@ func TestImplementStepSaysStageForTheLanesAndStepForTheSpecs(t *testing.T) {
 	if !strings.Contains(status, "spec step 1") || !strings.Contains(status, "next stage: brief") {
 		t.Fatalf("the status names the spec's step and the lane's next stage:\n%s", status)
 	}
-	help := mustImplement(t, "implement", "status", "--help")
+	help := mustImplement(t, "explain", "implement", "status")
 	if !strings.Contains(help, "spec step and next stage") {
 		t.Fatalf("the status help names the lane's next stage as a stage:\n%s", help)
 	}

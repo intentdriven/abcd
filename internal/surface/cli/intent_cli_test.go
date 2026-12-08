@@ -473,11 +473,11 @@ func TestIntentReadyJSON(t *testing.T) {
 func TestBareHelpsCarryDecisionRule(t *testing.T) {
 	_ = captureLedgerRepo(t)
 
-	intentOut := string(runCLI(t, "intent", "--help"))
+	intentOut := string(runCLI(t, "explain", "intent"))
 	if !strings.Contains(intentOut, "user-facing change") || !strings.Contains(intentOut, "nitpick") {
 		t.Fatalf("bare intent help missing decision rule:\n%s", intentOut)
 	}
-	captureOut := string(runCLI(t, "capture", "--help"))
+	captureOut := string(runCLI(t, "explain", "capture"))
 	if !strings.Contains(captureOut, "user-facing change") || !strings.Contains(captureOut, "nitpick") {
 		t.Fatalf("bare capture help missing decision rule:\n%s", captureOut)
 	}

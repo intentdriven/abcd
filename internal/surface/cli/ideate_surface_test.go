@@ -212,7 +212,7 @@ func TestIdeateRoutingHintIsAPointerNotAGate(t *testing.T) {
 	repo := ideateRepo(t)
 	t.Chdir(repo)
 	for _, verb := range []string{"intent", "capture"} {
-		out := string(runCLI(t, verb, "--help"))
+		out := string(runCLI(t, "explain", verb))
 		if !strings.Contains(out, "ideate") {
 			t.Errorf("`abcd %s --help` does not name ideate as a route:\n%s", verb, out)
 		}

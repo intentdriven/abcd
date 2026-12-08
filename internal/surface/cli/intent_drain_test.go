@@ -362,7 +362,7 @@ func TestIntentAuditOwedRefusesANegativeCapFirst(t *testing.T) {
 	if strings.Contains(stderr, "shipped days") {
 		t.Fatalf("the history was walked before the cap was refused: %q", stderr)
 	}
-	help := string(runCLI(t, "intent", "audit", "--help"))
+	help := string(runCLI(t, "explain", "intent", "audit"))
 	owedLine, inOwed := "", false
 	for _, l := range strings.Split(help, "\n") {
 		// The flag's name is the line's first field; pflag writes a boolean

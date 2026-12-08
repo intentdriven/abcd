@@ -159,7 +159,7 @@ func TestHookPromptRouterJSONEncodeFailureExitsZero(t *testing.T) {
 // writes, so its own help states the envelope it does write and that an error
 // still exits 0.
 func TestHookPromptRouterHelpNamesItsEnvelope(t *testing.T) {
-	out, _ := runHook(t, "", "hook", "prompt-router", "--help")
+	out, _ := runHook(t, "", "explain", "hook", "prompt-router")
 	for _, want := range []string{"text", "injected", "active", "error", "exits 0"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("prompt-router --help does not name %q:\n%s", want, out)

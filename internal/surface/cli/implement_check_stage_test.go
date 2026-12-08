@@ -60,7 +60,7 @@ func TestImplementCheckNamesTheStage(t *testing.T) {
 	if _, old := refusalLine["step"]; old {
 		t.Errorf(`the logged refusal still carries "step": %v`, refusalLine)
 	}
-	help := mustImplement(t, "implement", "check", "--help")
+	help := mustImplement(t, "explain", "implement", "check")
 	if !strings.Contains(help, "may take a stage") || !strings.Contains(help, "file the stage touches") {
 		t.Errorf("check --help does not say stage for what the session takes:\n%s", help)
 	}
