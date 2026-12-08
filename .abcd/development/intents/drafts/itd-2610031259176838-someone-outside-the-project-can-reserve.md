@@ -15,11 +15,11 @@ production_mode: hand-written
 
 ## Press Release
 
-> Someone outside the project can reserve a piece of work too. They cannot push the claim branch abcd lists, which the project's own people use, so their agent opens a draft pull request named after the item instead, and everyone sees it on the website. abcd treats that draft as taken, so no agent of yours starts the same item, and a check refuses a second draft for the same item. When the draft is merged or closed, the item is free again.
+> Someone outside the project can reserve a piece of work too. They cannot push the reservation branch (`abcd-reserved/`) abcd lists, which the project's own people use, so their agent opens a draft pull request named after the item instead, and everyone sees it on the website. abcd treats that draft as taken, so no agent of yours starts the same item, and a check refuses a second draft for the same item. When the draft is merged or closed, the item is free again.
 
 ## Why This Matters
 
-On 2026-10-03, with a second person joining the project and the repository public, the product thinker chose a claim branch abcd lists, on the shared remote, as the way the project's own people reserve work (itd-2609150819440345, decision 4, narrowed to a branch by itd-2609091034175565 decision 10). People outside the project cannot place that marker, so without this their agents would start items the project's agents already hold, the duplicate work iss-2609020716570699 records. The product thinker asked for this follow-up the same day, marked not urgent.
+On 2026-10-03, with a second person joining the project and the repository public, the product thinker chose a reservation branch abcd lists, on the shared remote, as the way the project's own people reserve work (itd-2609150819440345, decision 4, narrowed to a branch by itd-2609091034175565 decision 10). People outside the project cannot place that marker, so without this their agents would start items the project's agents already hold, the duplicate work iss-2609020716570699 records. The product thinker asked for this follow-up the same day, marked not urgent.
 
 State of the art (2026-10-03, [`2026-10-03-multi-agent-coordination-sota-and-run-lessons.md`](../../research/notes/2026-10-03-multi-agent-coordination-sota-and-run-lessons.md)): forge-native claiming, such as the Rust project's bot that assigns an issue on a "claim" comment, or a draft pull request keyed to the item with a check refusing a second; projects taking agent contributions increasingly accept them only for issues accepted beforehand. Text an outside contributor writes (a title, a description) is untrusted input, read by its shape and never followed as instructions.
 

@@ -4,7 +4,9 @@ The scribe ([`agents/scribe.md`](../../../../agents/scribe.md)) transcribes a
 reading run's records and the researcher's dispositions into the ledger's
 declared shapes, and authors nothing. Its access rule is the reading
 assembler's exact inverse: a reading receives a positively included slice of the
-shipped repository and no ledger; the scribe receives ledger content and no
+shipped repository and no ledger, with one exception: at the comparative
+position the assembler hands two body fields of one derived widening run
+([adr-2609021016272867](../../decisions/adrs/2609021016272867-the-comparative-reading-receives-one.md)); the scribe receives ledger content and no
 shipped tree. `/abcd:scribe` is the verb that holds that rule by construction,
 on the idiom [`/abcd:reading`](23-reading.md) holds the read block by: an
 assembler with an allow list, a manifest that makes the exclusion checkable, and

@@ -130,7 +130,7 @@ const MinTextLetters = 20
 const MinTextWords = 3
 
 // spaceRunRe folds a multi-line operand into the single line both carriers hold:
-// a YAML scalar in the ledger, a Markdown bullet on the intent record.
+// a YAML scalar in the ledger, a Markdown bullet on an intent or issue record.
 var spaceRunRe = regexp.MustCompile(`\s+`)
 
 // scriptioContinua names the scripts written WITHOUT inter-word spaces, whose
@@ -197,9 +197,9 @@ func newDegenerateWords() map[string]bool {
 	return m
 }
 
-// Parse reads the `<token>: <text>` grammar — the one spelling written to a
-// `grounds:` frontmatter scalar and to a `- <token>: <text>` bullet alike. It
-// splits on the FIRST colon, because the text is prose and may carry colons of
+// Parse reads the `<token>: <text>` grammar — the one spelling written as a
+// `- <token>: <text>` bullet under a record's Grounds heading, passed as a
+// --grounds operand and printed; no writer puts it in frontmatter. It splits on the FIRST colon, because the text is prose and may carry colons of
 // its own.
 //
 // It checks the GRAMMAR and the VOCABULARY, and deliberately not the substance
@@ -499,8 +499,8 @@ func scriptioContinuaOnly(units []string) bool {
 	return true
 }
 
-// String renders the canonical `<token>: <text>` value — what a frontmatter
-// scalar carries and what Parse reads back.
+// String renders the canonical `<token>: <text>` value — what a --grounds
+// operand carries, what is printed, and what Parse reads back.
 func (g Grounds) String() string { return string(g.Token) + ": " + g.Text }
 
 // Bullet renders the record form: one top-level Markdown bullet under the
