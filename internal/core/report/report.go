@@ -11,7 +11,7 @@
 //	~/.abcd.noindex/inbox/promoted/<same name>               a report filed as a capture
 //	~/.abcd.noindex/inbox/promoted.jsonl                     which capture each became
 //
-// The inbox lives beside the history, transcript, worktree, sources, labs and
+// The inbox lives beside the history, transcript, worktree, labs and
 // run stores, never in either repository's tree. The sender key is the sending
 // repository's full root-commit SHA, the key the other machine-scoped stores
 // use. Nothing in a report names where it is written or read: the file name is

@@ -104,7 +104,7 @@ func TestAConflictingPullRequestIsRefusedBeforeArming(t *testing.T) {
 			t.Fatalf("the refusal's reason names %q: %s", want, r.Reason)
 		}
 	}
-	for _, want := range []string{"merges origin/main into " + l.Branch, "make preflight", "pushes the branch", "arms it once the forge reports it mergeable"} {
+	for _, want := range []string{"merges origin/main into " + l.Branch, "make preflight", "pushes the branch", "arms it once the forge no longer reports it conflicting"} {
 		if !strings.Contains(r.Remedy, want) {
 			t.Fatalf("the remedy names %q: %s", want, r.Remedy)
 		}

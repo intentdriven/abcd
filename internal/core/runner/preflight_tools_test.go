@@ -520,6 +520,9 @@ func TestARelativeOrEmptyPATHEntryIsSaid(t *testing.T) {
 	if !strings.Contains(note, "lanebin") || !strings.Contains(note, "relative or empty") {
 		t.Fatalf("a relative or empty PATH entry is not said: %q", note)
 	}
+	if !strings.Contains(note, `"."`) {
+		t.Fatalf("the empty PATH entry is not named, as \".\", beside the relative one: %q", note)
+	}
 }
 
 // TestAGoRootThatCannotBeResolvedIsSaidAndRefusesNothing: a go that cannot

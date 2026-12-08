@@ -59,7 +59,8 @@ sign-off, irreversible actions) stay human in both modes
   ambiguity about who the facilitator is.
 - **Solo = the composed "when"**: scheduled sync, self-firing reviews,
   capture triage, backlog curation, and run initiation composed behind the
-  mode switch, over the pluggable run seam (itd-29).
+  mode switch, over the build and implement loop's run machinery
+  (itd-2609201916151817, which supersedes itd-29).
 - **Duo unchanged**: the same machinery surfaces queued facilitator work to
   the human instead of acting; nothing is removed from today's flow.
 - **Gate parity**: mode changes an operator, never a gate — the deterministic
@@ -176,7 +177,8 @@ The independent fit-challenge runs at plan time.
 - **v1 initiative scope** — which "when" triggers compose into the first solo
   cut (triage and reviews look smallest; scheduling has the itd-13
   launchd/cron design)?
-- **Relationship to itd-29's operator verbs** — is `pause` in solo mode
+- **Relationship to the build and implement loop's run verbs
+  (itd-2609201916151817)** — is `pause` in solo mode
   equivalent to a temporary drop to duo?
 - **Does solo v1 require the run seam**, or can it operate in-session
   (host-delegated) first, per script-first MVP?
@@ -207,7 +209,8 @@ _Empty. Populated by intent-fidelity-reviewer when intent moves to shipped/._
 
 - README § Roles — the recorded automated-facilitator ambition this intent
   gives an owner.
-- itd-29 (run seam operator surface, planned); itd-13, itd-19, itd-33,
+- itd-2609201916151817 (the build and implement loop, planned; its
+  decision 7 supersedes itd-29's run seam); itd-13, itd-19, itd-33,
   itd-83 (the "when" drafts this composes).
 - `.abcd/development/principles/verifier-selects-gates-decide.md` — the role
   boundary both modes preserve.

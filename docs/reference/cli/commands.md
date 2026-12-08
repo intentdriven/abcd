@@ -5265,11 +5265,11 @@ Assemble a lab's harvest with its capture candidates: Writes harvest/harvest.md;
 **Usage:** `abcd lab harvest <lab-id>`
 
 Assemble harvest/harvest.md from INTENTION.md, the findings log and the probe
-records, in the lifeboat's section shape: intention, method, findings that
-worked, findings still open, candidates, coverage. Each finding cites its probe
-records by path; each product finding is listed as a capture candidate with
-the capture line that files it, found during the lab, and flagged where no
-refutation was attempted. Nothing is filed.
+records, in sections of its own graded as a lifeboat's are: intention, method,
+findings that worked, findings still open, candidates, coverage. Each finding
+cites its probe records by path; each product finding is listed as a capture
+candidate with the capture line that files it, found during the lab, and
+flagged where no refutation was attempted. Nothing is filed.
 
 No claim outlives its input: a finding citing no probe record or evidence
 file, or one missing or incomplete, is listed and the harvest refuses (exit 1,

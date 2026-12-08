@@ -53,7 +53,7 @@ Bare `/abcd:embark` lists its sub-verbs, each with one command, and mutates noth
 - **The probe** takes the same two paths and answers the same question
   read-only: what would land where, does the lifeboat verify against its
   manifest, is its schema version one this build understands. It writes nothing
-  and runs no product audit.
+  and runs no lifeboat review.
 - **The lessons** take the same two paths and answer what the previous voyage
   learned (itd-24): every lesson the lifeboat's release retrospectives carry,
   ranked against the new voyage's brief (the target's framing chapter, read
@@ -281,9 +281,9 @@ and the acceptance criteria that name it are gated on it shipping.
   store before unpacking, for the case where the source repo will disappear. Off
   by default, because the source path and hash are enough while the source
   repo persists.
-- **A refresh-audit modifier on the unpack** would re-run the oracle product audit against the
-  current lifeboat content and report the drift against the disembark-time
-  audit.
+- **A refresh-audit modifier on the unpack** would re-run the lifeboat review against the
+  current lifeboat content and report the drift against the review verdict
+  recorded at pack time (itd-125).
 - **Voyage provenance on embark**: an `embark/provenance.json` under the voyage
   store recording the source path, the source manifest hash, the timestamp and
   the files written (see [§ 7](#7-voyage-layout--embarkdisembark-provenance-and-history)).

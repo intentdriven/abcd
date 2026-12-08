@@ -100,7 +100,7 @@ func conflictRefusal(c Context, lane Lane, def, tracking string, m mergeability)
 		reason = "pull request #" + n + " conflicts with " + def + " as the forge computes it " + verdict +
 			", and the merge queue never takes a conflicting pull request, so the loop does not arm it; " + local
 		remedy = "a person merges " + Remote + "/" + def + " into " + lane.Branch + " " + where +
-			" resolving what conflicts, runs `make preflight` there and pushes the branch, then runs `abcd implement step` again, which arms it once the forge reports it mergeable; or, rather than merging, closes it and hands the lane back, so the step is built again. The loop merges nothing itself"
+			" resolving what conflicts, runs `make preflight` there and pushes the branch, then runs `abcd implement step` again, which arms it once the forge no longer reports it conflicting; or, rather than merging, closes it and hands the lane back, so the step is built again. The loop merges nothing itself"
 	}
 	return refuse(string(StageLand), "", lane.ID, reason, remedy)
 }

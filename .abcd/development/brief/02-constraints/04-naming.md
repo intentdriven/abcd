@@ -120,8 +120,8 @@ convention holds and where it does not lives in
 per-verb inventory of registered sub-verbs is the machine-checked `## Sub-verbs`
 table in each surface chapter, so neither is restated here.
 
-Sub-verbs that are **staged**, named to hold the shape: `/abcd:audit chain` and
-`/abcd:audit lifeboat` (itd-16); and `/abcd:oracle ask <prompt>` — `oracle` is
+Sub-verbs that are **staged**, named to hold the shape: `/abcd:audit chain` (itd-16) and
+`/abcd:audit lifeboat` (itd-35); and `/abcd:oracle ask <prompt>` — `oracle` is
 the model-access seam per adr-25, and
 no `oracle` verb is registered.
 

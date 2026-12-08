@@ -97,7 +97,7 @@ Inter-agent data is JSON for fourteen of the eighteen agents; the implement loop
 
 **A design target: no shipped verb writes such a pair yet.** Every command emits `<command>-report.json` (full structured detail) and `<command>-report.md` (human skim summary, rendered from JSON). Both stored in `.abcd/.work.local/logs/<command>/<timestamp>/`.
 
-What ships today is narrower. Most verbs write no report at all: `lint` and its targets, `--version`, `rules`, `banlist` and bare `spec` write nothing, and `capture`, `intent`, `spec close`, `identity` and `guard` write their records or state but no report; `abcd lint` in particular is documented as performing zero writes. Where run output exists it lands in the local ephemeral tier under `.abcd/.work.local/logs/<area>/<run>/`, which is the shape the pattern generalises.
+What ships today is narrower. Most verbs write no report at all: `lint` and its targets, `--version`, `rules`, bare `banlist` and bare `spec` write nothing, and `capture`, `intent`, `spec close`, `identity` and `guard` write their records or state, and `banlist add`, `remove` and `migrate` the banned-names layers, but no report; `abcd lint` in particular is documented as performing zero writes. Where run output exists it lands in the local ephemeral tier under `.abcd/.work.local/logs/<area>/<run>/`, which is the shape the pattern generalises.
 
 ## 6. `.abcd/.work.local/logs/` layout
 
@@ -137,7 +137,7 @@ What ships today is narrower. Most verbs write no report at all: `lint` and its 
 │                                 # Directory name (audit/) reflects "this is the on-disk audit trail"
 │                                 # regardless of which verb produced it; sub-tier prefix names the verb.
 │                                 # `audit` and `consistency` (each with its `ingest` child) are the
-│                                 # registered review sub-verbs of /abcd:intent; `shape` is a designed
+│                                 # registered audit sub-verbs of /abcd:intent (adr-40); `shape` is a designed
 │                                 # sub-verb of it, and `chain` and `lifeboat` of the /abcd:audit
 │                                 # umbrella, none of the three registered on the shipped surface.
 │                                 # Bare /abcd:intent is status+help only; /abcd:audit is reserved

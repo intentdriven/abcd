@@ -226,8 +226,8 @@ the verb maps its own checks onto the same set.
 
 **2. Per-criterion acceptance verdicts** — `{MET, MET_WITH_CONCERNS, NOT_MET,
 INCONCLUSIVE}` — assess a *promise against reality*, per itd-1. `intent-auditor`
-returns them, to `intent audit` and to the implement loop's audit step on the
-lane whose landing closes the spec. Rollup logic lives in
+returns them, to `intent audit` and to the implement loop's audit in the
+validate stage of the lane whose landing closes the spec. Rollup logic lives in
 [`04-surfaces/05-intent.md`](../04-surfaces/05-intent.md).
 
 **The loop's reviewer verdicts.** `ruthless-reviewer` states `SHIP` or

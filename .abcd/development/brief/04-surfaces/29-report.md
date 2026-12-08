@@ -93,7 +93,7 @@ filing with the version named, and listed as unreadable in the inbox.
 ```
 
 The inbox is a machine-scoped store beside the history, transcript, worktree,
-sources, labs and run stores. The sender key is the reporting repository's full
+labs and run stores. The sender key is the reporting repository's full
 root-commit SHA, the key those stores use; the stamp is the report id's digits.
 abcd derives the file name and writes the file by an exclusive create at mode
 0600, in a directory created one real level at a time at 0700; a symlink or a
