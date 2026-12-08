@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/32-scribe.md:6"
 remedy: "In 32-scribe.md state the reading assembler's no-ledger rule with its one positional exception: at the comparative position the assembler hands two body fields of one derived widening run (adr-2609021016272867)."
 finding_ref: cfk-95a407deafc6e442
+resolution: "32-scribe.md states the no-ledger rule with the comparative position's exception of adr-2609021016272867 (ruling dcn-2612080921172490)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 The scribe chapter says a reading receives no ledger, but the reading chapter hands the comparative position a prior widening run's ledger items

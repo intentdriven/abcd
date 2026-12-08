@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/02-constraints/04-naming.md:116"
 remedy: "In the staged sub-verb list of 04-naming.md (line 116-117) cite itd-35 for `/abcd:audit lifeboat` and keep itd-16 for `/abcd:audit chain`."
 finding_ref: cfk-95a54f7b5c112bd8
+resolution: "04-naming.md cites itd-16 for audit chain and itd-35 for audit lifeboat, as itd-16 does (ruling dcn-2612080921021983)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 The naming register attributes /abcd:audit lifeboat to itd-16; the intent chapter attributes it to itd-35

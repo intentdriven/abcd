@@ -12,6 +12,10 @@ found_at: ".abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:25
 remedy: "In itd-50's press release, replace 'the voyage moves on' with 'the run moves on'."
 related_intents: [itd-50]
 finding_ref: cfk-8911bd5434821fa9
+resolution: "itd-50's press release says the run moves on, as the glossary's voyage entry and adr-35 require (ruling dcn-2612080920462571)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 itd-50 says a NOT_MET verdict is logged and "the voyage moves on", using voyage for project progress; the glossary reserves voyage for the operations namespace

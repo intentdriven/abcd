@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/01-product/03-mental-model.md:85"
 remedy: "Edit 03-mental-model.md (acceptance-discipline paragraph): discipline intents carry the rule under `## Rule` with Given-When-Then acceptance (the seven older) or under `## The rule` with `## The gate`, `## Fit` and `## Staging` (the nine since itd-190), and point at 05-intent."
 finding_ref: cfk-3c9665e8c3d68e03
+resolution: "the mental model names both discipline shapes the intent store holds (ruling dcn-2612080921213944)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 The mental model says disciplines use Given-When-Then under ## Rule; the intent chapter says nine of sixteen use a different idiom with no acceptance section

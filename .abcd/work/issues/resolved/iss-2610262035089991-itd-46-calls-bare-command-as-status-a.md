@@ -12,6 +12,10 @@ found_at: ".abcd/development/intents/shipped/itd-46-abcd-intent-quoted-text-crea
 remedy: "In itd-46 line 18 reword 'what the universal abcd convention says it must' to 'what the abcd convention says for these two commands', since the chapters say the bare status render is common and not universal."
 related_intents: [itd-46]
 finding_ref: cfk-65b28dcb4a852949
+resolution: "itd-46 says the bare-command convention holds for its two commands, as the shipped surface does (ruling dcn-2612080920572945)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 itd-46 calls bare-command-as-status a universal abcd convention; the intent chapter says it is a common convention, not a universal one

@@ -11,6 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/03-embark.md:248"
 remedy: "In 03-embark.md (the refresh-audit modifier near line 248 and the probe's 'runs no product audit' near line 56) say 'lifeboat review' and drift against the review verdict recorded at pack time, as itd-125 renamed the judgement."
 finding_ref: cfk-b138d608193740e6
+resolution: "03-embark.md names the lifeboat review and its verdict, as itd-125 renamed them (ruling dcn-2612080920515087)"
+impact: internal
+resolved_by:
+  commit: "5ae25d46ea272f1e58388c03df67a00bcad1c2c7"
 ---
 
 Embark's refresh-audit modifier diffs against a disembark-time audit; disembark produces a review verdict and no audit
