@@ -157,6 +157,11 @@ func TestTheProofNamesAnAccountSyncedPluginAsSynced(t *testing.T) {
 func TestASessionTurnsOffEveryAccountSyncedPlugin(t *testing.T) {
 	s := testSession(t)
 	plantSyncedPlugins(t, s.Profile.Dir, []string{"acct-listed"}, []string{"acct-folder"}, nil)
+	read, err := SyncedPlugins(s.Profile.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SyncedPlugins = read
 	got := offPlugins(t, after(s.Args(), "--settings"))
 	for _, k := range []string{"acct-listed@synced", "acct-folder@synced", "cc-plugin-agents-md@builtin"} {
 		if on, named := got[k]; !named || on {
@@ -166,7 +171,7 @@ func TestASessionTurnsOffEveryAccountSyncedPlugin(t *testing.T) {
 
 	init := sessionInit()
 	init["plugins"] = []map[string]string{{"name": "acct-listed", "path": "/p/plugins/synced/b/acct-listed", "source": "acct-listed@synced"}}
-	_, err := judgeSessionProof(sessionStream(init, true))
+	_, err = judgeSessionProof(sessionStream(init, true))
 	var we *WallError
 	if !errors.As(err, &we) || we.Wall != WallPlugins || !strings.Contains(we.Detail, "synced from the account") || !strings.Contains(we.Detail, "acct-listed") {
 		t.Fatalf("the session's proof names it as synced: %v", err)
@@ -224,7 +229,7 @@ func TestAStageThatLoadedAPluginNotTheHarnessOwnFails(t *testing.T) {
 				`{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},` +
 				`{"name":"` + c.plugin + `","path":"/p/plugins/x/` + c.plugin + `","source":"` + c.source + `"}]}` + "\n" +
 				`{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s"}` + "\n")
-			err := judgeStagePlugins(out)
+			err, _ := judgeStagePlugins(out)
 			var we *WallError
 			if !errors.As(err, &we) || we.Wall != WallPlugins || !strings.Contains(err.Error(), c.plugin) || !strings.Contains(err.Error(), c.says) {
 				t.Fatalf("the stage's plugins are refused by name: %v", err)
@@ -232,8 +237,8 @@ func TestAStageThatLoadedAPluginNotTheHarnessOwnFails(t *testing.T) {
 		})
 	}
 	builtin := []byte(`{"type":"system","subtype":"init","plugins":[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"}]}` + "\n")
-	if err := judgeStagePlugins(builtin); err != nil {
-		t.Fatalf("a built-in passes: %v", err)
+	if refused, unjudged := judgeStagePlugins(builtin); refused != nil || unjudged != nil {
+		t.Fatalf("a built-in passes: %v %v", refused, unjudged)
 	}
 }
 
@@ -246,4 +251,87 @@ func TestAWalledStageThatLoadedASyncedPluginIsAFailedStage(t *testing.T) {
 	if !errors.As(err, &fl) || fl.Reason != ReasonRefused || !strings.Contains(err.Error(), "synced from the account") {
 		t.Fatalf("the stage is refused: %v", err)
 	}
+}
+
+// TestPastTheCapTheLimitProbeStartsNothing: the probe is a walled launch too, and past
+// the cap it starts nothing rather than launching with the synced plugins left on.
+func TestPastTheCapTheLimitProbeStartsNothing(t *testing.T) {
+	f, c, p := walledFake(t, "probe-ok")
+	plantSyncedPlugins(t, p.Dir, func() []string {
+		out := make([]string, syncedPluginCap+1)
+		for i := range out {
+			out[i] = "acct-" + strconv.Itoa(i)
+		}
+		return out
+	}(), nil, nil)
+	ok, fl := c.probeLimit(context.Background(), p.Ledger, "probe-model")
+	if ok || fl == nil || fl.Reason != ReasonRefused || !strings.Contains(fl.Detail, strconv.Itoa(syncedPluginCap)) {
+		t.Fatalf("past the cap the probe is refused, naming the cap: %v %v", ok, fl)
+	}
+	if f.launched(Claude) {
+		t.Fatal("no probe launch started past the cap")
+	}
+}
+
+// TestASessionBuildsItsSettingsFromTheListItRead: the session's settings turn off the
+// list its start read, never a second read of the login, so a login crossing the cap
+// after the start's read cannot leave a synced plugin on; past the cap the read refuses.
+func TestASessionBuildsItsSettingsFromTheListItRead(t *testing.T) {
+	s := testSession(t)
+	s.SyncedPlugins = []string{"acct-read"}
+	got := offPlugins(t, string(s.Settings()))
+	if on, named := got["acct-read@synced"]; !named || on {
+		t.Fatalf("the list read is turned off: %v", got)
+	}
+	plantSyncedPlugins(t, s.Profile.Dir, nil, []string{"acct-later"}, nil)
+	if _, named := offPlugins(t, string(s.Settings()))["acct-later@synced"]; named {
+		t.Fatal("the settings come from the list read, not a second read of the login")
+	}
+	many := make([]string, syncedPluginCap+1)
+	for i := range many {
+		many[i] = "acct-" + strconv.Itoa(i)
+	}
+	plantSyncedPlugins(t, s.Profile.Dir, many, nil, nil)
+	if _, err := SyncedPlugins(s.Profile.Dir); err == nil || !strings.Contains(err.Error(), strconv.Itoa(syncedPluginCap)) {
+		t.Fatalf("past the cap the read refuses: %v", err)
+	}
+}
+
+// TestAStageWhosePluginsGoUnjudgedFails: a start-up report that cannot be read, one
+// that names no plugins, and no report at all each leave the stage's plugins unjudged,
+// and the stage fails as the proof would; a stage that failed for its own reason first
+// keeps that reason.
+func TestAStageWhosePluginsGoUnjudgedFails(t *testing.T) {
+	result := `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s"}` + "\n"
+	for _, c := range []struct{ name, out, says string }{
+		{"an init that cannot be read", `{"type":"system","subtype":"init","plugins":"acct-late"}` + "\n" + result, "could not be read"},
+		{"an init naming no plugins", `{"type":"system","subtype":"init","model":"m"}` + "\n" + result, "did not report its plugins"},
+		{"no init at all", result, "no start-up report"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			refused, unjudged := judgeStagePlugins([]byte(c.out))
+			var we *WallError
+			if refused != nil || !errors.As(unjudged, &we) || we.Wall != WallPlugins || !strings.Contains(we.Detail, c.says) {
+				t.Fatalf("unjudged, saying %q: %v %v", c.says, refused, unjudged)
+			}
+		})
+	}
+	for mode, says := range map[string]string{"init-no-plugins": "did not report its plugins", "init-unreadable-plugins": "could not be read", "no-init": "no start-up report"} {
+		t.Run("a walled stage in mode "+mode, func(t *testing.T) {
+			f, c, _ := walledFake(t, mode)
+			_, _, err := c.Run(context.Background(), shellRequest(f))
+			var fl *Failure
+			if !errors.As(err, &fl) || fl.Reason != ReasonRefused || !strings.Contains(err.Error(), says) {
+				t.Fatalf("the stage is refused, saying %q: %v", says, err)
+			}
+		})
+	}
+	t.Run("a stage that failed first keeps its reason", func(t *testing.T) {
+		f, c, _ := walledFake(t, "no-init-unparsable")
+		_, _, err := c.Run(context.Background(), shellRequest(f))
+		var fl *Failure
+		if !errors.As(err, &fl) || fl.Reason != ReasonUnparsable {
+			t.Fatalf("its own reason stands: %v", err)
+		}
+	})
 }

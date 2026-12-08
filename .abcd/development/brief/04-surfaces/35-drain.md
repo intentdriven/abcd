@@ -919,7 +919,9 @@ read from its synced folder and its state file before each launch, is turned off
 the launch's own settings, up to 256 of them, past which no launch starts; one loaded all
 the same is refused named as synced from the account, with the restart that turns it off,
 and every stage judges the plugins its own launch reports the same way, failing the stage
-on one not the harness's own; iss-2612081401038761), no key, the guard refusing a command it is meant to refuse, the approver
+on one not the harness's own, and on a report that names no plugins list, cannot be read
+or is absent, unless the stage already failed for its own reason (dcn-2612082322134408);
+iss-2612081401038761), no key, the guard refusing a command it is meant to refuse, the approver
 having answered for the step that reads the shell, the home and the variable names a
 stage's shell shows, and a settings file in the working tree having no effect, since the
 launch's setting sources name the profile directory alone. That step reads the flags of

@@ -378,6 +378,11 @@ func SetAsideSyncedSkills(p Profile) (string, error) {
 	return moved, nil
 }
 
+// SyncedPlugins names each plugin the harness synced from the account into the login
+// at dir, refusing past the cap a launch turns off by name: what a session's start
+// reads once and builds its settings from (Session.SyncedPlugins).
+func SyncedPlugins(dir string) ([]string, error) { return syncedPlugins(dir) }
+
 // harnessSyncedPlugins is the folder under the walled directory's plugins that the
 // harness syncs the account's plugins into at its login, one bucket per account.
 const harnessSyncedPlugins = "synced"
@@ -467,26 +472,49 @@ const syncedPluginCap = 256
 
 // judgeStagePlugins reads the plugins a stage's own start-up report names, as the
 // proof does, so a plugin synced into the login after the proof never does a stage's
-// work unseen: one that is not the harness's own fails the stage. Lines are read
-// leniently, and a report naming no plugins refuses nothing, since the proof alone
-// requires the list.
-func judgeStagePlugins(out []byte) error {
-	for _, line := range bytes.Split(out, []byte("\n")) {
-		var ev struct {
-			Type    string       `json:"type"`
-			Subtype string       `json:"subtype"`
-			Plugins []wallPlugin `json:"plugins"`
+// work unseen. refused is a plugin loaded that is not the harness's own, which fails
+// the stage however it ended. unjudged is a report that leaves the plugins unjudged:
+// none at all, one that cannot be read, or one naming no plugins, the list the proof
+// requires too (dcn-2612082322134408); it fails a stage that has not already failed on its own
+// account.
+func judgeStagePlugins(out []byte) (refused, unjudged error) {
+	sawInit := false
+	note := func(detail string) {
+		if unjudged == nil {
+			unjudged = &WallError{WallPlugins, detail}
 		}
-		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil || ev.Type != "system" || ev.Subtype != "init" {
+	}
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		var head struct {
+			Type    string `json:"type"`
+			Subtype string `json:"subtype"`
+		}
+		if json.Unmarshal(line, &head) != nil || head.Type != "system" || head.Subtype != "init" {
 			continue
 		}
-		for _, pl := range ev.Plugins {
+		sawInit = true
+		var ev struct {
+			Plugins *[]wallPlugin `json:"plugins"`
+		}
+		if json.Unmarshal(line, &ev) != nil {
+			note("the stage's start-up report could not be read, so nothing shows that its plugins are the harness's own")
+			continue
+		}
+		if ev.Plugins == nil {
+			note("the stage's harness did not report its plugins, so nothing shows that they are its own")
+			continue
+		}
+		for _, pl := range *ev.Plugins {
 			if err := judgePlugin(pl); err != nil {
-				return err
+				return err, nil
 			}
 		}
 	}
-	return nil
+	if !sawInit {
+		note("the stage's launch wrote no start-up report, so nothing shows that its plugins are the harness's own")
+	}
+	return nil, unjudged
 }
 
 // judgePlugin refuses a plugin a launch loaded that is not the harness's own, naming
@@ -1406,7 +1434,8 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	if c.approver == "" {
 		return &WallError{WallLaunch, "abcd cannot name its own binary to answer the launch's permission prompts"}
 	}
-	if _, err := syncedSettings(p.Dir); err != nil {
+	synced, err := syncedSettings(p.Dir)
+	if err != nil {
 		return err
 	}
 	claudeBin, err := c.launch.pinnedTo(p).admit(Claude, "claude", p.harnessGuards()...)
@@ -1416,7 +1445,7 @@ func ProveWall(ctx context.Context, p Profile, bin string) error {
 	named := []string{"Read", "Bash"}
 	req := Request{Role: "wall-proof", Brief: filepath.Join(dir, "brief.md"), Receipt: filepath.Join(dir, "receipt.json"),
 		Dir: dir, Tools: named, Base: base, SessionID: "wall-proof", Timeout: wallProofTimeout}
-	args := append(c.walledFlags(req), "--include-hook-events", "--", wallProofPrompt)
+	args := append(c.walledFlags(req, synced), "--include-hook-events", "--", wallProofPrompt)
 	// The proof spends the same subscription as a stage, so its launch is written
 	// to the same ledger, and one the ledger cannot hold is not started.
 	var res procResult

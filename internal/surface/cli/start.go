@@ -231,9 +231,18 @@ func runStart(cmd *cobra.Command, r startRequest) error {
 		return refused(2, refusal.StartHostNotRunnable, startText("the copy of %s the session reads could not be kept: %s", loop.ConventionsFile, err.Error()))
 	}
 	hooks, left := startHooks(cmd.Root())
-	s := runner.Session{Profile: p, Bin: kept, Hooks: hooks, Conventions: convKept, Mode: r.mode, Prompt: r.prompt}
+	// The plugins synced from the account into the login are read once, and the
+	// session's settings turn off that list (iss-2612081401038761).
+	synced, err := runner.SyncedPlugins(p.Dir)
+	if err != nil {
+		return refused(2, refusal.StartWallNotHeld, startText("%s", err.Error()))
+	}
+	s := runner.Session{Profile: p, Bin: kept, Hooks: hooks, Conventions: convKept, Mode: r.mode, Prompt: r.prompt, SyncedPlugins: synced}
 	env, cleared := s.Env(os.Environ())
 	say("tools: %s; no others; no server and no server's tool; no browser tool; no plugin but the host's own", strings.Join(runner.SessionTools(), ", "))
+	if len(synced) > 0 {
+		say("plugins synced from the account into the login: %d, each turned off by name", len(synced))
+	}
 	say("hooks: abcd %s, a copy kept at %s, so an update, a rebuild or a removed worktree changes nothing this session runs", core.Version, kept)
 	say("conventions: %s, %d bytes, handed over whole as a copy only this account can read, kept at %s, as it stands at this moment", loop.ConventionsFile, len(conventions), convKept)
 	if r.mode == "" {

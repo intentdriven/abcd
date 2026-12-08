@@ -404,6 +404,11 @@ type Session struct {
 	// Mode is the permission mode the person named and Prompt their first prompt, each ""
 	// for none.
 	Mode, Prompt string
+	// SyncedPlugins are the plugins synced from the account into the login, as the
+	// start read them once (SyncedPlugins): the settings turn off this list, never a
+	// second read of the login, so a login crossing the cap after the read cannot
+	// leave one on.
+	SyncedPlugins []string
 }
 
 // guardHold follows the guard's command in the session's PreToolUse hook: a guard
@@ -428,8 +433,7 @@ func (s Session) Settings() []byte {
 		}
 		hooks[h.Event] = append(hooks[h.Event], g)
 	}
-	names, _ := syncedPlugins(s.Profile.Dir)
-	plugins := syncedOff(names)
+	plugins := syncedOff(s.SyncedPlugins)
 	for _, name := range sessionBuiltinPlugins {
 		plugins[name+"@builtin"] = false
 	}

@@ -122,7 +122,7 @@ func fakeHarness(mode string) int {
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.25,"tokens":{"input":100,"output":20,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.5,"tokens":{"input":200,"output":30,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
 		} else {
-			fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+			fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50}},"session_id":"fake-session-1"}`)
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50}},"session_id":"fake-session-1"}`)
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_2","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":1100,"cache_creation_input_tokens":0}},"session_id":"fake-session-1"}`)
@@ -182,7 +182,7 @@ func fakeHarness(mode string) int {
 		if name == "opencode" {
 			fmt.Fprintln(os.Stdout, `{"type":"error","sessionID":"ses_fake1","error":{"name":"APIError","data":{"message":"model refused"}}}`)
 		} else {
-			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 			fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"error_during_execution","is_error":true,"result":"refused","session_id":"fake-session-1"}`)
 		}
 		return 0
@@ -194,7 +194,7 @@ func fakeHarness(mode string) int {
 		// process exits non-zero; rejected and the result reports the error
 		// with a zero exit; the assistant's error alone; and a warning the
 		// run finishes past, which is no limit at all.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		switch mode {
 		case "ratelimit-warning":
 			fmt.Fprintln(os.Stdout, `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1791000000,"rateLimitType":"five_hour","utilization":0.91},"session_id":"fake-session-1"}`)
@@ -213,11 +213,11 @@ func fakeHarness(mode string) int {
 	case "probe-ok", "probe-tools", "probe-word":
 		// What a limit probe may be answered with: the word it asked for, the
 		// word from a launch that held a tool, and some other answer.
-		init := `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`
+		init := `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[],"plugins":[]}`
 		answer := "ok"
 		switch mode {
 		case "probe-tools":
-			init = `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":["Read"]}`
+			init = `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":["Read"],"plugins":[]}`
 		case "probe-word":
 			answer = "I cannot help with that"
 		}
@@ -226,7 +226,7 @@ func fakeHarness(mode string) int {
 		return 0
 	case "probe-notools":
 		// A launch whose init event names no tool list at all.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"ok","session_id":"fake-session-1"}`)
 		return 0
 	case "probe-noinit":
@@ -237,7 +237,7 @@ func fakeHarness(mode string) int {
 		// answer with (iss-2612071552382466): an assistant message whose error is
 		// authentication_failed, a failed result naming no API status, and exit 1;
 		// the -zero shape exits 0. A synthetic stream, carrying no account data.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[],"plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true,"session_id":"fake-session-1"}`)
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again","usage":{"input_tokens":0,"output_tokens":0},"total_cost_usd":0}`)
 		if mode == "auth-failed-zero" {
@@ -246,13 +246,13 @@ func fakeHarness(mode string) int {
 		return 1
 	case "api401-exit":
 		// An expired login: its failed result names the status.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[],"plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"result":"please log in","usage":{"input_tokens":0,"output_tokens":0},"total_cost_usd":0}`)
 		return 1
 	case "retry-exit", "spent-exit", "api503-exit", "api404-exit", "spent-zero":
 		// A launch that got to its init event and failed: having retried the
 		// model service, having spent, naming an API status, or on a zero exit.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","tools":[],"plugins":[]}`)
 		switch mode {
 		case "retry-exit":
 			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":null,"error":"unknown"}`)
@@ -270,7 +270,7 @@ func fakeHarness(mode string) int {
 		return 1
 	case "started-exit":
 		// A launch that got as far as its init event and then failed.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		return 1
 	case "ratelimit-recovered":
 		// A limit the stream goes on to report lifted, in a launch that fails
@@ -282,7 +282,7 @@ func fakeHarness(mode string) int {
 		// A failed result naming the API's limit in its own fields, with no
 		// rate_limit_event before it: on a non-zero exit, on a zero one, and
 		// with the status alone.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		if mode == "ratelimit-apistatus" {
 			fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"limit reached","session_id":"fake-session-1"}`)
 			return 1
@@ -295,7 +295,7 @@ func fakeHarness(mode string) int {
 	case "ratelimit-silent":
 		// A harness that reports a limit and then waits inside its process,
 		// as an interactive session waits, until it is killed.
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1791000000,"rateLimitType":"five_hour"},"session_id":"fake-session-1"}`)
 		time.Sleep(time.Minute)
 		return 0
@@ -331,7 +331,23 @@ func fakeHarness(mode string) int {
 			fmt.Fprintf(os.Stderr, "fake harness: %v\n", err)
 			return 3
 		}
-		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
+		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
+		return 0
+	case "init-no-plugins", "init-unreadable-plugins", "no-init", "no-init-unparsable":
+		// A stage whose start-up report leaves its plugins unjudged, or one that also
+		// fails on its own account first.
+		switch mode {
+		case "init-no-plugins":
+			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+		case "init-unreadable-plugins":
+			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":{"name":"acct-late"}}`)
+		}
+		if mode == "no-init-unparsable" {
+			fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
+			fmt.Fprintln(os.Stdout, `not an event`)
+			return 0
+		}
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
 		return 0
 	case "init-synced-plugin":
@@ -351,7 +367,7 @@ func fakeHarness(mode string) int {
 			fmt.Fprintln(os.Stdout, `{"type":"text","sessionID":"ses_fake1","part":{"type":"text","text":"done"}}`)
 			fmt.Fprintln(os.Stdout, `{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish"}}`)
 		} else {
-			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model"}`)
+			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 			fmt.Fprintln(os.Stdout, `{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]},"session_id":"fake-session-1"}`)
 			fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
 		}

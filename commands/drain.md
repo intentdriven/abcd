@@ -360,7 +360,9 @@ account-synced plugin it finds in that directory, read afresh before the launch,
 login naming more than 256 starts no launch, saying so. Each stage, like the live check,
 reads the plugins its own launch reports loading: one not the harness's own (an
 account-synced one synced during that launch itself among them) fails the stage, named as
-synced from the account where it was, and starting the drive again turns it off. Its shell's home is emptied at each launch. A file tool
+synced from the account where it was, and starting the drive again turns it off. A stage
+whose launch reports no plugins list, writes a report that cannot be read, or writes none
+fails too, unless it already failed for its own reason. Its shell's home is emptied at each launch. A file tool
 writes only in the stage's working tree and run directories. A file tool, and a shell
 line the guard can read, does not reach the profile's directory, and such a line starts
 no program it makes itself. The driver's commit, merge and
