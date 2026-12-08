@@ -74,7 +74,7 @@ func assertAwayBlock(t *testing.T, where, text string) {
 		"embargo triage verdict",
 		"drain's hand-back",
 		"release sign-off",
-		"without a standing instruction",
+		"Queue it with `abcd mode queue",
 		"adding a dependency",
 		"force push",
 		"spends money",

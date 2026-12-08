@@ -122,8 +122,12 @@ working tree), every prompt carries one line saying so, whether or not the
 person is away. Act on it: decide a technical question and record it with
 `abcd decide` instead of asking it, and do not hold finished work for a person
 to read. An act a command page reserves to the person is still theirs: it
-waits for them and holds back nothing else, so carry on with the rest. The
-line grants nothing a standing instruction does not.
+waits for them and holds back nothing else, so carry on with the rest. Auto
+is itself the person's standing permission to land your own finished work:
+once the landing gates pass (the review receipts and a passing preflight),
+push its branch, open its pull request, arm it and let it merge, without
+queuing a step; the away block's list says so. With the mode not on auto, you
+push and open, and the person arms it.
 
 ## The away mode — `autonomous`, `queue`, `back`
 

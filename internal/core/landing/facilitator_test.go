@@ -263,6 +263,23 @@ func TestHumanWaitsForTheFacilitatorsApproval(t *testing.T) {
 	wantArmed(t, g, landGate(t, g))
 }
 
+// TestHumanLeavesItReadyToArm (dcn-2612080932075101, iss-2612080902589719):
+// with the technical facilitator not on auto, land arms nothing on an agent's
+// say: a maintainer's pull request with no approval of its head is left
+// unarmed, its step saying it is ready for the facilitator to arm and naming
+// the facilitator's own acts that arm it.
+func TestHumanLeavesItReadyToArm(t *testing.T) {
+	f := newFixture(t, queueRuleset)
+	f.forge.reviews = "[]"
+	s := landGate(t, f)
+	wantLeft(t, f, s, "ready for the technical facilitator to arm")
+	for _, want := range []string{"the agent that landed it leaves it unarmed", "dcn-2612080932075101"} {
+		if !strings.Contains(s.Note, want) {
+			t.Errorf("the enqueue step does not say %q: %+v", want, s)
+		}
+	}
+}
+
 // The facilitator authors most pull requests and the forge refuses an
 // author's approval of their own, so their approval recorded through abcd
 // arms in human mode.

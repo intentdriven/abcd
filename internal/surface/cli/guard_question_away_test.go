@@ -89,7 +89,7 @@ func TestAwayQuestionDeniedOneReason(t *testing.T) {
 			// The route carries every person-only act (autonomy's own test
 			// holds the route to the list), so the reason carrying it whole
 			// carries each act.
-			if !strings.Contains(reason, autonomy.QuestionRoute()) {
+			if !strings.Contains(reason, autonomy.QuestionRoute(false)) {
 				t.Errorf("the reason leaves out the question route and its person-only acts:\n%s", reason)
 			}
 			if strings.Contains(reason, "asking rules") {

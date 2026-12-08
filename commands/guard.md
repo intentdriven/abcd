@@ -337,12 +337,17 @@ reason, and sets no mode and marks nothing open; a payload it cannot decode
 runs with the loud warning above, away or not. The reason routes the question by the act it asks about: an act
 only the person may approve (an embargo `--approve` digest or triage verdict,
 the drain's hand-back, the remote-configuration apply verb, a release sign-off,
-pushing, opening or merging a pull request without a standing instruction,
-publishing or posting outward, a new dependency, a secret, a credential or an
+arming or merging a pull request while the technical facilitator is not on
+auto (the agent pushes its finished, gated work and opens the pull request, and
+the person arms it), publishing or posting outward, a new dependency, a secret, a credential or an
 App, a website step, a destructive act, spending, or any other act a command
 page or a brief invariant names as the person's) is queued with
 `/abcd:mode queue "<step>"`, and every other question is decided and recorded
-with `/abcd:decide`. Nothing detects the act: the agent classifies its own
+with `/abcd:decide`. With `facilitator.mode` on auto, as the default
+branch's committed `.abcd/config.json` and the machine layer resolve it, the
+list drops the landing line and says that auto grants landing the agent's own
+finished work (push, open, arm and merge) once the landing gates pass: the
+review receipts and a passing preflight. Nothing detects the act: the agent classifies its own
 question from the reason's list. An away record that cannot be read safely
 reads as not away, and the hook says so on stderr, with the warning status
 only where it would otherwise admit the question silently.
