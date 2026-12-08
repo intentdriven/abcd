@@ -373,9 +373,8 @@ func compareDriveGolden(t *testing.T, name, got string) {
 
 // TestDriveScreenEqualsTheGoldenAtEachMoment: at each named moment the screen
 // equals the golden file for 50, 80 and 120 columns and for high contrast at
-// 80; no row is wrapped; a tick with nothing changed writes nothing; at 120
-// and at 80 columns the status bar's state is loop.DriveLine's for the same
-// value.
+// 80, the board of the 8 Dec ruling; no row is wrapped; a tick with nothing
+// changed writes nothing.
 func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
 	for _, c := range []struct {
 		name, look string
@@ -393,29 +392,16 @@ func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
 				if after := r.vt.writes(); after != before {
 					t.Errorf("at %s a tick with nothing changed wrote %d times", name, after-before)
 				}
-				if c.cols == 120 || c.cols == 80 && c.look == "" {
-					s := r.last
-					s.On = ""
-					// The bar shows the line's act only where the state
-					// names one (drivescreen's statePart).
-					want := loop.DriveLine(s, r.now)
-					if s.Do == "" {
-						want, _, _ = strings.Cut(want, " · you: ")
-					}
-					if !slices.ContainsFunc(r.vt.screen(), func(l string) bool { return strings.Contains(l, want) }) {
-						t.Errorf("at %s no row holds the loop's line %q:\n%s", name, want, strings.Join(r.vt.screen(), "\n"))
-					}
-				}
 			}})
 			compareDriveGolden(t, c.name, strings.Join(r.shots, ""))
 		})
 	}
 }
 
-// TestDriveScreenTakesNoKeyTypedDuringTheDrive: keys typed while the region
-// stands (a letter, an arrow, F3 and a modified F3, which reads as a cursor
-// report of row 1) change nothing on the screen; key mode is entered once and
-// ended once, at the end.
+// TestDriveScreenTakesNoKeyTypedDuringTheDrive: keys that arrive together
+// before the region stands (a letter, an arrow, F3 and a modified F3, which
+// reads as a cursor report of row 1) change nothing on the screen; key mode is
+// entered once and ended once, at the end.
 func TestDriveScreenTakesNoKeyTypedDuringTheDrive(t *testing.T) {
 	r := replayDrive(t, replayConfig{cols: 80, rows: 24, keys: "q\x1b[A\x1bOR\x1b[1;5R"})
 	compareDriveGolden(t, "inline-80.txt", strings.Join(r.shots, ""))
@@ -536,8 +522,8 @@ func TestDriveScreenEventMapsEveryKindAndHoldsEachID(t *testing.T) {
 			t.Errorf("the loop's %q maps onto %q", k, v)
 		}
 	}
-	if len(driveKinds) != 19 {
-		t.Errorf("%d kinds mapped, want the loop's 19", len(driveKinds))
+	if len(driveKinds) != len(loop.DriveEventKinds) {
+		t.Errorf("%d kinds mapped, want the loop's %d", len(driveKinds), len(loop.DriveEventKinds))
 	}
 	e := driveScreenEvent(loop.DriveEvent{Issue: "iss-1 && rm", Run: "run-1", Lane: "lane-0", Command: "abcd iss-1; true", Ask: strings.Repeat("é", 400)})
 	if e.Issue != "" || e.Run != "" || e.Lane != "" || e.Command != "" {
@@ -1295,19 +1281,20 @@ func narrowOpen(t *testing.T, s *driveScreen, out *markedBuffer) {
 
 // TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines: a window
 // narrowed below 20 columns mid-drive gets plain lines once the size holds
-// (spc-2611251805244246 decision 8): what was owed above the region is
-// written, the region is drawn no more, and each later event is a plain line.
+// (spc-2611251805244246 decision 8): a note owed above the region is
+// written, the region is drawn no more, and a later outcome is a line of the
+// plain feed.
 func TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines(t *testing.T) {
 	s, out, setCols, advance := narrowScreen(t)
 	narrowOpen(t, s, out)
 	mark := len(out.String())
 	setCols(15)
 	s.resized()
-	s.event(loop.DriveEvent{At: yoursAt.Add(time.Minute), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
-		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
+	s.event(loop.DriveEvent{At: yoursAt.Add(time.Minute), Kind: loop.EventNote, Sentence: "lane-3 handed back its note"})
 	advance(drivescreen.ResizeSettle + time.Millisecond)
 	s.tick()
-	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Minute), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Minute), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
+		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
 	after := out.String()[mark:]
 	s.mu.Lock()
 	region := s.region
@@ -1318,8 +1305,8 @@ func TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines(t *testing.T) {
 	if !strings.Contains(after, "lane-3 handed back") && !strings.Contains(after, narrowTitle) {
 		t.Fatalf("the outcome owed above the region was not written:\n%q", after)
 	}
-	if !strings.Contains(after, "judged: 2 eligible") {
-		t.Fatalf("a later event is not a plain line:\n%q", after)
+	if !strings.Contains(after, "yours   iss-…0417 > handed back") {
+		t.Fatalf("a later outcome is not a line of the feed:\n%q", after)
 	}
 }
 
@@ -1482,20 +1469,29 @@ func retryRecording(t *testing.T, name, issue, run, lane string) []loop.DriveEve
 	return out
 }
 
-// outcomeText is the text of the outcome entry the screen's frame draws for
-// the run of issue.
-func outcomeText(s *driveScreen, issue string) string {
+// boardRowText is the board's row of the run of issue as the region draws it
+// now, "" where the board has none.
+func boardRowText(s *driveScreen, issue string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var b strings.Builder
-	for _, l := range s.frame.Outcome(s.model.Find(issue)) {
+	short := s.frame.ShortID(&s.model.IDs, issue)
+	for _, l := range s.regionLines(s.now()) {
+		var b strings.Builder
 		for _, sp := range l {
 			b.WriteString(sp.Text)
 		}
-		b.WriteString("\n")
+		if text := strings.TrimSpace(b.String()); strings.Contains(text, short+"  ") {
+			return text
+		}
 	}
-	return b.String()
+	return ""
 }
+
+// sgrRe is a style escape, which a painted row carries between its spans.
+var sgrRe = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// unstyled is s with its style escapes taken out.
+func unstyled(s string) string { return sgrRe.ReplaceAllString(s, "") }
 
 // replayRetry opens the lane of narrowOpen and replays the loop's retry
 // recording name onto s up to the event that stop names ("" for all of it),
@@ -1531,16 +1527,15 @@ func replayRetry(t *testing.T, s *driveScreen, out *markedBuffer, name, stop str
 
 // TestDriveScreenPrintsARetriedLanesOutcomeLive: a lane set aside at its
 // landing and tried again under its run, as the loop sends it, lands with no
-// work between, and its landing is printed live as its two-line outcome
-// entry.
+// work between, and its landing is drawn live as its row of the board.
 func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
 	s, out, _, _ := narrowScreen(t)
 	mark, _ := replayRetry(t, s, out, retryAtLanding, "")
-	want := outcomeText(s, "iss-2611271403520417")
+	want := boardRowText(s, "iss-2611271403520417")
 	if !strings.Contains(want, "landed") {
-		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
+		t.Fatalf("premise: the run's row is not the landing:\n%s", want)
 	}
-	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
+	if after := unstyled(out.String()[mark:]); !strings.Contains(after, want) {
 		t.Fatalf("the retried lane's landing was not printed live:\nwant\n%s\nin\n%q", want, after)
 	}
 }
@@ -1548,26 +1543,26 @@ func TestDriveScreenPrintsARetriedLanesOutcomeLive(t *testing.T) {
 // TestDriveScreenHasTheCardOfARetriedLaneWhileItWorks: a lane set aside
 // before its implementer's stage and tried again under its run, as the loop
 // sends it, has the card at each of its stages' work, and its landing is
-// printed live as its two-line outcome entry.
+// drawn live as its row of the board.
 func TestDriveScreenHasTheCardOfARetriedLaneWhileItWorks(t *testing.T) {
 	s, out, _, _ := narrowScreen(t)
 	mark, cards := replayRetry(t, s, out, retryWithWork, "")
 	if cards == 0 {
 		t.Fatalf("premise: the recording %s holds no work between the set-aside and the landing", retryWithWork)
 	}
-	want := outcomeText(s, "iss-2611271403520417")
+	want := boardRowText(s, "iss-2611271403520417")
 	if !strings.Contains(want, "landed") {
-		t.Fatalf("premise: the run's outcome is not the landing:\n%s", want)
+		t.Fatalf("premise: the run's row is not the landing:\n%s", want)
 	}
-	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
+	if after := unstyled(out.String()[mark:]); !strings.Contains(after, want) {
 		t.Fatalf("the retried lane's landing was not printed live:\nwant\n%s\nin\n%q", want, after)
 	}
 }
 
 // TestDriveScreenPrintsARetriedLanesHandBackLive: a lane set aside, tried
 // again under its run and then handed back has the card while it works, and
-// its hand-back is printed live as its outcome entry, the line a person acts
-// on.
+// its hand-back is counted live among the person's on the board, which keeps
+// no row for a hand-back.
 func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 	s, out, _, _ := narrowScreen(t)
 	mark, cards := replayRetry(t, s, out, retryWithWork, loop.EventLanded)
@@ -1576,9 +1571,8 @@ func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 	}
 	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Hour), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
 		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
-	want := outcomeText(s, "iss-2611271403520417")
-	if after := out.String()[mark:]; !strings.Contains(after, strings.TrimSpace(strings.Split(strings.TrimSpace(want), "\n")[1])) {
-		t.Fatalf("the retried lane's hand-back was not printed live:\nwant\n%s\nin\n%q", want, after)
+	if after := unstyled(out.String()[mark:]); !strings.Contains(after, "Yours 1") || boardRowText(s, "iss-2611271403520417") != "" {
+		t.Fatalf("the retried lane's hand-back was not counted live, or is a row:\n%q", after)
 	}
 }
 

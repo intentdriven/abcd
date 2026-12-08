@@ -187,7 +187,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"(exit 130), and once the drive is stopping now an interrupt kills. A termination or a\n" +
 			"hang-up is a stop now (exit 143 or 129) and a further signal kills. Before the drive's\n" +
 			"loop begins, during the start and its live proof, the first signal of any kind is a\n" +
-			"stop now that exits 3. Without --drive a drain is one move, as below.\n\n" +
+			"stop now that exits 3. Ctrl-Z pauses the drive with every agent and preflight process\n" +
+			"group it started, and fg continues them, saying how long it stood paused; a start while\n" +
+			"a drive is paused names its pid and says fg there resumes it, Ctrl-C there stops it.\n" +
+			"Without --drive a drain is one move, as below.\n\n" +
 			"A drive on a release binary takes each newer stable release of abcd itself, on the yes\n" +
 			"that names this: at a lane boundary, at most about once an hour, it asks the release\n" +
 			"origin for its latest release, the one request a drive makes on its own\n" +

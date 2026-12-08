@@ -533,7 +533,7 @@ func TestASecondSignalEndsTheContextWhileTheDrivesOutputIsStalled(t *testing.T) 
 	scr.plain = drivescreen.Plain{Model: scr.model}
 	errw := &driveStderr{w: io.Discard}
 	errw.route(scr)
-	go scr.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	go scr.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventNote, Sentence: "the drain counted 2 eligible issues"})
 	select {
 	case <-out.held:
 	case <-time.After(5 * time.Second):

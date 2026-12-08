@@ -231,6 +231,9 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	reads.Go(func() { _, _ = io.Copy(ew, errR) })
 	read := make(chan struct{})
 	go func() { reads.Wait(); close(read) }()
+	// The group is tracked until its leader is waited for, so a pause of the
+	// drive stops it too (procgroup.SignalLed, iss-2612080850202953).
+	forget := procgroup.Track(cmd.Process.Pid)
 	launchStarted(ctx, cmd.Process.Pid, forked)
 	// The clock stands still while the harness's tree waits at the load gate
 	// (gatewait.go): each look that finds a waiter queued moves the deadline
@@ -251,7 +254,11 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	lastLook := time.Now()
 	var waited time.Duration
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		forget()
+		done <- err
+	}()
 	var werr error
 	killed := ""
 wait:

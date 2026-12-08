@@ -1,4 +1,6 @@
 == handed-back-at-judgement
+abcd drain --drive: works through the issues
+  lanes    no cap, about 3 agent runs a lane
   ends     at 2030-01-01 00:00 (--until)
   runs on  claude, login walled
   review   ruthless and security reviewers
@@ -11,19 +13,22 @@ abcd drain --drive: drain: none yet, so a new one begins
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-C-c stop
- ▸ working 0m   1/10 · 0 landed · 0 in hand · 9 queued   ! 1 yours        08:00
+  abcd drain  drive > until Tue 1 Jan 00:00 > 0m in
+
+  ✓ Landed 0 > ! Yours 1 > ◦ Queued 9
+
+  no run yet
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == first-lane-implementing
+  lanes    no cap, about 3 agent runs a lane
+  ends     at 2030-01-01 00:00 (--until)
+  runs on  claude, login walled
+  review   ruthless and security reviewers
+  first    one short live check of the login
 abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
 rain --drive --until 2030-01-01T00:00:00Z
 abcd drain --drive: drain: none yet, so a new one begins
@@ -32,23 +37,23 @@ abcd drain --drive: drain: none yet, so a new one begins
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-▸ running 4410 The board drops its last row when the list is… · lane-1 · 4m
-✓ done worktree, brief 21s
-⠴ running implement 4m · ran a command, 0s ago
-then validate, land
-C-c stop
- ▸ working 5m   2/10 · 0 landed · 1 in hand · 8 queued   ! 1 yours        08:05
+  abcd drain  drive > until Tue 1 Jan 00:00 > 5m in
+
+  ✓ Landed 0 > ! Yours 1 > ◦ Queued 8
+
+  Running
+  ▸ 4410  The board drops its last row when the list is exactly…  implement  4m
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == first-landed
+  lanes    no cap, about 3 agent runs a lane
+  ends     at 2030-01-01 00:00 (--until)
+  runs on  claude, login walled
+  review   ruthless and security reviewers
+  first    one short live check of the login
 abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
 rain --drive --until 2030-01-01T00:00:00Z
 abcd drain --drive: drain: none yet, so a new one begins
@@ -57,244 +62,239 @@ abcd drain --drive: drain: none yet, so a new one begins
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
+  abcd drain  drive > until Tue 1 Jan 00:00 > 24m in
 
+  ✓ Landed 1 > ! Yours 1 > ◦ Queued 8
 
-C-c stop
- ▸ working 24m   2/10 · 1 landed · 0 in hand · 8 queued   ! 1 yours       08:24
+  Ended
+  ✓ 4410  The board drops its last row when the list is…       landed     08:24
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == round-did-not-run
+  review   ruthless and security reviewers
+  first    one short live check of the login
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
 abcd drain --drive: drain: none yet, so a new one begins
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-⋯ waiting 3356 A blank profile name crashes the start · lane-2 · 2m
-✓ done worktree, brief 18s
-⋯ waiting implement · resumes about 08:27 · the implementer of run-26112808244…
-then validate, land
-C-c stop
- ▸ working 26m   3/10 · 1 landed · 1 in hand · 7 queued   ! 1 yours       08:26
+  abcd drain  drive > until Tue 1 Jan 00:00 > 26m in
+
+  ✓ Landed 1 > ! Yours 1 > ◦ Queued 7
+
+  Running
+  ▸ 3356  A blank profile name crashes the start               waiting    0m
+
+  Ended
+  ✓ 4410  The board drops its last row when the list is…       landed     08:24
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == review-failed
+  first    one short live check of the login
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-▸ running 0417 The status line shows a stale count?[2J after a… · lane-3 · 7m
-✓ done worktree, brief, implement 6m
-✗ failed validate round 1 failed: a reviewer found the reset path untested
-⠋ running starting the next stage
-then validate, land
-C-c stop
- ▸ working 56m   4/10 · 2 landed · 1 in hand · 6 queued   ! 1 yours       08:56
+  abcd drain  drive > until Tue 1 Jan 00:00 > 56m in
+
+  ✓ Landed 2 > ! Yours 1 > ◦ Queued 6
+
+  Running
+  ▸ 0417  The status line shows a stale count?[2J after a…     starting   7m
+
+  Ended
+  ✓ 3356  A blank profile name crashes the start               landed     08:49
+  ✓ 4410  The board drops its last row when the list is…       landed     08:24
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == limit-wait
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-
-
-
-
-
-
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-⋯ waiting 8045 The changelog cut repeats a heading · lane-4 · 3m
-✓ done worktree, brief 25s
-⋯ waiting implement · resumes about 09:41 · the provider's rate limit resets…
-then validate, land
-C-c stop
- ⋯ waiting 0m · resumes about 09:41   5/10 · 3 landed   ! 1 yours         09:23
+  abcd drain  drive > until Tue 1 Jan 00:00 > 1h in
+
+  ✓ Landed 3 > ! Yours 1 > ◦ Queued 5
+
+  Running
+  ▸ 8045  The changelog cut repeats a heading                  waiting    0m
+
+  Ended
+  ✓ 0417  The status line shows a stale count?[2J after a…     landed     09:19
+  ✓ 3356  A blank profile name crashes the start               landed     08:49
+  ✓ 4410  The board drops its last row when the list is…       landed     08:24
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == stalled
-
-
-
-
-
-
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-⋯ waiting 7729 The inbox lists a report twice after a retry · lane-5 · 1h01m
-✓ done worktree, brief 25s
-⋯ waiting implement · the provider is not answering
-then validate, land
-C-c stop
- ! stalled 1h00m   6/10 · 4 landed · 1 in hand · 4 queued   ! 1 yours     11:06
+
+
+
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 4 > ! Yours 1 > ◦ Queued 4
+
+  Running
+  ▸ 7729  The inbox lists a report twice after a retry            waiting    1h
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == second-review-failed
-
-
-
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-✓ done The inbox lists a report twice after a retry
-       PR #1925: landed in 1h38m
-▸ running 30417 Two reviewers disagree on the bundle size limit · lane-6 · 11m
-✓ done worktree, brief, implement 9m
-✗ failed validate round 2 failed, 1 failed before: a reviewer found the limit…
-⠋ running starting the next stage
-then validate, land
-C-c stop
- ▸ working 33m   7/10 · 5 landed · 1 in hand · 3 queued   ! 1 yours       11:54
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 5 > ! Yours 1 > ◦ Queued 3
+
+  Running
+  ▸ 30417  Two reviewers disagree on the bundle size limit     starting   11m
+
+  Ended
+  ✓ 7729   The inbox lists a report twice after a retry        landed     11:43
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == question
-
-
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-✓ done The inbox lists a report twice after a retry
-       PR #1925: landed in 1h38m
-! yours Two reviewers disagree on the bundle size limit
-        handed back: read the two failed reviews and say which limit holds
-! yours Which folder should the drive's yours file live in
-        handed back: answer the implementer's question on where the file lives
 
 
-C-c stop
- ▸ working 37m   8/10 · 5 landed · 0 in hand · 2 queued   ! 3 yours       11:58
+
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 5 > ! Yours 3 > ◦ Queued 2
+
+  Ended
+  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == held
-
-
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused while the drive runs
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-✓ done The inbox lists a report twice after a retry
-       PR #1925: landed in 1h38m
-! yours Two reviewers disagree on the bundle size limit
-        handed back: read the two failed reviews and say which limit holds
-! yours Which folder should the drive's yours file live in
-        handed back: answer the implementer's question on where the file lives
-! yours The guard lets a delete through a linked folder
-        held: fix it or defer it: it is a major issue
-C-c stop
- ▸ working 37m   9/10 · 5 landed · 0 in hand · 1 queued   ! 4 yours       11:58
+
+
+
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 5 > ! Yours 4 > ◦ Queued 1
+
+  Ended
+  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == set-aside
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-✓ done The inbox lists a report twice after a retry
-       PR #1925: landed in 1h38m
-! yours Two reviewers disagree on the bundle size limit
-        handed back: read the two failed reviews and say which limit holds
-! yours Which folder should the drive's yours file live in
-        handed back: answer the implementer's question on where the file lives
-! yours The guard lets a delete through a linked folder
-        held: fix it or defer it: it is a major issue
-⋯ waiting The lab index rejects a probe with no pin
-          set aside: its worktree failed to start twice; tried again within…
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
+
+abcd drain --drive: approval prompts are refused while the drive runs
 
 
-C-c stop
- ▸ working 38m   10/10 · 5 landed · 0 in hand · 0 queued   ! 4 yours      11:59
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 5 > ! Yours 4 > ◦ Queued 0
+
+  Ended
+  ✗ 2268  The lab index rejects a probe with no pin            stopped    11:59
+  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 == end
-! yours Pick one name for the retry budget setting
-        handed back: decide which name the retry budget setting keeps
-✓ done The board drops its last row when the list is exactly full
-       PR #1902: landed in 24m
-↻ retried A blank profile name crashes the start
-          PR #1905: landed in 24m, 1 retry
-↻ retried The status line shows a stale count?[2J after a ?reset
-          PR #1911: landed in 30m, 2 retries
-✓ done The changelog cut repeats a heading
-       PR #1918: landed in 44m
-✓ done The inbox lists a report twice after a retry
-       PR #1925: landed in 1h38m
-! yours Two reviewers disagree on the bundle size limit
-        handed back: read the two failed reviews and say which limit holds
-! yours Which folder should the drive's yours file live in
-        handed back: answer the implementer's question on where the file lives
-! yours The guard lets a delete through a linked folder
-        held: fix it or defer it: it is a major issue
-⋯ waiting The lab index rejects a probe with no pin
-          set aside: its worktree failed to start twice; tried again within…
+abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
+rain --drive --until 2030-01-01T00:00:00Z
+abcd drain --drive: drain: none yet, so a new one begins
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+abcd drain --drive · 10 eligible · started 08:00
+log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
+q asks before it stops; Ctrl-C twice stops now
+
+abcd drain --drive: approval prompts are refused while the drive runs
 the drive is stopping: every eligible issue was taken
 the drive ended after 3h59m
-C-c stop
- ✓ stopped 0m   10/10 · 5 landed · 0 in hand · 0 queued   ! 4 yours       11:59
+
+
+  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+
+  ✓ Landed 5 > ! Yours 4 > ◦ Queued 0
+
+  Ended
+  ✗ 2268  The lab index rejects a probe with no pin            stopped    11:59
+  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop

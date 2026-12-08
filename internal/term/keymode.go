@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -280,15 +281,31 @@ func (s *KeySession) stop() {
 		s.mu.Unlock()
 		return
 	}
+	s.mu.Unlock()
+	// The hook says the pause and stops what the program leads, before the
+	// terminal is put back; what it returns runs once the process continues.
+	// A stop the kernel would discard pauses nothing, so it calls no hook.
+	discarded := stopDiscarded()
+	resumed := func() {}
+	if !discarded {
+		resumed = suspendHook()
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		resumed()
+		return
+	}
 	if wrote, _ := s.put(s.orig); wrote {
 		s.inKeys = false
 	}
 	s.suspended = true
 	s.waiting = false
 	s.mu.Unlock()
-	if !stopDiscarded() {
+	if !discarded {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
 	}
+	resumed()
 }
 
 // resume enters key mode again after a stop, ours or one from outside, or
@@ -339,8 +356,53 @@ var stops struct {
 	owner chan<- struct{}
 }
 
+// suspending is the process's suspend hook (OnSuspend), nil for none.
+var suspending atomic.Pointer[func() func()]
+
+// OnSuspend sets fn as the hook called before each stop this process takes on
+// a SIGTSTP, whether a key session stands or not; the function fn returns, if
+// any, is called once the process continues. A program whose children lead
+// process groups of their own stops them here, since the terminal's stop
+// reaches its own group alone (GNU C Library manual, Implementing a Job
+// Control Shell). nil clears it.
+func OnSuspend(fn func() func()) {
+	if fn == nil {
+		suspending.Store(nil)
+		return
+	}
+	suspending.Store(&fn)
+}
+
+// suspendHook calls the suspend hook, returning what to call once continued
+// (never nil).
+func suspendHook() func() {
+	if fn := suspending.Load(); fn != nil {
+		if resumed := (*fn)(); resumed != nil {
+			return resumed
+		}
+	}
+	return func() {}
+}
+
+// WatchStops starts the process's one SIGTSTP watcher with no session, so a
+// program that takes no key mode still calls its suspend hook (OnSuspend)
+// around a stop. A SIGTSTP the process was started ignoring stays ignored.
+func WatchStops() {
+	if !signal.Ignored(syscall.SIGTSTP) {
+		startStops()
+	}
+}
+
 // claimStops makes c the channel each SIGTSTP is handed to.
 func claimStops(c chan<- struct{}) {
+	startStops()
+	stops.mu.Lock()
+	stops.owner = c
+	stops.mu.Unlock()
+}
+
+// startStops starts the watcher, once for the life of the process.
+func startStops() {
 	stops.once.Do(func() {
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGTSTP)
@@ -356,14 +418,13 @@ func claimStops(c chan<- struct{}) {
 					default:
 					}
 				case !stopDiscarded():
+					resumed := suspendHook()
 					_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+					resumed()
 				}
 			}
 		}()
 	})
-	stops.mu.Lock()
-	stops.owner = c
-	stops.mu.Unlock()
 }
 
 // releaseStops hands SIGTSTP back to the default stop, if c still holds it.

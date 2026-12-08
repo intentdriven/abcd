@@ -890,6 +890,15 @@ twice; Ctrl-C twice stops now` where they are read in the plain look, and `Ctrl-
 after this lane; twice: stop now` where none is read. The full plan's `stop:` line says
 both cases, and the log of every start holds it.
 
+Ctrl-Z pauses the drive. Before it stops, it stops every agent and preflight process
+group it started, which the terminal's own stop does not reach, and writes a short paused
+screen naming the runs in hand; `fg` continues them all, and one line says how long the
+drive stood paused (`Running again > paused 9m`). A start in the same checkout while a
+drive is paused says a drive is paused in another window, with its pid, and that `fg`
+there resumes it and Ctrl-C there stops it. On the board, `s` in an opened run, confirmed
+with `y`, stops that run alone at its next step: its branch is kept, its reservation is
+released, and the drive goes on to its next issue.
+
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what
 holds it. A preflight queued at the load gate or running ends at the next look too, and a probe does not

@@ -59,7 +59,7 @@ type Style struct {
 	attrs attrs
 }
 
-// hue is one of the five colours, or none.
+// hue is one of the six colours, or none.
 type hue uint8
 
 const (
@@ -69,6 +69,7 @@ const (
 	yellow
 	cyan
 	magenta
+	blue
 )
 
 // attrs are the attributes as bits.
@@ -94,6 +95,8 @@ var (
 	Cyan = Style{hue: cyan}
 	// Magenta is the person's.
 	Magenta = Style{hue: magenta}
+	// Blue is a run at work and its stage, on the board.
+	Blue = Style{hue: blue}
 
 	// Bold is bold in every look but plain.
 	Bold = Style{attrs: bold}
@@ -240,7 +243,7 @@ func (f Frame) sgr(s Style) string {
 
 // hueColour is each hue's offset among the eight ANSI colours, one entry for
 // every value the hue type has.
-var hueColour = [...]int{noHue: 0, green: 2, red: 1, yellow: 3, cyan: 6, magenta: 5}
+var hueColour = [...]int{noHue: 0, green: 2, red: 1, yellow: 3, cyan: 6, magenta: 5, blue: 4}
 
 // Paint is l as f writes it. Each change of style opens with a full reset
 // (CSI 0;…m) and a styled line ends with one, so no style leaks into the next
@@ -304,8 +307,8 @@ var marks = [markCount]struct {
 	MarkFailed:     {"✗", "x", "failed", Red},
 	MarkRetried:    {"↻", "r", "retried", Yellow},
 	MarkWaiting:    {"⋯", "..", "waiting", Yellow},
-	MarkRunning:    {"▸", ">", "running", Cyan},
-	MarkYours:      {"!", "!", "yours", Magenta},
+	MarkRunning:    {"▸", ">", "running", Blue},
+	MarkYours:      {"!", "!", "yours", Yellow},
 	MarkNotStarted: {"◦", "-", "not started", Style{}},
 }
 

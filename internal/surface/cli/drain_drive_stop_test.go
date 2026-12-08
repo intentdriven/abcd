@@ -194,7 +194,9 @@ func TestASecondInterruptWithNoKeyReadStopsNowAndExits130(t *testing.T) {
 	if code != 130 {
 		t.Fatalf("an interrupt that stopped the drive now exits %d, want 130:\n%s", code, said)
 	}
-	for _, want := range []string{driveStopNotice, "press again to kill it", "ended: stopped", "left on its branch: iss-1"} {
+	// The stand-in loop made no move, so the stop now is said as one line
+	// (driveStopLines).
+	for _, want := range []string{driveStopIdle, "ended: stopped", "left on its branch: iss-1"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the drive does not say %q:\n%s", want, said)
 		}
@@ -317,7 +319,7 @@ func TestAnInterruptBeforeTheLoopIsTheStopItWas(t *testing.T) {
 	if code != 3 {
 		t.Fatalf("a stop before the loop exits %d, want 3:\n%s", code, said)
 	}
-	if !strings.Contains(said, driveStopNotice) || !strings.Contains(said, "ended: stopped") {
+	if !strings.Contains(said, driveStopIdle) || !strings.Contains(said, "ended: stopped") {
 		t.Fatalf("a stop before the loop does not say what it always said:\n%s", said)
 	}
 }

@@ -266,14 +266,18 @@ func (s *driveSignals) attachKeys(keys driveStopAsker) {
 	s.keys, s.asked, s.raised = keys, time.Time{}, false
 }
 
-// stopAsked reports whether the drive is stopping now.
+// stopAsked reports whether the drive is stopping now: from the stop now on,
+// though the stop's channel closes only once its notice is said, a second at
+// most later (stopNowLocked).
 func (s *driveSignals) stopAsked() bool {
 	select {
 	case <-s.stop:
 		return true
 	default:
-		return false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stopped
 }
 
 // close ends the handling, and waits for a line a signal is still saying: what the drive

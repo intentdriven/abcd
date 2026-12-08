@@ -2012,7 +2012,10 @@ nothing; a stop chosen there exits 0, a second interrupt within two seconds is a
 (exit 130), and once the drive is stopping now an interrupt kills. A termination or a
 hang-up is a stop now (exit 143 or 129) and a further signal kills. Before the drive's
 loop begins, during the start and its live proof, the first signal of any kind is a
-stop now that exits 3. Without --drive a drain is one move, as below.
+stop now that exits 3. Ctrl-Z pauses the drive with every agent and preflight process
+group it started, and fg continues them, saying how long it stood paused; a start while
+a drive is paused names its pid and says fg there resumes it, Ctrl-C there stops it.
+Without --drive a drain is one move, as below.
 
 A drive on a release binary takes each newer stable release of abcd itself, on the yes
 that names this: at a lane boundary, at most about once an hour, it asks the release

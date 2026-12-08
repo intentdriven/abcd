@@ -298,6 +298,9 @@ type TerminalOptions struct {
 	// which the surface sets and withdraws; nil means no one can ask. One
 	// value serves one drive: it refuses every ask once the drive has ended.
 	AfterLane *AfterLane
+	// LaneStop holds the person's asks to stop one run while the drive goes
+	// on (lanestop.go); nil means no one can ask.
+	LaneStop *LaneStop
 }
 
 // errRunStateChanged is a run whose state changed while nothing of the driver's
@@ -823,6 +826,19 @@ var statusWord = regexp.MustCompile(`^[0-9]{3}$`)
 // say prints one line, a note (driveevent.go).
 func (t *terminal) say(format string, args ...any) {
 	t.emit(DriveEvent{Kind: EventNote, Sentence: fmt.Sprintf(format, args...)})
+}
+
+// sayToLog is a note for the log alone: a quiet one, which no screen shows
+// (the 8 Dec ruling on the live drive screen). The fast-forward's lines and the
+// let-go of a run past its lease are housekeeping a person reads in the log.
+// A run handed no Event has its lines alone, no screen and no log apart, so
+// the line is said there as it always was.
+func (t *terminal) sayToLog(format string, args ...any) {
+	if t.o.Event == nil {
+		t.say(format, args...)
+		return
+	}
+	t.emit(DriveEvent{Kind: EventNote, Quiet: true, Sentence: fmt.Sprintf(format, args...)})
 }
 
 func (t *terminal) stopped() bool {
@@ -2070,7 +2086,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
-		t.say("%s", ffMovedLine(res))
+		t.sayToLog("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
 			return nil, ffHold{}, res.From, err
@@ -2136,7 +2152,7 @@ func (t *terminal) letGoAllForFF(gone []ffRun) {
 	}
 	if earlier > 0 && !t.ffEarlierSaid {
 		t.ffEarlierSaid = true
-		t.say("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
+		t.sayToLog("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
 	}
 }
 
@@ -2235,7 +2251,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
-		t.say("%s", ffMovedLine(res))
+		t.sayToLog("%s", ffMovedLine(res))
 		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
 			return ended, err
 		}
@@ -2366,7 +2382,7 @@ func (t *terminal) sayFF(key string, lines ...string) {
 	}
 	t.ffNoted = key
 	for _, line := range lines {
-		t.say("%s", line)
+		t.sayToLog("%s", line)
 	}
 }
 
@@ -2460,7 +2476,7 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	} else {
 		line += "; " + t.ffWhoseNext(r)
 	}
-	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Sentence: line})
+	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Quiet: true, Sentence: line})
 	return false
 }
 
@@ -2814,6 +2830,12 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		if err := driveStopRefusal(runID); err != nil {
 			t.stoppedBy(err)
 			return TerminalWall, nil
+		}
+		// A stop of this run alone, asked from the drive's screen, is taken
+		// here, between its steps, and the drive goes on to its next issue.
+		if at, ok := t.o.LaneStop.take(runID); ok {
+			t.stopLane(runID, at)
+			return "", nil
 		}
 		// The ask to stop after the lane is written on the lane before each
 		// step, so a lane in progress carries it as it comes.
@@ -3597,7 +3619,9 @@ func (t *terminal) startJudge(issue string) {
 	issue = termsafe.Sanitize(issue)
 	t.beginCall("the " + RoleDrainJudge + " over " + issue)
 	// No Issue on the event: a judge is no lane, and a display files an event that names one as a run.
-	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Sentence: "judging " + issue}
+	// Quiet: the judge's start goes to the log alone (the 8 Dec ruling); a
+	// run handed no Event, which has its lines alone, says it as before.
+	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Quiet: t.o.Event != nil, Sentence: "judging " + issue}
 	t.setCall(e)
 	t.emit(e)
 }
@@ -3654,7 +3678,8 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 	lane, _ := laneOf(run, res.Lane)
 	t.resumed(DriveEvent{Kind: EventResumed, Issue: run.Key, Run: runID, Lane: res.Lane})
 	if res.Route != nil {
-		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
+		// Each agent call is counted on the run's screen and said in the log alone.
+		t.emit(DriveEvent{Kind: EventAgentCall, Issue: run.Key, Run: runID, Lane: res.Lane, Quiet: true, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
 	}
 	// A round recorded on any step the drive says is said, once, whether or not
 	// an agent ran on this one; one recorded on a step it did not say is said

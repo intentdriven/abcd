@@ -70,6 +70,9 @@ const (
 	KindSetAside     Kind = "set-aside"
 	KindStopping     Kind = "stopping"
 	KindNote         Kind = "note"
+	// KindAgentCall is one call of an agent a lane's stage made, which the
+	// opened run counts and no line shows: it goes to the log alone.
+	KindAgentCall Kind = "agent-call"
 )
 
 // Event is one thing the drive says, as the surface hands it over from the
@@ -320,6 +323,9 @@ type Run struct {
 	// none.
 	Activity Activity
 	Wait     *Wait
+	// Recent are the lane's last RecentActivities activities, oldest first,
+	// which an opened run lists.
+	Recent []Activity
 	// Events are the run's events but its activities, in time order, ties in
 	// the order they came.
 	Events []Event
@@ -581,13 +587,42 @@ func (m *Model) Apply(e Event) Change {
 		r.Title = e.Title
 	}
 	if e.Kind == KindActivity {
-		if a := (Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}); r.Activity.At.IsZero() || a.later(r.Activity) {
+		a := Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}
+		if r.Activity.At.IsZero() || a.later(r.Activity) {
 			r.Activity = a
 		}
+		r.Recent = recentWith(r.Recent, a)
 		return Change{Run: r}
 	}
 	r.Events = insertEvent(r.Events, e)
 	return Change{Run: r, Outcome: m.applyToRun(r, e)}
+}
+
+// RecentActivities is how many of a lane's last activities a run keeps.
+const RecentActivities = 3
+
+// recentWith is rs with a added in time order, the oldest past
+// RecentActivities dropped, so activities handed over in another order keep
+// the same list.
+func recentWith(rs []Activity, a Activity) []Activity {
+	rs = append(rs, a)
+	sort.SliceStable(rs, func(i, j int) bool { return rs[j].later(rs[i]) })
+	if len(rs) > RecentActivities {
+		rs = append([]Activity(nil), rs[len(rs)-RecentActivities:]...)
+	}
+	return rs
+}
+
+// AgentCalls is how many agent calls r's stage made since since: the calls of
+// the running round, where since is its start.
+func (r *Run) AgentCalls(since time.Time) int {
+	n := 0
+	for _, e := range r.Events {
+		if e.Kind == KindAgentCall && !e.At.Before(since) {
+			n++
+		}
+	}
+	return n
 }
 
 // retried reports whether e is the work of r's lane tried again after r was
@@ -626,7 +661,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 			// A lane set aside or passed over is opened again: a new run of
 			// the same issue starts afresh, keeping nothing of the outcome
 			// it had but its events.
-			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity = OutcomeNone, time.Time{}, nil, nil, Activity{}
+			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity, r.Recent = OutcomeNone, time.Time{}, nil, nil, Activity{}, nil
 			r.Opened, r.PR = time.Time{}, 0
 			r.Ask, r.Command, r.Cause, r.Sentence = "", "", "", ""
 			m.retire(r)

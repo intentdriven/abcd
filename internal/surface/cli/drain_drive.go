@@ -849,7 +849,7 @@ func startDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) 
 		return runDriveLocked(ctx, cmd, asJSON, repoRoot, roots, cfg, p, f, stopAsking)
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
-		return errAnotherDrive
+		return anotherDriveError(repoRoot)
 	}
 	return err
 }
@@ -1146,7 +1146,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		out = errOut
 	}
 	scr := newDriveScreen(driveScreenConfig{out: out, err: errOut, inReader: cmd.InOrStdin(), log: lg.detail, look: f.look, now: driveScreenNow,
-		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues})
+		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues, until: until})
 	if driveScreenMade != nil {
 		driveScreenMade(scr, cmd.ErrOrStderr())
 	}
@@ -1215,6 +1215,8 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	// that ask through applyDriveStop (drain_drive_stop.go).
 	after := loop.NewAfterLane()
 	terminal.AfterLane = after
+	// A run is stopped alone, from its detail on the board (lanestop.go).
+	terminal.LaneStop = scr.laneStop
 	sig.armAfterLane(after, func(line string) { fmt.Fprintln(cmd.ErrOrStderr(), line) })
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
 	// The last region and the closing summary stand before anything renders
@@ -1584,7 +1586,8 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			return err
 		}
 		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), w)
-		err = cmd.Run()
+		// Tracked while it runs, so a pause stops its group with the drive.
+		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
 			return err

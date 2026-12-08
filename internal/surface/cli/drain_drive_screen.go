@@ -26,6 +26,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -88,6 +90,7 @@ var driveKinds = map[string]drivescreen.Kind{
 	loop.EventSetAside:     drivescreen.KindSetAside,
 	loop.EventStopping:     drivescreen.KindStopping,
 	loop.EventNote:         drivescreen.KindNote,
+	loop.EventAgentCall:    drivescreen.KindAgentCall,
 }
 
 // driveID is id where it has the shape check gives ids of its kind, and ""
@@ -210,6 +213,22 @@ type driveScreen struct {
 	repoRoot, logPath         string
 	yoursLast                 []driveYoursEntry
 	yoursWritten, yoursFailed bool
+	// board is the board's view and selection, keys the reader of its keys,
+	// keyTimer the wait for a lone Esc; begun is when the drive began, which
+	// the board's header counts from.
+	board    drivescreen.Board
+	keys     *drivekeys.Reader
+	keyTimer *time.Timer
+	begun    time.Time
+	// until is the drive's end, which the header names.
+	until time.Time
+	// laneStop takes the person's stop of one run, from its detail.
+	laneStop *loop.LaneStop
+	// pausing is set from the suspend to the continue: nothing is drawn.
+	pausing bool
+	// painted says the plain feed may be painted: its output is a terminal
+	// the drive reads (driveWindow).
+	painted bool
 }
 
 // driveScreenConfig is what a screen is made from.
@@ -225,6 +244,8 @@ type driveScreenConfig struct {
 	// issues is the count of eligible issues its header named,
 	// which the status bar names while the drain judges; zero or below for none.
 	issues int
+	// until is the drive's end, which the board's header names; zero for none.
+	until time.Time
 }
 
 // newDriveScreen makes the drive's writer for out, read from in: a region
@@ -237,11 +258,20 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	if c.now == nil {
 		c.now = time.Now
 	}
-	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{Candidates: max(c.issues, 0)}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath}
-	cols, rows, _, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
+	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{Candidates: max(c.issues, 0)}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath,
+		laneStop: &loop.LaneStop{}, begun: c.now(), until: c.until}
+	cols, rows, terminal, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
 	s.frame = drivescreen.Frame{Look: c.look, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
 	s.plain = drivescreen.Plain{Frame: s.frame, Model: s.model}
+	// The plain feed is painted only at a terminal the drive reads keys from:
+	// never into a pipe, a file, a dumb terminal or one whose input is elsewhere.
+	s.painted = terminal
+	// A suspend pauses the drive and every lane process group it leads, and a
+	// continue runs them again (iss-2612080850202953); with no key session
+	// the process's own watcher calls the hook.
+	term.OnSuspend(s.pause)
 	if !region {
+		driveWatchStops()
 		return s
 	}
 	s.region = true
@@ -253,8 +283,16 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.term, s.answers = startDriveTerm(c.inReader, term.Hooks{Resized: s.resized, Continued: s.continued}, driveTermLine(c.err, c.log))
+	if s.answers != nil {
+		s.keys = drivekeys.NewReader(ask.NewKeyStream())
+		s.answers.onKeys(s.typed)
+	}
 	return s
 }
+
+// driveWatchStops starts the process's SIGTSTP watcher for a drive with no key
+// session, a seam the tests turn off.
+var driveWatchStops = term.WatchStops
 
 // driveStream is the stream beneath w's wrappers: the next-steps wrapper of a
 // --json stdout, the lock a shared standard error takes, and the drive's own
@@ -312,14 +350,14 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 		return
 	}
 	if !s.region {
-		for _, l := range s.plain.Apply(ev) {
-			fmt.Fprintln(s.out, l)
-		}
+		s.feedLocked(ev)
 		return
 	}
 	ch := s.model.Apply(ev)
 	if ch.Outcome && ch.Run != nil {
-		s.printed = append(s.printed, s.frame.Outcome(ch.Run)...)
+		// A run that ended is a row of the board, not a line above it; a stop
+		// the person asked of it is taken.
+		s.board.StopTaken(ch.Run.Issue)
 	}
 	if (ev.Kind == drivescreen.KindNote || ev.Kind == drivescreen.KindStopping) && !ev.Quiet && ev.Sentence != "" {
 		// A note is folded whole at the row's word breaks, never cut, as a
@@ -350,9 +388,9 @@ func (s *driveScreen) state(st loop.DriveState) {
 		return
 	}
 	if !s.region {
-		for _, l := range s.plain.Set(ds) {
-			fmt.Fprintln(s.out, l)
-		}
+		// The plain feed is one line per ended run or hand-back; the state is
+		// the log's.
+		s.model.Set(ds)
 		return
 	}
 	s.model.Set(ds)
@@ -434,27 +472,27 @@ func (s *driveScreen) printLongLocked(line string) {
 	}
 }
 
-// regionLines are the region at now: the card, the key bar and the status
-// bar, shed to the window.
+// regionLines are the region at now: the view of the board the person has
+// open, shed to the window.
 func (s *driveScreen) regionLines(now time.Time) []drivescreen.Line {
 	spin := 0
-	if r := s.model.Current(); r != nil {
+	r := s.model.Find(s.board.Opened())
+	if r == nil {
+		r = s.model.Current()
+	}
+	if r != nil {
 		if _, rd := r.Running(); rd != nil {
 			spin = drivescreen.SpinnerFrame(rd.Start, now)
 		}
 	}
-	return s.frame.Region(drivescreen.Region{
-		Card:   s.frame.Card(s.model, now, spin),
-		Keys:   s.frame.KeyBar(drivescreen.DriveKeys()),
-		Status: s.frame.StatusBar(s.model, now),
-	})
+	return s.board.Lines(s.frame, s.model, drivescreen.BoardHead{Start: s.begun, Until: s.until}, now, spin)
 }
 
 // drawLocked draws the region and what is to print above it, unless the gap
 // since the last write or a window change not yet settled holds it, when the
 // draw is owed and made later. The caller holds mu.
 func (s *driveScreen) drawLocked() {
-	if !s.region || s.closed {
+	if !s.region || s.closed || s.pausing {
 		return
 	}
 	now := s.now()
@@ -626,6 +664,9 @@ func (s *driveScreen) continued() {
 	// key typed would wait in the terminal's input for the shell.
 	if s.answers != nil {
 		s.answers = sharedDriveAnswers(driveAnswerInput(s.in))
+		if s.keys != nil {
+			s.answers.onKeys(s.typed)
+		}
 	}
 	s.live.Forget()
 	s.started, s.last = false, time.Time{}
@@ -677,6 +718,14 @@ func (s *driveScreen) finish() {
 			s.logLine(s.now(), driveLogFrame.Paint(l))
 		}
 	}
+	if s.keyTimer != nil {
+		s.keyTimer.Stop()
+		s.keyTimer = nil
+	}
+	if s.answers != nil {
+		s.answers.onKeys(nil)
+	}
+	term.OnSuspend(nil)
 	if s.term != nil {
 		s.term.restore()
 	}
