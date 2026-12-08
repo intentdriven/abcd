@@ -384,7 +384,7 @@ func TestReadingSummaryLayout(t *testing.T) {
 		"  42 include rows",
 		"  across 4 positions",
 		"  7 exclusion rows",
-		"  asserted into every manifest",
+		"  a manifest carries its position's",
 		"  2 definitions",
 		"  resolved under agents/",
 		"  1 run staged",
