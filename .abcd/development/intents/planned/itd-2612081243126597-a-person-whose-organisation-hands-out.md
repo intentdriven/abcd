@@ -5,7 +5,7 @@ spec_id: spc-2612081304326083
 kind: standalone
 suggested_kind: null
 reclassification_history: []
-builds_on: [itd-2609221009495079]
+builds_on: []
 refines: [itd-2609081951381895]
 related_adrs: [adr-2612081302311943, adr-2609300107513982]
 severity: minor
@@ -35,6 +35,15 @@ production_mode: hand-written
 - The provider block lives in the person's machine layer, as every block that names a key does. <!-- cond: cond-2612081304322251 -->
 - Vertex reports token counts and no price, so cost is recorded as not reported. <!-- cond: cond-2612081304328310 -->
 - Proof runs against local fakes of Vertex's HTTP API; a live call to Vertex costs money and is the person's to make. <!-- cond: cond-2612081304328066 -->
+
+## SOTA
+
+Surveyed on 2026-12-08 from Google's Vertex AI documentation (the express-mode API reference and the system-parameters page), recorded in the plan this spec was written from.
+
+- **Vertex's OpenAI-compatible endpoint.** It would let the existing adapter serve Gemini unchanged, but it takes an OAuth access token, not an API key, so it does not serve a person who holds only a Vertex key. Not taken.
+- **Google's Gen AI SDK for Go.** A maintained client that speaks Vertex with an API key. Not taken: it is a new dependency, which needs the person's sign-off, and the wire abcd needs (one streamed generateContent call, one header, a handful of response fields) is small enough to hold natively under the trust rules the existing adapter already proves.
+- **A translating gateway** (a local proxy that speaks the OpenAI protocol to abcd and Vertex to Google). Not taken as the path: it is another process the person must run and trust with the key; a person who already runs one can point an OpenAI-compatible block at it today, and dcn-2612081302171306 allows the same for a Vertex block.
+- **Path taken: 2, a native floor with a seam.** A small native Vertex adapter behind a shared model-API interface and kind registry, so a later SDK or a third protocol replaces or adds one adapter without touching the trust rules.
 
 ## Acceptance Criteria
 
@@ -83,7 +92,7 @@ Verdict: SPLIT. Graded in the decomposition-calibration note.
 ## Typed Links
 
 - refines itd-2609081951381895 (the OpenAI-compatible API adapter): this intent adds a second wire protocol to that adapter's provider blocks.
-- builds on itd-2609221009495079 (typed judgements through a decision adapter): its judgement route is the main single-call step a Vertex block serves, and its receipts gain a provider kind.
+- touches itd-2609221009495079 (typed judgements through a decision adapter, shipped): its judgement route is the main single-call step a Vertex block serves, and its receipts gain a provider kind. No builds_on edge is declared, since that intent is shipped and does not depend on this one.
 
 ## Audit Notes
 
