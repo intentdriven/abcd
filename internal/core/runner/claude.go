@@ -92,8 +92,8 @@ const (
 )
 
 // newClaude returns the claude CLI runner asking for model, a
-// <provider>/<model> route the configuration admitted, or "" for the harness's
-// default.
+// <provider>/<model> route the configuration read (admitted at each launch by
+// the dispatch, runOn), or "" for the harness's default.
 func newClaude(model string) *ClaudeCLI {
 	return &ClaudeCLI{model: model, launch: defaultLauncher(), approver: selfBinary()}
 }

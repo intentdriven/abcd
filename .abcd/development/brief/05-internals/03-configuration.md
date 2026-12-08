@@ -544,8 +544,9 @@ rather than skipped:
   the route as written, or the model, still refuses it, and a vendor the
   machine does configure still holds the launch to its list. The denylist
   matches model names as written, so an entry for a full model id does not
-  refuse a shorter alias a person maps a class to; a person who denies a
-  model maps no class to an alias of it. Everything else keeps the provider
+  refuse a shorter alias a person maps a class to, or names in
+  `runner.claude.model`; a person who denies a model maps no class to an
+  alias of it and names none there. Everything else keeps the provider
   allowlist: a launch outside a drive, a route outside the class map, another
   vendor's route, opencode and the host. A `--route`'s model and
   `runner.<name>.model` are admitted against a configured provider when they
