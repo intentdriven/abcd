@@ -442,6 +442,16 @@ func TestAReviewerReturnIsCheckedOnEveryModelItHolds(t *testing.T) {
 			t.Fatalf("no verdict is recorded: %+v", v)
 		}
 	})
+	t.Run("a runner reporting a value that is no plain model id", func(t *testing.T) {
+		// The hint to name the model alone is for the return's own line only.
+		repo, id := otherModelRun(t, "", writer)
+		a := stepAwait(t, repo, id, DefaultStages(), Options{})
+		err := hand(t, repo, id, a, reviewerReturn("SHIP"), reported("claude-haiku-4-5 x"))
+		r := mustRefusal(t, err)
+		if !strings.Contains(r.Reason, "its runner reported") || strings.Contains(r.Reason, "the model alone") {
+			t.Fatalf("the refusal names the runner's report, without the return line's hint: %+v", r)
+		}
+	})
 	t.Run("a return naming the model it was asked for", func(t *testing.T) {
 		repo, id := otherModelRun(t, "", writer)
 		a := stepAwait(t, repo, id, DefaultStages(), Options{})
