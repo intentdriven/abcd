@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/mode"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -268,11 +269,12 @@ func TestAnswersLogRefusesHostileFiles(t *testing.T) {
 // writer that lets it go takes it again before a sleeping waiter wakes, so one
 // writer can wait out most of the run. That wait grows with the machine's
 // load, and verbs never append this way, so each writer here waits for the
-// lock until the test's own deadline (lockWaitUntilDeadline), not the verbs'
-// answersLockTimeout: a correct run cannot fail on the wait, and a writer that
-// never gets the lock still fails the test, at its timeout.
+// lock up to testLockWait, not the verbs' answersLockTimeout: far above the
+// longest wait a correct run was seen to take, so a correct run does not fail
+// on it, and short enough that a writer starved by a broken lock fails the
+// test by name rather than by go test's timeout.
 func TestAnswersLogKeepsConcurrentAnswersThroughACut(t *testing.T) {
-	wait := lockWaitUntilDeadline(t)
+	wait := testLockWait(t)
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(mode.TierRelPath)), 0o700); err != nil {
 		t.Fatal(err)
@@ -294,6 +296,11 @@ func TestAnswersLogKeepsConcurrentAnswersThroughACut(t *testing.T) {
 			defer wg.Done()
 			for i := range each {
 				if err := appendAnswers(root, [][]byte{line(w, i)}, wait); err != nil {
+					if errors.Is(err, fsutil.ErrLockContention) {
+						err = fmt.Errorf("writer %d starved: line %d waited %s for the answers log's lock: %w", w, i, wait, err)
+					} else {
+						err = fmt.Errorf("writer %d, line %d: %w", w, i, err)
+					}
 					errs <- err
 					return
 				}
@@ -334,13 +341,20 @@ func TestAnswersLogKeepsConcurrentAnswersThroughACut(t *testing.T) {
 	}
 }
 
-// lockWaitUntilDeadline is how long a test may wait for a lock: until a
-// second before its deadline (go test's -timeout), or ten minutes when none is
-// set, and never less than answersLockTimeout.
-func lockWaitUntilDeadline(t *testing.T) time.Duration {
-	wait := 10 * time.Minute
+// testLockCeiling bounds testLockWait: about twenty times the longest single
+// wait for the answers log's lock seen in a correct run of the concurrent test
+// at moderate load (under 3 s).
+const testLockCeiling = 60 * time.Second
+
+// testLockWait is how long a test's writer waits for a lock: testLockCeiling,
+// or, when the test's deadline (go test's -timeout) is sooner, up to a second
+// before that deadline as measured at this call; never less than the verbs'
+// answersLockTimeout. Taken once at the start of a test, it keeps a starved
+// writer's failure inside the test's deadline.
+func testLockWait(t *testing.T) time.Duration {
+	wait := testLockCeiling
 	if d, ok := t.Deadline(); ok {
-		wait = time.Until(d) - time.Second
+		wait = min(wait, time.Until(d)-time.Second)
 	}
 	return max(wait, answersLockTimeout)
 }
