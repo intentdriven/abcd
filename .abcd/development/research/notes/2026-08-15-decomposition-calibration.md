@@ -3161,3 +3161,18 @@ The proposal, which the product thinker asked for so that recommendations rest o
 Verdict at filing: SPLIT, one intent now, one stance held. Typed links: builds on itd-2610040822131032, the narrower case in which the product thinker names the lab's question.
 
 Grade: pending, as above. The lexical match found no record at or above the threshold; the nearest (0.35) was unrelated.
+
+## 2026-12-08: abcd calls Gemini on Vertex AI with a Vertex key (planned with the technical facilitator on auto)
+
+The proposal: a person whose organisation issues Vertex AI keys, and no Gemini API key, connects abcd to Gemini with that key, and the next provider protocol is easy to add.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| Gemini on Vertex with an organisation's key: connect, dispatch, judgements, receipts | capability | itd-2612081243126597 |
+| a block names its API kind; every kind is held to the same trust rules; the key only in the kind's header to the pinned address | trust rule | adr-2612081302311943, extending adr-2609300107513982, and brief invariant 29 |
+| the model-API seam, the kind registry, the shared wire helpers | plumbing | the brief's adapters chapter and internal/README.md, at the spec's steps 1 to 3 |
+| the drain's builder and reviewers on Vertex through a runner | later capability | the draft itd-2612081252093459 |
+
+Verdict: SPLIT. Typed links: refines itd-2609081951381895; builds on itd-2609221009495079. No reversal is flagged: the ADR extends adr-2609300107513982 and changes none of its decisions.
+
+Grade: the first routing put the drain's reviewers inside the capability, as the filed press release said; the plan's read of the seams found that the reviewers and the builder are runner agents the API adapter cannot reach, and the scope decision dcn-2612081252049465 moved them to their own draft. The other rows survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.

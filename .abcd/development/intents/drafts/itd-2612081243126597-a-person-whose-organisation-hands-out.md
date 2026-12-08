@@ -5,7 +5,9 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: []
+builds_on: [itd-2609221009495079]
+refines: [itd-2609081951381895]
+related_adrs: [adr-2612081302311943, adr-2609300107513982]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -16,27 +18,72 @@ production_mode: hand-written
 
 ## Press Release
 
-> A person whose organisation hands out Vertex AI keys, not Gemini API keys, connects abcd to Gemini with the key they already have. They run abcd ahoy connect for a Vertex provider, naming their Google Cloud project, a location and the Gemini model, paste the key once into the keychain, and abcd checks it with one small call to Vertex AI before it writes anything. From then on every role the person routes to that provider, the drain's reviewers among them, calls Gemini on Vertex AI with that key, the key goes to Google's Vertex address and nowhere else, and each call's receipt names the model and counts its tokens as an OpenAI-compatible provider's does.
+> A person whose organisation hands out Vertex AI keys, not Gemini API keys, connects abcd to Gemini with the key they already have. They run abcd ahoy connect for a Vertex provider, naming their Google Cloud project, a location and the Gemini model, paste the key once into the keychain, and abcd checks it with one small call to Vertex AI before it writes anything. From then on abcd's single-answer steps that the person routes to that provider, the judgements such as the drain's check of whether an issue needs a person, and the cold-reading roles, call Gemini on Vertex AI with that key. The key goes to Google's Vertex address and nowhere else, and each call's receipt names the model and counts its tokens as an OpenAI-compatible provider's does. The drain's builder and reviewers keep running in their own agent harness, which this key does not reach.
 
 ## Why This Matters
 
-> _Why this matters to the user — replace before planning._
+> abcd's API adapter speaks only the OpenAI-compatible protocol, which Google offers on Vertex AI only behind an OAuth sign-in, not a key. A person whose organisation issues Vertex keys, and no Gemini API key, therefore has a paid model they are allowed to use and no way to point abcd's judgements or cold readings at it, so that work stays on the host's own subscription. The person also asked that the next provider be easy to add: today a second protocol would mean copying the adapter's trust rules into a second code path, where they can drift. A shared seam with the rules stated once makes this provider, and the next, one adapter and one registry entry.
 
 ## Mechanism
 
-> _Prompted (the claim-recording gradient): why the authors expect this to work, as a falsifiable "we expect X because Y" — not the outcome restated. Replace this line with the claim, or with the exact token `None stated.` alone on its line to record the claim as considered and declined._
+> We expect the Vertex key to work for abcd's single-call steps because those steps already reach a model through one call site (the oracle's complete), which sends one brief and reads one answer, and Vertex's generateContent API takes the same brief (a system instruction and one user turn) and returns the same facts (text, finish reason, model version, response id and token counts) under other names. We expect adding the next protocol to stay cheap because the protocol-specific parts (endpoint shape, key header, usage fields) sit behind one interface and the trust rules sit in the configuration reader, which every kind passes through. This would be shown wrong if a judgement or cold-reading call needed something Vertex cannot supply, such as token log probabilities on a Gemini 3 model, or if the Vertex adapter needed a change to the configuration reader's trust rules to work.
 
 ## Scope Conditions
 
-> _Required (the claim-recording gradient): the population, platform, scale, or assumptions this claim holds under, one per top-level bullet — `abcd intent plan` stamps each with a persistent identity. Replace this line with those bullets, or with the exact token `None stated.` alone on its line._
+- The key is a Vertex AI API key accepted in the x-goog-api-key header, for a Google Cloud project and location the person's organisation has enabled; OAuth and service-account sign-in are out of scope.
+- Only single-call steps are served: the typed judgements and the self-contained cold-reading roles. Runner agents (the drain's builder and reviewers, any build lane) are not, and a runner route to a Vertex provider is refused.
+- The provider block lives in the person's machine layer, as every block that names a key does.
+- Vertex reports token counts and no price, so cost is recorded as not reported.
+- Proof runs against local fakes of Vertex's HTTP API; a live call to Vertex costs money and is the person's to make.
 
 ## Acceptance Criteria
 
-> _Required (the itd-1 discipline): add at least one Given-When-Then bullet describing the verifiable bar for "shipped" before this draft can be planned._
+- **Given** a Vertex key and `abcd ahoy connect work-gemini --api vertex --project my-proj --model gemini-2.5-flash --home keychain`, **when** Vertex answers the one small verify call, **then** the key is in the keychain, the machine configuration holds a block with api `vertex`, the derived global address `https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global`, the key's name and the model, and the request carried the key only in the `x-goog-api-key` header, never in the address or the body.
+- **Given** the same command, **when** Vertex answers the verify call with 403 or 404 and echoes the key in its message, **then** nothing is written, and the refusal quotes Vertex's message with the key scrubbed and names what to check (that the key is enabled for this project and location, or that the model exists there).
+- **Given** `--api vertex` with no `--model`, **when** the command runs, **then** it is refused before the key is asked for, naming `--model`, since a Vertex key cannot list models.
+- **Given** a Vertex block in the machine layer and a judgement type or a cold-reading role routed to it, **when** that step runs, **then** one streamed call goes to the pinned address, and the receipt names the provider, the model asked for and the model Vertex reports, the response id, the finish reason and the token counts, with cost recorded as not reported.
+- **Given** a repository's configuration that declares a Vertex block, or routes a role to a keyed Vertex block, **when** the configuration is read, **then** it is refused or skipped exactly as an OpenAI-compatible block or route would be.
+- **Given** a Vertex block that names `pins`, `read_generation`, `stream_usage` or `logprob_models`, or a `base_url` of neither Vertex path shape (`/v1` or `/v1/projects/<id>/locations/<loc>`), or plain http to another machine, **when** the configuration is read, **then** it is refused, naming the member and why.
+- **Given** a runner route (a model a runner agent is pointed at) to a Vertex provider, **when** the configuration is read, **then** it is refused, naming the provider's kind and saying that runner agents carry their own harness configuration.
+- **Given** a Vertex call that is answered with a redirect, or a Vertex address that cannot be reached, **when** the step runs, **then** the redirect is refused unfollowed and the step falls back to the host harness as an OpenAI-compatible provider's failure does today.
+- **Given** every existing provider block, which names no `api` member, **when** any command reads or calls it, **then** its behaviour, receipts and refusals are unchanged.
 
 ## Open Questions
 
-_None recorded yet._
+- resolved: Which of abcd's steps a Vertex key serves. Settled on 2026-12-08 by dcn-2612081252049465: the single-call steps only, behind a shared adapter seam; a runner route to a Vertex provider is refused, and the builder and reviewers on Gemini are the separate draft itd-2612081252093459.
+- resolved: What a Vertex call's receipt says about cost. Settled on 2026-12-08 by dcn-2612081302100738: not reported, with no price table.
+- resolved: Whether a Vertex block's address may be hand-edited to a non-Google https gateway. Settled on 2026-12-08 by dcn-2612081302171306: yes, on the same terms as an OpenAI-compatible block; connect writes only Google's address.
+
+## Decisions
+
+- dcn-2612081252049465: single-call steps only, behind a shared adapter seam; runner routes to a Vertex provider are refused.
+- dcn-2612081302100738: cost recorded as not reported; no price table.
+- dcn-2612081302171306: a hand-edited https gateway address is allowed, as for OpenAI-compatible blocks.
+- adr-2612081302311943 (proposed): a provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header; brief invariant 29 states it.
+
+## What's Out of Scope
+
+- The drain's builder and reviewers, and any build lane, on Gemini: they run as runner agents with their own harness configuration; that is itd-2612081252093459.
+- OAuth or service-account sign-in, and Vertex's OpenAI-compatible endpoint, which needs OAuth.
+- A price table or a Cloud Billing read for Vertex cost.
+- Token log probabilities on Vertex, which Gemini 3 models no longer return; the judge's log-probability path stays OpenAI-compatible only.
+- `ahoy connect --guide` and keyless model listing for Vertex.
+
+## Decomposition
+
+| Part | Type | Home |
+| --- | --- | --- |
+| Gemini on Vertex with an organisation's key: connect, dispatch, judgements, receipts | capability | this intent |
+| A block names its API kind; every kind held to the same trust rules; the key only in the kind's header to the pinned address | trust rule | adr-2612081302311943, extending adr-2609300107513982, and brief invariant 29 |
+| The model-API seam, the kind registry, the shared wire helpers | plumbing | the brief's adapters chapter and internal/README.md, spec steps 1 to 3 |
+| The drain's builder and reviewers on Vertex through a runner | later capability | the draft itd-2612081252093459 |
+
+Verdict: SPLIT. Graded in the decomposition-calibration note.
+
+## Typed Links
+
+- refines itd-2609081951381895 (the OpenAI-compatible API adapter): this intent adds a second wire protocol to that adapter's provider blocks.
+- builds on itd-2609221009495079 (typed judgements through a decision adapter): its judgement route is the main single-call step a Vertex block serves, and its receipts gain a provider kind.
 
 ## Audit Notes
 
