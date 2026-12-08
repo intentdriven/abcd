@@ -138,6 +138,30 @@ func TestAStopSetOffersStopNowAndKeepGoingOnTheBoard(t *testing.T) {
 	}
 }
 
+// TestAPasteNeverWithdrawsOrMakesAStop: while a stop after the run in hand is
+// set, a paste that carries k or n among other keys (with no bracketed paste,
+// one clean read of several keys) changes no stop, even where k is otherwise
+// a move: the stop still holds, its keys are still offered, and the paste is
+// said to be ignored.
+func TestAPasteNeverWithdrawsOrMakesAStop(t *testing.T) {
+	for _, paste := range []string{"ok", "jk", "kj", "kn", "nk", "kk"} {
+		t.Run(paste, func(t *testing.T) {
+			s, vt, st := askScreen(t)
+			s.state(loop.DriveState{State: "working", StopAfter: &loop.AfterLaneAsk{Source: loop.AfterLaneKeys, At: s.now()}})
+			s.typed([]byte(paste))
+			if got := st.kinds(); len(got) != 0 {
+				t.Fatalf("the paste %q applied %v", paste, driveKindWords(got))
+			}
+			if !screenHolds(vt, "k keep going  n stop now") {
+				t.Fatalf("after the paste %q the stop is no longer offered:\n%s", paste, strings.Join(vt.screen(), "\n"))
+			}
+			if !screenHolds(vt, "keys came together and were ignored") && !screenHolds(vt, "keys ignored") {
+				t.Fatalf("the paste %q was dropped silently:\n%s", paste, strings.Join(vt.screen(), "\n"))
+			}
+		})
+	}
+}
+
 // TestAnAnswerTooCloseToTheKeyBeforeItIsAskedForAgain: on a clock that stands
 // still, a after q comes sooner than drivescreen.StopKeyGap: it sets nothing,
 // the question stays open and one line asks for it again; a second later it

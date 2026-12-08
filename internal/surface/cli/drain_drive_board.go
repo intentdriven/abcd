@@ -100,7 +100,10 @@ func (s *driveScreen) takeKeysLocked(r drivekeys.Read, now time.Time) {
 	}
 	draw := false
 	for _, name := range r.Keys {
-		if r.Several && !driveMoveKeys[name] {
+		// A key that may set, make or withdraw a stop is never taken from a
+		// read of several, even where it is otherwise a move (k while a stop
+		// is set): its line above says it was ignored.
+		if r.Several && (!driveMoveKeys[name] || s.board.StopKey(s.model, name)) {
 			continue
 		}
 		switch s.board.Key(s.model, name, now) {
