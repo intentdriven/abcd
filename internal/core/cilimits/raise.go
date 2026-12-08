@@ -26,14 +26,14 @@ type Raise struct {
 // raiseStep is what a raise is rounded up to.
 const raiseStep = 5
 
-// Propose prepares the raise for figure f of limit l, under envelope e and the
+// propose prepares the raise for figure f of limit l, under envelope e and the
 // merge queue's current check timeout (0 when the mirror records none). It
 // answers nil and why when none is proposed: no envelope, no warning, or the
 // ceiling already reached, which leaves only speed work. A raise is sized to restore the envelope's room above
 // the trend at the horizon's end, rounded up to five minutes, and cut to the
 // job's ceiling; the queue's timeout moves only as far as the margin needs,
 // never past the envelope's queue ceiling or QueueCeilingMaxMinutes.
-func Propose(f Figure, l Limit, e *Envelope, queueMinutes int) (*Raise, string) {
+func propose(f Figure, l Limit, e *Envelope, queueMinutes int) (*Raise, string) {
 	if e == nil {
 		return nil, "no envelope is set (" + EnvelopeRelPath + "), so no raise is proposed"
 	}

@@ -87,12 +87,12 @@ func (e *Envelope) Params(p Params) Params {
 	return p
 }
 
-// ReadEnvelope reads the envelope at the checkout root. An absent file is no
+// readEnvelope reads the envelope at the checkout root. An absent file is no
 // envelope and no error: no raise is then proposed, and the warning still
 // shows. A file that cannot be read, does not decode strictly, or breaks the
 // rules below is an error, so a broken envelope is never read as an absent
 // one.
-func ReadEnvelope(root string) (*Envelope, error) {
+func readEnvelope(root string) (*Envelope, error) {
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err

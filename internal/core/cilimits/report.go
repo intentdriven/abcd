@@ -93,7 +93,7 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 		rep.Unread = fmt.Sprintf("%s cannot be read: %v", path.Join(workflowsRelDir, workflow), err)
 		return rep
 	}
-	limits, err := ReadLimits(data)
+	limits, err := readLimits(data)
 	if err != nil {
 		rep.Unread = err.Error()
 		return rep
@@ -102,7 +102,7 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 		rep.Unread = "the workflow " + workflow + " holds no test job with a cap above the short gates', so nothing is measured"
 		return rep
 	}
-	env, err := ReadEnvelope(root)
+	env, err := readEnvelope(root)
 	if err != nil {
 		rep.EnvelopeError = err.Error()
 	}
@@ -121,7 +121,7 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 	}
 	var counted []Run
 	for _, r := range runs {
-		if Counted(r, branch, since) {
+		if isCounted(r, branch, since) {
 			counted = append(counted, r)
 		}
 	}
@@ -130,13 +130,13 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 		rep.Unread = "no passed run of " + workflow + " on " + branch + " in the window, so nothing is measured"
 		return rep
 	}
-	samples, err := Samples(counted, branch, since, func(r Run) ([]Job, error) { return forge.Jobs(ctx, r.ID) })
+	samples, err := readSamples(counted, branch, since, func(r Run) ([]Job, error) { return forge.Jobs(ctx, r.ID) })
 	if err != nil {
 		rep.Unread = "a run's jobs were not read: " + err.Error()
 		return rep
 	}
 	for _, l := range limits {
-		f := Evaluate(l, samples, now, p)
+		f := evaluate(l, samples, now, p)
 		if f.Runs == 0 {
 			continue
 		}
@@ -152,13 +152,13 @@ func Read(ctx context.Context, root, branch string, forge Forge, now time.Time) 
 			rep.Next[f.Job] = speed + "; no raise is proposed while no envelope is set (" + EnvelopeRelPath + ")"
 			continue
 		}
-		r, why := Propose(f, l, env, rep.QueueMinutes)
+		r, why := propose(f, l, env, rep.QueueMinutes)
 		if r == nil {
 			rep.Next[f.Job] = speed + "; " + why
 			continue
 		}
 		rep.Raises = append(rep.Raises, *r)
-		rep.Next[f.Job] = speed + "; then the prepared raise, which only the person applies: " + RaiseWords(*r)
+		rep.Next[f.Job] = speed + "; then the prepared raise, which only the person applies: " + raiseWords(*r)
 	}
 	if len(rep.Figures) == 0 {
 		rep.Unread = "no passed run measured a test job with a cap, so nothing is measured"
@@ -180,8 +180,8 @@ func spread(runs []Run, n int) []Run {
 	return out
 }
 
-// RaiseWords words a prepared raise in its fixed order.
-func RaiseWords(r Raise) string {
+// raiseWords words a prepared raise in its fixed order.
+func raiseWords(r Raise) string {
 	s := fmt.Sprintf("the %s's cap from %d to %d minutes", r.Job, r.JobCapFrom, r.JobCapTo)
 	if r.QueueTo > 0 {
 		s = fmt.Sprintf("the merge queue's check timeout from %d to %d minutes first, then %s", r.QueueFrom, r.QueueTo, s)

@@ -33,7 +33,7 @@ func TestTheReadingCountsOnlyPassedQueueScheduledAndDispatchedRuns(t *testing.T)
 		{"before the window", Run{Event: "schedule", HeadBranch: "main", Conclusion: "success", CreatedAt: day0.Add(-time.Second)}, false},
 	}
 	for _, c := range cases {
-		if got := Counted(c.run, "main", since); got != c.want {
+		if got := isCounted(c.run, "main", since); got != c.want {
 			t.Errorf("%s: Counted = %v; want %v", c.name, got, c.want)
 		}
 	}
@@ -59,7 +59,7 @@ func TestSamplesTakeEachPassedJobOfACountedRunAndRefuseAnUnreadRun(t *testing.T)
 			{Name: "never ran", Conclusion: "success"},
 		}, nil
 	}
-	got, err := Samples(runs, "main", day0, jobs)
+	got, err := readSamples(runs, "main", day0, jobs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSamplesTakeEachPassedJobOfACountedRunAndRefuseAnUnreadRun(t *testing.T)
 	if len(got) != 2 || got[0].RunURL != "u1" || got[0].Duration != 10*time.Minute || got[1].RunURL != "u2" || got[1].Duration != 20*time.Minute {
 		t.Fatalf("Samples = %+v; want the suite job of u1 (10m) then u2 (20m)", got)
 	}
-	if _, err := Samples(runs, "main", day0, func(Run) ([]Job, error) { return nil, errors.New("no answer") }); err == nil {
+	if _, err := readSamples(runs, "main", day0, func(Run) ([]Job, error) { return nil, errors.New("no answer") }); err == nil {
 		t.Fatalf("a run whose jobs could not be read gave samples; want the reading refused")
 	}
 }

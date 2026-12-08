@@ -55,11 +55,11 @@ var countedEvents = map[string]bool{"merge_group": true, "schedule": true, "work
 // the default branch named after it.
 const queueBranchPrefix = "gh-readonly-queue/"
 
-// Counted reports whether run r measures the suite under the reading rule: it
+// isCounted reports whether run r measures the suite under the reading rule: it
 // passed, it was started by the merge queue, the schedule or a person's
 // dispatch, it ran for the default branch, and it was created at or after
 // since. A failed or cancelled run measures the limit, not the suite.
-func Counted(r Run, branch string, since time.Time) bool {
+func isCounted(r Run, branch string, since time.Time) bool {
 	if r.Conclusion != "success" || !countedEvents[r.Event] || r.CreatedAt.Before(since) || branch == "" {
 		return false
 	}
@@ -69,14 +69,14 @@ func Counted(r Run, branch string, since time.Time) bool {
 	return r.HeadBranch == branch
 }
 
-// Samples is the passed jobs of the counted runs, oldest first. jobs is asked
+// readSamples is the passed jobs of the counted runs, oldest first. jobs is asked
 // once for each counted run; a run whose jobs cannot be read is an error, so a
 // trend is never drawn from part of the record. A job that did not pass, or
 // whose times do not make a positive duration, is left out.
-func Samples(runs []Run, branch string, since time.Time, jobs func(Run) ([]Job, error)) ([]Sample, error) {
+func readSamples(runs []Run, branch string, since time.Time, jobs func(Run) ([]Job, error)) ([]Sample, error) {
 	var out []Sample
 	for _, r := range runs {
-		if !Counted(r, branch, since) {
+		if !isCounted(r, branch, since) {
 			continue
 		}
 		js, err := jobs(r)

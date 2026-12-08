@@ -30,9 +30,9 @@ const goodEnvelope = `{"schema_version":1,"queue":{"ceiling_minutes":120},"jobs"
 // TestAnAbsentEnvelopeIsNoEnvelopeAndNoError: with no file beside the mirror
 // there is no envelope, and the reading goes on to warn without proposing.
 func TestAnAbsentEnvelopeIsNoEnvelopeAndNoError(t *testing.T) {
-	e, err := ReadEnvelope(writeEnvelope(t, ""))
+	e, err := readEnvelope(writeEnvelope(t, ""))
 	if e != nil || err != nil {
-		t.Fatalf("ReadEnvelope with no file = %+v, %v; want nil, nil", e, err)
+		t.Fatalf("readEnvelope with no file = %+v, %v; want nil, nil", e, err)
 	}
 }
 
@@ -41,9 +41,9 @@ func TestAnAbsentEnvelopeIsNoEnvelopeAndNoError(t *testing.T) {
 // of 8 December), a job ceiling above the queue's less its margin, an unknown
 // key and another schema are each refused, never read as no envelope.
 func TestTheEnvelopeIsReadStrictlyAndHeldToTheCeilingRuling(t *testing.T) {
-	e, err := ReadEnvelope(writeEnvelope(t, goodEnvelope))
+	e, err := readEnvelope(writeEnvelope(t, goodEnvelope))
 	if err != nil || e == nil {
-		t.Fatalf("ReadEnvelope = %v, %v; want the envelope", e, err)
+		t.Fatalf("readEnvelope = %v, %v; want the envelope", e, err)
 	}
 	if e.QueueCeiling() != 120 || e.JobCeiling("ubuntu-loop-race") != 110 || e.JobCeiling("other") != 115 {
 		t.Errorf("ceilings queue %d, named job %d, other job %d; want 120, 110, 115", e.QueueCeiling(), e.JobCeiling("ubuntu-loop-race"), e.JobCeiling("other"))
@@ -59,8 +59,8 @@ func TestTheEnvelopeIsReadStrictlyAndHeldToTheCeilingRuling(t *testing.T) {
 		"no queue ceiling":  `{"schema_version":1,"margin":{"queue_over_job_minutes":5,"room_minutes":10}}`,
 		"fraction too high": strings.Replace(goodEnvelope, `"margin"`, `"fraction":1.5,"margin"`, 1),
 	} {
-		if e, err := ReadEnvelope(writeEnvelope(t, body)); err == nil {
-			t.Errorf("%s: ReadEnvelope = %+v, nil; want a refusal", name, e)
+		if e, err := readEnvelope(writeEnvelope(t, body)); err == nil {
+			t.Errorf("%s: readEnvelope = %+v, nil; want a refusal", name, e)
 		}
 	}
 }
@@ -68,7 +68,7 @@ func TestTheEnvelopeIsReadStrictlyAndHeldToTheCeilingRuling(t *testing.T) {
 // TestTheEnvelopeRestatesTheWarningRulesNumbers: a window, horizon or
 // fraction the envelope names replaces the default; the rest stay.
 func TestTheEnvelopeRestatesTheWarningRulesNumbers(t *testing.T) {
-	e, err := ReadEnvelope(writeEnvelope(t, strings.Replace(goodEnvelope, `"margin"`, `"horizon_days":21,"margin"`, 1)))
+	e, err := readEnvelope(writeEnvelope(t, strings.Replace(goodEnvelope, `"margin"`, `"horizon_days":21,"margin"`, 1)))
 	if err != nil {
 		t.Fatal(err)
 	}

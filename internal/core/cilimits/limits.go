@@ -61,11 +61,11 @@ func (l Limit) Matches(name string) bool {
 	return name == l.Job || strings.HasPrefix(name, l.Job+" (")
 }
 
-// ReadLimits reads the test jobs' limits from a workflow file: every job with a
+// readLimits reads the test jobs' limits from a workflow file: every job with a
 // timeout-minutes above the short gates', in the order of their keys. A job
 // whose cap or name is an expression is left out, since its value is not known
 // until the forge evaluates it. A workflow that does not parse is an error.
-func ReadLimits(workflow []byte) ([]Limit, error) {
+func readLimits(workflow []byte) ([]Limit, error) {
 	var wf struct {
 		Env  map[string]any `yaml:"env"`
 		Jobs map[string]struct {

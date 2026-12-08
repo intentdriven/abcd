@@ -59,9 +59,9 @@ type Figure struct {
 	projected time.Duration
 }
 
-// Evaluate applies the warning rule to limit l over the samples of its job
+// evaluate applies the warning rule to limit l over the samples of its job
 // within the window ending at now.
-func Evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
+func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
 	setting := l.First()
 	f := Figure{Job: l.Job, Limit: l.FirstName(), SettingSeconds: int64(setting / time.Second), CapMinutes: l.CapMinutes}
 	since := now.Add(-p.Window)

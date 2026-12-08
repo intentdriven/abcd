@@ -33,7 +33,7 @@ var dec6 = time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
 // days later, still under nine tenths of the limit, the line reaches it inside
 // the 14-day horizon and the warning holds, about two weeks ahead.
 func TestTheWarningRuleOnTheSixDecemberFigures(t *testing.T) {
-	f := Evaluate(loopRace, growth(-35, 0), dec6, Defaults)
+	f := evaluate(loopRace, growth(-35, 0), dec6, Defaults)
 	if f.Warning || !f.Trend {
 		t.Fatalf("on 6 December: warning %v, trend %v; want a trend and no warning yet (%+v)", f.Warning, f.Trend, f)
 	}
@@ -54,7 +54,7 @@ func TestTheWarningRuleOnTheSixDecemberFigures(t *testing.T) {
 	}
 
 	later := dec6.AddDate(0, 0, 18)
-	g := Evaluate(loopRace, growth(-35, 18), later, Defaults)
+	g := evaluate(loopRace, growth(-35, 18), later, Defaults)
 	if !g.Warning || g.SlowestSeconds > 4320 {
 		t.Fatalf("18 days on: warning %v, slowest %ds; want the trend's warning while under nine tenths (%+v)", g.Warning, g.SlowestSeconds, g)
 	}
@@ -76,12 +76,12 @@ func TestFewerThanFiveRunsDrawNoTrendAndOnlyNineTenthsWarns(t *testing.T) {
 		{Job: "ubuntu-loop-race", At: dec6.AddDate(0, 0, -1), Duration: 3000 * time.Second},
 		{Job: "ubuntu-loop-race", At: dec6, Duration: 4000 * time.Second},
 	}
-	f := Evaluate(loopRace, steep, dec6, Defaults)
+	f := evaluate(loopRace, steep, dec6, Defaults)
 	if f.Trend || f.Warning || f.Predicted != nil {
 		t.Fatalf("four runs under nine tenths: trend %v, warning %v, predicted %v; want neither", f.Trend, f.Warning, f.Predicted)
 	}
 	steep[3].Duration = 4400 * time.Second
-	if g := Evaluate(loopRace, steep, dec6, Defaults); !g.Warning || g.Trend {
+	if g := evaluate(loopRace, steep, dec6, Defaults); !g.Warning || g.Trend {
 		t.Fatalf("four runs, the slowest above nine tenths: trend %v, warning %v; want the nine-tenths warning alone", g.Trend, g.Warning)
 	}
 }
@@ -95,7 +95,7 @@ func TestTheFigureMeasuresOnlyItsOwnJobInsideTheWindow(t *testing.T) {
 		{Job: "ubuntu-suite", At: dec6, Duration: 2 * time.Hour},
 		{Job: "ubuntu-loop-race", At: dec6.AddDate(0, 0, -29), Duration: 3 * time.Hour},
 	}
-	f := Evaluate(loopRace, s, dec6, Defaults)
+	f := evaluate(loopRace, s, dec6, Defaults)
 	if f.Runs != 2 || f.SlowestSeconds != 4200 {
 		t.Fatalf("runs %d, slowest %ds; want the job and its matrix leg inside the window (2, 4200s)", f.Runs, f.SlowestSeconds)
 	}
@@ -127,7 +127,7 @@ jobs:
   dynamic:
     timeout-minutes: ${{ inputs.cap }}
 `)
-	got, err := ReadLimits(wf)
+	got, err := readLimits(wf)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,12 +136,12 @@ jobs:
 		{Key: "suite", Job: "Unit suite", CapMinutes: 115, WatchdogMarginMinutes: 5},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("ReadLimits = %+v; want %+v", got, want)
+		t.Fatalf("readLimits = %+v; want %+v", got, want)
 	}
 	if got[1].First() != 110*time.Minute || got[0].First() != 40*time.Minute {
 		t.Errorf("first limits %v, %v; want 110m under the watchdog and 40m at the cap", got[1].First(), got[0].First())
 	}
-	if _, err := ReadLimits([]byte("jobs: [")); err == nil {
+	if _, err := readLimits([]byte("jobs: [")); err == nil {
 		t.Errorf("a workflow that does not parse gave limits")
 	}
 }

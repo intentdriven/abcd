@@ -8,9 +8,9 @@ import (
 
 func envelopeOf(t *testing.T, body string) *Envelope {
 	t.Helper()
-	e, err := ReadEnvelope(writeEnvelope(t, body))
+	e, err := readEnvelope(writeEnvelope(t, body))
 	if err != nil || e == nil {
-		t.Fatalf("ReadEnvelope = %v, %v", e, err)
+		t.Fatalf("readEnvelope = %v, %v", e, err)
 	}
 	return e
 }
@@ -22,8 +22,8 @@ func envelopeOf(t *testing.T, body string) *Envelope {
 // under the queue's 90, the queue's timeout is proposed to 105, named first.
 func TestARaiseRestoresTheRoomRoundedUpAndMovesTheQueueFirst(t *testing.T) {
 	later := dec6.AddDate(0, 0, 18)
-	f := Evaluate(loopRace, growth(-35, 18), later, Defaults)
-	r, why := Propose(f, loopRace, envelopeOf(t, goodEnvelope), 90)
+	f := evaluate(loopRace, growth(-35, 18), later, Defaults)
+	r, why := propose(f, loopRace, envelopeOf(t, goodEnvelope), 90)
 	if r == nil {
 		t.Fatalf("no raise proposed: %s", why)
 	}
@@ -31,8 +31,8 @@ func TestARaiseRestoresTheRoomRoundedUpAndMovesTheQueueFirst(t *testing.T) {
 	if *r != want {
 		t.Fatalf("Propose = %+v; want %+v", *r, want)
 	}
-	if w := RaiseWords(*r); !strings.HasPrefix(w, "the merge queue's check timeout from 90 to 105 minutes first") {
-		t.Errorf("RaiseWords = %q; want the queue's raise named first", w)
+	if w := raiseWords(*r); !strings.HasPrefix(w, "the merge queue's check timeout from 90 to 105 minutes first") {
+		t.Errorf("raiseWords = %q; want the queue's raise named first", w)
 	}
 }
 
@@ -40,11 +40,11 @@ func TestARaiseRestoresTheRoomRoundedUpAndMovesTheQueueFirst(t *testing.T) {
 // nothing and says so; a figure whose warning does not hold proposes nothing.
 func TestNoEnvelopeOrNoWarningProposesNothing(t *testing.T) {
 	f := Figure{Job: "ubuntu-loop-race", Warning: true, projected: 90 * time.Minute}
-	if r, why := Propose(f, loopRace, nil, 90); r != nil || !strings.Contains(why, EnvelopeRelPath) {
+	if r, why := propose(f, loopRace, nil, 90); r != nil || !strings.Contains(why, EnvelopeRelPath) {
 		t.Fatalf("Propose with no envelope = %+v, %q; want nothing, naming the envelope", r, why)
 	}
 	f.Warning = false
-	if r, _ := Propose(f, loopRace, envelopeOf(t, goodEnvelope), 90); r != nil {
+	if r, _ := propose(f, loopRace, envelopeOf(t, goodEnvelope), 90); r != nil {
 		t.Fatalf("Propose with no warning = %+v; want nothing", r)
 	}
 }
@@ -56,17 +56,17 @@ func TestNoEnvelopeOrNoWarningProposesNothing(t *testing.T) {
 func TestARaiseIsCutAtTheCeilingAndNeverPast120(t *testing.T) {
 	f := Figure{Job: "ubuntu-loop-race", Warning: true, projected: 81 * time.Minute}
 	low := strings.Replace(goodEnvelope, `"ceiling_minutes":110`, `"ceiling_minutes":95`, 1)
-	r, _ := Propose(f, loopRace, envelopeOf(t, low), 90)
+	r, _ := propose(f, loopRace, envelopeOf(t, low), 90)
 	if r == nil || r.JobCapTo != 95 || !r.Cut || r.QueueTo != 100 {
 		t.Fatalf("Propose under a 95-minute ceiling = %+v; want the cap to 95, cut, and the queue to 100", r)
 	}
 	atCeiling := Limit{Key: "ubuntu-loop-race", Job: "ubuntu-loop-race", CapMinutes: 110, WatchdogMarginMinutes: 5}
-	if r, why := Propose(f, atCeiling, envelopeOf(t, goodEnvelope), 120); r != nil || !strings.Contains(why, "only speed work remains") {
+	if r, why := propose(f, atCeiling, envelopeOf(t, goodEnvelope), 120); r != nil || !strings.Contains(why, "only speed work remains") {
 		t.Fatalf("Propose at the ceiling = %+v, %q; want nothing, and only speed work left", r, why)
 	}
 	huge := Figure{Job: "suite", Warning: true, projected: 300 * time.Minute}
 	suite := Limit{Key: "suite", Job: "suite", CapMinutes: 100, WatchdogMarginMinutes: 5}
-	r, _ = Propose(huge, suite, envelopeOf(t, goodEnvelope), 105)
+	r, _ = propose(huge, suite, envelopeOf(t, goodEnvelope), 105)
 	if r == nil || r.QueueTo > QueueCeilingMaxMinutes || r.JobCapTo > QueueCeilingMaxMinutes-5 || !r.Cut {
 		t.Fatalf("Propose for a run far past every ceiling = %+v; want the queue at most 120, the cap at most 115, cut", r)
 	}
@@ -76,7 +76,7 @@ func TestARaiseIsCutAtTheCeilingAndNeverPast120(t *testing.T) {
 // merge queue, the raise moves the job's cap alone.
 func TestNoMergeQueueRecordedMovesNoQueueTimeout(t *testing.T) {
 	f := Figure{Job: "ubuntu-loop-race", Warning: true, projected: 81 * time.Minute}
-	r, why := Propose(f, loopRace, envelopeOf(t, goodEnvelope), 0)
+	r, why := propose(f, loopRace, envelopeOf(t, goodEnvelope), 0)
 	if r == nil || r.QueueFrom != 0 || r.QueueTo != 0 || r.JobCapTo != 100 {
 		t.Fatalf("Propose with no queue recorded = %+v (%s); want the cap to 100 and no queue raise", r, why)
 	}
