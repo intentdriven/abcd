@@ -128,7 +128,10 @@ waits for them and holds back nothing else, so carry on with the rest. Auto
 is itself the person's standing permission to land your own finished work:
 once the landing gates pass (the review receipts and a passing preflight),
 push its branch, open its pull request, arm it and let it merge, without
-queuing a step; the away block's list says so. With the mode not on auto, you
+queuing a step; the away block's list says so. That list reads the mode from
+this copy's last fetch, while the guard and `abcd land` judge it as origin's
+default branch holds it: where they refuse a landing, their reading stands, so
+queue the step. With the mode not on auto, you
 push and open, and the person arms it.
 
 ## The away mode — `autonomous`, `queue`, `back`

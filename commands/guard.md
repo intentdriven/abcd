@@ -347,7 +347,10 @@ with `/abcd:decide`. With `facilitator.mode` on auto, as the default
 branch's committed `.abcd/config.json` and the machine layer resolve it, the
 list drops the landing line and says that auto grants landing the agent's own
 finished work (push, open, arm and merge) once the landing gates pass: the
-review receipts and a passing preflight. Nothing detects the act: the agent classifies its own
+review receipts and a passing preflight. The list is chosen from this copy's
+last fetch, while the guard and `abcd land` judge the mode as origin's default
+branch holds it, and the grant line says so: where they refuse a landing,
+their reading stands and the step is queued. Nothing detects the act: the agent classifies its own
 question from the reason's list. An away record that cannot be read safely
 reads as not away, and the hook says so on stderr, with the warning status
 only where it would otherwise admit the question silently.

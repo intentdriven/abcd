@@ -49,8 +49,11 @@ var (
 	autoLandingGrant = "The technical facilitator is on auto, and auto grants landing your own finished work"
 )
 
-// autoLandingLine is the whole grant line under auto.
-const autoLandingLine = " (dcn-2612080902430433): once it passes the landing gates (the review receipts and a passing preflight), push its branch, open its pull request, arm it and let it merge, and close your own pull request a merged change has superseded, without queuing it or asking. The facilitator's mode grants it, never the away mode."
+// autoLandingLine is the whole grant line under auto. It says that the guard
+// and land judge the mode as origin's default branch holds it, while the line
+// is chosen from the copy's last fetch (landing.AutoForSessions), so a stale
+// local ref cannot promise an act the guard then refuses.
+const autoLandingLine = " (dcn-2612080902430433): once it passes the landing gates (the review receipts and a passing preflight), push its branch, open its pull request, arm it and let it merge, and close your own pull request a merged change has superseded, without queuing it or asking. The facilitator's mode grants it, never the away mode. This line reads the mode from this copy's last fetch, while the guard and abcd land judge the mode as origin's default branch holds it: where they refuse a landing, their reading stands, so queue the step instead."
 
 // QuestionRoute is how a question is routed while the person is away, one
 // line each: the queue route and the person-only acts, then the decide route
