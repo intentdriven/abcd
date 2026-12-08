@@ -1497,8 +1497,11 @@ func lastRefused(repoRoot, runID string) *LaneRefused {
 func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	t.ctx = ctx
 	// Each change to the ask to stop after the lane is handed on as it comes
-	// (afterlane.go); the drive's end stops the watch.
+	// (afterlane.go); the drive's end stops the watch, and so does every way
+	// out of run, a refused start's included, so no watch outlives the run
+	// (endAfterLane is done once, whichever comes first).
 	t.watchAfterLane()
+	defer t.endAfterLane()
 	// The state names this process from the start, over what an earlier drive left.
 	t.showWorking(driveOnStart)
 	t.joinSharedRun()
