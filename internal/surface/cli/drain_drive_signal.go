@@ -171,10 +171,10 @@ func (s *driveSignals) signal(sig os.Signal) {
 	case s.after == nil, sig != os.Interrupt, s.raised:
 		// Before the loop, the stop it always was; a termination or a
 		// hang-up; a second interrupt where no key is read.
-		_, _, _ = s.applyLocked(driveStopNow, loop.AfterLaneInterrupt)
+		_, _, _ = s.applyLocked(driveStopNow, loop.AfterLaneInterrupt, s.sigExit)
 	case s.keys != nil:
 		if at := s.now(); !s.asked.IsZero() && at.Sub(s.asked) <= driveSecondInterrupt {
-			_, _, _ = s.applyLocked(driveStopNow, loop.AfterLaneInterrupt)
+			_, _, _ = s.applyLocked(driveStopNow, loop.AfterLaneInterrupt, s.sigExit)
 		} else {
 			s.asked = at
 			keys := s.keys
@@ -182,7 +182,7 @@ func (s *driveSignals) signal(sig os.Signal) {
 		}
 	default:
 		s.raised = true
-		ask, set, err := s.applyLocked(driveStopAfter, loop.AfterLaneInterrupt)
+		ask, set, err := s.applyLocked(driveStopAfter, loop.AfterLaneInterrupt, s.sigExit)
 		s.tellLocked(driveAfterInterruptLine(ask, set, err))
 	}
 }

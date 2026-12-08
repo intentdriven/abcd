@@ -273,7 +273,7 @@ func (f Frame) Paint(l Line) string {
 	return b.String()
 }
 
-// Mark is the state an outcome, a card line or the status bar shows.
+// Mark is the state an outcome, a run's row or the closing summary shows.
 type Mark int
 
 const (

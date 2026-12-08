@@ -163,14 +163,6 @@ func (a *AfterLane) Asked() (AfterLaneAsk, bool) {
 	return *a.ask, true
 }
 
-// Ended reports whether the drive has ended, or has settled on ending after
-// its lane: from then on Ask and Withdraw are refused.
-func (a *AfterLane) Ended() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.ended
-}
-
 // changedLocked logs c and wakes whoever waits on a change. The caller holds
 // mu.
 func (a *AfterLane) changedLocked(c afterLaneChange) {

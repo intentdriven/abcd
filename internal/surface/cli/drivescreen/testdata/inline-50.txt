@@ -13,7 +13,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 0m in
@@ -37,7 +37,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 5m in
@@ -62,7 +62,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 24m in
@@ -84,7 +84,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 26m in
@@ -108,7 +108,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 56m in
@@ -132,7 +132,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
   abcd drain  drive > 1h in
@@ -157,7 +157,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 
@@ -182,7 +182,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 
@@ -207,7 +207,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 
@@ -232,7 +232,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 
@@ -257,7 +257,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 
@@ -282,7 +282,7 @@ begins
 abcd drain --drive · 10 eligible · started 08:00
 log .abcd/.work.local/logs/
     drain-drive-20261128T080000Z.log
-q asks before it stops; Ctrl-C twice stops now
+q or Ctrl-C asks first; Ctrl-C twice stops now
 
 abcd drain --drive: approval prompts are refused…
 the drive is stopping: every eligible issue was

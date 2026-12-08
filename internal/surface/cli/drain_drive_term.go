@@ -134,13 +134,20 @@ type driveKeys interface{ Restore() error }
 
 // driveStartKeys enters key mode on the drive's terminal, in, a seam the
 // tests replace to count and record. An input that is no file has no key
-// mode.
+// mode. The drive's key mode passes the flow-control keys through
+// (term.PassControls): a C-s typed at the board would otherwise stop the
+// terminal's output, and every write of the drive behind it, until a C-q.
 var driveStartKeys = func(in io.Reader, h term.Hooks) (driveKeys, error) {
 	f, ok := in.(*os.File)
 	if !ok {
 		return nil, errors.New("the drive's input is no terminal")
 	}
-	return term.StartKeys(f, h)
+	return driveTermKeys(f, h, term.PassControls)
+}
+
+// driveTermKeys is term.StartKeys, a seam a test records the options of.
+var driveTermKeys = func(f *os.File, h term.Hooks, opts ...term.KeyOption) (driveKeys, error) {
+	return term.StartKeys(f, h, opts...)
 }
 
 // driveAnswerInput is what the reader of the terminal's answers reads, given

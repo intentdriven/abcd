@@ -399,11 +399,12 @@ func TestDriveScreenEqualsTheGoldenAtEachMoment(t *testing.T) {
 }
 
 // TestDriveScreenTakesNoKeyTypedDuringTheDrive: keys that arrive together
-// before the region stands (a letter, an arrow, F3 and a modified F3, which
-// reads as a cursor report of row 1) change nothing on the screen; key mode is
-// entered once and ended once, at the end.
+// before the region stands (an arrow, F3 and a modified F3, which reads as a
+// cursor report of row 1) change nothing on the screen; key mode is entered
+// once and ended once, at the end. A stop key among keys that come together
+// is said to be ignored (TestAnAnswerTooCloseToTheKeyBeforeItIsAskedForAgain).
 func TestDriveScreenTakesNoKeyTypedDuringTheDrive(t *testing.T) {
-	r := replayDrive(t, replayConfig{cols: 80, rows: 24, keys: "q\x1b[A\x1bOR\x1b[1;5R"})
+	r := replayDrive(t, replayConfig{cols: 80, rows: 24, keys: "\x1b[A\x1bOR\x1b[1;5R"})
 	compareDriveGolden(t, "inline-80.txt", strings.Join(r.shots, ""))
 	if s, e := r.keys.starts.Load(), r.keys.restores.Load(); s != 1 || e != 1 {
 		t.Fatalf("key mode entered %d times and ended %d times, want once each", s, e)
@@ -500,14 +501,6 @@ func TestDriveScreenWritesTheClosingBelowTheLastRegion(t *testing.T) {
 	}
 	if strings.TrimSpace(lines[resume-1]) != "to resume, type:" {
 		t.Fatalf("the resume command is not on a line of its own:\n%s", strings.Join(lines[resume-1:resume+1], "\n"))
-	}
-}
-
-// TestTheDrivesStagesAreTheCardsStages: the card's stages are the loop's.
-func TestTheDrivesStagesAreTheCardsStages(t *testing.T) {
-	want := []string{string(loop.StageWorktree), string(loop.StageBrief), string(loop.StageImplement), string(loop.StageValidate), string(loop.StageLand)}
-	if got := drivescreen.LaneStages(); !slices.Equal(got, want) {
-		t.Fatalf("the card's stages %v, the loop's %v", got, want)
 	}
 }
 
@@ -1146,39 +1139,10 @@ func TestARetriedStartKeepsOneStandardError(t *testing.T) {
 	}
 }
 
-// TestTheStatusBarsStateIsTheLoopsLineInAnASCIIFrame: under the ASCII glyphs
-// the status bar's state is loop.DriveLine's, its separator the ASCII one.
-func TestTheStatusBarsStateIsTheLoopsLineInAnASCIIFrame(t *testing.T) {
-	f := drivescreen.Frame{Cols: 160, Rows: 24}
-	for _, st := range loadDriveSteps(t) {
-		if st.State == nil {
-			continue
-		}
-		var m drivescreen.Model
-		m.Set(driveScreenState(*st.State))
-		now := st.State.Written
-		s := *st.State
-		s.On = ""
-		want := loop.DriveLine(s, now)
-		if s.Do == "" {
-			want, _, _ = strings.Cut(want, " · you: ")
-		}
-		want = strings.ReplaceAll(want, " · ", " - ")
-		var bar strings.Builder
-		for _, sp := range f.StatusBar(&m, now) {
-			bar.WriteString(sp.Text)
-		}
-		if !strings.Contains(bar.String(), want) {
-			t.Fatalf("the ASCII bar %q lacks the loop's line %q", bar.String(), want)
-		}
-	}
-}
-
 // The events the loop sends for a lane whose first review round fails, in the
 // loop's own shapes (TestDriveEventAFixRoundIsEndedOnADrive pins the end of
 // the fix round): the fix implementer's round is implement's next, running
-// while it works, and once its end comes implement is done, neither running
-// nor among the stages to come.
+// while it works, and once its end comes implement is done and not running.
 func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 	const issue, run, lane = "iss-2611271403520417", "run-2611280849156220", "lane-3"
 	at := yoursAt
@@ -1200,10 +1164,10 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 		m.Apply(driveScreenEvent(e))
 	}
 	f := drivescreen.Frame{Cols: 80, UTF8: true}
-	card := func() string {
+	shown := func() string {
 		var b strings.Builder
-		for _, l := range f.Card(m, at.Add(9*time.Minute), 0) {
-			for _, s := range l.Line {
+		for _, l := range f.RunLines(m, issue, at.Add(9*time.Minute), drivescreen.RunView{}) {
+			for _, s := range l {
 				b.WriteString(s.Text)
 			}
 			b.WriteString("\n")
@@ -1212,7 +1176,7 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 	}
 	r := m.Find(issue)
 	if st, rd := r.Running(); st == nil || st.Name != string(loop.StageImplement) || rd.N != 2 {
-		t.Fatalf("the fix implementer is not implement round 2, running:\n%s", card())
+		t.Fatalf("the fix implementer is not implement round 2, running:\n%s", shown())
 	}
 	m.Apply(driveScreenEvent(func() loop.DriveEvent {
 		e := ev(9, loop.EventStageDone, string(loop.StageValidate), 1, loop.RoleImplementer)
@@ -1220,7 +1184,7 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 		return e
 	}()))
 	if st, _ := r.Running(); st != nil {
-		t.Fatalf("%s still runs after the fix round's end:\n%s", st.Name, card())
+		t.Fatalf("%s still runs after the fix round's end:\n%s", st.Name, shown())
 	}
 	var implement *drivescreen.Stage
 	for _, s := range r.Stages {
@@ -1229,16 +1193,7 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 		}
 	}
 	if implement == nil || !implement.Done() {
-		t.Fatalf("implement is not done after the fix round's end:\n%s", card())
-	}
-	drawn := card()
-	if strings.Contains(drawn, "implement round 2 ") {
-		t.Fatalf("the card still shows implement round 2 running:\n%s", drawn)
-	}
-	for _, l := range strings.Split(drawn, "\n") {
-		if strings.Contains(l, "then") && strings.Contains(l, "implement") {
-			t.Fatalf("implement is among the stages to come:\n%s", drawn)
-		}
+		t.Fatalf("implement is not done after the fix round's end:\n%s", shown())
 	}
 }
 

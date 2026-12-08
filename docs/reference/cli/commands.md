@@ -2004,11 +2004,11 @@ every one), leaves the lane on its branch, and names the run, the lane and the c
 that resumes it. A stop after the lane in hand lets that lane run to its end, opens no
 further lane, leaves the drain open and exits 0, naming who set it and when. Where the
 drive reads no key (a pipe, an input that is not the output's terminal, TERM dumb or
-unset), the first interrupt is a stop after the lane in hand, the second a stop now
+unset, or the plain look), the first interrupt is a stop after the lane in hand, the second a stop now
 (exit 130), and any signal after that kills the running agent's process group and exits
-at once (exit 130), naming when the reservation lapses. Where it reads keys, q or an
-interrupt asks whether to stop after the lane in hand, now, or not at all, and sets
-nothing; a stop chosen there exits 0, a second interrupt within two seconds is a stop now
+at once (exit 130), naming when the reservation lapses. Where it reads keys, q on the
+board or an interrupt asks whether to stop after the lane in hand, now, or not at all,
+and sets nothing; a stop chosen there exits 0, a second interrupt within two seconds is a stop now
 (exit 130), and once the drive is stopping now an interrupt kills. A termination or a
 hang-up is a stop now (exit 143 or 129) and a further signal kills. Before the drive's
 loop begins, during the start and its live proof, the first signal of any kind is a

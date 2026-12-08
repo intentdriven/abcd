@@ -1458,3 +1458,11 @@ func TestAStagesRulesCarryNoLeaving(t *testing.T) {
 		t.Fatalf("another session lost %s", rules.LeavingDomain)
 	}
 }
+
+// takenDriveTools is a driveTools that has taken its reading for p, with no
+// checkout to read a Go toolchain from and no binary of its own to leave out.
+func takenDriveTools(p runner.Profile) *driveTools {
+	d := &driveTools{}
+	d.take(context.Background(), p, "", nil)
+	return d
+}

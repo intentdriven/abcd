@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
@@ -72,10 +73,30 @@ var driveMoveKeys = map[string]bool{"up": true, "down": true, "C-p": true, "C-n"
 // takeKeysLocked hands r's keys to the board and does what each asks. A read
 // that held more than its keys is taken as no key at all, and one that held
 // several keys moves the selection only: no run is opened, stopped or
-// confirmed on bytes that arrived together. The caller holds mu.
+// confirmed, and no stop is asked, set or withdrawn, on bytes that arrived
+// together. Where such a read held a key that would have opened the stop
+// question or answered it, one line says it was not taken, so it is never
+// silent (spc-2611251808081374, "A paste never acts"). The caller holds mu.
 func (s *driveScreen) takeKeysLocked(r drivekeys.Read, now time.Time) {
-	if r.Unclean || len(r.Keys) == 0 {
+	if len(r.Keys) == 0 {
 		return
+	}
+	if r.Unclean || r.Several {
+		for _, name := range r.Keys {
+			if s.board.StopKey(s.model, name) {
+				if len(r.Keys) == 1 {
+					s.printed = append(s.printed, s.frame.KeyAgain(name))
+				} else {
+					s.printed = append(s.printed, s.frame.KeysIgnored(len(r.Keys)))
+				}
+				s.last = time.Time{}
+				s.drawLocked()
+				break
+			}
+		}
+		if r.Unclean {
+			return
+		}
 	}
 	draw := false
 	for _, name := range r.Keys {
@@ -96,12 +117,89 @@ func (s *driveScreen) takeKeysLocked(r drivekeys.Read, now time.Time) {
 		case drivescreen.BoardStopRun:
 			s.stopRunLocked(now)
 			draw = true
+		case drivescreen.BoardAgain:
+			s.printed = append(s.printed, s.frame.KeyAgain(name))
+			draw = true
+		case drivescreen.BoardStopAfter:
+			s.applyStopLocked(driveStopAfter)
+			draw = true
+		case drivescreen.BoardStopNow:
+			s.applyStopLocked(driveStopNow)
+			draw = true
+		case drivescreen.BoardKeepGoing:
+			s.applyStopLocked(driveStopKeepGoing)
+			draw = true
 		}
 	}
 	if draw {
 		// A key is answered at once, whatever the gap since the last write.
 		s.last = time.Time{}
 		s.drawLocked()
+	}
+}
+
+// driveStopper is what the screen's keys stop the drive through: the drive's
+// signal handling (driveSignals), which applies every stop the one way
+// whichever of the keys, a signal or the headless channel makes it, and opens
+// the stop question through the screen on an interrupt while keys are read.
+type driveStopper interface {
+	applyDriveStop(kind driveStopKind, source loop.AfterLaneSource) (driveStopDone, error)
+	attachKeys(keys driveStopAsker)
+}
+
+// takeStops hands the screen the drive's stops: where the screen reads keys,
+// its answers to the stop question go to st, and an interrupt opens the
+// question (attachKeys); where it reads none, st is not attached and an
+// interrupt takes the levels where no key is read.
+func (s *driveScreen) takeStops(st driveStopper) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.keys == nil || st == nil {
+		return
+	}
+	s.stops = st
+	st.attachKeys(s)
+}
+
+// dropStopsLocked detaches the screen from the drive's stops, once it reads
+// keys no more (the region ended, or the screen closed): an interrupt then
+// takes the levels where no key is read. The caller holds mu.
+func (s *driveScreen) dropStopsLocked() {
+	if s.stops != nil {
+		s.stops.attachKeys(nil)
+		s.stops = nil
+	}
+}
+
+// askStop opens the stop question, the seam the signal handling calls for an
+// interrupt where keys are read (driveStopAsker). It sets nothing.
+func (s *driveScreen) askStop() {
+	defer driveRecoverRestoring()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.keys == nil {
+		return
+	}
+	s.board.Ask(s.now())
+	s.last = time.Time{}
+	s.drawLocked()
+}
+
+// applyStopLocked applies a stop of kind from the keys. The loop says what a
+// stop after the run in hand, or its withdrawal, did; a stop now is said by the
+// signal handling. A stop refused, or one that changed nothing, is said here.
+// The caller holds mu; the stops never take it back (lock order: the screen's,
+// then the signal handling's).
+func (s *driveScreen) applyStopLocked(kind driveStopKind) {
+	if s.stops == nil {
+		return
+	}
+	done, err := s.stops.applyDriveStop(kind, loop.AfterLaneKeys)
+	switch {
+	case err != nil:
+		s.printed = append(s.printed, drivescreen.Line{{Text: driveLine + err.Error()}})
+	case !done.Changed && kind == driveStopAfter:
+		s.printed = append(s.printed, drivescreen.Line{{Text: driveLine + "a stop after the run in hand is already set"}})
 	}
 }
 

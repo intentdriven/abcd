@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
@@ -89,7 +91,7 @@ func TestEveryKeyNameComesFromItsBytes(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range drivekeys.All() {
+	for _, name := range vocabulary() {
 		if name == drivekeys.StopChord {
 			continue
 		}
@@ -121,18 +123,18 @@ func TestNameKeepsToTheVocabulary(t *testing.T) {
 			t.Errorf("%+v is named %q, want no name", k, name)
 		}
 	}
-	for _, name := range drivekeys.All() {
-		if !drivekeys.Known(name) {
+	for _, name := range vocabulary() {
+		if !known(name) {
 			t.Errorf("the vocabulary's %q is not Known", name)
 		}
 	}
 	for _, name := range []string{"q", "é", " "} {
-		if !drivekeys.Known(name) {
+		if !known(name) {
 			t.Errorf("the printable %q is not Known", name)
 		}
 	}
 	for _, name := range []string{"", "M-x", "C-1", "S-TAB", "‮", "ab", "\x1b"} {
-		if drivekeys.Known(name) {
+		if known(name) {
 			t.Errorf("%q is Known, want it outside the vocabulary", name)
 		}
 	}
@@ -167,4 +169,33 @@ func TestTheKeyPackageImportsNothingOfTheDriveOrTheInterviews(t *testing.T) {
 	if read < 2 {
 		t.Fatalf("read %d of the package's files, want names.go and reader.go at least", read)
 	}
+}
+
+// vocabulary is every name in the vocabulary but the printable characters, and the
+// stop chord, in a fixed order: for a test that presses every key.
+func vocabulary() []string {
+	out := make([]string, 0, 44)
+	for c := 'a'; c <= 'z'; c++ {
+		out = append(out, "C-"+string(c))
+	}
+	out = append(out, "M-<", "M->", "M-v", "M-w", drivekeys.RET, drivekeys.TAB, drivekeys.ESC, drivekeys.DEL,
+		"up", "down", "left", "right", "home", "end", "pgup", "pgdn", drivekeys.StopChord)
+	return out
+}
+
+// known reports whether name is in the vocabulary: one of vocabulary, or a single
+// printable character.
+func known(name string) bool {
+	if r, n := utf8.DecodeRuneInString(name); n == len(name) && n > 0 && r != utf8.RuneError {
+		return unicode.IsPrint(r)
+	}
+	if c, ok := strings.CutPrefix(name, "C-"); ok && len(c) == 1 && c[0] >= 'a' && c[0] <= 'z' {
+		return true
+	}
+	for _, n := range vocabulary() {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }

@@ -182,3 +182,19 @@ func (f Frame) endLine(r *Run) Line {
 	}
 	return l
 }
+
+// laneStages are the stages a lane passes through, in the order the loop runs
+// them: an opened run lists each. The package imports nothing of the loop, so
+// a test holds this list to the loop's stages.
+var laneStages = []string{"worktree", "brief", "implement", "validate", "land"}
+
+// findStage is r's stage named name, nil for none. Unlike stage it adds
+// nothing: drawing never changes the model.
+func (r *Run) findStage(name string) *Stage {
+	for _, s := range r.Stages {
+		if s.Name == name {
+			return s
+		}
+	}
+	return nil
+}

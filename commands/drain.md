@@ -440,24 +440,26 @@ stands above the header, with `abcd drain` beside it. Output that is not a termi
 no logo, and the header gives the time in UTC with its zone. The full plan and the
 header head the log.
 
-**What it draws.** At a terminal it reads, it keeps a region at the foot of the window
-and redraws it in place: a card for the lane in hand (the lane's mark, short id, title
-and age; the stages done; the latest failed round and its reason; the stage running,
-its round, how long it has run and the agent's last activity; what follows), a key bar
-(`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
-and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
-clock. Before the first lane opens, the counts give way to the stage: `judging 988 issues`
-while the drain judges (the count the header named, until a judgement counts again), and
-`no lanes yet` in a wait. Each judge the drive starts says the issue it judges
+**What it draws.** At a terminal it reads, it keeps a board at the foot of the window
+and redraws it in place: a header naming the drive's end and how long it has run, the
+counts on one line (landed, yours, queued), a row for each run in hand with its stage
+and age, the runs that ended in the last hour, and a key line (`↑↓ select  ⏎ open
+y yours  e ended  l log  C-c stop`). Enter opens the selected run: its stages with their
+times, the agent calls of the one running and its last three actions. `y` lists what is
+yours in groups, `e` every run that ended, and Esc goes back. Before the first lane the
+board names the stage in place of the runs: `judging 988 issues` while the drain judges,
+and `no lanes yet` in a wait. Each judge the drive starts says the issue it judges
 (`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
 decision, so a lane can open on it`, `... it needs a person's decision (user-visible), so it
-is handed back`, or that it gave no answer and why). Above the region each issue that reaches an outcome takes two lines: its mark
-and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
-what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
-each line and sheds the card before the bars. A line the drive writes to standard
-error lands above the region. A key typed during the drive does nothing and is not
-echoed. After the end, the closing summary stands below the last region: the state
-and how long the drive ran, the counts, each issue's outcome, then what is yours with
+is handed back`, or that it gave no answer and why). A run that ends becomes a row of
+the board's ended runs. In plain lines each issue that reaches an outcome takes two
+lines: the time, its mark, its id and what became of it, then its title beneath. Nothing wraps: a narrow window cuts
+each line and sheds the board's oldest rows first, keeping the header, the counts and
+the key line. A line the drive writes to standard error lands above the region. A key
+typed during the drive is not echoed, and one the board does not take does nothing.
+After the end, the closing summary stands below the last region: the state
+and how long the drive ran, the counts, each issue's outcome (`PR #<n>: landed in <time>`,
+with the retries; what is asked of you; or why it was set aside), then what is yours with
 its whole id, what is asked and the command, and below that how the drive ended, with
 any command to resume it whole on a line of its own.
 
@@ -869,15 +871,19 @@ reservation, left to lapse at its lease unless a live driver renews it (where on
 of its holds could be left, a renewal of the run keeps every one), and the last lines say
 when it lapses.
 
-What an interrupt does turns on whether the drive reads keys. Where it reads none (its
-output is not a terminal, its input is not that terminal, or `TERM` is `dumb` or unset),
+What an interrupt does turns on whether the drive reads keys, which it does only where it
+draws the board. Where it reads none (its output is not a terminal, its input is not that
+terminal, `TERM` is `dumb` or unset, or the look is plain),
 the first interrupt is a stop after the lane in hand, and says how to stop now; it
 changes nothing where that stop is already set. The second is a stop now, and says how
 to kill; the drive exits 130 once that stop is done. Any signal after that kills the
 running agent's process group and exits at once, with exit 130, naming when the
-reservation lapses. Where the drive reads keys, `q` or an interrupt asks whether to stop
-after the lane in hand, now, or not at all, and sets nothing until it is answered; a stop
-chosen there exits 0. A second interrupt within two seconds of the one that asked is a
+reservation lapses. Where the drive reads keys, `q` on the board or an interrupt from
+any view asks whether to stop after the lane in hand (`a`), now (`n`), or not at all
+(`k`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there exits 0.
+While a stop after the lane is set, the board's `n` stops now and its `k` withdraws the
+stop. An answer that comes within a tenth of a second of the key before it, or in one
+read with other keys, as pasted text does, is not taken, and one line asks for it again. A second interrupt within two seconds of the one that asked is a
 stop now, with exit 130, and a later one asks again; once the drive is stopping now,
 any interrupt kills. A termination or a hang-up is a stop now in either case, with exit
 143 or 129, and a further signal kills. Before the drive's loop begins, during the start
@@ -885,8 +891,7 @@ and its live proof, there is no lane in hand: the first signal of any kind is a 
 that exits 3, and the second kills. A drive that held an issue back exits 3 however it
 was stopped. A script that signals a drive and tests for exit 3 tests for 130, 143 or
 129 instead. After the yes, under the log's path, one line says what an interrupt does:
-`q asks before it stops; Ctrl-C twice stops now` where keys are read, `q asks, answer
-twice; Ctrl-C twice stops now` where they are read in the plain look, and `Ctrl-C: stop
+`q or Ctrl-C asks first; Ctrl-C twice stops now` where keys are read, and `Ctrl-C: stop
 after this lane; twice: stop now` where none is read. The full plan's `stop:` line says
 both cases, and the log of every start holds it.
 

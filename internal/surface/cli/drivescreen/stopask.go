@@ -1,10 +1,11 @@
 package drivescreen
 
 // stopask.go is the stop question (spc-2611251808081374 step 4, "The
-// interrupt, and the one way a stop is applied"), drawn and nothing more:
-// which key was pressed, when, and what it applies is the surface's. `q`,
+// interrupt, and the one way a stop is applied"; dcn-2612080930210919), drawn
+// and nothing more: which key was pressed, when, and what it applies is the
+// surface's, and the board says when it is open (Board.Ask). `q` on the board,
 // the stop chord or an interrupt opens the question; its key row takes the
-// key bar's row, and the row over it spells out what each answer means for
+// view's key line, and the row over it spells out what each answer means for
 // the issue in hand:
 //
 //	stop? a: 1234 runs to its end, then the drive stops · n: stop now, 1234 saved on its branch · k: keep going
@@ -12,16 +13,11 @@ package drivescreen
 //
 // A stop's key that came in a read of several keys, or too soon after the
 // key before it, is not taken, and one line asks for it again; a read of
-// several keys says they were ignored. The plain look has no rows to take
-// over, so it prints the question and guards a stop by a second press, and
-// says what plain cannot do. Every line is the drive's own words but the
-// issue's id, which is masked; every one fits the row's room, or, in the
-// plain look, is a whole line with no escape byte.
+// several keys says they were ignored. The plain look reads no key, so it
+// has no question. Every line is the drive's own words but the issue's id,
+// which is masked; every one fits the row's room.
 
-import (
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // StopQuestion is the stop question's two rows: Over, the row over the key
 // bar, and Keys, the question's key row in the key bar's place. Both are nil
@@ -197,56 +193,27 @@ func (f Frame) KeysIgnored(n int) Line {
 	)
 }
 
-// PlainStopQuestion is the stop question as the plain look prints it: q,
-// one interrupt or the stop chord asks in this line, and an answer that sets
-// or makes a stop counts at its second press. The issue in hand is named by
-// its whole id, masked.
-func (f Frame) PlainStopQuestion(m *Model) string {
-	f = plainFrame(f)
-	id, inHand := f.stopTarget(m)
-	var b strings.Builder
-	b.WriteString("stop? ")
-	switch {
-	case m.State.StopAfter != nil && inHand:
-		b.WriteString("the stop after " + id + " stays set; press n twice to stop now, " + id + " saved on its branch; a or k closes this")
-	case m.State.StopAfter != nil:
-		b.WriteString("the stop before the next issue stays set; press n twice to stop now; a or k closes this")
-	case inHand:
-		b.WriteString("press a twice: " + id + " runs to its end, then the drive stops; n twice: stop now, " + id + " saved on its branch; k: keep going")
-	default:
-		b.WriteString("press a twice to stop before the next issue; n twice to stop now; k: keep going")
+// Key is one cell of the stop question's key row: a key and what pressing it
+// does.
+type Key struct {
+	Key, Does string
+}
+
+// barGap is the blank between two cells of the key row.
+const barGap = "   "
+
+// keyCells is the cells as one line, barGap between each; a cell with no
+// words is its key alone.
+func keyCells(keys []Key) Line {
+	var l Line
+	for i, k := range keys {
+		if i > 0 {
+			l = append(l, Span{barGap, Reverse})
+		}
+		l = append(l, Span{k.Key, Reverse.And(Bold)})
+		if k.Does != "" {
+			l = append(l, Span{" " + k.Does, Reverse})
+		}
 	}
-	return f.Mask(b.String())
+	return l
 }
-
-// PlainPressAgain is the line the plain look prints after the first press of
-// a key that sets, makes or withdraws a stop: press it again, no other key
-// between, within five seconds. key is a, n or k; any other is named "the
-// key".
-func (f Frame) PlainPressAgain(key string) string {
-	name, what := againKey(key)
-	if key == "q" || key == "C-x C-c" || what == "" {
-		return "press " + name + " again"
-	}
-	return "press " + name + " again " + what
-}
-
-// PlainKeysIgnored is the line the plain look prints for a read of n
-// different keys, which is refused and clears a pending press.
-func (f Frame) PlainKeysIgnored(n int) string {
-	return strconv.Itoa(n) + " keys came together and were ignored"
-}
-
-// PlainNoFullScreen is the line the plain look prints for the full screen's
-// key.
-func (f Frame) PlainNoFullScreen() string { return "plain has no full screen" }
-
-// PlainLookAsked is the line the look key prints where the drive was started
-// with --accessible plain: the look stays plain.
-func (f Frame) PlainLookAsked() string {
-	return "plain was asked for with --accessible plain, so the look stays plain"
-}
-
-// PlainLook is the line printed where the look key changes the look to l
-// and no status bar is drawn to name it: the plain look.
-func (f Frame) PlainLook(l Look) string { return "look: " + l.String() }

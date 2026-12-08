@@ -618,13 +618,14 @@ func TestDriveLogIsOneThroughAResumingDrivesTriesAndTheWayBack(t *testing.T) {
 	}
 }
 
-// TestDriveInterruptLineIsSaidOnceAfterTheYesInItsThreeWordings
-// (spc-2611251808081374 step 3; dcn-2612022238189428): after the yes, under the
-// log's path, one line says what an interrupt does, under 50 columns; its
-// wording turns on whether keys are read, never on the look but for the plain
-// look's second press, so a drive started in the plain look at a terminal is
-// never told that one Ctrl-C stops after the lane. The log holds it too.
-func TestDriveInterruptLineIsSaidOnceAfterTheYesInItsThreeWordings(t *testing.T) {
+// TestDriveInterruptLineIsSaidOnceAfterTheYesInItsTwoWordings
+// (spc-2611251808081374 step 3; dcn-2612022238189428; dcn-2612080930210919):
+// after the yes, under the log's path, one line says what an interrupt does,
+// under 50 columns; its wording turns on whether keys are read, which they are
+// only where the board is drawn, so a drive started in the plain look, which
+// reads no key, is told that one Ctrl-C stops after the lane. The log holds it
+// too.
+func TestDriveInterruptLineIsSaidOnceAfterTheYesInItsTwoWordings(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		terminal bool
@@ -633,7 +634,7 @@ func TestDriveInterruptLineIsSaidOnceAfterTheYesInItsThreeWordings(t *testing.T)
 	}{
 		{"keys read", true, nil, drivescreen.InterruptKeys},
 		{"high contrast", true, []string{"--accessible", "high-contrast"}, drivescreen.InterruptKeys},
-		{"keys read in plain", true, []string{"--accessible", "plain"}, drivescreen.InterruptKeysPlain},
+		{"plain at a terminal", true, []string{"--accessible", "plain"}, drivescreen.InterruptNoKeys},
 		{"no key read", false, nil, drivescreen.InterruptNoKeys},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -654,7 +655,7 @@ func TestDriveInterruptLineIsSaidOnceAfterTheYesInItsThreeWordings(t *testing.T)
 			if driveCols(c.want) >= 50 {
 				t.Errorf("the line is %d columns: %q", driveCols(c.want), c.want)
 			}
-			for _, other := range []string{drivescreen.InterruptKeys, drivescreen.InterruptKeysPlain, drivescreen.InterruptNoKeys} {
+			for _, other := range []string{drivescreen.InterruptKeys, drivescreen.InterruptNoKeys} {
 				if other != c.want && strings.Contains(text, other) {
 					t.Errorf("the drive also says %q:\n%s", other, text)
 				}

@@ -154,17 +154,17 @@ func driveScreenEvent(e loop.DriveEvent) drivescreen.Event {
 	}
 }
 
-// driveScreenState is s as the drawing takes it, its line composed by the
-// loop (loop.DriveLine) with no on part, which the status bar shows.
+// driveScreenState is s as the drawing takes it, the stop after the lane in
+// hand included, which the board's key line and the stop question read.
 func driveScreenState(s loop.DriveState) drivescreen.State {
 	st := drivescreen.State{Word: s.State, Since: s.Since, On: s.On, Do: s.Do, Written: s.Written,
 		Lanes: drivescreen.Lanes{Done: s.Lanes.Done, InFlight: s.Lanes.InFlight, SetAside: s.Lanes.SetAside, HandedBack: s.Lanes.HandedBack}}
 	if s.Until != nil {
 		st.Until = *s.Until
 	}
-	noOn := s
-	noOn.On = ""
-	st.Line = func(now time.Time) string { return loop.DriveLine(noOn, now) }
+	if s.StopAfter != nil {
+		st.StopAfter = &drivescreen.StopAfter{Source: string(s.StopAfter.Source), At: s.StopAfter.At}
+	}
 	return st
 }
 
@@ -224,6 +224,9 @@ type driveScreen struct {
 	until time.Time
 	// laneStop takes the person's stop of one run, from its detail.
 	laneStop *loop.LaneStop
+	// stops is the drive's stops the keys apply (takeStops), nil where no
+	// key is read.
+	stops driveStopper
 	// pausing is set from the suspend to the continue: nothing is drawn.
 	pausing bool
 	// painted says the plain feed may be painted: its output is a terminal
@@ -255,7 +258,7 @@ type driveScreenConfig struct {
 	// the log's path it names.
 	repoRoot, logPath string
 	// issues is the count of eligible issues its header named,
-	// which the status bar names while the drain judges; zero or below for none.
+	// which the board names while the drain judges; zero or below for none.
 	issues int
 	// until is the drive's end, which the board's header names; zero for none.
 	until time.Time
@@ -660,6 +663,12 @@ func (s *driveScreen) plainFromLocked(f drivescreen.Frame) {
 	}
 	s.printed, s.repaint, s.owed = nil, false, false
 	s.region = false
+	// No key is read from here on.
+	if s.answers != nil {
+		s.answers.onKeys(nil)
+	}
+	s.keys = nil
+	s.dropStopsLocked()
 	s.frame = f
 	s.plain.Frame = f
 	if s.term != nil {
@@ -747,6 +756,7 @@ func (s *driveScreen) finish() {
 	if s.answers != nil {
 		s.answers.onKeys(nil)
 	}
+	s.dropStopsLocked()
 	term.OnSuspend(nil)
 	if s.term != nil {
 		s.term.restore()

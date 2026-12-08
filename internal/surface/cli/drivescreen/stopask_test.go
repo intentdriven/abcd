@@ -122,13 +122,11 @@ func TestStopQuestionMasksTheIssue(t *testing.T) {
 			q := f.StopQuestion(m)
 			checkLines(t, "a hostile issue in hand", f, []Line{q.Over, q.Keys})
 		}
-		if p := (Frame{UTF8: true}).PlainStopQuestion(m); strings.ContainsAny(p, "\x1b\n\r\u009b‮") {
-			t.Errorf("the plain question carries a control: %q", p)
-		}
 	}
 }
 
-// A plain frame has no rows to take over: the plain look prints its question.
+// A plain frame has no rows to take over: the plain look reads no key and asks
+// nothing.
 func TestStopQuestionDrawsNoRowsInAPlainFrame(t *testing.T) {
 	m := stopModel(false)
 	for _, f := range []Frame{{}, {Cols: 80, UTF8: true, Look: LookPlain}} {
@@ -174,48 +172,6 @@ func TestKeysIgnoredSaysSoInOneLine(t *testing.T) {
 				t.Fatalf("at %d: the line does not count the keys: %q", cols, l.text())
 			}
 		}
-	}
-}
-
-// The plain look's printed forms are whole lines, ASCII, with no escape
-// byte, whatever the window: the question naming the whole id and the second
-// press, the press asked again, the keys ignored, no full screen, and plain
-// asked for.
-func TestPlainFormsArePrintedLines(t *testing.T) {
-	f := Frame{Cols: 30, Rows: 24, UTF8: true, Look: LookPlain}
-	names, models := stopModels()
-	for i, m := range models {
-		q := f.PlainStopQuestion(m)
-		if !strings.Contains(q, "twice") || !strings.Contains(q, "a ") || !strings.Contains(q, "n ") || !strings.Contains(q, "k") {
-			t.Errorf("%s: the plain question is %q", names[i], q)
-		}
-		if i != 1 && !strings.Contains(q, "iss-2612050900001234") {
-			t.Errorf("%s: the plain question does not name the whole id: %q", names[i], q)
-		}
-		checkPlain(t, names[i], q)
-	}
-	for _, c := range []struct{ key, want string }{
-		{"a", "press a again to stop after this issue"},
-		{"n", "press n again to stop now"},
-		{"k", "press k again to keep going"},
-		{"\x1b", "press the key again"},
-	} {
-		got := f.PlainPressAgain(c.key)
-		if got != c.want {
-			t.Errorf("the press asked again for %q is %q, want %q", c.key, got, c.want)
-		}
-		checkPlain(t, "press again", got)
-	}
-	for _, c := range []struct{ got, want string }{
-		{f.PlainKeysIgnored(3), "3 keys"},
-		{f.PlainNoFullScreen(), "plain has no full screen"},
-		{f.PlainLookAsked(), "plain was asked for"},
-		{f.PlainLook(LookPlain), "look: plain"},
-	} {
-		if !strings.Contains(c.got, c.want) {
-			t.Errorf("the plain line is %q, want it to hold %q", c.got, c.want)
-		}
-		checkPlain(t, c.want, c.got)
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"time"
 
@@ -83,20 +84,22 @@ type driveStopDone struct {
 // outside its list is refused with nothing changed, and so is a stop after the
 // lane or its withdrawal before the loop has begun or once the drive is
 // stopping now. A stop now from the keys or the app ends the drive with exit
-// 0, and one from an interrupt with the exit of the signal being handled.
+// 0, and one from an interrupt with an interrupt's exit, 130: the exit is the
+// call's, never that of whatever signal was handled last.
 func (s *driveSignals) applyDriveStop(kind driveStopKind, source loop.AfterLaneSource) (driveStopDone, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ask, changed, err := s.applyLocked(kind, source)
+	ask, changed, err := s.applyLocked(kind, source, signalExit(os.Interrupt))
 	if err != nil {
 		return driveStopDone{}, err
 	}
 	return driveStopDone{Kind: kind, Source: source, At: ask.At, Ask: ask, Changed: changed}, nil
 }
 
-// applyLocked is applyDriveStop with s.mu held. For a stop now the ask it
-// returns carries the source and the time alone.
-func (s *driveSignals) applyLocked(kind driveStopKind, source loop.AfterLaneSource) (loop.AfterLaneAsk, bool, error) {
+// applyLocked is applyDriveStop with s.mu held, sigExit the exit a stop now
+// from an interrupt ends the drive with: the signal the caller is handling.
+// For a stop now the ask it returns carries the source and the time alone.
+func (s *driveSignals) applyLocked(kind driveStopKind, source loop.AfterLaneSource, sigExit int) (loop.AfterLaneAsk, bool, error) {
 	if !slices.Contains(driveStopKinds, kind) {
 		return loop.AfterLaneAsk{}, false, fmt.Errorf("%w: %q", errDriveStopKind, string(kind))
 	}
@@ -108,7 +111,7 @@ func (s *driveSignals) applyLocked(kind driveStopKind, source loop.AfterLaneSour
 	case driveStopNow:
 		code := 0
 		if source == loop.AfterLaneInterrupt {
-			code = s.sigExit
+			code = sigExit
 			switch {
 			case s.after == nil:
 				// Before the loop: the stop it always was.

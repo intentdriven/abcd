@@ -6,11 +6,7 @@
 // ask's (ask.NewKeyStream), handed to NewReader as a Decoder.
 package drivekeys
 
-import (
-	"strings"
-	"unicode"
-	"unicode/utf8"
-)
+import "unicode"
 
 // Kind is what a decoded key is.
 type Kind uint8
@@ -104,33 +100,4 @@ func Name(k Key) (string, bool) {
 		return "", false
 	}
 	return name, true
-}
-
-// All is every name in the vocabulary but the printable characters, and the
-// stop chord, in a fixed order: for a test that presses every key.
-func All() []string {
-	out := make([]string, 0, 44)
-	for c := 'a'; c <= 'z'; c++ {
-		out = append(out, "C-"+string(c))
-	}
-	out = append(out, "M-<", "M->", "M-v", "M-w", RET, TAB, ESC, DEL,
-		"up", "down", "left", "right", "home", "end", "pgup", "pgdn", StopChord)
-	return out
-}
-
-// Known reports whether name is in the vocabulary: one of All, or a single
-// printable character.
-func Known(name string) bool {
-	if r, n := utf8.DecodeRuneInString(name); n == len(name) && n > 0 && r != utf8.RuneError {
-		return unicode.IsPrint(r)
-	}
-	if c, ok := strings.CutPrefix(name, "C-"); ok && len(c) == 1 && c[0] >= 'a' && c[0] <= 'z' {
-		return true
-	}
-	for _, n := range All() {
-		if n == name {
-			return true
-		}
-	}
-	return false
 }

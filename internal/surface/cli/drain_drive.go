@@ -1218,6 +1218,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	// A run is stopped alone, from its detail on the board (lanestop.go).
 	terminal.LaneStop = scr.laneStop
 	sig.armAfterLane(after, func(line string) { fmt.Fprintln(cmd.ErrOrStderr(), line) })
+	// Where the board reads keys, q or an interrupt opens the stop question,
+	// and its answers apply the stop the one way (dcn-2612080930210919).
+	scr.takeStops(sig)
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
 	// The last region and the closing summary stand before anything renders
 	// the end below them.
@@ -1394,11 +1397,11 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 
 // driveInterruptLine is the line after the yes that says what an interrupt
 // does (drivescreen.InterruptLine): its wording turns on whether the drive
-// reads keys at out and in, where driveWindow reports a terminal it may read,
-// and on the plain look's second press, never on the look otherwise.
+// reads keys at out and in, which it does only where driveWindow reports a
+// region, the board, may be drawn.
 func driveInterruptLine(out io.Writer, in io.Reader, look drivescreen.Look) string {
-	_, _, keys, _ := driveWindow(out, in, look.String(), os.Getenv)
-	return drivescreen.InterruptLine(keys, look == drivescreen.LookPlain)
+	_, _, _, region := driveWindow(out, in, look.String(), os.Getenv)
+	return drivescreen.InterruptLine(region)
 }
 
 // driveLogFile makes a new drive log under the local tier, returning it and its path in

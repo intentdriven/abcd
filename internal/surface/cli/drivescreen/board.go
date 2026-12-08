@@ -333,11 +333,38 @@ func (f Frame) BoardLines(m *Model, h BoardHead, selected string, now time.Time)
 		out = append(out, Line{})
 	}
 	if len(running) == 0 && len(ended) == 0 {
-		out = append(out, Line{{boardIndent, Style{}}, {"no run yet", roleGrey}}, Line{})
+		out = append(out, Line{{boardIndent, Style{}}, {boardBeforeRuns(m), roleGrey}}, Line{})
+	}
+	if m.State.StopAfter != nil {
+		// A stop after the run in hand is set: n makes it now, k withdraws it.
+		out = append(out, f.keysLine([2]string{"↑↓", "select"}, [2]string{"⏎", "open"}, [2]string{"y", "yours"},
+			[2]string{"e", "ended"}, [2]string{"l", "log"}, [2]string{"k", "keep going"}, [2]string{"n", "stop now"}))
+		return f.fitAll(out)
 	}
 	out = append(out, f.keysLine([2]string{"↑↓", "select"}, [2]string{"⏎", "open"}, [2]string{"y", "yours"},
 		[2]string{"e", "ended"}, [2]string{"l", "log"}, [2]string{"C-c", "stop"}))
 	return f.fitAll(out)
+}
+
+// boardBeforeRuns is what the board says where no run is drawn: before the
+// first lane, the stage, so a drive that judges for minutes reads as working
+// (iss-2612071558445690): the drain judging, with the eligible count where
+// known, while the drive works, and `no lanes yet` otherwise.
+func boardBeforeRuns(m *Model) string {
+	c := m.Counts()
+	if c.Taken > 0 {
+		return "no run yet"
+	}
+	if m.State.Word != "working" {
+		return "no lanes yet"
+	}
+	switch n := max(c.Eligible, m.Candidates); {
+	case n == 1:
+		return "judging 1 issue"
+	case n > 1:
+		return "judging " + strconv.Itoa(n) + " issues"
+	}
+	return "judging the issues"
 }
 
 // EndedLines is every run of the drive that ended, newest first, under the
