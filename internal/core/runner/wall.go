@@ -378,6 +378,114 @@ func SetAsideSyncedSkills(p Profile) (string, error) {
 	return moved, nil
 }
 
+// harnessSyncedPlugins is the folder under the walled directory's plugins that the
+// harness syncs the account's plugins into at its login, one bucket per account.
+const harnessSyncedPlugins = "synced"
+
+// syncedSource is the source the harness gives a plugin it synced from the
+// account, after the plugin's name (iss-2612081401038761).
+const syncedSource = "@synced"
+
+// syncedPluginRe is a name the harness could give a plugin: one a launch's settings
+// may turn off by name. Any other is left for the check to refuse.
+var syncedPluginRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// syncedReadCap bounds each file syncedPlugins reads: the login's state file, which
+// runs to a few hundred KiB, and a bucket's manifest or a plugin's own.
+const syncedReadCap = 16 << 20
+
+// syncedPlugins names each plugin the harness synced from the account into the
+// login at dir, sorted: those a bucket's manifest under plugins/synced lists, each
+// folder there with a plugin manifest of its own, and each the login's state file
+// records the use of under the synced source. The harness syncs them into every
+// login at its start, the drive's own among them, and loads each it finds; a
+// walled launch turns off every one named here, so a skill the person keeps in
+// their account never shapes a lane agent unseen. A link standing in for the
+// synced folder or a bucket is not read, and what cannot be read names nothing:
+// a plugin missed here still meets the check, which refuses it by name.
+func syncedPlugins(dir string) []string {
+	seen := map[string]bool{}
+	add := func(name string) {
+		if syncedPluginRe.MatchString(name) {
+			seen[name] = true
+		}
+	}
+	root := filepath.Join(dir, "plugins", harnessSyncedPlugins)
+	if fi, err := os.Lstat(root); err == nil && fi.IsDir() {
+		buckets, _ := os.ReadDir(root)
+		for _, b := range buckets {
+			if !b.IsDir() || b.Type()&os.ModeSymlink != 0 {
+				continue
+			}
+			bucket := filepath.Join(root, b.Name())
+			if raw, err := fsutil.ReadGuarded(filepath.Join(bucket, "manifest.json"), syncedReadCap); err == nil {
+				var m struct {
+					Plugins []struct {
+						Name string `json:"name"`
+					} `json:"plugins"`
+				}
+				if json.Unmarshal(raw, &m) == nil {
+					for _, pl := range m.Plugins {
+						add(pl.Name)
+					}
+				}
+			}
+			folders, _ := os.ReadDir(bucket)
+			for _, f := range folders {
+				if !f.IsDir() || f.Type()&os.ModeSymlink != 0 {
+					continue
+				}
+				if fi, err := os.Lstat(filepath.Join(bucket, f.Name(), ".claude-plugin", "plugin.json")); err == nil && fi.Mode().IsRegular() {
+					add(f.Name())
+				}
+			}
+		}
+	}
+	if raw, err := fsutil.ReadGuarded(filepath.Join(dir, ".claude.json"), syncedReadCap); err == nil {
+		var state struct {
+			Usage map[string]json.RawMessage `json:"pluginUsage"`
+		}
+		if json.Unmarshal(raw, &state) == nil {
+			for key := range state.Usage {
+				if name, ok := strings.CutSuffix(key, syncedSource); ok {
+					add(name)
+				}
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// syncedOff is the enabledPlugins entries that turn off each of names, synced
+// from the account.
+func syncedOff(names []string) map[string]bool {
+	off := map[string]bool{}
+	for _, n := range names {
+		off[n+syncedSource] = false
+	}
+	return off
+}
+
+// syncedSettings is a launch's own settings turning off every plugin synced into
+// the login at dir, nil when it holds none.
+func syncedSettings(dir string) []byte {
+	names := syncedPlugins(dir)
+	if len(names) == 0 {
+		return nil
+	}
+	raw, _ := json.Marshal(struct {
+		Plugins map[string]bool `json:"enabledPlugins"`
+	}{syncedOff(names)})
+	return raw
+}
+
+// syncedRefusal is what the plugins check says of a plugin synced from the account
+// that a launch loaded all the same: one synced during the launch itself, after its
+// settings were read, is turned off from the next.
+const syncedRefusal = ", a plugin synced from the account into the drive's login that the launch's settings did not turn off; " +
+	"start the drive again, which turns off every account-synced plugin it finds in the login, " +
+	"and if the check still refuses it, turn the plugin off in the account, which syncs it into every login"
+
 // declaredNow reads the person's machine declarations, by hash; an absent one is
 // the zero hash.
 func declaredNow(p Profile) map[string][sha256.Size]byte {
@@ -1553,6 +1661,9 @@ func judgeWallProof(out []byte, named []string, shellHome string) error {
 			}
 			for _, pl := range ev.Plugins {
 				if !pl.harnessOwn() {
+					if strings.HasSuffix(pl.Source, syncedSource) {
+						return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + syncedRefusal}
+					}
 					return &WallError{WallPlugins, "the launch loaded " + safeWord(pl.Name) + ", which is not the harness's own"}
 				}
 			}

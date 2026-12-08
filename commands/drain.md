@@ -354,7 +354,11 @@ hold. A profile is a separate login and settings on this one account, not a boun
 stage's shell reads what this account can. Each stage's agent holds only the file and
 shell tools its launch names, starts from an allow-list of variables, reads settings
 from that directory alone, and starts only while those settings and abcd's binary
-are as they were at the start. Its shell's home is emptied at each launch. A file tool
+are as they were at the start. The harness syncs the plugins a person keeps in their
+account into every login, this one among them, so each launch turns off by name every
+account-synced plugin it finds in that directory, read afresh before the launch; one the
+launch loaded all the same (synced during that launch itself) fails the plugins check,
+named as synced from the account, and starting the drive again turns it off. Its shell's home is emptied at each launch. A file tool
 writes only in the stage's working tree and run directories. A file tool, and a shell
 line the guard can read, does not reach the profile's directory, and such a line starts
 no program it makes itself. The driver's commit, merge and

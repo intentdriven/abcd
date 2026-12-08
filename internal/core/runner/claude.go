@@ -219,8 +219,8 @@ func walledDirRule(dir string) string { return "Read(/" + dir + "/**)" }
 
 // walledFlags is the walled launch's flags (spc-2610230813348813): hooks on,
 // so no --bare; the tools the stage holds and no others; the shell answered by
-// the approver, the only server the launch may start; and the profile's own
-// arguments.
+// the approver, the only server the launch may start; the profile's own
+// arguments; and every account-synced plugin in the login turned off.
 func (c *ClaudeCLI) walledFlags(req Request) []string {
 	shell := grantsShell(req.Tools)
 	mode := "dontAsk"
@@ -229,6 +229,11 @@ func (c *ClaudeCLI) walledFlags(req Request) []string {
 	}
 	a := []string{"--print", "--output-format", "stream-json", "--verbose", "--permission-mode", mode}
 	a = append(a, c.profile.Args...)
+	// Every plugin the harness synced from the account into the login is turned off
+	// by name, read afresh at each launch (iss-2612081401038761).
+	if off := syncedSettings(c.profile.Dir); off != nil {
+		a = append(a, "--settings="+string(off))
+	}
 	// The stage's file tools answer to no approver, so the walled directory is a deny rule.
 	a = append(a, "--disallowedTools="+strings.Join(append(slices.Clone(req.Denied), walledDirRule(c.profile.Dir)), ","))
 	dirs := []string{filepath.Dir(req.Brief)}
