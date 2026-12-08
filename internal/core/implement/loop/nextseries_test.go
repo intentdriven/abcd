@@ -539,3 +539,47 @@ func TestAPickedRunHandedBackAfterItsFixRoundsLeavesTheEntryAlone(t *testing.T) 
 		t.Fatalf("the checkout the run started from is never written (%v)", err)
 	}
 }
+
+// awaitMerge leaves a run's current lane landed and waiting on its pull
+// request, which the landing opened and left for a person to merge.
+func awaitMerge(t *testing.T, root, runID string) {
+	t.Helper()
+	if err := mutate(root, runID, func(_ *os.Root, st *State) (bool, error) {
+		i := st.current()
+		st.Lanes[i].PR = 41
+		st.Lanes[i].Landing = &Landing{Merge: "queue"}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestASeriesPicksPastALaneWaitingOnAPersonsMerge is the ruling of
+// iss-2610111014218303: a pick whose lane waits only for a person to merge its
+// pull request counts as done for the series, as it does for the drain, so the
+// series moves on to the next pick instead of saying only to drive the run.
+func TestASeriesPicksPastALaneWaitingOnAPersonsMerge(t *testing.T) {
+	root := seriesRepo(t)
+	first, err := Next(root, Options{}, NextOptions{UntilEmpty: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitMerge(t, root, first.Start.RunID)
+	run, err := ReadState(root, first.Start.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _, _ := laneOutcome(run); out != DrainLanePullRequest {
+		t.Fatalf("the drain reads the lane as waiting on its pull request: %s", out)
+	}
+	second, err := Next(root, Options{}, NextOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Pick == nil || second.Pick.Chosen.ID == first.Pick.Chosen.ID {
+		t.Fatalf("the series picks again while the last pick waits on its merge: %+v", second)
+	}
+	if p := second.Series.Picks[0]; p.Outcome != SeriesPickPullRequest {
+		t.Fatalf("the series records the pick as waiting on its pull request: %+v", p)
+	}
+}

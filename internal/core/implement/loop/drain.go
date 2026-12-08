@@ -2390,10 +2390,27 @@ func laneOutcome(run State) (string, int, *HandBack) {
 		return DrainLaneInProgress, 0, nil
 	case l.HandBack != nil:
 		return DrainLaneHandedBack, 0, l.HandBack
-	case l.Landing != nil && l.Landing.Merge != "":
+	case landedAwaitingMerge(l):
 		return DrainLanePullRequest, l.PR, nil
 	}
 	return DrainLaneInProgress, 0, nil
+}
+
+// landedAwaitingMerge reports whether a run's current lane l has landed and
+// waits only for a person to merge its pull request: the landing opened it
+// and armed it or left it open, and nothing was handed back or is owed. The
+// drain and build next's series both read this one predicate, so a lane in
+// this state counts as done for each and neither waits on the merge, which is
+// a person's gate (iss-2610111014218303).
+func landedAwaitingMerge(l Lane) bool {
+	return !armingOwed(l) && l.HandBack == nil && l.Landing != nil && l.Landing.Merge != ""
+}
+
+// awaitingMerge is landedAwaitingMerge over run's current lane, false for a
+// complete run or one with no current lane.
+func awaitingMerge(run State) bool {
+	i := run.current()
+	return !run.Complete() && i >= 0 && landedAwaitingMerge(run.Lanes[i])
 }
 
 // drainCounts totals the drain as st holds it (scope 8), with the rule's flags
