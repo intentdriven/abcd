@@ -15,12 +15,13 @@ import (
 const stepFullFlag = "full"
 
 // stepSummary is `implement step`'s plain text for a person at a terminal:
-// the title with the decision taken in grey (a discard or a release),
-// the outage the step waits on in a few words, what the step did in one fact,
-// the lanes it found blocked, the paths an agent's work and a discard's
-// bundle are at, and the one command to run next. now places a time on the
-// reader's clock. The routes, fallbacks, retries, rate-limit checkpoints and
-// the result's own next-step prose are --full's and --json's.
+// the title with the decision taken in grey (a discard or a release), the
+// outage the step waits on in a few words, what the step did in one fact, the
+// lanes it found blocked, the paths an agent's work and a discard's bundle
+// are at, what became of the run's reservation, and the one command to run
+// next. now places a time on the reader's clock. The routes, fallbacks,
+// retries, rate-limit checkpoints and the result's own next-step prose are
+// --full's and --json's.
 func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model {
 	m := summary.Model{Title: summary.Title{Name: "abcd implement step", Mode: mode}}
 	if o := res.Outage; o != nil {
@@ -36,8 +37,10 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 	switch {
 	case res.Stage == loop.StageDiscarded:
 		m.Facts = []summary.Fact{{Value: lane, Noun: "discarded", Sub: "its worktree and branch removed"}}
-	case res.Released != "":
-		m.Facts = []summary.Fact{{Value: lane, Noun: "released", Sub: "landed as it is"}}
+	case mode == "release":
+		// loop.Release returns the lane at land with no stage performed and
+		// nothing awaited: its landing resumes on the next step.
+		m.Facts = []summary.Fact{{Value: lane, Noun: "released", Sub: "its landing resumes"}}
 	case res.HandBack != nil:
 		m.Facts = []summary.Fact{{Value: lane, Noun: "handed back", Sub: handBackStoppedAs(res.HandBack)}}
 		m.Run = summary.Run{Command: "abcd implement status"}
@@ -71,6 +74,11 @@ func stepSummary(mode string, res loop.StepResult, now time.Time) summary.Model 
 	}
 	if res.Bundle != "" {
 		m.Body = append(m.Body, summary.Line{Lead: "Bundle", Text: res.Bundle, Whole: true})
+	}
+	// What became of the run's reservation once a discard left no lane of it
+	// at work: abcd's own clause, cut to the width; --full has it whole.
+	if res.Released != "" {
+		m.Body = append(m.Body, summary.Line{Lead: "Reservation", Text: res.Released})
 	}
 	return m
 }

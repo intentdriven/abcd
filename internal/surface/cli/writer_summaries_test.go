@@ -132,3 +132,51 @@ func TestImplementStepDrawsTheSummary(t *testing.T) {
 		"  Run abcd implement step --run " + start.RunID,
 	})
 }
+
+// TestImplementStepReleaseDrawsTheSummary: a --release's plain text is the
+// lane released back to its landing, then the step to run next, never
+// "Nothing moved" (the release performs no stage and awaits no agent).
+func TestImplementStepReleaseDrawsTheSummary(t *testing.T) {
+	repo := buildRepo(t)
+	repo.Write("AGENTS.md", "# AGENTS.md\n\n- Run make check.\n")
+	repo.Commit("conventions")
+	var start struct {
+		RunID string `json:"run_id"`
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal([]byte(mustImplement(t, "build", "itd-10", "--json")), &start); err != nil {
+		t.Fatal(err)
+	}
+	mustStep(t, "implement", "step", "--json") // worktree
+	path := filepath.Join(repo.Root(), filepath.FromSlash(start.State))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st map[string]any
+	if err := json.Unmarshal(raw, &st); err != nil {
+		t.Fatal(err)
+	}
+	lanes, _ := st["lanes"].([]any)
+	if len(lanes) != 1 {
+		t.Fatalf("premise: one lane: %s", raw)
+	}
+	lane := lanes[0].(map[string]any)
+	head := strings.TrimSpace(repo.Git("-C", lane["worktree"].(string), "rev-parse", "HEAD"))
+	// The lane is held before its push, as a sibling's hand-back holds it.
+	lane["stage"] = "held"
+	lane["hold"] = map[string]any{"since": "2026-12-08T09:00:00Z", "cause": "lane-2", "head": head, "before": "push"}
+	if raw, err = json.Marshal(st); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sameLines(t, "a release", summaryLines(mustImplement(t, "implement", "step", "--run", start.RunID, "--release", "lane-1")), []string{
+		"", "  abcd implement step release", "",
+		"  lane-1 released",
+		"  its landing resumes",
+		"",
+		"  Run abcd implement step --run " + start.RunID,
+	})
+}
