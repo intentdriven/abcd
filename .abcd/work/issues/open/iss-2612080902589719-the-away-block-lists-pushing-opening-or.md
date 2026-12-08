@@ -8,7 +8,7 @@ source: "user-observation"
 found_during: "away interview, 8 Dec"
 origin: researcher-authored
 production_mode: hand-written
-found_at: "internal/core/mode"
+found_at: "internal/core/autonomy/question.go"
 remedy: "With facilitator.mode auto, the away block's person-only list drops pushing, opening, arming and merging an agent's own pull request (the landing gates still hold) and says that auto grants it; land and the landing pages read the same mode, so an agent on auto lands without a queued step; when the mode is not auto the list stays until a decision settles what is sensible there"
 ---
 
