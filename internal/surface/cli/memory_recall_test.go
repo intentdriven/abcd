@@ -20,8 +20,11 @@ type recallEnvelope struct {
 	Text     string    `json:"text"`
 	Injected []string  `json:"injected"`
 	Recalled *[]string `json:"recalled"`
-	Active   *[]string `json:"active"`
-	Error    string    `json:"error"`
+	// RecalledLayers maps each recalled id to its layer, "project" or
+	// "machine" (iss-2610142220581750).
+	RecalledLayers *map[string]string `json:"recalled_layers"`
+	Active         *[]string          `json:"active"`
+	Error          string             `json:"error"`
 }
 
 func recallRouterJSON(t *testing.T, session, dir, prompt string) (recallEnvelope, string) {

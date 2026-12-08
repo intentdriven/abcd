@@ -1922,6 +1922,12 @@ func hookSession(in hookInput) string {
 // Recalled names each memory item text carries after the rules block
 // (spc-2610111627213138), an empty list on a turn that recalls nothing,
 // beside Injected for the domains, so a reader can tell what came back.
+// RecalledLayers maps each of those ids to its layer, "project" or "machine",
+// the word the stderr line puts in brackets after it, read from the same
+// recall so the two cannot disagree (iss-2610142220581750). It is always an
+// object, {} when nothing was recalled and on an envelope whose prompt could
+// not be evaluated, so a reader can tell the repository's committed note
+// from the person's own. The field is additive: Recalled keeps its shape.
 //
 // Fill says how full the session is and where that came from: the status
 // line's fill file, the transcript's tail, or unknown with the reason
@@ -1931,13 +1937,14 @@ func hookSession(in hookInput) string {
 // on every evaluated prompt and absent when the prompt could not be
 // evaluated.
 type routerView struct {
-	Text     string      `json:"text"`
-	Injected []string    `json:"injected"`
-	Recalled []string    `json:"recalled"`
-	Fill     *rules.Fill `json:"fill,omitempty"`
-	Bracket  string      `json:"bracket,omitempty"`
-	Active   *[]string   `json:"active,omitempty"`
-	Error    string      `json:"error,omitempty"`
+	Text           string            `json:"text"`
+	Injected       []string          `json:"injected"`
+	Recalled       []string          `json:"recalled"`
+	RecalledLayers map[string]string `json:"recalled_layers"`
+	Fill           *rules.Fill       `json:"fill,omitempty"`
+	Bracket        string            `json:"bracket,omitempty"`
+	Active         *[]string         `json:"active,omitempty"`
+	Error          string            `json:"error,omitempty"`
 	// SessionTitle is the session's title when this prompt set it
 	// (hook_session_name.go), and absent on every other prompt.
 	SessionTitle string `json:"session_title,omitempty"`
@@ -1956,7 +1963,7 @@ func routerRefused(cmd *cobra.Command, asJSON bool, msg string) error {
 	if !asJSON {
 		return nil
 	}
-	return routerEmit(cmd, routerView{Injected: []string{}, Recalled: []string{}, Error: msg})
+	return routerEmit(cmd, routerView{Injected: []string{}, Recalled: []string{}, RecalledLayers: map[string]string{}, Error: msg})
 }
 
 // routerEmit writes the envelope and fails open like every other hook verb
@@ -1996,11 +2003,12 @@ func newHookCommand(asJSON *bool) *cobra.Command {
 on a turn with nothing new. With --json, stdout is one envelope in place of the
 generic machine-reader shape:
 
-  {"text": ..., "injected": [...], "recalled": [...], "fill": {...}, "bracket": ..., "active": [...], "error": ...}
+  {"text": ..., "injected": [...], "recalled": [...], "recalled_layers": {...}, "fill": {...}, "bracket": ..., "active": [...], "error": ...}
 
 text is byte for byte what the plain form writes; injected names the domains
 text carries, and recalled the notes and pages (a note by its id, a page as
-page:<filename>); active is the full set of domains in
+page:<filename>); recalled_layers maps each recalled id to its layer,
+"project" or "machine", and is {} when nothing was recalled; active is the full set of domains in
 force this turn, so a name missing from it has stopped. fill says how full the
 session is and where that came from: its source is "status-line" (the
 percentage the status line recorded for this session in
@@ -2181,7 +2189,7 @@ outside the dedup ledger.`,
 				if title != "" {
 					text, message := withNotice(text, away.Message, notice)
 					if *asJSON {
-						return routerEmit(cmd, routerView{Text: text, Injected: []string{}, Recalled: []string{}, Error: err.Error(), SessionTitle: title, SystemMessage: message})
+						return routerEmit(cmd, routerView{Text: text, Injected: []string{}, Recalled: []string{}, RecalledLayers: map[string]string{}, Error: err.Error(), SessionTitle: title, SystemMessage: message})
 					}
 					emitPrompt(cmd, text, title, message)
 					return nil
@@ -2191,7 +2199,7 @@ outside the dedup ledger.`,
 					return nil
 				}
 				if text != "" || away.Message != "" {
-					return routerEmit(cmd, routerView{Text: text, Injected: []string{}, Recalled: []string{}, Error: err.Error(), SystemMessage: away.Message})
+					return routerEmit(cmd, routerView{Text: text, Injected: []string{}, Recalled: []string{}, RecalledLayers: map[string]string{}, Error: err.Error(), SystemMessage: away.Message})
 				}
 				return routerRefused(cmd, *asJSON, err.Error())
 			}
@@ -2289,7 +2297,11 @@ outside the dedup ledger.`,
 				if recalled == nil {
 					recalled = []string{}
 				}
-				return routerEmit(cmd, routerView{Text: text, Injected: injected, Recalled: recalled, Fill: &fill, Bracket: bracket.String(),
+				layers := make(map[string]string, len(recalled))
+				for _, key := range recalled {
+					layers[key] = mem.Layer(key)
+				}
+				return routerEmit(cmd, routerView{Text: text, Injected: injected, Recalled: recalled, RecalledLayers: layers, Fill: &fill, Bracket: bracket.String(),
 					Active: &res.Active, SessionTitle: title, SystemMessage: message})
 			}
 			emitPrompt(cmd, text, title, message)

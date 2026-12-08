@@ -282,6 +282,9 @@ func TestRecalledNoteNamesItsLayer(t *testing.T) {
 	if got := res.Labels(res.Recalled); !slices.Equal(got, []string{"mem-2610111200000001 (project)", "mem-2610111200000002 (machine)"}) {
 		t.Fatalf("labels = %q", got)
 	}
+	if got := []string{res.Layer("mem-2610111200000001"), res.Layer("mem-2610111200000002"), res.Layer("mem-unknown")}; !slices.Equal(got, []string{"project", "machine", ""}) {
+		t.Fatalf("layers = %q", got)
+	}
 }
 
 // TestRecallKeysTheLedgerOnLayer: the layer is part of what a note is, so a
