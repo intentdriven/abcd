@@ -127,6 +127,8 @@ func (e *Envelope) check() error {
 			e.Queue.CeilingMinutes, QueueCeilingMaxMinutes)
 	case e.Margin.QueueOverJobMinutes < 0 || e.Margin.RoomMinutes < 0:
 		return errors.New("a margin is negative")
+	case e.Margin.RoomMinutes > QueueCeilingMaxMinutes:
+		return fmt.Errorf("margin.room_minutes is %d, past the %d-minute ceiling", e.Margin.RoomMinutes, QueueCeilingMaxMinutes)
 	case e.Margin.QueueOverJobMinutes >= e.Queue.CeilingMinutes:
 		return errors.New("margin.queue_over_job_minutes leaves no room for a job under the queue's ceiling")
 	case e.WindowDays < 0 || e.WindowDays > 365 || e.HorizonDays < 0 || e.HorizonDays > 365:

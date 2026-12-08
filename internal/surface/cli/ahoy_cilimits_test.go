@@ -153,3 +153,15 @@ func TestARefusedRemoteReadAsksTheForgeNothing(t *testing.T) {
 		t.Fatalf("a refused read took the CI limits reading")
 	}
 }
+
+// TestTheRuleLinePrintsTheFractionAsSet: a fraction of 0.995 prints as set,
+// never rounded up to 1.00.
+func TestTheRuleLinePrintsTheFractionAsSet(t *testing.T) {
+	rep := warningReport()
+	rep.Rule = cilimits.Rule{WindowDays: 28, HorizonDays: 14, Fraction: 0.995, Source: "envelope"}
+	var b bytes.Buffer
+	renderCILimits(&b, &rep)
+	if !strings.Contains(b.String(), "fraction 0.995,") {
+		t.Fatalf("the rule line:\n%s\nwant the fraction 0.995 as set", b.String())
+	}
+}

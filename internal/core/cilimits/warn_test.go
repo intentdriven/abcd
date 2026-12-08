@@ -178,3 +178,17 @@ func TestMatrixLegsCountAsOneRunAndTheSlowestLegIsTheSample(t *testing.T) {
 		t.Fatalf("two runs of three legs: runs %d, trend %v, slowest %ds (%s); want 2 runs, no trend, the slowest leg 53m of run-1", f.Runs, f.Trend, f.SlowestSeconds, f.SlowestRun)
 	}
 }
+
+// TestAStepTrendsProjectionIsClamped: a line that climbs steeply projects no
+// further than maxProjected, so the raise sized from it stays in bounds.
+func TestAStepTrendsProjectionIsClamped(t *testing.T) {
+	var s []Sample
+	for d := -5; d <= 0; d++ {
+		s = append(s, Sample{Job: "ubuntu-loop-race", RunURL: fmt.Sprintf("run-%d", d), At: dec6.AddDate(0, 0, d),
+			Duration: time.Duration(d+6) * 24 * time.Hour})
+	}
+	f := evaluate(loopRace, s, dec6, Defaults)
+	if f.projected > maxProjected || f.projected <= 0 {
+		t.Fatalf("projected %v; want at most %v", f.projected, maxProjected)
+	}
+}

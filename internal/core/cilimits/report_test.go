@@ -221,3 +221,26 @@ func TestTheCacheIsPrivateToItsOwner(t *testing.T) {
 		t.Fatalf("the kept reading's mode is %v; want 0600", info.Mode().Perm())
 	}
 }
+
+// TestAPlantedCacheIsRefused: a kept reading whose job carries an escape
+// byte, whose limit is not one of its two names, or whose job runs past its
+// bound is refused, never handed to the board.
+func TestAPlantedCacheIsRefused(t *testing.T) {
+	for name, fig := range map[string]string{
+		"escape byte":   `{"job":"loop\u001b[31m","limit":"watchdog","warning":true}`,
+		"unknown limit": `{"job":"loop","limit":"anything","warning":true}`,
+		"long job":      `{"job":"` + strings.Repeat("j", 300) + `","limit":"job cap","warning":true}`,
+	} {
+		root := t.TempDir()
+		p := filepath.Join(root, filepath.FromSlash(CacheRelPath))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(`{"read_at":"2026-12-08T00:00:00Z","envelope":false,"rule":{"window_days":28,"horizon_days":14,"fraction":0.9,"source":"defaults"},"figures":[`+fig+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if rep, err := ReadCache(root); err == nil {
+			t.Errorf("%s: ReadCache = %+v, nil; want a refusal", name, rep)
+		}
+	}
+}

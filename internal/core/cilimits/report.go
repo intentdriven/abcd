@@ -12,7 +12,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -327,8 +330,41 @@ func ReadCache(root string) (*Report, error) {
 		return nil, err
 	}
 	var rep Report
-	if err := json.Unmarshal(data, &rep); err != nil {
+	if err := jsonstrict.Decode(data, &rep); err != nil {
 		return nil, fmt.Errorf("%s does not parse: %v", CacheRelPath, err)
 	}
+	// The kept file sits in the local tier, where anything that writes there
+	// can plant one, so its names are held to the shape a reading writes.
+	for _, f := range rep.Figures {
+		if f.Limit != "watchdog" && f.Limit != "job cap" {
+			return nil, fmt.Errorf("%s names a limit that is neither the watchdog nor a job cap", CacheRelPath)
+		}
+		if !plainJobName(f.Job) {
+			return nil, fmt.Errorf("%s names a job that is not a plain name of at most %d bytes", CacheRelPath, maxJobName)
+		}
+	}
+	for _, r := range rep.Raises {
+		if !plainJobName(r.Job) {
+			return nil, fmt.Errorf("%s names a job that is not a plain name of at most %d bytes", CacheRelPath, maxJobName)
+		}
+	}
 	return &rep, nil
+}
+
+// maxJobName bounds a job's name in a kept reading, as the forge's reader
+// bounds it.
+const maxJobName = 256
+
+// plainJobName reports whether s is a job's name a reading could have
+// written: not empty, at most maxJobName bytes, valid UTF-8, no control byte.
+func plainJobName(s string) bool {
+	if s == "" || len(s) > maxJobName || !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }

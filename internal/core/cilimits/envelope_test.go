@@ -55,6 +55,7 @@ func TestTheEnvelopeIsReadStrictlyAndHeldToTheCeilingRuling(t *testing.T) {
 		"another schema":    strings.Replace(goodEnvelope, `"schema_version":1`, `"schema_version":2`, 1),
 		"duplicate key":     strings.Replace(goodEnvelope, `"schema_version":1,`, `"schema_version":1,"schema_version":1,`, 1),
 		"negative margin":   strings.Replace(goodEnvelope, `"room_minutes":10`, `"room_minutes":-1`, 1),
+		"room past 120":     strings.Replace(goodEnvelope, `"room_minutes":10`, `"room_minutes":121`, 1),
 		"not json":          "{",
 		"no queue ceiling":  `{"schema_version":1,"margin":{"queue_over_job_minutes":5,"room_minutes":10}}`,
 		"fraction too high": strings.Replace(goodEnvelope, `"margin"`, `"fraction":1.5,"margin"`, 1),

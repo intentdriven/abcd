@@ -43,6 +43,9 @@ func propose(f Figure, l Limit, e *Envelope, queueMinutes int) (*Raise, string) 
 	needFirst := f.projected + time.Duration(e.Margin.RoomMinutes)*time.Minute
 	need := roundUp(int(math.Ceil(needFirst.Minutes())) + l.WatchdogMarginMinutes)
 	ceiling := e.JobCeiling(l.Job)
+	if need <= l.CapMinutes {
+		return nil, fmt.Sprintf("the %s's cap of %d minutes already leaves the envelope's room above the trend, so no raise is proposed", l.Job, l.CapMinutes)
+	}
 	to := min(need, ceiling)
 	if to <= l.CapMinutes {
 		return nil, fmt.Sprintf("the %s's cap stands at its ceiling of %d minutes; only speed work remains", l.Job, ceiling)

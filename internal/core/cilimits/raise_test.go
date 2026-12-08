@@ -61,7 +61,8 @@ func TestARaiseIsCutAtTheCeilingAndNeverPast120(t *testing.T) {
 		t.Fatalf("Propose under a 95-minute ceiling = %+v; want the cap to 95, cut, and the queue to 100", r)
 	}
 	atCeiling := Limit{Key: "ubuntu-loop-race", Job: "ubuntu-loop-race", CapMinutes: 110, WatchdogMarginMinutes: 5}
-	if r, why := propose(f, atCeiling, envelopeOf(t, goodEnvelope), 120); r != nil || !strings.Contains(why, "only speed work remains") {
+	near := Figure{Job: "ubuntu-loop-race", Warning: true, projected: 100 * time.Minute}
+	if r, why := propose(near, atCeiling, envelopeOf(t, goodEnvelope), 120); r != nil || !strings.Contains(why, "only speed work remains") {
 		t.Fatalf("Propose at the ceiling = %+v, %q; want nothing, and only speed work left", r, why)
 	}
 	huge := Figure{Job: "suite", Warning: true, projected: 300 * time.Minute}
@@ -79,5 +80,16 @@ func TestNoMergeQueueRecordedMovesNoQueueTimeout(t *testing.T) {
 	r, why := propose(f, loopRace, envelopeOf(t, goodEnvelope), 0)
 	if r == nil || r.QueueFrom != 0 || r.QueueTo != 0 || r.JobCapTo != 100 {
 		t.Fatalf("Propose with no queue recorded = %+v (%s); want the cap to 100 and no queue raise", r, why)
+	}
+}
+
+// TestARoomAlreadyMetIsNotCalledACeiling: when the job's cap already leaves
+// the envelope's room above the trend, no raise is proposed and the reason
+// says the room is met, not that the cap stands at its ceiling.
+func TestARoomAlreadyMetIsNotCalledACeiling(t *testing.T) {
+	f := Figure{Job: "ubuntu-loop-race", Warning: true, projected: 60 * time.Minute}
+	r, why := propose(f, loopRace, envelopeOf(t, goodEnvelope), 90)
+	if r != nil || !strings.Contains(why, "already leaves the envelope's room") || strings.Contains(why, "ceiling") {
+		t.Fatalf("propose with the room met = %+v, %q; want no raise and the room named as met", r, why)
 	}
 }

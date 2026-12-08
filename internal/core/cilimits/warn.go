@@ -17,6 +17,11 @@ type Params struct {
 	MinRuns  int
 }
 
+// maxProjected bounds the line's value at the horizon's end that a raise is
+// sized from: a week, past any job a forge runs, so the conversions after it
+// stay far inside what a duration holds.
+const maxProjected = 7 * 24 * time.Hour
+
 // maxPredictDays bounds how far ahead, or back, a predicted date is drawn:
 // ten years.
 const maxPredictDays = 3650
@@ -112,7 +117,7 @@ func evaluate(l Limit, samples []Sample, now time.Time, p Params) Figure {
 			f.SecondsPerWeek = math.Round(slope*7*10) / 10
 			horizonDays := p.Horizon.Hours() / 24
 			if proj := at0 + slope*horizonDays; proj > slowest.Seconds() {
-				f.projected = time.Duration(proj * float64(time.Second))
+				f.projected = time.Duration(min(proj, maxProjected.Seconds()) * float64(time.Second))
 			}
 			// A date is predicted only within maxPredictDays either way: a
 			// near-flat line reaches the limit past what a duration holds,

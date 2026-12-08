@@ -120,7 +120,7 @@ func renderCILimits(w io.Writer, rep *cilimits.Report) {
 	if rep.QueueCeilingMinutes > 0 {
 		ceiling = fmt.Sprintf("queue ceiling %dm", rep.QueueCeilingMinutes)
 	}
-	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci rule:   window %d days, horizon %d days, fraction %.2f, %s, from the %s",
+	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci rule:   window %d days, horizon %d days, fraction %g, %s, from the %s",
 		rep.Rule.WindowDays, rep.Rule.HorizonDays, rep.Rule.Fraction, ceiling, rep.Rule.Source)))
 	if rep.Truncated {
 		fmt.Fprintln(w, "  ci limits: the forge held more passed runs than one reading reads, so the oldest of the window went unread")
