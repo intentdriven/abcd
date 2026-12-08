@@ -808,7 +808,9 @@ call through. A guard killed by a signal (an exit above 128, which a resource
 limit or the host's timeout leaves) is not one that failed to start: it was
 judging the call and did not finish, so the shim holds it, exit 2 with its
 `FAILED TO RUN` line, rather than let a command run that the guard may have
-been about to refuse. Where the person opts into dogfooding, a dogfood build's
+been about to refuse. A drive's stage does not fail open at all: there the
+hook denies a call it cannot judge rather than let it through with a warning,
+one of the run's walls [`35-drain.md`](35-drain.md#the-run) sets out. Where the person opts into dogfooding, a dogfood build's
 exit 1 is judged again by the installed release, whose deny stands, and a
 dogfood build that fails to run hands the call to the installed release
 ("The dogfood store" in
@@ -1116,7 +1118,11 @@ its text:
   to the approver) and the temporary directory. Writes outside the working tree are judged by
   the protected set alone: bounding them is the job of the OS sandbox the
   open spec spc-2610161751056096 builds, not the approver's
-  (dcn-2610161930191632);
+  (dcn-2610161930191632). This is the one bare launch; a drive's stage
+  launches walled, with hooks on and no `--bare`, and the approver's
+  `--stage-home`, `--protect` and `--declared` bound its writes and refuse a
+  further agent, as the run's walls in
+  [`35-drain.md`](35-drain.md#the-run) set out;
 - `git config` writing outside the repository's own file (its global or
   system scope, or a file it names), setting a key that starts a program (the keys `gitutil.ExecPins` pins and the others git
   documents) or `core.worktree`, which moves the working tree git writes to
@@ -1629,9 +1635,11 @@ IFS a value other than blanks holds every such word. `/bin/cat`, `command cat`, 
 delimiter word, a backslash-newline before the `<<`, a command after the
 document, a backslash-newline after a backtick's document, and an output inside
 a `${…}` all leave it unknown, so each of those as the program is refused;
-handed to `sh -c` as its string, each warns. The check's own help text is the fuller statement of the same list,
-kept beside the code that implements it, with a worked example for each and the
-near-misses that *are* read spelled out beside them.
+handed to `sh -c` as its string, each warns. The command page
+(`commands/guard.md`, under *What an allow does and does not mean* and the
+recursive-delete section) is the fuller statement of the same list, with a
+worked example for each and the near-misses that *are* read spelled out beside
+them; the check's own help text is the shorter form of it.
 
 Coverage is what the registry names, and the registry grows from reality: someone
 who sees something frightening captures it, and recurring captures are promoted
