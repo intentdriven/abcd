@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 )
 
 // anotherDriveError is what a start that lost the checkout's lock ends on:
@@ -29,7 +30,7 @@ func anotherDriveError(repoRoot string) error {
 	if err != nil || st.State == loop.DriveStopped || st.Process.PID <= 0 || !driveProcessStopped(st.Process.PID) {
 		return errAnotherDrive
 	}
-	return &exitError{Code: 3, Msg: fmt.Sprintf("abcd drain --drive: a drive is paused in another window > pid %d; fg there resumes it, C-c there stops it; nothing started, nothing reserved", st.Process.PID)}
+	return refused(3, refusal.DrainDrivePaused, fmt.Sprintf("abcd drain --drive: a drive is paused in another window > pid %d; fg there resumes it, C-c there stops it; nothing started, nothing reserved", st.Process.PID))
 }
 
 // driveProcessStopped reports whether the process pid is stopped by job
