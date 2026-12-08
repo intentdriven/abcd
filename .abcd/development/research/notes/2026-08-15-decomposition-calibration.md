@@ -3176,3 +3176,20 @@ The proposal: a person whose organisation issues Vertex AI keys, and no Gemini A
 Verdict: SPLIT. Typed links: refines itd-2609081951381895; builds on itd-2609221009495079. No reversal is flagged: the ADR extends adr-2609300107513982 and changes none of its decisions.
 
 Grade: the first routing put the drain's reviewers inside the capability, as the filed press release said; the plan's read of the seams found that the reviewers and the builder are runner agents the API adapter cannot reach, and the scope decision dcn-2612081252049465 moved them to their own draft. The other rows survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
+## 2026-12-08: the drain's builder and reviewers run on Gemini through Antigravity CLI (planned with the technical facilitator on auto)
+
+The proposal: the drain's builder and reviewers run on Gemini through a runner for Google's Antigravity CLI, on the person's own Google sign-in or a Gemini API key, held to abcd's guard as a Claude lane is.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the builder, the reviewers and the judge on Gemini through agy: routed roles, the drive and the sign-in | capability | itd-2612081252093459 |
+| the key route for routed roles (GEMINI_API_KEY) | capability | itd-2612081252093459 |
+| the key route inside drain --drive | capability | itd-2611011230226453 |
+| a harness whose repository customizations cannot be switched off launches only from a tree with no executable customization roots; its guard is a hook whose failure falls to ask, and ask is denied headless; never skip permissions | trust rule | adr-2612081326465073, extending adr-2610222222326104 and dcn-2610161624025493, and brief invariant 30 |
+| a per-runner wall, held credentials and limit probe, and profile kinds | plumbing | the brief's runner chapter and internal/README.md, at the spec's steps 1 and 6 |
+| an adapter on agy's agent client protocol | later capability | iss-2612081327385416 |
+
+Verdict: SPLIT. Typed links: builds on itd-2609201916056194. No reversal is flagged: the ADR extends adr-2610222222326104 and dcn-2610161624025493 and changes none of their decisions; dcn-2612081326217796 replaces only the harness dcn-2612081252049465 named for this draft, not its ruling that the Vertex intent ships first.
+
+Grade: the draft was filed for a runner set up for Vertex; the person's direction moved it to the Antigravity CLI before planning (dcn-2612081326217796), and the plan's probes of 2026-12-08 moved the sign-in row from a shared keychain sign-in to one the person makes inside each drive profile (dcn-2612081327556565). The trust-rule and later-capability rows were added by the plan's read of agy's documentation; no row was dropped. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
