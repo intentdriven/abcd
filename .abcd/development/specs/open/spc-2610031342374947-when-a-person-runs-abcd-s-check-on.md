@@ -44,6 +44,7 @@ In:
   source cited beside it, and its own update command), the reading step 5
   writes widened to take any table entry's command and to say why a version
   was not read, and one function that checks every entry against its floor.
+- `internal/core/update`: its Cellar classification exported (or moved to a shared helper) so the harness table classifies the resolved harness command the same way abcd's own binary is classified (open question 3, as revised).
 - `internal/core/runner`: the runner's command admission (`launcher.admit`,
   `proc.go`, line 79) and its shipped route names (`runnerNames`,
   `runner.go`, line 49) exported for the table to use and to be checked
@@ -108,7 +109,8 @@ same file, `harnessFloors`, each row holding:
 - `Floor` and `FloorSource`: the version abcd needs and where that version
   was established, cited beside it, or empty when abcd needs no particular
   version (scope condition 3);
-- `UpdateStep`: the harness's own update command (open question 3).
+- `UpdateStep`: the harness's own update command, used for a native install and wherever the install shape is not recognised (open question 3, as revised);
+- the update step for a recognised install shape, chosen from where the command on the search path resolves: a Homebrew Cellar location names the package manager's upgrade, the one shape the update package's resolve-then-classify step already folds (`brewCellarPrefixes`, `internal/core/update/update.go`); WinGet, system-package and npm shapes join the same table only where the location that marks them is confirmed against the vendor's documentation, and until then read as not recognised.
 
 Today the table has three rows. The two adapters: `claude`, whose floor is
 step 5's, and `opencode`, which has none. One harness with no adapter,
@@ -218,6 +220,8 @@ naming both numbers and `claude update`, and a JSON entry with `verdict`
 `claude update`. The table's floor is substituted through a package seam, so
 the test never depends on the real floor.
 
+**H2, install shape.** `TestHarnessUpdateStepFollowsInstallShape`, in `internal/core/ahoy`: a fake `claude` below the floor whose resolved path the test places under a Cellar prefix (through the classifier's seam) names the package manager's upgrade as `update_step`; the same fake at an unrecognised location names `claude update`; the held verdict does not exist (open question 3, as revised).
+
 **H3.** `TestUpdateCheckQuietAtOrAboveTheFloor`: fakes printing `1.5.0` and
 `1.9.2` against a floor of `1.5.0` give no warning line and two JSON entries
 with `verdict` `at_or_above_floor`. In the core, `TestHarnessFloorVerdicts`
@@ -302,7 +306,8 @@ Each is designed to the marked option, and the reason is given beneath it.
      press release promises, and adds no new read of another tool's
      configuration. The "held" half of the intent's proposal is not built;
      a person who has turned updates off sees the command and chooses.
-   - Decided: (a): one fixed update command per adapter, each confirmed in its tool's help.
+   - Decided (superseded): (a): one fixed update command per adapter, each confirmed in its tool's help.
+   - Revised 2026-12-09: (b) without the held verdict, one update step per install shape through the update package's resolve-then-classify step, the harness's own command where the shape is not recognised; the vendor documents the per-shape steps (the intent's SOTA section), which answers (b)'s cost above; held stays out on (c)'s cost (dcn-2612091933211901).
 4. **A harness abcd needs no particular version of.** The intent proposes
    naming it as having no floor to check against, never as current.
    (a) A `no_floor` verdict, printed as "abcd needs no particular version of
@@ -315,8 +320,8 @@ Each is designed to the marked option, and the reason is given beneath it.
 
 ## Footprint
 
-- packages: internal/core/ahoy, internal/core/runner, internal/surface/cli, commands/update.md, docs/how-to, docs/reference, .abcd/development/brief/04-surfaces
-- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
+- packages: internal/core/ahoy, internal/core/runner, internal/core/update, internal/surface/cli, commands/update.md, docs/how-to, docs/reference, .abcd/development/brief/04-surfaces
+- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
 
 ## Steps
 
