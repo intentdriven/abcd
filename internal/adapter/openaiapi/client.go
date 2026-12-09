@@ -43,14 +43,11 @@ package openaiapi
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"io"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -61,6 +58,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -131,11 +129,9 @@ func AcceptedSettings() []string { return append([]string(nil), acceptedSettings
 
 // Brief is what the host sub-agent is given, in the protocol's two roles:
 // Instructions is the agent's prompt (the system message) and Input is the
-// request the verb emitted for it (the user message).
-type Brief struct {
-	Instructions string
-	Input        string
-}
+// request the verb emitted for it (the user message). It is the model-API
+// seam's own (modelapi.Brief).
+type Brief = modelapi.Brief
 
 // Request is one call: the model asked for, the brief and the settings as
 // sent. Settings are JSON scalars keyed by an accepted setting's name.
@@ -188,53 +184,20 @@ func namesStreamUsage(body string) bool {
 	return strings.Contains(body, "stream_options") || strings.Contains(body, "include_usage")
 }
 
-// Result is one validated answer: the document the output contract admitted,
-// the model asked for, and the model the provider reported (bounded, with any
-// hidden or control rune percent-encoded), so a substitution is visible.
-type Result struct {
-	Content       []byte
-	ModelAsked    string
-	ModelReported string
-	// FinishReason is why the provider stopped ("stop", "length"), bounded
-	// and cleaned like the model; empty when it gave none.
-	FinishReason string
-	// GenerationID is the answer's own id (OpenRouter's gen-..., OpenAI's
-	// chatcmpl-...), and Provider the upstream provider an aggregator names
-	// as the one that served it. Each is the provider's own text, bounded and
-	// cleaned like the model; empty when the answer names none.
-	GenerationID string
-	Provider     string
-	// Usage is the token count the provider reported, nil when it sent none.
-	Usage *Usage
-}
-
-// Usage is the token count a provider reports with its answer. Every count
-// is a pointer: nil is a count the provider did not report, or reported in a
-// shape the adapter could not read, never a zero it did.
-type Usage struct {
-	PromptTokens     *int `json:"prompt_tokens,omitempty"`
-	CompletionTokens *int `json:"completion_tokens,omitempty"`
-	TotalTokens      *int `json:"total_tokens,omitempty"`
-	// CachedTokens is prompt_tokens_details.cached_tokens, the prompt tokens
-	// read from the provider's cache, and CacheWriteTokens
-	// prompt_tokens_details.cache_write_tokens, the ones written to it.
-	CachedTokens     *int `json:"cached_tokens,omitempty"`
-	CacheWriteTokens *int `json:"cache_write_tokens,omitempty"`
-	// ReasoningTokens is completion_tokens_details.reasoning_tokens.
-	ReasoningTokens *int `json:"reasoning_tokens,omitempty"`
-	// Cost is the usage member's cost, in the provider's own unit
-	// (OpenRouter's credits); nil when it reports none.
-	Cost *float64 `json:"cost,omitempty"`
-}
+// Result is one validated answer, and Usage the token count a provider
+// reports with it: the model-API seam's own (modelapi.Result,
+// modelapi.Usage), so every adapter's answer reads the same.
+type (
+	Result = modelapi.Result
+	Usage  = modelapi.Usage
+)
 
 // PromptSHA256 is the SHA-256, in hex, of the brief's messages as the call
 // renders them (itd-166 decision 5): what was sent is recorded by its hash,
 // never its text.
-func PromptSHA256(b Brief) string {
-	raw, _ := json.Marshal(messages(b))
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
+// It is the model-API seam's one hash (modelapi.PromptSHA256), over the same
+// rendering messages gives.
+func PromptSHA256(b Brief) string { return modelapi.PromptSHA256(b) }
 
 // IsLocal reports whether baseURL reaches a server on this machine (localhost
 // or a loopback address): a local route, whose weights and runtime only a
@@ -283,62 +246,44 @@ type Client struct {
 	logprobSink LogprobSink
 }
 
-// Option configures a Client.
-type Option func(*Client)
+// Option configures a Client: the model-API seam's call options
+// (modelapi.Option), so a caller sets a call's limits the same way whatever
+// adapter serves it.
+type Option = modelapi.Option
 
 // WithTimeout caps one call end to end, however steadily its answer streams;
 // d <= 0 keeps DefaultTotalTimeout. A caller with a step it knows to be long
 // raises it here; the first-byte and idle limits still apply within it.
-func WithTimeout(d time.Duration) Option {
-	return func(c *Client) {
-		if d > 0 {
-			c.timeout = d
-		}
-	}
-}
+func WithTimeout(d time.Duration) Option { return modelapi.WithTimeout(d) }
 
 // WithFirstByteTimeout bounds the wait for the answer's first byte; d <= 0
 // keeps DefaultFirstByteTimeout.
-func WithFirstByteTimeout(d time.Duration) Option {
-	return func(c *Client) {
-		if d > 0 {
-			c.firstByte = d
-		}
-	}
-}
+func WithFirstByteTimeout(d time.Duration) Option { return modelapi.WithFirstByteTimeout(d) }
 
 // WithIdleTimeout bounds the silence between two reads once the answer has
 // begun; d <= 0 keeps DefaultIdleTimeout.
-func WithIdleTimeout(d time.Duration) Option {
-	return func(c *Client) {
-		if d > 0 {
-			c.idle = d
-		}
-	}
-}
+func WithIdleTimeout(d time.Duration) Option { return modelapi.WithIdleTimeout(d) }
 
-// ErrUnreachable is what a call's error wraps when the provider could not be
-// reached at all: no connection to it (or to the proxy in front of it) was
-// ever made, so nothing of the request, the key or the brief left this
-// machine. Every ErrUnreachable is also ErrNoAnswer. A provider that
-// answered, or that took the request and never answered, is not unreachable:
-// the brief may already have been sent. Nor is one a check before the call
-// connected to (size.go): the key, and the brief a count carries, may have
-// left.
-var ErrUnreachable = errors.New("openaiapi: the provider could not be reached")
-
-// ErrNoAnswer is what a call's error wraps when the chat call never connected
-// to the provider, so no answer was received, whatever a check before it
-// sent (iss-2610090701491123: no answer received, not nothing sent, is what
-// lets a caller leave the step to another leg). It is ErrUnreachable as well
-// only when nothing at all connected; ErrBriefCounted says the size count
-// had already carried the brief to the provider.
-var ErrNoAnswer = errors.New("openaiapi: the chat call never connected, so no answer was received")
-
-// ErrBriefCounted is wrapped beside ErrNoAnswer when the size count (size.go)
-// had connected to the provider before the chat call failed to: the brief had
-// already reached it to be counted.
-var ErrBriefCounted = errors.New("openaiapi: the brief had already reached the provider for the size count")
+// ErrUnreachable, ErrNoAnswer and ErrBriefCounted are the model-API seam's
+// sentinels (modelapi), so a caller tells a call that never connected from
+// one that was answered the same way whatever adapter served it:
+//
+//   - ErrUnreachable: no connection to the provider (or to the proxy in front
+//     of it) was ever made, so nothing of the request, the key or the brief
+//     left this machine. Every ErrUnreachable is also ErrNoAnswer. Neither a
+//     provider that answered or took the request and never answered, nor one
+//     a check before the call connected to (size.go), is unreachable.
+//   - ErrNoAnswer: the chat call never connected to the provider, so no
+//     answer was received, whatever a check before it sent
+//     (iss-2610090701491123).
+//   - ErrBriefCounted: wrapped beside ErrNoAnswer when the size count
+//     (size.go) had connected to the provider before the chat call failed
+//     to: the brief had already reached it to be counted.
+var (
+	ErrUnreachable  = modelapi.ErrUnreachable
+	ErrNoAnswer     = modelapi.ErrNoAnswer
+	ErrBriefCounted = modelapi.ErrBriefCounted
+)
 
 // noAnswerError is a scrubbed refusal for a chat call that never connected:
 // ErrNoAnswer, with ErrUnreachable or ErrBriefCounted beside it as before
@@ -403,9 +348,17 @@ func New(baseURL, key string, opts ...Option) (*Client, error) {
 		events:     defaultEventTimeout,
 		errorWait:  errorBodyWait,
 	}
-	for _, o := range opts {
-		o(c)
+	o := modelapi.Collect(opts...)
+	if o.Total > 0 {
+		c.timeout = o.Total
 	}
+	if o.FirstByte > 0 {
+		c.firstByte = o.FirstByte
+	}
+	if o.Idle > 0 {
+		c.idle = o.Idle
+	}
+	c.topLogprobs, c.logprobSink = o.TopLogprobs, o.Sink
 	c.hc = &http.Client{
 		// No Timeout: it would bound the whole streamed answer as one
 		// deadline. Complete bounds the call itself (the first-byte, idle and
@@ -679,13 +632,13 @@ func (s servedBy) readInto(a *assembled) {
 	if a.provider == "" {
 		a.provider = lenientString(s.Provider)
 	}
-	if u := readUsage(s.Usage); u != nil && (a.usage == nil || u.readable() >= a.usage.readable()) {
+	if u := readUsage(s.Usage); u != nil && (a.usage == nil || readable(u) >= readable(a.usage)) {
 		a.usage = u
 	}
 }
 
 // readable is how many of u's fields were read.
-func (u *Usage) readable() int {
+func readable(u *Usage) int {
 	n := 0
 	for _, p := range []*int{u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.CachedTokens, u.CacheWriteTokens, u.ReasoningTokens} {
 		if p != nil {
@@ -745,17 +698,16 @@ func readUsage(raw json.RawMessage) *Usage {
 	if raw := m["cost"]; len(raw) > 0 && !null(raw) && json.Unmarshal(raw, &cost) == nil && ReadableCost(cost) {
 		u.Cost = &cost
 	}
-	if u.readable() == 0 {
+	if readable(u) == 0 {
 		return nil
 	}
 	return u
 }
 
 // ReadableCost reports whether a cost a route reported is one a record
-// keeps: zero or more, and finite. It is the one policy every route's cost
-// is held to (the adapter's usage member, and the runners' harness costs
-// through oracle.ReadableCost); a cost that fails it is not reported.
-func ReadableCost(c float64) bool { return c >= 0 && !math.IsInf(c, 0) && !math.IsNaN(c) }
+// keeps: zero or more, and finite. It is the model-API seam's one policy
+// (modelapi.ReadableCost); a cost that fails it is not reported.
+func ReadableCost(c float64) bool { return modelapi.ReadableCost(c) }
 
 // decode reads one chat-completion body: a server's answer to a call that
 // asked for a stream and got one body instead.
