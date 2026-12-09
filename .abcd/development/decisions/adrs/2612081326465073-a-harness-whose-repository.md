@@ -91,9 +91,9 @@ only on these four terms.
    directory, so the live run also probes a parent folder's rule from a
    lane-shaped tree against a control. A parent's hooks are unprobed, since no
    way to make a workspace hook load is known; in their place the live run
-   re-runs H1 on the harness version it pins, and if a hook in a lane-shaped
-   fixture's own folder ever runs, abcd refuses to launch that version until
-   the records are reviewed again (dcn-2612090126159002). The search widens to a level
+   re-runs H1 on the harness version it runs on, and if a hook in a lane-shaped
+   fixture's own folder ever runs, the run fails and that version stays
+   refused until the records are reviewed again (dcn-2612090126159002). The search widens to a level
    above the tree only if a probe shows the harness reads a folder there, by a
    decision against this record (dcn-2612081345361067). During the run, abcd's hook
    denies a file-tool write that creates or changes such a folder in the tree,
@@ -101,9 +101,13 @@ only on these four terms.
    cannot be kept out (for agy: `AGENTS.md` and `GEMINI.md`) are accepted, and
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
-   the guard. One holding an include (for agy, `@[label]` then a path) that
-   resolves, through links, outside the tree is refused, since an expanded
-   file reaches the model with no tool call (dcn-2612081327565946). Accepting them is a step down from the claude and opencode
+   the guard. Their includes (for agy, `@[label]` then a path) are followed
+   recursively, to a depth of at most eight, each resolved through links: a
+   relative path against the folder of the file holding it, a path in the
+   home (`~/`) refused outright, and an absolute path refused unless it
+   resolves inside the tree. An include resolving outside the tree, one deeper
+   than that, and a cycle each refuse the launch, since an expanded file
+   reaches the model with no tool call (dcn-2612081327565946). Accepting them is a step down from the claude and opencode
    runners, which keep the repository's instructions out (dcn-2610161624025493
    and the opencode runner's seal), so on such a harness repository text
    reaches the model where on those runners it does not. It is accepted because
@@ -136,8 +140,9 @@ only on these four terms.
    written and where it really lands, through links (dcn-2612090159369077),
    and the settings deny it (dcn-2612081418478749). No part of
    such a runner launches the harness before this home, the settings file
-   and the refusal of decision 1 are in place, and no role is routed to it
-   before the live run's log of decision 3 is committed (dcn-2612081345251927).
+   and the refusal of decision 1 are in place, and no harness version is
+   launched for a role unless a passing log of decision 3's live run for that
+   exact version is committed (dcn-2612081345251927, dcn-2612090233571704).
 3. **The guard is the only approver, and the policy a failure falls to is
    strict.** The launch pins the harness's permission policy to the mode that,
    headless, refuses whatever nothing allowed (for agy, `toolPermission`
@@ -170,6 +175,15 @@ only on these four terms.
    with an `overwrite` running the rewritten line and one with a malformed
    `overwrite` not running the original, and an unknown tool denied, every
    launch's settings deny the shell and the file tools (dcn-2612081345355630).
+   A probe showing a call left unrun counts only with the hook's logged input
+   for that very call; one whose call the model never asked for is void, run
+   again with a firmer prompt at most three times, and still void fails the
+   run (dcn-2612090233400539). The live run is per harness version: abcd
+   admits a version only if a passing log of that exact version is committed
+   and compiled into abcd, refuses every other version naming the command that
+   runs the gate, and keeps a failing log apart from the passing ones, where it
+   refuses its version, naming its reason (dcn-2612090233571704,
+   dcn-2612090233577143).
 4. **Never skip permissions.** No launch passes the harness's skip-permissions
    flag or an automatic approval mode, whatever a configuration, a route or a
    flag asks for.
@@ -220,7 +234,8 @@ only on these four terms.
   nothing fails open.
 - The brief's invariants gain the rule (invariant 30), binding abcd as it builds
   itd-2612081252093459; until that intent ships, no runner reads it, and the
-  failure behaviour of decision 3 stays unconfirmed until the live run.
+  failure behaviour of decision 3 stays unconfirmed until the live run, and
+  holds after it only for the versions whose passing log is committed.
 - A further harness of this kind lists its own roots, the levels it reads them
   from, how its volume matches their names and its strict mode in its runner, and inherits the four terms without
   restating them.
