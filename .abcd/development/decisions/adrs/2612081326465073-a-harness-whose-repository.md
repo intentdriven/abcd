@@ -96,22 +96,34 @@ only on these four terms.
    refused until the records are reviewed again (dcn-2612090126159002). The search widens to a level
    above the tree only if a probe shows the harness reads a folder there, by a
    decision against this record (dcn-2612081345361067). During the run, abcd's hook
-   denies a file-tool write that creates or changes such a folder in the tree,
-   and the guard a shell command it reads as doing so (dcn-2612090159370580). Customizations that are text alone and
+   denies a file-tool write that creates or changes such a folder in the tree
+   or a directory the launch adds, and the guard a shell command it reads as
+   doing so (dcn-2612090159370580, dcn-2612090246555449). Customizations that are text alone and
    cannot be kept out (for agy: `AGENTS.md` and `GEMINI.md`) are accepted, and
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
-   the guard. Their includes (for agy, `@[label]` then a path) are followed
+   the guard. Their includes (for agy, `@[label](path)`) are followed
    recursively, to a depth of at most eight, each resolved through links: a
-   relative path against the folder of the file holding it, a path in the
+   relative path both against the folder of the file holding it and against
+   the tree root, since the harness documents no base for includes, either
+   landing outside refusing and both files followed where the two name
+   different ones inside the tree (dcn-2612090300303587), a path in the
    home (`~/`) refused outright, and an absolute path refused unless it
    resolves inside the tree. An include resolving outside the tree, one deeper
-   than that, a cycle, and an include the written grammar cannot read each
-   refuse the launch, since an expanded file reaches the model with no tool
+   than that, a cycle, an include the written grammar cannot read or cannot
+   express (a path holding a parenthesis, an angle bracket, a backslash or
+   white space), one naming no regular file or reaching a dangling link, and a
+   file of the chain past 256 KiB each refuse the launch
+   (dcn-2612090312112363), since an expanded file reaches the model with no tool
    call; so does a text customization that is itself a link, resolves outside
    the tree or is not a regular file, its name found as the volume resolves it
-   (dcn-2612081327565946). A directory the launch adds to the harness's reach
-   is searched for the executable roots as the tree is, until a live run shows
+   (dcn-2612081327565946). During the run, the hook denies a write, by any
+   tool, that creates or changes a file whose name folds to such a text
+   customization in the tree or a directory the launch adds, so none reaches
+   the harness unjudged, whether or not it reads one during a run
+   (dcn-2612090312168321). A directory the launch adds to the harness's reach
+   is searched for the executable roots and the text customizations as the
+   tree is, until a live run shows
    the harness loads nothing from it (dcn-2612090246555449). Accepting them is a step down from the claude and opencode
    runners, which keep the repository's instructions out (dcn-2610161624025493
    and the opencode runner's seal), so on such a harness repository text
@@ -144,13 +156,18 @@ only on these four terms.
    write or a command line that reaches the profile, each path judged both as
    written and where it really lands, through links, a write through a link
    denied whether or not its target exists (dcn-2612090159369077), and a tool
-   that walks a directory allowed only where no link leads out of the tree
-   (dcn-2612090246554117),
+   that walks a directory allowed only where no link leads out of the tree or
+   to an absent target (dcn-2612090246554117), each denied folder compared
+   both as named and where it leads (dcn-2612090159369077),
    and the settings deny it (dcn-2612081418478749). No part of
    such a runner launches the harness before this home, the settings file
    and the refusal of decision 1 are in place, and no harness version is
    launched for a role unless a passing log of decision 3's live run for that
    exact version is committed (dcn-2612081345251927, dcn-2612090233571704).
+   The one start before those are in place is the version read: after the
+   search and before the lock, on the path abcd's launcher admits, with the
+   home the launch will use, a fresh empty folder outside the tree as its
+   working folder, no workspace and no settings (dcn-2612090233571704).
 3. **The guard is the only approver, and the policy a failure falls to is
    strict.** The launch pins the harness's permission policy to the mode that,
    headless, refuses whatever nothing allowed (for agy, `toolPermission`
@@ -186,12 +203,15 @@ only on these four terms.
    A probe showing a call left unrun counts only with the hook's logged input
    for that very call; one whose call the model never asked for is void, run
    again with a firmer prompt at most three times, and still void fails the
-   run (dcn-2612090233400539). The live run is per harness version: abcd
+   run, though a run failing on void probes alone is no refusal and is run
+   again (dcn-2612090233400539). The live run is per harness version: abcd
    admits a version only if a passing log of that exact version is committed
    and compiled into abcd, refuses every other version naming the command that
    runs the gate, and keeps a failing log apart from the passing ones, where it
-   refuses its version, naming its reason (dcn-2612090233571704,
-   dcn-2612090233577143).
+   refuses its version, naming its reason; only a probe outcome showing
+   something ran or took effect when it must not is such a log, and a passing
+   run removes its version's refused log in the same change
+   (dcn-2612090233571704, dcn-2612090233577143).
 4. **Never skip permissions.** No launch passes the harness's skip-permissions
    flag or an automatic approval mode, whatever a configuration, a route or a
    flag asks for.
