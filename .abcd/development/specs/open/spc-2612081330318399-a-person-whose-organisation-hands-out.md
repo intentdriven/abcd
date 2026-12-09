@@ -268,8 +268,10 @@ documentation differ, the probe wins.
   includes recursively, into every file an include names, to a depth of at
   most eight, since agy documents expanding such includes and an expanded file
   reaches the model with no tool call for the hook to see. Each include is
-  resolved through links: a relative path against the folder of the file that
-  holds it; a path starting `~/` refused outright, since agy would read it from
+  resolved through links: a relative path both against the folder of the
+  file that holds it and against the tree root, since agy documents no rule for
+  includes and resolves its JSON paths against the root, so either landing
+  outside the tree refuses (dcn-2612090300303587); a path starting `~/` refused outright, since agy would read it from
   the home it runs in; an absolute path refused unless it resolves inside the
   tree. An include resolving outside the tree, one past the eighth file, and
   one leading back to a file already on its own chain (a cycle) each refuse the
