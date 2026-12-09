@@ -111,7 +111,9 @@ only on these four terms.
    relative path both against the folder of the file holding it and against
    the tree root (in a directory the launch adds, also against that
    directory's root), since the harness documents no base for includes, any
-   reading landing outside refusing, a target missing under any one reading
+   reading landing outside refusing, outside the tree or, for an include in
+   a rule file of a directory the launch adds, outside that directory, where
+   an absolute include must resolve too (dcn-2612090312168321), a target missing under any one reading
    refusing, and every file named followed where the readings name different
    ones inside the tree (dcn-2612090300303587), a path in the
    home (`~/`) refused outright, and an absolute path refused unless it
