@@ -44,11 +44,26 @@ In:
   source cited beside it, and its own update command), the reading step 5
   writes widened to take any table entry's command and to say why a version
   was not read, and one function that checks every entry against its floor.
-- `internal/core/update`: its Cellar classification exported (or moved to a shared helper) so the harness table classifies the resolved harness command the same way abcd's own binary is classified (open question 3, as revised).
+- `internal/core/installshape`, a new leaf package (no such package exists
+  today): the Homebrew prefixes and one pure classifier over a resolved path,
+  imported by both `internal/core/update` and `internal/core/ahoy` (open
+  question 3, as revised). It cannot live in `internal/core/update`:
+  that package imports `internal/core/ahoy` (`update.go`, line 40;
+  `selfupdate.go`, line 23), so ahoy importing it back would be a cycle.
+  `installshape` imports the standard library and `internal/fsutil` alone, and
+  `internal/fsutil` reaches no `ahoy`, `update` or `runner` code (its
+  dependencies are `internal/abcdhome`, `internal/termsafe` and
+  `internal/shellquote`), so neither import adds a cycle.
+- `internal/core/update`: `Plan`'s Cellar loop (`update.go`, lines 196 to
+  204) calls the leaf's classifier with its own `brewCellarPrefixes`, which
+  stays the package's seam, now initialised from the leaf's Cellar list. Its
+  refusal, its `brew upgrade abcd` remedy and its tests are unchanged.
 - `internal/core/runner`: the runner's command admission (`launcher.admit`,
   `proc.go`, line 79) and its shipped route names (`runnerNames`,
   `runner.go`, line 49) exported for the table to use and to be checked
-  against (open question 2).
+  against (open question 2); and `runner.Output` given a `Path` field, the
+  admitted file `Exec` ran, so the install shape is read from that path
+  alone (open question 3, as revised).
 - `internal/surface/cli/version.go`: a `Harnesses` field on `versionOutput`
   (lines 36 to 48), a sibling of `Check` (line 47) and filled only when
   `runVersion` runs with `check` set (lines 94 to 96), and one text line per
@@ -110,7 +125,8 @@ same file, `harnessFloors`, each row holding:
   was established, cited beside it, or empty when abcd needs no particular
   version (scope condition 3);
 - `UpdateStep`: the harness's own update command, used for a native install and wherever the install shape is not recognised (open question 3, as revised);
-- the update step for a recognised install shape, chosen from where the command on the search path resolves: a Homebrew Cellar location names the package manager's upgrade, the one shape the update package's resolve-then-classify step already folds (`brewCellarPrefixes`, `internal/core/update/update.go`); WinGet, system-package and npm shapes join the same table only where the location that marks them is confirmed against the vendor's documentation, and until then read as not recognised.
+- no column for a recognised install shape: that step is derived from where
+  the admitted command resolves, as the next section says.
 
 Today the table has three rows. The two adapters: `claude`, whose floor is
 step 5's, and `opencode`, which has none. One harness with no adapter,
@@ -122,12 +138,74 @@ is never looked for.
 exactly the runner's shipped route names, so a third adapter added to the
 runner without a row fails a test rather than going unchecked.
 
+### The update step follows the install shape
+
+A `below_floor` row's `update_step` is chosen from the path the reading ran,
+through `internal/core/installshape`:
+
+```go
+// CellarPrefixes moves here verbatim from update's brewCellarPrefixes;
+// CaskroomPrefixes are the same three Homebrew prefixes' Caskroom.
+var CellarPrefixes = []string{"/opt/homebrew/Cellar/", "/usr/local/Cellar/", "/home/linuxbrew/.linuxbrew/Cellar/"}
+var CaskroomPrefixes = []string{"/opt/homebrew/Caskroom/", "/usr/local/Caskroom/", "/home/linuxbrew/.linuxbrew/Caskroom/"}
+
+// Homebrew reports whether resolved lies under one of prefixes, compared
+// through fsutil.FoldPath when fold is set, and the package name the first
+// path segment below the matched prefix names: "" when that segment is not
+// a well-formed Homebrew name.
+func Homebrew(resolved string, prefixes []string, fold bool) (under bool, name string)
+```
+
+`Homebrew` is pure: it reads no file, runs no process and reads no
+environment; the caller passes `fold` from its own `caseFoldingFS` seam
+(ahoy's is `receipt.go`, line 72). An empty `resolved` is never under a
+prefix, as `Plan` requires today. A well-formed name is lower-case letters,
+digits and `-`, `_`, `.`, `@`, `+`, starting with a letter or digit; on a
+case-folding filesystem the segment is lower-cased first, since Homebrew's
+names are lower-case. Anything else, a prefix with no segment below it
+included, is under the prefix but names nothing, and reads as not
+recognised.
+
+Ahoy keeps the prefixes it classifies against in one package var,
+`harnessBrewPrefixes`, the Cellar list followed by the Caskroom list, which
+the test points at a temporary directory. The step is:
+
+- under a prefix with a well-formed name: `brew upgrade <name>`. For the
+  `claude` row that reads `brew upgrade claude-code` or `brew upgrade
+  claude-code@latest`, the two casks the harness's setup page offers, one per
+  release channel, as the
+  [install-update-release SOTA note](../../research/notes/2026-10-23-install-update-release-sota.md)
+  records; the name comes from the path, never from the table, so whichever
+  cask or formula is installed is the one named (dcn-2612091943064549). The
+  harness installs as a cask, and a cask resolves under the prefix's
+  Caskroom, not its Cellar, which is why the leaf carries both lists; the
+  update package passes only its Cellar list, so abcd's own refusal does
+  not change.
+- anywhere else: the row's `UpdateStep`, the harness's own update command.
+
+WinGet, system-package and npm shapes join the leaf only where the location
+that marks each is confirmed against the vendor's documentation, and until
+then read as not recognised, so they fall back to `UpdateStep`.
+
+Two rules bound it. The path classified is the one the runner's command
+admission returned for the version reading, the symlink-resolved file the
+reading executes, never a second search-path lookup: `runner.Exec` admits
+the name and runs the file admission returned (`bin`, `proc.go`, lines 446
+to 451), and `runner.Output` gains a `Path` field carrying that `bin` back,
+which the reading hands to the classifier. A row that was not admitted reads
+`not_checked` and has no update step, so a step is only ever derived from a
+path abcd admitted and ran (open question 2). And the step is advice text:
+abcd prints it, passed through `termsafe.Sanitize` with every other value,
+and never runs it.
+
 ### One reading, with a reason for every outcome
 
 Step 5's reading takes the command name from the table row instead of a
 literal, and returns a result rather than a silent nothing:
 
-- the version read, the first `major.minor.patch` the command printed; or
+- the version read, the first `major.minor.patch` the command printed,
+  with the admitted path it ran (`runner.Output.Path`, for the install
+  shape above); or
 - the reason none was read: not on the search path; refused before it was run
   (open question 2); no answer within the timeout, or a non-zero exit; no
   version printed.
@@ -220,7 +298,36 @@ naming both numbers and `claude update`, and a JSON entry with `verdict`
 `claude update`. The table's floor is substituted through a package seam, so
 the test never depends on the real floor.
 
-**H2, install shape.** `TestHarnessUpdateStepFollowsInstallShape`, in `internal/core/ahoy`: a fake `claude` below the floor whose resolved path the test places under a Cellar prefix (through the classifier's seam) names the package manager's upgrade as `update_step`; the same fake at an unrecognised location names `claude update`; the held verdict does not exist (open question 3, as revised).
+**H2, install shape.** H2's "the harness's own update step" is chosen per
+install shape (open question 3, as revised), held by two core tests.
+
+- `TestHomebrewNamesThePackageFromThePath`, in `internal/core/installshape`
+  beside the classifier: `/opt/homebrew/Caskroom/claude-code/1.4.0/claude`
+  is under a prefix and names `claude-code`;
+  `/opt/homebrew/Caskroom/claude-code@latest/1.4.0/claude` names
+  `claude-code@latest`; `/usr/local/Cellar/example-tool/2.0.1/bin/example`
+  names `example-tool`; `/usr/local/bin/claude` and the empty path are under
+  no prefix; the bare prefix, and a segment holding a space, a `;`, a
+  backtick or an upper-case letter with fold off, are under a prefix and
+  name nothing; a case-variant `/opt/homebrew/CASKROOM/Claude-Code/...`
+  names `claude-code` with fold on and is under no prefix with fold off. The
+  versions are made up.
+- `TestHarnessUpdateStepFollowsInstallShape`, in `internal/core/ahoy`: with
+  `harnessBrewPrefixes` pointed at a temporary directory's `Cellar/` and
+  `Caskroom/` (its symlinks resolved first, since admission returns resolved
+  paths), a fake `claude` printing `1.4.0` against a test floor of `1.5.0`,
+  reached through a search-path link into `Caskroom/claude-code/1.4.0/`,
+  gives `update_step` `brew upgrade claude-code`; into
+  `Caskroom/claude-code@latest/1.4.0/`, `brew upgrade claude-code@latest`;
+  into `Cellar/claude-code/1.4.0/bin/`, `brew upgrade claude-code`; the same
+  fake placed outside both, `claude update`. The verdict is `below_floor` in
+  every case, and no `held` verdict exists.
+
+`internal/core/update`'s own Cellar tests (`TestPlanRefusesBrewCellarPath`,
+`TestPlanBrewCellarFoldsCaseOnFoldingFS`,
+`TestARunningFileAnotherMechanismOwnsIsRefused` and
+`TestNextStepRelaysThePlanRemedyForEveryOtherShape`)
+pass unchanged, which holds the move as a move.
 
 **H3.** `TestUpdateCheckQuietAtOrAboveTheFloor`: fakes printing `1.5.0` and
 `1.9.2` against a floor of `1.5.0` give no warning line and two JSON entries
@@ -292,22 +399,23 @@ Each is designed to the marked option, and the reason is given beneath it.
    - Decided: (a): one admission rule for the one shared reading.
 3. **The harness's own update step.** (a) One fixed command per adapter, the
    one the harness documents for updating itself (`claude update`,
-   `opencode upgrade`) (designed to): no settings read and no install layout
+   `opencode upgrade`): no settings read and no install layout
    read, at the cost that an install another tool manages is pointed at a
    command that may hand off to that tool. (b) One per install shape, read
-   from where the command resolves (the design review's finding 4): the
+   from where the command resolves (the design review's finding 4)
+   (designed to, without (c)'s held verdict, as revised below): the
    right command per shape, but each shape is the vendor's undocumented
    layout and moves between releases. (c) (a), plus "held" when the
    harness's own settings stop its updates (the intent's proposal): it
    avoids naming a command the person turned off, but reads settings keys
    abcd has not confirmed against the vendor's documentation, and for the
    second adapter a settings file abcd reads nowhere today.
-   - (a): it names the harness's own way to update, which is what the
-     press release promises, and adds no new read of another tool's
+   - (a), as first reasoned, superseded below: it names the harness's own
+     way to update, which is what the press release promises, and adds no new read of another tool's
      configuration. The "held" half of the intent's proposal is not built;
      a person who has turned updates off sees the command and chooses.
    - Decided (superseded): (a): one fixed update command per adapter, each confirmed in its tool's help.
-   - Revised 2026-12-09: (b) without the held verdict, one update step per install shape through the update package's resolve-then-classify step, the harness's own command where the shape is not recognised; the vendor documents the per-shape steps (the intent's SOTA section), which answers (b)'s cost above; held stays out on (c)'s cost (dcn-2612091933211901).
+   - Revised 2026-12-09 (designed to): (b) without the held verdict, one update step per install shape through the resolve-then-classify step moved into `internal/core/installshape`, the Homebrew step naming the formula or cask the admitted path resolves under (dcn-2612091943064549), the harness's own command where the shape is not recognised; the vendor documents the per-shape steps (the intent's SOTA section), which answers (b)'s cost above; held stays out on (c)'s cost (dcn-2612091933211901).
 4. **A harness abcd needs no particular version of.** The intent proposes
    naming it as having no floor to check against, never as current.
    (a) A `no_floor` verdict, printed as "abcd needs no particular version of
@@ -320,15 +428,15 @@ Each is designed to the marked option, and the reason is given beneath it.
 
 ## Footprint
 
-- packages: internal/core/ahoy, internal/core/runner, internal/core/update, internal/surface/cli, commands/update.md, docs/how-to, docs/reference, .abcd/development/brief/04-surfaces
-- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
+- packages: internal/core/ahoy, internal/core/runner, internal/core/installshape, internal/core/update, internal/surface/cli, commands/update.md, docs/how-to, docs/reference, .abcd/development/brief/04-surfaces
+- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHomebrewNamesThePackageFromThePath, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestPlanRefusesBrewCellarPath, TestPlanBrewCellarFoldsCaseOnFoldingFS, TestARunningFileAnotherMechanismOwnsIsRefused and TestNextStepRelaysThePlanRemedyForEveryOtherShape (all unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
 
 ## Steps
 
 1. The harness table and one reading with a reason for every outcome
-   - criteria: the core halves of H2, H3 and H4
-   - packages: internal/core/ahoy, internal/core/runner
-   - tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, each watched fail first; TestHostVersionWarning and the runner's adapter tests pass unchanged
+   - criteria: the core halves of H2 (H2, install shape, included), H3 and H4
+   - packages: internal/core/ahoy, internal/core/runner, internal/core/installshape, internal/core/update
+   - tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHomebrewNamesThePackageFromThePath, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, each watched fail first; TestHostVersionWarning, the runner's adapter tests, TestPlanRefusesBrewCellarPath, TestPlanBrewCellarFoldsCaseOnFoldingFS, TestARunningFileAnotherMechanismOwnsIsRefused and TestNextStepRelaysThePlanRemedyForEveryOtherShape pass unchanged
    - builds on spc-2610031156364295 step 5, closed and landed in #803, whose reading and floor in `internal/core/ahoy/host_version.go` this step widens
    - needs: none
 2. The update check carries the harness lines
