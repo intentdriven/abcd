@@ -1074,7 +1074,7 @@ The figures above are the bundled ones. A layer names only what it changes.
   that file's whole `statusline` block out, with one note on stderr naming the
   file. The other layer still applies, and the row always renders.
 - **A text refusal leaves out that field.** A `words` or `stages` string, or a
-  `detail_order` entry, that is not valid UTF-8, carries a C0 or C1 control,
+  `detail_order` entry, carries a C0 or C1 control,
   ESC, BEL or DEL, a line or paragraph separator, a bidirectional control or a
   zero-width rune, or a character the terminal mask would change, or runs past
   40 runes, is refused alone. The note names the file and the key, never the
