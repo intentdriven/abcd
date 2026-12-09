@@ -69,8 +69,8 @@ const (
 	EventStopping = "stopping"
 	// EventNote: any other line, which is its Sentence.
 	EventNote = "note"
-	// EventAgentCall: an agent of a lane's stage ran once. Quiet: the run's
-	// screen counts it and the log says it.
+	// EventAgentCall: an agent of a lane's stage ran once. Quiet where a drive
+	// hands its events on: the run's screen counts it and the log says it.
 	EventAgentCall = "agent-call"
 )
 

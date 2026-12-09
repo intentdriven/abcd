@@ -3683,8 +3683,9 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 	lane, _ := laneOf(run, res.Lane)
 	t.resumed(DriveEvent{Kind: EventResumed, Issue: run.Key, Run: runID, Lane: res.Lane})
 	if res.Route != nil {
-		// Each agent call is counted on the run's screen and said in the log alone.
-		t.emit(DriveEvent{Kind: EventAgentCall, Issue: run.Key, Run: runID, Lane: res.Lane, Quiet: true, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
+		// Each agent call is counted on the run's screen and said in the log alone where
+		// a drive hands its events to one; a terminal with only Say says it, as before.
+		t.emit(DriveEvent{Kind: EventAgentCall, Issue: run.Key, Run: runID, Lane: res.Lane, Quiet: t.o.Event != nil, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
 	}
 	// A round recorded on any step the drive says is said, once, whether or not
 	// an agent ran on this one; one recorded on a step it did not say is said
