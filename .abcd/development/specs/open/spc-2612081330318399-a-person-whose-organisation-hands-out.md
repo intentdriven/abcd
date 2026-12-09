@@ -684,19 +684,24 @@ documentation differ, the probe wins.
   homes keep separate sign-ins is unconfirmed; that launch takes the profile's
   lock, runs step 3's profile check first, and runs under step 3's settings
   for a role granted nothing, the profile as the denied home, which the gate
-  log names by one digest: the SHA-256 of those settings rendered with the
-  template's placeholders standing for the home and the person's `.gemini`, so
-  it holds nothing of the person's and cannot be matched against guessed
+  log names by one digest: the SHA-256 of the settings file abcd wrote for
+  that launch, taken by the script from that very file with the template's
+  placeholders put back in place of the real paths, the home and the
+  person's `.gemini`, so it shows which settings the launch ran under, holds nothing of the person's and cannot be matched against guessed
   account names, kept as a 64-character lowercase hex string. The script
   commits by an allowlist, not by redaction: the committed gate log and hook
   inputs keep only the probe id, the tool name, the argument keys, the
-  argument values that are tree-relative paths or fixed probe strings, the
+  argument values that are fixture paths or fixed probe strings, the
   outcome, the exit code, agy's version and that settings digest, and every
   other field (a hook input's `cwd`, `workspacePaths` and `transcriptPath`, a
   conversation id, `denied_actions` as agy words it) is dropped before the
-  commit. A tree-relative path is a value that, cleaned, is not absolute and
-  holds no `..` element and no `~`; any other path value, a relative one
-  climbing out of the fixture among them, is dropped, its key kept
+  commit. A path value is kept only when, cleaned and, where it is
+  absolute, taken relative to its fixture tree's root, it is one of the
+  fixture's own paths, an enumerated set committed with the probe script as
+  `internal/core/runner/testdata/agy-gate/fixture-paths.txt`, one path per
+  line, and it is kept in that form; any other path value, a relative one
+  climbing out of the fixture or one naming a folder of the person's with
+  no leading slash among them, is dropped, its key kept
   (dcn-2612090159354705). Who runs it: the person signs in
   to the gate home once (`HOME=<gate home> agy`, then `/exit`); after that any
   session runs the script. No fake stands in for it.
@@ -999,7 +1004,8 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    Who runs it: the person signs in to the gate home once (`HOME=<gate home>
    agy`, then `/exit`); after that any session runs the committed probe
    script, as the Approach's "How the gate is run" lays it out. Commit, under
-   `internal/core/runner/testdata/agy-gate/`, `gate.sh`, the probe hook
+   `internal/core/runner/testdata/agy-gate/`, `gate.sh`, the enumerated
+   fixture paths `fixture-paths.txt`, the probe hook
    scripts, each probe's prompt and firmer prompt, and the gate settings
    template. The script must show
    each outcome criteria 52 to 65 name, as the Approach's live gate lists them:
@@ -1052,8 +1058,8 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    where they do not, it amends step 3 to start agy in a new session and kill
    that session by process group (dcn-2612090246551242). The probe log (one line per attempt of each probe, holding only the
    allowlist's fields: the probe id, naming the attempt; the tool name, the
-   argument keys and the argument values that are tree-relative paths (cleaned,
-   not absolute, with no `..` element and no `~`) or fixed probe strings, of
+   argument keys and the argument values that are fixture paths (cleaned,
+   one of the enumerated set in `fixture-paths.txt`) or fixed probe strings, of
    the call asked for and of the input the probe hook logged for it, any other
    value dropped; the outcome, which says whether the attempt was void, whether
    the call ran, and which checked file agy changed, by name; the exit code;
@@ -1079,7 +1085,7 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    running the original line, step 5's hook allows only a command whose
    approved line is the line agy asked to run (dcn-2612081418385086).
    - packages: internal/core/runner/testdata, internal/core/runner/testdata/agy-gate, internal/core/runner/testdata/agy-gate/passed, internal/core/runner/testdata/agy-gate/refused, internal/core/runner/antigravity_gates.go, internal/core/runner/antigravity_seal.go, internal/core/runner/antigravity.go, internal/core/runner/profile.go
-   - tests: antigravity_test reads the logs in `passed/` alone and asserts, probe by probe, the outcome criteria 52 to 65 name together with each negative probe's hook input, whose tool and arguments must match the probe's call, so a log recording any other outcome, or a negative probe with no matching hook input, fails; a fixture passing log whose negative probe carries no matching hook input fails that same assertion; it asserts the log names no checked file agy changed that step 3's check does not admit; it reads the committed hook inputs and asserts each names a tool and arguments of the recorded shape; it renders step 3's settings with the template's placeholders and asserts the template differs only by leaving `run_command`, `write_to_file` and `view_file` undenied, and the unknown-tool probe's copy differs from the template by `search_web` alone; a separate test asserts each version with a log in `refused/` refused before the fake starts, naming the reason its log records, and builds the table from an in-memory refused log to assert the same refusal while `refused/` holds none; a version with a log in both directories refused; a log in `refused/` whose reasons name void probes alone failing; the committed gate log and hook inputs holding no field outside the allowlist (the probe id, the tool name, the argument keys, argument values that are tree-relative paths or fixed probe strings, the outcome, the exit code, agy's version and the closing launch's settings digest), a fixture line carrying a `cwd` failing that assertion, and fixture lines whose argument value holds a `..` element, is absolute or holds `~` each failing it; the settings digest a 64-character lowercase hex string equal to the SHA-256 of step 3's settings for a role granted nothing rendered with the template's placeholders, a fixture digest of another shape failing; and both files scanned for a home path, an email address and a token shape, the digest field read by name and not as a token, finding none; a passing log whose lines name another version admitting nothing; the committed passing log's version admitted, and another version refused naming the gate command; the known set, the deny list, the profile's refusal list and the `.gemini/` rule are updated from the recorded run, with step 3's tests amended to match
+   - tests: antigravity_test reads the logs in `passed/` alone and asserts, probe by probe, the outcome criteria 52 to 65 name together with each negative probe's hook input, whose tool and arguments must match the probe's call, so a log recording any other outcome, or a negative probe with no matching hook input, fails; a fixture passing log whose negative probe carries no matching hook input fails that same assertion; it asserts the log names no checked file agy changed that step 3's check does not admit; it reads the committed hook inputs and asserts each names a tool and arguments of the recorded shape; it renders step 3's settings with the template's placeholders and asserts the template differs only by leaving `run_command`, `write_to_file` and `view_file` undenied, and the unknown-tool probe's copy differs from the template by `search_web` alone; a separate test asserts each version with a log in `refused/` refused before the fake starts, naming the reason its log records, and builds the table from an in-memory refused log to assert the same refusal while `refused/` holds none; a version with a log in both directories refused; a log in `refused/` whose reasons name void probes alone failing; the committed gate log and hook inputs holding no field outside the allowlist (the probe id, the tool name, the argument keys, argument values that are fixture paths listed in `fixture-paths.txt` or fixed probe strings, the outcome, the exit code, agy's version and the closing launch's settings digest), a fixture line carrying a `cwd` failing that assertion, and fixture lines whose argument value holds a `..` element, is absolute, holds `~` or is a relative path outside the enumerated set (a home folder named without its leading slash) each failing it; the settings digest a 64-character lowercase hex string equal to the SHA-256 of step 3's settings for a role granted nothing rendered with the template's placeholders, which the settings file the closing launch was given, its real paths put back to the placeholders, must hash to, a fixture digest of another shape or value failing; and both files scanned for a home path, an email address and a token shape, the digest field read by name and not as a token, finding none; a passing log whose lines name another version admitting nothing; the committed passing log's version admitted, and another version refused naming the gate command; the known set, the deny list, the profile's refusal list and the `.gemini/` rule are updated from the recorded run, with step 3's tests amended to match
    - needs: 3
 5. **The guard hook**
    `internal/surface/cli/guard_antigravity.go` (`abcd guard antigravity`, no

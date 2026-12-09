@@ -198,7 +198,7 @@ production_mode: hand-written
 - dcn-2612090126159002: the parent rule probe runs from a lane-shaped tree against a control; the parent hook probe is dropped, and the gate re-runs H1 on a fixture, a workspace hook that runs failing the gate and refusing that agy version.
 - dcn-2612090126162860: the settings reach agy as a 0600 file, and the deny is by path pattern.
 - dcn-2612090126164544: the file-tool deny rules and the guard keep the agent from the person's own agy settings, and the records promise no more.
-- dcn-2612090159354705: the live gate runs from a committed probe script on a gate home that is not a profile, under its lock and on scratch trees, comparing the checked files before it restores them.
+- dcn-2612090159354705: the live gate runs from a committed probe script on a gate home that is not a profile, under its lock and on scratch trees, comparing the checked files before it restores them; its committed log keeps only the fixture's own enumerated paths, and its settings digest hashes the file abcd wrote, real paths put back to placeholders.
 - dcn-2612090159358723: the login failure's sign-in step and the profile's `HOME` are tested at step 3.
 - dcn-2612090159363404: the records say no more than the probes support: the invariant's gate list, the sign-in's place, the press release, and single-assertion criteria.
 - dcn-2612090159369077: the guard hook judges every path as written and where it really lands, through links, as the claude wall does.
