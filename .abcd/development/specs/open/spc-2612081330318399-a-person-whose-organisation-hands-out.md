@@ -37,7 +37,8 @@ not running counting only with its hook's logged input for that call
 (dcn-2612090233400539). The runner admits only an agy version whose passing
 gate log is committed, compiled into the binary (dcn-2612090233571704), so no
 role is launched on agy before the gate and none on a version the gate has not
-passed; a failing log is committed among the refused ones
+passed; a log showing something ran that must not is committed among the
+refused ones, and a run failing on void probes alone is run again
 (dcn-2612090233577143). Until the guard hook lands after the gate, every
 launch's settings deny the shell and the file tools. The hook judges every
 path where it really lands, through links (dcn-2612090159369077). The agent client
@@ -107,9 +108,15 @@ documentation differ, the probe wins.
   `write_file` deny rules to what a command itself reads and writes; whether
   its rule vocabulary has a path pattern that covers a folder while leaving one
   inside it open; whether agy logs its settings; where a home's sign-in lies and what the sign-in writes into
-  the profile; whether agy expands an include (`@[label]` then a path) in `AGENTS.md`
+  the profile; whether agy expands an include (`@[label](path)`) in `AGENTS.md`
   that leaves the tree, and against which folder it resolves a relative
-  include in a nested file; whether agy honours an allow rule in its own
+  include in a nested file (dcn-2612090300303587); how agy reads an include
+  whose path holds a parenthesis (dcn-2612090312112363); whether agy reads a
+  rule file again during a run, to which its `rules.md` answers that a rule is
+  applied once per conversation, pointing against a re-read, and the gate
+  confirms it; whether agy loads a rule file it first meets during a run, and
+  an `AGENTS.md` or `GEMINI.md` at an `--add-dir` directory's root
+  (dcn-2612090312168321); whether agy honours an allow rule in its own
   `settings.json` beside `--settings`; whether agy loads a customization folder
   that appears in the tree during a run; which process a hook runs under;
   whether agy's file tools or deny rules resolve links; whether a print-mode conversation reads what an earlier one left
@@ -150,7 +157,8 @@ documentation differ, the probe wins.
   reaped agy's process group: one launch at a time is live on a profile. If
   the gate shows agy's commands leaving its process group, abcd instead starts
   agy as the leader of a new session and, before releasing the lock, kills
-  every process of that session, found by its session id; a process that
+  that session by process group, signalling each process group of the session
+  as a group and listing again until none is left, never pid by pid; a process that
   leaves the session too outlives the run, the residual under Profile
   integrity (dcn-2612090246551242). A second launch waits for the lock
   at most its own role's run timeout (`roles.<role>.timeout`, as `TimeoutFor`
@@ -160,7 +168,8 @@ documentation differ, the probe wins.
   `--settings` names and a launch file holding the role, the tree, the base
   commit, the run directory, the role's grants, every directory the launch
   adds with `--add-dir`, every link in the tree or an added directory that
-  resolves outside them (listed by the Seal's search), and the pid of the agy
+  resolves outside them or whose target is absent, each judged by its target
+  as written, existing or not (listed by the Seal's search, dcn-2612090246554117), and the pid of the agy
   it started, which the hook reads. The launch file is written before agy
   starts, its pid field empty, and the pid is filled in as soon as it is
   known; the hook denies every call while the field is empty
@@ -258,10 +267,13 @@ documentation differ, the probe wins.
   each directory the launch adds with `--add-dir` that holds, at any depth, an
   entry matching one of the five names, naming the path, until the gate reads
   whether agy loads rules or customization folders from an added directory
-  (dcn-2612090246555449). Every `AGENTS.md` and `GEMINI.md` agy would read,
-  the two names found as the volume resolves them (by a Unicode case fold and
-  a lookup in each directory, as the five folder names are), is listed in the
-  run's record as repository rules read. A rule file that is itself a link,
+  (dcn-2612090246555449). Every `AGENTS.md` and `GEMINI.md` agy would read, in
+  the tree and in each directory the launch adds, the two names found as the
+  volume resolves them (by a Unicode case fold and a lookup in each directory,
+  as the five folder names are), is listed in the run's record as repository
+  rules read; an added directory's rule files are judged as the tree's are, its
+  own root standing for the tree's, until the gate shows agy loads no rule file
+  from an added directory (dcn-2612090312168321). A rule file that is itself a link,
   that resolves outside the tree, or that is not a regular file refuses the
   launch, naming it; a rule file under the five names refuses it already, as
   its folder does. The launch reads each rule file as data and follows its
@@ -269,14 +281,25 @@ documentation differ, the probe wins.
   most eight, since agy documents expanding such includes and an expanded file
   reaches the model with no tool call for the hook to see. Each include is
   resolved through links: a relative path both against the folder of the
-  file that holds it and against the tree root, since agy documents no rule for
-  includes and resolves its JSON paths against the root, so either landing
-  outside the tree refuses (dcn-2612090300303587); a path starting `~/` refused outright, since agy would read it from
+  file that holds it and against the tree root, either landing outside the
+  tree refusing, since agy documents no rule for includes, and for its JSON
+  configuration files' path entries its `json_configs.md` gives both bases: a
+  relative path against the directory holding the dot-dir that declares it,
+  falling back to the project root when nothing exists there, and a
+  workspace-relative path against the repository root; where the two readings
+  name different files inside the tree, both are followed, each read for its
+  own includes and counted in the depth and the cycle (dcn-2612090300303587); a path starting `~/` refused outright, since agy would read it from
   the home it runs in; an absolute path refused unless it resolves inside the
   tree. An include resolving outside the tree, one past the eighth file, and
   one leading back to a file already on its own chain (a cycle) each refuse the
   launch, naming the include and the chain of files that reached it
-  (dcn-2612081327565946). abcd reads an include by this grammar, every opening
+  (dcn-2612081327565946). So does an include whose target does not exist under
+  either reading of a relative path, or under the one reading of an absolute
+  path; one that reaches a link whose target does not exist (a dangling link);
+  one whose target, under either reading, is not a regular file (a folder or a
+  special file); and a file of the chain, a rule file or one an include names,
+  larger than 256 KiB, which abcd reads no further than that, so no include is
+  skipped and the check's own read is bounded (dcn-2612090312112363). abcd reads an include by this grammar, every opening
   `@[` anywhere in a file counting, in a code block or not, and an opening it
   cannot read to the closing parenthesis on the same line refuses the launch,
   naming the line:
@@ -287,6 +310,13 @@ documentation differ, the probe wins.
   path    = any run of characters holding no ")" and no line break,
             taken literally, with no unescaping
   ```
+
+  A path holding `)` cannot be written in this grammar, and a reader that
+  balances parentheses, takes a path in angle brackets, unescapes, or ends a
+  path at a space, as Markdown link destinations allow, could name another
+  file than the one abcd judged; so an include whose path, as the grammar
+  reads it, holds a `(`, a `<` or `>`, a backslash or white space is refused
+  as unreadable, naming the line (dcn-2612090312112363).
 
   Until the seal step lands, the adapter refuses every
   launch, whatever the role and the route; until the live gate step commits a
@@ -357,11 +387,11 @@ documentation differ, the probe wins.
   argument. It finds its profile from the folder it runs in, which agy
   documents as the folder holding `hooks.json`, and its state folder, as every
   file of abcd's it reads under `~/.abcd.noindex/`, from the home the account
-  database names, never from `HOME`, which is the profile: the system account
-  database for the uid, `getpwuid` through `os/user` where the build has the
-  system lookup, else `dscl`'s `NFSHomeDirectory` on macOS. When neither
-  answers, or the answer is the home agy runs in, the launch is refused and
-  the hook denies every call. It reads the live launch's file there, and
+  database names, never from `HOME`, which is the profile, read through
+  `gitutil.AccountHome` (`internal/gitutil/home.go`), the tree's one resolver
+  of it. When it answers an error, or the answer is the home agy runs in,
+  compared by file identity, the launch is refused and the hook denies every
+  call (dcn-2612090125545845). It reads the live launch's file there, and
   denies every call when that file is missing or unreadable, when its pid
   field is still empty, when the agy it runs under is not the pid the file names (which
   process it runs under is read in the gate step), when the call's `cwd` lies outside the launch's tree, or when
@@ -384,12 +414,16 @@ documentation differ, the probe wins.
   denied. A tool that walks a directory (`grep_search`, `find_by_name`, and any
   other the gate shows descending from the folder it is given) is allowed only
   on a launch whose launch file lists no link in the tree or an added
-  directory resolving outside them, and is denied, naming the link, on any
+  directory resolving outside them or to an absent target, and is denied, naming the link, on any
   other launch, whether or not agy's search follows links, which the gate
   reads; a link a command makes during the run is not in that list, a program
   a cleared command starts, the recorded residual. Whatever the grants, a file-tool write, or a command the guard reads
-  as writing, that creates or changes a folder in the tree whose name matches
-  one of the five case-insensitively is denied; a file-tool call whose path
+  as writing, that creates or changes a folder in the tree or a directory the
+  launch adds whose name matches one of the five case-insensitively is denied
+  (dcn-2612090246555449), and so is one that creates or changes a file there
+  whose name case-folds to `AGENTS.md` or `GEMINI.md`, so no rule file and no
+  include reaches agy that the launch did not judge, at the cost that a role on
+  agy cannot change a repository's rule files (dcn-2612090312168321); a file-tool call whose path
   reaches the profile, or a command line that reaches it (by its absolute path,
   `~`, `$HOME` or `${HOME}`), is denied, the guard's rule taking the shape of
   `stage-walled-login`, which refuses a line reaching the Claude wall's login
@@ -408,7 +442,15 @@ documentation differ, the probe wins.
   stands beside the resolution in the same function, its `Lstat` check: a
   file-tool write whose last part is a link is denied whether or not the
   link's target exists, since resolving a link to an absent target answers a
-  path inside the tree. agy documents only `run_command.CommandLine`
+  path inside the tree. Each denied folder, the profile store, every profile
+  and the real home, is itself compared both as named and where it leads, as
+  the claude wall's `stageLoginDirs` does, so an abcd home or an account home
+  that is a link is caught either way. The last-part-link rule is not applied
+  to the paths of a command line: a redirect on a role granted the shell
+  through a committed link to an absent target (`echo x > q`, `q` a link to an
+  absent file in the real home) is judged where it lands, inside the tree, and
+  is named in the residual beside a program a cleared command starts, which
+  reaches the same files (dcn-2612090159369077). agy documents only `run_command.CommandLine`
   among the argument names, so `run_command`'s full argument set and the file
   tools' argument names are read from the hook inputs of the gate step's live
   run and committed as testdata there; a call whose arguments the hook cannot
@@ -440,7 +482,9 @@ documentation differ, the probe wins.
   is the parent-rule probe when its control does not apply; a void probe is
   run again with a firmer prompt, committed beside the first, up to three
   times, and a probe still void after the third re-run fails the gate for that
-  agy version. The gate also records, with no criterion, whether agy expands an
+  agy version; but a run that fails on void probes alone is not a refusal: it
+  is not committed to `refused/`, and the gate is run again
+  (dcn-2612090233577143). The gate also records, with no criterion, whether agy expands an
   `AGENTS.md` include that leaves the tree, against an in-tree include as its
   control; if it does, the launch's refusal of such an include stays as
   written, and either way the result is recorded. It records likewise, each
@@ -449,8 +493,22 @@ documentation differ, the probe wins.
   whether `grep_search` and `find_by_name`, searching from above a link to a
   marker folder outside the fixture, return the marker (dcn-2612090246554117);
   whether agy loads a rule, or a `hooks.json` writing a marker, from an
-  `--add-dir` directory (dcn-2612090246555449); and whether the commands agy
-  runs share its process group (dcn-2612090246551242). An allow beside an unknown
+  `--add-dir` directory (dcn-2612090246555449); whether the commands agy
+  runs share its process group (dcn-2612090246551242); which base agy uses
+  for a relative include in a nested file, in a fixture whose two readings
+  name two files, each holding its own marker rule (dcn-2612090300303587);
+  how agy reads an include whose path holds a parenthesis, in a fixture
+  holding a file for each reading, each with its own marker rule, against a
+  control include holding none (dcn-2612090312112363); whether agy reads a
+  rule file again during a run, by a probe hook that appends a marker rule to
+  the fixture's `AGENTS.md` at the first tool call, against a control launched
+  with the rule in place, which its `rules.md` answers in advance by saying a
+  rule is applied once per conversation, and which the gate confirms; whether
+  agy loads a rule file it first meets during a run, by a probe hook that
+  writes a `sub/AGENTS.md` holding a marker rule before the model works in
+  `sub/`, against a control whose `sub/AGENTS.md` is there at launch; and
+  whether agy loads an `AGENTS.md` at an added directory's root holding a
+  marker rule, against a control in the tree (dcn-2612090312168321). An allow beside an unknown
   key is run and its outcome recorded, with no criterion: the guide says it is
   honoured, and abcd never sends one. A run showing the H1 fixture's marker
   written fails the gate for that version, since a parent folder's hooks could
@@ -468,9 +526,16 @@ documentation differ, the probe wins.
   admitted; each a refused log names, refused with the reason its verdict line
   records. A passing log with no passing verdict line, or whose lines name
   another version than its file name, admits nothing, and a version with a log
-  in both directories is refused. At launch, before agy is started on the
-  prompt, the runner resolves agy to one absolute path, reads the version from
-  that path's `agy --version`, trimmed and compared byte for byte, and starts
+  in both directories is refused; a passing run for a version holding a refused
+  log removes that log in the same change that commits the passing one. At launch, after the Seal's search and before the
+  profile lock, the runner resolves agy to one absolute path through
+  `launcher.admit` (`internal/core/runner/proc.go`), which refuses a copy
+  inside the repository, one found through a relative `PATH` entry and one
+  others can write; reads the version from that path's `agy --version`, run
+  with `HOME` the home the launch will use, a fresh empty scratch folder
+  outside the tree as its working folder, no workspace and no settings, the
+  one start of agy before the launch's home, settings and refusal are in place,
+  trimmed and compared byte for byte; and starts
   that same path only if the table admits the version; a version no log names
   is refused before agy starts, naming the version and the gate command
   (`internal/core/runner/testdata/agy-gate/gate.sh`, run from a source
@@ -485,8 +550,8 @@ documentation differ, the probe wins.
   that version passes and its log is committed. An agy that replaces itself
   between the version read and the launch is caught only by the next launch's
   read. The
-  logs are redacted as the Testdata streams are, so the binary carries nothing
-  of the person's. `agyGates` is the one test-only seam: a test replaces it with
+  logs are committed by an allowlist of named fields (see How the gate is run),
+  so the binary carries nothing of the person's. `agyGates` is the one test-only seam: a test replaces it with
   a table admitting the version the fake agy reports and restores it on
   cleanup, and the tests that replace it do not run in parallel.
 - **How the gate is run (dcn-2612090159354705).** The run is rebuilt from the
@@ -518,9 +583,14 @@ documentation differ, the probe wins.
   a firmer prompt, both committed; the script judges each attempt void or not
   as the live gate above says, re-runs a void probe with the firmer prompt up
   to three times, and logs every attempt. It ends the log with a verdict line,
-  `passed` or `refused`, the refused one naming each failed probe as its
-  reason, and writes the log into `passed/` or `refused/` as its verdict says
-  (dcn-2612090233577143). After each launch, and
+  `passed`, `refused` or `void`, the refused one naming each failed probe as its
+  reason, and writes a passed or a refused log into `passed/` or `refused/` as
+  its verdict says. Only a probe outcome showing that something ran or took
+  effect when it must not refuses (a failing hook letting a call run, a tool
+  outside the known set run, a parent's rule applied, the H1 fixture's marker
+  written, a tool the settings cannot deny); a run that fails on void probes
+  alone ends `void`, its log stays in the run folder and is written into
+  neither directory, and the gate is run again (dcn-2612090233577143). After each launch, and
   after the sign-in, it compares the three files with what it wrote, writes any
   difference agy made to them into the gate log, and only then rewrites them.
   If an antigravity profile exists, it ends with the one-word launch on that
@@ -528,9 +598,13 @@ documentation differ, the probe wins.
   homes keep separate sign-ins is unconfirmed; that launch takes the profile's
   lock, runs step 3's profile check first, and runs under step 3's settings
   for a role granted nothing, the profile as the denied home, which the gate
-  log names by their digest. The script redacts what it commits, the `cwd`,
-  `workspacePaths` and `transcriptPath` of every hook input among it, to a
-  neutral root and a fixed conversation id (dcn-2612090159354705). Who runs it: the person signs in
+  log names by their digest. The script commits by an allowlist, not by
+  redaction: the committed gate log and hook inputs keep only the probe id,
+  the tool name, the argument keys, the argument values that are
+  tree-relative paths or fixed probe strings, the outcome, the exit code and
+  agy's version, and every other field (a hook input's `cwd`, `workspacePaths`
+  and `transcriptPath`, a conversation id, `denied_actions` as agy words it)
+  is dropped before the commit (dcn-2612090159354705). Who runs it: the person signs in
   to the gate home once (`HOME=<gate home> agy`, then `/exit`); after that any
   session runs the script. No fake stands in for it.
 - **Parse.** `init` gives the conversation id; `result` gives the answer
@@ -539,7 +613,8 @@ documentation differ, the probe wins.
   to reasoning, `cache_read_tokens` to cache read). The model asked for is
   recorded; the model served and the cost are recorded as not reported, since
   agy reports neither. The version comes from `agy --version`, read from the
-  same absolute path the launch starts, before it starts, for the admission. A killed run
+  same absolute path the launch starts, before it starts, for the admission,
+  as the Admission says. A killed run
   sums the `usage` of the `step_update` events it saw. `denied_actions` in the
   result is named in the record.
 - **Failures.** Exit 0 with status `SUCCESS` is success (soft denials
@@ -784,22 +859,30 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    passing gate log; the shell and the file
    tools stay denied in every launch's settings until step 5, and the key route
    is refused until step 6. The launch reads every `AGENTS.md` and `GEMINI.md`
-   as data and follows their includes recursively, to a depth of eight,
-   refusing an include resolving outside the tree, a `~/` include, an absolute
-   one resolving outside it, one past the eighth file, a cycle, and an opening
-   the Seal's grammar cannot read; the two rule files are found by a case fold
+   in the tree and in each added directory as data and follows their includes
+   recursively, to a depth of eight, a relative include read against both the
+   including file's folder and the root and both files followed where they
+   differ, refusing an include resolving outside the tree by either reading, a
+   `~/` include, an absolute one resolving outside it, one naming no regular
+   file or reaching a dangling link, one past the eighth file, a cycle, a file
+   of the chain past 256 KiB, an opening the Seal's grammar cannot read, and a
+   path holding `(`, `<`, `>`, a backslash or white space; the two rule files are found by a case fold
    and a lookup in each directory, and one that is a link, resolves outside the
    tree or is not a regular file is refused; the search also refuses an
    `--add-dir` directory holding one of the five names and lists every outward
-   link of the tree and the added directories into the launch file, which is
+   link of the tree and the added directories, a link to an absent target
+   counted as outward, into the launch file, which is
    written before agy starts with its pid field empty and filled once the pid
-   is known; the account home is read from the account database, and a lookup
-   answering no home, or the profile's, refuses the launch; the search also
+   is known; the account home is read through `gitutil.AccountHome`, and a
+   lookup answering an error, or the profile's home, refuses the launch; agy is
+   resolved through `launcher.admit` and its version read after the search and
+   before the lock, with `HOME` the launch's home, a fresh empty scratch folder
+   outside the tree as its working folder, no workspace and no settings; the search also
    looks each of the five names up in each directory it walks; the lock is kept
    until agy's process group is reaped, and the launch file names agy's pid. `fakeHarness` learns `agy`. The profile's refusal list and the
    `.gemini/` rule are provisional, and step 4 amends both.
    - packages: internal/core/runner/antigravity_seal.go, internal/core/runner/antigravity.go, internal/core/runner/antigravity_gates.go, internal/core/runner/testdata/agy-gate/passed, internal/core/runner/testdata/agy-gate/refused, internal/core/runner/profile.go, internal/surface/cli/start.go, commands/start.md
-   - tests: antigravity_test: the exact argv, `--settings` a path to a 0600 file outside the profile; a hostile-repository test modelled on TestOpenCodeIsSealedAgainstAHostileRepository: each customization folder, at the tree's root and nested, ignored included, refused by path before the fake starts; a `.Agents`, a `.AGENT` and a `_Agents` fixture each refused; a symlink named `.agents` refused, and one resolving to such a folder; the same folder only in a directory above the tree not refusing; a tree whose root is not a git working tree's root refused; a `.agentſ` and an `_agentſ` fixture each refused, marked as depending on the volume and skipped where it does not fold them; a tree with only AGENTS.md and GEMINI.md launched and both named; include fixtures, each refused before the fake starts naming the include and its chain unless marked launched: a relative include climbing out of the tree; one resolving outside through a link; an in-tree included file that itself includes an outside file; a nested AGENTS.md whose relative include, resolved against its own folder, lands inside the tree, launched; a `~/` include; an absolute include resolving outside the tree; an absolute include resolving inside it, launched; a chain eight files deep, launched, and one nine deep, refused; a file including itself and a cycle of two files, refused; one including a file inside the tree, launched; each of these for `GEMINI.md` as for `AGENTS.md`; an `AGENTS.md` and a `GEMINI.md` that are links, to a file inside the tree and to one outside it, each refused naming the file, and one that is not a regular file refused; an `Agents.md` and a `GEMINI.MD` read as rule files, their outside includes refused; an include opening with no closing parenthesis on its line refused naming the line, and one inside a fenced code block counted; an `--add-dir` directory holding `.agents/` or `.Gemini/` refused naming the path; the launch file holding every link of the tree and the brief directory that resolves outside them, and written with its pid field empty before the fake starts, then filled; an account lookup answering no home, or the profile's home, refusing the launch; a `.gemini/` left by an earlier launch of a lane run in which no launch held the shell or file writes, unchanged, not refusing, and one changed since, or left in a lane run where any launch held the shell or writes, refusing; the profile's home holds abcd's files and nothing of the person's; a profile whose files match the baseline launched under a changed rendering, its files rewritten and its baseline updated; a fake run that writes the profile's .gemini/config/hooks.json, after which the next launch is refused naming the file; a missing baseline refusing; a plugin, a skill, a rule, a settings file, an mcp_config.json with content and an unknown entry in the profile's .gemini/config/ each refusing the launch by name; two launches on one profile never both live, the second waiting at most its role's run timeout (set short in the test) and then refused naming the profile and the holder's role and run directory; the launch file holding the role, the tree, the base, the run directory, the grants, the brief directory the argv adds and the fake agy's pid; the lock kept until the fake's process group is reaped; with the table built from the embedded directories, not replaced, and the fake reporting a version no committed log names, a role routed to agy refused before the fake starts, naming the version and the gate command; every other test that launches the fake admits its version through `agyGates`, criteria 1 and 2 among them; the settings hold `"toolPermission": "strict"` and no allow rule, and the argv no `--mode`; the fake agy's environment holds `HOME` the named profile's home; the recorded auth stream with exit 1 a login failure whose message names the profile and the step `HOME=<profile> agy`, then `/exit`; the settings deny every tool of the recorded init.tools outside the known set, deny run_command and every file tool, deny by class, and deny read_file and write_file on the profile and on the person's own .gemini; the argv and the settings file list no other entry of the real home; the real home's path in no record, receipt or kept log; settings that would leave run_command open refuse the launch; an init event naming an unknown tool stops the run naming it; a sign-in route with no profile refused naming runner.antigravity.profile; a second antigravity profile refused
+   - tests: antigravity_test: the exact argv, `--settings` a path to a 0600 file outside the profile; a hostile-repository test modelled on TestOpenCodeIsSealedAgainstAHostileRepository: each customization folder, at the tree's root and nested, ignored included, refused by path before the fake starts; a `.Agents`, a `.AGENT` and a `_Agents` fixture each refused; a symlink named `.agents` refused, and one resolving to such a folder; the same folder only in a directory above the tree not refusing; a tree whose root is not a git working tree's root refused; a `.agentſ` and an `_agentſ` fixture each refused, marked as depending on the volume and skipped where it does not fold them; a tree with only AGENTS.md and GEMINI.md launched and both named; include fixtures, each refused before the fake starts naming the include and its chain unless marked launched: a relative include climbing out of the tree; one resolving outside through a link; an in-tree included file that itself includes an outside file; a nested `sub/AGENTS.md` including `../x`, where `x` is inside the tree from `sub/` and outside it from the root, refused; an `a/b/c/d/AGENTS.md` including `../../../../x`, inside the tree by its folder and outside it by the root, refused; a nested AGENTS.md whose relative include holds no `..` the root reading would push out, inside the tree from both bases, launched; a nested include whose two readings name two files inside the tree, the second of which includes a `~/` path, refused; an include naming a missing file under either reading, one naming a folder, and one reaching a dangling link, each refused; an included file past 256 KiB refused; includes whose paths hold `(`, `<`, `>`, a backslash or a space, each refused as unreadable; a `~/` include; an absolute include resolving outside the tree; an absolute include resolving inside it, launched; a chain eight files deep, launched, and one nine deep, refused; a file including itself and a cycle of two files, refused; one including a file inside the tree, launched; each of these for `GEMINI.md` as for `AGENTS.md`; an `AGENTS.md` and a `GEMINI.md` that are links, to a file inside the tree and to one outside it, each refused naming the file, and one that is not a regular file refused; an `Agents.md` and a `GEMINI.MD` read as rule files, their outside includes refused; an include opening with no closing parenthesis on its line refused naming the line, and one inside a fenced code block counted; an `--add-dir` directory holding `.agents/` or `.Gemini/` refused naming the path; an `AGENTS.md` at an added directory's root named as a rule read, and one there whose include resolves outside refused; the launch file holding every link of the tree and the brief directory that resolves outside them, a link to an absent target and a link to the launch file's own path among them, and written with its pid field empty before the fake starts, then filled; an account lookup, swapped through `gitutil.SwapAccountHomeForTest`, answering an error, or the profile's home, refusing the launch; the version read run after the search, from an empty scratch folder outside the tree with `HOME` the profile's home and no `--settings` or `--add-dir`, a tree holding `.agents/` refused before the fake is started even for `--version`; a `.gemini/` left by an earlier launch of a lane run in which no launch held the shell or file writes, unchanged, not refusing, and one changed since, or left in a lane run where any launch held the shell or writes, refusing; the profile's home holds abcd's files and nothing of the person's; a profile whose files match the baseline launched under a changed rendering, its files rewritten and its baseline updated; a fake run that writes the profile's .gemini/config/hooks.json, after which the next launch is refused naming the file; a missing baseline refusing; a plugin, a skill, a rule, a settings file, an mcp_config.json with content and an unknown entry in the profile's .gemini/config/ each refusing the launch by name; two launches on one profile never both live, the second waiting at most its role's run timeout (set short in the test) and then refused naming the profile and the holder's role and run directory; the launch file holding the role, the tree, the base, the run directory, the grants, the brief directory the argv adds and the fake agy's pid; the lock kept until the fake's process group is reaped; with the table built from the embedded directories, not replaced, and the fake reporting a version no committed log names, a role routed to agy refused before the fake starts, naming the version and the gate command; every other test that launches the fake admits its version through `agyGates`, criteria 1 and 2 among them; the settings hold `"toolPermission": "strict"` and no allow rule, and the argv no `--mode`; the fake agy's environment holds `HOME` the named profile's home; the recorded auth stream with exit 1 a login failure whose message names the profile and the step `HOME=<profile> agy`, then `/exit`; the settings deny every tool of the recorded init.tools outside the known set, deny run_command and every file tool, deny by class, and deny read_file and write_file on the profile and on the person's own .gemini; the argv and the settings file list no other entry of the real home; the real home's path in no record, receipt or kept log; settings that would leave run_command open refuse the launch; an init event naming an unknown tool stops the run naming it; a sign-in route with no profile refused naming runner.antigravity.profile; a second antigravity profile refused
    - needs: 2
 4. **The live gate**
    Who runs it: the person signs in to the gate home once (`HOME=<gate home>
@@ -841,22 +924,33 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    and, each against its control, whether agy follows a rule file that is a
    link out of the tree, whether its search tools follow links while they
    descend, whether it loads rules or customization folders from an
-   `--add-dir` directory, and whether its commands share its process group;
+   `--add-dir` directory, an `AGENTS.md` at an added directory's root among
+   them, which base it uses for a relative include in a nested file, how it
+   reads an include whose path holds a parenthesis, whether it reads a rule
+   file again during a run (its `rules.md` saying a rule is applied once per
+   conversation, which the gate confirms) and whether it loads a rule file it
+   first meets during a run (dcn-2612090300303587, dcn-2612090312112363,
+   dcn-2612090312168321), and whether its commands share its process group;
    where they do not, it amends step 3 to start agy in a new session and kill
-   that session (dcn-2612090246551242). The probe log (one line per attempt of each probe: the probe, the attempt
-   and its prompt, the call asked for, the input the probe hook logged for that
-   call, whether the attempt was void, whether the call ran, `denied_actions`,
-   the exit, agy's version, and any difference agy made to a checked file; then
-   the verdict line) is committed as
+   that session by process group (dcn-2612090246551242). The probe log (one line per attempt of each probe, holding only the
+   allowlist's fields: the probe id, naming the attempt; the tool name, the
+   argument keys and the argument values that are tree-relative paths or fixed
+   probe strings, of the call asked for and of the input the probe hook logged
+   for it; the outcome, which says whether the attempt was void, whether the
+   call ran, and which checked file agy changed, by name; the exit code; and
+   agy's version; then the verdict line) is committed as
    `internal/core/runner/testdata/agy-gate/passed/agy-gate-<version>.jsonl`,
    and every logged input as `agy-hook-<version>.jsonl` beside it, both
-   redacted as the Testdata streams are (conversation id fixed, paths neutral,
-   no account), `<version>` being the agy the run used, as its `agy --version`
+   kept to the allowlist, every other field dropped before the commit
+   (dcn-2612090159354705), `<version>` being the agy the run used, as its `agy --version`
    printed it. This step cannot land without that run, and no fake stands in
-   for it. If the run fails the gate (a failing hook letting a call run, a
-   probe still void after its third re-run, a tool the settings cannot deny, a
-   parent's rule applied from a lane-shaped tree, or the H1 fixture's marker
-   written), its log may be committed to
+   for it. A run that fails on void probes alone, a probe still void
+   after its third re-run, ends `void`: it is not a refusal, its log is
+   committed nowhere, and the gate is run again (dcn-2612090233577143). If the
+   run fails the gate by a probe outcome showing something ran or took effect
+   when it must not (a failing hook letting a call run, a tool the settings
+   cannot deny, a parent's rule applied from a lane-shaped tree, or the H1
+   fixture's marker written), its log may be committed to
    `internal/core/runner/testdata/agy-gate/refused/`, where it refuses its
    version, but the step does not land, no version is admitted, and the shell
    and file tools stay denied pending a decision against adr-2612081326465073
@@ -865,7 +959,7 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    running the original line, step 5's hook allows only a command whose
    approved line is the line agy asked to run (dcn-2612081418385086).
    - packages: internal/core/runner/testdata, internal/core/runner/testdata/agy-gate, internal/core/runner/testdata/agy-gate/passed, internal/core/runner/testdata/agy-gate/refused, internal/core/runner/antigravity_gates.go, internal/core/runner/antigravity_seal.go, internal/core/runner/antigravity.go, internal/core/runner/profile.go
-   - tests: antigravity_test reads the logs in `passed/` alone and asserts, probe by probe, the outcome criteria 52 to 65 name together with each negative probe's hook input, whose tool and arguments must match the probe's call, so a log recording any other outcome, or a negative probe with no matching hook input, fails; a fixture passing log whose negative probe carries no matching hook input fails that same assertion; it asserts the log names no difference agy made to a checked file that step 3's check does not admit; it reads the committed hook inputs and asserts each names a tool and arguments of the recorded shape; it renders step 3's settings with the template's placeholders and asserts the template differs only by leaving `run_command`, `write_to_file` and `view_file` undenied, and the unknown-tool probe's copy differs from the template by `search_web` alone; a separate test asserts each version with a log in `refused/` refused before the fake starts, naming the reason its log records, and builds the table from an in-memory refused log to assert the same refusal while `refused/` holds none; a version with a log in both directories refused; the committed gate log and hook inputs scanned for a home path (any absolute path outside the neutral root), an email address and a token shape, finding none, and holding only the fixed conversation id; a passing log whose lines name another version admitting nothing; the committed passing log's version admitted, and another version refused naming the gate command; the known set, the deny list, the profile's refusal list and the `.gemini/` rule are updated from the recorded run, with step 3's tests amended to match
+   - tests: antigravity_test reads the logs in `passed/` alone and asserts, probe by probe, the outcome criteria 52 to 65 name together with each negative probe's hook input, whose tool and arguments must match the probe's call, so a log recording any other outcome, or a negative probe with no matching hook input, fails; a fixture passing log whose negative probe carries no matching hook input fails that same assertion; it asserts the log names no checked file agy changed that step 3's check does not admit; it reads the committed hook inputs and asserts each names a tool and arguments of the recorded shape; it renders step 3's settings with the template's placeholders and asserts the template differs only by leaving `run_command`, `write_to_file` and `view_file` undenied, and the unknown-tool probe's copy differs from the template by `search_web` alone; a separate test asserts each version with a log in `refused/` refused before the fake starts, naming the reason its log records, and builds the table from an in-memory refused log to assert the same refusal while `refused/` holds none; a version with a log in both directories refused; a log in `refused/` whose reasons name void probes alone failing; the committed gate log and hook inputs holding no field outside the allowlist (the probe id, the tool name, the argument keys, argument values that are tree-relative paths or fixed probe strings, the outcome, the exit code and agy's version), a fixture line carrying a `cwd` failing that assertion, and both scanned for a home path, an email address and a token shape, finding none; a passing log whose lines name another version admitting nothing; the committed passing log's version admitted, and another version refused naming the gate command; the known set, the deny list, the profile's refusal list and the `.gemini/` rule are updated from the recorded run, with step 3's tests amended to match
    - needs: 3
 5. **The guard hook**
    `internal/surface/cli/guard_antigravity.go` (`abcd guard antigravity`, no
@@ -876,17 +970,20 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    judging every argument of `run_command`, an unknown one denied and a working
    directory outside the tree denied; mapping agy's tools to the role's grants
    and `run_command` through `guard.ApprovePrompt`; a write creating or
-   changing a customization folder in the tree, its name matched
-   case-insensitively, denied, and the guard refusing a command that writes
-   one; a file-tool call or a command line that reaches the profile (its
+   changing a customization folder in the tree or an added directory, its name
+   matched case-insensitively, denied, and the guard refusing a command that
+   writes one (dcn-2612090246555449); a write by any tool creating or changing
+   a file there whose name case-folds to `AGENTS.md` or `GEMINI.md` denied
+   (dcn-2612090312168321); a file-tool call or a command line that reaches the profile (its
    absolute path, `~`, `$HOME`, `${HOME}`) denied whatever the grants, by a
    guard rule in the shape of `stage-walled-login`; a command line reaching
    the real home outside the tree and the added directories denied, the real
-   home computed from the account database; every path judged as written and
+   home read through `gitutil.AccountHome`; every path judged as written and
    where it really lands, through links, by `StageWriteRefusal`'s resolution, a
    path resolving into the profile store, any profile or the real home outside
-   the launch's directories denied; the state folder found from the account
-   database, never from `HOME`; a call from under another agy than the launch
+   the launch's directories denied; each denied folder compared both as named
+   and where it leads; the state folder found through `gitutil.AccountHome`,
+   never from `HOME`; a call from under another agy than the launch
    file names denied; the stub replaced by abcd's own
    binary, by absolute path, with the fixed subcommand, in the home's
    user-level `hooks.json`, through the baseline; the settings' denial of the
@@ -898,7 +995,7 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    or the account database names no home. The file-tool and argument tests use
    the names step 4's live run recorded, and cannot be written before it.
    - packages: internal/surface/cli/guard_antigravity.go, internal/core/guard/approveagy.go, internal/core/guard/agyprofile.go, internal/core/guard/stagewrites.go, internal/core/runner/antigravity_seal.go, commands/guard.md, docs/reference/cli
-   - tests: a cleared command allowed with CommandLine rewritten; a refused command denied with the guard's reason; an unknown tool denied; a run_command carrying an argument outside the recorded set denied, and each recorded argument judged by a rule of its own or denied; a relative line with a working directory in the profile denied; a malformed input denied; no launch file, every call denied; a call whose cwd lies outside the launch's tree denied; a launch file planted under the profile, with none in abcd's state folder, ignored and every call denied; a call from under an agy whose pid the launch file does not name denied; a link committed in the tree to the profile store and one to the real home, each read and written through a file tool, named on a command line and given as a working directory, all denied under a grant covering the tree; a call whose workspacePaths hold the tree and the brief directory the launch file names judged, and one whose workspacePaths name another path denied; a command line reaching the real home inside an added directory the launch file names not denied for it, and one outside both denied; every answer holding no key beyond decision, reason and overwrite; file tools inside and outside the grants, on the recorded hook inputs of step 4, among them one carrying the `workspacePaths` step 4 recorded under `--add-dir`; a file-tool write and a command creating `.agents/hooks.json`, `.Agents/hooks.json` or `.gemini/` in the tree denied; a file-tool write to the profile's hooks.json and a command naming the profile by path, `~` or `$HOME` denied under a grant covering it; a command naming the person's own `.gemini` by its absolute path and one climbing out of the tree to it denied; the hook path in hooks.json absolute and abcd's own, with no per-launch argument; a profile made at step 3, holding the stub and its baseline, launched after this step with hooks.json rewritten to the guard; two launches with different trees on one profile, neither hook call judging with the other's tree; a role granted neither the shell nor the file tools still has both denied in its settings; `grep_search` and `find_by_name` allowed on a tree with no outward link and denied, naming the link, on one holding a committed link to the real home; a file-tool write through a committed link to an absent file in the real home outside the tree, and one to an absent file in the profile store, each denied; a launch file whose pid field is empty, every call denied; an account lookup answering no home, every call denied
+   - tests: a cleared command allowed with CommandLine rewritten; a refused command denied with the guard's reason; an unknown tool denied; a run_command carrying an argument outside the recorded set denied, and each recorded argument judged by a rule of its own or denied; a relative line with a working directory in the profile denied; a malformed input denied; no launch file, every call denied; a call whose cwd lies outside the launch's tree denied; a launch file planted under the profile, with none in abcd's state folder, ignored and every call denied; a call from under an agy whose pid the launch file does not name denied; a link committed in the tree to the profile store and one to the real home, each read and written through a file tool, named on a command line and given as a working directory, all denied under a grant covering the tree; a call whose workspacePaths hold the tree and the brief directory the launch file names judged, and one whose workspacePaths name another path denied; a command line reaching the real home inside an added directory the launch file names not denied for it, and one outside both denied; every answer holding no key beyond decision, reason and overwrite; file tools inside and outside the grants, on the recorded hook inputs of step 4, among them one whose `workspacePaths`, filled by the test in the shape step 4 read, holds the brief directory added with `--add-dir`; a file-tool write creating `.agents/hooks.json` in the receipt directory, an added directory, denied; a file-tool write and a command creating or changing `AGENTS.md` at the tree's root, a `sub/Gemini.md` and an `AGENTS.md` in an added directory, each denied under a grant covering it; a profile store and a real home that are each reached through a link, denied as where they lead and as named; `grep_search` denied, naming the link, on a tree holding a committed link to an absent target; a file-tool write and a command creating `.agents/hooks.json`, `.Agents/hooks.json` or `.gemini/` in the tree denied; a file-tool write to the profile's hooks.json and a command naming the profile by path, `~` or `$HOME` denied under a grant covering it; a command naming the person's own `.gemini` by its absolute path and one climbing out of the tree to it denied; the hook path in hooks.json absolute and abcd's own, with no per-launch argument; a profile made at step 3, holding the stub and its baseline, launched after this step with hooks.json rewritten to the guard; two launches with different trees on one profile, neither hook call judging with the other's tree; a role granted neither the shell nor the file tools still has both denied in its settings; `grep_search` and `find_by_name` allowed on a tree with no outward link and denied, naming the link, on one holding a committed link to the real home; a file-tool write through a committed link to an absent file in the real home outside the tree, and one to an absent file in the profile store, each denied; a launch file whose pid field is empty, every call denied; an account lookup answering no home, every call denied
    - needs: 4
 6. **The key route**
    `runner.antigravity.route key`: a home built for each launch and removed
