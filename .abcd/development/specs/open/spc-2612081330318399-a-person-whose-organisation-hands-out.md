@@ -812,6 +812,16 @@ documentation differ, the probe wins.
 111. A launch file with an empty pid field, every call denied: step 5.
 112. No home in the account database, the launch refused: step 3.
 113. The committed gate log and hook inputs holding no field outside the allowlist and no home path, email or token shape: step 4.
+114. A nested include inside the tree from its folder and outside it from the root refused: step 3, the `sub/AGENTS.md` including `../x` fixture.
+115. A nested include whose target exists from its folder and is missing from the root refused: step 3, the fixture whose target exists from the nested file's folder alone.
+116. A rule file or included file past 256 KiB refused: step 3, the included file past 256 KiB.
+117. An include walk past 64 files in one launch refused: step 3, the walk reading a 65th file.
+118. An include walk past 1 MiB in total in one launch refused: step 3, the walk reading past 1 MiB.
+119. An include path holding a character outside the allowlist refused: step 3, the `%` fixtures among the unreadable paths.
+120. A file-tool write creating or changing a rule file denied: step 5, the file-tool write to `AGENTS.md` at the tree's root.
+121. A command creating or changing a rule file denied: step 5, the command changing `AGENTS.md` at the tree's root.
+122. A file-tool write changing a file the include walk reached denied: step 5, the file-tool write to `sub/notes.md`.
+123. A command changing a file the include walk reached denied: step 5, the command changing `sub/notes.md`.
 
 ### Testdata (committed at step 2)
 

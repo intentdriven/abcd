@@ -151,6 +151,16 @@ production_mode: hand-written
 - **Given** a live launch file whose pid field is still empty, **when** a `PreToolUse` call reaches abcd's guard hook, **then** the hook denies it.
 - **Given** an account database that names no home for the account, **when** a launch on agy is asked for, **then** it is refused before agy starts.
 - **Given** a committed gate log and its hook inputs, **when** the gate's allowlist test reads them, **then** they hold no field outside the allowlist, no home path, no email address and no token shape.
+- **Given** a nested `sub/AGENTS.md` whose relative include names a file inside the tree from `sub/` and outside it from the tree root, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a nested `sub/AGENTS.md` whose relative include names a file that exists from `sub/` and is missing from the tree root, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a rule file, or a file one includes, larger than 256 KiB, **when** the launch is asked for, **then** it is refused before agy starts, naming the file.
+- **Given** rule files whose include walk reads more than 64 files in one launch, **when** the launch is asked for, **then** it is refused before agy starts, naming the count.
+- **Given** rule files whose include walk reads more than 1 MiB in total in one launch, **when** the launch is asked for, **then** it is refused before agy starts, naming the count.
+- **Given** a rule file holding an include whose path holds a character other than an ASCII letter, a digit, `.`, `_`, `-` or `/` (a `%` among them), **when** the launch is asked for, **then** it is refused before agy starts, naming the line.
+- **Given** a run under the guard hook, **when** agy asks a file tool to create or change a file in the tree whose name case-folds to `AGENTS.md` or `GEMINI.md`, **then** the hook denies it.
+- **Given** a run under the guard hook, **when** agy asks to run a command that creates or changes a file in the tree whose name case-folds to `AGENTS.md` or `GEMINI.md`, **then** the hook denies it.
+- **Given** a run under the guard hook on a tree whose `AGENTS.md` includes a file, **when** agy asks a file tool to change that included file, **then** the hook denies it.
+- **Given** a run under the guard hook on a tree whose `AGENTS.md` includes a file, **when** agy asks to run a command that changes that included file, **then** the hook denies it.
 
 ## Open Questions
 
@@ -203,6 +213,7 @@ production_mode: hand-written
 - dcn-2612090300303587: a relative include is read against both the including file's folder and the tree root (three bases in an added directory), either landing outside refusing and every file followed; the gate reads which base agy uses.
 - dcn-2612090312112363: an include missing under any one reading, naming no regular file or reaching a dangling link, a path holding a character outside an allowlist, a file past 256 KiB, and a walk past 64 files or 1 MiB in one launch each refuse the launch; the gate reads how agy reads a parenthesis or a percent escape in a path.
 - dcn-2612090312168321: the hook denies any write creating or changing a rule file in the tree or an added directory, or changing a file the include walk reached, the launch checks the added directories' rule files, and the gate reads whether agy re-reads a rule file or loads one first met during a run.
+- dcn-2612090345131936: the criteria gain the two-base and missing-target refusals, the per-file and total size caps, the character allowlist and the rule-file and included-file write denials, each mapped to a step with a test, and the intent states the write denial's cost.
 - adr-2612081326465073 (proposed): a harness whose repository customizations cannot be switched off launches only where no executable customization root is read, in a home of abcd's checked before every launch, with abcd's hook the only approver under a strict policy, a failing hook required to leave the call unrun, folder names matched as the volume matches them, and never with permissions skipped; brief invariant 30 states it.
 
 ## What's Out of Scope
@@ -213,6 +224,7 @@ production_mode: hand-written
 - Sign-in with application-default credentials, which needs gcloud.
 - A second antigravity profile on one account, until two relocated homes are shown to keep separate sign-ins.
 - A tree that holds agy's own customization folders.
+- A role on agy changing a repository's `AGENTS.md` or `GEMINI.md`, abcd's own conventions file among them, or any file they include: the guard hook denies the write, so that work runs on another runner (dcn-2612090312168321, dcn-2612090345131936).
 
 ## Decomposition
 
