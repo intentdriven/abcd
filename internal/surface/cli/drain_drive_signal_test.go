@@ -30,6 +30,9 @@ var driveSignalsByName = map[string]syscall.Signal{"int": syscall.SIGINT, "hup":
 // TestTheFirstSignalLeavesTheContextLiveAndTheSecondEndsIt runs a real drive's
 // front door in a child: the stand-in loop signals the process, sees the stop
 // asked for with its context live, signals again, and sees the context end.
+// An interrupt, where no key is read, first asks the drive to stop after the
+// lane in hand (stop stays open), so the child interrupts once more before it
+// sees the stop now (spc-2611251808081374 step 3).
 func TestTheFirstSignalLeavesTheContextLiveAndTheSecondEndsIt(t *testing.T) {
 	if name := os.Getenv(driveSignalChildEnv); name != "" {
 		w := newDriveWorld(t)
@@ -37,6 +40,31 @@ func TestTheFirstSignalLeavesTheContextLiveAndTheSecondEndsIt(t *testing.T) {
 		sig := driveSignalsByName[name]
 		driveTerminal = func(ctx context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
 			_ = syscall.Kill(os.Getpid(), sig)
+			if sig == syscall.SIGINT {
+				if o.AfterLane == nil {
+					os.Exit(7)
+				}
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					if _, ok := o.AfterLane.Asked(); ok {
+						break
+					}
+					if time.Now().After(deadline) {
+						os.Exit(8)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				select {
+				case <-o.Stop:
+					// The first interrupt stopped the drive now.
+					os.Exit(9)
+				default:
+				}
+				if ctx.Err() != nil {
+					os.Exit(4)
+				}
+				_ = syscall.Kill(os.Getpid(), sig)
+			}
 			select {
 			case <-o.Stop:
 			case <-time.After(5 * time.Second):
@@ -505,7 +533,7 @@ func TestASecondSignalEndsTheContextWhileTheDrivesOutputIsStalled(t *testing.T) 
 	scr.plain = drivescreen.Plain{Model: scr.model}
 	errw := &driveStderr{w: io.Discard}
 	errw.route(scr)
-	go scr.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventJudged, Eligible: 2, Sentence: "the drain counted 2 eligible issues"})
+	go scr.event(loop.DriveEvent{At: time.Now(), Kind: loop.EventNote, Sentence: "the drain counted 2 eligible issues"})
 	select {
 	case <-out.held:
 	case <-time.After(5 * time.Second):

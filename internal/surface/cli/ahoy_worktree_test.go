@@ -1172,7 +1172,7 @@ const trimChildEnv = "ABCD_TEST_TRIM_CHILD"
 // home; TestMain's stand-in answers in place of the trim, so no cache is touched.
 func TestSpawnCacheTrimRunsTheVerbDetached(t *testing.T) {
 	home := t.TempDir()
-	// The child is detached and released, so the test cannot wait for it: it can
+	// The child is detached and waited on apart, so the test cannot wait for it: it can
 	// still be writing under the home after its answer lands, and TempDir's own
 	// removal then fails on a directory that filled again. This cleanup runs
 	// first and removes the home until a removal holds, for the child's last

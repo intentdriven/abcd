@@ -67,3 +67,28 @@ func landedWhats(r *Run) []string {
 	}
 	return []string{pr + full, pr + took, pr + "landed"}
 }
+
+// cutLeast is the fewest columns a cut text keeps before a part after it is
+// shed: the title before the lane, an activity before its age.
+const cutLeast = 12
+
+// squeeze is before, mid and a tail in width columns, mid cut first: the
+// first of tails (longest first) that leaves mid cutLeast columns, or all of
+// mid where it is narrower, is taken, and mid is cut to the room left; where
+// none does, the line with the last tail is cut at the right. No tails is one
+// empty tail.
+func (f Frame) squeeze(before Line, mid Span, tails []Line, width int) Line {
+	if len(tails) == 0 {
+		tails = []Line{nil}
+	}
+	midW := f.Columns(f.Mask(mid.Text))
+	for _, tail := range tails {
+		left := width - f.Width(before) - f.Width(tail)
+		if left >= 0 && left >= min(cutLeast, midW) {
+			l := append(append(Line{}, before...), Span{f.Cut(mid.Text, left), mid.Style})
+			return f.FitLine(append(l, tail...), width)
+		}
+	}
+	l := append(append(Line{}, before...), mid)
+	return f.FitLine(append(l, tails[len(tails)-1]...), width)
+}

@@ -49,14 +49,6 @@ type driveTools struct {
 	stop error
 }
 
-// takenDriveTools is a driveTools that has taken its reading for p, with no
-// checkout to read a Go toolchain from and no binary of its own to leave out.
-func takenDriveTools(p runner.Profile) *driveTools {
-	d := &driveTools{}
-	d.take(context.Background(), p, "", nil)
-	return d
-}
-
 // driveOwnFiles are the drive's own binary at target and the two names a move
 // writes beside it, its staging name and its kept copy, which the reading
 // leaves out: the move holds those bytes to the release's digest itself.

@@ -224,7 +224,7 @@ func TestADriveStateFileADriveDidNotWriteShowsNoLine(t *testing.T) {
 		name, body, why string
 	}{
 		{"not JSON", "{", "is not a drive's state"},
-		{"a newer version", `{"version":3,"state":"working",` + good + `}`, "states version 3, newer than the 2 this abcd reads"},
+		{"a newer version", `{"version":4,"state":"working",` + good + `}`, "states version 4, newer than the 3 this abcd reads"},
 		{"a checkout behind by less than none", `{"version":2,"state":"working","checkout":{"behind":-1,"kind":"dirty-path"},` + good + `}`, "a count behind of -1 in its checkout"},
 		{"no version", `{"state":"working",` + good + `}`, "states no version"},
 		{"a control code in on", `{"version":1,"state":"working","on":"iss-1\u001b[2J at land",` + good + `}`, "carries a control code in its on"},
@@ -349,7 +349,7 @@ func TestTheCheckoutBlockIsReadOnlyFromAVersionThatWritesIt(t *testing.T) {
 		return repo
 	}
 	block := `{"behind":3,"default":"main","tip":"` + strings.Repeat("c", 40) + `","kind":"dirty-path","sentence":"a file with uncommitted changes is one the incoming commits change","paths":["notes.txt"],"since":"2026-11-25T10:01:00Z"}`
-	if DriveStateVersion != 2 {
+	if DriveStateVersion < driveCheckoutVersion || driveCheckoutVersion != 2 {
 		t.Fatalf("the block raised the version to 2; it states %d", DriveStateVersion)
 	}
 	for _, c := range []struct {

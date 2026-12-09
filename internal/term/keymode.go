@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -18,7 +19,11 @@ import (
 // read the moment it is typed and is not echoed. Everything else stays:
 // ISIG, so Ctrl-C is SIGINT and Ctrl-Z is SIGTSTP as they are in cooked
 // mode, and OPOST, so the program's writers and any child that inherits the
-// terminal print as before.
+// terminal print as before. With PassControls (spc-2611251808081374, "Key
+// names and reading them") it also clears output flow control (IXON) and the
+// extended input characters (IEXTEN), so C-s, C-q, C-v and C-o reach the
+// program as keys rather than freezing the output or quoting the next key;
+// ISIG and OPOST still stay.
 //
 // The terminal is put back exactly as found on every way out. The caller
 // must restore on every way out it takes itself, os.Exit included: no
@@ -71,9 +76,10 @@ import (
 // KeySession and a RawSession never stand at once: both act on a stop and
 // its continue, and their writes after it land in no fixed order.
 type KeySession struct {
-	f     *os.File
-	hooks Hooks
-	orig  termAttrs
+	f        *os.File
+	hooks    Hooks
+	orig     termAttrs
+	controls bool // PassControls: IXON and IEXTEN cleared too
 
 	mu        sync.Mutex
 	closed    bool
@@ -109,6 +115,14 @@ var inForeground = func(fd int) (bool, error) {
 	return g == syscall.Getpgrp(), nil
 }
 
+// KeyOption is an option of StartKeys.
+type KeyOption int
+
+// PassControls also clears output flow control (IXON) and the extended input
+// characters (IEXTEN) while key mode stands, so C-s, C-q, C-v and C-o are read
+// as keys: the drive's key mode. Restore puts both back as found.
+const PassControls KeyOption = 1
+
 // StartKeys puts f, the terminal the program reads keys from and keeps
 // writing to, into key mode and returns the session that restores it. It
 // refuses a descriptor that is not a terminal, a process outside the
@@ -125,7 +139,10 @@ var inForeground = func(fd int) (bool, error) {
 // registrations are stopped, and the runtime handlers left for them act as
 // those signals' default actions do. SIGTTIN is ignored only once key mode
 // is entered, so a refused write leaves it as found.
-func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
+//
+// With no option, key mode clears ICANON and ECHO alone, as it always has;
+// PassControls clears IXON and IEXTEN too.
+func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 	if f == nil {
 		return nil, errors.New("no terminal to enter key mode on")
 	}
@@ -135,6 +152,11 @@ func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 		sigs:  make(chan os.Signal, 8),
 		tstp:  make(chan struct{}, 1),
 		done:  make(chan struct{}),
+	}
+	for _, o := range opts {
+		if o == PassControls {
+			s.controls = true
+		}
 	}
 	err := withFd(f, func(fd int) error {
 		a, err := getAttrs(fd)
@@ -166,7 +188,7 @@ func StartKeys(f *os.File, h Hooks) (*KeySession, error) {
 		claimStops(s.tstp)
 	}
 	go s.watch()
-	wrote, err := s.put(keyAttrs(s.orig))
+	wrote, err := s.put(keyAttrs(s.orig, s.controls))
 	if err == nil && !wrote {
 		err = errNotForeground // the foreground moved since the check
 	}
@@ -259,15 +281,31 @@ func (s *KeySession) stop() {
 		s.mu.Unlock()
 		return
 	}
+	s.mu.Unlock()
+	// The hook says the pause and stops what the program leads, before the
+	// terminal is put back; what it returns runs once the process continues.
+	// A stop the kernel would discard pauses nothing, so it calls no hook.
+	discarded := stopDiscarded()
+	resumed := func() {}
+	if !discarded {
+		resumed = suspendHook()
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		resumed()
+		return
+	}
 	if wrote, _ := s.put(s.orig); wrote {
 		s.inKeys = false
 	}
 	s.suspended = true
 	s.waiting = false
 	s.mu.Unlock()
-	if !stopDiscarded() {
+	if !discarded {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
 	}
+	resumed()
 }
 
 // resume enters key mode again after a stop, ours or one from outside, or
@@ -287,7 +325,7 @@ func (s *KeySession) resume() bool {
 		default:
 		}
 	}
-	wrote, err := s.put(keyAttrs(s.orig))
+	wrote, err := s.put(keyAttrs(s.orig, s.controls))
 	s.waiting = err == nil && !wrote
 	if wrote {
 		s.inKeys = true
@@ -318,8 +356,53 @@ var stops struct {
 	owner chan<- struct{}
 }
 
+// suspending is the process's suspend hook (OnSuspend), nil for none.
+var suspending atomic.Pointer[func() func()]
+
+// OnSuspend sets fn as the hook called before each stop this process takes on
+// a SIGTSTP, whether a key session stands or not; the function fn returns, if
+// any, is called once the process continues. A program whose children lead
+// process groups of their own stops them here, since the terminal's stop
+// reaches its own group alone (GNU C Library manual, Implementing a Job
+// Control Shell). nil clears it.
+func OnSuspend(fn func() func()) {
+	if fn == nil {
+		suspending.Store(nil)
+		return
+	}
+	suspending.Store(&fn)
+}
+
+// suspendHook calls the suspend hook, returning what to call once continued
+// (never nil).
+func suspendHook() func() {
+	if fn := suspending.Load(); fn != nil {
+		if resumed := (*fn)(); resumed != nil {
+			return resumed
+		}
+	}
+	return func() {}
+}
+
+// WatchStops starts the process's one SIGTSTP watcher with no session, so a
+// program that takes no key mode still calls its suspend hook (OnSuspend)
+// around a stop. A SIGTSTP the process was started ignoring stays ignored.
+func WatchStops() {
+	if !signal.Ignored(syscall.SIGTSTP) {
+		startStops()
+	}
+}
+
 // claimStops makes c the channel each SIGTSTP is handed to.
 func claimStops(c chan<- struct{}) {
+	startStops()
+	stops.mu.Lock()
+	stops.owner = c
+	stops.mu.Unlock()
+}
+
+// startStops starts the watcher, once for the life of the process.
+func startStops() {
 	stops.once.Do(func() {
 		sigs := make(chan os.Signal, 1)
 		signal.Notify(sigs, syscall.SIGTSTP)
@@ -335,14 +418,13 @@ func claimStops(c chan<- struct{}) {
 					default:
 					}
 				case !stopDiscarded():
+					resumed := suspendHook()
 					_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+					resumed()
 				}
 			}
 		}()
 	})
-	stops.mu.Lock()
-	stops.owner = c
-	stops.mu.Unlock()
 }
 
 // releaseStops hands SIGTSTP back to the default stop, if c still holds it.

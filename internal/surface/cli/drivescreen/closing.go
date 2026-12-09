@@ -64,7 +64,7 @@ func (f Frame) Closing(m *Model) []Line {
 	}
 	head := Line{{f.Glyph(s.Mark()), s.Mark().Style()}, {" " + strings.TrimSpace(f.Mask(s.Word)) + " after " + Elapsed(m.Last.Sub(m.Start)), Bold}}
 	if act := strings.TrimSpace(f.Mask(s.Do)); act != "" {
-		head = append(head, Span{f.Sep() + "you: " + act, Magenta})
+		head = append(head, Span{f.Sep() + "you: " + act, Yellow})
 	}
 	add(cut(head))
 	add(cut(Line{{"  " + closingCounts(m), Style{}}}))
@@ -90,7 +90,7 @@ func (f Frame) Closing(m *Model) []Line {
 	if len(yours) == 0 {
 		return out
 	}
-	add(cut(Line{{"yours, to decide or to fix:", Bold.And(Magenta)}}))
+	add(cut(Line{{"yours, to decide or to fix:", Bold.And(Yellow)}}))
 	for _, r := range yours {
 		lead := append(Line{{"  ", Style{}}}, f.MarkSpans(MarkYours)...)
 		lead = append(lead, Span{" ", Style{}})

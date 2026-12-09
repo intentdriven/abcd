@@ -567,7 +567,7 @@ func TestModelMarksEachRunAndState(t *testing.T) {
 	}
 }
 
-func TestModelGivesTheCardTheLatestFailedRoundAndTheEarlierCount(t *testing.T) {
+func TestModelNamesNoStageRunningAfterAFailedRoundAndTheNextOnceItStarts(t *testing.T) {
 	steps := loadDriveFixture(t)
 	m := &Model{}
 	for _, s := range steps {
@@ -581,20 +581,6 @@ func TestModelGivesTheCardTheLatestFailedRoundAndTheEarlierCount(t *testing.T) {
 	g := m.Current()
 	if g == nil || g.Issue != fxG {
 		t.Fatalf("the lane in hand is %+v, want G", g)
-	}
-	st, rd, earlier := g.LatestFailed()
-	if st == nil || st.Name != "validate" || rd.N != 2 || earlier != 1 || !strings.Contains(rd.Reason, "on a merge") {
-		t.Errorf("latest failed: %+v %+v, %d earlier", st, rd, earlier)
-	}
-	if len(rd.Findings) != 1 {
-		t.Errorf("the failed round keeps %d findings, want 1", len(rd.Findings))
-	}
-	done := g.DoneStages()
-	if len(done) != 3 || done[0].Name != "worktree" || done[2].Name != "implement" {
-		t.Errorf("stages done: %+v", done)
-	}
-	if got := done[0].Took(); got != 10*time.Second {
-		t.Errorf("the worktree took %v, want 10s", got)
 	}
 	if st, _ := g.Running(); st != nil {
 		t.Error("a stage is running after the round failed")

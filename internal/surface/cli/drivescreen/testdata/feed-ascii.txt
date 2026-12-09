@@ -1,0 +1,22 @@
+08:00 ! yours   iss-...8812 > handed back
+      Pick one name for the retry budget setting
+08:24 ok landed  iss-...4410 > #1902
+      The board drops its last row when the list is exactly full
+08:49 ok landed  iss-...3356 > #1905
+      A blank profile name crashes the start
+09:19 ok landed  iss-...0417 > #1911
+      The status line shows a stale count?[2J after a ?reset
+10:04 ok landed  iss-...8045 > #1918
+      The changelog cut repeats a heading
+11:43 ok landed  iss-...7729 > #1925
+      The inbox lists a report twice after a retry
+11:54 ! yours   iss-...0417 > handed back
+      Two reviewers disagree on the bundle size limit
+11:58 ! yours   iss-...6671 > handed back
+      Which folder should the drive's yours file live in
+11:58 ! yours   iss-...4493 > held
+      The guard lets a delete through a linked folder
+11:59 x stopped iss-...2268 > its worktree failed to start twice; tried again within the hour
+      The lab index rejects a probe with no pin
+the drive is stopping: every eligible issue was taken
+the drive ended after 3h59m

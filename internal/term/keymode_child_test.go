@@ -52,6 +52,10 @@ func keysChild(c string) int {
 		return childResize()
 	case "suspend", "suspend-bg-fg":
 		return childSuspend()
+	case "suspend-hook":
+		return childSuspendHook(false)
+	case "suspend-hook-plain":
+		return childSuspendHook(true)
 	case "background-read":
 		return childReadInBackground()
 	case "quit":
@@ -237,6 +241,46 @@ func childSuspend() int {
 	return 0
 }
 
+// childSuspendHook holds the suspend hook (OnSuspend): it runs before the
+// stop, and what it returns runs once the process continues, with a key
+// session standing or, plain, with only the watcher (WatchStops) and the
+// terminal left cooked.
+func childSuspendHook(plain bool) int {
+	var order []string
+	done := make(chan struct{})
+	OnSuspend(func() func() {
+		order = append(order, "suspending")
+		return func() {
+			order = append(order, "resumed")
+			close(done)
+		}
+	})
+	defer OnSuspend(nil)
+	if plain {
+		WatchStops()
+	} else {
+		s, err := StartKeys(os.Stdin, Hooks{})
+		if err != nil {
+			say("ERROR %v", err)
+			return 3
+		}
+		defer s.Restore()
+	}
+	say("READY")
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		say("ERROR the hook's resume did not run: %v", order)
+		return 3
+	}
+	if strings.Join(order, ",") != "suspending,resumed" {
+		say("ERROR the hook ran as %v", order)
+		return 3
+	}
+	say("HOOK AROUND THE STOP")
+	return 0
+}
+
 // childReadInBackground enters key mode in the foreground, waits until the
 // shell has taken the foreground (descriptor 3 says so), then reads: the
 // read is an error, not a stop, and ending the session from the background
@@ -322,7 +366,7 @@ func childShell(inner string) int {
 			return 3
 		}
 		_, _ = goneW.Write([]byte{1})
-	case "suspend", "suspend-bg-fg":
+	case "suspend", "suspend-bg-fg", "suspend-hook", "suspend-hook-plain":
 		var ws syscall.WaitStatus
 		if _, err := syscall.Wait4(pid, &ws, syscall.WUNTRACED, nil); err != nil {
 			say("ERROR %v", err)
@@ -338,7 +382,7 @@ func childShell(inner string) int {
 			return 3
 		}
 		say("STOPPED RESTORED")
-		if inner == "suspend" {
+		if inner != "suspend-bg-fg" {
 			_ = syscall.Kill(pid, syscall.SIGCONT)
 			break
 		}
@@ -520,6 +564,25 @@ func TestKeyModeSuspendRestoresAndEntersAgain(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q; the terminal shows:\n%q", want, out)
 		}
+	}
+}
+
+// TestTheSuspendHookRunsAroundTheStop: a program's suspend hook runs before
+// the stop Ctrl-Z makes and its resume once the process continues, with a key
+// session standing and with none (iss-2612080850202953).
+func TestTheSuspendHookRunsAroundTheStop(t *testing.T) {
+	for _, c := range []string{"suspend-hook", "suspend-hook-plain"} {
+		t.Run(c, func(t *testing.T) {
+			r := startKeysChild(t, c)
+			r.p.WaitFor(t, 0, "READY", 20*time.Second)
+			r.p.Type(t, "\x1a")
+			out := r.ended(t, "exit 0")
+			for _, want := range []string{"STOPPED RESTORED", "HOOK AROUND THE STOP"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("no %q; the terminal shows:\n%q", want, out)
+				}
+			}
+		})
 	}
 }
 

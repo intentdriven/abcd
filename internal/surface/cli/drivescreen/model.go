@@ -12,24 +12,17 @@ package drivescreen
 // Model.Apply takes an event and Model.Set a state; nothing else changes the
 // model, and nothing the screen shows is computed from anything but these two.
 //
-// What each drawing step takes from it:
+// What each drawing takes from it:
 //
-//   - The card (step 6): Model.Current, the lane in hand, nil between lanes,
-//     and Model.More, the other issues of its bundle; on the Run, Title (or
-//     the Issue where it has none) with its short id through Model.IDs, Lane
-//     and Opened for the header; DoneStages with each Stage.Took; LatestFailed
-//     for the red line and its count of earlier failed rounds; Running with
-//     Activity (shown only where its At is not before the running round's
-//     Start) for the spinner's line; Wait for a wait's line; Mark for the
-//     header's mark.
-//   - An outcome (step 6): Change.Outcome from Apply says the run has just
-//     reached its outcome; the Run's Mark, Title, Outcome, PR, Took, Retries,
-//     Ask and Cause say what the two lines hold.
-//   - The bars (step 7): Model.State with State.Line and State.Mark for the
-//     status bar's state part, Model.Counts for its middle and its yours
-//     count.
-//   - The region (step 7) takes lines and nothing of the model.
-//   - The closing summary (step 7): Model.Runs with each Run's outcome, then
+//   - The board: Model.State for its header, its stop key line and, before
+//     the first lane, the stage it names; Model.Counts for the counts line;
+//     Model.Runs for the runs in hand, each with its stages, its Running round
+//     and its Activity, and for the runs that ended; Model.Yours for the
+//     yours view.
+//   - An outcome: Change.Outcome from Apply says the run has just reached its
+//     outcome; the Run's Mark, Title, Outcome, PR, Took, Retries, Ask and
+//     Cause say what its plain lines hold.
+//   - The closing summary: Model.Runs with each Run's outcome, then
 //     Model.Yours, each with its whole Issue, Ask and Command; Model.Start and
 //     Model.Last for how long the drive ran.
 //
@@ -70,6 +63,9 @@ const (
 	KindSetAside     Kind = "set-aside"
 	KindStopping     Kind = "stopping"
 	KindNote         Kind = "note"
+	// KindAgentCall is one call of an agent a lane's stage made, which the
+	// opened run counts and no line shows: it goes to the log alone.
+	KindAgentCall Kind = "agent-call"
 )
 
 // Event is one thing the drive says, as the surface hands it over from the
@@ -150,11 +146,19 @@ type State struct {
 	Lanes Lanes  `json:"lanes"`
 	// Written is when the loop wrote the value.
 	Written time.Time `json:"written"`
-	// Line, where the surface sets it, is the state's line as the loop
-	// composes it (loop.DriveLine) at a time, with no on part: the status
-	// bar takes its state part from it under the Unicode glyphs, so the bar
-	// and the loop's line are one composition. Nil is StateLine's own.
-	Line func(now time.Time) string `json:"-"`
+	// StopAfter is the ask to stop after the lane in hand
+	// (spc-2611251808081374, "Stopping after the lane in hand"): who set it
+	// and when, nil while none is set. The board's key line and the stop
+	// question read it.
+	StopAfter *StopAfter `json:"stop_after,omitempty"`
+}
+
+// StopAfter is a stop after the lane in hand as the state carries it: its
+// source, one of the loop's closed list (keys, interrupt, app), and when it
+// was set.
+type StopAfter struct {
+	Source string    `json:"source"`
+	At     time.Time `json:"at"`
 }
 
 // Outcome is what became of a run's issue: OutcomeNone while it is in hand.
@@ -308,6 +312,9 @@ type Run struct {
 	// none.
 	Activity Activity
 	Wait     *Wait
+	// Recent are the lane's last RecentActivities activities, oldest first,
+	// which an opened run lists.
+	Recent []Activity
 	// Events are the run's events but its activities, in time order, ties in
 	// the order they came.
 	Events []Event
@@ -378,17 +385,6 @@ func (r *Run) Mark() Mark {
 	return MarkRunning
 }
 
-// DoneStages are the stages whose last round passed, in order.
-func (r *Run) DoneStages() []*Stage {
-	var out []*Stage
-	for _, s := range r.Stages {
-		if s.Done() {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // Running is the stage whose last round is running and that round, or nils.
 func (r *Run) Running() (*Stage, *Round) {
 	for i := len(r.Stages) - 1; i >= 0; i-- {
@@ -397,26 +393,6 @@ func (r *Run) Running() (*Stage, *Round) {
 		}
 	}
 	return nil, nil
-}
-
-// LatestFailed is the latest round that failed, by its end, with its stage,
-// and how many rounds failed before it; nils and 0 where none failed.
-func (r *Run) LatestFailed() (*Stage, *Round, int) {
-	var st *Stage
-	var rd *Round
-	n := 0
-	for _, s := range r.Stages {
-		for _, x := range s.Rounds {
-			if x.State != RoundFailed {
-				continue
-			}
-			n++
-			if rd == nil || !x.End.Before(rd.End) {
-				st, rd = s, x
-			}
-		}
-	}
-	return st, rd, max(0, n-1)
 }
 
 // stage is the run's stage named name, added where it has none.
@@ -490,7 +466,7 @@ type Model struct {
 	// opening.
 	Eligible, Opened int
 	// Candidates is the count of eligible issues the drive started on, which
-	// the status bar names while the drain judges and no lane has opened.
+	// the board names while the drain judges and no lane has opened.
 	Candidates int
 	// Start and Last are the times of the earliest and the latest event or
 	// state the model was handed.
@@ -569,13 +545,42 @@ func (m *Model) Apply(e Event) Change {
 		r.Title = e.Title
 	}
 	if e.Kind == KindActivity {
-		if a := (Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}); r.Activity.At.IsZero() || a.later(r.Activity) {
+		a := Activity{At: e.At, Stage: e.Stage, Kind: e.Activity}
+		if r.Activity.At.IsZero() || a.later(r.Activity) {
 			r.Activity = a
 		}
+		r.Recent = recentWith(r.Recent, a)
 		return Change{Run: r}
 	}
 	r.Events = insertEvent(r.Events, e)
 	return Change{Run: r, Outcome: m.applyToRun(r, e)}
+}
+
+// RecentActivities is how many of a lane's last activities a run keeps.
+const RecentActivities = 3
+
+// recentWith is rs with a added in time order, the oldest past
+// RecentActivities dropped, so activities handed over in another order keep
+// the same list.
+func recentWith(rs []Activity, a Activity) []Activity {
+	rs = append(rs, a)
+	sort.SliceStable(rs, func(i, j int) bool { return rs[j].later(rs[i]) })
+	if len(rs) > RecentActivities {
+		rs = append([]Activity(nil), rs[len(rs)-RecentActivities:]...)
+	}
+	return rs
+}
+
+// AgentCalls is how many agent calls r's stage made since since: the calls of
+// the running round, where since is its start.
+func (r *Run) AgentCalls(since time.Time) int {
+	n := 0
+	for _, e := range r.Events {
+		if e.Kind == KindAgentCall && !e.At.Before(since) {
+			n++
+		}
+	}
+	return n
 }
 
 // retried reports whether e is the work of r's lane tried again after r was
@@ -614,7 +619,7 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 			// A lane set aside or passed over is opened again: a new run of
 			// the same issue starts afresh, keeping nothing of the outcome
 			// it had but its events.
-			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity = OutcomeNone, time.Time{}, nil, nil, Activity{}
+			r.Outcome, r.Ended, r.Stages, r.Wait, r.Activity, r.Recent = OutcomeNone, time.Time{}, nil, nil, Activity{}, nil
 			r.Opened, r.PR = time.Time{}, 0
 			r.Ask, r.Command, r.Cause, r.Sentence = "", "", "", ""
 			m.retire(r)
@@ -936,7 +941,7 @@ func (m *Model) Counts() Counts {
 	return c
 }
 
-// Mark is the mark the status bar shows for the state: running while
+// Mark is the mark the closing summary shows for the state: running while
 // working, waiting while waiting, yours while stalled or stopped with an act
 // named, done once stopped with none, and not started for a word this package
 // does not know.

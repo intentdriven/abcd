@@ -1,0 +1,105 @@
+=== 50 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry…
+✓ The board drops its last row when the list is…
+  PR #1902: landed in 24m
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+↻ The status line shows a stale count?[2J after…
+  PR #1911: landed in 30m, 2 retries
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and…
+! Which folder should the drive's yours file…
+  handed back: answer the implementer's question…
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice…
+=== 80 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry budget setting keeps
+✓ The board drops its last row when the list is exactly full
+  PR #1902: landed in 24m
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+↻ The status line shows a stale count?[2J after a ?reset
+  PR #1911: landed in 30m, 2 retries
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and say which limit holds
+! Which folder should the drive's yours file live in
+  handed back: answer the implementer's question on where the file lives
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice; tried again within the hour
+=== 120 columns
+! Pick one name for the retry budget setting
+  handed back: decide which name the retry budget setting keeps
+✓ The board drops its last row when the list is exactly full
+  PR #1902: landed in 24m
+↻ A blank profile name crashes the start
+  PR #1905: landed in 24m, 1 retry
+↻ The status line shows a stale count?[2J after a ?reset
+  PR #1911: landed in 30m, 2 retries
+✓ The changelog cut repeats a heading
+  PR #1918: landed in 44m
+✓ The inbox lists a report twice after a retry
+  PR #1925: landed in 1h38m
+! Two reviewers disagree on the bundle size limit
+  handed back: read the two failed reviews and say which limit holds
+! Which folder should the drive's yours file live in
+  handed back: answer the implementer's question on where the file lives
+! The guard lets a delete through a linked folder
+  held: fix it or defer it: it is a major issue
+⋯ The lab index rejects a probe with no pin
+  set aside: its worktree failed to start twice; tried again within the hour
+=== 80 columns, high contrast
+! yours Pick one name for the retry budget setting
+        handed back: decide which name the retry budget setting keeps
+✓ done The board drops its last row when the list is exactly full
+       PR #1902: landed in 24m
+↻ retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+↻ retried The status line shows a stale count?[2J after a ?reset
+          PR #1911: landed in 30m, 2 retries
+✓ done The changelog cut repeats a heading
+       PR #1918: landed in 44m
+✓ done The inbox lists a report twice after a retry
+       PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle size limit
+        handed back: read the two failed reviews and say which limit holds
+! yours Which folder should the drive's yours file live in
+        handed back: answer the implementer's question on where the file lives
+! yours The guard lets a delete through a linked folder
+        held: fix it or defer it: it is a major issue
+⋯ waiting The lab index rejects a probe with no pin
+          set aside: its worktree failed to start twice; tried again within…
+=== 50 columns, ASCII
+! yours Pick one name for the retry budget...
+        handed back: decide which name the...
+ok done The board drops its last row when the...
+        PR #1902: landed in 24m
+r retried A blank profile name crashes the start
+          PR #1905: landed in 24m, 1 retry
+r retried The status line shows a stale...
+          PR #1911: landed in 30m, 2 retries
+ok done The changelog cut repeats a heading
+        PR #1918: landed in 44m
+ok done The inbox lists a report twice after a...
+        PR #1925: landed in 1h38m
+! yours Two reviewers disagree on the bundle...
+        handed back: read the two failed...
+! yours Which folder should the drive's yours...
+        handed back: answer the implementer's...
+! yours The guard lets a delete through a...
+        held: fix it or defer it: it is a...
+.. waiting The lab index rejects a probe with...
+           set aside: its worktree failed to...
