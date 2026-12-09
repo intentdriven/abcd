@@ -39,7 +39,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - **Given** the parity manifest and Antigravity's adaptor, **when** `abcd lint parity` runs, **then** Antigravity's report lists no degradation.
 - **Given** a command added to the reference host's plugin with no Antigravity counterpart, **when** the precheck runs, **then** it fails naming the command and Antigravity.
 - **Given** the emitted plugin installed for a person, **when** the install finishes, **then** no file was written inside any repository's tree.
-- **Given** the live check's saved research note, **when** the gate's allowlist test reads it, **then** it holds no field outside the allowlist, no home path, no email address and no token shape.
+- **Given** the live check's saved research note, **when** itd-22's allowlist test (`TestParityNoteAllowlist`) reads it, **then** it holds no field outside the allowlist, no home path, no email address and no token shape.
 - **Given** a launch of the antigravity runner, **when** the installed plugin exists in the person's Antigravity configuration, **then** the launch loads no part of it.
 - **Given** the change that declares Antigravity `supported`, **when** it is read, **then** it cites a dated live note for that harness version showing a denied call unrun, a held call unrun and a passed call meeting agy's own permission prompt.
 
@@ -66,7 +66,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 
 - Where agy loads a user-level plugin from, and whether every reference hook event has an agy counterpart: agy 1.5.26's bundled `hooks.md` documents `PreToolUse`; the other eleven events the reference host's `hooks/hooks.json` wires need a counterpart each, natively or through another seam, since no degradation is accepted on this host.
 - Whether a reference command maps to an agy workflow or an agy skill, judged by which one a person invokes by name the way the reference host's slash commands are.
-- Which agy answer leaves a call to agy's own permission flow, as a pass must (dcn-2612091939492990): agy documents `allow`, `deny`, `ask` and `force_ask`, and whether exit 0 with no decision does so is unobserved.
+- Which agy answer leaves a call to agy's own permission flow, as a pass must (dcn-2612091939492990): agy documents `allow`, `deny`, `ask` and `force_ask`, and whether exit 0 with no decision does so is unobserved; and which agy answer, if any, carries a message with no decision, as the host notice on a passed first call needs, failing which the notice is left off a pass and rides the next answer that can carry it (dcn-2612091939492990).
 - How the installed plugin and the antigravity runner's sealed profile stay apart: a criterion holds the runner's profile to loading no part of the person's plugin (dcn-2612090406131297), and the plugin must never be written into the tree the runner checks.
 
 ## Typed Links

@@ -147,11 +147,17 @@ them yet, and no host other than the reference host is declared.
   starts, name the reference host the same way, on each command, in the same
   change as the shims (dcn-2612091939385810). Once installed plugins carry the
   reference shims that set it, a command that names none is refused, never
-  decoded as the reference host's. That refusal never reaches the runners'
-  wiring, which names its host and is answered by the build that rendered it;
-  landed early, it holds every guarded call, loudly, on a machine whose
-  plugin's shims predate the change, and holds hook wiring a person wrote that
-  names no host until it does (dcn-2612090406148976).
+  decoded as the reference host's. That refusal does not reach the settings a
+  build renders for itself, which name their host and are answered by that
+  build. It does reach the one render answered by another build: a drive
+  proving a candidate release writes walled settings naming the candidate, so a
+  drive whose build predates the change holds that proof, does not take the
+  release and keeps its build until it is started afresh on a newer one; the
+  refusal makes no exception for it, and its ordering covers the drive's binary
+  as well as the shims (dcn-2612092030098225). Landed early, it holds every
+  guarded call, loudly, on a machine whose plugin's shims predate the change,
+  and holds hook wiring a person wrote that names no host until it does
+  (dcn-2612090406148976).
 - The MCP floor rung is declared now and holds no counterpart until itd-113
   wires the MCP front door; a counterpart at that rung before then is reported
   missing.
