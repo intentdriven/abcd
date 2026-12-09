@@ -105,15 +105,18 @@ only on these four terms.
    the guard. Their includes (for agy, `@[label]` then a path) are followed
    recursively, to a depth of at most eight, each resolved through links: a
    relative path both against the folder of the file holding it and against
-   the tree root, since the harness documents no base for includes, either
-   landing outside refusing and both files followed where the two name
-   different ones inside the tree (dcn-2612090300303587), a path in the
+   the tree root (in a directory the launch adds, also against that
+   directory's root), since the harness documents no base for includes, any
+   reading landing outside refusing, a target missing under any one reading
+   refusing, and every file named followed where the readings name different
+   ones inside the tree (dcn-2612090300303587), a path in the
    home (`~/`) refused outright, and an absolute path refused unless it
    resolves inside the tree. An include resolving outside the tree, one deeper
-   than that, a cycle, an include the written grammar cannot read or cannot
-   express (a path holding a parenthesis, an angle bracket, a backslash or
-   white space), one naming no regular file or reaching a dangling link, and a
-   file of the chain past 256 KiB each refuse the launch
+   than that, a cycle, an include the written grammar cannot read, a path
+   holding any character outside an allowlist (the ASCII letters, the digits,
+   `.`, `_`, `-` and `/`), one naming no regular file or reaching a dangling
+   link, a file of the chain past 256 KiB, and a walk past 64 files or 1 MiB
+   in total across one launch each refuse the launch
    (dcn-2612090312112363), since an expanded file reaches the model with no tool
    call; so does a text customization that is itself a link, resolves outside
    the tree or is not a regular file, its name found as the volume resolves it
