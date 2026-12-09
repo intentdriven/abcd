@@ -1158,6 +1158,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	defer driveRestoreTerminal()
 	defer func() {
 		if r := recover(); r != nil {
+			// The screen is closed first, so no draw of its own writes to
+			// the terminal once key mode is ended (iss-2612090343325344).
+			scr.abandon()
 			driveRestoreTerminal()
 			panic(r)
 		}
