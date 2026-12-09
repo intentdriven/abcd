@@ -1152,11 +1152,14 @@ names the file.
 **An unmeetable criterion** (itd-50, criterion 2). The auditor may judge a
 `NOT_MET` criterion unmeetable as written, giving the reason no delivery can
 meet it in the criterion's `unmeetable` field; the ingest refuses the field on
-any other verdict and refuses it blank, and the audit notes keep the reason
-under the criterion. A round whose audit judges a criterion so starts no fix
-round, whatever the cap leaves: the lane stops at the `handed-back` stage as
-below, its `hand_back` record naming each such criterion with the auditor's
-reason, made safe to show and bounded, and the step's result and every later
+any other verdict and refuses it blank. An `abcd intent audit ingest` run
+after the merge keeps the reason in the audit notes, under the criterion; a
+build writes no audit notes for it, since the loop ingests only a passing
+round's audit, at the landing. A round whose audit judges a criterion so starts
+no fix round, whatever the cap leaves: the lane stops at the `handed-back`
+stage as below, and the reason is kept in the run alone, in its `hand_back`
+record, which names each such criterion with the auditor's reason, made safe
+to show and bounded, and in the run record; the step's result and every later
 refusal say it.
 
 **The fix-round bound** (ruling DR1; itd-50, criterion 2; the product thinker's

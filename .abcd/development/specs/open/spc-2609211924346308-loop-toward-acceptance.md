@@ -80,16 +80,27 @@ The spec stays open until every criterion has landed.
   verdict unachievable and the last round's findings; the run starts nothing
   further for it (`internal/core/implement/loop/handback.go`). The auditor's
   "unmeetable as written" judgement is the `unmeetable` reason on a NOT_MET
-  criterion, which the ingest refuses on any other verdict and refuses blank,
-  and keeps in the audit notes (`internal/core/intent/audit.go`); it is a
+  criterion, which the ingest refuses on any other verdict and refuses blank
+  (`internal/core/intent/audit.go`); an `intent audit ingest` after the merge
+  keeps it in the audit notes, and a build keeps it in the run's `hand_back`
+  and record alone, since the loop ingests only a passing round's audit; it is a
   reason, not a fifth acceptance verdict, so the per-criterion vocabulary stays
   as the grill left it. A round whose audit states one hands the lane back
   unachievable at once, whatever fix rounds the cap leaves, naming each such
   criterion and its reason (`internal/core/implement/loop/validate.go`).
-- **Not built: criterion 3.** The hand-back leaves the intent in `planned/`:
-  the move to `drafts/` with `replan_reason` and the run summary's replan list
-  wait on the landing (spc-2609202134338445 piece 9).
-- **Not built: criterion 4**, the hand verification.
+- **Not built: criterion 3.** The hand-back leaves the intent in `planned/`.
+  The landing (spc-2609202134338445 piece 9, landed) carries records to the
+  default branch only on a validated lane's branch, and a handed-back lane
+  never lands, so the move to `drafts/` with `replan_reason` has no way to the
+  default branch; the loop never writes the checkout a run was started from
+  (`pickcommit.go`). It waits on a records landing of its own for a
+  handed-back intent lane (the failed work kept, the move committed on a
+  branch from the default branch, and pushed through the landing's preflight,
+  pull request and merge gate), which no record plans yet.
+- **Not built: criterion 4**, the hand verification. It needs a step at the
+  landing that waits on the product thinker's answer, which the loop does not
+  have (every await it hands out is an agent's), and its rejection reopens the
+  intent as criterion 3 does.
 - **Landed: criterion 5.** An audit return the loop reads but cannot take as a
   verdict its request issued is refused, records no verdict, starts no fix
   round and counts against nothing. Handed in finished, by `implement receipt`
