@@ -206,3 +206,107 @@ In the predecessor implementation each acceptance criterion above is satisfied a
 
 - pursued: the run audits every intent it ships and today a not-met verdict is a note nobody acts on; we expect the bounded fix round to close most of them without a person; shown wrong if most fix rounds end unachievable
 - pursued: picked by run run-2612090107083784 on 2026-12-09; candidates: itd-50 214 (criteria 100, test path 100, footprint 14), itd-2610142145236613 214 (criteria 100, test path 100, footprint 14), itd-2611011325421304 214 (criteria 100, test path 100, footprint 14), itd-2609291923559186 210 (criteria 100, test path 100, footprint 10), itd-2609201916151817 207 (criteria 100, test path 100, footprint 7), itd-2610120738075547 207 (criteria 100, test path 100, footprint 7), itd-2610170638184486 207 (criteria 100, test path 100, footprint 7), itd-2610301428378830 207 (criteria 100, test path 100, footprint 7), itd-2611252049031692 207 (criteria 100, test path 100, footprint 7), itd-39 204 (criteria 100, test path 100, footprint 4), itd-2610091016262335 204 (criteria 100, test path 100, footprint 4), itd-2610091918433290 204 (criteria 100, test path 100, footprint 4), itd-2611201450052326 203 (criteria 100, test path 100, footprint 3), itd-2611251725190796 203 (criteria 100, test path 100, footprint 3), itd-2610161733316518 202 (criteria 100, test path 100, footprint 2), itd-2610301750162657 202 (criteria 100, test path 100, footprint 2), itd-2611150636498012 202 (criteria 100, test path 100, footprint 2), itd-2611251725203320 202 (criteria 100, test path 100, footprint 2), itd-2611251809580662 202 (criteria 100, test path 100, footprint 2), itd-2611031342000215 201 (criteria 100, test path 100, footprint 1), itd-2611141507299828 201 (criteria 100, test path 100, footprint 1), itd-2611251831138387 201 (criteria 100, test path 100, footprint 1), itd-2611211024360819 161 (criteria 55, test path 100, footprint 6); rule: readiest first by the total of three equal-weight parts (criteria clarity, test path, footprint), the oldest first among equals; runner-up: itd-2610142145236613, tied at 214 and younger, so the tie was broken by age; falsifier: the pick is shown wrong if the lane's state shows fix rounds past the pace rule's count, or the lane hands back as unachievable
+
+## Audit Notes
+
+<!-- abcd-review: INGESTED receipt=rcp-207e5ffefc37 -->
+Fidelity review — receipt rcp-207e5ffefc37 (verifier intent-auditor claude-fable-5-2).
+
+Provenance: intent-auditor@claude-fable-5-2 · rubric_hash sha256:effa65b3e9e88ff29433b443ec2be159522a8b0b71cf1434526514aa61edb13e · prompt_hash sha256:aca988103b4816b4d026fb7d0b6da179a8e966e4985f8fe8dee06955c9116a81
+Input attestations: diff:lane-1, 89e2d9609bca1d38fb9311929361c11e0cac69a5..7e3d04dbf29f204e78333c0074a42d921d50e65b on build/run-2612090107083784-lane-1: all 24 files of the diff read, none holding a NUL byte; the digest is of the diff's bytes as the request's git command prints them; the tree was read at 7e3d04dbf29f204e78333c0074a42d921d50e65b, and every evidence line number is that tree's; no test was run@sha256:04dbf87db1743608964e118cd3aaa02041392a204b4f184c53a5e1a789d8d597;
+
+Acceptance rollup: MET 2 · MET_WITH_CONCERNS 1 · NOT_MET 0 · INCONCLUSIVE 0
+
+Per-criterion verdicts:
+- ac-1 — MET: Held by the tree at the lane's head; it was built before this range, and the range does not change it. An audit with any NOT_MET or INCONCLUSIVE criterion does not pass its round; a failing round with fix rounds left goes to a fresh implementer through a fix brief that names the auditor's return, the criteria not met and the criteria undecided; and the round opened once the fix receipt is verified takes the intent-auditor again. Tests hold the undecided path to the implementer, with the criterion named in the brief, and an audit in each round after a fix round. One line is shown by the code alone: no test hands in a NOT_MET audit with fix rounds left and reads the brief's not-met line. The loop driving run-2612090107083784 did it live: its round 1 and round 2 audits each returned NOT_MET, each went to a fresh implementer whose brief named the criteria not met, and the audit ran again in rounds 2 and 3.
+  evidence: internal/core/implement/loop/validate.go:1057 — "v.Verdict, v.Pass = got.Worst, len(got.NotMet) == 0 && len(got.Inconclusive) == 0"
+  evidence: internal/core/implement/loop/validate.go:300 — "return Outcome{Await: &Await{Role: RoleImplementer, Brief: brief, Receipt: receipt},"
+  evidence: internal/core/implement/loop/validate.go:828 — "You are a fresh implementer: you did not build this lane and did not review it."
+  evidence: internal/core/implement/loop/validate.go:844 — "criteria not met: %s"
+  evidence: internal/core/implement/loop/validate.go:847 — "criteria the audit could not decide (undecided, INCONCLUSIVE): %s."
+  evidence: internal/core/implement/loop/validate.go:170 — "lane.Validation[n-1].Fix != """
+  evidence: internal/core/implement/loop/validate.go:322 — "roles = append(roles, RoleAuditor)"
+  evidence: internal/core/implement/loop/fixrounds_test.go:41 — "res.Awaiting.Role != RoleImplementer || res.Stage != StageValidate"
+  evidence: internal/core/implement/loop/fixrounds_test.go:48 — "for _, want := range []string{"undecided", "ac-1"} {"
+  evidence: internal/core/implement/loop/validate_test.go:461 — "handBack(t, repo, id, stages, RoleAuditor, "MET")"
+- ac-2 — MET: Both endings stop the lane at the handed-back stage with the verdict unachievable. Exhaustion, in the tree before this range: once the lane has taken the run's fix-round cap, a failing intent-auditor reads as a major finding, so the lane is handed back and never lands. Unmeetable, added by this range: a NOT_MET criterion carrying the auditor's unmeetable reason hands the lane back on that round, ahead of the cap check and the judge, whatever fix rounds are left; the ingest's validator refuses the reason on any other verdict and refuses it blank; and the request's rubric and shape and the agent definition tell the auditor of the field. The hand-back clears the lane's awaits, and every later step is refused naming it. A test pins each ending and the refusal after it. The unmeetable ending is shown by the code and its tests, which this audit read and did not run; no run has yet exercised it.
+  evidence: internal/core/implement/loop/validate.go:251 — "if taken, limit := lane.fixRoundsTaken(), c.State.FixRoundCap(); taken >= limit {"
+  evidence: internal/core/implement/loop/capdefer.go:259 — "the %s said %s, which reads as a major finding"
+  evidence: internal/core/implement/loop/capdefer.go:757 — "hb := &HandBack{Verdict: VerdictUnachievable, Round: r.Round, FixRounds: st.FixRoundCap(), Verdicts: verdictsLine(r)}"
+  evidence: internal/core/implement/loop/validate.go:248 — "if hb := unmeetableHandBack(c.State, *lane, *cur); hb != nil {"
+  evidence: internal/core/intent/audit.go:1563 — "if c.Unmeetable != "" && c.Verdict != "NOT_MET" {"
+  evidence: internal/core/intent/audit.go:830 — "unmeetable: stated only on a NOT_MET criterion that no delivery can meet as written"
+  evidence: internal/core/intent/delivery_audit.go:149 — "out.Unmeetable = append(out.Unmeetable, UnmeetableCriterion{Criterion: c.CriterionID, Reason: c.Unmeetable})"
+  evidence: agents/intent-auditor.md:85 — "**Unmeetable as written.** A `NOT_MET` criterion that *no* delivery could"
+  evidence: internal/core/implement/loop/handback.go:34 — "lane.Stage = StageHandedBack"
+  evidence: internal/core/implement/loop/handback.go:35 — "lane.Awaits = nil"
+  evidence: internal/core/implement/loop/schedule.go:561 — "return StepResult{}, false, handedBackRefusal(*st)"
+  evidence: internal/core/implement/loop/fixrounds_test.go:155 — "hb.Verdict != VerdictUnachievable || hb.Round != 2 || hb.FixRounds != 1"
+  evidence: internal/core/implement/loop/fixrounds_test.go:546 — "hb.Verdict != VerdictUnachievable || hb.Round != 1 || hb.FixRounds != 0"
+  evidence: internal/core/implement/loop/fixrounds_test.go:566 — "a later step starts nothing further and names the unmeetable criterion"
+- ac-3 — MET_WITH_CONCERNS: An auditor's return handed in that the loop cannot read as a verdict its request issued is refused, records no verdict, starts no fix round, adds nothing to the fix rounds counted against the cap, and writes one audit-inconclusive line in the run's record, which the record verb renders (in the tree before this range; this range brings the brief chapter into line with it). A test pins all four. Concern: the naming is narrower than the criterion, by the recorded decision dcn-2611281151468718. Only a finished return handed in is named as an inconclusive audit. The criterion's unreachable reviewer is not: an auditor a drive's runner does not bring back is recorded as a paused role, and one a host never hands in leaves no line. Nor is a return the loop takes up itself at a step, a stop or a take-over, one refused at the read, or one whose launch stopped short. In each of those no fix round starts and nothing counts against the cap; only the naming is missing.
+  evidence: internal/core/implement/loop/validate.go:1053 — "%s is not a fidelity verdict this request issued: %s"
+  evidence: internal/core/implement/loop/loop.go:1928 — "if inconclusive != "" && noteInconclusive(st, lane.ID, latestRound(lane), inconclusive, now) {"
+  evidence: internal/core/implement/loop/validate.go:1156 — "st.Record = append(st.Record, Entry{At: now, Lane: laneID, Stage: StageAuditInconclusive, Note: note})"
+  evidence: internal/core/implement/loop/schedule.go:349 — "if l.Validation[i].Fix != "" {"
+  evidence: internal/surface/cli/build.go:1767 — "e.At.Format("2006-01-02T15:04:05Z"), termsafe.Sanitize(e.Stage),"
+  evidence: internal/core/implement/loop/fixrounds_test.go:330 — "the run's record names the inconclusive audit once, however often the return is handed in"
+  evidence: internal/core/implement/loop/fixrounds_test.go:341 — "an unreadable audit starts no fix round"
+  evidence: internal/core/implement/loop/fixrounds_test.go:362 — "the round's audit is the readable verdict, in round 1"
+  evidence: internal/core/implement/loop/loop.go:1883 — "if names && !stood {"
+  evidence: internal/core/implement/loop/loop.go:1917 — "so its return at %s may be cut off and counts as no verdict"
+  evidence: internal/core/implement/loop/runner_pause.go:777 — "the %s was routed to %s, %s (%s); the lane is paused rather than handed to the host"
+  evidence: .abcd/work/decisions/dcn-2611281151468718-itd-50-criterion-5-the-run-names-an.md:6 — "Only a finished return handed in names the audit: one handed in with abcd implement receipt, or by a drive's runner once it has finished."
+  evidence: .abcd/development/brief/04-surfaces/34-build.md:1149 — "the loop takes up itself, whose agent may still be writing it, and one refused"
+
+Gap audit:
+- honoured:
+  - A not-met or undecided criterion starts a fix round: a fresh implementer briefed on the criteria that did not pass, then a re-audit against the same criteria.
+    evidence: internal/core/implement/loop/validate.go:1057 — "v.Verdict, v.Pass = got.Worst, len(got.NotMet) == 0 && len(got.Inconclusive) == 0"
+    evidence: internal/core/implement/loop/validate.go:844 — "criteria not met: %s"
+  - The rounds are bounded by a per-run fix-round count, bundled 5, and exhausting it with a criterion still not met ends the lane unachievable, with nothing further started.
+    evidence: internal/core/implement/loop/validate.go:251 — "if taken, limit := lane.fixRoundsTaken(), c.State.FixRoundCap(); taken >= limit {"
+    evidence: internal/core/implement/loop/pace.go:41 — "const BundledFixRounds = 5"
+    evidence: internal/core/implement/loop/fixrounds_test.go:155 — "hb.Verdict != VerdictUnachievable || hb.Round != 2 || hb.FixRounds != 1"
+  - A criterion the auditor judges unmeetable as written ends the lane unachievable without a further fix round (the half of criterion 2 this range adds).
+    evidence: internal/core/implement/loop/validate.go:248 — "if hb := unmeetableHandBack(c.State, *lane, *cur); hb != nil {"
+    evidence: internal/core/implement/loop/fixrounds_test.go:546 — "hb.Verdict != VerdictUnachievable || hb.Round != 1 || hb.FixRounds != 0"
+  - An audit that returns no verdict the loop can read starts no fix round and counts nothing against the budget.
+    evidence: internal/core/implement/loop/fixrounds_test.go:341 — "an unreadable audit starts no fix round"
+    evidence: internal/core/implement/loop/schedule.go:349 — "if l.Validation[i].Fix != "" {"
+  - Unachievable is never an automatic rollback: the handed-back lane keeps its worktree and branch, and nothing delivered is rewritten.
+    evidence: commands/build.md:1070 — "The handed-back lane keeps its worktree and branch until the person"
+- diverged:
+  - The intent as planned carried five criteria. After the audit judged the replan hand-back and the hand verification not met in rounds 1 and 2 of this lane, the lane's own last commit (7e3d04dbf, records only) took both out of this intent's Acceptance Criteria and into the draft itd-2612090409554137, on the technical facilitator's ruling made with the person away (dcn-2612090409472166). This verdict judges the three criteria that remain; the two that moved are not met at this head and are not judged here. The intent's SOTA section raises, as a guard not yet ruled on, that a fix round should not be able to edit what the auditor reads; here a fix round rewrote the criteria the auditor is handed, openly and with the decision recorded.
+    evidence: .abcd/work/decisions/dcn-2612090409472166-itd-50-is-split-criteria-3-an.md:10 — "the intent auditor judged both criteria not met in two consecutive rounds of this lane"
+    evidence: .abcd/work/decisions/dcn-2612090409472166-itd-50-is-split-criteria-3-an.md:8 — "on_auto: true"
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:87 — "The replan hand-back and the hand verification, criteria 3 and 4 as first written, moved to itd-2612090409554137"
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:144 — "to edit what the auditor reads as evidence for that criterion"
+  - The press release has the facilitator elect the loop per intent, with record-only as the default. Delivered: no mode. The loop is the validate stage of every build lane, by the product thinker's re-scope of 2026-09-21 (Decision 1); the intent's Out Of Scope still says existing intents keep record-only unless opted in.
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:27 — "the facilitator elects, per intent, whether that intent should *loop toward acceptance*"
+    evidence: .abcd/development/specs/open/spc-2609211924346308-loop-toward-acceptance.md:33 — "- A per-intent `audit_mode`; the loop applies to every lane."
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:69 — "Existing intents keep today's behaviour unless the facilitator opts them into a loop."
+  - The press release and the grill make UNACHIEVABLE a terminal audit outcome, an intent-level rollup value. Delivered: the run state's hand-back verdict unachievable, and an optional unmeetable reason on a NOT_MET criterion; the four acceptance verdicts and the rollup are unchanged.
+    evidence: internal/core/intent/audit.go:179 — "It is a reason on a verdict, never a fifth"
+    evidence: internal/core/implement/loop/state.go:606 — "const VerdictUnachievable = "unachievable""
+  - The press release has unachievable summon the product thinker and the facilitator to replan, with a written reason. Delivered: a stop sentence and a handed-back line in the run's record, kept in the checkout's local tier alone. In a build the auditor's unmeetable reason, cut at 200 bytes, reaches no audit notes; the intent stays in planned/; and the handed-back run stays live until its directory is removed by hand.
+    evidence: internal/core/implement/loop/handback.go:158 — "is the person's to replan from those findings"
+    evidence: .abcd/development/brief/04-surfaces/34-build.md:1161 — "stage as below, and the reason is kept in the run alone, in its `hand_back`"
+    evidence: internal/core/implement/loop/handback.go:210 — "to build it afresh once it is replanned, remove the run's directory,"
+  - The run names the inconclusive audit in its summary. Delivered for a finished return handed in only, once per lane and round; an auditor that hands nothing in, and a return the loop takes up itself, refuses at the read or reads as cut short, are not named so (dcn-2611281151468718).
+    evidence: internal/core/implement/loop/loop.go:1883 — "if names && !stood {"
+    evidence: .abcd/development/brief/04-surfaces/34-build.md:1149 — "the loop takes up itself, whose agent may still be writing it, and one refused"
+  - Go comments still number this intent's criteria as first written: the unreadable audit as criterion 5, now the third, and the move to drafts as this intent's criterion 3, now the draft's. The split touched no Go, and its fix report lists them as left stale.
+    evidence: internal/core/implement/loop/loop.go:1780 — "inconclusive audit, and nothing else (itd-50, criterion 5)."
+    evidence: internal/core/implement/loop/handback.go:11 — "Moving the intent to drafts/ with its replan reason (itd-50, criterion 3) is"
+- missing:
+  - Unachievable reopens the intent to drafts/ with the reason and its audit notes, and the run's summary lists it for a replan (the press release's replan invitation; Decision 3). Not delivered: the hand-back leaves the intent in planned/ and writes nothing to it. Carried since 2026-12-09 by the draft itd-2612090409554137, which has no spec.
+    evidence: internal/core/implement/loop/handback.go:12 — "the landing's side of the hand-back, and is not made here"
+    evidence: .abcd/development/brief/04-surfaces/34-build.md:1200 — "Moving the intent to `drafts/` with its replan reason (itd-50's criterion 3 as"
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:58 — "here an unachievable lane stops and starts nothing further"
+    evidence: .abcd/development/intents/drafts/itd-2612090409554137-a-build-that-cannot-meet-an-intent-hands.md:4 — "spec_id: null"
+  - The product thinker is invited to verify the intention by hand only once every machine-checkable criterion reads met, and the answer is kept on the intent (the press release's last gate; Decision 4). Not delivered: a passing round goes straight to its landing with no question put to anyone. Carried since 2026-12-09 by the same draft.
+    evidence: internal/core/implement/loop/validate.go:306 — "round %d passed at %s (%s); the lane goes to its landing"
+    evidence: .abcd/development/intents/planned/itd-50-loop-toward-acceptance.md:64 — "this intent builds no hand verification"
+    evidence: .abcd/development/intents/drafts/itd-2612090409554137-a-build-that-cannot-meet-an-intent-hands.md:54 — "(Was itd-50's criterion 4."
+<!-- abcd-review-end receipt=rcp-207e5ffefc37 -->
