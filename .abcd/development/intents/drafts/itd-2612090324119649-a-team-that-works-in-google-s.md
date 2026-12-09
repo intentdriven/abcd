@@ -17,7 +17,7 @@ blocked_by: [itd-22]
 
 ## Press Release
 
-> A team that works in Google's Antigravity installs abcd's plugin there and gets everything abcd's Claude Code plugin gives: every command, every agent and every hook, writing the same records and holding the same checks. abcd vouches for it on every change: a command, an agent or a hook added for one host arrives on the other in the same change, or the change does not land, so the two plugins never drift apart.
+> A team that works in Google's Antigravity installs abcd's plugin there and gets identical commands, agents and hook behaviour to abcd's Claude Code plugin, proven by the shared hook corpus: writing the same records and holding the same checks, the guard's own failures included. abcd checks it on every change: a command, an agent or a hook added for one host and not given its counterpart on the other fails the gate, so the change does not land.
 
 ## Why This Matters
 
@@ -39,16 +39,18 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - **Given** the parity manifest and Antigravity's adaptor, **when** `abcd lint parity` runs, **then** Antigravity's report lists no degradation.
 - **Given** a command added to the reference host's plugin with no Antigravity counterpart, **when** the precheck runs, **then** it fails naming the command and Antigravity.
 - **Given** the emitted plugin installed for a person, **when** the install finishes, **then** no file was written inside any repository's tree.
+- **Given** the live check's saved research note, **when** the gate's allowlist test reads it, **then** it holds no field outside the allowlist, no home path, no email address and no token shape.
+- **Given** a launch of the antigravity runner, **when** the installed plugin exists in the person's Antigravity configuration, **then** the launch loads no part of it.
 
 ## What's In Scope
 
 - Antigravity's host profile behind itd-22's seam: agy's documented hook contract (its `PreToolUse` answer of `allow`, `deny`, `ask` or `force_ask`, a shallow `overwrite`, strict parsing) and every other event agy documents, mapped from the reference host's events.
 - The emitter: Antigravity's plugin generated from the reference host's files, every command, agent, skill and hook event given its counterpart in agy's own forms (workflows or skills, subagents, `hooks.json`), never written by hand.
 - Installation at the user level, so the repository's tree holds no Antigravity customization folder (the antigravity runner, itd-2612081252093459, refuses a tree that does).
-- A live check on a signed-in profile, saved as a dated research note naming agy's version, as the evidence of the close (dcn-2612090322591660).
+- A live check on a signed-in profile, saved as a dated research note naming agy's version, as the evidence of the close (dcn-2612090322591660); the note carries the harness version and the results only, held by the antigravity runner's gate-log allowlist rule: no field outside the allowlist, no home path, no email address and no token shape (dcn-2612090406131297).
 - Antigravity's own page in the per-host docs folder itd-22's skeleton opens.
 - The change that declares Antigravity `supported`, with no missing entry and no degradation (dcn-2612090323588436).
-- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+- ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
 
 ## What's Out of Scope
 
@@ -60,7 +62,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 
 - Where agy loads a user-level plugin from, and whether every reference hook event has an agy counterpart: agy 1.5.26's bundled `hooks.md` documents `PreToolUse`; the other eleven events the reference host's `hooks/hooks.json` wires need a counterpart each, natively or through another seam, since no degradation is accepted on this host.
 - Whether a reference command maps to an agy workflow or an agy skill, judged by which one a person invokes by name the way the reference host's slash commands are.
-- How the installed plugin and the antigravity runner's sealed profile stay apart: the runner's profile must not load the person's plugin, and the plugin must never be written into the tree the runner checks.
+- How the installed plugin and the antigravity runner's sealed profile stay apart: a criterion holds the runner's profile to loading no part of the person's plugin (dcn-2612090406131297), and the plugin must never be written into the tree the runner checks.
 
 ## Typed Links
 

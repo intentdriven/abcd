@@ -17,7 +17,7 @@ blocked_by: [itd-22]
 
 ## Press Release
 
-> A team that works in Codex can have abcd start Codex as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin in Codex and get everything the reference plugin gives, vouched for by abcd's parity check on every change.
+> A team that works in Codex can have abcd start Codex as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin in Codex and get identical commands, agents and hook behaviour to the reference plugin, proven by the shared hook corpus and checked by abcd's parity gate on every change.
 
 ## Why This Matters
 
@@ -43,7 +43,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that after Antigr
 - A codex runner beside the claude, opencode and antigravity runners: Codex started headless as a builder or reviewer, sealed against the repository's own customizations and held to abcd's guard, with receipts naming the model and its tokens.
 - Codex's adaptor under itd-22: a host profile for Codex's documented hook contract and an emitter for Codex's plugin format (a root `plugin.json` on the Agent Plugins schema with Codex settings under `extensions.com.openai`, per the 2026-10-23 SOTA note).
 - The change that declares Codex `supported`.
-- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+- ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
 
 ## What's Out of Scope
 

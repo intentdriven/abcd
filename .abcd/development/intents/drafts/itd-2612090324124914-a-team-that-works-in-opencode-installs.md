@@ -17,11 +17,11 @@ blocked_by: [itd-22]
 
 ## Press Release
 
-> A team that works in opencode installs abcd's plugin there and gets everything abcd's Claude Code plugin gives: every command, every agent and every hook, writing the same records and holding the same checks. Where opencode cannot do something the reference plugin does, abcd says so by name and keeps an open issue for it, and its parity check vouches for the rest on every change.
+> A team that works in opencode installs abcd's plugin there and gets identical commands, agents and hook behaviour to abcd's Claude Code plugin, proven by the shared hook corpus: writing the same records and holding the same checks. Where opencode cannot do something the reference plugin does, abcd says so by name, in the report and in the session, and keeps an open issue for it; never for a safeguard, which opencode must carry in full. abcd's parity check holds the rest on every change.
 
 ## Why This Matters
 
-The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugin comes to opencode second, after Antigravity, and that abcd vouches every host it supports does the same things. opencode's runner already ships (itd-2609201916056194), so runners-first is met (dcn-2612090322585526). This intent is opencode's adoption under adr-39 rule 6: the adaptor that maps every parity manifest entry onto opencode's own forms, the plugin it emits, and the change that declares opencode supported under adr-2612090323109607.
+The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugin comes to opencode second, after Antigravity, and that every host abcd supports carries the same functionality, checked on every change. opencode's runner already ships (itd-2609201916056194), so runners-first is met (dcn-2612090322585526). This intent is opencode's adoption under adr-39 rule 6: the adaptor that maps every parity manifest entry onto opencode's own forms, the plugin it emits, and the change that declares opencode supported under adr-2612090323109607.
 
 ## Mechanism
 
@@ -47,6 +47,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - A live check against an installed opencode, saved as a dated research note naming its version.
 - opencode's own page in the per-host docs folder.
 - The change that declares opencode `supported`.
+- ahoy's install check for opencode, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry; reading the reference host's files today, they would say nothing of opencode's guard wiring (dcn-2612090405569118).
 
 ## What's Out of Scope
 
@@ -58,7 +59,6 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - The shim's language: opencode loads plugin modules, so whether the shim is a file abcd ships as it ships its hook scripts, and how it is pinned and verified like the hook binary (invariant 12).
 - Which of the reference host's twelve hook events opencode can raise, and which become degradations with open issues.
 - Whether the runner's seal keeps this plugin out of a runner launch: `--pure` blocks plugin modules, but the owner's global configuration still applies, so user-level commands and agents the emitter installs may load in a runner launch.
-- ahoy's install and guard-health checks, which read the reference host's files today, for opencode.
 
 ## Typed Links
 

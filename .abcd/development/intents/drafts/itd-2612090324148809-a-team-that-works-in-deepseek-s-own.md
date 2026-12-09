@@ -17,7 +17,7 @@ blocked_by: [itd-22]
 
 ## Press Release
 
-> A team that works in DeepSeek's own coding-agent harness can have abcd start it as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin there and get everything the reference plugin gives, vouched for by abcd's parity check on every change.
+> A team that works in DeepSeek's own coding-agent harness can have abcd start it as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin there and get identical commands, agents and hook behaviour to the reference plugin, proven by the shared hook corpus and checked by abcd's parity gate on every change.
 
 ## Why This Matters
 
@@ -42,7 +42,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 
 - A runner for DeepSeek's harness: the harness started headless as a builder or reviewer, sealed and held to abcd's guard, with receipts naming the model and its tokens.
 - That harness's adaptor under itd-22 and the change that declares it `supported`.
-- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+- ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
 
 ## What's Out of Scope
 
