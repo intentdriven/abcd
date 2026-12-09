@@ -3201,7 +3201,7 @@ The proposal: a person names the model vendor they use once, every class runs th
 | Part | Type | Home |
 | --- | --- | --- |
 | reviews never fall to small; the bundled aliases; the repository floor; the vendor table and the lookup | capability | itd-2612092118041024, three ordered steps of spc-2612092144538198 |
-| a repository may restrict what a person's key pays for, and never choose it | trust rule | the restriction class of adr-2611011332427073 (proposed), and brief invariant 31 |
+| a repository never picks which model, effort or route a class runs, and may only restrict | trust rule | the restriction class of adr-2611011332427073 (proposed), and brief invariant 31 |
 | the vendor table's shape, the state's floor field, the floor predicate | plumbing | the brief's configuration page, at the spec's steps |
 | OpenAI and Gemini rows; tier words in the model comparison | later capability | iss-2612092138550090 |
 
