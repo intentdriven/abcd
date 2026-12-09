@@ -762,6 +762,9 @@ documentation differ, the probe wins.
 
 ### How each criterion is met
 
+Criteria 114 to 132 are the ones dcn-2612090345131936 adds, each one assertion
+mapped to the test that holds it.
+
 1. The exact argv: step 3, the fake's version admitted through the `agyGates` seam.
 2. `HOME` the profile's home on the sign-in route: step 3, read from the fake agy's environment, through the same seam.
 3. `--settings` naming a file of mode 0600: step 3.
@@ -872,6 +875,15 @@ documentation differ, the probe wins.
 121. A command creating or changing a rule file denied: step 5, the command changing `AGENTS.md` at the tree's root.
 122. A file-tool write changing a file the include walk reached denied: step 5, the file-tool write to `sub/notes.md`.
 123. A command changing a file the include walk reached denied: step 5, the command changing `sub/notes.md`.
+124. An include naming a folder or a special file refused: step 3, the include naming a folder.
+125. An include reaching a dangling link refused: step 3, the include reaching a dangling link.
+126. An added directory's rule file whose relative include is missing under any one of its three bases refused: step 3, the `sub/AGENTS.md` in an added directory whose target is missing from the tree root.
+127. The version probe run on an empty home of its own, never the profile's home: step 3, the fake recording a `HOME` that is an empty folder of the probe's own.
+128. An include through a link then `..` whose collapsed and walked forms differ refused: step 3, the root `AGENTS.md` including `a/b/c/l/../../../../x`.
+129. A file-tool write reaching an included file through a link then `..` denied: step 5, the write to `x/l/../notes.md`.
+130. A file-tool path through a link then `..` leaving the tree denied: step 5, the read and write of `<tree>/a/b/c/l/../../../../.zshrc`.
+131. A line holding `@[` that is not one whole include refused: step 3, the line `@[a](notes.md) [b](x)`.
+132. An include in an added directory's rule file landing outside that added directory refused: step 3, the include whose target is present under all three bases, its tree-root reading landing in the tree.
 
 ### Testdata (committed at step 2)
 
