@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
@@ -109,7 +110,7 @@ var verifyTimeout = 120 * time.Second
 
 // verifyBrief is the verification call's brief: one short exchange, judged
 // only on the provider answering in the protocol's shape.
-var verifyBrief = openaiapi.Brief{
+var verifyBrief = modelapi.Brief{
 	Instructions: "abcd is verifying a provider connection. Reply with the single word: ok",
 	Input:        "ok",
 }
@@ -135,9 +136,9 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	if err != nil {
 		return ConnectResult{}, err
 	}
-	var opts []openaiapi.Option
+	var opts []modelapi.Option
 	if req.Timeout > 0 {
-		opts = append(opts, openaiapi.WithTimeout(req.Timeout), openaiapi.WithFirstByteTimeout(req.Timeout))
+		opts = append(opts, modelapi.WithTimeout(req.Timeout), modelapi.WithFirstByteTimeout(req.Timeout))
 	}
 	if picking {
 		m, err := pickModel(ctx, req, cfg.denylist, opts)
@@ -315,7 +316,7 @@ func checkConnectKey(req ConnectRequest) error {
 // ids offered. A listing that fails, a listing with nothing to offer, a pick
 // that is cancelled, and a pick of an id that was not offered each return an
 // error that says which, and nothing has been written.
-func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, opts []openaiapi.Option) (string, error) {
+func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, opts []modelapi.Option) (string, error) {
 	key := ""
 	switch req.Home {
 	case KeyHomeABCD, KeyHomeKeychain:
@@ -334,14 +335,24 @@ func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, op
 		}
 		key = v
 	}
-	client, err := openaiapi.New(req.BaseURL, key, opts...)
+	p := Provider{Name: req.Provider, BaseURL: req.BaseURL, Key: req.KeyName, StreamUsage: req.StreamUsage}
+	k, err := kindOf(p)
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: %w; nothing was written", req.Provider, err)
+	}
+	client, err := k.Open(p, key, opts...)
+	if err != nil {
+		return "", fmt.Errorf("oracle adapter: provider %s: %w; nothing was written", req.Provider, err)
+	}
+	lister, ok := client.(modelLister)
+	if !ok {
+		return "", fmt.Errorf("oracle adapter: provider %s: its api kind %s cannot list models; name a model with --model, and nothing was written",
+			req.Provider, k.Name)
 	}
 	// Only the ids validModel admits and the denylist does not refuse are
 	// kept, and the adapter reads the key split across adjacent ids in what
 	// is kept, so the ids it checks are the ids offered.
-	listing, err := client.Models(ctx, func(id string) bool {
+	listing, err := lister.Models(ctx, func(id string) bool {
 		_, denied := Denied(denylist, id)
 		return validModel(id) && !denied
 	})
@@ -501,7 +512,7 @@ var KeyHomesProse = credential.HomesProse
 // retried and names the block's setting, as an ordinary call's does. Neither
 // reads the generation record back, even on a block that sets
 // read_generation.
-func providerService(p Provider, denylist []DenyEntry, rec *CallRecord, setup *bool, opts ...openaiapi.Option) credential.Service {
+func providerService(p Provider, denylist []DenyEntry, rec *CallRecord, setup *bool, opts ...modelapi.Option) credential.Service {
 	return credential.Service{
 		Name:      p.Key,
 		Unlocks:   "calls to the model provider " + p.Name + " at " + p.BaseURL + ", for the models its allowlist names",
@@ -509,7 +520,7 @@ func providerService(p Provider, denylist []DenyEntry, rec *CallRecord, setup *b
 		Verify: func(ctx context.Context, key string) error {
 			// The verification's own bounds come first, so a caller's option
 			// replaces them.
-			bounded := append([]openaiapi.Option{openaiapi.WithTimeout(verifyTimeout), openaiapi.WithFirstByteTimeout(verifyTimeout)}, opts...)
+			bounded := append([]modelapi.Option{modelapi.WithTimeout(verifyTimeout), modelapi.WithFirstByteTimeout(verifyTimeout)}, opts...)
 			verify := func(p Provider) error {
 				// The verification never reads the generation record back,
 				// whatever the block says: its answer is discarded, so the
