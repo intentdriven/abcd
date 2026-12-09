@@ -142,6 +142,8 @@ technical facilitator.
   upgrade` for it (iss-380). The same resolve-then-classify step can serve the
   harness line.
 
+_Not taken: the update step stays one fixed command per adapter (dcn-2612091933211901)._
+
 **Path 2 — native, shaped to the harness's own install-shape table, with the
 classifier as the seam**: the floor compared offline as decided; the update
 step chosen per install shape from where the command on the search path
