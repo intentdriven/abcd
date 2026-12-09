@@ -121,9 +121,12 @@ only on these four terms.
    than that, a cycle, a line holding an include opening that is not one
    whole include by the written, anchored grammar (for agy, `@[`, a label and
    a path of allowlisted characters, `)`, then white space alone), a line holding `@` followed directly by a
-   character other than white space outside a code span that is not such an
-   include, so an include form abcd does not know fails closed
-   (dcn-2612090441584704), a path
+   character other than white space anywhere on it, a code span or a code
+   block included, that is not such an include, white space being the space,
+   the tab and the carriage return and a line ending at a line feed, so an
+   include form abcd does not know fails closed whatever span a reader
+   would see, at the cost that an email address or an `@name` in a rule file
+   refuses the launch (dcn-2612090441584704), a path
    holding any character outside an allowlist (the ASCII letters, the digits,
    `.`, `_`, `-` and `/`), one naming no regular file or reaching a dangling
    link, a file of the chain past 256 KiB, and a walk past 64 files or 1 MiB
@@ -223,8 +226,12 @@ only on these four terms.
    with an `overwrite` running the rewritten line and one with a malformed
    `overwrite` not running the original, an unknown tool denied, and the
    hook handed a file-tool path holding a link then `..` exactly as the call
-   wrote it (dcn-2612090441510739), every launch's settings deny the shell
-   and the file tools (dcn-2612081345355630).
+   wrote it, through `view_file` and `write_to_file` alike, and no include
+   written inside a code span expanded (dcn-2612090441510739,
+   dcn-2612090512394262, dcn-2612090441584704), every launch's settings deny
+   the shell and the file tools (dcn-2612081345355630); after it, a file
+   tool whose hook the run never showed handed that path as written stays
+   denied (dcn-2612090512394262).
    A probe showing a call left unrun counts only with the hook's logged input
    for that very call; one whose call the model never asked for is void, run
    again with a firmer prompt at most three times, and still void fails the
