@@ -147,8 +147,8 @@ const (
 	worktreeListCap = 1 << 20
 
 	// keepBuilds is how many commit builds a repository keeps beyond those a
-	// verified-tip record names; older ones are removed after each successful
-	// build.
+	// verified-tip record names and those a live pin holds (pin.go); older ones
+	// are removed after each successful build.
 	keepBuilds = 3
 
 	// recheckAfter is how old the record of the last check may grow before a
@@ -1196,7 +1196,10 @@ func goBuild(ctx context.Context, src, dst string, log io.Writer) error {
 // export left behind by a build that was killed. keep is never removed. Each
 // declaration keeps its own tip, so a cap over named builds too would evict a
 // build another declaration still runs, whose next check rebuilds it and
-// evicts another, without end.
+// evicts another, without end. A build a running process has pinned (pin.go)
+// is kept outside the cap as well, so a drive started from it outlives the
+// next reviewed tip (iss-2612091906228672); the pin of a process that ended
+// goes, and its build is capped like any other.
 func prune(storeAbs, keep string) {
 	entries, err := os.ReadDir(storeAbs)
 	if err != nil {
@@ -1222,10 +1225,11 @@ func prune(storeAbs, keep string) {
 	}
 	sort.Slice(builds, func(i, j int) bool { return builds[i].mod.After(builds[j].mod) })
 	named := namedTips(storeAbs, entries)
+	pinned := livePins(storeAbs)
 	kept, held := 0, map[string]bool{keep: true}
 	for _, b := range builds {
-		if b.name == keep || named[b.name] || kept < keepBuilds-1 {
-			if b.name != keep && !named[b.name] {
+		if b.name == keep || named[b.name] || pinned[b.name] || kept < keepBuilds-1 {
+			if b.name != keep && !named[b.name] && !pinned[b.name] {
 				kept++
 			}
 			held[b.name] = true
