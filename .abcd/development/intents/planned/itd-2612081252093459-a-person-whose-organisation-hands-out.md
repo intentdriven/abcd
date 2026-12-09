@@ -247,7 +247,7 @@ production_mode: hand-written
 - A second antigravity profile on one account, until two relocated homes are shown to keep separate sign-ins.
 - A tree that holds agy's own customization folders.
 - A role on agy changing a repository's `AGENTS.md` or `GEMINI.md`, abcd's own conventions file among them, or any file they include: the guard hook denies the write, so that work runs on another runner (dcn-2612090312168321, dcn-2612090345131936).
-- A repository whose rule files, or a file they include, hold an email address or an `@name` anywhere, in a code span or not: its launch on agy is refused, abcd's own root `AGENTS.md` among them until its line naming a `noreply@` mailbox is reworded (dcn-2612090441584704).
+- A repository whose rule files, or a file they include, hold an email address or an `@name` anywhere, in a code span or not: its launch on agy is refused; abcd's own root `AGENTS.md` held one such line, reworded in the change that set this rule (dcn-2612090441584704).
 - On a version whose passing gate log reads only `view_file` and `write_to_file`, the other file tools: they stay denied, so a role on agy edits a file by writing it whole or through the shell, and lists or searches through the shell (dcn-2612090512394262).
 
 ## Decomposition

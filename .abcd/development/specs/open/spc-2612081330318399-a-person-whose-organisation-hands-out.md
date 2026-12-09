@@ -386,8 +386,8 @@ documentation differ, the probe wins.
   lines no per-line reading matches, so no span exempts a line. The cost: an
   email address or an `@name` anywhere in a rule file, or in a file it
   includes, in a code span or not, refuses the launch; abcd's own root
-  `AGENTS.md` is refused today by its line naming a `noreply@` mailbox, the
-  `@` followed by a backtick, until that line is reworded
+  `AGENTS.md` held one such line, naming a no-reply mailbox with the `@`
+  followed by a backtick, and the change that set this rule reworded it
   (dcn-2612090441584704).
 
   Until the seal step lands, the adapter refuses every
