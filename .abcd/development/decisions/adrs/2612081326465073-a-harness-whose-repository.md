@@ -116,7 +116,9 @@ only on these four terms.
    ones inside the tree (dcn-2612090300303587), a path in the
    home (`~/`) refused outright, and an absolute path refused unless it
    resolves inside the tree. An include resolving outside the tree, one deeper
-   than that, a cycle, an include the written grammar cannot read, a path
+   than that, a cycle, a line holding an include opening that is not one
+   whole include by the written, anchored grammar (for agy, `@[`, a label and
+   a path of allowlisted characters, `)`, then white space alone), a path
    holding any character outside an allowlist (the ASCII letters, the digits,
    `.`, `_`, `-` and `/`), one naming no regular file or reaching a dangling
    link, a file of the chain past 256 KiB, and a walk past 64 files or 1 MiB
