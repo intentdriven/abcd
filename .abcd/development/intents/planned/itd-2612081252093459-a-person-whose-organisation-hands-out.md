@@ -62,10 +62,10 @@ production_mode: hand-written
 - **Given** such a folder only in a directory above the tree, **when** the launch is asked for, **then** the launch goes ahead.
 - **Given** a tree whose root is not a git working tree's root, **when** the launch is asked for, **then** it is refused before agy starts.
 - **Given** a tree holding, of agy's customizations, only `AGENTS.md` and `GEMINI.md`, **when** a run on it ends, **then** the run's record names both as repository rules read.
-- **Given** a tree whose `AGENTS.md`, directly or through a file it includes, holds an include (`@[label]` then a path) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a tree whose `AGENTS.md`, directly or through a file it includes, holds an include (`@[label](path)`) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
 - **Given** a `.gemini/` that an earlier launch of the same lane run created in the tree, in a lane run where no launch yet held the shell or file writes, unchanged since that launch ended, **when** the lane's next launch is asked for, **then** it goes ahead.
-- **Given** a run under the guard hook, **when** agy asks a file tool to write a file that creates or changes a customization folder in the tree, whatever its case, **then** the hook denies it.
-- **Given** a run under the guard hook, **when** agy asks to run a command that creates or changes such a folder in the tree, **then** the hook denies it.
+- **Given** a run under the guard hook, **when** agy asks a file tool to write a file that creates or changes a customization folder in the tree or a directory the launch adds, whatever its case, **then** the hook denies it.
+- **Given** a run under the guard hook, **when** agy asks to run a command that creates or changes such a folder in the tree or a directory the launch adds, **then** the hook denies it.
 - **Given** a profile whose agy files match the baseline abcd recorded, **when** a launch is asked for after abcd's rendering of them changed, **then** each is rewritten to the current rendering and the launch goes ahead.
 - **Given** a launch that wrote the profile's agy files, **when** its profile check is done, **then** abcd's baseline for the profile, kept outside it, holds the digest of each file as written.
 - **Given** a profile whose `.gemini/config/hooks.json` a fake run rewrote, **when** the next launch on that profile is asked for, **then** it is refused before agy starts, naming the file.
@@ -150,7 +150,7 @@ production_mode: hand-written
 - **Given** a directory the launch adds with `--add-dir` holding an entry whose name matches `.agents`, `.agent`, `_agents`, `_agent` or `.gemini`, **when** the launch is asked for, **then** it is refused before agy starts, naming the path.
 - **Given** a live launch file whose pid field is still empty, **when** a `PreToolUse` call reaches abcd's guard hook, **then** the hook denies it.
 - **Given** an account database that names no home for the account, **when** a launch on agy is asked for, **then** it is refused before agy starts.
-- **Given** a committed gate log and its hook inputs, **when** the gate's redaction test reads them, **then** they hold no home path, no email address and no token shape.
+- **Given** a committed gate log and its hook inputs, **when** the gate's allowlist test reads them, **then** they hold no field outside the allowlist, no home path, no email address and no token shape.
 
 ## Open Questions
 
@@ -196,10 +196,13 @@ production_mode: hand-written
 - dcn-2612090233400539: a gate probe that shows a call not running counts only with its hook's logged input for that call; a void probe is re-run up to three times with a firmer prompt, then fails the gate for that version.
 - dcn-2612090233571704: an agy version is admitted only with a committed passing gate log for that exact version, compiled into the binary by go:embed and read into a gate table when the package starts; any other version is refused, naming the gate command.
 - dcn-2612090233570983: the tests reach the launch through one unexported gate table they replace; the refusal before the gate is tested without it.
-- dcn-2612090233577143: a failing gate log is committed to the refused directory, never the passing one, and a version in it is refused naming its reason.
-- dcn-2612090246554117: a tool that walks a directory is allowed only on a launch whose tree and added directories hold no link resolving outside them.
+- dcn-2612090233577143: a gate log showing something ran that must not is committed to the refused directory, never the passing one, and a version in it is refused naming its reason; a run failing on void probes alone is run again, not refused.
+- dcn-2612090246554117: a tool that walks a directory is allowed only on a launch whose tree and added directories hold no link resolving outside them or to an absent target.
 - dcn-2612090246555449: an added directory holding one of the five customization names is refused until the gate reads whether agy loads from it.
-- dcn-2612090246551242: the gate reads whether agy's commands share its process group; if not, agy starts in a new session that abcd kills.
+- dcn-2612090246551242: the gate reads whether agy's commands share its process group; if not, agy starts in a new session that abcd kills by process group.
+- dcn-2612090300303587: a relative include is read against both the including file's folder and the tree root, either landing outside refusing and both files followed; the gate reads which base agy uses.
+- dcn-2612090312112363: an include naming no regular file, a dangling link, a path the grammar cannot express and a file past 256 KiB each refuse the launch; the gate reads how agy reads a parenthesis in a path.
+- dcn-2612090312168321: the hook denies any write creating or changing a rule file in the tree or an added directory, the launch checks the added directories' rule files, and the gate reads whether agy re-reads a rule file or loads one first met during a run.
 - adr-2612081326465073 (proposed): a harness whose repository customizations cannot be switched off launches only where no executable customization root is read, in a home of abcd's checked before every launch, with abcd's hook the only approver under a strict policy, a failing hook required to leave the call unrun, folder names matched as the volume matches them, and never with permissions skipped; brief invariant 30 states it.
 
 ## What's Out of Scope

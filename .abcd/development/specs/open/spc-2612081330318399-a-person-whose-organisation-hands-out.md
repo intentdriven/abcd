@@ -688,7 +688,7 @@ documentation differ, the probe wins.
 24. `AGENTS.md` and `GEMINI.md` named as rules read: step 3.
 25. An include in `AGENTS.md`, or in a file it includes, resolving outside the tree refuses the launch: step 3.
 26. A `.gemini/` only agy could have written in the same lane run does not refuse the next launch: step 3, until step 4 amends the rule.
-27. A file-tool write creating a customization folder denied: step 5.
+27. A file-tool write creating a customization folder in the tree or an added directory denied: step 5.
 28. A command creating one denied: step 5.
 29. Profile files matching the baseline rewritten to a changed rendering: step 3, with two renderings; step 5, the stub replaced by the guard.
 30. The baseline updated to what was written: step 3.
@@ -761,7 +761,7 @@ documentation differ, the probe wins.
 110. An added directory holding a customization name refused: step 3.
 111. A launch file with an empty pid field, every call denied: step 5.
 112. No home in the account database, the launch refused: step 3.
-113. The committed gate log and hook inputs holding no home path, email or token shape: step 4.
+113. The committed gate log and hook inputs holding no field outside the allowlist and no home path, email or token shape: step 4.
 
 ### Testdata (committed at step 2)
 
