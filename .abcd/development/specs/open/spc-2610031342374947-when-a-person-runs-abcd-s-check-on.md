@@ -70,15 +70,17 @@ In:
   (lines 46 to 65), a sibling of `Check` (line 57) and filled only when
   `runVersion` runs with `check` set (lines 137 to 139), and one text line per
   harness after the check's `next:` line (lines 164 to 172).
-- `internal/surface/cli/update.go`: the verb's long help (lines 47 to 49) and
-  the `--check` flag's help (line 109) widened from abcd alone to abcd and the
+- `internal/surface/cli/update.go`: the verb's long help (its `--check`
+  paragraph, lines 85 to 87) and the `--check` flag's help (line 232) widened from abcd alone to abcd and the
   agent harnesses on this computer; the regenerated
   `docs/reference/cli/commands.md` that carries both.
 - Pages and record: the plugin page `commands/update.md` ("Only asking",
-  lines 27 to 37, which tells the agent which fields to relay);
-  `docs/how-to/install.md` (lines 296 to 299, the paragraph on the check);
-  the brief's `04-surfaces/21-update.md` (lines 23 to 28, the check) and
-  `04-surfaces/12-version.md` (line 45, the report the check adds to).
+  lines 109 to 119, whose lines 117 to 119 tell the agent which fields to
+  relay); `docs/how-to/install.md` (lines 656 to 659, the sentence on the
+  check); the brief's `04-surfaces/21-update.md` (lines 62 to 66, the check)
+  and `04-surfaces/08-abcd.md` (line 699, under "What the version flag
+  reports", the report the check adds to; the retired `12-version.md`
+  was folded into that section by 0541dcae5).
 - H7's dated receipt, in the local tier.
 
 Builds on and reuses:
@@ -92,8 +94,8 @@ Builds on and reuses:
   line adds no fetch to it, so adr-38's tiers and brief invariant 7 are
   untouched (decision 7).
 - The update check's existing release-fetcher seam (`newReleaseFetcher`,
-  `version.go`, line 22) and its recording stand-in (`recordingFetcher`,
-  `version_check_test.go`, line 16), for H1.
+  `version.go`, line 25) and its recording stand-in (`recordingFetcher`,
+  `version_check_test.go`, line 19), for H1.
 
 Out:
 
@@ -103,7 +105,7 @@ Out:
   downloaded but not yet running: itd-2610031325050110 (decisions 6 and 8).
 - `abcd --version`, `abcd ahoy`, the session start and the status line: none
   of them reads a harness's version for this line (decision 3).
-  `TestOnlyUpdateCheckTouchesTheNetwork` (`version_check_test.go`, line 28) is
+  `TestOnlyUpdateCheckTouchesTheNetwork` (`version_check_test.go`, line 31) is
   unchanged.
 - Setup's own warning for a harness below the floor: step 5's, kept as it is;
   the cost of a second place stating it was accepted in decision 7.
@@ -163,11 +165,16 @@ environment; the caller passes `fold` from its own `caseFoldingFS` seam
 (ahoy's is `receipt.go`, line 72). An empty `resolved` is never under a
 prefix, as `Plan` requires today. A well-formed name is ASCII only: lower-case
 letters `a` to `z`, digits and `-`, `_`, `.`, `@`, `+`, starting with a letter or
-digit (never `-`); on a
-case-folding filesystem the segment is lower-cased first, since Homebrew's
-names are lower-case. Anything else, a prefix with no segment below it
-included, is under the prefix but names nothing, and reads as not
-recognised.
+digit (never `-`). The segment is read from `resolved` itself, never from
+its folded form, at the depth just below the matched prefix (a fold changes
+letters, never the `/` that separates segments), and the ASCII test is
+applied to it before any fold: `fsutil.FoldPath` is a full Unicode case fold,
+under which the Kelvin sign, the long s and the Latin ligatures fold into
+ASCII letters, so a test made after it would admit them. Only then, on a
+case-folding filesystem, is the segment lower-cased, by ASCII lower-casing
+alone, since Homebrew's names are lower-case (dcn-2612092011283513). Anything else, a prefix with
+no segment below it included, is under the prefix but names nothing, and
+reads as not recognised.
 
 Ahoy keeps the prefixes it classifies against in one package var,
 `harnessBrewPrefixes`, the Cellar list followed by the Caskroom list, which
@@ -220,14 +227,30 @@ its version command prints.
 
 `CheckHarnessFloors(guards)` walks the table in order and returns one
 `HarnessFloor` per row that applies. The guards are the folders whose
-content is never run, given by the caller exactly as the host-level update
-does today (`ahoy.HostGuards(cwd, dir)`, `internal/surface/cli/update_level.go`,
-lines 65 to 66), so a harness command that resolves inside the checkout the
+content is never run, made by the caller through `ahoy.HostGuards`, the
+call the host-level update makes today (`internal/surface/cli/update_level.go`,
+lines 65 to 66). `runVersion` makes them from the `cwd` it already holds,
+whose `os.Getwd` error already ends the command (`version.go`, lines 121 to
+124), never by copying `update_level.go`'s line 64, which discards that error:
+an empty `cwd` would give no guard for the working folder, so the reading is
+never made without one (dcn-2612092011283513). A harness command that resolves inside the checkout the
 check runs from is refused by admission and reads as not checked, never run
-(open design question 2). `TestHarnessCommandAdmission` holds that case: a
-fake `claude` inside a git checkout, its folder on the search path by absolute
-path, `update --check --json` run from that checkout, reads `not_checked`, and
-the fake's marker file is never written:
+(open design question 2). Two tests hold that case, one per step. In the
+core, `TestHarnessCommandAdmission` (step 1, `internal/core/ahoy`): a fake
+`claude` that writes a marker file when run, placed inside a temporary git
+checkout, its folder on the search path by absolute path, and
+`CheckHarnessFloors(guards)` called with `ahoy.HostGuards(cwd)` for a `cwd`
+inside that checkout, gives the `claude` row `not_checked` with the refused
+reason, and the marker file is never written. At the command,
+`TestUpdateCheckNeverRunsAHarnessInsideTheCheckout` (step 2,
+`internal/surface/cli`): the same fake and checkout, `update --check --json`
+run from that checkout, gives a `harnesses` entry for `claude` reading
+`not_checked` with the refused reason, and the marker file is never written.
+The core test proves admission refuses what it is handed; only the command
+test holds the front door handing it the guards, since every other command
+test puts its fake harness outside any checkout. It is watched fail first
+with `runVersion` passing no guards (the marker file is written), and passes
+with `ahoy.HostGuards(cwd)`. The verdicts are:
 
 | Row | Verdict | Fields set |
 | --- | --- | --- |
@@ -323,8 +346,11 @@ install shape (open question 3, as revised), held by two core tests.
   `claude-code@latest`; `/usr/local/Cellar/example-tool/2.0.1/bin/example`
   names `example-tool`; `/usr/local/bin/claude` and the empty path are under
   no prefix; the bare prefix, and a segment holding a space, a `;`, a
-  backtick, a `$`, an ESC byte, a leading `-`, a non-ASCII letter or an
-  upper-case letter with fold off, are under a prefix and name nothing; a case-variant `/opt/homebrew/CASKROOM/Claude-Code/...`
+  backtick, a `$`, an ESC byte, a leading `-` or an
+  upper-case letter with fold off, are under a prefix and name nothing; a
+  segment holding the Kelvin sign (U+212A, which folds to `k`) and one
+  holding the Cyrillic `ж` (which folds to no ASCII letter) are under a
+  prefix and name nothing, with fold on and with fold off; a case-variant `/opt/homebrew/CASKROOM/Claude-Code/...`
   names `claude-code` with fold on and is under no prefix with fold off. The
   versions are made up.
 - `TestHarnessUpdateStepFollowsInstallShape`, in `internal/core/ahoy`: with
@@ -355,7 +381,11 @@ adapter), no `opencode` on the search path (adapter, command absent), and a
 fake `claude` printing `unknown` (no version printed). Each reads
 `not_checked` with its own reason, in the text and the JSON, and none reads
 `at_or_above_floor`. `TestHarnessNotCheckedReasons`, in the core, holds every
-reason the reading can give, the timeout and the refused command included.
+reason the reading can give, the timeout and the refused command included;
+`TestHarnessCommandAdmission`, in the core, and
+`TestUpdateCheckNeverRunsAHarnessInsideTheCheckout`, at the command, hold
+the refused command for a harness inside the checkout the check runs from,
+never run (the Approach's admission paragraph).
 
 **H5.** `TestUpdateCheckObjectIsUnchanged` compares the `check` object, taken
 from the JSON as raw bytes, with
@@ -444,7 +474,7 @@ Each is designed to the marked option, and the reason is given beneath it.
 ## Footprint
 
 - packages: internal/core/ahoy, internal/core/runner, internal/core/installshape, internal/core/update, internal/surface/cli, commands/update.md, docs/how-to, docs/reference, .abcd/development/brief/04-surfaces
-- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHomebrewNamesThePackageFromThePath, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestPlanRefusesBrewCellarPath, TestPlanBrewCellarFoldsCaseOnFoldingFS, TestARunningFileAnotherMechanismOwnsIsRefused and TestNextStepRelaysThePlanRemedyForEveryOtherShape (all unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
+- tests: TestHarnessTableCoversEveryAdapter, TestHarnessFloorVerdicts, TestHomebrewNamesThePackageFromThePath, TestHarnessUpdateStepFollowsInstallShape, TestHarnessVersionsCompareAsNumbers, TestHarnessNotCheckedReasons, TestHarnessCommandAdmission, TestHostVersionWarning (unchanged), TestPlanRefusesBrewCellarPath, TestPlanBrewCellarFoldsCaseOnFoldingFS, TestARunningFileAnotherMechanismOwnsIsRefused and TestNextStepRelaysThePlanRemedyForEveryOtherShape (all unchanged), TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckNeverRunsAHarnessInsideTheCheckout, TestUpdateCheckObjectIsUnchanged, TestOnlyUpdateCheckTouchesTheNetwork (unchanged), TestUpdateCheckDocsAddNoAllowEscape; the command reference's drift test after regeneration; docs-lint and record-lint clean; the dated receipt in the local tier
 
 ## Steps
 
@@ -457,7 +487,7 @@ Each is designed to the marked option, and the reason is given beneath it.
 2. The update check carries the harness lines
    - criteria: H1, H2, H3, H4, H5
    - packages: internal/surface/cli, docs/reference, commands/update.md
-   - tests: TestUpdateCheckObjectIsUnchanged, its testdata captured from the base in the step's first commit; TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, each watched fail first; TestOnlyUpdateCheckTouchesTheNetwork unchanged; the command reference regenerated with `go generate ./internal/surface/cli`
+   - tests: TestUpdateCheckObjectIsUnchanged, its testdata captured from the base in the step's first commit; TestHarnessLinesNeverGoOnline, TestUpdateCheckWarnsBelowTheFloor, TestUpdateCheckQuietAtOrAboveTheFloor, TestUpdateCheckNamesUncheckedHarnesses, TestUpdateCheckNeverRunsAHarnessInsideTheCheckout, each watched fail first; TestOnlyUpdateCheckTouchesTheNetwork unchanged; the command reference regenerated with `go generate ./internal/surface/cli`
    - lands after step 1
    - needs: 1
 3. The how-to, the brief, the receipt and the close
