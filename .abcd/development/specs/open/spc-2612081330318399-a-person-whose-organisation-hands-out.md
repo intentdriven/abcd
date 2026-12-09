@@ -108,7 +108,7 @@ documentation differ, the probe wins.
   `write_file` deny rules to what a command itself reads and writes; whether
   its rule vocabulary has a path pattern that covers a folder while leaving one
   inside it open; whether agy logs its settings; where a home's sign-in lies and what the sign-in writes into
-  the profile; whether agy expands an include (`@[label](path)`) in `AGENTS.md`
+  the profile; whether agy expands an include (`@[label]` then a path) in `AGENTS.md`
   that leaves the tree, and against which folder it resolves a relative
   include in a nested file (dcn-2612090300303587); how agy reads an include
   whose path holds a parenthesis (dcn-2612090312112363); whether agy reads a

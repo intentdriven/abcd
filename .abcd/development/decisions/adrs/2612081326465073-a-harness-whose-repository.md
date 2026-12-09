@@ -102,7 +102,7 @@ only on these four terms.
    cannot be kept out (for agy: `AGENTS.md` and `GEMINI.md`) are accepted, and
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
-   the guard. Their includes (for agy, `@[label](path)`) are followed
+   the guard. Their includes (for agy, `@[label]` then a path) are followed
    recursively, to a depth of at most eight, each resolved through links: a
    relative path both against the folder of the file holding it and against
    the tree root, since the harness documents no base for includes, either

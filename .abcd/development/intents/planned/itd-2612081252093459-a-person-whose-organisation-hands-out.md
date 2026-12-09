@@ -62,7 +62,7 @@ production_mode: hand-written
 - **Given** such a folder only in a directory above the tree, **when** the launch is asked for, **then** the launch goes ahead.
 - **Given** a tree whose root is not a git working tree's root, **when** the launch is asked for, **then** it is refused before agy starts.
 - **Given** a tree holding, of agy's customizations, only `AGENTS.md` and `GEMINI.md`, **when** a run on it ends, **then** the run's record names both as repository rules read.
-- **Given** a tree whose `AGENTS.md`, directly or through a file it includes, holds an include (`@[label](path)`) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a tree whose `AGENTS.md`, directly or through a file it includes, holds an include (`@[label]` then a path) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
 - **Given** a `.gemini/` that an earlier launch of the same lane run created in the tree, in a lane run where no launch yet held the shell or file writes, unchanged since that launch ended, **when** the lane's next launch is asked for, **then** it goes ahead.
 - **Given** a run under the guard hook, **when** agy asks a file tool to write a file that creates or changes a customization folder in the tree or a directory the launch adds, whatever its case, **then** the hook denies it.
 - **Given** a run under the guard hook, **when** agy asks to run a command that creates or changes such a folder in the tree or a directory the launch adds, **then** the hook denies it.
