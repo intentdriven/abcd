@@ -68,7 +68,13 @@ func (c *ClaudeCLI) probeLimit(ctx context.Context, ledger *Ledger, model string
 	}
 	req := Request{Role: "limit-probe", Brief: filepath.Join(dir, "brief.md"), Receipt: filepath.Join(dir, "receipt.json"),
 		Dir: dir, SessionID: "limit-probe", Timeout: limitProbeTimeout, Model: model}
-	args := append(c.walledFlags(req), "--", limitProbePrompt)
+	// The probe is a walled launch too: past the cap it starts nothing rather than
+	// launching with the account-synced plugins left on (iss-2612081401038761).
+	synced, serr := syncedSettings(p.Dir)
+	if serr != nil {
+		return false, fail(Claude, ReasonRefused, "%s", serr.Error())
+	}
+	args := append(c.walledFlags(req, synced), "--", limitProbePrompt)
 	// The probe spends the same subscription as a stage, so its launch is written
 	// to the same ledger, and one the ledger cannot hold is not started.
 	var res procResult

@@ -102,7 +102,9 @@ start abcd cannot see.
   are printed, never a value.
 
 It holds no settings file, no server and no server's tool, no browser tool, no plugin
-but the host's own, and none of the person's instructions, memory, skills or connected
+but the host's own (each plugin the host synced from the account into the profile is
+turned off by name, and one the launch loaded all the same refuses the start, named as
+synced from the account), and none of the person's instructions, memory, skills or connected
 services. No repository file starts a session, and none adds a tool to one.
 
 ## The copy of abcd its hooks run

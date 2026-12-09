@@ -94,6 +94,43 @@ func StartLines(p Plan, f Frame) []string {
 	return lines
 }
 
+// What an interrupt does, said in one line after the yes
+// (spc-2611251808081374 step 3; dcn-2612022238189428; dcn-2612080930210919).
+// The wording turns on whether the drive reads keys, which it does only where
+// it draws the board: the plain look writes lines and reads no key. Each is
+// under 50 columns.
+const (
+	// InterruptKeys is the line where keys are read: q or the first Ctrl-C
+	// opens the stop question, and a second Ctrl-C within two seconds stops
+	// the drive now.
+	InterruptKeys = "q or Ctrl-C asks first; Ctrl-C twice stops now"
+	// InterruptNoKeys is the line where no key is read: a pipe, an input that
+	// is not the output's terminal, TERM dumb or unset, the plain look, or
+	// headless.
+	InterruptNoKeys = "Ctrl-C: stop after this lane; twice: stop now"
+)
+
+// InterruptLine is the line after the yes that says what an interrupt does:
+// keys says whether the drive reads keys.
+func InterruptLine(keys bool) string {
+	if keys {
+		return InterruptKeys
+	}
+	return InterruptNoKeys
+}
+
+// StopPlanLabel and StopPlanText are the full plan's `stop` line, both cases
+// in one: the plan every start writes to the log, so a log says what an
+// interrupt did whichever way the drive was started.
+const (
+	StopPlanLabel = "stop"
+	StopPlanText  = "where the board is drawn, q or Ctrl-C asks first whether to stop after the lane in hand, stop now or keep going, " +
+		"and Ctrl-C twice within two seconds stops now; " +
+		"where no key is read (the plain look, a pipe or another terminal), Ctrl-C stops after the lane in hand, " +
+		"a second stops now and a third kills; " +
+		"a termination or a hang-up stops now, and a further signal kills"
+)
+
 // whole is f for the start's lines and the log's: a window narrower than 50
 // columns, which the start was not written to fit, is drawn for as plain
 // output is, so nothing in those lines is cut. The look and the locale stay.

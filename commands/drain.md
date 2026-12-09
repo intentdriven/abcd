@@ -354,7 +354,15 @@ hold. A profile is a separate login and settings on this one account, not a boun
 stage's shell reads what this account can. Each stage's agent holds only the file and
 shell tools its launch names, starts from an allow-list of variables, reads settings
 from that directory alone, and starts only while those settings and abcd's binary
-are as they were at the start. Its shell's home is emptied at each launch. A file tool
+are as they were at the start. The harness syncs the plugins a person keeps in their
+account into every login, this one among them, so each launch turns off by name every
+account-synced plugin it finds in that directory, read afresh before the launch, and a
+login naming more than 256 starts no launch, saying so. Each stage, like the live check,
+reads the plugins its own launch reports loading: one not the harness's own (an
+account-synced one synced during that launch itself among them) fails the stage, named as
+synced from the account where it was, and starting the drive again turns it off. A stage
+whose launch reports no plugins list, writes a report that cannot be read, or writes none
+fails too, unless it already failed for its own reason. Its shell's home is emptied at each launch. A file tool
 writes only in the stage's working tree and run directories. A file tool, and a shell
 line the guard can read, does not reach the profile's directory, and such a line starts
 no program it makes itself. The driver's commit, merge and
@@ -440,24 +448,26 @@ stands above the header, with `abcd drain` beside it. Output that is not a termi
 no logo, and the header gives the time in UTC with its zone. The full plan and the
 header head the log.
 
-**What it draws.** At a terminal it reads, it keeps a region at the foot of the window
-and redraws it in place: a card for the lane in hand (the lane's mark, short id, title
-and age; the stages done; the latest failed round and its reason; the stage running,
-its round, how long it has run and the agent's last activity; what follows), a key bar
-(`C-c stop`), and a status bar on the last row with the state's word, its elapsed time
-and the act where the state names one, the issues taken, landed, in hand and queued, how many are yours, and the
-clock. Before the first lane opens, the counts give way to the stage: `judging 988 issues`
-while the drain judges (the count the header named, until a judgement counts again), and
-`no lanes yet` in a wait. Each judge the drive starts says the issue it judges
+**What it draws.** At a terminal it reads, it keeps a board at the foot of the window
+and redraws it in place: a header naming the drive's end and how long it has run, the
+counts on one line (landed, yours, queued), a row for each run in hand with its stage
+and age, the runs that ended in the last hour, and a key line (`↑↓ select  ⏎ open
+y yours  e ended  l log  C-c stop`). Enter opens the selected run: its stages with their
+times, the agent calls of the one running and its last three actions. `y` lists what is
+yours in groups, `e` every run that ended, and Esc goes back. Before the first lane the
+board names the stage in place of the runs: `judging 988 issues` while the drain judges,
+and `no lanes yet` in a wait. Each judge the drive starts says the issue it judges
 (`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
 decision, so a lane can open on it`, `... it needs a person's decision (user-visible), so it
-is handed back`, or that it gave no answer and why). Above the region each issue that reaches an outcome takes two lines: its mark
-and title, then what became of it (`PR #<n>: landed in <time>`, with the retries;
-what is asked of you; or why it was set aside). Nothing wraps: a narrow window cuts
-each line and sheds the card before the bars. A line the drive writes to standard
-error lands above the region. A key typed during the drive does nothing and is not
-echoed. After the end, the closing summary stands below the last region: the state
-and how long the drive ran, the counts, each issue's outcome, then what is yours with
+is handed back`, or that it gave no answer and why). A run that ends becomes a row of
+the board's ended runs. In plain lines each issue that reaches an outcome takes two
+lines: the time, its mark, its id and what became of it, then its title beneath. Nothing wraps: a narrow window cuts
+each line and sheds the board's oldest rows first, keeping the header, the counts and
+the key line. A line the drive writes to standard error lands above the region. A key
+typed during the drive is not echoed, and one the board does not take does nothing.
+After the end, the closing summary stands below the last region: the state
+and how long the drive ran, the counts, each issue's outcome (`PR #<n>: landed in <time>`,
+with the retries; what is asked of you; or why it was set aside), then what is yours with
 its whole id, what is asked and the command, and below that how the drive ended, with
 any command to resume it whole on a line of its own.
 
@@ -849,21 +859,58 @@ line that names a file says what it holds in plain words, such as `the live chec
 output is kept at .abcd/.work.local/logs/drive-suspect-live-proof-<time>.jsonl`; the
 kind's own name stays in the file's.
 
-The first interrupt, hang-up or termination is a stop, said before anything the stop
-brings: before the drive's first move, one line (`stopping; press Ctrl-C again to quit
-now`), and the end below it says nothing started; after it, two short lines (`stopping
-after each agent's call; the end says what is kept`, then `press Ctrl-C again to quit
-now`). The agent in a call finishes
-that call, the lane's uncommitted work is saved aside, its reservation is released, the
-lane stays on its branch, and the last lines name the run, the lane and
-`abcd drain --drive`, which takes the run over and resumes it, because that terminal's
-person is the one who stopped it. Where the stop cannot be applied to a run, such as one
-whose file states another version and that the drive could not claim, the drive releases
-nothing of it: the run keeps its reservation, left to lapse at its lease unless a live
-driver renews it (where only some of its holds could be left, a renewal of the run keeps
-every one), and the last lines say when it lapses.
-A second signal kills the running agent's process group and exits at once, naming
-when the reservation lapses.
+A drive stops in one of two ways. A stop after the lane in hand lets that lane run to
+its end, its waits kept, opens no further lane and takes no new release; the drive then
+ends with exit 0, its drain left open for the next `abcd drain --drive`, and its last
+lines say who set the stop and when, with the command that carries the drive on. Until
+the lane has ended the stop can be withdrawn, and the drive opens lanes again. A stop
+now is the stop as it always was: the agent in a call finishes that call, the lane's
+uncommitted work is saved aside, its reservation is released, the lane stays on its
+branch, and the last lines name the run, the lane and `abcd drain --drive`, which takes
+the run over and resumes it, because that terminal's person is the one who stopped it.
+A stop now is said before anything it brings, the stop waiting on its notice for a
+second at most: before the drive's first move, one line (`stopping; press Ctrl-C again
+to quit now`), and the end below it says nothing started; after it, two short lines
+(`stopping after each agent's call; the end says what is kept`, then `press Ctrl-C again
+to quit now`).
+Where the stop cannot be applied to a run, such as one whose file states another version
+and that the drive could not claim, the drive releases nothing of it: the run keeps its
+reservation, left to lapse at its lease unless a live driver renews it (where only some
+of its holds could be left, a renewal of the run keeps every one), and the last lines say
+when it lapses.
+
+What an interrupt does turns on whether the drive reads keys, which it does only where it
+draws the board. Where it reads none (its output is not a terminal, its input is not that
+terminal, `TERM` is `dumb` or unset, or the look is plain),
+the first interrupt is a stop after the lane in hand, and says how to stop now; it
+changes nothing where that stop is already set. The second is a stop now, and says how
+to kill; the drive exits 130 once that stop is done. Any signal after that kills the
+running agent's process group and exits at once, with exit 130, naming when the
+reservation lapses. Where the drive reads keys, `q` on the board or an interrupt from
+any view asks whether to stop after the lane in hand (`a`), now (`n`), or not at all
+(`k`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there exits 0.
+While a stop after the lane is set, the board's `n` stops now and its `k` withdraws the
+stop. An answer that comes within a tenth of a second of the key before it, or in one
+read with other keys, as pasted text does, is not taken, and one line asks for it again. A second interrupt within two seconds of the one that asked is a
+stop now, with exit 130, and a later one asks again; once the drive is stopping now,
+any interrupt kills. A termination or a hang-up is a stop now in either case, with exit
+143 or 129, and a further signal kills. Before the drive's loop begins, during the start
+and its live proof, there is no lane in hand: the first signal of any kind is a stop now
+that exits 3, and the second kills. A drive that held an issue back exits 3 however it
+was stopped. A script that signals a drive and tests for exit 3 tests for 130, 143 or
+129 instead. After the yes, under the log's path, one line says what an interrupt does:
+`q or Ctrl-C asks first; Ctrl-C twice stops now` where keys are read, and `Ctrl-C: stop
+after this lane; twice: stop now` where none is read. The full plan's `stop:` line says
+both cases, and the log of every start holds it.
+
+Ctrl-Z pauses the drive. Before it stops, it stops every agent and preflight process
+group it started, which the terminal's own stop does not reach, and writes a short paused
+screen naming the runs in hand; `fg` continues them all, and one line says how long the
+drive stood paused (`Running again > paused 9m`). A start in the same checkout while a
+drive is paused says a drive is paused in another window, with its pid, and that `fg`
+there resumes it and Ctrl-C there stops it. On the board, `s` in an opened run, confirmed
+with `y`, stops that run alone at its next step: its branch is kept, its reservation is
+released, and the drive goes on to its next issue.
 
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what

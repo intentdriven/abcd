@@ -1,0 +1,6 @@
+---
+id: dcn-2612050819359469
+slug: the-full-screen-view-of
+date: 2026-12-05
+---
+2026-12-05 — The full-screen view of spc-2611251808081374 step 6 settles four points the spec leaves open. (1) An issue passed over stands in the done group with its two outcome lines, since the drive has finished with it for this run, and a set-aside issue stands in waiting, since a set-aside lane is tried again; the cost is that done holds an issue that did not land, which its outcome line says. (2) A row is new when its issue reached the group it stands in after the last look (its outcome's time, its wait's start, or the latest of its opening and the end of a wait), and the title bar's catch-up counts the outcomes reached since then; Open sets the reference to the previous look and both Open and Close record the last look, so the catch-up counts from when the person last had the view open. (3) The model carries no list of the eligible issues, so Commander.SetQueued takes the drain's list from the surface; until it is given, the queued group is headed by the model's count alone, as an estimate with no rows. (4) In one pane, Enter on the list swaps it for the quick view and Esc swaps back, before any deeper level. Each is reversed by editing runGroup, entered, SetQueued or Commander.in and back in internal/surface/cli/drivescreen/commander.go and the tests that pin them.

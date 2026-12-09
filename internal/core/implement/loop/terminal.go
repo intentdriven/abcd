@@ -67,6 +67,11 @@ const (
 	// drive passed over, since it may not save them (PassedLane): the drain stays open,
 	// and a drive that may save them takes them up.
 	TerminalPassedLanes = "passed-lanes"
+	// TerminalAfterLane: the stop after the lane in hand was asked (AfterLane),
+	// and the drive drives no lane: a bound the person set, as --until is,
+	// with nothing left on a branch. The drain stays open, so the next drive
+	// carries it on.
+	TerminalAfterLane = "after-lane"
 )
 
 // PassedLane is a lane a drive passed over: its run's file states another schema
@@ -289,6 +294,13 @@ type TerminalOptions struct {
 	// typed, and nil Folded is called with nothing.
 	Carried DrainCounts
 	Folded  func(DrainCounts)
+	// AfterLane holds the ask to stop after the lane in hand (afterlane.go),
+	// which the surface sets and withdraws; nil means no one can ask. One
+	// value serves one drive: it refuses every ask once the drive has ended.
+	AfterLane *AfterLane
+	// LaneStop holds the person's asks to stop one run while the drive goes
+	// on (lanestop.go); nil means no one can ask.
+	LaneStop *LaneStop
 }
 
 // errRunStateChanged is a run whose state changed while nothing of the driver's
@@ -543,6 +555,19 @@ type terminal struct {
 	lastFolded  bool
 	// ev is what the drive keeps for the typed events it hands (driveevent.go).
 	ev driveEvents
+	// The stop after the lane in hand (afterlane.go). driving is set while
+	// driveLane drives a lane, and laneHeld while the last move or lane left
+	// a lane in progress the drive drives: with neither, a wait only precedes
+	// a lane that will never open while the ask is set, and an ask ends it
+	// (waitCut). sleepCut is that, for the sleep in progress. after is the
+	// goroutine that hands each change's event on as it comes.
+	driving  bool
+	laneHeld bool
+	sleepCut bool
+	after    afterWatch
+	// stateNext is when the value last stored said the drive would write
+	// again, which a rewrite for the ask keeps.
+	stateNext time.Time
 }
 
 // laneBlock is where a lane waits on what the drive cannot end, and since when.
@@ -666,7 +691,13 @@ const startRetireTries = 3
 func newTerminal(repoRoot string, o TerminalOptions) *terminal {
 	t := &terminal{repoRoot: repoRoot, o: o, minted: map[string]bool{}, bases: map[string]string{}}
 	if t.o.Sleep == nil {
-		t.o.Sleep = func(ctx context.Context, d time.Duration) { sleepOr(ctx, d, o.Stop, t.stopHolds) }
+		t.o.Sleep = func(ctx context.Context, d time.Duration) {
+			// An ask to stop after the lane ends a wait that only precedes a
+			// lane that will never open at once (waitCut).
+			ctx, cancel := t.cutOnAsk(ctx)
+			defer cancel()
+			sleepOr(ctx, d, o.Stop, t.stopHolds)
+		}
 	}
 	t.o.Options.driverIsSelf = true
 	// A person's stop ends every sweep the drive runs on its own, a lane's
@@ -795,6 +826,19 @@ var statusWord = regexp.MustCompile(`^[0-9]{3}$`)
 // say prints one line, a note (driveevent.go).
 func (t *terminal) say(format string, args ...any) {
 	t.emit(DriveEvent{Kind: EventNote, Sentence: fmt.Sprintf(format, args...)})
+}
+
+// sayToLog is a note for the log alone: a quiet one, which no screen shows
+// (the 8 Dec ruling on the live drive screen). The fast-forward's lines and the
+// let-go of a run past its lease are housekeeping a person reads in the log.
+// A run handed no Event has its lines alone, no screen and no log apart, so
+// the line is said there as it always was.
+func (t *terminal) sayToLog(format string, args ...any) {
+	if t.o.Event == nil {
+		t.say(format, args...)
+		return
+	}
+	t.emit(DriveEvent{Kind: EventNote, Quiet: true, Sentence: fmt.Sprintf(format, args...)})
 }
 
 func (t *terminal) stopped() bool {
@@ -990,6 +1034,16 @@ func (t *terminal) haltOnSignal() {
 // from the wait its caller named (waitFor), measured from when anything last moved
 // (stillSince), and due again at the stretch's end.
 func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
+	// A wait that only precedes a lane that will never open is not begun
+	// while the stop after the lane is asked, and ends at once when it is
+	// (waitCut); the lane in hand's waits are kept.
+	cut := t.waitCut()
+	if cut && t.asking() {
+		t.wait = driveWait{}
+		return
+	}
+	t.sleepCut = cut
+	defer func() { t.sleepCut = false }()
 	now := t.now()
 	if t.bounded() {
 		d = min(d, max(t.o.Until.Sub(now), 0))
@@ -1004,13 +1058,13 @@ func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
 	t.renewHeld()
 	t.showWait(w, min(d, terminalRenewEvery))
 	for d > 0 {
-		if t.stopHolds() {
+		if t.stopHolds() || (cut && t.asking()) {
 			return
 		}
 		step := min(d, terminalRenewEvery, max(end.Sub(t.now()), time.Second))
 		t.o.Sleep(ctx, step)
 		d -= step
-		if ctx.Err() != nil || t.stopped() || t.stopHolds() {
+		if ctx.Err() != nil || t.stopped() || t.stopHolds() || (cut && t.asking()) {
 			return
 		}
 		t.renewHeld()
@@ -1355,6 +1409,12 @@ func (t *terminal) rewriteState(next time.Duration) {
 // holds stateMu.
 func (t *terminal) storeState(now time.Time, next time.Duration) {
 	every := next + driveStateMargin
+	// The ask to stop after the lane rides on every value but a stopped one
+	// (afterlane.go).
+	t.state.StopAfter = nil
+	if ask, ok := t.afterAsked(); ok && t.state.State != DriveStopped {
+		t.state.StopAfter = &ask
+	}
 	stored, err := writeDriveState(t.repoRoot, t.state, now, every)
 	if err != nil {
 		stored = storedDriveState(t.state, now, every)
@@ -1365,6 +1425,7 @@ func (t *terminal) storeState(now time.Time, next time.Duration) {
 	} else {
 		t.stateErr = ""
 	}
+	t.stateNext = stored.Next
 	if t.o.State != nil {
 		t.o.State(stored)
 	}
@@ -1435,6 +1496,12 @@ func lastRefused(repoRoot, runID string) *LaneRefused {
 // run is the loop.
 func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	t.ctx = ctx
+	// Each change to the ask to stop after the lane is handed on as it comes
+	// (afterlane.go); the drive's end stops the watch, and so does every way
+	// out of run, a refused start's included, so no watch outlives the run
+	// (endAfterLane is done once, whichever comes first).
+	t.watchAfterLane()
+	defer t.endAfterLane()
 	// The state names this process from the start, over what an earlier drive left.
 	t.showWorking(driveOnStart)
 	t.joinSharedRun()
@@ -1469,12 +1536,20 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if ended := t.boundEnded(ctx); ended != "" {
 			return t.ended(ended), nil
 		}
+		// Before the first move no lane is in hand, so an ask to stop after the
+		// lane ends the drive here.
+		if t.endsAfterLane() {
+			return t.ended(TerminalAfterLane), nil
+		}
 		t.waitFor(driveOnHeld, time.Time{}, driveAct{})
 		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
 			return t.ended(TerminalWaited), nil
 		}
 		if ended := t.boundEnded(ctx); ended != "" {
 			return t.ended(ended), nil
+		}
+		if t.endsAfterLane() {
+			return t.ended(TerminalAfterLane), nil
 		}
 	}
 	t.setHold(id)
@@ -1504,10 +1579,14 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 	if t.o.Resumed {
 		t.reportHeldBack()
 	}
-	if ended, err := t.takeEarlier(ctx); err != nil {
-		return t.ended(TerminalRefused), err
-	} else if ended != "" {
-		return t.ended(ended), nil
+	// No earlier run is taken up while the stop after the lane is asked: the
+	// first move then ends the drive.
+	if !t.asking() {
+		if ended, err := t.takeEarlier(ctx); err != nil {
+			return t.ended(TerminalRefused), err
+		} else if ended != "" {
+			return t.ended(ended), nil
+		}
 	}
 	for {
 		if ended := t.boundEnded(ctx); ended != "" {
@@ -1523,7 +1602,8 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		// checkout to origin's tip where that is safe (boundaryFastForward),
 		// before it looks for a release, so a drive that starts itself again
 		// for one starts from the checkout as it now stands.
-		if t.ffDue && !t.inHand {
+		// Not while the stop after the lane is asked: no lane follows it.
+		if t.ffDue && !t.inHand && !t.asking() {
 			t.ffDue = false
 			ended, err := t.boundaryFastForward(ctx)
 			if err != nil {
@@ -1533,7 +1613,10 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 				return t.ended(ended), nil
 			}
 		}
-		if t.boundaryDue && t.o.AtBoundary != nil && !t.boundaryHeld() {
+		// No new release is taken while the stop after the lane is asked, so
+		// the ask never crosses a re-execution; once withdrawn, the boundary
+		// is due again.
+		if t.boundaryDue && t.o.AtBoundary != nil && !t.asking() && !t.boundaryHeld() {
 			t.boundaryDue = false
 			t.heldSince = time.Time{}
 			took := false
@@ -1549,6 +1632,9 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		t.settleOutage(ctx)
 		t.judge = JudgeOutcome{}
 		t.blames = nil
+		// The ask to stop after the lane, as it stands now, is written on the
+		// lanes in progress and given to this move (DrainOptions.NoNewLanes).
+		t.noteAfterLane()
 		var res DrainResult
 		t.ticking(func() { res, err = Drain(t.repoRoot, t.o.Options, t.o.Drain) })
 		t.endCall()
@@ -1566,6 +1652,10 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			// A push or fetch origin refused while reserving may pass; under a
 			// bound that is waited out, as a peer's hold is.
 			if r, ok := AsRefusal(err); ok && (r.Contention || (t.bounded() && r.originUnread)) {
+				// With no lane in hand there is nothing to wait for under the ask.
+				if t.o.Drain.NoNewLanes && !t.laneHeld && t.endsAfterLane() {
+					return t.ended(TerminalAfterLane), nil
+				}
 				on := driveOnHeld
 				if r.originUnread {
 					on = driveOnOrigin
@@ -1598,6 +1688,10 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		}
 		t.boundaryDue, t.ffDue = true, true
 		t.inHand = res.Judging != nil
+		// The lane the move names is held only while its run is still in
+		// progress: a move the pace window held routes no lane, and names one
+		// that may have landed (afterlane.go).
+		t.laneHeld = res.Lane != nil && (t.o.AfterLane == nil || t.laneInProgress(res.Lane.RunID))
 		// What was given once is taken once: the skips. The pace flags are
 		// kept for each drain the drive begins, and given to no drain in
 		// progress (DrainOptions.paceNewOnly).
@@ -1612,6 +1706,17 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			t.counted()
 		}
 		t.sayMove(res)
+		// A move made under the ask to stop after the lane that holds no lane
+		// the drive drives ends the drive: DrainResult.Lane names the lane in
+		// progress, never one passed over, and laneHeld whether its run still
+		// is. The drain stays open. An ask withdrawn since the move goes round
+		// again, and the next move opens lanes.
+		if t.o.Drain.NoNewLanes && res.Stopped == "" && !t.laneHeld {
+			if t.endsAfterLane() {
+				return t.ended(TerminalAfterLane), nil
+			}
+			continue
+		}
 		if res.Stopped != "" {
 			ended, goOn := t.drainEnded(res)
 			if !goOn {
@@ -1713,6 +1818,7 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		// A lane the take-up in driveLane has just passed over is not in hand, so a new
 		// release does not wait on it.
 		t.inHand = !t.passedLane(res.Lane.RunID) && t.laneInProgress(res.Lane.RunID)
+		t.laneHeld = t.inHand
 	}
 }
 
@@ -1983,7 +2089,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
-		t.say("%s", ffMovedLine(res))
+		t.sayToLog("%s", ffMovedLine(res))
 		now, err := readRemoteIdentity(t.repoRoot)
 		if err != nil {
 			return nil, ffHold{}, res.From, err
@@ -2049,7 +2155,7 @@ func (t *terminal) letGoAllForFF(gone []ffRun) {
 	}
 	if earlier > 0 && !t.ffEarlierSaid {
 		t.ffEarlierSaid = true
-		t.say("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
+		t.sayToLog("%d %s an earlier drive let go %s let go for the fast-forward; `abcd implement status` lists %s", earlier, plural(earlier, "run", "runs"), plural(earlier, "stays", "stay"), plural(earlier, "it", "them"))
 	}
 }
 
@@ -2148,7 +2254,7 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 	switch res.Outcome {
 	case ffMoved:
 		t.ffNoted = ""
-		t.say("%s", ffMovedLine(res))
+		t.sayToLog("%s", ffMovedLine(res))
 		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
 			return ended, err
 		}
@@ -2279,7 +2385,7 @@ func (t *terminal) sayFF(key string, lines ...string) {
 	}
 	t.ffNoted = key
 	for _, line := range lines {
-		t.say("%s", line)
+		t.sayToLog("%s", line)
 	}
 }
 
@@ -2373,7 +2479,9 @@ func (t *terminal) letGoForFF(r ffRun) bool {
 	} else {
 		line += "; " + t.ffWhoseNext(r)
 	}
-	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Sentence: line})
+	// The let-go goes to the log alone where a drive hands its events to one, as
+	// sayToLog's lines do; a terminal with only Say has no other place to say it.
+	t.emit(DriveEvent{Kind: EventNote, Issue: r.run.Key, Run: r.run.RunID, Detail: detail, Host: host, Quiet: t.o.Event != nil, Sentence: line})
 	return false
 }
 
@@ -2663,6 +2771,9 @@ func drainMoved(res DrainResult) bool {
 // next move has something to say about it. It returns why the run ends, "" to
 // go on to the next move.
 func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) {
+	// The lane in hand's waits are kept under the ask to stop after it.
+	t.driving = true
+	defer func() { t.driving = false }()
 	// A marked run stops the drive under any bound, before any count or wait.
 	if err := driveStopRefusal(runID); err != nil {
 		t.stoppedBy(err)
@@ -2725,6 +2836,15 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			t.stoppedBy(err)
 			return TerminalWall, nil
 		}
+		// A stop of this run alone, asked from the drive's screen, is taken
+		// here, between its steps, and the drive goes on to its next issue.
+		if at, ok := t.o.LaneStop.take(runID); ok {
+			t.stopLane(runID, at)
+			return "", nil
+		}
+		// The ask to stop after the lane is written on the lane before each
+		// step, so a lane in progress carries it as it comes.
+		t.noteAfterLane()
 		t.settleOutage(ctx)
 		if t.loginEnded() {
 			return TerminalWall, nil
@@ -3504,7 +3624,9 @@ func (t *terminal) startJudge(issue string) {
 	issue = termsafe.Sanitize(issue)
 	t.beginCall("the " + RoleDrainJudge + " over " + issue)
 	// No Issue on the event: a judge is no lane, and a display files an event that names one as a run.
-	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Sentence: "judging " + issue}
+	// Quiet: the judge's start goes to the log alone (the 8 Dec ruling); a
+	// run handed no Event, which has its lines alone, says it as before.
+	e := DriveEvent{Kind: EventNote, Role: RoleDrainJudge, Quiet: t.o.Event != nil, Sentence: "judging " + issue}
 	t.setCall(e)
 	t.emit(e)
 }
@@ -3561,7 +3683,9 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 	lane, _ := laneOf(run, res.Lane)
 	t.resumed(DriveEvent{Kind: EventResumed, Issue: run.Key, Run: runID, Lane: res.Lane})
 	if res.Route != nil {
-		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
+		// Each agent call is counted on the run's screen and said in the log alone where
+		// a drive hands its events to one; a terminal with only Say says it, as before.
+		t.emit(DriveEvent{Kind: EventAgentCall, Issue: run.Key, Run: runID, Lane: res.Lane, Quiet: t.o.Event != nil, Sentence: fmt.Sprintf("%s %s: an agent ran on %s", runID, res.Lane, res.Route.Ran)})
 	}
 	// A round recorded on any step the drive says is said, once, whether or not
 	// an agent ran on this one; one recorded on a step it did not say is said
@@ -4526,6 +4650,11 @@ func (t *terminal) setAsideAmong(lanes []DrainLane) bool {
 // retryDue reports whether lanes are set aside and it is time to try them again: at once
 // the first time no other lane is in progress, and then once an hour.
 func (t *terminal) retryDue() bool {
+	// A lane set aside is given no further try while the stop after the lane
+	// in hand is asked.
+	if t.asking() {
+		return false
+	}
 	return len(t.setAside) > 0 && !t.now().Before(t.nextRetry)
 }
 
@@ -5503,6 +5632,9 @@ func lapsesUnless(r claim.Reservation, read bool, unless string) string {
 // kill or a signal whose stop could not be applied to its run (unstopped), when its
 // reservation lapses. A stop from elsewhere names its own remedy.
 func (t *terminal) ended(why string) (res TerminalResult) {
+	// The ask to stop after the lane ends with the drive: no ask or withdrawal
+	// is taken from here on, and what came before is handed on and written.
+	t.endAfterLane()
 	defer t.leaveSharedRun()
 	defer func() { t.showEnded(res) }()
 	if why == TerminalWall && t.wallEnded != "" {

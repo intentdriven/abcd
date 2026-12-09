@@ -119,6 +119,19 @@ func parseDriveState(data []byte) (DriveState, error) {
 	if s.Written.IsZero() {
 		return DriveState{}, fmt.Errorf("%s names no time it was written, so it is not one a drive wrote", DriveStateRel)
 	}
+	// A stop after the lane names one of the closed list of sources and a
+	// time, as the drive writes it (afterlane.go).
+	if head.Version < driveStopAfterVersion {
+		s.StopAfter = nil
+	}
+	if a := s.StopAfter; a != nil {
+		switch {
+		case !knownSource(a.Source):
+			return DriveState{}, fmt.Errorf("%s names %s as where its stop after the lane came from, which is none of keys, interrupt or app", DriveStateRel, termsafe.DescribeRefused(string(a.Source)))
+		case a.At.IsZero():
+			return DriveState{}, fmt.Errorf("%s names no time its stop after the lane was set, so it is not one a drive wrote", DriveStateRel)
+		}
+	}
 	s.On, s.Do = driveText(s.On), driveText(s.Do)
 	c, note, err := readCheckout(s.Checkout, head.Version)
 	if err != nil {

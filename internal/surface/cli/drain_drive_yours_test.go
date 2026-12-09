@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -690,6 +691,43 @@ func TestTheStatusShowsOnlyAnAskInTheDrivesOwnWords(t *testing.T) {
 		}
 		if own[i] != "" && !strings.Contains(out, "handed back: "+own[i]) {
 			t.Fatalf("the drive's own ask %q is not shown:\n%s", own[i], out)
+		}
+	}
+}
+
+// TestTheStatusReadsNoYoursListThisAccountDoesNotOwn: a yours file another
+// account owns (one root planted) in a folder that is this account's alone is
+// not the drive's and is not read, nor one whose owner the system names not;
+// the folder's own check passes, so the refusal is the file's.
+func TestTheStatusReadsNoYoursListThisAccountDoesNotOwn(t *testing.T) {
+	root := t.TempDir()
+	p := yoursPath(root)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := must(json.Marshal(driveYours{Version: 1, Entries: []driveYoursEntry{
+		{ID: "iss-2611201130458812", Outcome: driveYoursHandedBack, Title: "planted", Route: driveRouteRecord, Target: "itd-2611261007224410", At: yoursAt},
+	}}))
+	if err := os.WriteFile(p, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if y, _, err := readDriveYours(root); err != nil || len(y.Entries) != 1 {
+		t.Fatalf("premise: a list this account owns is read: %+v %v", y, err)
+	}
+	was := driveYoursOwner
+	t.Cleanup(func() { driveYoursOwner = was })
+	for name, owner := range map[string]func(fs.FileInfo) (int, bool){
+		"another account": func(fs.FileInfo) (int, bool) { return driveEuid() + 1, true },
+		"no owner named":  func(fs.FileInfo) (int, bool) { return driveEuid(), false },
+	} {
+		asked := ""
+		driveYoursOwner = func(fi fs.FileInfo) (int, bool) { asked = fi.Name(); return owner(fi) }
+		y, _, err := readDriveYours(root)
+		if err == nil || len(y.Entries) != 0 || !strings.Contains(err.Error(), "is not this account's") {
+			t.Fatalf("%s: a list this account does not own was read: %+v %v", name, y, err)
+		}
+		if asked != driveYoursName {
+			t.Fatalf("%s: the owner asked of was %q, not the yours file", name, asked)
 		}
 	}
 }

@@ -90,8 +90,20 @@ var spawnCacheTrim = func(dir string) error {
 	cmd.Dir = dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, devnull, devnull
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	_, err = startDetached(cmd)
+	return err
+}
+
+// startDetached starts cmd and does not wait for it, returning its pid. It is
+// still this process's child, so it is waited on once it ends, on a goroutine of
+// its own: a drive kicks a trim at a lane's start once an hour and runs for a
+// week, and a child released and never waited on stays in the process table as
+// a defunct child of the drive (iss-2612080850213227). A process that exits
+// first leaves the child to init, which waits on it.
+func startDetached(cmd *exec.Cmd) (int, error) {
 	if err := cmd.Start(); err != nil {
-		return err
+		return 0, err
 	}
-	return cmd.Process.Release()
+	go func() { _ = cmd.Wait() }()
+	return cmd.Process.Pid, nil
 }

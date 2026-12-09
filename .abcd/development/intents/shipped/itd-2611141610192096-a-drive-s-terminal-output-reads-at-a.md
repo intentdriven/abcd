@@ -394,3 +394,10 @@ Scope-condition dispositions:
   evidence: internal/surface/cli/drivescreen/live.go:73 — "// rowsOf is how many rows text takes in a window of f's columns that lays a"
   evidence: internal/surface/cli/drivescreen/live_test.go:260 — "func TestLiveRepaintsOneRegionAfterEveryResize(t *testing.T) {"
 <!-- abcd-review-end receipt=rcp-764082425a2b -->
+
+Note, 2026-12-05: the audit above read d7c59a07a, and the fixes that followed it, read at fe6c074d5, closed these of its entries. The audit itself stands as ingested.
+
+- missing, a window narrowed below 20 columns during a drive waits for it to widen: closed. `driveScreen.plainFromLocked` (internal/surface/cli/drain_drive_screen.go:577 at fe6c074d5) ends the region, writes what was owed and goes on in plain lines, pinned by `TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines` and `TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion`. This also closes the first half of cond-2611251805245558's narrowing; its second half, the start's lines and the log's path written whole below 50 columns, stands.
+- diverged, three note lines quote `abcd implement step --run`, and ac-5's concern on the same lines: closed. `hostFreeNoteEvent` (internal/core/implement/loop/driveevent.go:213 at fe6c074d5) takes every event the terminal says and leaves the parts naming a host session's command out of a note's sentence, keeping them as the Host detail and the whole note in Full for the log.
+- missing, no test drives those note lines: closed by internal/core/implement/loop/terminal_hostfree_test.go, `TestEveryNoteTheTerminalSaysNamesNoHostVerb` among its tests.
+- diverged, a set-aside lane drawn with the waiting mark and the `–` mark named kept: half closed. `MarkKept` is removed from internal/surface/cli/drivescreen/style.go; a lane set aside is still drawn with the waiting mark by dcn-2612030318174277, so the departure from the legend stands.

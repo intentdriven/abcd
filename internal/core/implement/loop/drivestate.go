@@ -38,8 +38,13 @@ import (
 // no line for a file stating a newer one. A field added to the value raises it
 // by one, and a reader takes that field only from a file of a version that
 // writes it: from a file of an earlier version it reads none, whatever the file
-// carries there. Version 2 adds the checkout's block (driveCheckoutVersion).
-const DriveStateVersion = 2
+// carries there. Version 2 adds the checkout's block (driveCheckoutVersion);
+// version 3 adds StopAfter (driveStopAfterVersion, spc-2611251808081374 step 2).
+const DriveStateVersion = 3
+
+// driveStopAfterVersion is the first version of the drive's state file that
+// writes StopAfter: from a file of an earlier version a reader takes none.
+const driveStopAfterVersion = 3
 
 // DriveStateRel is where a drive keeps its state, beside its log, relative to
 // the checkout it runs from.
@@ -99,6 +104,10 @@ type DriveState struct {
 	// drive will have written it again.
 	Written time.Time `json:"written"`
 	Next    time.Time `json:"next"`
+	// StopAfter is the ask to stop after the lane in hand (afterlane.go):
+	// where it came from and when, nil where none is set. A stopped value
+	// carries none.
+	StopAfter *AfterLaneAsk `json:"stop_after,omitempty"`
 	// Checkout is a declined fast-forward of the drive's checkout, nil where
 	// none stands (drivestate_checkout.go). DriveLine does not read it.
 	Checkout *DriveCheckout `json:"checkout,omitempty"`
@@ -199,8 +208,10 @@ func waitState(w driveWait, bound time.Duration, now time.Time) DriveState {
 }
 
 // DriveLine is the one form every surface shows a drive's state in:
-// `<state> <elapsed> · on <what> · you: <act>`, the on part left out where the
-// state names nothing. Where there is no act it reads "nothing to do" while
+// `<state> <elapsed> · on <what> · stops after this lane, set at the keys
+// 09:17 · you: <act>`, the on part left out where the state names nothing and
+// the stop part where no stop after the lane is asked; its time is the ask's,
+// in now's zone. Where there is no act it reads "nothing to do" while
 // working or waiting and "needs a look" while stalled or stopped. What the
 // value carries is masked for a terminal, so a stored line that was tampered
 // with prints no control code.
@@ -213,6 +224,9 @@ func DriveLine(s DriveState, now time.Time) string {
 	if on := driveText(s.On); on != "" {
 		line += " · on " + on
 	}
+	if a := s.StopAfter; a != nil {
+		line += " · " + stopAfterWords(*a, now)
+	}
 	act := driveText(s.Do)
 	switch {
 	case act != "":
@@ -222,6 +236,13 @@ func DriveLine(s DriveState, now time.Time) string {
 		act = "nothing to do"
 	}
 	return line + " · you: " + act
+}
+
+// stopAfterWords is the ask to stop after the lane as the line shows it:
+// "stops after this lane, set at the keys 09:17", the time the ask's in now's
+// zone.
+func stopAfterWords(a AfterLaneAsk, now time.Time) string {
+	return "stops after this lane, " + afterLaneWords(a.Source) + " " + a.At.In(now.Location()).Format("15:04")
 }
 
 // driveElapsed is a time the line shows: whole minutes under an hour ("40m"),
@@ -283,6 +304,10 @@ func storedDriveState(s DriveState, now time.Time, every time.Duration) DriveSta
 	if s.Until != nil {
 		u := s.Until.UTC()
 		s.Until = &u
+	}
+	if s.StopAfter != nil {
+		a := AfterLaneAsk{Source: AfterLaneSource(driveText(string(s.StopAfter.Source))), At: s.StopAfter.At.UTC()}
+		s.StopAfter = &a
 	}
 	s.Written = now.UTC()
 	s.Next = now.Add(every).UTC()

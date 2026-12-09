@@ -177,7 +177,7 @@ func (f Frame) Clock(t time.Time) string {
 	return t.Format("15:04")
 }
 
-// Elapsed is a span as every line but the status bar's state writes it:
+// Elapsed is a span as every line but the state's own line writes it:
 // 42s, 5m, 2h44m. A negative span reads 0s.
 func Elapsed(d time.Duration) string {
 	s := int64(max(0, d.Round(time.Second)/time.Second))

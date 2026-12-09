@@ -21,7 +21,8 @@ package cli
 // open the device and write to it, unmasked, inside the region, whose row
 // count the live writer then no longer matches. That write gains nothing this
 // account could not do, and is an accepted gap beside F5 and F6 below (the
-// full security review of the drive display's Milestone A, finding 3):
+// full security review of the drive display's Milestone A, finding 3;
+// accepted in dcn-2612050810152824, which says how to reverse it):
 //
 //   - in a process group of its own: every agent and the live proof's launch
 //     (runner's launcher, procgroup.Lead, stdin the null device, output its
@@ -133,13 +134,20 @@ type driveKeys interface{ Restore() error }
 
 // driveStartKeys enters key mode on the drive's terminal, in, a seam the
 // tests replace to count and record. An input that is no file has no key
-// mode.
+// mode. The drive's key mode passes the flow-control keys through
+// (term.PassControls): a C-s typed at the board would otherwise stop the
+// terminal's output, and every write of the drive behind it, until a C-q.
 var driveStartKeys = func(in io.Reader, h term.Hooks) (driveKeys, error) {
 	f, ok := in.(*os.File)
 	if !ok {
 		return nil, errors.New("the drive's input is no terminal")
 	}
-	return term.StartKeys(f, h)
+	return driveTermKeys(f, h, term.PassControls)
+}
+
+// driveTermKeys is term.StartKeys, a seam a test records the options of.
+var driveTermKeys = func(f *os.File, h term.Hooks, opts ...term.KeyOption) (driveKeys, error) {
+	return term.StartKeys(f, h, opts...)
 }
 
 // driveAnswerInput is what the reader of the terminal's answers reads, given
@@ -252,13 +260,25 @@ func takeCursorReport(row, col, cols, rows int) bool {
 	return !(row == 1 && col >= 2 && col <= 16)
 }
 
-// driveAnswers reads the drive's terminal while a region stands, takes the
-// cursor reports from it and discards every other byte, so a key typed during
-// a drive changes nothing.
+// driveAnswers reads the drive's terminal while a region stands and takes the
+// cursor reports from it. Every read is handed whole, as it came, to the key
+// handler where one is set (keys), which reads the board's keys from it; the
+// key decoder drops a cursor report whole, as it drops every sequence that is
+// no key. With no handler every other byte is discarded.
 type driveAnswers struct {
 	reports chan [2]int
 	done    chan struct{}
 	read    atomic.Int64
+	keys    atomic.Pointer[func([]byte)]
+}
+
+// onKeys sets the handler each read is handed to, nil for none.
+func (a *driveAnswers) onKeys(fn func([]byte)) {
+	if fn == nil {
+		a.keys.Store(nil)
+		return
+	}
+	a.keys.Store(&fn)
 }
 
 // readDriveAnswers starts the reader on r, a seam the tests count.
@@ -277,6 +297,9 @@ func (a *driveAnswers) run(r io.Reader) {
 	for {
 		n, err := r.Read(buf)
 		a.read.Add(int64(n))
+		if fn := a.keys.Load(); fn != nil && n > 0 {
+			(*fn)(append([]byte(nil), buf[:n]...))
+		}
 		for _, b := range buf[:n] {
 			if row, col, ok := p.feed(b); ok {
 				select {

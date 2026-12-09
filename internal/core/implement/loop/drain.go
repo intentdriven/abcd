@@ -366,6 +366,14 @@ type DrainOptions struct {
 	// The drive's front door sets it; a move made without it, a person's own
 	// or their host session's, takes those notes in.
 	RecordsOutside bool
+	// NoNewLanes is set by a drive asked to stop after the lane in hand
+	// (TerminalOptions.AfterLane): the move opens no lane, asks no new
+	// judgement and begins no drain, and goes on driving the lane in work. It
+	// neither changes the drain's state for the ask nor ends the drain, so
+	// the next drive carries it on; a move that holds no lane in work says so
+	// by naming none (DrainResult.Lane), as at the drive's cap. Held in the
+	// drive's memory alone, as PassedLanes is, never written.
+	NoNewLanes bool
 	// driveEnds is set by a terminal drive, which sweeps on its own at its
 	// own end (terminal.go), so a move that ends the drain does not sweep
 	// for it as well (autosweep.go).
@@ -861,6 +869,13 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	st, live, err := readDrain(repoRoot)
 	if err != nil {
 		return DrainResult{}, err
+	}
+	// A drive asked to stop after the lane in hand begins no drain: with none
+	// in progress it holds no lane, and the move writes nothing.
+	if d.NoNewLanes && !live {
+		return DrainResult{State: DrainStateRel, Lanes: []DrainLane{}, Routed: []DrainRoute{}, HandBacks: []DrainRoute{}, Flags: []DrainRoute{},
+			Judgements: []DrainJudgement{}, Passed: []Excluded{}, Finished: []DrainFinished{}, Parked: []DrainParked{}, Skips: []DrainSkip{},
+			Next: "no drain is in progress, and none begins: the drive stops after the lane in hand"}, nil
 	}
 	// An ended drain whose list the move that ended it kept for a drive
 	// (drainKeptRel, written under this lock in that same move), while that
@@ -1570,19 +1585,24 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 
 	// The window clock, as a run keeps it: before next_eligible_at nothing
 	// moves; a pause that has ended opens the next window; a window that has
-	// elapsed closes here, and the call opens nothing.
-	if st.NextEligibleAt != nil {
-		if now.Before(*st.NextEligibleAt) {
-			at := st.NextEligibleAt.UTC().Format(time.RFC3339)
-			res.Next = "nothing before " + at + ": the drain's window has elapsed; run `abcd drain` again at or after " + at
-			// A judgement taken this move was applied above (a yes already
-			// routed), so it is recorded even though nothing else moves, and
-			// so is a wait on origin this move cleared.
-			return finish(res.Judged != nil || finished || probed)
-		}
+	// elapsed closes here, and the call opens nothing. A drive asked to stop
+	// after the lane in hand (DrainOptions.NoNewLanes) is held by no window
+	// and opens none: the window only precedes a lane that will now never
+	// open, so the move reads the lane in hand, and a pause still ahead stays
+	// in the state, and so in the result, as that lane's wait.
+	paused := st.NextEligibleAt != nil && now.Before(*st.NextEligibleAt)
+	if paused && !d.NoNewLanes {
+		at := st.NextEligibleAt.UTC().Format(time.RFC3339)
+		res.Next = "nothing before " + at + ": the drain's window has elapsed; run `abcd drain` again at or after " + at
+		// A judgement taken this move was applied above (a yes already
+		// routed), so it is recorded even though nothing else moves, and
+		// so is a wait on origin this move cleared.
+		return finish(res.Judged != nil || finished || probed)
+	}
+	if st.NextEligibleAt != nil && !paused {
 		st.NextEligibleAt, st.WindowStartedAt = nil, &now
 	}
-	if st.Pace != nil && st.WindowStartedAt != nil {
+	if st.Pace != nil && st.WindowStartedAt != nil && !d.NoNewLanes {
 		if end := st.WindowStartedAt.Add(time.Duration(st.Pace.WorkMinutes.Value) * time.Minute); !now.Before(end) {
 			until := now.Add(time.Duration(st.Pace.PauseMinutes.Value) * time.Minute)
 			st.NextEligibleAt = &until
@@ -1715,6 +1735,18 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		besideNamed = true
 		r, err := finish(true)
 		return true, r, err
+	}
+
+	// A drive asked to stop after the lane in hand (DrainOptions.NoNewLanes)
+	// opens nothing more and leaves the drain open: with no lane in work the
+	// move names none, which ends the drive, ahead of a cap that would end the
+	// drain.
+	if d.NoNewLanes {
+		if ok, r, err := inHand("the drive stops after the lane in hand"); ok {
+			return r, err
+		}
+		res.Next = joinNext(res.Next, "it opens no lane and the drain stays open: the drive stops after the lane in hand, and the next drive carries the drain on")
+		return finish(true)
 	}
 
 	// The drain's own cap, or a drive's whose lanes have reached its cap
@@ -2361,8 +2393,13 @@ func owedNext(l DrainLane, run State, b stuckBounds, now time.Time) string {
 		return fmt.Sprintf("%s's lane, run %s, needs a person: %s; run `abcd drain` again routes the hand-back once the forge reports no arming",
 			l.Issue, l.RunID, owedToPerson(lane, mins, tried, b))
 	}
-	return fmt.Sprintf("drive %s's lane, run %s: `abcd implement step --run %s`; its lane is handed back with pull request #%d still armed, so each step tries the withdrawal again, the drain renews its reservation, and run `abcd drain` again routes the hand-back once the forge reports no arming",
-		l.Issue, l.RunID, l.RunID, lane.PR)
+	// Each clause stands alone, the host session's step in a clause of its
+	// own, so a drive's wait that leaves the step out keeps the rest whole
+	// (inHandNext; dcn-2612050649549997, reversed).
+	return joinNext(fmt.Sprintf("%s's lane, run %s, is handed back with pull request #%d still armed", l.Issue, l.RunID, lane.PR),
+		fmt.Sprintf("drive it with `abcd implement step --run %s`", l.RunID),
+		"each step of it tries the withdrawal again and the drain renews its reservation",
+		"run `abcd drain` again routes the hand-back once the forge reports no arming")
 }
 
 // laneOutcome reads what an issue run has come to: handed back (with the

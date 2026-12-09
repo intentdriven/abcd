@@ -92,7 +92,7 @@ func startShown(t *testing.T, out string) []string {
 
 // planLabels are the labels of the full plan every typed start has.
 var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route",
-	"profile", "gates", "first", "settings", "updates", "releases"}
+	"profile", "gates", "first", "settings", "updates", "releases", "stop"}
 
 func TestDriveStartIsAtMostSevenLinesAndNoneWraps(t *testing.T) {
 	for _, cols := range []int{50, 80} {
@@ -608,6 +608,65 @@ func TestDriveLogIsOneThroughAResumingDrivesTriesAndTheWayBack(t *testing.T) {
 			}
 			if got := strings.Count(out.String()+errb.String(), "drain-drive-"); got != 1 {
 				t.Errorf("the log's path is said %d times:\n%s%s", got, out.String(), errb.String())
+			}
+			// A resuming start has no plan, and its log still says what an
+			// interrupt does in both cases.
+			if !strings.Contains(logged, drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText) {
+				t.Errorf("a resuming start's log has no stop line:\n%s", logged)
+			}
+		})
+	}
+}
+
+// TestDriveInterruptLineIsSaidOnceAfterTheYesInItsTwoWordings
+// (spc-2611251808081374 step 3; dcn-2612022238189428; dcn-2612080930210919):
+// after the yes, under the log's path, one line says what an interrupt does,
+// under 50 columns; its wording turns on whether keys are read, which they are
+// only where the board is drawn, so a drive started in the plain look, which
+// reads no key, is told that one Ctrl-C stops after the lane. The log holds it
+// too.
+func TestDriveInterruptLineIsSaidOnceAfterTheYesInItsTwoWordings(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		terminal bool
+		args     []string
+		want     string
+	}{
+		{"keys read", true, nil, drivescreen.InterruptKeys},
+		{"high contrast", true, []string{"--accessible", "high-contrast"}, drivescreen.InterruptKeys},
+		{"plain at a terminal", true, []string{"--accessible", "plain"}, drivescreen.InterruptNoKeys},
+		{"no key read", false, nil, drivescreen.InterruptNoKeys},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newDriveWorld(t)
+			w.passWalls(t)
+			driveTerminalEnv(t, false)
+			if c.terminal {
+				pinDriveWindow(t, 80)
+			}
+			var out, errb strings.Builder
+			if code := Run(append([]string{"drain", "--drive", "--yes"}, c.args...), &out, &errb); code != 0 {
+				t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+			}
+			text := out.String() + errb.String()
+			if got := strings.Count(text, c.want); got != 1 {
+				t.Fatalf("the line %q is said %d times:\n%s", c.want, got, text)
+			}
+			if driveCols(c.want) >= 50 {
+				t.Errorf("the line is %d columns: %q", driveCols(c.want), c.want)
+			}
+			for _, other := range []string{drivescreen.InterruptKeys, drivescreen.InterruptNoKeys} {
+				if other != c.want && strings.Contains(text, other) {
+					t.Errorf("the drive also says %q:\n%s", other, text)
+				}
+			}
+			lines := strings.Split(out.String(), "\n")
+			i := slices.Index(lines, c.want)
+			if i < 1 || !strings.Contains(lines[i-1], "drain-drive-") {
+				t.Errorf("the line does not follow the log's path:\n%s", out.String())
+			}
+			if !strings.Contains(driveLogText(t, w.repo), c.want) {
+				t.Errorf("the log does not hold the line:\n%s", driveLogText(t, w.repo))
 			}
 		})
 	}

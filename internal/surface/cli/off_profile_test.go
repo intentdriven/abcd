@@ -63,6 +63,7 @@ func wantOffProfile(t *testing.T, prefix, stdout, stderr string) {
 		"abcd start, typed by the person in a plain terminal, starts a session on a profile",
 		offProfilePointer,
 		"nothing was refused",
+		"not a stop", // dcn-2612081019379088
 	} {
 		if !strings.Contains(l, want) {
 			t.Errorf("the line misses %q:\n%s", want, l)
@@ -584,7 +585,7 @@ func TestAStagesOwnVerbsStayQuiet(t *testing.T) {
 // TestNoLineSaysAbcdHasNoCommandThatStartsASession: the warning, its help and every page
 // that speaks of a session on a profile name the command there is, however a line wraps.
 func TestNoLineSaysAbcdHasNoCommandThatStartsASession(t *testing.T) {
-	texts := map[string]string{"line": offProfileLine("abcd mode autonomous", "is not set"), "help": offProfileHelp}
+	texts := map[string]string{"line": offProfileLine("abcd mode autonomous", "is not set", true), "help": offProfileHelp}
 	for _, rel := range []string{"commands/drain.md", "commands/mode.md", "docs/reference/cli/commands.md",
 		".abcd/development/brief/04-surfaces/26-mode.md"} {
 		raw, err := os.ReadFile(filepath.Join(testRepoRoot(), filepath.FromSlash(rel)))
@@ -600,6 +601,40 @@ func TestNoLineSaysAbcdHasNoCommandThatStartsASession(t *testing.T) {
 		}
 		if !strings.Contains(folded, "abcd start") {
 			t.Errorf("%s does not name the command", name)
+		}
+	}
+}
+
+// TestTheLineSaysTheSessionCarriesOnOnlyOnAuto: the person's ruling of
+// 2026-12-08 (dcn-2612081019379088) lets a session on facilitator auto carry
+// on; the line says so there and nowhere else.
+func TestTheLineSaysTheSessionCarriesOnOnlyOnAuto(t *testing.T) {
+	const carries = "the session carries on with the work"
+	if l := offProfileLine("abcd build", "is not set", true); !strings.Contains(l, carries) || !strings.Contains(l, "not a stop") {
+		t.Errorf("on auto the line misses %q or that it is not a stop:\n%s", carries, l)
+	}
+	if l := offProfileLine("abcd build", "is not set", false); strings.Contains(l, carries) || !strings.Contains(l, "not a stop") {
+		t.Errorf("off auto the line says %q, or misses that it is not a stop:\n%s", carries, l)
+	}
+}
+
+// TestTheWarningCarriesOnOnlyWhereTheFacilitatorReadsAuto: a verb's warning
+// takes the carry-on clause from the facilitator's reading, not a fixed value.
+func TestTheWarningCarriesOnOnlyWhereTheFacilitatorReadsAuto(t *testing.T) {
+	const carries = "the session carries on with the work"
+	for _, auto := range []bool{true, false} {
+		awayCheckout(t)
+		t.Setenv(runner.ConfigDirEnv, "relative/dir")
+		prev := offProfileAuto
+		offProfileAuto = func(*cobra.Command) bool { return auto }
+		_, stderr, err := runSplit(t, "", "mode", "autonomous")
+		offProfileAuto = prev
+		if err != nil {
+			t.Fatalf("mode autonomous: %v\n%s", err, stderr)
+		}
+		lines := offProfileLines(stderr)
+		if len(lines) != 1 || strings.Contains(lines[0], carries) != auto {
+			t.Fatalf("facilitator auto %v: the warning's carry-on clause does not follow it:\n%s", auto, stderr)
 		}
 	}
 }

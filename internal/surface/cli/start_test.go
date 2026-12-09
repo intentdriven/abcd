@@ -907,6 +907,22 @@ func TestStartRefusesWhenTheConventionsCopyChangedSinceTheLaunch(t *testing.T) {
 	}
 }
 
+// TestStartRefusesAPluginSyncedSinceTheLaunch: the account-synced plugins are read again
+// just before the session opens, and one the host synced into the login while the launch
+// ran, which the session's settings would leave on, opens nothing (iss-2612081401038761).
+func TestStartRefusesAPluginSyncedSinceTheLaunch(t *testing.T) {
+	w := newStartWorld(t)
+	meta := filepath.Join(abcdhome.Path(w.home, "profiles", "walled"), "plugins", "synced", "bucket", "acct-later", ".claude-plugin")
+	during := "mkdir -p '" + meta + "' && printf '{}' > '" + meta + "/plugin.json'\n"
+	if err := os.WriteFile(filepath.Join(w.log, "during"), []byte(during), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	text := w.refuses(t, "start/wall-not-held")
+	if !strings.Contains(text, "acct-later") || !strings.Contains(text, "synced from the account") {
+		t.Errorf("the refusal names the plugin synced since the launch:\n%s", text)
+	}
+}
+
 // TestStartPassesThePermissionModeNamedAndNoneOtherwise: no file is read for it.
 func TestStartPassesThePermissionModeNamedAndNoneOtherwise(t *testing.T) {
 	w := newStartWorld(t)

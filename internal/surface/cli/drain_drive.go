@@ -594,6 +594,9 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		rows = append(rows, drivescreen.Row{Label: "others", Text: "any other drive on this account ends when this one moves to a new release, whatever flags it has"})
 	}
+	// What an interrupt and the keys do, in both cases, so the plan and the
+	// log say it whichever way the drive reads its terminal.
+	rows = append(rows, drivescreen.Row{Label: drivescreen.StopPlanLabel, Text: drivescreen.StopPlanText})
 	roles := make([]string, 0, len(review.Roles))
 	for _, r := range review.Roles {
 		roles = append(roles, r.Role)
@@ -846,7 +849,7 @@ func startDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) 
 		return runDriveLocked(ctx, cmd, asJSON, repoRoot, roots, cfg, p, f, stopAsking)
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
-		return errAnotherDrive
+		return anotherDriveError(repoRoot)
 	}
 	return err
 }
@@ -1143,7 +1146,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		out = errOut
 	}
 	scr := newDriveScreen(driveScreenConfig{out: out, err: errOut, inReader: cmd.InOrStdin(), log: lg.detail, look: f.look, now: driveScreenNow,
-		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues})
+		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues, until: until})
 	if driveScreenMade != nil {
 		driveScreenMade(scr, cmd.ErrOrStderr())
 	}
@@ -1210,13 +1213,28 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary
 	}
+	// From here an interrupt where no key is read asks the drive to stop after
+	// the lane in hand, and the keys and the headless channel set or withdraw
+	// that ask through applyDriveStop (drain_drive_stop.go).
+	after := loop.NewAfterLane()
+	terminal.AfterLane = after
+	// A run is stopped alone, from its detail on the board (lanestop.go).
+	terminal.LaneStop = scr.laneStop
+	sig.armAfterLane(after, func(line string) { fmt.Fprintln(cmd.ErrOrStderr(), line) })
+	// Where the board reads keys, q or an interrupt opens the stop question,
+	// and its answers apply the stop the one way (dcn-2612080930210919).
+	scr.takeStops(sig)
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
 	// The last region and the closing summary stand before anything renders
 	// the end below them.
 	scr.finish()
 	// Going on takes what was typed to choose the profile, and the end this start
 	// fixed: the one command the start printed. Past that end it names none, since a
-	// start refuses an end already past and a new one fixes its own.
+	// start refuses an end already past and a new one fixes its own. A drive that
+	// stopped after its lane leaves its drain open, so the next drive carries it on.
+	if res.Ended == loop.TerminalAfterLane && res.Resume == "" {
+		res.Resume = loop.TerminalResumeCommand
+	}
 	if res.Resume != "" {
 		end := until
 		if !driveClock().Before(end) {
@@ -1227,10 +1245,16 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)
 	}
-	if rerr := render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) { renderDriveEnd(w, res) }); rerr != nil {
+	ask, asked := after.Asked()
+	if rerr := render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) {
+		renderDriveEnd(w, res)
+		if res.Ended == loop.TerminalAfterLane && asked {
+			renderDriveAfterLane(w, ask)
+		}
+	}); rerr != nil {
 		return rerr
 	}
-	return driveEndExit(res)
+	return driveStopEnd(res, sig)
 }
 
 // driveEndExit is the exit of a drive that ended as res says, once its end is rendered.
@@ -1355,14 +1379,32 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 				fmt.Fprintln(w, l)
 			}
 		}
+		fmt.Fprintln(w, driveInterruptLine(w, in, look))
 		return nil, "", issues
 	}
 	for _, l := range drivescreen.LogLines(frame, rel) {
 		fmt.Fprintln(w, l)
 	}
+	interrupt := driveInterruptLine(w, in, look)
+	fmt.Fprintln(w, interrupt)
 	writeDrivePlan(log, plan)
-	fmt.Fprintln(log, at.UTC().Format(time.RFC3339)+" "+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	stamp := at.UTC().Format(time.RFC3339) + " "
+	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	if plan == nil {
+		// A start with no plan, a re-executed drive's, still says both cases.
+		fmt.Fprintln(log, stamp+drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText)
+	}
+	fmt.Fprintln(log, stamp+interrupt)
 	return log, rel, issues
+}
+
+// driveInterruptLine is the line after the yes that says what an interrupt
+// does (drivescreen.InterruptLine): its wording turns on whether the drive
+// reads keys at out and in, which it does only where driveWindow reports a
+// region, the board, may be drawn.
+func driveInterruptLine(out io.Writer, in io.Reader, look drivescreen.Look) string {
+	_, _, _, region := driveWindow(out, in, look.String(), os.Getenv)
+	return drivescreen.InterruptLine(region)
 }
 
 // driveLogFile makes a new drive log under the local tier, returning it and its path in
@@ -1408,7 +1450,7 @@ func driveLogFile(repoRoot string, at time.Time) (*os.File, string) {
 // are refused while it runs; the log keeps unattendedRefusalNotice whole.
 const driveApprovalLine = "approval prompts are refused while the drive runs"
 
-// driveStopNotice and driveStopNow are what the first interrupt says once the loop
+// driveStopNotice and driveStopQuit are what the first interrupt says once the loop
 // has made a move: how the drive stops, and that a second interrupt quits it now.
 // Before any move, driveStopIdle alone, since nothing is started or held: the end
 // below it says so (iss-2612071556025819). Neither says a reservation is always
@@ -1416,7 +1458,7 @@ const driveApprovalLine = "approval prompts are refused while the drive runs"
 // names that run, when its reservation lapses and who may renew it (sayKept).
 const (
 	driveStopNotice = driveLine + "stopping after each agent's call; the end says what is kept"
-	driveStopNow    = driveLine + "press Ctrl-C again to quit now"
+	driveStopQuit   = driveLine + "press Ctrl-C again to quit now"
 	driveStopIdle   = driveLine + "stopping; press Ctrl-C again to quit now"
 )
 
@@ -1433,7 +1475,7 @@ func driveStopLines(moved bool) []string {
 	if !moved {
 		return []string{driveStopIdle}
 	}
-	return []string{driveStopNotice, driveStopNow}
+	return []string{driveStopNotice, driveStopQuit}
 }
 
 // driveEuid is this account's user id, a seam the tests stand another owner
@@ -1550,7 +1592,8 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			return err
 		}
 		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), w)
-		err = cmd.Run()
+		// Tracked while it runs, so a pause stops its group with the drive.
+		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
 			return err
@@ -1723,6 +1766,7 @@ func driveEndWords(ended string) string {
 		loop.TerminalWall:       "a check before a stage no longer holds",
 		loop.TerminalRefused:    "a move was refused",
 		loop.TerminalKilled:     "killed",
+		loop.TerminalAfterLane:  "stopped after its lane",
 		loop.TerminalPassedLanes: "the only lanes left in progress are ones this drive passed over, since it may not save them; " +
 			"the drain stays open for a drive that may",
 	}[ended]
