@@ -753,6 +753,11 @@ type Sync struct {
 	Head string `json:"head,omitempty"`
 	// Round is the fresh round that judges Head, once it has opened.
 	Round int `json:"round,omitempty"`
+	// PreflightLog is set on the fix round a landing opens when the preflight
+	// failed at its landing head (preflightfix.go): the failed preflight's
+	// output as kept, relative to the checkout root. Merged is then that
+	// landing head, which the fix's head must carry, and nothing is merged.
+	PreflightLog string `json:"preflight_log,omitempty"`
 }
 
 // Hold is a lane held after a sibling's hand-back (ruling DR6c): when, the

@@ -217,7 +217,7 @@ record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement record [--run <run-id>] [--transcript <path>]... --json
@@ -1115,7 +1115,18 @@ over each of the run's lanes' own diff.
    (`.abcd/.work.local/preflight-receipts/<head>`, in any worktree) names the
    lane's head. Without one, the lane waits for its full check (exit 3 when
    nothing else moves) and every other lane carries on: run `make preflight` in
-   the lane's worktree, then `step` again. Before the push it announces
+   the lane's worktree, then `step` again. A preflight that fails there, on the
+   landing's own records commit (a test that reads an intent in `planned/`
+   fails once the records moved it to `shipped/`), is not fixed by a commit
+   of your own, which the push refuses: run `step --preflight-failed <log>`
+   with the file its output went to, and the landing opens a fix round on the
+   lane. A fresh implementer is handed a brief naming that output and the
+   landing head, commits the fix on top of the records commit (which is kept,
+   never re-cut), a round of its own judges the fix as a sync's round does,
+   counting no fix round, and the landing then asks for a preflight receipt at
+   the new head. `abcd drain --drive` notes its own preflight's failure the
+   same way. A landing opens at most two such rounds; a third failure is
+   refused for good and the lane goes to a person. Before the push it announces
    `merging <the lane's record>` on your status branch, through the code
    `/abcd:announce` runs, and pushes only once that is on `origin`, so a
    colleague's `/abcd:status` shows it before the branch exists there; an
@@ -2863,7 +2874,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd implement status`.
   - What usually follows:
     - `abcd implement step`, to perform a run's next stage.
-- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
   - An example call is `abcd implement step`.
   - What usually follows:
     - `abcd implement step`, to perform the stage after it.

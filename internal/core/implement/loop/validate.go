@@ -163,8 +163,11 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if s := lane.pendingSync(); s != nil {
-		return Outcome{Await: &Await{Role: RoleImplementer, Brief: s.Brief, Receipt: s.Receipt},
-			Note: fmt.Sprintf("the sync of %s with the default branch conflicted; a fresh implementer resolves it from the brief %s", lane.ID, s.Brief)}, nil
+		note := fmt.Sprintf("the sync of %s with the default branch conflicted; a fresh implementer resolves it from the brief %s", lane.ID, s.Brief)
+		if s.isPreflightFix() {
+			note = fmt.Sprintf("the preflight of %s failed at its landing head %s; a fresh implementer fixes it from the brief %s", lane.ID, shortSHA(s.Merged), s.Brief)
+		}
+		return Outcome{Await: &Await{Role: RoleImplementer, Brief: s.Brief, Receipt: s.Receipt}, Note: note}, nil
 	}
 	n := len(lane.Validation)
 	if n == 0 || lane.Validation[n-1].Fix != "" || lane.syncRoundDue() || lane.recordsRoundDue() {
@@ -313,7 +316,10 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 func openRound(c Context, lane Lane, n int) (ValidationRound, error) {
 	roles := []string{RoleRuthless, RoleSecurity}
 	// A round over the records commit takes no audit: the verdict is on that record.
-	if !lane.recordsRoundDue() {
+	// Nor does a round over a head past it (a preflight's fix round, a sync after
+	// the records): the audit was taken before the close, which ingested it, and
+	// the intent is shipped at such a head, so there is no delivery to audit.
+	if !lane.recordsRoundDue() && !lane.pastRecords() {
 		audits, err := auditsHere(c, lane)
 		if err != nil {
 			return ValidationRound{}, err
@@ -779,10 +785,11 @@ func composeAudit(c Context, lane Lane) (intent.DeliveryAudit, string, error) {
 
 // diffBase is where a lane's own changes start: the default-branch sha its
 // last sync merged in, or its base when it never synced. Each is an ancestor of
-// the lane's head.
+// the lane's head. A preflight's fix round merged nothing in, so it moves no
+// base: its fix is the lane's own change (preflightfix.go).
 func diffBase(l Lane) string {
 	for k := len(l.Syncs) - 1; k >= 0; k-- {
-		if l.Syncs[k].Head != "" {
+		if l.Syncs[k].Head != "" && !l.Syncs[k].isPreflightFix() {
 			return l.Syncs[k].Merged
 		}
 	}

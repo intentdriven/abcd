@@ -1114,11 +1114,11 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 }
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
-	var runID, release, discard, restart, yielded string
+	var runID, release, discard, restart, yielded, preflightFailed string
 	var acceptConfig bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]...",
+		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]...",
 		Long: "Perform the run's next move, write the state, and exit. At a stage that hands work to\n" +
 			"an agent, the result names the agent to start, the brief it is handed and the path its\n" +
 			"receipt goes to; that work advances on `abcd implement receipt`. One thing is taken\n" +
@@ -1363,6 +1363,14 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"in the run record, and takes the step. With --release, --discard or --restart the\n" +
 			"acceptance is written in the move's own write, so a move that is refused writes nothing,\n" +
 			"the acceptance included.\n\n" +
+			"--preflight-failed <log> says the repository's preflight failed at the head the\n" +
+			"current lane's landing lands, its records commit made and not yet pushed, with the\n" +
+			"file holding the preflight's output. The step keeps the output's last 256 KiB in the\n" +
+			"lane's directory and opens a fix round on the lane: a fresh implementer is handed a\n" +
+			"brief naming the output and the landing head, commits the fix on top of the records\n" +
+			"commit, a round of its own judges it, and the landing then asks for a preflight\n" +
+			"receipt at the new head. A landing opens at most two fix rounds; a third failure is\n" +
+			"refused for a person. The drive notes its own preflight's failures the same way.\n\n" +
 			"--run names the run; without it, the one run in progress in this checkout. Exit 2 on a\n" +
 			"refusal, exit 3 on a pause or a locked run state.",
 		Args: cobra.NoArgs,
@@ -1431,6 +1439,9 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			case yieldedSet && yielded == "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: "restart",
 					Reason: "--yielded is blank, so it names no line the agent yielded with", Remedy: "pass the agent's own `NETWORK: <cmd>` line, or leave --yielded out for an agent that died; nothing was changed"})
+			case preflightFailed != "" && (release != "" || discard != "" || restart != ""):
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageLand),
+					Reason: "--preflight-failed opens a fix round on the landing, and --release, --discard and --restart name another decision", Remedy: "run `abcd implement step --preflight-failed <log>` alone; nothing was changed"})
 			case release != "" && discard != "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageHeld),
 					Reason: "--release and --discard name one decision each; give one", Remedy: "run `abcd implement step --release <lane-id>` or `--discard <lane-id>`, one lane per invocation"})
@@ -1463,6 +1474,13 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				res, err = loop.Discard(root, id, discard, loop.Options{AcceptConfig: acceptConfig})
 				accepted = acceptedBy(cmd, res, err)
 			default:
+				if preflightFailed != "" {
+					// The failure is noted before the step, which opens the fix
+					// round over it (preflightfix.go).
+					if err := notePreflightFailed(cmd, root, id, preflightFailed); err != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+					}
+				}
 				roots, notes := layered.RootsFor(root)
 				for _, n := range notes {
 					fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
@@ -1531,9 +1549,45 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&discard, "discard", "", "discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request")
 	cmd.Flags().StringVar(&restart, "restart", "", "restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside")
 	cmd.Flags().StringVar(&yielded, "yielded", "", "with --restart: the line the agent yielded with, NETWORK: <cmd>, when a network failure stopped it rather than it dying")
+	cmd.Flags().StringVar(&preflightFailed, "preflight-failed", "", "the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step")
 	cmd.Flags().BoolVar(&acceptConfig, "accept-config-change", false, "accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step")
 	stepRoute = addRunnerRouteFlag(cmd, loop.RoleImplementer, loop.RoleRuthless, loop.RoleSecurity, loop.RoleAuditor)
 	return cmd
+}
+
+// notePreflightFailed notes, for `implement step --preflight-failed <log>`, a
+// preflight that failed at the run's landing head, with the last
+// loop.MaxPreflightLog bytes of the regular file at path as its output, and
+// names on stderr where the run keeps them.
+func notePreflightFailed(cmd *cobra.Command, root, runID, path string) error {
+	refused := func(why string) error {
+		return &loop.Refusal{Stage: string(loop.StageLand), Reason: "--preflight-failed names " + termsafe.Sanitize(fsutil.RedactHome(path)) + ", which " + why,
+			Remedy: "name the regular file the failed preflight's output was written to; nothing was changed"}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return refused("cannot be opened: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return refused("is not a regular file")
+	}
+	if over := info.Size() - loop.MaxPreflightLog; over > 0 {
+		if _, err := f.Seek(over, io.SeekStart); err != nil {
+			return refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, loop.MaxPreflightLog))
+	if err != nil {
+		return refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	rel, err := loop.NotePreflightFailed(root, runID, data, loop.Options{})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+termsafe.Sanitize(rel)+"; the step opens a fix round over it")
+	return nil
 }
 
 // acceptedBy is what a --release or --discard given --accept-config-change

@@ -1553,8 +1553,8 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
 // what a link under that Go root reaches outside it, or anything a program
 // loads from outside PATH and that Go root.
-func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string) error {
-	return func(ctx context.Context, checkout, head string) error {
+func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string, log io.Writer) error {
+	return func(ctx context.Context, checkout, head string, log io.Writer) error {
 		program, args, err := drivePreflightProgram()
 		if err != nil {
 			return err
@@ -1588,7 +1588,13 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		if err := runner.CheckPinnedBinaries(p); err != nil {
 			return err
 		}
-		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), w)
+		// The preflight's own output goes to the drive's log and to log, which
+		// the loop hands to the lane's fix round when it fails.
+		out := w
+		if log != nil {
+			out = io.MultiWriter(w, log)
+		}
+		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), out)
 		// Tracked while it runs, so a pause stops its group with the drive.
 		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)

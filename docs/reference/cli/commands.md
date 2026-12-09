@@ -4494,7 +4494,7 @@ abcd implement status
 
 Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.
 
-**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
 
 Perform the run's next move, write the state, and exit. At a stage that hands work to
 an agent, the result names the agent to start, the brief it is handed and the path its
@@ -4750,6 +4750,15 @@ in the run record, and takes the step. With --release, --discard or --restart th
 acceptance is written in the move's own write, so a move that is refused writes nothing,
 the acceptance included.
 
+--preflight-failed <log> says the repository's preflight failed at the head the
+current lane's landing lands, its records commit made and not yet pushed, with the
+file holding the preflight's output. The step keeps the output's last 256 KiB in the
+lane's directory and opens a fix round on the lane: a fresh implementer is handed a
+brief naming the output and the landing head, commits the fix on top of the records
+commit, a round of its own judges it, and the landing then asks for a preflight
+receipt at the new head. A landing opens at most two fix rounds; a third failure is
+refused for a person. The drive notes its own preflight's failures the same way.
+
 --run names the run; without it, the one run in progress in this checkout. Exit 2 on a
 refusal, exit 3 on a pause or a locked run state.
 
@@ -4758,6 +4767,7 @@ refusal, exit 3 on a pause or a locked run state.
 ```
       --accept-config-change[=true|false]   accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
+      --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside
       --route stringArray                   route one role this step hands to an agent to a runner, for this invocation alone: <role>=runner:<name>[@<provider>/<model>], the runner one this machine enables and the model one its provider lists (else the runner's own model); one per role (implementer, ruthless-reviewer, security-reviewer, intent-auditor); wins over every configured route for this step alone, and the role's receipt records it verbatim

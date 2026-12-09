@@ -631,7 +631,18 @@ receipt path, and a step that finds the ceiling reached hands out nothing and
 names every agent out. A landing waiting on the forge's merge, or on the
 preflight receipt its push needs, holds only its own lane, the latter shown as
 waiting for its full check since the time the wait began (ruling DR6d-2); any
-other refused stage the binary performs is the step's answer. The receipt verb looks the path up
+other refused stage the binary performs is the step's answer. A preflight that
+fails at the landing head, the landing's own records commit, is noted with its
+output (by the step, told of it with the output's file, or by the drive on its own
+preflight's failure), and the landing's next step opens a fix round on the lane
+(iss-2612090850190295): the output kept in the lane's directory, a fresh
+implementer handed a brief naming it and the landing head, the fix committed on
+top of the records commit, which is kept rather than re-cut so every sha the
+record cites stays reachable, and a round of its own judging the fix as a sync's
+round does, counting no fix round and taking no audit, since the audit was
+ingested at the close below it; the push then asks for a receipt at the new
+head. A landing opens at most two such rounds, and a failure past them is
+refused for good, so a drive hands the lane back. The receipt verb looks the path up
 among every outstanding await of the run, and the stage completes only when a
 lane awaits that path and its verifier accepts it; a verified receipt frees its
 slot. After a hand-back the siblings finish and a lane whose round passes is
@@ -1229,6 +1240,7 @@ Sub-verbs: none.
 |---|---|
 | `--accept-config-change` | bool |
 | `--discard` | string |
+| `--preflight-failed` | string |
 | `--release` | string |
 | `--restart` | string |
 | `--route` | stringArray |

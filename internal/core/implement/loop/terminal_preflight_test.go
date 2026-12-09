@@ -5,8 +5,10 @@ package loop
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,60 @@ func TestAFailingPreflightGoesToTheStuckCheck(t *testing.T) {
 	}
 }
 
+// TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound is
+// iss-2612090850190295 on a drive: its own preflight failing at a landing head
+// whose records commit is made is noted with the preflight's output, and the
+// lane is stepped again at once, so the landing opens its fix round, rather
+// than the failure counting toward the stuck check.
+func TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound(t *testing.T) {
+	w := newTerminalWorld(t)
+	o := oneLane(t, w)
+	const said = "--- FAIL: TestTheIntentIsPlanned"
+	o.Preflight = func(_ context.Context, checkout, _ string, log io.Writer) error {
+		w.preflights = append(w.preflights, checkout)
+		if _, err := io.WriteString(log, said+"\n"); err != nil {
+			return err
+		}
+		return errors.New("exit status 2")
+	}
+	var noted *PreflightFailure
+	stages := slices.Clone(o.Stages)
+	for i := range stages {
+		if stages[i].Name != StageLand {
+			continue
+		}
+		stages[i].Run = func(c Context, l *Lane) (Outcome, error) {
+			switch {
+			case l.Landing == nil:
+				l.Landing = &Landing{RecordsDone: true, Records: l.HeadSHA}
+				return Outcome{Stay: true, Note: "records committed"}, nil
+			case l.Landing.PreflightFailed != nil:
+				f := *l.Landing.PreflightFailed
+				noted = &f
+				return Outcome{Note: "the fix round stands in as done"}, nil
+			}
+			r := contend(string(StageLand), "", l.ID, "no preflight receipt names the lane's head", "run the preflight")
+			r.checkWait = c.Now
+			return Outcome{}, r
+		}
+	}
+	o.Stages = stages
+	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
+		t.Fatalf("%v\n%s", err, strings.Join(w.lines, "\n"))
+	}
+	if noted == nil || noted.Head != w.head || len(w.preflights) != 1 {
+		t.Fatalf("the failure at the landing head is noted once, for the next step: %+v %q\n%s", noted, w.preflights, strings.Join(w.lines, "\n"))
+	}
+	got, err := os.ReadFile(filepath.Join(w.repo.Root(), filepath.FromSlash(noted.Log)))
+	if err != nil || !strings.Contains(string(got), said) {
+		t.Fatalf("the preflight's own output is kept for the fix round: %q %v", got, err)
+	}
+	st, _, _ := readDrain(w.repo.Root())
+	if len(st.HandBacks) != 0 {
+		t.Fatalf("a failure the landing can fix hands nothing back: %+v", st.HandBacks)
+	}
+}
+
 // TestAStopReachesAPreflight: one queued at the gate as much as one running ends
 // when a stop is asked for, and the run ends on the stop.
 func TestAStopReachesAPreflight(t *testing.T) {
@@ -55,7 +111,7 @@ func TestAStopReachesAPreflight(t *testing.T) {
 	w.needsPreflight = true
 	o := oneLane(t, w)
 	ended := make(chan bool, 1)
-	o.Preflight = func(ctx context.Context, _, _ string) error {
+	o.Preflight = func(ctx context.Context, _, _ string, _ io.Writer) error {
 		close(w.stop)
 		select {
 		case <-ctx.Done():

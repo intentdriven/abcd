@@ -168,7 +168,7 @@ func TestAPreflightRunsInTheStagesEnvironment(t *testing.T) {
 	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
 		t.Fatal(err)
 	}
-	if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, ""); err != nil {
+	if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(out)
@@ -230,7 +230,7 @@ func TestAPreflightIsHandedTheTipOriginReports(t *testing.T) {
 				return c.answer, c.err
 			}
 			root := t.TempDir()
-			if err := drivePreflight(os.Stderr, p, root, takenDriveTools(p))(context.Background(), dir, ""); err != nil {
+			if err := drivePreflight(os.Stderr, p, root, takenDriveTools(p))(context.Background(), dir, "", nil); err != nil {
 				t.Fatal(err)
 			}
 			if want := []string{root, "ls-remote", "--symref", "origin", "HEAD"}; !slices.Equal(asked, want) {
@@ -301,7 +301,7 @@ func TestThePreflightsAskOfOriginIsComparedFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), r.Root(), "")
+			err = drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), r.Root(), "", nil)
 			unset()
 			if err != nil {
 				t.Fatal(err)
@@ -357,7 +357,7 @@ func TestThePreflightsAskOfOriginReadsTheDrivesOwnCheckout(t *testing.T) {
 	drivePreflightProgram = func() (string, []string, error) {
 		return "/bin/sh", []string{"-c", "/usr/bin/env > '" + out + "'"}, nil
 	}
-	if err := drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), checkout, ""); err != nil {
+	if err := drivePreflight(os.Stderr, p, r.Root(), takenDriveTools(p))(context.Background(), checkout, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(out)
@@ -397,7 +397,7 @@ func TestAPreflightIsRefusedWhenAProgramItRunsChangedAfterTheDriveBegan(t *testi
 	if err := os.WriteFile(filepath.Join(ahead, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err = preflight(context.Background(), dir, "")
+	err = preflight(context.Background(), dir, "", nil)
 	var changed *runner.ToolChangedError
 	if !errors.As(err, &changed) || changed.Dir != ahead {
 		t.Fatalf("the preflight was not refused naming %s: %v", ahead, err)
@@ -447,7 +447,7 @@ func TestAPreflightIsRefusedWhenTheDrivesBinaryChangedBeforeItStarts(t *testing.
 	if err := os.WriteFile(bin, []byte("changed"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := preflight(context.Background(), dir, "")
+	err := preflight(context.Background(), dir, "", nil)
 	var wall *runner.WallError
 	if !errors.As(err, &wall) {
 		t.Fatalf("the preflight was not refused after the drive's binary changed: %v", err)
@@ -472,7 +472,7 @@ func TestAPreflightIsRefusedWhenAProgramItRunsChangedWhileItRan(t *testing.T) {
 	}
 	p, _ := stagePreflightWorld(t, bin, "printf '#!/bin/sh\\nexit 0\\n' > '"+filepath.Join(ahead, "make")+"' && chmod +x '"+filepath.Join(ahead, "make")+"'")
 	t.Setenv("PATH", ahead+string(os.PathListSeparator)+os.Getenv("PATH"))
-	err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "")
+	err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "", nil)
 	var changed *runner.ToolChangedError
 	if !errors.As(err, &changed) || changed.Dir != ahead {
 		t.Fatalf("a preflight that passed while a program it runs changed was not refused naming %s: %v", ahead, err)
@@ -840,7 +840,7 @@ func TestAPreflightReadsNoGoWorkspaceOrGoSettingsFile(t *testing.T) {
 			drivePreflightProgram = func() (string, []string, error) {
 				return "/bin/sh", []string{"-c", script}, nil
 			}
-			if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, head); err != nil {
+			if err := drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, head, nil); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(env)
@@ -895,7 +895,7 @@ func TestAPreflightLeavesNoProcessBehind(t *testing.T) {
 			drivePreflightProgram = func() (string, []string, error) {
 				return "/bin/sh", []string{"-c", "/bin/sleep 60 >/dev/null 2>&1 & echo $! > '" + left + "'; exit " + exit}, nil
 			}
-			_ = drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "")
+			_ = drivePreflight(os.Stderr, p, dir, takenDriveTools(p))(context.Background(), dir, "", nil)
 			pid := waitPidFile(t, left)
 			if !pidGone(pid, 5*time.Second) {
 				t.Fatalf("process %d outlived the preflight", pid)
