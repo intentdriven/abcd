@@ -59,9 +59,10 @@ In:
   stays the package's seam, now initialised from the leaf's Cellar list. Its
   refusal, its `brew upgrade abcd` remedy and its tests are unchanged.
 - `internal/core/runner`: the runner's command admission (`launcher.admit`,
-  `proc.go`, line 79) and its shipped route names (`runnerNames`,
-  `runner.go`, line 49) exported for the table to use and to be checked
-  against (open question 2); and `runner.Output` given a `Path` field, the
+  `proc.go`, line 145, whose rule the exported `runner.Admit` at line 460
+  already applies, so the table uses `Admit` rather than exporting a second
+  door) and its shipped route names (`runnerNames`, `runner.go`, line 52)
+  exported for the table to be checked against (open question 2); and `runner.Output` given a `Path` field, the
   admitted file `Exec` ran, so the install shape is read from that path
   alone (open question 3, as revised).
 - `internal/surface/cli/version.go`: a `Harnesses` field on `versionOutput`
