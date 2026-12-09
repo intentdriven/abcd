@@ -142,10 +142,16 @@ them yet, and no host other than the reference host is declared.
 - A hook command names its host, in the `ABCD_HOST` environment variable its
   shim sets on each call, never deferring to an inherited value at any site
   (dcn-2612090508268190, dcn-2612090543288024, dcn-2612090619278584), which a binary older than the change ignores rather
-  than reading as an unknown flag: once installed plugins carry the reference shims that
-  set it, one that names none is refused, never decoded as the reference
-  host's, and the refusal landed early holds every guarded call, loudly, on a
-  machine whose binary is newer than its shims (dcn-2612090406148976).
+  than reading as an unknown flag. The hook commands abcd's runners render with
+  no shim, in a drive's walled settings and the settings of a session abcd
+  starts, name the reference host the same way, on each command, in the same
+  change as the shims (dcn-2612091939385810). Once installed plugins carry the
+  reference shims that set it, a command that names none is refused, never
+  decoded as the reference host's. That refusal never reaches the runners'
+  wiring, which names its host and is answered by the build that rendered it;
+  landed early, it holds every guarded call, loudly, on a machine whose
+  plugin's shims predate the change, and holds hook wiring a person wrote that
+  names no host until it does (dcn-2612090406148976).
 - The MCP floor rung is declared now and holds no counterpart until itd-113
   wires the MCP front door; a counterpart at that rung before then is reported
   missing.
