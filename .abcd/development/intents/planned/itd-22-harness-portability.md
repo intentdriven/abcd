@@ -17,7 +17,7 @@ impact: additive
 
 ## Press Release
 
-> **abcd runs wherever the user's harness runs, and vouches that it does the same things there.** abcd's core is a transport-agnostic engine, and each harness reaches it through a thin adaptor built on one shared seam. An adaptor climbs a fixed ladder — the host's own plugin format first, any other native seam second, the MCP floor always. A parity manifest read from the plugin's own files lists every command, agent, skill and hook event, and every supported host must carry each one: a change that adds an entry for one host and not the others does not land, so the hosts move at the same speed. Adding a harness is one adaptor over an unchanged core, never a second copy of abcd.
+> **abcd runs wherever the user's harness runs, with identical commands, agents and hook behaviour, proven by the shared corpus.** abcd's core is a transport-agnostic engine, and each harness reaches it through a thin adaptor built on one shared seam. An adaptor climbs a fixed ladder — the host's own plugin format first, any other native seam second, the MCP floor always. A parity manifest read from the plugin's own files lists every command, agent, skill, hook event and hook safeguard, and every supported host must carry each one: a change that adds an entry for one host and not the others does not land, and every host's hooks answer the same recorded cases, failures of the guard included, as the reference host's do. Adding a harness is one adaptor over an unchanged core, never a second copy of abcd.
 >
 > "We switched harnesses and abcd came with us," said Carol, whose team moved for cost reasons. "Same record, same gates, byte-identical lifeboats. The adaptor was thin because the machinery was already shared."
 
@@ -29,11 +29,13 @@ On 2026-12-09 the product thinker made the adoption decision adr-39 rule 6 waits
 
 ## What's In Scope
 
-- **The parity manifest** — every command, agent, skill and hook event of the reference host's plugin, read through the launch bundler's install-surface resolver (extended to name hook events and each token of their matchers), each with a stable id, derived when a check runs and stored nowhere (adr-2612090323109607).
+- **The parity manifest** — every command, agent, skill and hook event of the reference host's plugin, read through the launch bundler's install-surface resolver (extended to name hook events and each token of their matchers), each with a stable id, derived when a check runs and stored nowhere (adr-2612090323109607); beside them the reference hook shim's controls, as `hook-control` entries, and the guard-health check, as `health:guard` (dcn-2612090405569118); every entry classed a control or a convenience (dcn-2612090406136594).
 - **The host profile seam** — the host-specific payload schema, exit-code semantics, and tool-name assumptions currently hard-coded in the CLI hook entrypoints move behind a host profile, one Go type per host in the front-door tier (dcn-2612090322585877); the current host becomes profile #1 with behaviour unchanged.
-- **The adaptor ladder as testable behaviour** — each host's emitter, in the front-door tier beside its profile, generates its plugin from this tree on every check and maps every manifest entry to a counterpart at a rung (the host's own plugin format, another native seam, the MCP floor) or names it missing; a counterpart that cannot do all the entry does is a degradation that says what the host cannot do and names an open issue (loud staging), never a silent no-op (dcn-2612090323004088). A host is `reference`, `adopting` or `supported`; its state and whether it accepts any degradation are set by decision records the check reads, and loosening either needs a record a person took (dcn-2612090333469548).
-- **The parity check and its gate** — `abcd lint parity` prints the per-host report and an audit test in the precheck's set fails on the same findings, so a missing counterpart, an unbacked degradation or a host-only artefact on a supported host fails the change that opens it (dcn-2612090323568891, dcn-2612090322593978).
-- **The parity conformance suite, defined once and run per host** — the recorded hook corpus driven through each host's emitted hook wiring and read back through its profile, in the test suite, each check marked required or informative; a check that needs a host's own harness is reported not run where it is absent. Its per-check report is the adr-39 default-flip evidence, saved as a dated note when cited (dcn-2612090322591660, dcn-2612090333468798).
+- **The adaptor ladder as testable behaviour** — each host's emitter, in the front-door tier beside its profile, generates its plugin from this tree on every check and maps every manifest entry to a counterpart at a rung (the host's own plugin format, another native seam, the MCP floor) or names it missing; a counterpart that cannot do all the entry does is a degradation that says what the host cannot do and names an open issue (loud staging), never a silent no-op (dcn-2612090323004088). A degradation on a control is refused on a supported host. A host is `reference`, `adopting` or `supported`; its state and whether it accepts any degradation are set by decision records the check reads, each carrying an explicit `on_auto` mark; a first `supported` or `accepted` declaration, and a move loosening either, needs a record not taken on auto; and a host record the default branch holds cannot be deleted or edited without failing the check (dcn-2612090333469548, dcn-2612090406136594).
+- **The parity check and its gate** — `abcd lint parity` prints the per-host report and an audit test in the precheck's set fails on the same findings, so a missing counterpart, a counterpart whose artefact the emitter did not generate, an unbacked degradation or a host-only artefact on a supported host fails the change that opens it (dcn-2612090323568891, dcn-2612090322593978, dcn-2612090406138300).
+- **The parity conformance suite, defined once and run per host** — the recorded hook corpus and the shim-failure cases (a missing binary, a killed guard, a guard exit outside its contract, an `abcd` planted on PATH in the tree, the old home folder) driven through each registered host's emitted hook wiring and shim and read back through its profile, and each host's own guard-health check run over its emitted plugin, in the test suite; each check marked required or informative, every check of a control required, and a required check that failed or did not run fails a supported host (dcn-2612090405569118); a check that needs a host's own harness is reported not run where it is absent. Its per-check report is the adr-39 default-flip evidence, saved as a dated note when cited (dcn-2612090322591660, dcn-2612090333468798).
+- **The host notice** — a session on a host other than the reference host names, at start, each accepted convenience degradation with its issue, and on an adopting host says it is adopting and names each control it lacks (dcn-2612090406136594).
+- **Refusing a hook command with no host** — once a release carries the reference shims that pass `--host`, a hook command that names no host is refused as an undeclared one is, never decoded with the reference profile (dcn-2612090405569118, dcn-2612090406148976).
 - **Docs structure** — a host-neutral install/configuration skeleton that per-host pages slot into without editing existing pages, and a page in the per-host folder may name its own declared host and no other.
 
 ## What's Out of Scope
@@ -45,53 +47,84 @@ On 2026-12-09 the product thinker made the adoption decision adr-39 rule 6 waits
 - Models reached through OpenRouter — not hosts; their compliance is enforced inside the runners (dcn-2612090322581739).
 - The in-session dispatch check against itd-2's wire protocol — dropped with itd-2's supersession; agents are manifest entries (dcn-2612090323570606).
 - The lifeboat comparison between hosts — dropped, since packing reads no host input and the check could never fail (dcn-2612090333468798).
-- ahoy's install and guard-health checks for each host — each adoption intent's, since they read the reference host's files today.
+- ahoy's install check for each host, and each host's own guard-health check behind the seam this intent adds — each adoption intent's, since they read the host's own files.
 - The default-host flip — adr-39's gate, exercised with the parity report as evidence; not built here.
 
 ## Mechanism
 
-We expect the hosts to stay level because the manifest is read from the same files the reference host loads, so no entry can be added without appearing in it, and the gate runs on every change in the precheck and CI rather than at a release. We expect the check to need no harness installed because each host's counterparts are mapped in code and the conformance checks run over recorded fixtures. This would be shown wrong if a change adding a command, agent, skill or hook event reached the default branch with no counterpart on a supported host, or if a host passed the check while a live run of its plugin lacked a function the reference host has.
+We expect the hosts to stay level because the manifest is read from the same files the reference host loads, so no entry can be added without appearing in it, and the gate runs on every change in the precheck and CI rather than at a release. We expect the check to need no harness installed because each host's counterparts are mapped in code and the conformance checks run over recorded fixtures. This would be shown wrong if a change adding a command, agent, skill or hook event reached the default branch with no counterpart on a supported host, or if a host passed the check while a live run of its plugin lacked a function the reference host has, or let a call through with nothing said when its guard did not run.
 
 ## Scope Conditions
 
-- The plugin surface is what the install-surface resolver declares: `commands/**/*.md`, `agents/*.md`, `skills/*/SKILL.md`, the events of `hooks/hooks.json` and the plugin manifest's keys; what a person reaches only through the binary is the same on every host and is not in the manifest, apart from ahoy's install and guard-health checks, which read the reference host's files and are each adoption intent's work. <!-- cond: cond-2612090343254538 -->
+- The plugin surface is what the install-surface resolver declares: `commands/**/*.md`, `agents/*.md`, `skills/*/SKILL.md`, the events of `hooks/hooks.json` and the plugin manifest's keys; what a person reaches only through the binary is the same on every host and is not in the manifest, apart from the guard-health check, which is a manifest entry each host serves through its own check, and ahoy's install check, each adoption intent's work. <!-- cond: cond-2612090343254538 -->
 - Hosts whose hook contract is a JSON payload in and an answer and exit code out, as the reference host and Codex document and agy 1.5.26 documents for `PreToolUse`; a host whose hooks are in-process modules reaches its profile through a shim its adoption intent writes. <!-- cond: cond-2612090343255802 -->
 - One reference host at planning, the current plugin host; no other host is declared until its adoption intent lands, so the gate is proven on a fixture host. <!-- cond: cond-2612090343257881 -->
 - The MCP floor rung holds no counterpart until itd-113 wires the MCP front door. <!-- cond: cond-2612090343253461 -->
 
 ## Acceptance Criteria
 
-> _BDD format, per `itd-1-acceptance-gates`. Settled at planning on 2026-12-09 with the technical facilitator on auto and the product thinker away, after two plan reviews; each criterion carries one assertion._
+> _BDD format, per `itd-1-acceptance-gates`. Settled at planning on 2026-12-09 with the technical facilitator on auto and the product thinker away, after two plan reviews, and widened after the security and ruthless reviews of the plan (dcn-2612090405569118, dcn-2612090406136594, dcn-2612090406138300); each criterion carries one assertion._
 
-- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each command page, agent page, skill, hook event and hook matcher token the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each command page the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each agent page the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each skill the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each hook event the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each hook matcher token the reference host loads.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one `hook-control` entry for each of the reference shim's four controls.
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds a `health:guard` entry.
+- **Given** the parity manifest, **when** its classes are read, **then** the entries classed control are exactly the `PreToolUse` event, each of its matcher tokens, `UserPromptSubmit`, the `hook-control` entries and `health:guard`.
 - **Given** the same tree, **when** the parity manifest is derived twice, **then** the two encodings are byte-identical.
 - **Given** the hook entrypoints behind host profile #1, **when** the recorded hook corpus is replayed through the CLI's hook commands, **then** every case's stdout, stderr and exit code equal the baseline recorded before the seam moved.
 - **Given** a hook command run with a `--host` the binary does not declare, **when** the event is not the guard's pre-tool event, **then** it exits 1 with one line on stderr naming the declared hosts.
 - **Given** a hook command run with a `--host` the binary does not declare, **when** the event is the guard's pre-tool event, **then** it exits 2.
+- **Given** the reference host's hook wiring and shims, **when** each binary invocation in them is read, **then** it passes `--host` naming the reference host.
 - **Given** a host declared supported whose emitter leaves one manifest entry without a counterpart, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host and the entry.
 - **Given** a host declared supported, **when** a command page is added to the reference host's plugin with no counterpart on that host, **then** the precheck's parity audit test fails naming the command.
 - **Given** a reference hook event's matcher widened by one tool name that a supported host's emitter does not map, **when** the precheck's parity audit test runs, **then** it fails naming the new matcher entry.
 - **Given** a host declared adopting whose emitter leaves an entry without a counterpart, **when** `abcd lint parity` runs, **then** the entry is listed as a gap on that host's report.
 - **Given** a host declared adopting whose emitter leaves an entry without a counterpart, **when** `abcd lint parity` runs, **then** no error finding names that entry.
-- **Given** an entry mapped to a counterpart that cannot do all the entry does, **when** `abcd lint parity` runs, **then** the report shows a documented host difference naming what the host cannot do and its issue id.
-- **Given** a degradation that names no issue, or an issue that is not in the open ledger, **when** `abcd lint parity` runs, **then** it reports an error finding naming the entry.
+- **Given** a convenience entry mapped to a counterpart that cannot do all the entry does, with an open issue, **when** `abcd lint parity` runs, **then** the report's documented host difference names what the host cannot do.
+- **Given** a convenience entry mapped to a counterpart that cannot do all the entry does, with an open issue, **when** `abcd lint parity` runs, **then** the report's documented host difference names its issue id.
+- **Given** a degradation that names no issue, **when** `abcd lint parity` runs, **then** it reports an error finding naming the entry.
+- **Given** a degradation whose issue is not in the open ledger, **when** `abcd lint parity` runs, **then** it reports an error finding naming the entry.
 - **Given** a host declared to accept no degradation, **when** its emitter declares a degradation with an open issue, **then** `abcd lint parity` reports an error finding naming the entry.
+- **Given** a supported host that accepts degradations, **when** its emitter declares a degradation with an open issue on a control entry, **then** `abcd lint parity` reports an error finding naming the entry.
 - **Given** a supported host's emitted plugin holding an artefact that no manifest entry maps to, **when** `abcd lint parity` runs, **then** it reports an error finding naming the artefact.
+- **Given** a supported host whose emitter gives a counterpart a path that is not among the artefacts it generated, **when** `abcd lint parity` runs, **then** it reports an error finding naming the entry and the path.
 - **Given** a host whose declared state differs from the latest host-state decision record naming it, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
 - **Given** a host moved from supported to adopting by a latest record taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
 - **Given** a host moved from accepting no degradation to accepting them by a latest record taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host's first record declaring it supported, taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host's first record declaring its degradations accepted, taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host-state or host-degradations record with no `on_auto` key, **when** `abcd lint parity` runs, **then** it reports an error finding naming the record.
+- **Given** a host record the default branch holds, **when** it is deleted from the tree and `abcd lint parity` runs, **then** it reports an error finding naming the record.
+- **Given** a host record the default branch holds, **when** it is edited in the tree and `abcd lint parity` runs, **then** it reports an error finding naming the record.
 - **Given** a host whose latest state record is not adopting, **when** it is removed from the registry and `abcd lint parity` runs, **then** it reports an error finding naming the host.
 - **Given** a registered host other than the reference host with no state record, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
 - **Given** a counterpart at the MCP floor rung while no MCP front door is wired, **when** `abcd lint parity` runs, **then** the entry is reported missing, naming itd-113.
 - **Given** a tree that holds no abcd plugin surface, **when** `abcd lint` runs, **then** `host-parity` is listed as skipped.
 - **Given** the reference host and a fixture host, **when** the conformance tests run, **then** both reports carry the same check ids.
 - **Given** a conformance report, **when** it is read, **then** every check in it is marked required or informative.
+- **Given** a conformance report, **when** it is read, **then** every check that tests a control entry is marked required.
 - **Given** the recorded hook corpus given to a fixture host through its emitted hook wiring, **when** each case's answer is read back through the fixture profile, **then** it equals the reference host's answer for that case.
+- **Given** a registered host's emitted shim with the abcd binary missing, **when** a guarded call runs through it, **then** the answer carries a line saying the guard did not run.
+- **Given** a registered host's emitted shim whose guard is killed by a signal, **when** a guarded call runs through it, **then** the call is held.
+- **Given** a registered host's emitted shim whose guard exits outside its contract, **when** a guarded call runs through it, **then** the answer carries a line saying the guard failed to run.
+- **Given** an `abcd` planted on a PATH entry inside the working tree, **when** a guarded call runs through a registered host's emitted shim, **then** the planted binary is not run.
+- **Given** the person's old home folder present, **when** a guarded call runs through a registered host's emitted shim, **then** the call is held.
+- **Given** a host declared supported whose required conformance check did not run, **when** the conformance tests run, **then** they fail naming the host and the check.
+- **Given** a host declared adopting whose required conformance check did not run, **when** the conformance tests run, **then** the check is listed as a gap on that host's report.
+- **Given** a fixture host's emitted plugin with its guard wiring taken out, **when** that host's guard-health check runs, **then** it reports the guard unhealthy, naming the host.
 - **Given** a check that needs a host's own harness, **when** that harness is absent, **then** the check is reported not run.
 - **Given** a check reported not run, **when** the report's totals are read, **then** it is counted in neither the passed nor the failed total.
+- **Given** a supported host with an accepted degradation on a convenience entry, **when** a session starts on that host, **then** the session-start hook prints a line naming that degradation's issue id.
+- **Given** a host declared adopting, **when** a session starts on that host, **then** the session-start hook prints a line saying the host is adopting.
+- **Given** a host declared adopting that lacks a control entry, **when** a session starts on that host, **then** the session-start hook prints a line naming that control entry.
 - **Given** the host-neutral docs skeleton, **when** a declared host's page is added to the per-host folder and the generator runs, **then** the only other file that changes is the generated host list.
 - **Given** a page in the per-host folder that names its own declared host, **when** docs-lint runs, **then** it reports no harness finding for that name.
 - **Given** a page in the per-host folder that names a harness other than its own declared host, **when** docs-lint runs, **then** it reports that harness's finding.
+- **Given** a hook command run with no `--host`, **when** the event is not the guard's pre-tool event, **then** it exits 1 with one line on stderr naming the declared hosts.
+- **Given** a hook command run with no `--host`, **when** the event is the guard's pre-tool event, **then** it exits 2.
 
 ## SOTA
 
@@ -129,6 +162,10 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 - dcn-2612090323588436: the Antigravity intent closes with no degradation at all, and its runner edge waits on iss-2612090324565967.
 - dcn-2612090333469548: the gate judges translation and state: emitters in the front-door tier run on every check, matcher tokens are entries, and host state and degradation policy come from decision records, loosened only by a person.
 - dcn-2612090333468798: the target runs only in abcd's own tree, the fixture checks run in the test suite, the lifeboat comparison is dropped, and an unknown host exits 1 (2 on the guard's pre-tool event).
+- dcn-2612090405569118: the reference shim's controls are `hook-control` entries and guard health is `health:guard`; every host's shim runs the shim-failure cases; the corpus, shim-failure and guard-health checks are required, and fail a supported host when they fail or do not run; a hook command with no `--host` is refused.
+- dcn-2612090406136594: host records carry an explicit `on_auto` mark; a first supported or accepted declaration needs a record not taken on auto; a host record the default branch holds cannot be deleted or edited; entries are classed control or convenience, and a control is never an accepted degradation; a host's accepted differences are named at session start.
+- dcn-2612090406138300: the check verifies counterpart paths, the press release is worded to what is checked, the host interfaces land with the check, and each criterion carries one assertion.
+- dcn-2612090406148976: the refusal of a missing `--host` lands after a release carries the shims that pass it.
 - adr-2612090323109607 (proposed): every supported host carries every entry of the plugin surface, checked on every change.
 
 ## Decomposition

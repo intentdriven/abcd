@@ -47,15 +47,28 @@ mechanically, on every change.
    every skill, every hook event and every token of a hook event's matcher,
    each with a stable id. It is computed when a check runs and is stored
    nowhere, so an entry cannot be added to the reference host, nor a matcher
-   widened, without the change appearing in it.
+   widened, without the change appearing in it. Beside those it holds the
+   reference hook shim's controls, one `hook-control` entry each (a killed
+   guard holds the call, a guard that failed to run says so, an `abcd` on PATH
+   inside the tree or writable by others is refused, the old-home stop), and
+   the guard-health check, `health:guard`; a shim's behaviour cannot be read
+   from the plugin files, so these are a fixed list, each naming the reference
+   shim test that is its oracle (dcn-2612090405569118). Every entry is classed
+   a control (the guard and question-rule hook entries, the prompt hook that
+   carries the secret and name rules, the shim controls and guard health) or a
+   convenience (dcn-2612090406136594).
 2. **Every declared host maps every entry, from what it generates.** A host's
    emitter, in the front-door tier beside its hook profile, generates its
    plugin's artefacts from this tree on every check, so an edited page reaches
    every host in the same change, and gives each manifest entry a counterpart at a rung of adr-39's ladder (the host's own
    plugin format, another native seam, or the MCP floor), or names it missing.
-   A counterpart that cannot do all the entry does is a degradation: it states
-   what the host cannot do and names an issue in the open ledger
-   (dcn-2612090323004088). An artefact a host's plugin carries that maps to no
+   A counterpart names the artefact that carries it, which must be among the
+   artefacts the emitter generated (dcn-2612090406138300). A counterpart that
+   cannot do all the entry does is a degradation: it states what the host
+   cannot do and names an issue in the open ledger (dcn-2612090323004088). A
+   control is never a degradation on a supported host, and each accepted
+   degradation is named in that host's session at start
+   (dcn-2612090406136594). An artefact a host's plugin carries that maps to no
    manifest entry is host-only functionality, and is refused the same way, so
    parity binds in both directions. A host declares whether it accepts any
    degradation; one that accepts none fails on the first
@@ -63,15 +76,24 @@ mechanically, on every change.
 3. **A host is in one of three states.** `reference` (the host whose files the
    manifest is read from), `adopting` (its gaps are reported and fail
    nothing), and `supported`. A host's state, and whether it accepts any
-   degradation, are each set by a decision record opening with a fixed line,
-   and its declaration must equal the latest such record; a move from
-   supported to adopting, or from no degradation to accepting them, needs a
-   record a person took, not one taken on auto (dcn-2612090333469548). A host is
-   declared supported only by the change that makes its check pass, and only
-   then may a page or a release note say abcd supports it.
+   degradation, are each set by a decision record opening with a fixed line
+   and carrying an explicit `on_auto` mark, and its declaration must equal the
+   latest such record. A host's first supported or accepted declaration, and a
+   move from supported to adopting or from no degradation to accepting them,
+   needs a record not taken on auto; a host record the default branch holds
+   cannot be deleted or edited without failing the check
+   (dcn-2612090333469548, dcn-2612090406136594). That a record not taken on
+   auto was typed by a person is left to the review of the change, which no
+   check reads. A host is declared supported only by the change that makes its
+   check pass, and only then may a page or a release note say abcd supports it.
 4. **A gap on a supported host fails the gate.** A missing counterpart, a
-   degradation with no open issue, or a host-only artefact on a supported host
-   fails the precheck's audit tests and CI, on the change that opens it. No
+   degradation with no open issue or on a control, or a host-only artefact on
+   a supported host fails the precheck's audit tests and CI, on the change
+   that opens it. So does a required conformance check that failed or did not
+   run: the hook corpus and the shim-failure cases (a missing binary, a killed
+   guard, a guard exit outside its contract, an `abcd` planted on PATH in the
+   tree, the old home folder), run through every registered host's emitted
+   shim, and the host's own guard-health check (dcn-2612090405569118). No
    baseline admits a missing function on a supported host.
 
 These terms bind the build of itd-22 and of every per-host adoption intent now,
@@ -105,7 +127,11 @@ them yet, and no host other than the reference host is declared.
 - Each per-host adoption intent (adr-39 rule 6) ends by declaring its host
   supported, which is the only way the present-tense claim becomes true.
 - A host difference that is real (a host with no counterpart for an event)
-  stays visible as a degradation with an open issue for as long as it exists.
+  stays visible as a degradation with an open issue for as long as it exists,
+  on the report and in that host's session, and only on a convenience.
+- A hook command names its host: once a release carries the reference shims
+  that pass `--host`, one that names none is refused, never decoded as the
+  reference host's (dcn-2612090406148976).
 - The MCP floor rung is declared now and holds no counterpart until itd-113
   wires the MCP front door; a counterpart at that rung before then is reported
   missing.
