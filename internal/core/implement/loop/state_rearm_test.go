@@ -15,8 +15,8 @@ import (
 // of the three is refused naming it.
 
 func TestTheReArmFieldsAreTheVersionAfterTheDigest(t *testing.T) {
-	if SchemaVersion != schemaVersionUnrearmed+1 || schemaVersionUnrearmed != schemaVersionUndigested+1 {
-		t.Fatalf("a landing's re-arms are the version after %d: %d, %d", schemaVersionUndigested, schemaVersionUnrearmed, SchemaVersion)
+	if schemaVersionUnmeetable != schemaVersionUnrearmed+1 || schemaVersionUnrearmed != schemaVersionUndigested+1 {
+		t.Fatalf("a landing's re-arms are the version after %d: %d, %d", schemaVersionUndigested, schemaVersionUnrearmed, schemaVersionUnmeetable)
 	}
 }
 

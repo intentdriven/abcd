@@ -409,7 +409,11 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 32. Version 32
+under a run id it does not name. The state is schema version 33. Version 33
+kept what an audit judged unmeetable as written (itd-50, criterion 2): an
+audit's and a hand-back's `unmeetable`; a file of version 32 reads as a run
+whose audits judged nothing unmeetable, and one of version 32 or lower carrying
+either is refused. Version 32
 let the merge queue's watch arm again a pull request the queue removed
 (itd-2611141610201875): a landing's `rearms`, `rearmed_removal`, and
 `armed_at`; a file of version 31 reads as a run that re-armed nothing, and one
@@ -1135,9 +1139,29 @@ The audit passes a round only when it judges every criterion met: a criterion
 it could not decide (`INCONCLUSIVE`) fails the round exactly as a `NOT_MET` one
 does, and the fix brief names it as undecided, so the lane never lands on an
 audit that decided nothing (ruling DQ1a, 2026-09-29: an undecided audit reopens
-the work, never closes like a pass). A return the loop cannot read as a verdict
-records nothing and is refused, so it starts no fix round and counts against
-nothing.
+the work, never closes like a pass). A return the loop reads but cannot take as
+a verdict its request issued is refused, records no verdict, starts no fix round
+and counts against nothing (itd-50, criterion 3, first written as 5). Handed
+in finished, it writes
+one line in the run record at the `audit-inconclusive` stage, naming the lane,
+the round, the return's path and the sha256 of its bytes with at most 200 bytes
+of the reason, once per lane and round whatever return is handed in. A return
+the loop takes up itself, whose agent may still be writing it, and one refused
+at the read (past its cap, or not a regular file) write no line; the refusal
+names the file.
+
+**An unmeetable criterion** (itd-50, criterion 2). The auditor may judge a
+`NOT_MET` criterion unmeetable as written, giving the reason no delivery can
+meet it in the criterion's `unmeetable` field; the ingest refuses the field on
+any other verdict and refuses it blank. The intent's own audit ingest, run
+after the merge, keeps the reason in the audit notes, under the criterion; a
+build writes no audit notes for it, since the loop ingests only a passing
+round's audit, at the landing. A round whose audit judges a criterion so starts
+no fix round, whatever the cap leaves: the lane stops at the `handed-back`
+stage as below, and the reason is kept in the run alone, in its `hand_back`
+record, which names each such criterion with the auditor's reason, made safe
+to show and bounded, and in the run record; the step's result and every later
+refusal say it.
 
 **The fix-round bound** (ruling DR1; itd-50, criterion 2; the product thinker's
 ruling of 2 December 2026). A round that does not pass once the lane
@@ -1165,7 +1189,7 @@ and is pushed only once that round passes; a round of it that does not pass
 hands the lane back with nothing pushed. A capture refusal that would recur
 hands the lane back at its landing with nothing committed. Otherwise the
 lane stops at the `handed-back` stage with a `hand_back` record (the
-verdict `unachievable`, the round, the cap, the last round's verdicts, the
+verdict `unachievable`, the round, the fix rounds it took, the last round's verdicts, the
 returns of the validators that did not pass, and the criteria the audit judged
 not met or could not decide). The step's result carries it and says so first;
 the run record gains a `handed-back` line, and, for a run the pick
@@ -1173,8 +1197,9 @@ started, a `pick` line naming the pick falsified (itd-2609211116005482), the
 intent's grounds entry left as written. The run starts nothing further for the
 lane: every later step is refused at the `handed-back` stage naming the
 hand-back, and building the intent again resumes the run and says the same.
-Moving the intent to `drafts/` with its replan reason (itd-50, criterion 3) is
-not made by this build.
+Moving the intent to `drafts/` with its replan reason (itd-50's criterion 3 as
+first written, moved to itd-2612090409554137 by dcn-2612090409472166) is not
+made by this build.
 
 **The tier each round asks for** (itd-2609170822093401, Decision 1 and
 criterion 10; spc-2609251028149555). Each validator a round hands out is asked

@@ -9,7 +9,7 @@ description: >-
   file:line evidence pointer. Role 2 (cross-document): reads the assembled
   brief-and-intents corpus and emits one findings JSON naming each contradiction
   between two documents, both ends quoted verbatim.
-prompt_version: 0.6.0
+prompt_version: 0.7.0
 reads_untrusted_input: true
 capability_scope:
   task_classes: [intent_audit, intent_consistency]
@@ -82,6 +82,16 @@ delivered reality you relied on. Then pick exactly one:
   you cannot cite. Missing evidence ⇒ `INCONCLUSIVE` with what you could not
   verify. This is the correct verdict for a vacuum, not `MET`.
 
+**Unmeetable as written.** A `NOT_MET` criterion that *no* delivery could
+meet as it is written — it contradicts another criterion, the intent's own
+record, or a fact outside the delivery — carries an `unmeetable` field stating
+that reason in one line. Leave it empty on every other criterion, and on a
+`NOT_MET` one a further change could meet: in the build loop a stated
+`unmeetable` ends the lane's fix rounds and hands the intent back to be
+replanned, so it is never a way to say "hard" or "not done yet". Judge it on
+the criterion, not on the delivery: never bend the evidence to read an
+impossible criterion as `MET`.
+
 ## How to dispose each scope condition (rubric — apply as harshly)
 
 A scope condition is what the intent ASSUMED ex ante. What was assumed and what
@@ -139,7 +149,8 @@ the structure the ingest decodes; where the two ever differ, the request wins.
       "criterion_id": "ac-1",
       "verdict": "MET",
       "rationale": "one line: the delivered evidence you relied on, stated before the verdict",
-      "evidence": [ { "ref": "internal/core/spec/store.go:42", "quote": "func Close(...)" } ]
+      "evidence": [ { "ref": "internal/core/spec/store.go:42", "quote": "func Close(...)" } ],
+      "unmeetable": "only on NOT_MET: why no delivery can meet the criterion as written; empty otherwise"
     }
   ],
   "acceptance_rollup": { "MET": 0, "MET_WITH_CONCERNS": 0, "NOT_MET": 0, "INCONCLUSIVE": 0 },
@@ -182,7 +193,9 @@ Rules the ingest enforces (so honour them or the verdict is rejected):
    intent does not carry. An intent that records no conditions takes an empty
    list — and a non-empty list for such an intent is rejected, because it judges
    something the record does not claim.
-8. Every `disposition` is one of `survived | narrowed | falsified | untested`
+8. `unmeetable` is stated only on a `NOT_MET` criterion, and never blank when
+   stated; on any other verdict it is rejected.
+9. Every `disposition` is one of `survived | narrowed | falsified | untested`
    (the acceptance vocabulary is NOT the disposition vocabulary — `MET` here is
    rejected). `narrowing` is required on `narrowed` and MUST be empty on every
    other disposition — a narrowing stated beside a `survived` is rejected, not

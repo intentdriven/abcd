@@ -73,7 +73,8 @@ func proseStored(s string) bool {
 // hand-back takes its reason and home through Sanitize and its kind from a
 // closed set, its discarded tip is a commit name, and the fix-round cap's
 // hand-back is the verdict word, the round's verdict line (role and verdict
-// words), the validators' return paths and the audit's criterion ids.
+// words), the validators' return paths and the audit's criterion ids, and an
+// unmeetable criterion's reason, which the loop sanitises (unmeetableLines).
 func (st State) handBacksWritten() bool {
 	for _, l := range st.Lanes {
 		hb := l.HandBack
@@ -84,6 +85,7 @@ func (st State) handBacksWritten() bool {
 		texts = append(texts, hb.Findings...)
 		texts = append(texts, hb.NotMet...)
 		texts = append(texts, hb.Undecided...)
+		texts = append(texts, hb.Unmeetable...)
 		if slices.ContainsFunc(texts, func(s string) bool { return !plainStored(s) }) {
 			return false
 		}

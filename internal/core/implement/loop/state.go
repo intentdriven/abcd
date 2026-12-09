@@ -399,10 +399,22 @@ const lockFileName = ".lock"
 // and is refused naming it. Releases that write version 31 refuse a version-32
 // file as a newer abcd's before any strict decode.
 //
+// Version 33 kept what an audit judged unmeetable as written (itd-50,
+// criterion 2): an audit's `unmeetable` and a hand-back's `unmeetable`, each
+// criterion with the auditor's reason. Version 32 is its strict subset, read
+// as a run whose audits judged nothing unmeetable, and written back at version
+// 33; a file of version 32 or lower carrying either is not one its version
+// wrote, and is refused naming it. Releases that write version 32 refuse a
+// version-33 file as a newer abcd's before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 32
+const SchemaVersion = 33
+
+// schemaVersionUnmeetable is the last version before an audit and a hand-back
+// kept the criteria judged unmeetable as written.
+const schemaVersionUnmeetable = 32
 
 // schemaVersionUnrearmed is the last version before a landing kept its
 // re-arms, the removal it last armed again for and the time of its own last
@@ -875,8 +887,10 @@ type HandBack struct {
 	Discarded string `json:"discarded,omitempty"`
 	// Verdict is VerdictUnachievable.
 	Verdict string `json:"verdict,omitempty"`
-	// Round is the round that did not pass once the cap was reached, and
-	// FixRounds the cap the run held the lane to.
+	// Round is the round that did not pass once the cap was reached, or
+	// whose audit judged a criterion unmeetable as written, and FixRounds the
+	// fix rounds the lane took: the cap the run held it to, or fewer when an
+	// unmeetable criterion stopped it first.
 	Round     int `json:"round,omitempty"`
 	FixRounds int `json:"fix_rounds,omitempty"`
 	// Verdicts is the last round's verdicts as the loop recorded them, and
@@ -888,6 +902,11 @@ type HandBack struct {
 	// could not decide, when the lane took the audit.
 	NotMet    []string `json:"not_met,omitempty"`
 	Undecided []string `json:"undecided,omitempty"`
+	// Unmeetable names each criterion the last audit judged unmeetable as
+	// written, "ac-N: <the auditor's reason>", sanitised and bounded
+	// (itd-50, criterion 2): such a round hands the lane back at once,
+	// whatever fix rounds the cap leaves.
+	Unmeetable []string `json:"unmeetable,omitempty"`
 }
 
 // ValidationRound is one round of the validate stage: the validators it hands
@@ -1063,6 +1082,10 @@ type AuditRun struct {
 	Worst        string   `json:"worst,omitempty"`
 	NotMet       []string `json:"not_met,omitempty"`
 	Inconclusive []string `json:"inconclusive,omitempty"`
+	// Unmeetable names each criterion the verdict judged unmeetable as
+	// written, "ac-N: <the auditor's reason>", redacted, made safe to show and
+	// bounded (itd-50, criterion 2; unmeetableLines).
+	Unmeetable []string `json:"unmeetable,omitempty"`
 }
 
 // Await is what a lane waits on: the agent a host must start, the brief it is
@@ -1262,6 +1285,25 @@ func (s State) rearmed() string {
 			return "`rearmed_removal` on " + l.ID
 		case ld.ArmedAt != nil:
 			return "`armed_at` on " + l.ID
+		}
+	}
+	return ""
+}
+
+// unmeetable reports the first audit or hand-back, in a state, that names a
+// criterion judged unmeetable as written, which only version 33 and later
+// write; "" when there is none.
+func (s State) unmeetable() string {
+	for _, l := range s.Lanes {
+		if l.HandBack != nil && len(l.HandBack.Unmeetable) > 0 {
+			return "`unmeetable` on " + l.ID + "'s hand-back"
+		}
+		for _, r := range l.Validation {
+			for _, v := range r.Validators {
+				if v.Audit != nil && len(v.Audit.Unmeetable) > 0 {
+					return fmt.Sprintf("`unmeetable` on %s's round %d audit", l.ID, r.Round)
+				}
+			}
 		}
 	}
 	return ""
@@ -1755,6 +1797,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUnbundled, carries: State.bundled},
 	{highest: schemaVersionUndigested, carries: State.digested},
 	{highest: schemaVersionUnrearmed, carries: State.rearmed},
+	{highest: schemaVersionUnmeetable, carries: State.unmeetable},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -1967,11 +2010,12 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnrearmed:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnmeetable:
 		// Read as the current version, a run with no members at version 29, no
-		// digest of a validator's return before version 31, and no re-arm or
-		// arming time on a landing at any of them. The next write carries it,
-		// and this read writes nothing.
+		// digest of a validator's return before version 31, no re-arm or
+		// arming time on a landing before version 32, and nothing judged
+		// unmeetable at any of them. The next write carries it, and this read
+		// writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:
 		return State{}, 0, refuse("state", "", "", fmt.Sprintf("%s is schema version %d; this abcd reads versions %d to %d", rel, st.SchemaVersion, schemaVersionUnpaced, SchemaVersion),

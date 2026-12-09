@@ -93,10 +93,20 @@ const testReviewerModelLine = ReviewerModelPrefix + " kimi-test-1\n\n"
 
 var provenanceRe = regexp.MustCompile(`(?m)^- (rubric_hash|prompt_hash): (sha256:[0-9a-f]{64})$`)
 
+// unmeetablePrefix opens a test auditor's body that judges ac-1 NOT_MET and
+// unmeetable as written, the reason following it (auditorVerdict).
+const unmeetablePrefix = "UNMEETABLE:"
+
 // auditorVerdict is an intent-auditor's verdict on the request it was handed:
-// ac-1 judged verdict, echoing the request's receipt and provenance.
+// ac-1 judged verdict, echoing the request's receipt and provenance. A verdict
+// opening with unmeetablePrefix judges ac-1 NOT_MET, unmeetable as written for
+// the reason after it.
 func auditorVerdict(t *testing.T, request, verdict string) string {
 	t.Helper()
+	unmeetable := ""
+	if r, ok := strings.CutPrefix(verdict, unmeetablePrefix); ok {
+		verdict, unmeetable = "NOT_MET", r
+	}
 	req, err := os.ReadFile(request)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +126,7 @@ func auditorVerdict(t *testing.T, request, verdict string) string {
 		"verifier":           map[string]any{"id": "intent-auditor", "version": "a-model"},
 		"policy":             map[string]any{"rubric_hash": hashes["rubric_hash"], "prompt_hash": hashes["prompt_hash"]},
 		"input_attestations": []any{},
-		"criteria": []any{map[string]any{"criterion_id": "ac-1", "verdict": verdict, "rationale": "read the delivery",
+		"criteria": []any{map[string]any{"criterion_id": "ac-1", "verdict": verdict, "rationale": "read the delivery", "unmeetable": unmeetable,
 			"evidence": []any{map[string]any{"ref": "one.txt:1", "quote": "one.txt"}}}},
 		"acceptance_rollup": rollup,
 		"gap_audit":         map[string]any{"honoured": []any{}, "diverged": []any{}, "missing": []any{}},

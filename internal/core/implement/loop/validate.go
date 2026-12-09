@@ -37,7 +37,10 @@ package loop
 // 2026-09-29: "an undecided audit reopens the work, never closes like a
 // pass"). A return the loop cannot read as a verdict records nothing and is
 // refused, so it starts no fix round and counts against nothing (itd-50's
-// criterion 5).
+// criterion 5). A criterion the audit judges unmeetable as written (its
+// `unmeetable` reason on a NOT_MET) starts no fix round either: the lane is
+// handed back unachievable on that round, whatever the cap leaves (itd-50's
+// criterion 2).
 //
 // The files of a round live in the lane's directory:
 //
@@ -239,6 +242,12 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{Note: fmt.Sprintf("round %d read the landing's records at %s and did not pass (%s); the lane parks at its pull request for a person", cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur))}, nil
 	}
 	if len(failing) > 0 {
+		// A criterion the audit judged unmeetable as written ends the lane's
+		// fix rounds whatever the cap leaves: no change can meet it, so the
+		// intent is the person's to replan (itd-50, criterion 2).
+		if hb := unmeetableHandBack(c.State, *lane, *cur); hb != nil {
+			return Outcome{HandBack: hb, Note: handBackSummary(keyOf(c.State), *hb)}, nil
+		}
 		if taken, limit := lane.fixRoundsTaken(), c.State.FixRoundCap(); taken >= limit {
 			// At the cap the lane lands with what it leaves filed as open
 			// issues, unless a security, major or critical finding stands
@@ -1047,8 +1056,46 @@ func recordAudit(c Context, lane *Lane, v *ValidatorRun, raw []byte) error {
 	// An undecided criterion fails the round as a not-met one does (DQ1a).
 	v.Verdict, v.Pass = got.Worst, len(got.NotMet) == 0 && len(got.Inconclusive) == 0
 	v.Audit.Worst, v.Audit.NotMet, v.Audit.Inconclusive = got.Worst, got.NotMet, got.Inconclusive
+	v.Audit.Unmeetable = unmeetableLines(c.RepoRoot, got.Unmeetable)
 	v.ReturnSHA256 = answerDigest(raw)
 	return nil
+}
+
+// unmeetableReasonBytes caps how much of the auditor's reason a criterion
+// judged unmeetable keeps in the run's state: the reason is an agent's text.
+const unmeetableReasonBytes = 200
+
+// unmeetableLines are the criteria an audit judged unmeetable as written, each
+// as "ac-N: <reason>": the reason redacted as a refusal is, made one safe line
+// and cut to unmeetableReasonBytes, so what the state and every surface
+// reading it show is the loop's text whatever the auditor wrote.
+func unmeetableLines(repoRoot string, us []intent.UnmeetableCriterion) []string {
+	var out []string
+	for _, u := range us {
+		reason := strings.Join(strings.Fields(termsafe.Sanitize(scanner.RedactRefusal(repoRoot, u.Reason))), " ")
+		if len(reason) > unmeetableReasonBytes {
+			cut := unmeetableReasonBytes
+			for cut > 0 && !utf8.RuneStart(reason[cut]) {
+				cut--
+			}
+			reason = reason[:cut] + "…"
+		}
+		out = append(out, termsafe.Sanitize(u.Criterion)+": "+reason)
+	}
+	return out
+}
+
+// unmeetableHandBack is the hand-back of a lane whose round's audit judged a
+// criterion unmeetable as written (itd-50, criterion 2): the round's record as
+// the cap's hand-back keeps it, with the fix rounds the lane took, which may be
+// fewer than the cap. nil when no audit of the round judged one so.
+func unmeetableHandBack(st State, lane Lane, r ValidationRound) *HandBack {
+	hb := capLandingHandBack(st, r)
+	if len(hb.Unmeetable) == 0 {
+		return nil
+	}
+	hb.FixRounds = lane.fixRoundsTaken()
+	return hb
 }
 
 // inconclusiveWhyBytes caps how much of the decoder's refusal an inconclusive
