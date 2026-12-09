@@ -78,10 +78,11 @@ mechanically, on every change.
    nothing), and `supported`. A host's state, and whether it accepts any
    degradation, are each set by a decision record opening with a fixed line
    and carrying an explicit `on_auto` mark, and its declaration must equal the
-   latest such record. A host's first supported or accepted declaration, and a
-   move from supported to adopting or from no degradation to accepting them,
-   needs a record not taken on auto, judged on every host record and not the
-   latest alone (dcn-2612090440216224); a host record the default branch holds
+   latest such record. A host's first accepted declaration, every move to
+   supported, first or not, and a move from supported to adopting or from no
+   degradation to accepting them, needs a record not taken on auto, judged on
+   every host record and not the latest alone (dcn-2612090440216224,
+   dcn-2612090508457188); a host record the default branch holds
    cannot be deleted or edited without failing the check
    (dcn-2612090333469548, dcn-2612090406136594). That a record not taken on
    auto was typed by a person is left to the review of the change, which no
@@ -91,12 +92,13 @@ mechanically, on every change.
    degradation with no open issue or on a control, or a host-only artefact on
    a supported host fails the precheck's audit tests and CI, on the change
    that opens it. So does a required conformance check that failed or did not
-   run: the hook corpus and the shim-failure cases (a missing binary, a killed
-   guard, a guard exit outside its contract, the host's plugin-root variable
-   unset, an `abcd` on PATH refused on any ground of the reference rule, the
-   old home folder), run through every registered host's emitted shim, and
-   the host's own guard-health check (dcn-2612090405569118,
-   dcn-2612090440294194). No
+   run: the hook corpus, run again under a hostile inherited `ABCD_HOST`, and
+   the shim-failure cases (a missing binary, a killed guard, a guard exit
+   outside its contract, the host's plugin-root variable unset in its pre-tool
+   and its prompt shim, an `abcd` on PATH refused on any ground of the
+   reference rule, the old home folder), run through every registered host's
+   emitted shim, and the host's own guard-health check (dcn-2612090405569118,
+   dcn-2612090440294194, dcn-2612090508268190, dcn-2612090508352358). No
    baseline admits a missing function on a supported host.
 
 These terms bind the build of itd-22 and of every per-host adoption intent now,
@@ -133,8 +135,9 @@ them yet, and no host other than the reference host is declared.
   stays visible as a degradation with an open issue for as long as it exists,
   on the report and in that host's session, and only on a convenience.
 - A hook command names its host, in the `ABCD_HOST` environment variable its
-  shim sets, which a binary older than the change ignores rather than reading
-  as an unknown flag: once installed plugins carry the reference shims that
+  shim sets on each call, never deferring to an inherited value
+  (dcn-2612090508268190), which a binary older than the change ignores rather
+  than reading as an unknown flag: once installed plugins carry the reference shims that
   set it, one that names none is refused, never decoded as the reference
   host's, and the refusal landed early holds every guarded call, loudly, on a
   machine whose binary is newer than its shims (dcn-2612090406148976).
