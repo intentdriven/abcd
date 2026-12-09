@@ -82,7 +82,7 @@ We will treat a request to release a hold as a question, never as a grant:
    fetches for it; a reservation act's fetch grows to read the status branches,
    and invariant 7's clause says so in the change that builds it.
 
-Brief invariant 31 states this rule; it binds itd-2612092137574573 as it is
+Brief invariant 32 states this rule; it binds itd-2612092137574573 as it is
 built.
 
 ## Alternatives Considered
@@ -114,6 +114,6 @@ built.
   must name it.
 - **Readers judge twice:** the writer's check is not trusted by a reader,
   since anyone who can push can write a request by hand.
-- **New obligations:** write invariant 31 at planning and invariant 7's clause
+- **New obligations:** write invariant 32 at planning and invariant 7's clause
   in the building change; keep every automated path free of any answer, which
   a test in the build holds.

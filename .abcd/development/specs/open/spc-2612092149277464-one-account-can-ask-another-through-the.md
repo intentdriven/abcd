@@ -12,7 +12,7 @@ production_mode: hand-written
 The design record for itd-2612092137574573: an account blocked by another's
 reservation asks the holder, through the shared remote alone, to release or
 narrow it; the holder's own session answers; the answer goes back the same way.
-The trust rule is adr-2612092147248131 and brief invariant 31: a request asks
+The trust rule is adr-2612092147248131 and brief invariant 32: a request asks
 and never takes.
 
 ### Approach

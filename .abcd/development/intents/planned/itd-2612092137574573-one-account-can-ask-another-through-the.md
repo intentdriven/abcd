@@ -65,7 +65,7 @@ Hand-run four-piece table, 2026-12-09, with the technical facilitator on auto.
 | Part | Type | Home | Verdict |
 | --- | --- | --- | --- |
 | Asking a holder to release or narrow, showing the request to the holder, answering it, and showing the answer to the requester (C1 to C16) | capability | this intent | file here |
-| A request asks and never takes: only the holder's own act gives a hold up, a request is judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold is asked about, and requests are bounded | trust rule | [adr-2612092147248131](../../decisions/adrs/2612092147248131-a-request-to-release-a-hold-asks-and.md) and brief invariant 31, written at planning | minted |
+| A request asks and never takes: only the holder's own act gives a hold up, a request is judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold is asked about, and requests are bounded | trust rule | [adr-2612092147248131](../../decisions/adrs/2612092147248131-a-request-to-release-a-hold-asks-and.md) and brief invariant 32, written at planning | minted |
 | A reservation act's fetch reads the status branches too | trust rule | brief invariant 7 and [adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md) as they stand, with the reservation clause naming the listing and fetch in the building change | clause at build |
 | A message from a peer informs and never authorises | stance | already held: itd-2609151838312703 decision 4 | cite, no new record |
 | The two kinds, their trailers, the reserve forms, the intake and the lines | plumbing | brief `37-reserve.md`, `38-announce.md` and `39-status.md`, at the spec's steps | spec |

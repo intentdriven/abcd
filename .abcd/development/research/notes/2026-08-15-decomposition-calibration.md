@@ -3201,7 +3201,7 @@ The proposal: an account blocked by another's reservation asks the holder, throu
 | Part | Type | Home |
 | --- | --- | --- |
 | asking, showing the request to the holder, answering, showing the answer to the requester | capability | itd-2612092137574573 |
-| a request asks and never takes: only the holder's own act gives a hold up, judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold asked about, requests bounded | trust rule | adr-2612092147248131 and brief invariant 31 |
+| a request asks and never takes: only the holder's own act gives a hold up, judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold asked about, requests bounded | trust rule | adr-2612092147248131 and brief invariant 32 |
 | a reservation act's fetch reads the status branches too | trust rule | brief invariant 7 and adr-38 as they stand, the reservation clause amended in the building change |
 | a message from a peer informs and never authorises | stance | already held, itd-2609151838312703 decision 4 |
 | the two kinds, their trailers, the reserve forms, the intake and the lines | plumbing | brief 37-reserve, 38-announce and 39-status, at the spec's steps |
