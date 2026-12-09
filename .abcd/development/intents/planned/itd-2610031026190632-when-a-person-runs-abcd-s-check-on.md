@@ -162,8 +162,8 @@ Owed at planning, for the product thinker to confirm: the revised press release,
 
 Open for the technical facilitator:
 
-- A harness with an adapter whose version reads but for which abcd ships no floor (today the floor names one harness): proposed, it is named as having no floor to check against, never as current (brief invariant 16).
-- The harness's own update step: one per adapter, or one per install shape read from where the command resolves (the design review's finding 4); proposed, one per adapter to start, and a harness whose own settings hold its updates is named as held rather than given a command.
+- A harness with an adapter whose version reads but for which abcd ships no floor (today the floor names one harness): proposed, it is named as having no floor to check against, never as current (brief invariant 16). resolved: as proposed (dcn-2612091932585899).
+- The harness's own update step: one per adapter, or one per install shape read from where the command resolves (the design review's finding 4); proposed, one per adapter to start, and a harness whose own settings hold its updates is named as held rather than given a command. resolved: one fixed command per adapter, as spc-2610031342374947 decision 3 rules; the held half is not built (dcn-2612091933211901).
 
 ## Audit Notes
 
