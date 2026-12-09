@@ -1,0 +1,7 @@
+---
+id: dcn-2612090233577143
+slug: a-failing-gate-log-of
+date: 2026-12-09
+on_auto: true
+---
+2026-12-09 — A failing gate log of itd-2612081252093459 is committed to internal/core/runner/testdata/agy-gate/refused/ as agy-gate-<version>.jsonl, never to passed/. gate.sh ends each log with a verdict line, passed or refused, the refused one naming each failed probe as its reason (a failing hook letting a call run, a probe still void after its third re-run (dcn-2612090233400539), a parent's rule applied, the H1 fixture's marker written, a tool the settings cannot deny), and writes the log into the directory its verdict names. Step 4's outcome test of spc-2612081330318399 reads passed/ alone and asserts every outcome criteria 52 to 65 name, so a failing log put in passed/ fails it. A separate test asserts that each version with a log in refused/ is refused before agy starts, naming the reason its log records; so that it is not vacuous while refused/ holds no log, it also builds the gate table (dcn-2612090233571704) from an in-memory refused log and asserts the same refusal. A version whose log is in refused/ stays refused until a decision against adr-2612081326465073 reviews the records, and a later passing run on that version replaces the refused log in the change that commits it. Grounds: the ruthless review of 985c937 (its finding 4) found that a committed log recording the H1 marker, which was to refuse its version, would fail the test that reads every log, so it could not be committed with the tests green. Reverse: none expected.
