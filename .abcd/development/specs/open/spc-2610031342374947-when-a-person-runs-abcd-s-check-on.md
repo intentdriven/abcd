@@ -19,7 +19,8 @@ When a person runs `abcd update --check`, the report gains one line for each
 agent harness abcd knows of that is installed on this computer, and a
 `harnesses` field in the JSON beside the unchanged `check` object. A harness
 below the version abcd needs gets a warning naming the version installed, the
-version needed, and the harness's own update command. A harness at or above
+version needed, and the update step for how it was installed (a Homebrew
+install's upgrade, otherwise the harness's own update command). A harness at or above
 it gets no warning. A harness abcd cannot read a version from is named as not
 checked, with the reason. The line is read from this computer alone: it never
 reaches the network, even within the one command that does.
@@ -66,9 +67,9 @@ In:
   admitted file `Exec` ran, so the install shape is read from that path
   alone (open question 3, as revised).
 - `internal/surface/cli/version.go`: a `Harnesses` field on `versionOutput`
-  (lines 36 to 48), a sibling of `Check` (line 47) and filled only when
-  `runVersion` runs with `check` set (lines 94 to 96), and one text line per
-  harness after the `next:` line (lines 109 to 117).
+  (lines 46 to 65), a sibling of `Check` (line 57) and filled only when
+  `runVersion` runs with `check` set (lines 137 to 139), and one text line per
+  harness after the check's `next:` line (lines 164 to 172).
 - `internal/surface/cli/update.go`: the verb's long help (lines 47 to 49) and
   the `--check` flag's help (line 109) widened from abcd alone to abcd and the
   agent harnesses on this computer; the regenerated
@@ -262,6 +263,10 @@ since a harness's own output is untrusted:
   harness:   gemini not checked: abcd has no adapter for it
 ```
 
+The first line is a harness at an install location abcd does not recognise; the
+same harness installed through Homebrew's cask names `brew upgrade claude-code`
+instead.
+
 A harness at or above its floor prints one line saying so, with no warning
 word:
 
@@ -278,8 +283,8 @@ the version of each agent harness installed on this computer, offline, and
 warns only below the version abcd needs. The plugin page tells the agent to
 relay each `harnesses` entry's `verdict` and, where present, `update_step`
 verbatim. The how-to paragraph and the two brief chapters say the same in
-host-agnostic words: "the agent harness" and "the harness's own update
-command", with no harness's name and no version string outside fenced sample
+host-agnostic words: "the agent harness" and "the update step for how the
+harness was installed", with no harness's name and no version string outside fenced sample
 output, so the `harness/*` docs-lint rules pass without a new allow escape.
 
 ## How each acceptance criterion is met
