@@ -106,8 +106,13 @@ only on these four terms.
    relative path against the folder of the file holding it, a path in the
    home (`~/`) refused outright, and an absolute path refused unless it
    resolves inside the tree. An include resolving outside the tree, one deeper
-   than that, and a cycle each refuse the launch, since an expanded file
-   reaches the model with no tool call (dcn-2612081327565946). Accepting them is a step down from the claude and opencode
+   than that, a cycle, and an include the written grammar cannot read each
+   refuse the launch, since an expanded file reaches the model with no tool
+   call; so does a text customization that is itself a link, resolves outside
+   the tree or is not a regular file, its name found as the volume resolves it
+   (dcn-2612081327565946). A directory the launch adds to the harness's reach
+   is searched for the executable roots as the tree is, until a live run shows
+   the harness loads nothing from it (dcn-2612090246555449). Accepting them is a step down from the claude and opencode
    runners, which keep the repository's instructions out (dcn-2610161624025493
    and the opencode runner's seal), so on such a harness repository text
    reaches the model where on those runners it does not. It is accepted because
@@ -137,7 +142,10 @@ only on these four terms.
    outlives a run) is a residual recorded, not closed
    (dcn-2612090126150234). During the run its hook and guard refuse a file
    write or a command line that reaches the profile, each path judged both as
-   written and where it really lands, through links (dcn-2612090159369077),
+   written and where it really lands, through links, a write through a link
+   denied whether or not its target exists (dcn-2612090159369077), and a tool
+   that walks a directory allowed only where no link leads out of the tree
+   (dcn-2612090246554117),
    and the settings deny it (dcn-2612081418478749). No part of
    such a runner launches the harness before this home, the settings file
    and the refusal of decision 1 are in place, and no harness version is
