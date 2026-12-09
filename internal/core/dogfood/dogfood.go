@@ -1205,11 +1205,7 @@ func prune(storeAbs, keep string) {
 	if err != nil {
 		return
 	}
-	type build struct {
-		name string
-		mod  time.Time
-	}
-	var builds []build
+	var builds []storeEntry
 	for _, e := range entries {
 		name := e.Name()
 		fi, err := e.Info()
@@ -1218,12 +1214,31 @@ func prune(storeAbs, keep string) {
 		}
 		switch {
 		case e.IsDir() && gitutil.IsFullSHA(name):
-			builds = append(builds, build{name, fi.ModTime()})
+			builds = append(builds, storeEntry{name, fi.ModTime()})
 		case e.IsDir() && strings.HasPrefix(name, tmpPrefix) && now().Sub(fi.ModTime()) > buildTimeout:
 			_ = os.RemoveAll(filepath.Join(storeAbs, name))
 		}
 	}
 	sort.Slice(builds, func(i, j int) bool { return builds[i].mod.After(builds[j].mod) })
+	// The pins are judged and the builds removed under the pins lock, which Pin
+	// writes under too: a pin written once prune has read the pins waits until
+	// prune is done, then finds whether its build still stands. A lock not had
+	// in time removes nothing this round.
+	_ = fsutil.WithFileLock(filepath.Join(storeAbs, pinsLockName), pinLockWait, func() error {
+		removeBuilds(storeAbs, keep, entries, builds)
+		return nil
+	})
+}
+
+// storeEntry is a commit build in the store and when it was made.
+type storeEntry struct {
+	name string
+	mod  time.Time
+}
+
+// removeBuilds is prune's removal, run under the pins lock: builds, newest
+// first, are the store's commit builds.
+func removeBuilds(storeAbs, keep string, entries []os.DirEntry, builds []storeEntry) {
 	named := namedTips(storeAbs, entries)
 	pinned := livePins(storeAbs)
 	kept, held := 0, map[string]bool{keep: true}

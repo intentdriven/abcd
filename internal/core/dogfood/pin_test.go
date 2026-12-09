@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 )
 
@@ -176,5 +177,147 @@ func TestARepinnedProcessDropsItsEarlierPin(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(store, pinsDir))
 	if err != nil || len(entries) != 1 || entries[0].Name() != pinName(pinSHA('b'), os.Getpid()) {
 		t.Fatalf("pins = %v (%v), want the second build's alone", entries, err)
+	}
+}
+
+// thisProcessTable is a process table holding this process alone, started an
+// hour ago: fast, and the same at every read, so Pin and prune judge one start.
+func thisProcessTable(t *testing.T) {
+	t.Helper()
+	at := time.Now()
+	was := readProcs
+	t.Cleanup(func() { readProcs = was })
+	readProcs = func() (sessionname.Table, error) {
+		return sessionname.Table{Procs: []machineload.Proc{{PID: os.Getpid(), Age: time.Since(at) + time.Hour}}, ReadAt: time.Now()}, nil
+	}
+}
+
+// pinDuringPrune runs Pin on bin from inside prune, once prune has judged the
+// pins and before it removes anything, and waits for it a while: long enough
+// for a Pin that takes no lock to finish there. It returns Pin's answer.
+func pinDuringPrune(t *testing.T, home, bin, store, keep string) (release func(), note string) {
+	t.Helper()
+	type answer struct {
+		release func()
+		note    string
+	}
+	done := make(chan answer, 1)
+	was := pinsJudged
+	t.Cleanup(func() { pinsJudged = was })
+	pinsJudged = func() {
+		pinsJudged = func() {}
+		go func() {
+			r, n := Pin(home, bin, os.Getpid())
+			done <- answer{r, n}
+		}()
+		select {
+		case a := <-done:
+			done <- a
+		case <-time.After(time.Second):
+		}
+	}
+	prune(store, keep)
+	a := <-done
+	return a.release, a.note
+}
+
+// TestAPinWrittenWhilePruneRunsHoldsItsBuildOrSaysSo: prune read the pins once,
+// outside any lock Pin took, so a drive that pinned its build just after that
+// read had it removed and was told nothing, and stopped at its next stage on
+// the wall. A pin written while prune runs either holds its build or answers
+// with the note that it could not.
+func TestAPinWrittenWhilePruneRunsHoldsItsBuildOrSaysSo(t *testing.T) {
+	thisProcessTable(t)
+	late := pinSHA('a')
+	order := []string{late, pinSHA('5'), pinSHA('6'), pinSHA('7'), pinSHA('f')}
+	home, _, store := pinStore(t, order)
+	// A live pin within the cap, so prune has pins to judge.
+	if _, note := Pin(home, filepath.Join(store, pinSHA('7'), BinaryName), os.Getpid()); note != "" {
+		t.Fatal(note)
+	}
+	release, note := pinDuringPrune(t, home, filepath.Join(store, late, BinaryName), store, pinSHA('f'))
+	defer release()
+	_, err := os.Lstat(filepath.Join(store, late, BinaryName))
+	switch {
+	case err == nil && note != "":
+		t.Fatalf("the build stands, but Pin says %q", note)
+	case err != nil && !strings.Contains(note, "could not pin it"):
+		t.Fatalf("the pinned build was pruned and Pin said %q", note)
+	case err != nil:
+		if _, perr := os.Lstat(filepath.Join(store, pinsDir, pinName(late, os.Getpid()))); !os.IsNotExist(perr) {
+			t.Errorf("a pin of a build that is gone stays: %v", perr)
+		}
+	}
+}
+
+// TestAPinRewrittenWhilePruneRunsIsNotRemoved: prune removed a dead pin by its
+// name after it judged it, so a pin a new process with the same id wrote to
+// that name in between was removed, and its build left unpinned.
+func TestAPinRewrittenWhilePruneRunsIsNotRemoved(t *testing.T) {
+	thisProcessTable(t)
+	b := pinSHA('a')
+	home, _, store := pinStore(t, []string{b, pinSHA('f')})
+	rec := pinRecord{Commit: b, PID: os.Getpid(), StartUnix: time.Now().Add(-24 * time.Hour).Unix(), Pinned: time.Now()}
+	body, _ := json.Marshal(rec)
+	if err := os.Mkdir(filepath.Join(store, pinsDir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, pinsDir, pinName(b, rec.PID)), body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, note := pinDuringPrune(t, home, filepath.Join(store, b, BinaryName), store, pinSHA('f'))
+	defer release()
+	if note != "" {
+		t.Fatalf("Pin = %q, want the build pinned", note)
+	}
+	got, err := readPin(filepath.Join(store, pinsDir, pinName(b, os.Getpid())))
+	if err != nil {
+		t.Fatalf("the pin Pin wrote while prune ran is gone: %v", err)
+	}
+	if got.StartUnix == rec.StartUnix {
+		t.Fatalf("the dead pin stands in place of the one Pin wrote")
+	}
+}
+
+// TestAPinThatFailsSaysWhy: a build that cannot be pinned still runs, and the
+// drive says so on stderr, naming the build and the reason, and writes no pin.
+func TestAPinThatFailsSaysWhy(t *testing.T) {
+	b := pinSHA('a')
+	for _, tc := range []struct {
+		name, why string
+		set       func(t *testing.T, home, root string)
+	}{
+		{"store not the account's alone", "is not this account's alone", func(t *testing.T, home, root string) {
+			p := abcdhome.Path(home, "dogfood", root)
+			if err := os.Chmod(p, 0o770); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(p, 0o700) })
+		}},
+		{"process table unreadable", "the process table could not be read", func(t *testing.T, _, _ string) {
+			was := readProcs
+			t.Cleanup(func() { readProcs = was })
+			readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, os.ErrPermission }
+		}},
+		{"process not in the table", "the process table does not hold it", func(t *testing.T, _, _ string) {
+			was := readProcs
+			t.Cleanup(func() { readProcs = was })
+			readProcs = func() (sessionname.Table, error) { return sessionname.Table{ReadAt: time.Now()}, nil }
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, root, store := pinStore(t, []string{b})
+			tc.set(t, home, root)
+			release, note := Pin(home, filepath.Join(store, b, BinaryName), os.Getpid())
+			release()
+			want := "abcd dogfood: this process runs the build of " + b[:12] + " but could not pin it ("
+			if !strings.HasPrefix(note, want) || !strings.Contains(note, tc.why) ||
+				!strings.HasSuffix(note, "), so a later build may remove it while it runs") {
+				t.Fatalf("note = %q, want it to name the build and %q", note, tc.why)
+			}
+			if entries, _ := os.ReadDir(filepath.Join(store, pinsDir)); len(entries) != 0 {
+				t.Fatalf("a failed Pin left %d pins", len(entries))
+			}
+		})
 	}
 }

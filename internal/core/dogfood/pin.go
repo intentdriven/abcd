@@ -16,7 +16,10 @@ package dogfood
 // builds a verified-tip record names and outside the keepBuilds cap, and
 // removes the pin of a process that has ended, so that build is capped as
 // before. A process table that cannot be read keeps every pin: a build is kept
-// one round too long rather than removed under a running process.
+// one round too long rather than removed under a running process. Pin writes
+// and prune judges and removes under one short lock, .pins.lock, so a pin
+// written while prune runs either holds its build or finds it gone and says
+// so, and a dead pin removed by name is the one prune judged.
 //
 // A pin only keeps a build. It chooses nothing: Resolve still names only the
 // recorded tip's build, and a forged pin, which takes write access to a store
@@ -47,7 +50,15 @@ const (
 	pinSuffix = ".json"
 	// maxPinBytes caps the read of one pin.
 	maxPinBytes = 4 << 10
+	// pinsLockName is the lock Pin writes a pin under and prune judges the
+	// pins and removes builds under. It is held for moments, never for a
+	// build: the store's build lock is held for a whole check and build.
+	pinsLockName = ".pins.lock"
 )
+
+// pinLockWait is how long Pin and prune wait for the pins lock; a variable for
+// tests.
+var pinLockWait = 30 * time.Second
 
 // pinRecord is one pin: the build and the process running it.
 type pinRecord struct {
@@ -69,6 +80,10 @@ func (p pinRecord) host() sessionname.Host {
 
 // readProcs reads the process table once; a variable so a test can stand one in.
 var readProcs = func() (sessionname.Table, error) { return sessionname.Live().ReadTable() }
+
+// pinsJudged runs once prune has judged the pins and before it removes anything; a
+// test stands a concurrent Pin in it.
+var pinsJudged = func() {}
 
 // pinName is the file a process's pin of commit is kept in.
 func pinName(commit string, pid int) string {
@@ -115,18 +130,40 @@ func Pin(home, bin string, pid int) (release func(), note string) {
 		return failed(err.Error())
 	}
 	name := pinName(commit, pid)
-	if err := fsutil.WriteFileAtomicInRoot(r, name, append(body, '\n'), abcdhome.FileMode); err != nil {
-		r.Close()
-		return failed("its pin could not be written")
-	}
-	// A process that pinned another build of this store before (a drive that
-	// re-executed itself on another binary keeps its id) runs that one no more.
-	if entries, err := listRoot(r); err == nil {
-		for _, e := range entries {
-			if n := e.Name(); n != name && strings.HasSuffix(n, "."+strconv.Itoa(pid)+pinSuffix) && e.Type().IsRegular() {
-				_ = r.Remove(n)
+	storeAbs := filepath.Join(home, filepath.FromSlash(path.Join(StoreRelPath, root)))
+	// The pin is written, and its build looked for, under the pins lock prune
+	// judges the pins and removes builds under: a prune that read the pins
+	// before this one was written has finished removing by the time the lock
+	// is had, so a build still standing is held, and one gone is said.
+	why := ""
+	lerr := fsutil.WithFileLock(filepath.Join(storeAbs, pinsLockName), pinLockWait, func() error {
+		if err := fsutil.WriteFileAtomicInRoot(r, name, append(body, '\n'), abcdhome.FileMode); err != nil {
+			why = "its pin could not be written"
+			return nil
+		}
+		if fi, err := os.Lstat(filepath.Join(storeAbs, commit, BinaryName)); err != nil || !fi.Mode().IsRegular() {
+			_ = r.Remove(name)
+			why = "a newer build's prune removed it as it was pinned"
+			return nil
+		}
+		// A process that pinned another build of this store before (a drive
+		// that re-executed itself on another binary keeps its id) runs that
+		// one no more.
+		if entries, err := listRoot(r); err == nil {
+			for _, e := range entries {
+				if n := e.Name(); n != name && strings.HasSuffix(n, "."+strconv.Itoa(pid)+pinSuffix) && e.Type().IsRegular() {
+					_ = r.Remove(n)
+				}
 			}
 		}
+		return nil
+	})
+	if lerr != nil {
+		why = "the store's pins lock was not had within " + pinLockWait.String()
+	}
+	if why != "" {
+		r.Close()
+		return failed(why)
 	}
 	return func() {
 		if r == nil {
@@ -181,7 +218,8 @@ func storeBuild(home, bin string) (root, commit string, ok bool) {
 
 // livePins is the commits the store's pins hold for a process still running.
 // The pin of a process that has ended, and a file in the pins folder that
-// does not read as a pin, are removed. With no pin the process table is not
+// does not read as a pin, are removed. It runs under the pins lock, which Pin
+// writes under, so a pin removed by its name is the pin that was judged. With no pin the process table is not
 // read; when it cannot be read every pin is kept and holds its build.
 func livePins(storeAbs string) map[string]bool {
 	held := map[string]bool{}
@@ -223,6 +261,7 @@ func livePins(storeAbs string) map[string]bool {
 		return held
 	}
 	tab, err := readProcs()
+	pinsJudged()
 	for _, p := range pins {
 		if err != nil || tab.Alive(p.rec.host()) {
 			held[p.rec.Commit] = true
