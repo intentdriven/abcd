@@ -15,9 +15,17 @@ floor and the bundled Anthropic aliases, then
 the repository reviewer floor (dcn-2612092117512052), then the per-vendor alias
 table and the explicit freshness lookup (dcn-2612092117521242). Each step lands
 alone and leaves the tree shippable. The fallback's skip of the small class
-has shipped ahead of this plan, as its own urgent change on branch
-haikufix-1209 resolving iss-2612092109501194, by dcn-2612092236434695; <!-- record-lint: forward-looking -->
-step 1 builds on it and keeps the rest.
+ships ahead of this plan, as its own urgent change on branch haikufix-1209
+resolving iss-2612092109501194, by dcn-2612092236434695: every hand-out walks <!-- record-lint: forward-looking -->
+with the skip, and its stored-state check accepts the class either walk gives,
+with or without the skip, so a state written before it still reads. That
+change lands on the default branch first and this branch is then rebased onto
+it (dcn-2612092314186032); step 1 builds on it and keeps the rest. This branch
+carries no copy of iss-2612092109501194, which arrives from haikufix-1209, and <!-- record-lint: forward-looking -->
+the intent's `related_issues` leaves it out until then, since the drift gate
+refuses an id no ledger record carries. The rebase restores the link both
+ways: it adds that id to the intent's `related_issues` and
+itd-2612092118041024 to `related_intents` on the record where it then sits.
 
 ### Approach
 
@@ -28,34 +36,62 @@ step 1 builds on it and keeps the rest.
   imports `runner`, so `runner` can import neither, while the denylist's line
   match and alias admission below need the family reader and the alias list
   inside `runner`. It holds (a) the
-  family reader, moved whole from `matrix/samemodel.go` (`readModel`,
-  `modelFamilies`, the version reading) and exported as `Read`, `OtherModel`
-  and `KnownModel`; `matrix` keeps `OtherModel` and `KnownModel` as one-line
-  calls into it and `reviewscore.go` reads through `Read`, so no answer
-  changes; and (b) the harness aliases Claude Code documents, each with its
+  family reader from `matrix/samemodel.go`: `readModel` and its helpers
+  (`readSegment`, `versionAfter`, `tokens`, `splitDigits`, `isDigits`, the
+  `readName` and `nameToken` types), `modelFamilies`, `oSeries`,
+  `maxComparedModel` and `maxVersionDigits`, exported as `Read` (returning a
+  `Name` with its `Family` and `Version`), `OtherModel`, `KnownModel`,
+  `Families()` (a copy of the family list), `OSeries` and `MaxComparedModel`.
+  `matrix` keeps `OtherModel` and `KnownModel` as one-line calls into it, and
+  its own `isDigit`, which `checkcopy.go` uses; `checkcopy.go` reads
+  `modelname.Families()` where it ranges over and clones `modelFamilies`
+  (:482, :517) and `modelname.OSeries` where it reads `oSeries` (:695);
+  `reviewscore.go` reads `modelname.Read` and `modelname.OSeries` (:49, :60,
+  :71-72, :251). The tests move with them: `samemodel_test.go`'s cases move to
+  `modelname` as they stand, the overlong row reading `MaxComparedModel`;
+  `reviewscore_test.go` (:246) reads `modelname.Families()` and
+  `modelname.OSeries`; and `matrix` keeps one short test that its two calls
+  answer as `modelname` does. No answer changes. It also holds (b) the
+  harness aliases Claude Code documents, each with its
   line: `fable`, `opus`, `sonnet` and `haiku`, each its own, and `default`,
-  `best` and `opusplan`, with none. `runner` and `loop` import it; step 3's
+  `best` and `opusplan`, with none, and `Alias(route)`, which reads an
+  `anthropic/` route as one of them after normalising it as the denylist's
+  matcher does (oracle's `normalizeModel`: lower-cased, a leading `~` dropped,
+  a `:variant` or bracketed suffix such as `[1m]` dropped), so
+  `anthropic/opus[1m]` and `anthropic/Opus` are `opus`'s alias for every alias
+  rule below (dcn-2612092314314830). `runner` and `loop` import it; step 3's
   vendor table builds its Anthropic row from the same list.
-- Shipped ahead (dcn-2612092236434695, on branch haikufix-1209, resolving <!-- record-lint: forward-looking -->
-  iss-2612092109501194): `otherClass`'s walk never steps down to `small`
+- Shipped ahead, and step 1's precondition (dcn-2612092236434695, on branch <!-- record-lint: forward-looking -->
+  haikufix-1209, resolving iss-2612092109501194, on the default branch before <!-- record-lint: forward-looking -->
+  step 1 starts): `otherClass`'s walk never steps down to `small`
   unless the role's entry is itself `small`, so a reviewer is moved only among
   `research`, `top` and `default`, and a reviewer a configuration list names at
-  `small` is still asked there (dcn-2612092139074540). Step 1 starts from
-  `otherClass` as that change left it and does not build the skip again.
+  `small` is still asked there (dcn-2612092139074540); the stored-state check
+  (`modelsWritten`) accepts a stored reviewer at the class the skipping walk
+  gives or at the one the walk without the skip gives, so a run that moved a
+  reviewer to `small` before the fix still reads. Step 1 starts from
+  `otherClass` and that check as the change left them and does not build the
+  skip again.
 - `ReviewSet` gains `Floor string` (`json:"floor,omitempty"`), set to
-  `default` by `resolveReviewSet` for every new run, and `otherClass` takes
-  the set's floor in place of the shipped change's fixed skip: with `Floor`
-  set, the walk passes over every class after the floor in `Classes` order
-  (today only `small`), as the shipped skip does; with `Floor` empty, as in
-  every state an abcd before this step wrote, it walks as that run started, so
-  a stored reviewer moved to `small` before the shipped change still reads.
+  `default` by `resolveReviewSet` for every new run (dcn-2612092314085883).
+  Every hand-out walks with the floor, a floor-less set included: the walk
+  passes over every class after `default` in `Classes` order (today only
+  `small`), as the shipped skip does, so a run started before step 1, on the
+  release between the two changes included, hands its next reviewer out at
+  `research`, `top` or `default` and never at `small`. The floor decides the
+  stored-state check alone: a set with `Floor` empty, as in every state an
+  abcd before this step wrote, accepts a stored reviewer at the class either
+  walk gives, as the shipped check does; a set with `Floor` of `default`
+  accepts the class the walk with the floor gives and nothing else, so a
+  floored run's state edited to hold a reviewer at `small` from another entry
+  is refused.
 - `SchemaVersion` moves to 34 with a version note in `state.go`: version 33 is
   its strict subset, read as a run whose set has no floor and written back at
   34; a file of version 33 or lower carrying `floor` is refused naming it
   (`unwritten()`), and a version-34 file with no floor is a migrated run and is
   accepted, so the stored floor is never required.
-  `modelsWritten` recomputes `otherClass` from the stored set, so a stored
-  reviewer moved to `small` before the change still reads. The checked form
+  `modelsWritten` recomputes the walk from the stored set, by its floor as
+  above. The checked form
   of the set is `ReviewSet.written()` in `reviewset.go` (asked by `state.go`
   of a stored state and of its masked form): it accepts `Floor` as `""` or
   `default` alone, and any other value reads as unwritten, so a state edited
@@ -63,9 +99,20 @@ step 1 builds on it and keeps the rest.
   the floor off. The masked form (`ReviewSet.masked` in `state_mask.go`)
   carries the field.
 - `chooseReviewerModel`'s hand-back (`noOtherModelHandBack`) keeps its kind
-  and home, and its reason now names `models.classes` in the machine's file,
-  the writers' model and each class at or above the floor with its model, so
-  the person sees which classes collided and where to change them.
+  and home, and its reason, which the shipped change already writes with the
+  writers' model and each class at or above `default` with its model, now
+  also names `models.classes` in the machine's file, so the person sees which
+  classes collided and where to change them.
+- A reviewer asked at a versionless alias keeps the model its return names
+  (dcn-2612092314319551). Where the asked model is an alias with a line
+  (`modelname.Alias`) and the model the return names reads, by
+  `modelname.Read`, as a versioned model of that line, `recordReviewerModel`
+  keeps it as `ReviewerNamed` beside the asked alias, which `OtherModel`
+  alone never does (an alias with no version is never told apart from a
+  model of its line), and `modelsWritten` accepts that pair as it accepts a
+  named model the comparison tells apart. So a host-run review at
+  `anthropic/haiku` whose return names `claude-haiku-5-5` records both, and
+  step 3's `abcd ahoy models` has a model to report for the class.
 - At the end of `resolveReviewSet`, one predicate, `floorUnmet(rs, implementer)`,
   shared with step 2: for each code-review role, the classes compared are the
   role's own configured entry classes and the classes at or above the floor
@@ -104,41 +151,73 @@ step 1 builds on it and keeps the rest.
   --wait --narrow -- go test -trimpath -tags live -count=1 -run
   TestEachBundledClassLaunchesAtItsEffort ./internal/core/runner`) and records
   its result in the step's receipt as the evidence that the bundled aliases
-  launch; a run that skips (no harness, no key) is recorded as skipped, never
-  as a pass.
-- Alias admission (dcn-2612092139092397): a request whose model is
-  `anthropic/<alias>`, the alias one of `modelname`'s list, to any target but
-  the claude runner or the host is refused in `admitRequest`, naming the
-  class's route, the target and `models.classes` in the machine's file as
-  where to set a full id. On a drive's walled claude launch, `byName` admits
+  launch (dcn-2612092314326697). It cannot pass inside a drive's lane: a drive
+  refuses to start with a credential in its environment and a walled lane
+  carries none, so it skips there, as it does in a shell on a subscription
+  alone. It is run by the technical facilitator's own session, outside any
+  drive lane, in a shell where the harness holds a credential; a run that
+  skips (no harness, no credential) is recorded as skipped and is not a pass,
+  and step 1 does not land until a run passes.
+- Alias admission (dcn-2612092139092397, dcn-2612092314314830): a model that
+  `modelname.Alias` reads as an alias, launched on any target but the claude
+  runner or the host, is refused in `admitModelFor`, naming the class's
+  route, the target and `models.classes` in the machine's file as where to
+  set a full id. `admitModelFor` is the check the dispatch, `CanLaunch` and
+  the fallback launch (`runOn`, which a claude launch that failed falls back
+  through to `runner.fallback_host`) all pass, so no path launches an alias on
+  opencode or an API provider; `admitRequest` keeps calling it. On a drive's
+  walled claude launch, `byName` admits
   such a route that the class map resolved whether or not the machine
   configures an Anthropic block (`ownVendorUnblocked` no longer required for
   an alias), the denylist still applied; an unwalled launch keeps the block's
-  list, and the refusal names the alias.
-- A run started on the old bundled map (dcn-2612092233528334): `loop` holds
+  list, and the refusal names the alias. This lifts a control the brief's
+  configuration page states today: a drive now launches a bundled alias
+  whatever an Anthropic block's model list excludes, and `oracle.denylist` is
+  the control that still holds it (dcn-2612092143446360).
+- A run started on the old bundled map (dcn-2612092233528334,
+  dcn-2612092314175405): `loop` holds
   `retiredBundledClasses`, the four ids `BundledClasses` named before this
   change (`anthropic/claude-fable-5`, `anthropic/claude-opus-5-5`,
-  `anthropic/claude-sonnet-5-5`, `anthropic/claude-haiku-4-5`), compiled in,
-  and `resolveReviewSet` hands them to `ClassMapRead` with the map's own
-  routes, so a drive that resumes such a run keeps launching its pinned ids by
-  name. Nothing reads a route from a run's stored state: the rule that a
+  `anthropic/claude-sonnet-5-5`, `anthropic/claude-haiku-4-5`), compiled in.
+  They are seeded where every drive start seeds its routes: `loop.ClassRoutes`
+  returns the class map's routes in class order followed by each retired id
+  the map does not already name, and `drain_drive.go`'s `driveWalled` hands
+  that to the walled configuration (`WithClassRoutes`) as every drive starts,
+  a drive that re-executes itself onto a new release (`--after-update`)
+  included, which resumes its run and resolves no review set before it
+  dispatches (`loop.go` returns a resumed run before `resolveReviewSet`).
+  `resolveReviewSet` also hands them to `ClassMapRead` with the map's own
+  routes, as before. So a drive that resumes such a run keeps launching its
+  pinned ids by name, where `byName` admits a class route today and nowhere
+  else. Nothing reads a route from a run's stored state: the rule that a
   walled launch takes by name only what the machine's map resolved during the
   process (`loop.go`'s `ClassMapRead`, `runner`'s `noClassMapNames`,
   `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`) stands, and a stored
   route neither the map nor that list names is refused as today. A run
   started on a machine-mapped id resumes while the machine's map still names
   it.
-- Denylist over an alias (dcn-2612092139106219, dcn-2612092234187482): in
-  `admitModelFor`, at every launch abcd makes on a runner, before a launch
-  asked for `anthropic/<alias>`: for an alias with a line, an
+- Denylist over an alias (dcn-2612092139106219, dcn-2612092234187482,
+  dcn-2612092314314830): in `admitModelFor`, ahead of both its branches (the
+  by-name admission and the provider list), so it holds on an unwalled launch
+  whose block lists the alias too, at every launch abcd makes on a runner,
+  before a launch at a model `modelname.Alias` reads as an alias (so
+  `anthropic/haiku`, `anthropic/Haiku` and `anthropic/haiku[1m]` alike): for
+  an alias with a line, an
   `oracle.denylist` entry naming one model whose family `modelname.Read` reads
   as that line (an entry for `anthropic/claude-haiku-4-5` against `haiku`)
   refuses the launch; for an alias with none (`default`, `best`, `opusplan`),
   any entry naming a model of an Anthropic family (`opus`, `sonnet`, `haiku`,
-  `fable`, `mythos`) refuses it, since abcd cannot say which model the harness
-  resolves it to. Each refusal names the entry and says to set that class to
-  a full id the entry does not match. A vendor entry (`anthropic/*`) already
-  refuses an alias as written. The match is made before launch because the
+  `fable`, `mythos`), and any entry whose provider part is `anthropic`, the
+  harness's vendor, whatever model it names (so a line newer than the
+  binary's family list still holds it), refuses it, since abcd cannot say
+  which model the harness resolves it to. Each refusal names the entry and
+  says to set that class to a full id the entry does not match. `deniedFor`
+  judges both rules as `admitModelFor` does, so `CanLaunch`, which a drive's
+  precondition asks, ends with its denylist remedy (remove the entry, or set
+  `models.classes` to a model it does not match) and never with `set
+  oracle.api.anthropic listing haiku`, which would not lift the refusal. A
+  vendor entry (`anthropic/*`) already refuses an alias as written. The match
+  is made before launch because the
   harness names its model only once it is running. A reviewer the loop hands
   to the host session's own agent tool is not held to the denylist today, for
   a full id or an alias (`drive.go` returns the await to the host without
@@ -146,11 +225,18 @@ step 1 builds on it and keeps the rest.
   does not widen it, and it is deferred to iss-2612092234042672.
 - Docs: `commands/build.md`'s model section (the bundled map names aliases, the
   fallback never takes `small`, the floor line and where each front door shows
-  it), `commands/implement.md`'s reviewer-move paragraph, and the brief's
-  configuration page (the class map paragraph, and the denylist paragraph,
+  it), `commands/implement.md`'s reviewer-move paragraph, the brief's
+  configuration page (the class map paragraph; the denylist paragraph,
   whose caveat that a full-id entry does not reach an alias is replaced by the
   line match, the line-less rule and the host hand-out the denylist does not
-  reach yet).
+  reach yet; and the walled-launch sentence of `05-internals/03-configuration.md`
+  (:544-545) that a vendor the machine configures still holds the launch to
+  its list, which now says a drive launches a bundled alias by name whatever
+  an Anthropic block's model list excludes and that `oracle.denylist` still
+  holds it), and the brief's build surface page,
+  `04-surfaces/34-build.md` (the state paragraph at :412, which says schema
+  version 34, what the `floor` field holds and how a version-33 file reads;
+  the review set paragraph at :1097-1108, which gains the stored floor).
 
 **Step 2, the repository floor** (dcn-2612092139255462).
 
@@ -175,7 +261,8 @@ step 1 builds on it and keeps the rest.
 - Docs: `commands/build.md` (the key, its values, the refusal text, the
   restriction), the brief's configuration page (the restriction keys
   paragraph, the machine-layer key list near the end, and the class-map
-  section).
+  section), and the brief's build surface page, `04-surfaces/34-build.md`
+  (the review set's key list at :1097-1108 gains `review.floor`).
 
 **Step 3, the vendor table and the lookup** (dcn-2612092139262664,
 dcn-2612092139278558).
@@ -202,7 +289,8 @@ dcn-2612092139278558).
   a CLI front door and `commands/ahoy.md` section. Bare, it reads disk only:
   the vendor, each class's route and layer, and per class the model the newest
   run record in the checkout's run store reports for a launch at that class
-  (`Route.Model`), or `none recorded`. `--check` is the explicit network ask
+  (`Route.Model`) or, for a host-run reviewer, the model its return named
+  (`ReviewerNamed`, step 1), or `none recorded`. `--check` is the explicit network ask
   (adr-38 tier 2): it requires a machine-layer provider block whose `base_url`
   host is the row's list host, reads its key from the credential store, and
   makes `GET /v1/models?lifecycle[]=active&limit=1000` there alone through
@@ -231,21 +319,31 @@ dcn-2612092139278558).
   current or unchecked, 1 when any is `newer` or `no line`, 2 on a fault. With
   no such block it says it cannot check, names `abcd ahoy connect`, asks for no
   key and exits 2.
+- Precondition, before step 3 is built (dcn-2612092314326697): one request of
+  the vendor's model list, `GET https://api.anthropic.com/v1/models?limit=1`
+  with the key in the provider block's own header (the bearer header of the
+  `openai` kind), made by hand outside any test, the key named by its variable
+  and never printed; its status, and whether the entries carry `line` and
+  `lifecycle`, are recorded as a decision, as step 1 records its live check.
+  A refused header or missing fields replan step 3 before it starts, since the
+  httptest fake below proves only what the fake was told to answer.
 - Docs: `commands/ahoy.md`, `commands/build.md`'s model section (the vendor
   key and the worked map), the brief's configuration page (`models.vendor`, the
-  table, the lookup), the brief's `04-surfaces/01-ahoy.md` through the surface
-  generator, and `docs/reference/cli`.
+  table, the lookup), the brief's build surface page, `04-surfaces/34-build.md`
+  (the class map's key list at :1097-1108 gains `models.vendor`), the brief's
+  `04-surfaces/01-ahoy.md` through the surface generator, and
+  `docs/reference/cli`.
 
 ### How each criterion is met
 
-1. No move to `small`; the hand-back names the setting and the collided classes: the skip shipped ahead (dcn-2612092236434695), then step 1's `otherClass` with `Floor` and `noOtherModelHandBack`. <!-- record-lint: forward-looking -->
+1. No move to `small`; the hand-back names the setting and the collided classes: the skip shipped ahead (dcn-2612092236434695), then step 1's `Floor` and `noOtherModelHandBack`. <!-- record-lint: forward-looking -->
 2. A configured `small` reviewer is asked there: step 1, the entry class is never judged against the floor.
 3. The floor-unmet line before the first lane, from a build, a drain and a drive's consent: step 1, `floorUnmet` in `resolveReviewSet` and the front doors that print it.
-4. A version-33 state with a reviewer at `small` reads and resumes, on a drive too: step 1, the empty-`Floor` walk, the version note, and the retired bundled ids.
+4. A version-33 state with a reviewer at `small` reads and resumes, on a drive too: step 1, the empty-`Floor` check that accepts either walk, the version note, and the retired bundled ids that `loop.ClassRoutes` seeds at every drive start.
 5. The bundled aliases and `--model=fable`: step 1, `BundledClasses` and `askedModel`.
-6. An alias through opencode or an API provider is refused: step 1, alias admission in `admitRequest`.
+6. An alias through opencode or an API provider is refused, on a fallback launch too: step 1, alias admission in `admitModelFor`.
 7. A drive launches the alias despite an Anthropic block that does not list it: step 1, `byName` for aliases.
-8. A full-id denylist entry refuses the alias of its line, and any Anthropic entry refuses a line-less alias: step 1, the match in `admitModelFor` through `modelname`.
+8. A full-id denylist entry refuses the alias of its line, however it is spelled, and any Anthropic entry refuses a line-less alias: step 1, the match in `admitModelFor` and `deniedFor` through `modelname`.
 9. A repository `refuse` with an unmeetable map is refused with nothing written: step 2.
 10. `refuse` with a list naming `small` is refused: step 2.
 11. `refuse` from any layer holds: step 2.
@@ -262,19 +360,22 @@ dcn-2612092139278558).
 
 ## Footprint
 
-- packages: internal/core/modelname, internal/core/matrix, internal/core/implement/loop, internal/core/runner, internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli, commands/build.md, commands/implement.md, commands/ahoy.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
-- tests: internal/core/modelname, internal/core/matrix (samemodel_test.go, unchanged), internal/core/implement/loop (reviewers_test.go, reviewset_test.go, modelset_test.go, state tests), internal/core/runner (subscription_model_test.go, config tests, live_effort_test.go), internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli (drain, drive, build and ahoy models surface tests)
+- packages: internal/core/modelname, internal/core/matrix, internal/core/implement/loop, internal/core/runner, internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli, commands/build.md, commands/implement.md, commands/ahoy.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
+- tests: internal/core/modelname (the moved samemodel cases), internal/core/matrix (samemodel_test.go's delegation test, reviewscore_test.go), internal/core/implement/loop (reviewers_test.go, reviewset_test.go, modelset_test.go, state tests), internal/core/runner (subscription_model_test.go, config tests, dispatch tests, live_effort_test.go), internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli (drain, drive, drive re-execution, build and ahoy models surface tests)
 
 ## Steps
 
 1. **The fallback never takes the small class; the bundled classes are aliases**
-   Builds on the small-class skip shipped ahead for iss-2612092109501194
-   (dcn-2612092236434695), which this step neither repeats nor resolves. The <!-- record-lint: forward-looking -->
-   `modelname` leaf package, `otherClass` with the set's floor, state version 34, the hand-back reason, the floor line
+   Precondition: haikufix-1209's change, the small-class skip and its
+   either-walk stored-state check for iss-2612092109501194 <!-- record-lint: forward-looking -->
+   (dcn-2612092236434695), is on the default branch and this branch is rebased <!-- record-lint: forward-looking -->
+   onto it before the step starts (dcn-2612092314186032); the step neither
+   repeats nor resolves it. The
+   `modelname` leaf package, the set's floor and the check it decides, state version 34, the hand-back reason, a host-run reviewer's named model, the floor line
    and its front doors, `BundledClasses` as aliases, alias admission, the
-   retired bundled ids, the denylist's line match, and the docs above.
-   - packages: internal/core/modelname (new), internal/core/matrix (samemodel.go, reviewscore.go), internal/core/implement/loop (reviewset.go, reviewers.go, state.go, state_mask.go, terminal.go), internal/core/runner (config.go, claude.go, live_effort_test.go), internal/surface/cli (drain.go, drain_drive.go, drain_drive_reviewset_test.go, build_reviewset_surface_test.go), commands/build.md, commands/implement.md, .abcd/development/brief/05-internals/03-configuration.md
-   - tests: watched failing before the change and passing after: `TestTheHandBackNamesTheCollidedClasses` (reviewers_test.go: research, top and default at the writer's model, small another; the lane hands back stuck, and its reason names models.classes, the writer's model and each collided class); `TestACollapsedReviewSetSaysSoAtStart` (reviewset_test.go: the line names the model, the classes and models.classes; a role whose own list names small at another model draws none); `TestAVersion34StateCarriesTheFloor` (today a version-34 file is newer than the reader and refused; after, it reads, and a version-33 file carrying floor, or a version-34 one whose floor is `small` or an unknown word, is refused); `TestTheBundledClassesAreAliases` (modelset_test.go, replacing the pinned-id assertion at line 35) and a claude argv test showing `--model=fable`; `TestAnAliasIsRefusedOffTheHarness` (runner: opencode and an API block; today refused by the provider list, so it fails on the reason, which must name the alias and models.classes); `TestAFullIdDenylistEntryRefusesItsLinesAlias` (runner, on the claude runner's walled launch: `anthropic/claude-haiku-4-5` refuses `anthropic/haiku`, not `anthropic/opus`, and refuses `anthropic/best`); `TestADriveLaunchesAnAliasDespiteABlockList` (runner: a walled launch with an Anthropic block listing full ids only); `TestADrainStartPrintsTheFloorLine` and `TestTheDriveConsentNamesTheFloorLine` (surface/cli: the line on a drain's stderr and on the drive's consent screen before it asks). Moved with the switch, failing if the retired list is left out: `TestAResumedDriveKeepsTheRetiredBundledIds` (a drive resuming a run whose stored classes are the four old bundled ids launches them, while a stored id outside the list and the machine's map is still refused). Regression guards, passing before and after: the shipped change's own test that the walk never steps down to small, kept as it stands; `TestAConfiguredSmallReviewerIsAskedThere` (`otherClass` already returns a differing entry class); `TestAVersion33StateMovedToSmallStillReads` (a fixture of a version-33 state with a reviewer at small passes the check and resumes); `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`, unchanged; `matrix`'s `samemodel_test.go`, unchanged, through the moved reader. Brought to the aliases: `subscription_model_test.go`'s `testClassRoutes`, `TestTheConsentNamesTheReviewPair` (drain_drive_reviewset_test.go:18) and the two expectations in build_reviewset_surface_test.go (:59, :162-163), which hard-code the pinned ids and the old fallback wording. Live evidence: `TestEachBundledClassLaunchesAtItsEffort` through the load gate, as above.
+   retired bundled ids seeded at every drive start, the denylist's line match, and the docs above.
+   - packages: internal/core/modelname (new), internal/core/matrix (samemodel.go, checkcopy.go, reviewscore.go, samemodel_test.go, reviewscore_test.go), internal/core/implement/loop (reviewset.go, reviewers.go, state.go, state_mask.go, terminal.go), internal/core/runner (config.go, claude.go, live_effort_test.go), internal/surface/cli (drain.go, drain_drive.go, drain_drive_reviewset_test.go, drain_drive_update_test.go, build_reviewset_surface_test.go), commands/build.md, commands/implement.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md
+   - tests: watched failing before the change and passing after: `TestTheHandBackNamesTheCollidedClasses` (reviewers_test.go: research, top and default at the writer's model, small another; the lane hands back stuck, and its reason names models.classes, the writer's model and each collided class); `TestACollapsedReviewSetSaysSoAtStart` (reviewset_test.go: the line names the model, the classes and models.classes; a role whose own list names small at another model draws none); `TestAVersion34StateCarriesTheFloor` (today a version-34 file is newer than the reader and refused; after, it reads, and a version-33 file carrying floor, or a version-34 one whose floor is `small` or an unknown word, is refused); `TestAFlooredSetAcceptsTheFlooredWalkAlone` (state tests: a version-34 state with floor default whose reviewer is stored at the class the walk with the floor gives reads, and the same state with that reviewer at small from another entry is refused; a version-34 state with no floor, a migrated run, accepts either; today every version-34 file is refused, so the first half fails); `TestAVersion33StateMovedToSmallStillReads` (a fixture of a version-33 state whose reviewer the walk without the skip moved to small reads and resumes, its next reviewer is handed out at a class at or above default, and it is written back at version 34 with no floor and reads again; on the precondition base the read already passes, and the write-back at 34 fails before the change); `TestAHostReviewAtAnAliasKeepsTheModelItNamed` (reviewers_test.go: a host-run reviewer asked at `anthropic/haiku` whose return names `claude-haiku-5-5` records both, and the state reads; today the named model is dropped); `TestTheBundledClassesAreAliases` (modelset_test.go, replacing the pinned-id assertion at line 35) and a claude argv test showing `--model=fable`; `TestAnAliasIsRefusedOffTheHarness` (runner: opencode and an API block, and a claude launch that fails and falls back through `runOn` to `runner.fallback_host` of opencode with a block listing the alias; rows for `anthropic/haiku`, `anthropic/opus[1m]` and `anthropic/Haiku`; today refused by the provider list or launched on the fallback, so it fails on the reason, which must name the alias and models.classes); `TestAFullIdDenylistEntryRefusesItsLinesAlias` (runner, on the claude runner's walled launch and on an unwalled one whose block lists the alias: `anthropic/claude-haiku-4-5` refuses `anthropic/haiku`, `anthropic/Haiku` and `anthropic/haiku[1m]`, not `anthropic/opus`, and refuses `anthropic/best`; an entry `anthropic/claude-opus-5-5` refuses `anthropic/opus[1m]`; an entry `anthropic/claude-newline-1`, of no family the binary lists, refuses `anthropic/best`; and `CanLaunch`'s text ends with the denylist remedy, never `oracle.api.anthropic listing`); `TestADriveLaunchesAnAliasDespiteABlockList` (runner: a walled launch with an Anthropic block listing full ids only); `TestADrainStartPrintsTheFloorLine` and `TestTheDriveConsentNamesTheFloorLine` (surface/cli: the line on a drain's stderr and on the drive's consent screen before it asks); `modelname`'s own tests of `Alias` (case, a bracketed and a `:variant` suffix, a leading `~`, and a non-`anthropic/` route that is no alias). Moved with the switch, failing if the retired list is left out: `TestClassRoutesCarriesTheRetiredBundledIds` (reviewset_test.go: the map's routes in class order, then each retired id the map does not name, none twice) and `TestAResumedDriveKeepsTheRetiredBundledIds` (internal/surface/cli, drain_drive_update_test.go: a drive re-executed with `--after-update` resumes a run whose stored reviewer is at `anthropic/claude-fable-5`; the walled configuration `driveWalled` built admits it by name with no review set resolved, while a stored id outside the list and the machine's map is still refused with `noClassMapNames`). Regression guards, passing before and after on the precondition base: haikufix-1209's own tests that the walk never steps down to small and that a reviewer stored at small before the fix reads, kept as they stand; `TestAConfiguredSmallReviewerIsAskedThere` (`otherClass` already returns a differing entry class); `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`, unchanged; `samemodel_test.go`'s cases, moved to `modelname` as they stand, and `reviewscore_test.go`, reading the moved list. Brought to the aliases: `subscription_model_test.go`'s `testClassRoutes`, `TestTheConsentNamesTheReviewPair` (drain_drive_reviewset_test.go:18) and the two expectations in build_reviewset_surface_test.go (:59, :162-163), which hard-code the pinned ids and the old fallback wording. Live evidence: `TestEachBundledClassLaunchesAtItsEffort` through the load gate, run outside any drive lane with a credential, as above; a skip is not a pass.
    - needs: none
 2. **A repository's reviewer floor refuses a run that cannot meet it**
    `review.floor`, `warn` or `refuse`, a restriction from both layers, checked
