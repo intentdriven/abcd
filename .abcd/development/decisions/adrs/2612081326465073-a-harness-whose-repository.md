@@ -120,7 +120,10 @@ only on these four terms.
    resolves inside the tree. An include resolving outside the tree, one deeper
    than that, a cycle, a line holding an include opening that is not one
    whole include by the written, anchored grammar (for agy, `@[`, a label and
-   a path of allowlisted characters, `)`, then white space alone), a path
+   a path of allowlisted characters, `)`, then white space alone), a line holding `@` followed directly by a
+   character other than white space outside a code span that is not such an
+   include, so an include form abcd does not know fails closed
+   (dcn-2612090441584704), a path
    holding any character outside an allowlist (the ASCII letters, the digits,
    `.`, `_`, `-` and `/`), one naming no regular file or reaching a dangling
    link, a file of the chain past 256 KiB, and a walk past 64 files or 1 MiB
@@ -218,8 +221,10 @@ only on these four terms.
    decision each leaving a shell call unrun, a hook exiting non-zero on a
    file-tool write and on a file-tool read leaving it unrun, a hook allowing
    with an `overwrite` running the rewritten line and one with a malformed
-   `overwrite` not running the original, and an unknown tool denied, every
-   launch's settings deny the shell and the file tools (dcn-2612081345355630).
+   `overwrite` not running the original, an unknown tool denied, and the
+   hook handed a file-tool path holding a link then `..` exactly as the call
+   wrote it (dcn-2612090441510739), every launch's settings deny the shell
+   and the file tools (dcn-2612081345355630).
    A probe showing a call left unrun counts only with the hook's logged input
    for that very call; one whose call the model never asked for is void, run
    again with a firmer prompt at most three times, and still void fails the
