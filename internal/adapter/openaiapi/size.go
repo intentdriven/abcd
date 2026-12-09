@@ -42,6 +42,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -75,15 +76,16 @@ const (
 )
 
 // reach is how far the checks made before the chat call (checkSize) got with
-// the provider, which a chat call that then never connects reports: nothing,
-// the model list alone (the key, where there is one, may have left), or the
-// size count (the brief had reached the provider to be counted).
-type reach int
+// the provider, which a chat call that then never connects reports
+// (modelapi.Reach): nothing, the model list alone (the key, where there is
+// one, may have left), or the size count (the brief had reached the provider
+// to be counted).
+type reach = modelapi.Reach
 
 const (
-	reachedNothing reach = iota
-	reachedList
-	reachedCount
+	reachedNothing = modelapi.ReachedNothing
+	reachedList    = modelapi.ReachedKey
+	reachedCount   = modelapi.ReachedBrief
 )
 
 // served is one listed model's served size and the field it came from.

@@ -12,155 +12,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"strings"
-	"sync/atomic"
-	"time"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 )
 
-// The causes a call's limits cancel it with, read back by callError.
-var (
-	errFirstByte = errors.New("first-byte limit")
-	errIdle      = errors.New("idle limit")
-	errEvents    = errors.New("event limit")
-	errTotal     = errors.New("total limit")
-	// errErrorBody ends the read of a failed call's body; the status is
-	// reported whatever arrived.
-	errErrorBody = errors.New("error-body limit")
-	// errStreamTooLarge ends a read past maxStreamBytes.
-	errStreamTooLarge = errors.New("stream too large")
-)
-
-// limits is one call's bounds, applied through its request's context: the
-// total cap as the context's deadline, and one timer that first waits for the
-// answer's first byte and then, re-armed by every read that returns one,
-// bounds the silence between reads. A stream is bounded besides by the time
-// between two of its events (watchEvents), because a keep-alive comment is a
-// read but not an answer. Whichever fires cancels the request, and net/http
-// then closes the connection, so the server sees the client go.
-type limits struct {
-	parent context.Context
-	ctx    context.Context
-	cancel context.CancelCauseFunc
-	total  context.CancelFunc
-	timer  *time.Timer
-	idle   time.Duration
-	begun  atomic.Bool
-	// reached records how far the checks made before the call (size.go)
-	// got with the provider: one that connected means the key, and the
-	// brief a count carries, may have left this machine, so the call is
-	// then never reported unreachable.
-	reached reach
-	// quiet bounds the time between two events of a stream, and progress
-	// records that one arrived. Both are nil and false outside a stream.
-	quiet    *time.Timer
-	events   time.Duration
-	progress atomic.Bool
-}
+// limits is one call's bounds (modelapi.Limits): the total cap, the
+// first-byte and idle limits, and on a stream the event limit, applied
+// through the request's context, so whichever fires cancels the request and
+// net/http closes the connection.
+type limits = modelapi.Limits
 
 // limit starts the call's total cap. The first-byte limit starts when the
-// brief is sent (send), so the checks made before it (size.go) are spent
-// inside the total cap and never added to it.
+// brief is sent (Limits.Send), so the checks made before it (size.go) are
+// spent inside the total cap and never added to it.
 func (c *Client) limit(parent context.Context) *limits {
-	l := &limits{parent: parent, idle: c.idle}
-	ctx, cancel := context.WithCancelCause(parent)
-	l.ctx, l.total = context.WithTimeoutCause(ctx, c.timeout, errTotal)
-	l.cancel = cancel
-	return l
-}
-
-// send starts the first-byte limit: the brief is about to be sent, and the
-// answer's first byte is waited for no longer than firstByte.
-func (l *limits) send(firstByte time.Duration) {
-	l.timer = time.AfterFunc(firstByte, func() {
-		if l.begun.Load() {
-			l.cancel(errIdle)
-			return
-		}
-		l.cancel(errFirstByte)
-	})
-}
-
-// alive records that the server sent something, and re-arms the idle limit.
-func (l *limits) alive() {
-	l.begun.Store(true)
-	l.timer.Reset(l.idle)
-}
-
-// watchEvents starts the event limit: a stream that sends no event for d, its
-// keep-alive comments not counting, is ended.
-func (l *limits) watchEvents(d time.Duration) {
-	l.events = d
-	l.quiet = time.AfterFunc(d, func() { l.cancel(errEvents) })
-}
-
-// event records that the stream sent an event, and re-arms the event limit.
-func (l *limits) event() {
-	l.progress.Store(true)
-	l.quiet.Reset(l.events)
-}
-
-// ours reports whether cause is one of the call's own limits, rather than the
-// caller's context ending.
-func ours(cause error) bool {
-	switch cause {
-	case errFirstByte, errIdle, errEvents, errTotal, errErrorBody:
-		return true
-	}
-	return false
-}
-
-// stop releases the call's limits, cancelling its request if it is still open.
-func (l *limits) stop() {
-	if l.timer != nil {
-		l.timer.Stop()
-	}
-	if l.quiet != nil {
-		l.quiet.Stop()
-	}
-	l.total()
-	l.cancel(nil)
-}
-
-// liveBody is the answer's body, each read that returns a byte counted as the
-// server being alive: a chunk, or a keep-alive comment between chunks.
-type liveBody struct {
-	r io.Reader
-	l *limits
-}
-
-func (b *liveBody) Read(p []byte) (int, error) {
-	n, err := b.r.Read(p)
-	if n > 0 {
-		b.l.alive()
-	}
-	return n, err
-}
-
-// capped refuses to read past its allowance.
-type capped struct {
-	r    io.Reader
-	left int64
-}
-
-func (c *capped) Read(p []byte) (int, error) {
-	if c.left <= 0 {
-		return 0, errStreamTooLarge
-	}
-	if int64(len(p)) > c.left {
-		p = p[:c.left]
-	}
-	n, err := c.r.Read(p)
-	c.left -= int64(n)
-	return n, err
-}
-
-// eventStream reports whether a response's content type is an event stream.
-// Anything else is read as one chat-completion body, which a server may answer
-// a streaming request with.
-func eventStream(contentType string) bool {
-	mt, _, err := mime.ParseMediaType(contentType)
-	return err == nil && mt == "text/event-stream"
+	return modelapi.StartLimits(parent, c.timeout, c.idle)
 }
 
 // chunk is the part of a chat-completion chunk the adapter reads. A delta's
@@ -190,8 +57,8 @@ type chunk struct {
 // chunk gave a finish reason; one with neither was cut off and is refused. One
 // event, the assembled answer and the whole stream are each bounded.
 func (c *Client) readStream(l *limits, body io.Reader, asked string, contract func([]byte) error) (Result, error) {
-	l.watchEvents(c.events)
-	sc := bufio.NewScanner(&capped{r: body, left: maxStreamBytes})
+	l.WatchEvents(c.events)
+	sc := bufio.NewScanner(modelapi.Capped(body, maxStreamBytes))
 	sc.Buffer(make([]byte, 0, 64<<10), MaxResponseBytes)
 	var (
 		a      assembled
@@ -216,7 +83,7 @@ func (c *Client) readStream(l *limits, body io.Reader, asked string, contract fu
 		if isError(ch.Error) {
 			return Result{}, c.reportedError([]byte(data))
 		}
-		l.event()
+		l.Event()
 		switch {
 		case ch.Model == "":
 		case a.model == "":
@@ -251,7 +118,7 @@ func (c *Client) readStream(l *limits, body io.Reader, asked string, contract fu
 		switch {
 		case errors.Is(err, bufio.ErrTooLong):
 			return Result{}, c.fail(fmt.Sprintf("%s streamed one event larger than %d bytes, so it is refused unread", c.host, MaxResponseBytes))
-		case errors.Is(err, errStreamTooLarge):
+		case errors.Is(err, modelapi.ErrStreamTooLarge):
 			return Result{}, c.fail(fmt.Sprintf("%s answered with a stream larger than %d bytes, so it is refused", c.host, maxStreamBytes))
 		}
 		return Result{}, c.callError(l, err)

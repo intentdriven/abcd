@@ -46,20 +46,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
-	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -100,12 +95,12 @@ const (
 	// token at a time is many times its own size.
 	maxStreamBytes = 16 * MaxResponseBytes
 	// maxErrorBodyBytes bounds how much of a failed call's body is read at all;
-	// a body longer than this is reported as cut off and not quoted.
-	maxErrorBodyBytes = 16 << 10
-	// maxEcho bounds how much of a provider's own text an error carries.
-	maxEcho = 200
-	// MaxModelBytes bounds the model a provider reports.
-	MaxModelBytes = 200
+	// a body longer than this is reported as cut off and not quoted
+	// (modelapi.MaxErrorBodyBytes).
+	maxErrorBodyBytes = modelapi.MaxErrorBodyBytes
+	// MaxModelBytes bounds the model a provider reports
+	// (modelapi.MaxModelBytes).
+	MaxModelBytes = modelapi.MaxModelBytes
 )
 
 // acceptedSettings is the chat-completions request fields a routing row or a
@@ -211,7 +206,7 @@ func IsLocal(baseURL string) bool {
 type Client struct {
 	endpoint string
 	key      string
-	forms    []string // every representation of key the scrub removes
+	scrubber modelapi.Scrubber // removes every representation of key
 	host     string
 	timeout  time.Duration // the total cap
 	// firstByte bounds the wait for the answer's first byte, idle the silence
@@ -285,27 +280,9 @@ var (
 	ErrBriefCounted = modelapi.ErrBriefCounted
 )
 
-// noAnswerError is a scrubbed refusal for a chat call that never connected:
-// ErrNoAnswer, with ErrUnreachable or ErrBriefCounted beside it as before
-// says.
-type noAnswerError struct {
-	msg    string
-	before reach
-}
-
-func (e *noAnswerError) Error() string { return e.msg }
-func (e *noAnswerError) Unwrap() []error {
-	switch e.before {
-	case reachedNothing:
-		return []error{ErrNoAnswer, ErrUnreachable}
-	case reachedCount:
-		return []error{ErrNoAnswer, ErrBriefCounted}
-	}
-	return []error{ErrNoAnswer}
-}
-
-// errRedirect is what the client answers a redirect with.
-var errRedirect = errors.New("redirect refused")
+// errRedirect is what the client answers a redirect with
+// (modelapi.ErrRedirect).
+var errRedirect = modelapi.ErrRedirect
 
 // New returns a client for the provider at baseURL (validated by
 // ValidateBaseURL), sending key as a bearer token; an empty key sends none,
@@ -340,7 +317,7 @@ func New(baseURL, key string, opts ...Option) (*Client, error) {
 		base:       parsedBase(u),
 		probeWait:  LocalProbeTimeout,
 		key:        key,
-		forms:      keyForms(key),
+		scrubber:   modelapi.NewScrubber(key),
 		host:       u.Host,
 		timeout:    DefaultTotalTimeout,
 		firstByte:  DefaultFirstByteTimeout,
@@ -359,15 +336,12 @@ func New(baseURL, key string, opts ...Option) (*Client, error) {
 		c.idle = o.Idle
 	}
 	c.topLogprobs, c.logprobSink = o.TopLogprobs, o.Sink
-	c.hc = &http.Client{
-		// No Timeout: it would bound the whole streamed answer as one
-		// deadline. Complete bounds the call itself (the first-byte, idle and
-		// total limits), through the request's context.
-		//
-		// The base URL is pinned: a redirect, to this host or another, is never
-		// followed, so the key and the brief go only where the block says.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return errRedirect },
-	}
+	// No Timeout: it would bound the whole streamed answer as one deadline.
+	// Complete bounds the call itself (the first-byte, idle and total
+	// limits), through the request's context. The base URL is pinned: a
+	// redirect, to this host or another, is never followed, so the key and
+	// the brief go only where the block says.
+	c.hc = modelapi.NewHTTPClient()
 	return c, nil
 }
 
@@ -456,19 +430,19 @@ func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte
 		return Result{}, err
 	}
 	l := c.limit(ctx)
-	defer l.stop()
-	reached, err := c.checkSize(l.ctx, req)
+	defer l.Stop()
+	reached, err := c.checkSize(l.Context(), req)
 	if err != nil {
 		return Result{}, err
 	}
-	if l.ctx.Err() != nil {
+	if l.Context().Err() != nil {
 		// The checks outlasted the call's total cap, or the caller's
 		// context ended while they ran: nothing more is sent.
-		return Result{}, c.callError(l, context.Cause(l.ctx))
+		return Result{}, c.callError(l, context.Cause(l.Context()))
 	}
-	l.reached = reached
-	l.send(c.firstByte)
-	httpReq, err := http.NewRequestWithContext(l.ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
+	l.SetReached(reached)
+	l.Send(c.firstByte)
+	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return Result{}, c.fail("the request could not be built")
 	}
@@ -484,7 +458,7 @@ func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte
 	// Closed on every path before the limits are released: an answer not read
 	// to its end leaves the connection closed, never parked.
 	defer resp.Body.Close()
-	live := &liveBody{r: resp.Body, l: l}
+	live := l.Body(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		body, err := c.failedStatus(l, resp)
@@ -503,7 +477,7 @@ func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte
 		}
 		return Result{}, err
 	}
-	if eventStream(resp.Header.Get("Content-Type")) {
+	if modelapi.EventStream(resp.Header.Get("Content-Type")) {
 		return c.readStream(l, live, req.Model, contract)
 	}
 	raw, err := io.ReadAll(io.LimitReader(live, MaxResponseBytes+1))
@@ -517,26 +491,11 @@ func (c *Client) Complete(ctx context.Context, req Request, contract func([]byte
 }
 
 // failedStatus reports a non-200 answer on its status, quoting what its body
-// says when the whole body arrives within errorWait and maxErrorBodyBytes. The
-// body is read past liveBody, so its bytes re-arm no limit: the first-byte,
-// idle and total limits still run, and whichever ends the read first, the
-// status is reported. A body cut off, by the wait, the size bound or a read
-// error, is not quoted at all: the cut can end inside a key the provider
-// echoed, and the scrub matches whole key forms only (iss-2610031210435016).
-// The whole body, scrubbed, comes back beside the error, "" when it was cut
-// off, so the caller can read what the refusal names without quoting more.
+// says when the whole body arrives within errorWait and maxErrorBodyBytes, and
+// hands back the whole body, scrubbed, "" when it was cut off
+// (modelapi.Wire.FailedStatus).
 func (c *Client) failedStatus(l *limits, resp *http.Response) (string, error) {
-	wait := time.AfterFunc(c.errorWait, func() { l.cancel(errErrorBody) })
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes+1))
-	wait.Stop()
-	msg := fmt.Sprintf("%s answered HTTP %d", c.host, resp.StatusCode)
-	if err != nil || len(raw) > maxErrorBodyBytes {
-		return "", c.fail(msg + " (its body was cut off, so it is not quoted)")
-	}
-	if said := c.providerSaid(raw); said != "" {
-		msg += ": " + said
-	}
-	return c.scrub(string(raw)), c.fail(msg)
+	return c.wire().FailedStatus(l, resp)
 }
 
 // render builds the request body: the adapter's own fields, then the
@@ -797,80 +756,9 @@ func (c *Client) noChoice() error {
 }
 
 // scrubAnswer is an answer with every representation of the key removed,
-// including the ones a reader of the payload would undo: a JSON answer, one
-// document in which no object names a member twice, is decoded, and each
-// string in it, field names included, is judged with its HTML character
-// references resolved; any other answer is judged with its JSON escapes undone
-// and its character references resolved. An answer that
-// reveals no key that way keeps the provider's bytes, the literal forms
-// scrubbed; one that does is replaced by its decoded text, scrubbed, a JSON
-// answer rendered again from its decoded values. As in providerSaid, the scrub
-// runs before each decoding step as well as after it.
-func (c *Client) scrubAnswer(s string) string {
-	s = c.scrub(s)
-	if len(c.forms) == 0 {
-		return s
-	}
-	// clean is v as a reader would take it, scrubbed, and whether that
-	// differs from the unscrubbed reading, which is when v carries the key.
-	clean := func(v string) (string, bool) {
-		out := c.scrub(html.UnescapeString(c.scrub(v)))
-		return out, out != html.UnescapeString(v)
-	}
-	dec := json.NewDecoder(strings.NewReader(s))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil || jsonstrict.NoDuplicateKeys([]byte(s)) != nil {
-		out, revealed := clean(unescapeJSONText(s))
-		if !revealed {
-			return s
-		}
-		return out
-	}
-	var walk func(any) (any, bool)
-	walk = func(v any) (any, bool) {
-		switch t := v.(type) {
-		case string:
-			if out, revealed := clean(t); revealed {
-				return out, true
-			}
-			return t, false
-		case []any:
-			changed := false
-			for i, e := range t {
-				var ch bool
-				t[i], ch = walk(e)
-				changed = changed || ch
-			}
-			return t, changed
-		case map[string]any:
-			out, changed := make(map[string]any, len(t)), false
-			for k, e := range t {
-				nk, kc := clean(k)
-				if !kc {
-					nk = k
-				}
-				ne, ec := walk(e)
-				out[nk] = ne
-				changed = changed || kc || ec
-			}
-			return out, changed
-		}
-		return v, false
-	}
-	w, revealed := walk(v)
-	if !revealed {
-		return s
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(w) != nil {
-		out, _ := clean(unescapeJSONText(s))
-		return out
-	}
-	return strings.TrimSuffix(b.String(), "\n")
-}
+// including the ones a reader of the payload would undo: the model-API
+// seam's one answer scrub (modelapi.Scrubber.Answer).
+func (c *Client) scrubAnswer(s string) string { return c.scrubber.Answer(s) }
 
 // unfence returns the document inside one surrounding Markdown code fence, or
 // s trimmed when it carries none. Models often wrap a JSON answer in one; the
@@ -892,323 +780,48 @@ func unfence(s string) string {
 }
 
 // providerSaid is a provider's own error message, bounded, sanitised and
-// scrubbed of the key: the protocol's error.message when the body carries
-// one, else the body itself. A provider may echo the key in any field and in
-// any encoding its stack applies, so the text is decoded before the scrub: a
-// JSON body is re-rendered from its decoded values (every \u, \/ and other
-// escape undone), a body that does not decode (plain text, or JSON the
-// provider cut short) has its JSON escapes undone where they stand
-// (unescapeJSONText), and HTML character references are resolved, which
-// leaves the key, wherever it was, in the one literal form the scrub
-// matches. The scrub runs before each decoding step as well as after it, so
-// a key written literally is removed before a step could rewrite it, and it
-// removes the key's escaped forms besides.
-func (c *Client) providerSaid(raw []byte) string {
-	var env struct {
-		Error json.RawMessage `json:"error"`
-	}
-	said := ""
-	if json.Unmarshal(raw, &env) == nil && len(env.Error) > 0 {
-		var obj struct {
-			Message string `json:"message"`
-		}
-		var str string
-		switch {
-		case json.Unmarshal(env.Error, &obj) == nil && obj.Message != "":
-			said = obj.Message
-		case json.Unmarshal(env.Error, &str) == nil:
-			said = str
-		}
-	}
-	if said == "" {
-		var decoded bool
-		if said, decoded = decodedBody(raw); !decoded {
-			said = unescapeJSONText(c.scrub(said))
-		}
-	}
-	said = c.scrub(html.UnescapeString(c.scrub(said)))
-	return termsafe.Sanitize(bound(strings.TrimSpace(said)))
-}
+// scrubbed of the key: the model-API seam's one reading of it
+// (modelapi.Scrubber.ProviderSaid).
+func (c *Client) providerSaid(raw []byte) string { return c.scrubber.ProviderSaid(raw) }
 
-// decodedBody is a body as text with its JSON escapes undone: a JSON document
-// is decoded and rendered again without escaping anything JSON does not
-// require, and decoded is true; anything else is returned as it is, and
-// decoded is false.
-func decodedBody(raw []byte) (text string, decoded bool) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil || jsonstrict.NoTrailing(dec) != nil {
-		return string(raw), false
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(v) != nil {
-		return string(raw), false
-	}
-	return strings.TrimSuffix(b.String(), "\n"), true
-}
+// decodedBody and unescapeJSONText are the seam's decoding steps
+// (modelapi.DecodedBody, modelapi.UnescapeJSONText), which the scrub and the
+// model listing's key check read a provider's text through.
+func decodedBody(raw []byte) (text string, decoded bool) { return modelapi.DecodedBody(raw) }
+func unescapeJSONText(s string) string                   { return modelapi.UnescapeJSONText(s) }
 
-// unescapeJSONText undoes, once and wherever it stands, every well-formed
-// JSON string escape in s: the short escapes (\" \\ \/ \b \f \n \r \t) and
-// \uXXXX in either case of hex, a surrogate pair joined into its rune. It is
-// lenient where a decoder is strict: anything that is not a well-formed
-// escape (an unknown letter, short or non-hex digits, a trailing backslash,
-// a surrogate without its partner) is kept exactly as it is, and so is every
-// byte outside an escape, so it never fails and never drops text. That makes
-// it total over a body a decoder refuses: a key escaped rune by rune in any
-// mix of these forms comes out literal, which is the form the scrub matches.
-func unescapeJSONText(s string) string {
-	if !strings.Contains(s, "\\") {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for i := 0; i < len(s); {
-		if s[i] != '\\' || i+1 == len(s) {
-			b.WriteByte(s[i])
-			i++
-			continue
-		}
-		if r, ok := shortEscape(s[i+1]); ok {
-			b.WriteByte(r)
-			i += 2
-			continue
-		}
-		r, ok := hex4(s, i)
-		if !ok {
-			b.WriteByte(s[i])
-			i++
-			continue
-		}
-		switch {
-		case utf16.IsSurrogate(r):
-			// A surrogate is a rune only with its partner; alone it is kept
-			// as written.
-			if lo, ok := hex4(s, i+6); ok && r < 0xDC00 {
-				if joined := utf16.DecodeRune(r, lo); joined != utf8.RuneError {
-					b.WriteRune(joined)
-					i += 12
-					continue
-				}
-			}
-			b.WriteString(s[i : i+6])
-		default:
-			b.WriteRune(r)
-		}
-		i += 6
-	}
-	return b.String()
-}
-
-// shortEscape is the byte a JSON short escape \c stands for.
-func shortEscape(c byte) (byte, bool) {
-	switch c {
-	case '"', '\\', '/':
-		return c, true
-	case 'b':
-		return '\b', true
-	case 'f':
-		return '\f', true
-	case 'n':
-		return '\n', true
-	case 'r':
-		return '\r', true
-	case 't':
-		return '\t', true
-	}
-	return 0, false
-}
-
-// hex4 reads a \uXXXX escape starting at s[i], and reports whether one
-// stands there.
-func hex4(s string, i int) (rune, bool) {
-	if i+6 > len(s) || s[i] != '\\' || s[i+1] != 'u' {
-		return 0, false
-	}
-	v, err := strconv.ParseUint(s[i+2:i+6], 16, 16)
-	if err != nil {
-		return 0, false
-	}
-	return rune(v), true
+// wire is the client's errors' wording, from its fields as they stand: the
+// model-API seam's shared wire (modelapi.Wire), under this adapter's prefix.
+func (c *Client) wire() modelapi.Wire {
+	return modelapi.Wire{Prefix: "openaiapi", Host: c.host, Scrubber: c.scrubber,
+		Total: c.timeout, FirstByte: c.firstByte, Idle: c.idle, ErrorWait: c.errorWait}
 }
 
 // callError is a call that ended without an answer: refused, cancelled,
-// never connected, or ended by one of its limits, each said in its own words.
-// A limit is read from the cause it cancelled the call with, never from the
-// transport's error, which says only that the request was cancelled.
-func (c *Client) callError(l *limits, err error) error {
-	var ne net.Error
-	switch {
-	case errors.Is(err, errRedirect):
-		return c.fail(c.host + " answered with a redirect, and abcd never follows one: the base URL is pinned, so the key and the brief go nowhere else")
-	case errors.Is(l.parent.Err(), context.Canceled):
-		return c.fail("the call to " + c.host + " was cancelled")
-	case errors.Is(l.parent.Err(), context.DeadlineExceeded) && !ours(context.Cause(l.ctx)):
-		// The caller's own deadline, not one of the call's limits.
-		return c.fail("the caller's deadline for the call to " + c.host + " passed, so the call is abandoned")
-	case neverConnected(err):
-		// No answer was received. A check before the call that connected
-		// means the key, and the brief a count carries, may have left this
-		// machine, so the error is then never ErrUnreachable.
-		return &noAnswerError{msg: c.reachFailure(err).Error(), before: l.reached}
-	}
-	switch context.Cause(l.ctx) {
-	case errFirstByte:
-		return c.fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", c.firstByte, c.host))
-	case errIdle:
-		return c.fail(fmt.Sprintf("%s sent nothing for %s in the middle of its answer, so the call is abandoned", c.host, c.idle))
-	case errEvents:
-		switch {
-		case !l.begun.Load():
-			return c.fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", l.events, c.host))
-		case l.progress.Load():
-			return c.fail(fmt.Sprintf("%s sent only keep-alives for %s in the middle of its answer, so the call is abandoned", c.host, l.events))
-		}
-		return c.fail(fmt.Sprintf("%s sent only keep-alives for %s and never began its answer, so the call is abandoned", c.host, l.events))
-	case errTotal:
-		switch {
-		case !l.begun.Load():
-			return c.fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", c.timeout, c.host))
-		case l.quiet != nil && !l.progress.Load():
-			return c.fail(fmt.Sprintf("%s sent only keep-alives for %s, the call's total limit, and never began its answer, so the call is abandoned", c.host, c.timeout))
-		}
-		return c.fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", c.host, c.timeout))
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
-		return c.fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", c.timeout, c.host))
-	}
-	return c.reachFailure(err)
-}
+// never connected, or ended by one of its limits, each said in its own words
+// (modelapi.Wire.CallError).
+func (c *Client) callError(l *limits, err error) error { return c.wire().CallError(l, err) }
 
-// reachFailure is a transport fault in the transport's own words. The
-// *url.Error text names the endpoint (no secret) and the fault; it is
-// scrubbed and bounded all the same.
-func (c *Client) reachFailure(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	return c.fail("could not reach " + c.host + ": " + termsafe.Sanitize(bound(c.scrub(err.Error()))))
-}
-
-// neverConnected reports whether err is a failure to connect at all: a name
-// that did not resolve, or a dial (to the provider, or to the proxy in front
-// of it) that did not complete, so no byte of the request was sent.
-func neverConnected(err error) bool {
-	var dns *net.DNSError
-	if errors.As(err, &dns) {
-		return true
-	}
-	var op *net.OpError
-	return errors.As(err, &op) && (op.Op == "dial" || op.Op == "proxyconnect")
-}
+// neverConnected reports whether err is a failure to connect at all
+// (modelapi.NeverConnected).
+func neverConnected(err error) bool { return modelapi.NeverConnected(err) }
 
 // fail is every error the client returns: prefixed, and scrubbed of the key a
 // last time, whatever built it.
-func (c *Client) fail(msg string) error {
-	return errors.New("openaiapi: " + c.scrub(msg))
-}
+func (c *Client) fail(msg string) error { return c.wire().Fail(msg) }
 
 // scrub replaces every representation of the key wherever it appears.
-func (c *Client) scrub(s string) string { return replaceForms(s, c.forms) }
+func (c *Client) scrub(s string) string { return c.scrubber.Scrub(s) }
 
 // Scrub replaces every representation of key in s with "[credential]": the
-// key itself and the forms an encoder in a provider's stack or in abcd's own
-// error path may give it (JSON with and without HTML escaping, with '/'
-// escaped and with non-ASCII escaped, Go's quoting, HTML escaping, URL query
-// and path escaping, and the terminal-safe renderings). An empty key scrubs
-// nothing. A front door that formats an error built from a provider's text
-// scrubs it with this a last time.
-func Scrub(s, key string) string { return replaceForms(s, keyForms(key)) }
-
-func replaceForms(s string, forms []string) string {
-	for _, f := range forms {
-		s = strings.ReplaceAll(s, f, "[credential]")
-	}
-	return s
-}
-
-// keyForms is key and each escaped form of it, distinct and longest first, so
-// a longer form is replaced whole before a shorter one could cut into it.
-func keyForms(key string) []string {
-	if key == "" {
-		return nil
-	}
-	unquote := func(q string) string { return q[1 : len(q)-1] }
-	jsonForm := func(escapeHTML bool) string {
-		var b bytes.Buffer
-		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(escapeHTML)
-		_ = enc.Encode(key)
-		return unquote(strings.TrimSuffix(b.String(), "\n"))
-	}
-	var quoted []string
-	for _, j := range []string{jsonForm(true), jsonForm(false)} {
-		quoted = append(quoted, j, asciiEscape(j))
-	}
-	quoted = append(quoted, unquote(strconv.Quote(key)), unquote(strconv.QuoteToASCII(key)))
-	forms := []string{key, html.EscapeString(key), url.QueryEscape(key), url.PathEscape(key),
-		termsafe.Sanitize(key), termsafe.EncodeHiddenRunes(key)}
-	for _, q := range quoted {
-		forms = append(forms, q, strings.ReplaceAll(q, "/", `\/`))
-	}
-	seen := map[string]bool{}
-	out := forms[:0]
-	for _, f := range forms {
-		if f != "" && !seen[f] {
-			seen[f] = true
-			out = append(out, f)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
-	return out
-}
-
-// asciiEscape writes every non-ASCII rune of a JSON string body as a \u
-// escape (a surrogate pair above the Basic Multilingual Plane), the form an
-// encoder that emits ASCII only gives it.
-func asciiEscape(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch {
-		case r < utf8.RuneSelf:
-			b.WriteRune(r)
-		case r > 0xFFFF:
-			r -= 0x10000
-			fmt.Fprintf(&b, `\u%04x\u%04x`, 0xD800+(r>>10), 0xDC00+(r&0x3FF))
-		default:
-			fmt.Fprintf(&b, `\u%04x`, r)
-		}
-	}
-	return b.String()
-}
+// model-API seam's one scrub (modelapi.Scrub), kept here for its callers. An
+// empty key scrubs nothing.
+func Scrub(s, key string) string { return modelapi.Scrub(s, key) }
 
 // cleanModel bounds a provider-reported model, or any other short string the
-// provider names (a finish reason, a generation id, an upstream provider), and
-// percent-encodes any hidden or control rune, so it is recorded but cannot
-// reorder or escape the record.
-func cleanModel(m string) string {
-	m = termsafe.EncodeHiddenRunes(m)
-	if len(m) > MaxModelBytes {
-		cut := MaxModelBytes
-		for cut > 0 && m[cut]&0xC0 == 0x80 {
-			cut--
-		}
-		m = m[:cut] + "..."
-	}
-	return m
-}
+// provider names, and percent-encodes any hidden or control rune
+// (modelapi.CleanModel).
+func cleanModel(m string) string { return modelapi.CleanModel(m) }
 
-// bound cuts s to maxEcho bytes on a rune boundary.
-func bound(s string) string {
-	if len(s) <= maxEcho {
-		return s
-	}
-	cut := maxEcho
-	for cut > 0 && s[cut]&0xC0 == 0x80 {
-		cut--
-	}
-	return s[:cut] + "..."
-}
+// bound cuts s to modelapi.MaxEcho bytes on a rune boundary (modelapi.Bound).
+func bound(s string) string { return modelapi.Bound(s) }

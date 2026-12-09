@@ -1,0 +1,351 @@
+package modelapi
+
+// wire.go is the part of a call's network path every adapter shares
+// (spc-2612081304326083 step 3): the redirect-refusing client, the call's
+// limits (a total cap, a first-byte limit, an idle limit between reads and,
+// on a stream, an event limit between events), the bounded read of a failed
+// call's body, and the one wording of a call that ended without an answer.
+// A protocol's adapter keeps its own endpoint, headers and answer shape, and
+// reaches these through a Wire it builds from its own fields.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"sync/atomic"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// MaxErrorBodyBytes bounds how much of a failed call's body is read at all;
+// a body longer than this is reported as cut off and not quoted.
+const MaxErrorBodyBytes = 16 << 10
+
+// ErrRedirect is what a client NewHTTPClient made answers a redirect with.
+var ErrRedirect = errors.New("redirect refused")
+
+// ErrStreamTooLarge ends a read past a Capped reader's allowance.
+var ErrStreamTooLarge = errors.New("stream too large")
+
+// The causes a call's limits cancel it with, read back by CallError.
+var (
+	errFirstByte = errors.New("first-byte limit")
+	errIdle      = errors.New("idle limit")
+	errEvents    = errors.New("event limit")
+	errTotal     = errors.New("total limit")
+	// errErrorBody ends the read of a failed call's body; the status is
+	// reported whatever arrived.
+	errErrorBody = errors.New("error-body limit")
+)
+
+// NewHTTPClient is the client every adapter sends a call through. The base
+// URL is pinned: a redirect, to this host or another, is never followed, so
+// the key and the brief go only where the block says; the client answers one
+// with ErrRedirect. It has no Timeout, which would bound a whole streamed
+// answer as one deadline: a call is bounded by its Limits, through the
+// request's context.
+func NewHTTPClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRedirect },
+	}
+}
+
+// Reach is how far the checks an adapter makes before its call got with the
+// provider, which a call that then never connects reports.
+type Reach int
+
+const (
+	// ReachedNothing: no check connected, so nothing left this machine.
+	ReachedNothing Reach = iota
+	// ReachedKey: a check connected (a model listing), so the key, where
+	// there is one, may have left this machine.
+	ReachedKey
+	// ReachedBrief: a check carried the brief to the provider (a size
+	// count).
+	ReachedBrief
+)
+
+// Limits is one call's bounds, applied through its request's context: the
+// total cap as the context's deadline, and one timer that first waits for the
+// answer's first byte and then, re-armed by every read that returns one,
+// bounds the silence between reads. A stream is bounded besides by the time
+// between two of its events (WatchEvents), because a keep-alive comment is a
+// read but not an answer. Whichever fires cancels the request, and net/http
+// then closes the connection, so the server sees the client go.
+type Limits struct {
+	parent context.Context
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	total  context.CancelFunc
+	timer  *time.Timer
+	idle   time.Duration
+	begun  atomic.Bool
+	// reached records how far the checks made before the call got with the
+	// provider: one that connected means the key, and the brief a count
+	// carries, may have left this machine, so the call is then never
+	// reported unreachable.
+	reached Reach
+	// quiet bounds the time between two events of a stream, and progress
+	// records that one arrived. Both are nil and false outside a stream.
+	quiet    *time.Timer
+	events   time.Duration
+	progress atomic.Bool
+}
+
+// StartLimits starts a call's total cap under parent; idle is the silence
+// allowed between two reads once the answer has begun. The first-byte limit
+// starts when the brief is sent (Send), so checks made before it are spent
+// inside the total cap and never added to it. Stop releases them.
+func StartLimits(parent context.Context, total, idle time.Duration) *Limits {
+	l := &Limits{parent: parent, idle: idle}
+	ctx, cancel := context.WithCancelCause(parent)
+	l.ctx, l.total = context.WithTimeoutCause(ctx, total, errTotal)
+	l.cancel = cancel
+	return l
+}
+
+// Context is the call's own context: every request of the call is made with
+// it, so whichever limit ends the call cancels the request.
+func (l *Limits) Context() context.Context { return l.ctx }
+
+// SetReached records how far the checks before the call got with the
+// provider.
+func (l *Limits) SetReached(r Reach) { l.reached = r }
+
+// Send starts the first-byte limit: the brief is about to be sent, and the
+// answer's first byte is waited for no longer than firstByte.
+func (l *Limits) Send(firstByte time.Duration) {
+	l.timer = time.AfterFunc(firstByte, func() {
+		if l.begun.Load() {
+			l.cancel(errIdle)
+			return
+		}
+		l.cancel(errFirstByte)
+	})
+}
+
+// alive records that the server sent something, and re-arms the idle limit.
+func (l *Limits) alive() {
+	l.begun.Store(true)
+	l.timer.Reset(l.idle)
+}
+
+// WatchEvents starts the event limit: a stream that sends no event for d, its
+// keep-alive comments not counting, is ended.
+func (l *Limits) WatchEvents(d time.Duration) {
+	l.events = d
+	l.quiet = time.AfterFunc(d, func() { l.cancel(errEvents) })
+}
+
+// Event records that the stream sent an event, and re-arms the event limit.
+func (l *Limits) Event() {
+	l.progress.Store(true)
+	l.quiet.Reset(l.events)
+}
+
+// ours reports whether cause is one of the call's own limits, rather than the
+// caller's context ending.
+func ours(cause error) bool {
+	switch cause {
+	case errFirstByte, errIdle, errEvents, errTotal, errErrorBody:
+		return true
+	}
+	return false
+}
+
+// Stop releases the call's limits, cancelling its request if it is still
+// open.
+func (l *Limits) Stop() {
+	if l.timer != nil {
+		l.timer.Stop()
+	}
+	if l.quiet != nil {
+		l.quiet.Stop()
+	}
+	l.total()
+	l.cancel(nil)
+}
+
+// Body is the answer's body r, each read that returns a byte counted as the
+// server being alive: a chunk, or a keep-alive comment between chunks. Send
+// must have been called first.
+func (l *Limits) Body(r io.Reader) io.Reader { return &liveBody{r: r, l: l} }
+
+type liveBody struct {
+	r io.Reader
+	l *Limits
+}
+
+func (b *liveBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if n > 0 {
+		b.l.alive()
+	}
+	return n, err
+}
+
+// Capped is r refusing, with ErrStreamTooLarge, to read past n bytes.
+func Capped(r io.Reader, n int64) io.Reader { return &capped{r: r, left: n} }
+
+type capped struct {
+	r    io.Reader
+	left int64
+}
+
+func (c *capped) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, ErrStreamTooLarge
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
+// EventStream reports whether a response's content type is an event stream.
+func EventStream(contentType string) bool {
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mt == "text/event-stream"
+}
+
+// Wire is what an adapter's errors are worded from: its prefix, the pinned
+// host, the scrub of its key, and the limits its calls run under (as the
+// adapter holds them, so a refusal names the limit that ended the call).
+type Wire struct {
+	// Prefix starts every error ("openaiapi"), so a reader sees which
+	// adapter refused.
+	Prefix   string
+	Host     string
+	Scrubber Scrubber
+	// Total, FirstByte and Idle are the limits StartLimits and Send were
+	// given; ErrorWait bounds the read of a failed call's body.
+	Total, FirstByte, Idle, ErrorWait time.Duration
+}
+
+// Fail is every error an adapter returns: prefixed, and scrubbed of the key
+// a last time, whatever built it.
+func (w Wire) Fail(msg string) error {
+	return errors.New(w.Prefix + ": " + w.Scrubber.Scrub(msg))
+}
+
+// noAnswerError is a scrubbed refusal for a call that never connected:
+// ErrNoAnswer, with ErrUnreachable or ErrBriefCounted beside it as before
+// says.
+type noAnswerError struct {
+	msg    string
+	before Reach
+}
+
+func (e *noAnswerError) Error() string { return e.msg }
+func (e *noAnswerError) Unwrap() []error {
+	switch e.before {
+	case ReachedNothing:
+		return []error{ErrNoAnswer, ErrUnreachable}
+	case ReachedBrief:
+		return []error{ErrNoAnswer, ErrBriefCounted}
+	}
+	return []error{ErrNoAnswer}
+}
+
+// CallError is a call that ended without an answer: refused, cancelled,
+// never connected, or ended by one of its limits, each said in its own words.
+// A limit is read from the cause it cancelled the call with, never from the
+// transport's error, which says only that the request was cancelled.
+func (w Wire) CallError(l *Limits, err error) error {
+	var ne net.Error
+	switch {
+	case errors.Is(err, ErrRedirect):
+		return w.Fail(w.Host + " answered with a redirect, and abcd never follows one: the base URL is pinned, so the key and the brief go nowhere else")
+	case errors.Is(l.parent.Err(), context.Canceled):
+		return w.Fail("the call to " + w.Host + " was cancelled")
+	case errors.Is(l.parent.Err(), context.DeadlineExceeded) && !ours(context.Cause(l.ctx)):
+		// The caller's own deadline, not one of the call's limits.
+		return w.Fail("the caller's deadline for the call to " + w.Host + " passed, so the call is abandoned")
+	case NeverConnected(err):
+		// No answer was received. A check before the call that connected
+		// means the key, and the brief a count carries, may have left this
+		// machine, so the error is then never ErrUnreachable.
+		return &noAnswerError{msg: w.ReachFailure(err).Error(), before: l.reached}
+	}
+	switch context.Cause(l.ctx) {
+	case errFirstByte:
+		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.FirstByte, w.Host))
+	case errIdle:
+		return w.Fail(fmt.Sprintf("%s sent nothing for %s in the middle of its answer, so the call is abandoned", w.Host, w.Idle))
+	case errEvents:
+		switch {
+		case !l.begun.Load():
+			return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", l.events, w.Host))
+		case l.progress.Load():
+			return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s in the middle of its answer, so the call is abandoned", w.Host, l.events))
+		}
+		return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s and never began its answer, so the call is abandoned", w.Host, l.events))
+	case errTotal:
+		switch {
+		case !l.begun.Load():
+			return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+		case l.quiet != nil && !l.progress.Load():
+			return w.Fail(fmt.Sprintf("%s sent only keep-alives for %s, the call's total limit, and never began its answer, so the call is abandoned", w.Host, w.Total))
+		}
+		return w.Fail(fmt.Sprintf("%s was still answering at the call's total limit of %s, so the call is abandoned", w.Host, w.Total))
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || (errors.As(err, &ne) && ne.Timeout()) {
+		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.Total, w.Host))
+	}
+	return w.ReachFailure(err)
+}
+
+// ReachFailure is a transport fault in the transport's own words. The
+// *url.Error text names the endpoint (no secret) and the fault; it is
+// scrubbed and bounded all the same.
+func (w Wire) ReachFailure(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return w.Fail("could not reach " + w.Host + ": " + termsafe.Sanitize(Bound(w.Scrubber.Scrub(err.Error()))))
+}
+
+// NeverConnected reports whether err is a failure to connect at all: a name
+// that did not resolve, or a dial (to the provider, or to the proxy in front
+// of it) that did not complete, so no byte of the request was sent.
+func NeverConnected(err error) bool {
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return true
+	}
+	var op *net.OpError
+	return errors.As(err, &op) && (op.Op == "dial" || op.Op == "proxyconnect")
+}
+
+// FailedStatus reports a non-200 answer on its status, quoting what its body
+// says when the whole body arrives within ErrorWait and MaxErrorBodyBytes.
+// The body is read past Limits.Body, so its bytes re-arm no limit: the
+// first-byte, idle and total limits still run, and whichever ends the read
+// first, the status is reported. A body cut off, by the wait, the size bound
+// or a read error, is not quoted at all: the cut can end inside a key the
+// provider echoed, and the scrub matches whole key forms only
+// (iss-2610031210435016). The whole body, scrubbed, comes back beside the
+// error, "" when it was cut off, so the caller can read what the refusal
+// names without quoting more.
+func (w Wire) FailedStatus(l *Limits, resp *http.Response) (string, error) {
+	wait := time.AfterFunc(w.ErrorWait, func() { l.cancel(errErrorBody) })
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBodyBytes+1))
+	wait.Stop()
+	msg := fmt.Sprintf("%s answered HTTP %d", w.Host, resp.StatusCode)
+	if err != nil || len(raw) > MaxErrorBodyBytes {
+		return "", w.Fail(msg + " (its body was cut off, so it is not quoted)")
+	}
+	if said := w.Scrubber.ProviderSaid(raw); said != "" {
+		msg += ": " + said
+	}
+	return w.Scrubber.Scrub(string(raw)), w.Fail(msg)
+}
