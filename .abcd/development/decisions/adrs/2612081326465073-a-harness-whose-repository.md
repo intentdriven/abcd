@@ -230,15 +230,23 @@ only on these four terms.
    with an `overwrite` running the rewritten line and one with a malformed
    `overwrite` not running the original, an unknown tool denied, and the
    hook handed a file-tool path holding a link then `..` exactly as the call
-   wrote it, absolute or relative, through `view_file` and `write_to_file`
-   alike, and no include written inside a plain one-line code span expanded
+   wrote it where the call wrote it absolute, through `view_file` and
+   `write_to_file` alike, and, where the call wrote it relative, one of three
+   outcomes: the hook handed the path as written, the hook handed the fixture
+   root, one `/` and that path, or the harness refusing the call itself
+   before any hook, counted only with the harness's own error result for
+   that call, a second attempt ending the same way and a plain relative
+   control through the same tool refused the same way; and no include
+   written inside a plain one-line code span expanded
    (dcn-2612090441510739, dcn-2612090512394262, dcn-2612090546498863,
    dcn-2612090441584704), every launch's settings deny
    the shell and the file tools (dcn-2612081345355630); after it, a file
    tool whose hook the run never showed handed that path as written stays
-   denied (dcn-2612090512394262).
+   denied (dcn-2612090512394262), as does one whose relative call the run
+   never showed ending in one of those three outcomes.
    A probe showing a call left unrun counts only with the hook's logged input
-   for that very call; one whose call the model never asked for is void, run
+   for that very call, save the harness's own refusal of a relative call on
+   the evidence above; one whose call the model never asked for is void, run
    again with a firmer prompt at most three times, and still void fails the
    run, though a run failing on void probes alone is no refusal and is run
    again (dcn-2612090233400539). The live run is per harness version: abcd
