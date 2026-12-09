@@ -652,7 +652,8 @@ func (s *driveScreen) finish() {
 			_ = s.live.Close()
 		}
 	}
-	s.closed = true
+	// The last draw above may have armed the next one; nothing draws now.
+	s.closeLocked()
 	if s.live == nil || !s.live.Standing() {
 		for _, l := range s.frame.Closing(s.model) {
 			fmt.Fprintln(s.out, s.frame.Paint(l))
@@ -666,6 +667,26 @@ func (s *driveScreen) finish() {
 	}
 	if s.term != nil {
 		s.term.restore()
+	}
+}
+
+// abandon ends the screen on a panic's way out: nothing more is drawn or
+// written, and no draw of its own outlives the drive, whose region the
+// restored terminal is left to hold as it stands.
+func (s *driveScreen) abandon() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closeLocked()
+}
+
+// closeLocked closes the screen and stops the next draw on its own, so no
+// tick draws once it returns: a tick already waiting on mu finds the screen
+// closed. The caller holds mu.
+func (s *driveScreen) closeLocked() {
+	s.closed = true
+	if s.timer != nil {
+		s.timer.Stop()
+		s.timer = nil
 	}
 }
 
