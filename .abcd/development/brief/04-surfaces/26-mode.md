@@ -244,10 +244,19 @@ root commit to key the record on. None makes a network request.
 
 ## A session off a profile
 
-The away mode says sessions work on unattended, and every session that
-coordinates unattended work is meant to start on a profile
-(dcn-2611031722512037). A session the person started is warned and never refused
-(dcn-2611041550129278), since no host shows a session's tools to any hook.
+The away mode says sessions work on unattended. A session the person started is
+warned when it reads as off a profile and never refused (dcn-2611041550129278),
+since no host shows a session's tools to any hook. With the facilitator on auto,
+such a session starts builds, runs their lanes and lands its own built and
+reviewed work while the person is away: the person ruled so on
+2026-12-08 (dcn-2612081019379088), refining dcn-2611031722512037, whose rule that
+a session coordinating unattended work starts on a profile no longer stops it.
+Whether that covers a session holding the person's connectors and memory is the
+recorder's reading, queued for the person to confirm. The ruling is read as the
+person's standing instruction for that landing, and a hold on
+pushes still holds. A stage run as a host sub-agent still gets file and shell
+tools only. The other acts the away mode names as the person's stay theirs, and
+the drive stays the unattended start on a separate login.
 
 Setting the away mode warns; so does a build or a drain move while the mode
 holds ([`34-build.md`](34-build.md), [`35-drain.md`](35-drain.md)), a first
@@ -259,7 +268,9 @@ starts from a plain terminal, not from a session of the person's
 
 The warning is one line on stderr whatever the output form, printed after the
 move, opening `WARNING:`, worded as the setting's reading, naming what abcd cannot
-check and asking to be passed on to the person. What remains owed about the line is
+check, asking to be passed on to the person, and saying it is not a stop; where
+the facilitator is on auto it adds that the session carries on with the work
+(dcn-2612081019379088). What remains owed about the line is
 in dcn-2611050931229356. The exit code and the verb's behaviour do not change, and
 a refused verb started nothing and owes no line.
 
