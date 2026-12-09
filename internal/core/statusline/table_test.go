@@ -696,13 +696,27 @@ func TestTheConfigurationPageDocumentsTheTable(t *testing.T) {
 			want = append(want, "`"+string(k)+"`")
 		}
 	}
-	for _, k := range []string{"presence", "text_mode", "theme", "links"} {
+	for _, k := range []string{"presence", "text_mode", "theme", "links", "previous_command"} {
 		want = append(want, "`"+k+"`")
 	}
 	for _, w := range want {
 		if !strings.Contains(section, w) {
 			t.Errorf("the configuration chapter's statusline section does not name %s", w)
 		}
+	}
+	// The chip is the exception to off-wins: a layer's visible: false on its
+	// entry is accepted with no note and the chip still leads the row, and the
+	// section says so.
+	root, home := tableLayers(t, "", elementsDoc(t, KeyPresence, map[string]any{"visible": false}))
+	tab, notes := loadTable(context.Background(), root, home)
+	if len(notes) != 0 {
+		t.Errorf("a layer's visible on the chip drew notes %v, want none", notes)
+	}
+	if row := renderRow(Input{Table: tab}, Defaults()); len(row.Elements) == 0 || row.Elements[0].Key != KeyPresence {
+		t.Error("a layer's visible: false on the chip hid it")
+	}
+	if !strings.Contains(section, "The chip (`presence`) is the exception: it always shows") {
+		t.Error("the section does not say the chip always shows whatever a layer's visible says")
 	}
 	// Each threshold on a line of the example block of its own, with its
 	// bundled value and its admitted range.

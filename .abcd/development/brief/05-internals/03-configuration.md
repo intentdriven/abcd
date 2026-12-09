@@ -1051,7 +1051,9 @@ The figures above are the bundled ones. A layer names only what it changes.
   element the bundled table hides in every view: `session`, `repo`, `branch`,
   `merging` (the `facilitator:` element), `five_hour`, `seven_day`, `intents`
   and `issues`. The person's own switch for the element in
-  `~/.abcd.noindex/statusline.json` must be on too.
+  `~/.abcd.noindex/statusline.json` must be on too. The chip (`presence`) is
+  the exception: it always shows, and a `visible` on its entry in either file
+  is accepted and changes nothing.
 - **The stages an element carries.** `model` carries `fast` and `effort`;
   `usage` carries `seven_day_reset`, `pace`, `five_hour_reset` and
   `projection`; `builds` carries `lane_list`; `session` carries
@@ -1063,9 +1065,11 @@ The figures above are the bundled ones. A layer names only what it changes.
   one entry moves it alone.
 - **The person's settings stay theirs.** The chip's colours (`presence`),
   `text_mode`, `theme`, `links` and `previous_command` live in
-  `statusline.json` alone. Either `config.json` naming one under `statusline`
-  or under an element is refused by name. A layer naming the order, the
-  separator or the schema version is refused as an unknown key.
+  `statusline.json` alone. Either `config.json` naming one directly under
+  `statusline` or inside an element's entry is refused by name; the chip's own
+  entry, `elements.presence`, is an element like the others and is not refused.
+  A layer naming the order, the separator or the schema version is refused as
+  an unknown key.
 - **A structural refusal leaves out that file.** An unknown key, a value of the
   wrong type, content after the value, a word slot or a stage the element does
   not carry, a `detail_order` that does not name every stage once, a drop rank
