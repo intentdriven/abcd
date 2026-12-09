@@ -44,7 +44,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 
 ## What's In Scope
 
-- Antigravity's host profile behind itd-22's seam: agy's documented hook contract (its `PreToolUse` answer of `allow`, `deny`, `ask` or `force_ask`, a shallow `overwrite`, strict parsing) and every other event agy documents, mapped from the reference host's events.
+- Antigravity's host profile behind itd-22's seam: agy's documented hook contract (its `PreToolUse` answer of `allow`, `deny`, `ask` or `force_ask`, a shallow `overwrite`, strict parsing), with a pass never encoded as `allow`, which approves the call past the person's own permission policy, and no `overwrite` on the plugin's hook path and every other event agy documents, mapped from the reference host's events.
 - The emitter: Antigravity's plugin generated from the reference host's files, every command, agent, skill and hook event given its counterpart in agy's own forms (workflows or skills, subagents, `hooks.json`), never written by hand.
 - Installation at the user level, so the repository's tree holds no Antigravity customization folder (the antigravity runner, itd-2612081252093459, refuses a tree that does).
 - A live check on a signed-in profile, saved as a dated research note naming agy's version, as the evidence of the close (dcn-2612090322591660); the note carries the harness version and the results only, held by the antigravity runner's gate-log allowlist rule: no field outside the allowlist, no home path, no email address and no token shape (dcn-2612090406131297).
@@ -52,6 +52,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - The change that declares Antigravity `supported`, with no missing entry and no degradation (dcn-2612090323588436).
 - ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
 - Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; the reference shims are run once against the last released binary, as evidence beside the hermetic fixture; and the hostile `ABCD_HOST` runs of `hook-corpus` reach every generated shim's old-home branch (dcn-2612090619278584).
+- Carried from itd-22 (dcn-2612091939492990): a call abcd's guard passes is no decision on this host, its own permission flow deciding, so the profile encodes a pass as the host's no-decision answer and never as its approval, and `hook-corpus` fails a profile that does; the hook path carries no rewritten-command answer.
 
 ## What's Out of Scope
 
@@ -63,6 +64,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 
 - Where agy loads a user-level plugin from, and whether every reference hook event has an agy counterpart: agy 1.5.26's bundled `hooks.md` documents `PreToolUse`; the other eleven events the reference host's `hooks/hooks.json` wires need a counterpart each, natively or through another seam, since no degradation is accepted on this host.
 - Whether a reference command maps to an agy workflow or an agy skill, judged by which one a person invokes by name the way the reference host's slash commands are.
+- Which agy answer leaves a call to agy's own permission flow, as a pass must (dcn-2612091939492990): agy documents `allow`, `deny`, `ask` and `force_ask`, and whether exit 0 with no decision does so is unobserved.
 - How the installed plugin and the antigravity runner's sealed profile stay apart: a criterion holds the runner's profile to loading no part of the person's plugin (dcn-2612090406131297), and the plugin must never be written into the tree the runner checks.
 
 ## Typed Links
