@@ -161,8 +161,9 @@ func Homebrew(resolved string, prefixes []string, fold bool) (under bool, name s
 `Homebrew` is pure: it reads no file, runs no process and reads no
 environment; the caller passes `fold` from its own `caseFoldingFS` seam
 (ahoy's is `receipt.go`, line 72). An empty `resolved` is never under a
-prefix, as `Plan` requires today. A well-formed name is lower-case letters,
-digits and `-`, `_`, `.`, `@`, `+`, starting with a letter or digit; on a
+prefix, as `Plan` requires today. A well-formed name is ASCII only: lower-case
+letters `a` to `z`, digits and `-`, `_`, `.`, `@`, `+`, starting with a letter or
+digit (never `-`); on a
 case-folding filesystem the segment is lower-cased first, since Homebrew's
 names are lower-case. Anything else, a prefix with no segment below it
 included, is under the prefix but names nothing, and reads as not
@@ -217,8 +218,16 @@ Step 5's setup warning keeps its behaviour by treating every reason as
 looked up on the search path and nothing more, since abcd does not know what
 its version command prints.
 
-`CheckHarnessFloors()` walks the table in order and returns one
-`HarnessFloor` per row that applies:
+`CheckHarnessFloors(guards)` walks the table in order and returns one
+`HarnessFloor` per row that applies. The guards are the folders whose
+content is never run, given by the caller exactly as the host-level update
+does today (`ahoy.HostGuards(cwd, dir)`, `internal/surface/cli/update_level.go`,
+lines 65 to 66), so a harness command that resolves inside the checkout the
+check runs from is refused by admission and reads as not checked, never run
+(open design question 2). `TestHarnessCommandAdmission` holds that case: a
+fake `claude` inside a git checkout, its folder on the search path by absolute
+path, `update --check --json` run from that checkout, reads `not_checked`, and
+the fake's marker file is never written:
 
 | Row | Verdict | Fields set |
 | --- | --- | --- |
@@ -314,8 +323,8 @@ install shape (open question 3, as revised), held by two core tests.
   `claude-code@latest`; `/usr/local/Cellar/example-tool/2.0.1/bin/example`
   names `example-tool`; `/usr/local/bin/claude` and the empty path are under
   no prefix; the bare prefix, and a segment holding a space, a `;`, a
-  backtick or an upper-case letter with fold off, are under a prefix and
-  name nothing; a case-variant `/opt/homebrew/CASKROOM/Claude-Code/...`
+  backtick, a `$`, an ESC byte, a leading `-`, a non-ASCII letter or an
+  upper-case letter with fold off, are under a prefix and name nothing; a case-variant `/opt/homebrew/CASKROOM/Claude-Code/...`
   names `claude-code` with fold on and is under no prefix with fold off. The
   versions are made up.
 - `TestHarnessUpdateStepFollowsInstallShape`, in `internal/core/ahoy`: with
