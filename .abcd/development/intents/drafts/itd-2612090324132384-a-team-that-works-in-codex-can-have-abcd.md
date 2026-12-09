@@ -44,6 +44,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that after Antigr
 - Codex's adaptor under itd-22: a host profile for Codex's documented hook contract and an emitter for Codex's plugin format (a root `plugin.json` on the Agent Plugins schema with Codex settings under `extensions.com.openai`, per the 2026-10-23 SOTA note).
 - The change that declares Codex `supported`.
 - ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
+- Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; and the reference shims are run once against the last released binary, as evidence beside the hermetic fixture.
 
 ## What's Out of Scope
 

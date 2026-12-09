@@ -51,6 +51,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - Antigravity's own page in the per-host docs folder itd-22's skeleton opens.
 - The change that declares Antigravity `supported`, with no missing entry and no degradation (dcn-2612090323588436).
 - ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
+- Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; and the reference shims are run once against the last released binary, as evidence beside the hermetic fixture.
 
 ## What's Out of Scope
 
