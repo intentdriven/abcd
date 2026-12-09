@@ -10,7 +10,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-blocked_by: [itd-22]
+blocked_by: [itd-22, itd-2612081252093459]
 ---
 
 # abcd's plugin for Antigravity does everything its reference plugin does
@@ -72,7 +72,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 ## Typed Links
 
 - builds on itd-22 (the parity machinery), recorded as `blocked_by`.
-- waits on itd-2612081252093459 (the antigravity runner), which is in review and not yet on the default branch, so the edge is held by iss-2612090324565967 until it lands (dcn-2612090323588436).
+- waits on itd-2612081252093459 (the antigravity runner), recorded as `blocked_by` (dcn-2612090322585526, dcn-2612090323588436).
 - refines adr-39 rule 6 for one host.
 
 ## Audit Notes

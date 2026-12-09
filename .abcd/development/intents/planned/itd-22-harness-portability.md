@@ -186,7 +186,7 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 - dcn-2612090323004088: every degradation names an open issue; a missing function is never accepted on a supported host.
 - dcn-2612090323568891: the front door is `abcd lint parity`, and the gate an audit test in the precheck's set.
 - dcn-2612090323570606: the itd-2 dispatch check is dropped, the no-harness rung is the runners', and each host's emitter is its adoption intent's.
-- dcn-2612090323588436: the Antigravity intent closes with no degradation at all, and its runner edge waits on iss-2612090324565967.
+- dcn-2612090323588436: the Antigravity intent closes with no degradation at all, and its runner edge, carried by iss-2612090324565967 until the runner intent reached the default branch, is recorded as `blocked_by`.
 - dcn-2612090333469548: the gate judges translation and state: emitters in the front-door tier run on every check, matcher tokens are entries, and host state and degradation policy come from decision records, loosened only by a person.
 - dcn-2612090333468798: the target runs only in abcd's own tree, the fixture checks run in the test suite, the lifeboat comparison is dropped, and an unknown host exits 1 (2 on the guard's pre-tool event).
 - dcn-2612090405569118: the reference shim's controls are `hook-control` entries and guard health is `health:guard`; every host's shim runs the shim-failure cases; the corpus, shim-failure and guard-health checks are required, and fail a supported host when they fail or do not run; a hook command that names no host is refused.

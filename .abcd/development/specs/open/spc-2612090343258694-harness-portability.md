@@ -77,7 +77,7 @@ Three kinds of caller run the hook commands, and the step reaches each different
 
 ### Coordination
 
-itd-22 is reserved for this work. The antigravity runner, itd-2612081252093459, is in review on an open pull request and not yet on the default branch; nothing here waits on it, and the Antigravity plugin intent's edge to it is held by iss-2612090324565967.
+itd-22 is reserved for this work. The antigravity runner, itd-2612081252093459, is planned on the default branch; nothing here waits on it, and the Antigravity plugin intent records its edge to it as `blocked_by`, which resolved iss-2612090324565967.
 
 ## How the Acceptance Criteria are met
 

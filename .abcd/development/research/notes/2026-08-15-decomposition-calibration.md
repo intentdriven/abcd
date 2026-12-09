@@ -3210,6 +3210,6 @@ The proposal, from the product thinker's direction (dcn-2612090322126851): abcd'
 
 The product thinker's rulings that came with the proposal (runners first, dcn-2612090322585526; OpenRouter as the stand-in, dcn-2612090322581739) are recorded as decisions, not routed as parts.
 
-Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waits on iss-2612090324565967 because that intent is not yet on the default branch. No reversal is flagged.
+Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waited on iss-2612090324565967 while that intent was not yet on the default branch; it reached the default branch before this plan landed, and the edge is now recorded as `blocked_by`, which resolved the issue. No reversal is flagged.
 
 Grade: pending, the product thinker is away; the routing of the per-host parts follows adr-39 rule 6 and the product thinker's ordering. The lexical match at filing linked the opencode draft to the Antigravity draft and the DeepSeek draft to the Codex draft as duplicates; both links were wrong (distinct hosts sharing a template) and were removed. The two plan reviews moved the routing once: the first table typed the parity rule a trust rule with no invariant and carried the rulings as rows of a fifth type; the rule now takes its invariant when its gate lands.
