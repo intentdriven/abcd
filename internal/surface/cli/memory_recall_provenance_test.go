@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,5 +65,38 @@ func TestPromptRouterNamesEachNotesLayer(t *testing.T) {
 	want := "abcd memory: recalled 2 item(s) [" + strings.Join(labels, ", ") + "]"
 	if !strings.Contains(errlog, want) {
 		t.Fatalf("stderr does not name each note's layer, want %q:\n%s", want, errlog)
+	}
+	// The envelope names each id's layer too, in the stderr line's words, so a
+	// machine reader can tell the repository's note from the person's own
+	// (iss-2610142220581750).
+	wantLayers := map[string]string{projectNoteID: "project", mine: "machine"}
+	if env.RecalledLayers == nil || !maps.Equal(*env.RecalledLayers, wantLayers) {
+		t.Fatalf("recalled_layers = %v, want %v", env.RecalledLayers, wantLayers)
+	}
+}
+
+// TestPromptRouterRecalledLayersAlwaysPresent: recalled_layers stands beside
+// recalled on every envelope as an object, empty on a turn that recalls
+// nothing and on the envelope of a prompt that could not be evaluated, so a
+// reader never has to tell an absent field from an empty one.
+func TestPromptRouterRecalledLayersAlwaysPresent(t *testing.T) {
+	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
+	_, repo := memoryFixture(t)
+	addRaceNote(t, "session-one")
+
+	nothing, _ := recallRouterJSON(t, "session-two", repo, "paint a landscape in oils")
+	if nothing.RecalledLayers == nil || len(*nothing.RecalledLayers) != 0 {
+		t.Fatalf("a turn that recalls nothing: recalled_layers = %v, want {}", nothing.RecalledLayers)
+	}
+
+	dir := t.TempDir()
+	writeRepoRules(t, dir, "{not json")
+	out, _ := runHook(t, hookInputJSON(t, "session-three", dir, "commit and push"), "hook", "prompt-router", "--json")
+	var refused recallEnvelope
+	if err := json.Unmarshal([]byte(out), &refused); err != nil {
+		t.Fatalf("prompt-router --json is not one JSON document: %v\n%s", err, out)
+	}
+	if refused.Error == "" || refused.RecalledLayers == nil || len(*refused.RecalledLayers) != 0 {
+		t.Fatalf("a refused envelope must carry an error and an empty recalled_layers: %s", out)
 	}
 }

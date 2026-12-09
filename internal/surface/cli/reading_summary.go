@@ -21,7 +21,7 @@ func readingSummary(s reading.Status) summary.Model {
 	m.Warnings = readingWarnings(s)
 	m.Facts = []summary.Fact{
 		{Count: s.IncludeRows, Noun: nounFor(s.IncludeRows, "include row", "include rows"), Sub: "across " + countOf(len(s.Positions), "position")},
-		{Count: s.ExclusionRows, Noun: nounFor(s.ExclusionRows, "exclusion row", "exclusion rows"), Sub: "asserted into every manifest"},
+		{Count: s.ExclusionRows, Noun: nounFor(s.ExclusionRows, "exclusion row", "exclusion rows"), Sub: "a manifest carries its position's"},
 		{Count: len(s.Definitions), Noun: nounFor(len(s.Definitions), "definition", "definitions"), Sub: "resolved under " + reading.DefinitionsDir + "/"},
 		{Count: len(s.StagedRuns), Noun: nounFor(len(s.StagedRuns), "run staged", "runs staged"), Sub: "awaiting a reading"},
 	}

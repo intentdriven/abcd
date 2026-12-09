@@ -574,8 +574,10 @@ without the flags, continues it:
 
 - while the last pick's run is in progress, the call picks nothing: `pick` and
   `start` are `null`, and `next` names the run to drive with `implement step`;
-- once that run is delivered (complete) or its lane stops (handed back, or its
-  run directory removed), the call picks again among the rest, writing that
+- once that run is delivered (complete), its lane waits only for a person to
+  merge its pull request (as the drain reads the same lane), or its lane stops
+  (handed back, or its run directory removed), the call picks again among the
+  rest, writing that
   pick's reason onto its intent the same way. An intent the series has already
   picked is excluded at the check `series`;
 - the series picks only inside the pace rule's window: once the window has
@@ -590,9 +592,10 @@ without the flags, continues it:
 `series` carries `state` (the file), `started` (this call began it), `max`,
 `until_empty`, `pace`, `window_started_at`, `next_eligible_at`, `picks` (each
 `intent`, `run_id`, `picked_at`, `outcome`: `in-progress`, `delivered`,
-`handed-back` or `removed`, and `falsified`), `stopped`, `ended_at` and
+`pull-request` (waiting on a person's merge), `handed-back` or `removed`, and
+`falsified`), `stopped`, `ended_at` and
 `complete`. So to build until nothing is left: run `build next --until-empty`,
-drive the run it starts to delivery or hand-back, then run `build next` again,
+drive the run it starts to delivery, an open pull request or hand-back, then run `build next` again,
 and repeat until `series.complete` is true.
 
 Refusals, each writing nothing:

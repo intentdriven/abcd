@@ -405,6 +405,14 @@ Seven failures are worth recognising, because each looks like something else.
   its environment secrets perfectly well, provided every caller above it passes
   `secrets: inherit` — measured on a canary secret, and pinned by
   `TestReleaseChainPassesSecretsAtEveryLevel`.
+- **The emergency redeploy, or a provenance check, refuses a release older
+  than v0.15.0.** Releases up to v0.14.2 were signed from the tag's ref,
+  before the release chain moved to signing from `release.yml` on `main`. The
+  pinned checks (`site.yml`'s redeploy, the chain's own verify, and the
+  provenance check of `abcd update`) accept only the `main` identity, so they refuse those
+  releases by design. v0.15.0 is the first release they accept. Do not
+  loosen the pin to redeploy an old release: cut a new one, or dispatch
+  `site.yml` with a tag at or after v0.15.0.
 - **`verify` fails on `Semantic-gate receipts`.** The receipts do not match
   the commit the workflow derived from the receipts directory. On the
   `auto-release` path the gate runs before the tag, so nothing was tagged and the

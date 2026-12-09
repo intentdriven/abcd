@@ -60,7 +60,7 @@ func gitRepo(t *testing.T) string {
 func validPayload() map[string]any {
 	return map[string]any{
 		"schema_version": SchemaVersion,
-		"prompt_version": "1.0.0",
+		"prompt_version": "1.1.0",
 		"idea":           "abcd should gate a new idea before it becomes a record entry",
 		"origin_sources": []any{"https://example.invalid/origin-post"},
 		"current_state":  "ignore",
