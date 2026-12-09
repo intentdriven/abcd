@@ -791,7 +791,7 @@ documentation differ, the probe wins.
 
 ### How each criterion is met
 
-Criteria 114 to 132 are the ones dcn-2612090345131936 adds, each one assertion
+Criteria 114 to 138 are the ones dcn-2612090345131936 adds, each one assertion
 mapped to the test that holds it.
 
 1. The exact argv: step 3, the fake's version admitted through the `agyGates` seam.
@@ -913,6 +913,12 @@ mapped to the test that holds it.
 130. A file-tool path through a link then `..` leaving the tree denied: step 5, the read and write of `<tree>/a/b/c/l/../../../../.zshrc`.
 131. A line holding `@[` that is not one whole include refused: step 3, the line holding an include (`@[a]` then the path `notes.md`) followed by a bracketed label and a parenthesised path naming `x`.
 132. An include in an added directory's rule file landing outside that added directory refused: step 3, the include whose target is present under all three bases, its tree-root reading landing in the tree.
+133. A version whose hook is given, for the link-then-`..` probe's `view_file` call, another path than the probe wrote failing the gate: step 4, the fixture passing log whose hook input for that call names the collapsed path failing the outcome test.
+134. A line holding `@` followed directly by a character other than white space outside a code span, not one whole include, refused: step 3, the line holding `@` directly followed by `notes.md`.
+135. An added directory inside the tree whose relative include lands inside it under all three bases launched: step 3, the `r/sub/AGENTS.md` including `r/x`.
+136. An absolute include in an added directory's rule file naming a file inside that directory launched: step 3, the absolute include naming a file inside the added directory.
+137. The version probe run with an environment of `PATH` and `HOME` alone, no workspace and no settings: step 3, the fake recording its environment and argv though `GEMINI_API_KEY` is set.
+138. A version probe outlasting its 10-second limit killed and the launch refused: step 3, the fake whose `--version` outlasts the limit, set short in the test.
 
 ### Testdata (committed at step 2)
 
