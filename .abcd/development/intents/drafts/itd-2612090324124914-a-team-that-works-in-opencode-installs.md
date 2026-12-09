@@ -48,7 +48,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - opencode's own page in the per-host docs folder.
 - The change that declares opencode `supported`.
 - ahoy's install check for opencode, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry; reading the reference host's files today, they would say nothing of opencode's guard wiring (dcn-2612090405569118).
-- Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; and the reference shims are run once against the last released binary, as evidence beside the hermetic fixture.
+- Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; the reference shims are run once against the last released binary, as evidence beside the hermetic fixture; and the hostile `ABCD_HOST` runs of `hook-corpus` reach every generated shim's old-home branch (dcn-2612090619278584).
 
 ## What's Out of Scope
 

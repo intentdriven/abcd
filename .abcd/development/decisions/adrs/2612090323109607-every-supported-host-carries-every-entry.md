@@ -89,20 +89,21 @@ mechanically, on every change.
    check reads. A host is declared supported only by the change that makes its
    check pass, and only then may a page or a release note say abcd supports it.
 4. **A gap on a supported host fails the gate.** A missing counterpart, a
-   degradation with no open issue or on a control, or a host-only artefact on
-   a supported host fails the precheck's audit tests and CI, on the change
-   that opens it. So does a required conformance check that failed or did not
-   run: the hook corpus, run on every rung of every shim and again there under
-   a hostile inherited `ABCD_HOST`, and the shim-failure cases (a missing
-   binary, a killed guard, a guard exit outside its contract, the host's
-   plugin-root variable unset in its pre-tool and its prompt shim, the prompt
-   shim's missing binary, refused PATH binary and old home folder, an `abcd` on
-   PATH refused on any ground of the reference rule, an `abcd` on PATH inside
-   the working tree through every event's shim, the old home folder), run
-   through every registered host's emitted shims, and the host's own
-   guard-health check (dcn-2612090405569118, dcn-2612090440294194,
-   dcn-2612090508268190, dcn-2612090508352358, dcn-2612090543288024,
-   dcn-2612090543298809). No baseline admits a missing function on a supported
+   degradation with no open issue or on a control, or a host-only artefact on a
+   supported host fails the precheck's audit tests and CI, on the change that
+   opens it. So does a required conformance check that failed or did not run:
+   the hook corpus, run through every shim on each rung and on a dogfood build
+   that fails, and again there under a hostile inherited `ABCD_HOST`, and the
+   shim-failure cases (a missing binary, a killed guard, a guard exit outside
+   its contract, the host's plugin-root variable unset in its pre-tool and its
+   prompt shim, the prompt shim's missing binary, refused PATH binary and old
+   home folder, an `abcd` on PATH refused on any ground of the reference rule,
+   an `abcd` on PATH refused on any ground of that rule through every event's
+   shim, the old home folder), run through every registered host's emitted
+   shims, and the host's own guard-health check (dcn-2612090405569118,
+   dcn-2612090440294194, dcn-2612090508268190, dcn-2612090508352358,
+   dcn-2612090543288024, dcn-2612090543298809, dcn-2612090619190185,
+   dcn-2612090619278584). No baseline admits a missing function on a supported
    host.
 
 These terms bind the build of itd-22 and of every per-host adoption intent now,
@@ -139,8 +140,8 @@ them yet, and no host other than the reference host is declared.
   stays visible as a degradation with an open issue for as long as it exists,
   on the report and in that host's session, and only on a convenience.
 - A hook command names its host, in the `ABCD_HOST` environment variable its
-  shim sets on each call, never deferring to an inherited value on any rung
-  (dcn-2612090508268190, dcn-2612090543288024), which a binary older than the change ignores rather
+  shim sets on each call, never deferring to an inherited value at any site
+  (dcn-2612090508268190, dcn-2612090543288024, dcn-2612090619278584), which a binary older than the change ignores rather
   than reading as an unknown flag: once installed plugins carry the reference shims that
   set it, one that names none is refused, never decoded as the reference
   host's, and the refusal landed early holds every guarded call, loudly, on a
