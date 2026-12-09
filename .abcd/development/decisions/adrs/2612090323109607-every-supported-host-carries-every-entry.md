@@ -67,8 +67,8 @@ mechanically, on every change.
    cannot do all the entry does is a degradation: it states what the host
    cannot do and names an issue in the open ledger (dcn-2612090323004088). A
    control is never a degradation on a supported host, and each accepted
-   degradation is named in that host's session at start
-   (dcn-2612090406136594). An artefact a host's plugin carries that maps to no
+   degradation is named in that host's session at start and on its guard's
+   first call (dcn-2612090406136594, dcn-2612090440305340). An artefact a host's plugin carries that maps to no
    manifest entry is host-only functionality, and is refused the same way, so
    parity binds in both directions. A host declares whether it accepts any
    degradation; one that accepts none fails on the first
@@ -80,7 +80,8 @@ mechanically, on every change.
    and carrying an explicit `on_auto` mark, and its declaration must equal the
    latest such record. A host's first supported or accepted declaration, and a
    move from supported to adopting or from no degradation to accepting them,
-   needs a record not taken on auto; a host record the default branch holds
+   needs a record not taken on auto, judged on every host record and not the
+   latest alone (dcn-2612090440216224); a host record the default branch holds
    cannot be deleted or edited without failing the check
    (dcn-2612090333469548, dcn-2612090406136594). That a record not taken on
    auto was typed by a person is left to the review of the change, which no
@@ -91,9 +92,11 @@ mechanically, on every change.
    a supported host fails the precheck's audit tests and CI, on the change
    that opens it. So does a required conformance check that failed or did not
    run: the hook corpus and the shim-failure cases (a missing binary, a killed
-   guard, a guard exit outside its contract, an `abcd` planted on PATH in the
-   tree, the old home folder), run through every registered host's emitted
-   shim, and the host's own guard-health check (dcn-2612090405569118). No
+   guard, a guard exit outside its contract, the host's plugin-root variable
+   unset, an `abcd` on PATH refused on any ground of the reference rule, the
+   old home folder), run through every registered host's emitted shim, and
+   the host's own guard-health check (dcn-2612090405569118,
+   dcn-2612090440294194). No
    baseline admits a missing function on a supported host.
 
 These terms bind the build of itd-22 and of every per-host adoption intent now,
@@ -129,9 +132,12 @@ them yet, and no host other than the reference host is declared.
 - A host difference that is real (a host with no counterpart for an event)
   stays visible as a degradation with an open issue for as long as it exists,
   on the report and in that host's session, and only on a convenience.
-- A hook command names its host: once a release carries the reference shims
-  that pass `--host`, one that names none is refused, never decoded as the
-  reference host's (dcn-2612090406148976).
+- A hook command names its host, in the `ABCD_HOST` environment variable its
+  shim sets, which a binary older than the change ignores rather than reading
+  as an unknown flag: once installed plugins carry the reference shims that
+  set it, one that names none is refused, never decoded as the reference
+  host's, and the refusal landed early holds every guarded call, loudly, on a
+  machine whose binary is newer than its shims (dcn-2612090406148976).
 - The MCP floor rung is declared now and holds no counterpart until itd-113
   wires the MCP front door; a counterpart at that rung before then is reported
   missing.
