@@ -12,6 +12,20 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-09 (itd-50 — the auditor may judge a criterion unmeetable as written)
+
+### intent-auditor 0.7.0
+
+MINOR: a Role 1 `NOT_MET` criterion may carry an `unmeetable` field giving
+the reason no delivery can meet it as written (itd-50, criterion 2;
+spc-2609211924346308). The ingest refuses the field on any other verdict and
+refuses it blank; the request states it in its shape and its rubric, which
+moves the rubric hash, and the audit notes keep the reason under the
+criterion. In the build loop a stated reason hands the lane back unachievable
+with no further fix round, so the definition says it is never a way to say
+"hard" or "not done yet". The four acceptance verdicts, the disposition
+vocabulary and the classes are unchanged. Unmeasured, in the `0.x` band.
+
 ## 2026-12-01 (the ruthless reviewer's scope no longer names family 1)
 
 ### ruthless-reviewer 0.3.3
