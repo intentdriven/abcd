@@ -217,9 +217,10 @@ only on these four terms.
    and compiled into abcd, refuses every other version naming the command that
    runs the gate, and keeps a failing log apart from the passing ones, where it
    refuses its version, naming its reason; only a probe outcome showing
-   something ran or took effect when it must not is such a log, and a passing
-   run removes its version's refused log in the same change
-   (dcn-2612090233571704, dcn-2612090233577143).
+   something ran or took effect when it must not is such a log, and a refused
+   log is removed only in a change that cites a decision against this record
+   reviewing the refused outcome, the passing log for that version landing in
+   that same change (dcn-2612090233571704, dcn-2612090233577143).
 4. **Never skip permissions.** No launch passes the harness's skip-permissions
    flag or an automatic approval mode, whatever a configuration, a route or a
    flag asks for.
