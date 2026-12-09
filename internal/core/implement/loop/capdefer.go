@@ -763,6 +763,7 @@ func capLandingHandBack(st State, r ValidationRound) *HandBack {
 		if v.Audit != nil {
 			hb.NotMet = append(hb.NotMet, v.Audit.NotMet...)
 			hb.Undecided = append(hb.Undecided, v.Audit.Inconclusive...)
+			hb.Unmeetable = append(hb.Unmeetable, v.Audit.Unmeetable...)
 		}
 	}
 	return hb

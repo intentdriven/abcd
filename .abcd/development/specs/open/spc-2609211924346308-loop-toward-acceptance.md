@@ -73,13 +73,19 @@ The spec stays open until every criterion has landed.
   findings, and the next round re-runs every validator, the audit included.
   Under ruling DQ1a (decision 5) an undecided criterion fails the round as a
   not-met one does, and the fix brief names it as undecided.
-- **Landed in part: criterion 2.** The bound: the run's fix-round cap
+- **Landed: criterion 2.** The bound: the run's fix-round cap
   (`--fix-rounds`, `pace.fix_rounds`, bundled 3; decision 6) is resolved with
   the pace and kept in the run's state, and a round that does not pass once
   the lane has taken the cap stops the lane at the `handed-back` stage with the
   verdict unachievable and the last round's findings; the run starts nothing
-  further for it (`internal/core/implement/loop/handback.go`). Not built: the
-  auditor's "unmeetable as written" verdict value.
+  further for it (`internal/core/implement/loop/handback.go`). The auditor's
+  "unmeetable as written" judgement is the `unmeetable` reason on a NOT_MET
+  criterion, which the ingest refuses on any other verdict and refuses blank,
+  and keeps in the audit notes (`internal/core/intent/audit.go`); it is a
+  reason, not a fifth acceptance verdict, so the per-criterion vocabulary stays
+  as the grill left it. A round whose audit states one hands the lane back
+  unachievable at once, whatever fix rounds the cap leaves, naming each such
+  criterion and its reason (`internal/core/implement/loop/validate.go`).
 - **Not built: criterion 3.** The hand-back leaves the intent in `planned/`:
   the move to `drafts/` with `replan_reason` and the run summary's replan list
   wait on the landing (spc-2609202134338445 piece 9).
@@ -96,6 +102,5 @@ The spec stays open until every criterion has landed.
   since its agent may still be writing it: a step's standing read, and the
   collection a stop or a take-over makes (`collectArrived`). Neither does a
   return refused at the read (past the 256 KiB cap, or not a regular file),
-  which is named in its refusal alone. The brief chapter's sentence that such
-  a return "records nothing" (`04-surfaces/34-build.md`) waits on a footprint
-  another run held when this landed.
+  which is named in its refusal alone. The brief chapter
+  (`04-surfaces/34-build.md`) says the same.

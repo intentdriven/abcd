@@ -159,7 +159,7 @@ func (r ValidationRound) masked() ValidationRound {
 		v.ReturnSHA256 = line(v.ReturnSHA256)
 		v.Audit = maskPtr(v.Audit, func(a AuditRun) AuditRun {
 			a.ReceiptID, a.Request, a.BaseSHA, a.HeadSHA, a.Worst = line(a.ReceiptID), line(a.Request), line(a.BaseSHA), line(a.HeadSHA), line(a.Worst)
-			a.NotMet, a.Inconclusive = maskEach(a.NotMet, line), maskEach(a.Inconclusive, line)
+			a.NotMet, a.Inconclusive, a.Unmeetable = maskEach(a.NotMet, line), maskEach(a.Inconclusive, line), maskEach(a.Unmeetable, line)
 			return a
 		})
 		v.Route = maskPtr(v.Route, maskRoute)
@@ -203,6 +203,7 @@ func (h HandBack) masked() HandBack {
 	h.Kind, h.Reason, h.Home, h.Discarded = line(h.Kind), line(h.Reason), line(h.Home), line(h.Discarded)
 	h.Verdict, h.Verdicts = line(h.Verdict), line(h.Verdicts)
 	h.Findings, h.NotMet, h.Undecided = maskEach(h.Findings, line), maskEach(h.NotMet, line), maskEach(h.Undecided, line)
+	h.Unmeetable = maskEach(h.Unmeetable, line)
 	return h
 }
 

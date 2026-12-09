@@ -54,6 +54,17 @@ type DeliveryVerdict struct {
 	Worst string
 	// NotMet and Inconclusive name the criteria carrying those verdicts.
 	NotMet, Inconclusive []string
+	// Unmeetable are the NOT_MET criteria the auditor judged cannot be met as
+	// written, each with its reason as the auditor wrote it (itd-50,
+	// criterion 2): untrusted text, which a reader sanitises before it shows
+	// or stores it.
+	Unmeetable []UnmeetableCriterion
+}
+
+// UnmeetableCriterion is one criterion an audit judged unmeetable as written.
+type UnmeetableCriterion struct {
+	Criterion string
+	Reason    string
 }
 
 // ComposeDeliveryAudit composes the fidelity request for intentID before its
@@ -134,6 +145,9 @@ func (a DeliveryAudit) Check(raw []byte) (DeliveryVerdict, error) {
 		switch c.Verdict {
 		case "NOT_MET":
 			out.NotMet = append(out.NotMet, c.CriterionID)
+			if c.Unmeetable != "" {
+				out.Unmeetable = append(out.Unmeetable, UnmeetableCriterion{Criterion: c.CriterionID, Reason: c.Unmeetable})
+			}
 		case "INCONCLUSIVE":
 			out.Inconclusive = append(out.Inconclusive, c.CriterionID)
 		}

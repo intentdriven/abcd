@@ -174,6 +174,13 @@ type verdictCriterion struct {
 	Verdict     string            `json:"verdict"`
 	Rationale   string            `json:"rationale"`
 	Evidence    []verdictEvidence `json:"evidence"`
+	// Unmeetable is why the criterion cannot be met as written by any
+	// delivery (itd-50, criterion 2), stated only on a NOT_MET criterion and
+	// empty on every other. It is a reason on a verdict, never a fifth
+	// acceptance verdict: the per-criterion vocabulary stays the four words
+	// (the grill of 2026-06-02), and the build loop reads a non-empty one as
+	// the end of the lane's fix rounds.
+	Unmeetable string `json:"unmeetable,omitempty"`
 }
 
 // verdictCondition is one scope-condition disposition, keyed to the identity
@@ -676,6 +683,7 @@ func verdictShapeHints(rcp string) map[string]string {
 		"condition_id": "cond-<an identity from Scope Conditions>",
 		"disposition":  strings.Join(sortedKeys(dispositionEnum), " | "),
 		"narrowing":    "<required on narrowed, empty otherwise>",
+		"unmeetable":   "<only on NOT_MET: why no delivery can meet the criterion as written; empty otherwise>",
 	}
 }
 
@@ -819,6 +827,7 @@ var auditRubricRules = []string{
 	"dispositions: every scope-condition identity the intent carries is disposed exactly once, keyed to the minted identity and never to a paraphrase of the condition",
 	"narrowing: required on the `narrowed` disposition, empty on every other one",
 	"rollup: acceptance_rollup keys are acceptance verdicts and sum to the number of criteria",
+	"unmeetable: stated only on a NOT_MET criterion that no delivery can meet as written (it contradicts another criterion, the record or a fact outside the delivery), giving that reason; empty on every other criterion, and on one a further change could meet",
 }
 
 // rubricText renders the rubric the hash is computed over. The two vocabularies
@@ -1551,6 +1560,12 @@ func judgeVerdict(v verdict, intentContent string) (verdict, error) {
 		if !hasCitedEvidence(c.Evidence) {
 			return verdict{}, fmt.Errorf("criterion %q cites no evidence ref", c.CriterionID)
 		}
+		if c.Unmeetable != "" && c.Verdict != "NOT_MET" {
+			return verdict{}, fmt.Errorf("criterion %q states unmeetable on a %s verdict; only a NOT_MET criterion is judged unmeetable as written", c.CriterionID, c.Verdict)
+		}
+		if c.Unmeetable != "" && strings.TrimSpace(c.Unmeetable) == "" {
+			return verdict{}, fmt.Errorf("criterion %q states a blank unmeetable; state why no delivery can meet it as written, or leave the field empty", c.CriterionID)
+		}
 	}
 	// Every criterion must be judged: a verdict covering only some of ac-1..ac-K is
 	// a PARTIAL judgement. Accepting it would write an incomplete INGESTED state and
@@ -2243,6 +2258,9 @@ func ingestedBlock(rcp string, v verdict, rollup map[string]int, free proseField
 	b.WriteString("Per-criterion verdicts:\n")
 	for _, c := range v.Criteria {
 		fmt.Fprintf(&b, "- %s — %s: %s\n", c.CriterionID, c.Verdict, free(c.Rationale))
+		if c.Unmeetable != "" {
+			fmt.Fprintf(&b, "  unmeetable as written: %s\n", free(c.Unmeetable))
+		}
 		for _, e := range c.Evidence {
 			fmt.Fprintf(&b, "  evidence: %s\n", renderEvidence(e, free))
 		}

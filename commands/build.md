@@ -1053,10 +1053,13 @@ A lane's stages run in order:
    since its agent may still be writing it, and neither does one the loop will
    not read at all (past its size cap, or not a regular file), which is refused
    at the read, naming the file. Once the lane has taken the
-   run's fix rounds, a round that still does not pass hands the lane back: the
+   run's fix rounds, a round that still does not pass hands the lane back, and
+   so does a round whose audit judges a criterion unmeetable as written (its
+   `unmeetable` reason), whatever fix rounds are left: the
    result carries `hand_back` (`verdict` `unachievable`, the last `round`, the
-   `fix_rounds` cap, the `findings` returns and the criteria `not_met` or
-   `undecided`), and the run starts nothing further for it. The lanes beside it
+   `fix_rounds` the lane took, the `findings` returns, the criteria `not_met` or
+   `undecided`, and each `unmeetable` criterion with the auditor's reason), and
+   the run starts nothing further for it. The lanes beside it
    finish; no new lane opens and no lane closes the spec, and a lane whose round
    passes is held before it pushes or arms (`/abcd:implement` names the hold).
    Once nothing is left to move, every step is refused at the `handed-back`
