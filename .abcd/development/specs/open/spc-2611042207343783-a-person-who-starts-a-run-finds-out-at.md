@@ -98,6 +98,7 @@ enforces it yet; its wording changes to present tense in the change that closes 
    - packages: internal/core/needs, internal/core/runner
    - tests: list grammar, reserved names with `go` and `make` accepted, closed version-file sets, a reason's limit and allowlist refusing a path; the judge over links, targets, ancestors and owners; the runner's admit tests unchanged
    - needs: none
+   - landed: #1718
 2. Registering, fingerprints, waivers and the person's acts, with the verb's surfaces
    - packages: internal/core/needs, internal/surface/cli, internal/core/guard
    - tests: off-terminal refusal for each act, the guard refusing each under any program name, the home file's ownership test, the confirmation's facts, `gofmt` recorded beside `go`
