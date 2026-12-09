@@ -285,6 +285,18 @@ func runStart(cmd *cobra.Command, r startRequest) error {
 	if !runner.SessionConventionsHold(convKept, loop.ConventionsFile, conventions) {
 		return refused(2, refusal.StartWallNotHeld, startText("the copy of %s the session reads changed after the launch read it", loop.ConventionsFile))
 	}
+	// The session's settings turn off the synced plugins the start read; one the host
+	// synced into the login since would be left on, unjudged, so it opens nothing.
+	again, err := runner.SyncedPlugins(p.Dir)
+	if err != nil {
+		return refused(2, refusal.StartWallNotHeld, startText("%s", err.Error()))
+	}
+	for _, name := range again {
+		if !slices.Contains(synced, name) {
+			return refused(2, refusal.StartWallNotHeld, startText("the plugin %s was synced from the account into the login after the launch read it, "+
+				"so the session's settings would leave it on; start again, which turns it off", termsafe.Sanitize(name)))
+		}
+	}
 	say("%s", startReported(proof))
 	say("that was read from one launch with the session's arguments (in print mode, with abcd's own prompt and without a permission mode of yours), " +
 		"not from the open session; what the host adds after the start abcd cannot see")

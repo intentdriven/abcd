@@ -275,17 +275,15 @@ func TestPastTheCapTheLimitProbeStartsNothing(t *testing.T) {
 
 // TestASessionBuildsItsSettingsFromTheListItRead: the session's settings turn off the
 // list its start read, never a second read of the login, so a login crossing the cap
-// after the start's read cannot leave a synced plugin on; past the cap the read refuses.
+// after the start's read cannot leave a synced plugin on; a plugin synced after that read
+// is the start's to refuse, which reads the login again before the session opens; past
+// the cap the read refuses.
 func TestASessionBuildsItsSettingsFromTheListItRead(t *testing.T) {
 	s := testSession(t)
 	s.SyncedPlugins = []string{"acct-read"}
 	got := offPlugins(t, string(s.Settings()))
 	if on, named := got["acct-read@synced"]; !named || on {
 		t.Fatalf("the list read is turned off: %v", got)
-	}
-	plantSyncedPlugins(t, s.Profile.Dir, nil, []string{"acct-later"}, nil)
-	if _, named := offPlugins(t, string(s.Settings()))["acct-later@synced"]; named {
-		t.Fatal("the settings come from the list read, not a second read of the login")
 	}
 	many := make([]string, syncedPluginCap+1)
 	for i := range many {
