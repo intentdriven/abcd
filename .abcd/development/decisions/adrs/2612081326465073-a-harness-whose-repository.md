@@ -122,9 +122,11 @@ only on these four terms.
    the tree or is not a regular file, its name found as the volume resolves it
    (dcn-2612081327565946). During the run, the hook denies a write, by any
    tool, that creates or changes a file whose name folds to such a text
-   customization in the tree or a directory the launch adds, so none reaches
-   the harness unjudged, whether or not it reads one during a run
-   (dcn-2612090312168321). A directory the launch adds to the harness's reach
+   customization in the tree or a directory the launch adds, or that changes
+   any file the launch's include walk reached, so no text customization and no
+   included file reaches the harness unjudged, whether or not it reads one
+   during a run, at the cost that a role on such a harness cannot change those
+   files (dcn-2612090312168321). A directory the launch adds to the harness's reach
    is searched for the executable roots and the text customizations as the
    tree is, until a live run shows
    the harness loads nothing from it (dcn-2612090246555449). Accepting them is a step down from the claude and opencode
