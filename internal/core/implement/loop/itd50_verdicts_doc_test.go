@@ -14,10 +14,19 @@ import (
 // ruled, and names the implementation-grain fix loop's verdicts in the words
 // the ruthless reviewer states, never a NEEDS_WORK no validator returns.
 func TestItd50NamesTheFixLoopsVerdicts(t *testing.T) {
-	path := filepath.Join("..", "..", "..", "..", ".abcd", "development", "intents", "planned", "itd-50-loop-toward-acceptance.md")
-	raw, err := os.ReadFile(path)
+	// The record moves from planned/ to shipped/ when its spec closes, so the
+	// test reads it from whichever status folder holds it.
+	var path string
+	var raw []byte
+	var err error
+	for _, status := range []string{"planned", "shipped"} {
+		path = filepath.Join("..", "..", "..", "..", ".abcd", "development", "intents", status, "itd-50-loop-toward-acceptance.md")
+		if raw, err = os.ReadFile(path); err == nil {
+			break
+		}
+	}
 	if err != nil {
-		t.Fatalf("read itd-50: %v", err)
+		t.Fatalf("read itd-50 from planned/ or shipped/: %v", err)
 	}
 	doc := string(raw)
 	if m := regexp.MustCompile(`(?i)NEEDS[ _-]WORK`).FindString(doc); m != "" {
