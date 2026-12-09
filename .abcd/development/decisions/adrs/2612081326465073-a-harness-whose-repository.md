@@ -79,23 +79,31 @@ only on these four terms.
    the launch, abcd looks for every folder the harness reads that can run code
    (for agy: `.agents/`, `.agent/`, `_agents/`, `_agent/` and `.gemini/`) at
    every level the harness reads such folders from, matching names as the
-   volume resolves them (for agy, case-insensitively, on P5) and refusing a
+   volume resolves them (for agy, by a Unicode case fold, on P5, and by
+   looking each name up in each directory, so the volume's own folding
+   decides) and refusing a
    symlink so named or resolving to such a folder, and refuses the launch,
    naming the path, before anything starts (dcn-2612090125546186). For agy that is the tree, at its
    root and at any depth inside it, and the tree's root must be a git working
    tree's root, where agy's documented walk stops: P4 showed a parent's rules
    not applied, and agy's user-level configuration lives in a home that is
    always abcd's (decision 2). P4 ran from a workspace whose `.git` is a
-   directory, so the live run also probes a parent folder from a lane-shaped
-   tree against a control (dcn-2612090126159002). The search widens to a level
+   directory, so the live run also probes a parent folder's rule from a
+   lane-shaped tree against a control. A parent's hooks are unprobed, since no
+   way to make a workspace hook load is known; in their place the live run
+   re-runs H1 on the harness version it pins, and if a hook in a lane-shaped
+   fixture's own folder ever runs, abcd refuses to launch that version until
+   the records are reviewed again (dcn-2612090126159002). The search widens to a level
    above the tree only if a probe shows the harness reads a folder there, by a
    decision against this record (dcn-2612081345361067). During the run, abcd's hook
-   denies a file-tool write, and the guard a shell command, that creates or
-   changes such a folder in the tree. Customizations that are text alone and
+   denies a file-tool write that creates or changes such a folder in the tree,
+   and the guard a shell command it reads as doing so (dcn-2612090159370580). Customizations that are text alone and
    cannot be kept out (for agy: `AGENTS.md` and `GEMINI.md`) are accepted, and
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
-   the guard. Accepting them is a step down from the claude and opencode
+   the guard. One holding an include (for agy, `@[label](path)`) that
+   resolves, through links, outside the tree is refused, since an expanded
+   file reaches the model with no tool call (dcn-2612081327565946). Accepting them is a step down from the claude and opencode
    runners, which keep the repository's instructions out (dcn-2610161624025493
    and the opencode runner's seal), so on such a harness repository text
    reaches the model where on those runners it does not. It is accepted because
@@ -120,27 +128,32 @@ only on these four terms.
    abcd also refuses any entry there it never wrote and any other entry of the
    kinds the harness would load from that home, a list provisional until the
    live run shows what the sign-in writes. The check reaches those and nothing
-   else, and what it leaves (the harness's own files in that home, and what a
-   program a command starts writes there) is a residual recorded, not closed
+   else, and what it leaves (the harness's own files in that home, what a program a command starts
+   writes there, and a checked file rewritten after the check by a process that
+   outlives a run) is a residual recorded, not closed
    (dcn-2612090126150234). During the run its hook and guard refuse a file
-   write or a command line that reaches the profile, and the settings deny it
-   (dcn-2612081418478749). No part of
-   such a runner launches the harness before this home, the inline settings
-   and the refusal of decision 1 are in place (dcn-2612081345251927).
+   write or a command line that reaches the profile, each path judged both as
+   written and where it really lands, through links (dcn-2612090159369077),
+   and the settings deny it (dcn-2612081418478749). No part of
+   such a runner launches the harness before this home, the settings file
+   and the refusal of decision 1 are in place, and no role is routed to it
+   before the live run's log of decision 3 is committed (dcn-2612081345251927).
 3. **The guard is the only approver, and the policy a failure falls to is
    strict.** The launch pins the harness's permission policy to the mode that,
    headless, refuses whatever nothing allowed (for agy, `toolPermission`
    `strict`, never `request-review`, which S1 showed runs a command unasked),
-   with no allow rules of its own, so abcd's guard hook is the only approver of
-   any tool call (dcn-2612081418271920). The settings deny every tool the hook
+   with no allow rules in abcd's settings file, so abcd's guard hook is the only
+   approver of any tool call (dcn-2612081418271920); whether the harness
+   honours an allow rule in its own settings in that home is read in the live
+   run (dcn-2612090159370580). The settings deny every tool the hook
    does not know; by class, the shell for a role not granted it, the write
    tools for a role not granted writes, and every file tool for a role granted
    neither (dcn-2612090125564939); and reads and writes of the home the
    harness runs in and of the harness's own folder in the person's real home,
    by path pattern, computed at each launch, never written into a record, and
-   listing no other entry of the home (dcn-2612090126162860). abcd's guard
-   refuses a command line that reaches the real home outside the tree and the
-   directories the launch adds; a program such a command starts is not read by
+   listing no other entry of the home (dcn-2612090126162860). abcd's guard refuses a command line that reaches the real home outside the
+   tree and the directories the launch adds, judging each path where it lands,
+   through links; a program such a command starts is not read by
    the guard, a filter for mistakes (adr-42), and what it reads is a residual
    (dcn-2612090126164544). The hook judges every argument of a shell call, not
    only its command line (dcn-2612090125550134). A hook that crashes, times
@@ -149,8 +162,8 @@ only on these four terms.
    fails open so that a broken hook does not block tool calls; abcd reads the
    call as then meeting the policy, and S2 observed `strict` soft-deny a
    command nothing allowed, so with `strict` pinned a failed hook should leave
-   the call soft-denied, but no hook has been observed failing. Until a live
-   run on a signed-in profile shows a hook that exits non-zero, one that times
+   the call soft-denied, but no hook has been observed failing. Until a live run, by a committed probe script on a
+   home kept for it that the person signed in to (dcn-2612090159354705), shows a hook that exits non-zero, one that times
    out, one that answers invalid JSON and one that answers an unrecognised
    decision each leaving a shell call unrun, a hook exiting non-zero on a
    file-tool write and on a file-tool read leaving it unrun, a hook allowing
