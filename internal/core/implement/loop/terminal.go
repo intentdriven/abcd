@@ -3782,13 +3782,19 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		t.minted[lane.HeadSHA] = true
 		return true, "", nil
 	default:
-		// A preflight that failed at the landing head opens a fix round on the
-		// lane (preflightfix.go): the failure is noted with its output and the
-		// lane is stepped again, which opens it. One that cannot be noted goes
-		// to the stuck check, as before; one past its fix rounds at once.
-		why, final, noted := t.notePreflightFailed(runID, lane, out.Bytes())
-		if noted {
-			return true, "", nil
+		// A preflight that ran and failed at the landing head opens a fix round
+		// on the lane (preflightfix.go): the failure is noted with its output
+		// and the lane is stepped again, which opens it. Any other error (one
+		// that is no PreflightRunFailed) says nothing of the head's content and
+		// goes to the stuck check, as before; so does a failure that cannot be
+		// noted, and one past its fix rounds goes at once.
+		why, final := "", ""
+		var ran *PreflightRunFailed
+		if errors.As(perr, &ran) {
+			var noted bool
+			if why, final, noted = t.notePreflightFailed(runID, lane, out.Bytes()); noted {
+				return true, "", nil
+			}
 		}
 		if why == "" {
 			why = "its preflight failed: " + perr.Error()

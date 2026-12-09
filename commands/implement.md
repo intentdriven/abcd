@@ -1124,9 +1124,18 @@ over each of the run's lanes' own diff.
    landing head, commits the fix on top of the records commit (which is kept,
    never re-cut), a round of its own judges the fix as a sync's round does,
    counting no fix round, and the landing then asks for a preflight receipt at
-   the new head. `abcd drain --drive` notes its own preflight's failure the
-   same way. A landing opens at most two such rounds; a third failure is
-   refused for good and the lane goes to a person. Before the push it announces
+   the new head. The step notes the failure for the run's current lane, the
+   first one not yet done, and refuses an empty output file, a branch moved off
+   the landing head, and a records commit still owed its own round. Every
+   commit past the records commit must keep it below: a receipt or a push over
+   a branch that dropped it is refused, and a round past it that fails at the
+   fix-round cap hands the lane back, since the records are already made.
+   `abcd drain --drive` notes its own preflight's failure the same way, but
+   only when the preflight ran and failed (make's failure exit); a changed
+   tool or pin, a module check or a load gate that gave up goes to the stuck
+   check as before. The cap counts per lane: a lane's landing opens at most
+   two such rounds, across a resync too, and a third failure is refused for
+   good and the lane goes to a person. Before the push it announces
    `merging <the lane's record>` on your status branch, through the code
    `/abcd:announce` runs, and pushes only once that is on `origin`, so a
    colleague's `/abcd:status` shows it before the branch exists there; an

@@ -1134,8 +1134,8 @@ A lane's stages run in order:
    with the file its output went to, and the landing opens a fix round, a
    fresh implementer fixing it on top of the records commit and a round of its
    own judging the fix, before it asks for a receipt at the new head
-   (`/abcd:implement` says how; at most two such rounds, then the lane is a
-   person's). Before the push it announces `merging <the lane's record>`
+   (`/abcd:implement` says how; at most two such rounds per lane, then the
+   lane is a person's). Before the push it announces `merging <the lane's record>`
    (`/abcd:implement` says how) and pushes only once that is on `origin`; a
    push typed by hand would post no announcement. It opens the pull request through `gh`, with a body built from the
    run's records and passed through the outbound scrub, ending with

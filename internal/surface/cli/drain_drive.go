@@ -1599,7 +1599,7 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
-			return err
+			return preflightRunError(ctx, err)
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it.
@@ -1608,6 +1608,27 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		}
 		return runner.CheckPinnedBinaries(p)
 	}
+}
+
+// preflightMakeFailed is the exit status make gives when a recipe of its target
+// failed: the preflight ran and its own checks failed on the head's content.
+const preflightMakeFailed = 2
+
+// preflightRunError is the error of a lane's preflight program that was started
+// and ended with err: a loop.PreflightRunFailed, which opens a fix round at the
+// landing, only when make itself exited with its failure status
+// (preflightMakeFailed) and the drive did not end it. Every other ending keeps
+// its plain error and goes to the stuck check: the load gate giving up exits
+// 1 and a program never started 127 (`implement load --wait`), and a kill or a
+// signal has no exit status. A gate inside the preflight that refuses on the
+// machine (the disk floor, a race gate's limit) fails make's recipe as a
+// failing test does, and is not told apart here.
+func preflightRunError(ctx context.Context, err error) error {
+	var ee *exec.ExitError
+	if ctx.Err() != nil || !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
+		return err
+	}
+	return &loop.PreflightRunFailed{Err: err}
 }
 
 // drivePreflightCmd is a lane's preflight as it is started: in checkout, its

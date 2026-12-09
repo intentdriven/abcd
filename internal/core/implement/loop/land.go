@@ -2288,6 +2288,19 @@ func recordsRoundScope(base, head string) string {
 		"A verdict that does not pass parks the lane for a person; no fix round follows.\n\n", base, base, head, base, head)
 }
 
+// pastRecordsScope tells a reviewer of a head past the landing's records
+// commit (a preflight's fix round, and every round after it) what that commit
+// already settles and what the round takes no audit for: the records commit
+// ships the intent or resolves the issues it names, so no auditor judges the
+// delivery again, and the reviewers are what stands between the fix and a
+// delivery it quietly weakens.
+func pastRecordsScope(records string) string {
+	return fmt.Sprintf("## This round reads a head past the landing's records commit\n\n"+
+		"The lane's head is past the landing's records commit `%s`, which records the delivery (the intent shipped, or the issues resolved) and must stay below every commit on top of it. "+
+		"This round takes no intent audit, since the records commit already records what was delivered; so a change on top of it that removes or weakens delivered behaviour, or a test of it, is a finding, "+
+		"and so is any change to the records commit itself or to the records it files.\n\n", records)
+}
+
 // bareClaudeRe is a bare Claude model id, which takes the Claude vendor prefix.
 // A value already in the vendor form the attribution gate takes is judged by
 // assistedby.IsModelValue, the gate's TRAILER_RE in its one Go home.
@@ -2493,6 +2506,20 @@ func landPush(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{}, refuse(string(StageLand), "", lane.ID,
 			fmt.Sprintf("%s is at %s, not at the head %s the landing lands", lane.Branch, shortSHA(tip), shortSHA(lane.HeadSHA)),
 			"restore the branch to that head, then run `abcd implement step` again; a preflight that failed there is fixed through `abcd implement step --preflight-failed <log>`, which opens a fix round on the lane, never by a commit on the branch")
+	}
+	// A head past the records commit (a preflight's fix round, or a round
+	// after it) lands only while that commit stays below it: the records it
+	// files reach the default branch with the work or not at all.
+	if lane.pastRecords() && lane.HeadSHA != ld.Records {
+		on, err := gitutil.IsAncestorAsStored(c.RepoRoot, ld.Records, lane.HeadSHA)
+		if err != nil {
+			return Outcome{}, fmt.Errorf("placing the records commit %s below %s: %v", shortSHA(ld.Records), shortSHA(lane.HeadSHA), err)
+		}
+		if !on {
+			return Outcome{}, refuse(string(StageLand), "", lane.ID,
+				fmt.Sprintf("the head %s no longer carries the landing's records commit %s: a rewrite dropped it, and with it the records the landing files", shortSHA(lane.HeadSHA), shortSHA(ld.Records)),
+				fmt.Sprintf("in the lane's worktree, rebuild %s as %s followed by the fix's own commits (e.g. `git reset --hard %s`, then cherry-pick them onto it), then hand the lane back to the person: the run's recorded head is not one the loop moved", lane.Branch, ld.Records, ld.Records))
+		}
 	}
 	rcp, err := landing.Receipt(c.RepoRoot, lane.HeadSHA)
 	if rf := tierRefusal(string(StageLand), lane.ID, err); rf != nil {

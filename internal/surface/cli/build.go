@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1369,8 +1370,11 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"lane's directory and opens a fix round on the lane: a fresh implementer is handed a\n" +
 			"brief naming the output and the landing head, commits the fix on top of the records\n" +
 			"commit, a round of its own judges it, and the landing then asks for a preflight\n" +
-			"receipt at the new head. A landing opens at most two fix rounds; a third failure is\n" +
-			"refused for a person. The drive notes its own preflight's failures the same way.\n\n" +
+			"receipt at the new head. An empty output, a branch moved off the landing head and a\n" +
+			"records commit still owed its own round are refused, with nothing written. The cap\n" +
+			"counts per lane: a lane's landing opens at most two fix rounds; a third failure is\n" +
+			"refused for a person. The drive notes its own preflight's failures the same way, but\n" +
+			"only a preflight that ran and failed.\n\n" +
 			"--run names the run; without it, the one run in progress in this checkout. Exit 2 on a\n" +
 			"refusal, exit 3 on a pause or a locked run state.",
 		Args: cobra.NoArgs,
@@ -1474,11 +1478,14 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				res, err = loop.Discard(root, id, discard, loop.Options{AcceptConfig: acceptConfig})
 				accepted = acceptedBy(cmd, res, err)
 			default:
+				// The failed preflight's output is read and judged first, and
+				// noted only once the step's own configuration has loaded, so a
+				// step refused before it drives leaves no note behind.
+				var failedLog []byte
 				if preflightFailed != "" {
-					// The failure is noted before the step, which opens the fix
-					// round over it (preflightfix.go).
-					if err := notePreflightFailed(cmd, root, id, preflightFailed); err != nil {
-						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+					var lerr error
+					if failedLog, lerr = readPreflightLog(preflightFailed); lerr != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
 					}
 				}
 				roots, notes := layered.RootsFor(root)
@@ -1504,6 +1511,15 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				}
 				for _, d := range diags {
 					fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(d)))
+				}
+				if preflightFailed != "" {
+					// The failure is noted just before the step, which opens the
+					// fix round over it (preflightfix.go).
+					rel, nerr := loop.NotePreflightFailed(root, id, failedLog, loop.Options{})
+					if nerr != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, nerr)
+					}
+					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+termsafe.Sanitize(rel)+"; the step opens a fix round over it")
 				}
 				// An interrupt or a termination ends the context, and the runner
 				// kills the process group it started through its own handle: a
@@ -1555,39 +1571,37 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	return cmd
 }
 
-// notePreflightFailed notes, for `implement step --preflight-failed <log>`, a
-// preflight that failed at the run's landing head, with the last
-// loop.MaxPreflightLog bytes of the regular file at path as its output, and
-// names on stderr where the run keeps them.
-func notePreflightFailed(cmd *cobra.Command, root, runID, path string) error {
+// readPreflightLog reads, for `implement step --preflight-failed <log>`, the
+// last loop.MaxPreflightLog bytes of the regular file at path, the output of a
+// preflight that failed at the run's landing head. A path that is no regular
+// file, or whose output is empty, is refused, and nothing is written.
+func readPreflightLog(path string) ([]byte, error) {
 	refused := func(why string) error {
 		return &loop.Refusal{Stage: string(loop.StageLand), Reason: "--preflight-failed names " + termsafe.Sanitize(fsutil.RedactHome(path)) + ", which " + why,
 			Remedy: "name the regular file the failed preflight's output was written to; nothing was changed"}
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return refused("cannot be opened: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return nil, refused("cannot be opened: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return refused("is not a regular file")
+		return nil, refused("is not a regular file")
 	}
 	if over := info.Size() - loop.MaxPreflightLog; over > 0 {
 		if _, err := f.Seek(over, io.SeekStart); err != nil {
-			return refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+			return nil, refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		}
 	}
 	data, err := io.ReadAll(io.LimitReader(f, loop.MaxPreflightLog))
 	if err != nil {
-		return refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return nil, refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	rel, err := loop.NotePreflightFailed(root, runID, data, loop.Options{})
-	if err != nil {
-		return err
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, refused("is empty, so it names no failure for a fix round to diagnose")
 	}
-	fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+termsafe.Sanitize(rel)+"; the step opens a fix round over it")
-	return nil
+	return data, nil
 }
 
 // acceptedBy is what a --release or --discard given --accept-config-change

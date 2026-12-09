@@ -640,9 +640,15 @@ implementer handed a brief naming it and the landing head, the fix committed on
 top of the records commit, which is kept rather than re-cut so every sha the
 record cites stays reachable, and a round of its own judging the fix as a sync's
 round does, counting no fix round and taking no audit, since the audit was
-ingested at the close below it; the push then asks for a receipt at the new
-head. A landing opens at most two such rounds, and a failure past them is
-refused for good, so a drive hands the lane back. The receipt verb looks the path up
+ingested at the close below it (its reviewers are told instead that a change
+on top which weakens delivered behaviour or its test is a finding); the push then asks for a receipt at the new
+head. The records commit stays below every later head: a receipt or a push
+over a branch that dropped it is refused, and a round past it that fails at the
+fix-round cap hands the lane back, the records being made. A drive notes only a
+preflight that ran and failed, never a changed tool, a module check or a load
+gate that gave up. The cap counts per lane: a lane's landing opens at most two
+such rounds, and a failure past them is refused for good, so a drive hands the
+lane back. The receipt verb looks the path up
 among every outstanding await of the run, and the stage completes only when a
 lane awaits that path and its verifier accepts it; a verified receipt frees its
 slot. After a hand-back the siblings finish and a lane whose round passes is

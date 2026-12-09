@@ -5,8 +5,10 @@ package loop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,21 +52,24 @@ func TestAFailingPreflightGoesToTheStuckCheck(t *testing.T) {
 	}
 }
 
-// TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound is
-// iss-2612090850190295 on a drive: its own preflight failing at a landing head
-// whose records commit is made is noted with the preflight's output, and the
-// lane is stepped again at once, so the landing opens its fix round, rather
-// than the failure counting toward the stuck check.
-func TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound(t *testing.T) {
+// standInLanding is a drive of one lane whose land stage stands in for the
+// real one: a records commit made at once, a wait for the receipt until a
+// failure is noted, and the fix round taken as done once one is. The
+// preflight writes said to its output and ends with perr. It returns the
+// failure noted, if any, and the drive's world.
+func standInLanding(t *testing.T, said string, perr func() error) (*PreflightFailure, *terminalWorld) {
+	t.Helper()
 	w := newTerminalWorld(t)
+	// The landing reads the lane's branch at its head, as the worktree stage
+	// of a real run leaves it.
+	w.repo.Git("branch", "build/lane-1", w.head)
 	o := oneLane(t, w)
-	const said = "--- FAIL: TestTheIntentIsPlanned"
 	o.Preflight = func(_ context.Context, checkout, _ string, log io.Writer) error {
 		w.preflights = append(w.preflights, checkout)
 		if _, err := io.WriteString(log, said+"\n"); err != nil {
 			return err
 		}
-		return errors.New("exit status 2")
+		return perr()
 	}
 	var noted *PreflightFailure
 	stages := slices.Clone(o.Stages)
@@ -91,6 +96,31 @@ func TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound(t *testing.T) {
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatalf("%v\n%s", err, strings.Join(w.lines, "\n"))
 	}
+	return noted, w
+}
+
+// makeFailed is the error a started preflight's program returns when make's
+// own recipe failed: a real exit of make with its failure status, 2, which the
+// drive's preflight hands on as a PreflightRunFailed.
+func makeFailed(t *testing.T) error {
+	t.Helper()
+	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 2 {
+		t.Fatalf("premise: make exits 2 on a missing target: %v", err)
+	}
+	return err
+}
+
+// TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound is
+// iss-2612090850190295 on a drive: its own preflight failing at a landing head
+// whose records commit is made is noted with the preflight's output, and the
+// lane is stepped again at once, so the landing opens its fix round, rather
+// than the failure counting toward the stuck check.
+func TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound(t *testing.T) {
+	const said = "--- FAIL: TestTheIntentIsPlanned"
+	failed := &PreflightRunFailed{Err: makeFailed(t)}
+	noted, w := standInLanding(t, said, func() error { return failed })
 	if noted == nil || noted.Head != w.head || len(w.preflights) != 1 {
 		t.Fatalf("the failure at the landing head is noted once, for the next step: %+v %q\n%s", noted, w.preflights, strings.Join(w.lines, "\n"))
 	}
@@ -101,6 +131,30 @@ func TestAFailingPreflightAtTheLandingHeadIsNotedForAFixRound(t *testing.T) {
 	st, _, _ := readDrain(w.repo.Root())
 	if len(st.HandBacks) != 0 {
 		t.Fatalf("a failure the landing can fix hands nothing back: %+v", st.HandBacks)
+	}
+}
+
+// TestAPreflightErrorThatIsNoFailedRunIsNotNoted: an error that is not the
+// started preflight's own failing exit (a changed tool or pin, a module check,
+// the load gate giving up with its exit 1) says nothing of the landing head's
+// content, so it opens no fix round and goes to the stuck check as before.
+func TestAPreflightErrorThatIsNoFailedRunIsNotNoted(t *testing.T) {
+	gaveUp := exec.Command("false").Run()
+	for name, perr := range map[string]error{
+		"a changed pin":     errors.New("the pinned binary changed since the drive pinned it"),
+		"the gate gave up":  gaveUp,
+		"a wrapped refusal": fmt.Errorf("checking the tools: %w", errors.New("a tool changed")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			noted, w := standInLanding(t, "LOAD GATE TIMED OUT", func() error { return perr })
+			if noted != nil {
+				t.Fatalf("an error that is no failed run opens no fix round: %+v", noted)
+			}
+			st, _, _ := readDrain(w.repo.Root())
+			if len(st.HandBacks) != 1 || st.HandBacks[0].Kind != HandBackStuck {
+				t.Fatalf("it goes to the stuck check as before: %+v\n%s", st.HandBacks, strings.Join(w.lines, "\n"))
+			}
+		})
 	}
 }
 
