@@ -3,6 +3,7 @@ package statusline
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -645,5 +646,82 @@ func TestAHomeInsideAWorkingTreeIsNamed(t *testing.T) {
 	}
 	if len(notes) != 1 || !strings.HasPrefix(notes[0], "statusline: ") || !strings.Contains(notes[0], "HOME lies inside the git working tree") {
 		t.Errorf("notes = %q, want one saying the home was not read", notes)
+	}
+}
+
+// TestTheConfigurationPageDocumentsTheTable holds the configuration chapter's
+// section on the `statusline` namespace to the table this package loads: it
+// names the file that loads it, the namespace's three keys, every threshold
+// with its bundled value and its admitted range, every element's detail stages,
+// every part the fit never sheds, every element the bundled table hides in
+// every view, and the person's own settings a config.json may not set
+// (spc-2611281205023617 step 1; dcn-2611290432323463 held the section back).
+func TestTheConfigurationPageDocumentsTheTable(t *testing.T) {
+	path := filepath.Join("..", "..", "..", ".abcd", "development", "brief", "05-internals", "03-configuration.md")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the configuration chapter: %v", err)
+	}
+	const heading = "### The status line's table\n"
+	_, rest, ok := strings.Cut(string(raw), heading)
+	if !ok {
+		t.Fatalf("%s has no %q section", path, strings.TrimSpace(heading))
+	}
+	if i := strings.Index(rest, "\n#"); i >= 0 {
+		rest = rest[:i]
+	}
+	section := strings.Join(strings.Fields(rest), " ")
+	want := []string{
+		"internal/core/statusline/table.go",
+		"internal/core/statusline/defaults/table.json",
+		"`elements`", "`detail_order`", "`thresholds`",
+		"`visible`", "`words`", "`stages`", "`drop`",
+		"`pt`", "`tf_human`", "`tf_auto`",
+		"1 to 1000",
+	}
+	for _, s := range allStages() {
+		want = append(want, "`"+s+"`")
+	}
+	for k := range unranked {
+		want = append(want, "`"+string(k)+"`")
+	}
+	for _, k := range bundled.Order {
+		hidden := true
+		for _, v := range Views {
+			if bundled.Cell(k, v).Visible {
+				hidden = false
+			}
+		}
+		if hidden {
+			want = append(want, "`"+string(k)+"`")
+		}
+	}
+	for _, k := range []string{"presence", "text_mode", "theme", "links"} {
+		want = append(want, "`"+k+"`")
+	}
+	for _, w := range want {
+		if !strings.Contains(section, w) {
+			t.Errorf("the configuration chapter's statusline section does not name %s", w)
+		}
+	}
+	// Each threshold on a line of the example block of its own, with its
+	// bundled value and its admitted range.
+	bundledTh := map[string]int{
+		"reviews_count": bundled.Thresholds.ReviewsCount, "reviews_age_hours": bundled.Thresholds.ReviewsAgeHours,
+		"key_budget_pct": bundled.Thresholds.KeyBudgetPct, "context_pct": bundled.Thresholds.ContextPct,
+		"usage_pct": bundled.Thresholds.UsagePct, "margin": bundled.Thresholds.Margin, "label_cut": bundled.Thresholds.LabelCut,
+	}
+	lines := strings.Split(rest, "\n")
+	for name, n := range bundledTh {
+		b := thresholdBounds[name]
+		found := false
+		for _, line := range lines {
+			if strings.Contains(line, fmt.Sprintf("%q: %d", name, n)) && strings.Contains(line, fmt.Sprintf("// %d to %d", b[0], b[1])) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("the section's example gives no line with %s at its bundled value %d and its range %d to %d", name, n, b[0], b[1])
+		}
 	}
 }

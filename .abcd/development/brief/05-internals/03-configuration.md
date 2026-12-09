@@ -60,7 +60,7 @@ under `question` (below), the spot-check's window and sample under `spotcheck`
 (below), the status line's table under `statusline` (`statusline.elements`,
 `statusline.detail_order` and `statusline.thresholds`, from the machine's file
 and then the repository's working-tree file, `visible: false` from either layer
-hiding an element; `internal/core/statusline/table.go`), and the runner
+hiding an element; below), and the runner
 routes under `roles` and `runner` (`internal/core/runner/config.go`).
 Everything else on this page is either a
 store abcd lays out for itself, a policy that follows from one of those four
@@ -993,6 +993,98 @@ cycle checks it by the same values.
   `"defaults": true`, so every reader verifies it by the same values. A
   corrected block takes effect from the next window, which starts at a later
   commit.
+
+### The status line's table
+
+The `statusline` block in `.abcd/config.json`, and in the machine's
+`~/.abcd.noindex/config.json`, layers over the table the status line draws its
+row from (`internal/core/statusline/table.go`, spc-2611281205023617). The
+bundled table, `internal/core/statusline/defaults/table.json`, holds the
+row's order and its separator, which no layer may change, and, under
+`elements`, for each element and each of the three views (`pt`, the product thinker's; `tf_human`,
+the facilitator's working by hand; `tf_auto`, the facilitator's under `auto`)
+whether it shows (`visible`), its words (`words`), the detail stages it
+carries (`stages`) and the rank the fit sheds it at (`drop`). Beside the
+elements sit `detail_order` and `thresholds`. The bundled table is checked
+when the binary starts, its text by the same check a layer's passes.
+
+```jsonc
+{
+  "statusline": {
+    "elements": {
+      "merging": {"visible": true},              // every view
+      "context": {"words": {"label": "cx"}},     // one word slot
+      "pr":      {"tf_auto": {"drop": 30}},      // one view's field
+      "model":   {"stages": ["fast"]}            // a subset of the element's own stages
+    },
+    "detail_order": ["lines_changed", "fast", "seven_day_reset", "lane_list",
+                     "pace", "effort", "five_hour_reset", "projection", "token_total"],
+    "thresholds": {
+      "reviews_count": 5,                        // 1 to 1000
+      "reviews_age_hours": 24,                   // 1 to 10000
+      "key_budget_pct": 80,                      // 1 to 100
+      "context_pct": 80,                         // 1 to 100
+      "usage_pct": 90,                           // 1 to 100
+      "margin": 6,                               // 0 to 200
+      "label_cut": 24                            // 5 to 200
+    }
+  }
+}
+```
+
+The figures above are the bundled ones. A layer names only what it changes.
+
+- **What the row reads today.** Every field loads and is checked, and the row
+  draws from `visible`, the word slots, the model's stages and `label_cut`, the
+  width the checkout's label is cut in the middle to. The drop ranks,
+  `detail_order` and the other thresholds are read and held to their ranges
+  now, and take effect as the later steps of spc-2611281205023617 build the fit,
+  the gauges, the review count and the spend.
+- **Field by field.** An entry's `visible`, `words`, `stages` and `drop` at its
+  top apply to every view, and the same field under `pt`, `tf_human` or
+  `tf_auto` wins the top for that view. Each word slot (`label`, `figure`,
+  `fast`, `failed`, as the element carries them) is its own field. The
+  repository's value wins the machine's, and a field neither layer sets keeps
+  its bundled value.
+- **Off wins from either layer.** A `visible: false` from either file hides the
+  element, whatever the other says. Only a `true` with no `false` shows an
+  element the bundled table hides in every view: `session`, `repo`, `branch`,
+  `merging` (the `facilitator:` element), `five_hour`, `seven_day`, `intents`
+  and `issues`. The person's own switch for the element in
+  `~/.abcd.noindex/statusline.json` must be on too.
+- **The stages an element carries.** `model` carries `fast` and `effort`;
+  `usage` carries `seven_day_reset`, `pace`, `five_hour_reset` and
+  `projection`; `builds` carries `lane_list`; `session` carries
+  `lines_changed` and `token_total`. An element's `stages` names a subset of
+  its own, and `detail_order` names every stage once.
+- **Some parts are never shed.** The chip (`presence`), `reviews`, `waiting`,
+  `prompts` and `decisions` take no drop rank. Every other rank is a whole
+  number from 1 to 1000, lower shed first, ties in the bundled order, so moving
+  one entry moves it alone.
+- **The person's settings stay theirs.** The chip's colours (`presence`),
+  `text_mode`, `theme`, `links` and `previous_command` live in
+  `statusline.json` alone. Either `config.json` naming one under `statusline`
+  or under an element is refused by name. A layer naming the order, the
+  separator or the schema version is refused as an unknown key.
+- **A structural refusal leaves out that file.** An unknown key, a value of the
+  wrong type, content after the value, a word slot or a stage the element does
+  not carry, a `detail_order` that does not name every stage once, a drop rank
+  outside 1 to 1000 or on a part that is never shed, a threshold outside its
+  range, the namespace miscased or dotted, or a file that does not read, leaves
+  that file's whole `statusline` block out, with one note on stderr naming the
+  file. The other layer still applies, and the row always renders.
+- **A text refusal leaves out that field.** A `words` or `stages` string, or a
+  `detail_order` entry, that is not valid UTF-8, carries a C0 or C1 control,
+  ESC, BEL or DEL, a line or paragraph separator, a bidirectional control or a
+  zero-width rune, or a character the terminal mask would change, or runs past
+  40 runes, is refused alone. The note names the file and the key, never the
+  bytes, and that field renders its bundled value, not a lower layer's; the
+  layer's other fields still apply. The joiner and variation selector inside
+  the figures the bundled table declares (`👤`, `🛠️`, `⚖️`, `👷`) pass.
+- **Read with no git question.** Both files are read from the working tree, the
+  repository's as it stands, so a refresh asks git nothing for them. A home
+  that the layered readers refuse as the machine's layer (one inside a git
+  working tree, say) is not read, and a note says so.
 
 ### Staged config keys
 
