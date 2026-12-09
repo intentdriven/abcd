@@ -54,6 +54,18 @@ var capHandBack = map[string]any{
 	"findings": []any{"lane-1/ruthless-2.md"}, "not_met": []any{"c1"}, "undecided": []any{"c2"},
 }
 
+// unmeetableCapHandBack is capHandBack as a round whose audit judged a
+// criterion unmeetable as written hands the lane back (itd-50, criterion 2),
+// a field only SchemaVersion and later keep.
+var unmeetableCapHandBack = func() map[string]any {
+	hb := map[string]any{"unmeetable": []any{"ac-1: it asks for a write the record forbids"}}
+	for k, v := range capHandBack {
+		hb[k] = v
+	}
+	hb["fix_rounds"] = 0
+	return hb
+}()
+
 // handBackForgeries lists every text of a stored hand-back, each string field
 // and each element of a list, by the path forgeHandBack takes.
 func handBackForgeries(hb map[string]any) []string {
@@ -113,7 +125,8 @@ func withHandBack(t *testing.T, state []byte, hb map[string]any, field, bad stri
 }
 
 // TestARunStateRefusesHandBackTextItNeverWrites: a hand-back a lane's
-// receipt wrote, and one shaped as the fix-round cap writes it, read back at
+// receipt wrote, one shaped as the fix-round cap writes it, and one naming a
+// criterion an audit judged unmeetable (at the current version alone), read back at
 // three versions: the current one, the one just before it (schemaVersionPrevious)
 // and the last that names the classes the old way (schemaVersionUnrenamed), which
 // the read migrates; each with one text
@@ -141,8 +154,17 @@ func TestARunStateRefusesHandBackTextItNeverWrites(t *testing.T) {
 		}
 	}()
 	forged := 0
-	for name, hb := range map[string]map[string]any{"the receipt's": receiptHandBack, "the cap's": capHandBack} {
-		for _, version := range []int{SchemaVersion, schemaVersionUnrenamed, schemaVersionPrevious} {
+	every := []int{SchemaVersion, schemaVersionUnrenamed, schemaVersionPrevious}
+	for name, fixture := range map[string]struct {
+		hb       map[string]any
+		versions []int
+	}{
+		"the receipt's": {receiptHandBack, every}, "the cap's": {capHandBack, every},
+		// An earlier version that carries it is refused for that alone.
+		"the unmeetable audit's": {unmeetableCapHandBack, []int{SchemaVersion}},
+	} {
+		hb := fixture.hb
+		for _, version := range fixture.versions {
 			if err := os.WriteFile(path, withHandBack(t, good, hb, "", "", version), 0o600); err != nil {
 				t.Fatal(err)
 			}

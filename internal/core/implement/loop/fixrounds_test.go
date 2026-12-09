@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // The fix-round rulings of 2026-09-29: DQ1a (an undecided criterion in the
@@ -525,7 +526,9 @@ func TestAnUnmeetableCriterionHandsTheLaneBackAtOnce(t *testing.T) {
 	id, stages := start.RunID, DefaultStages()
 	implementedOnce(t, repo, id, "one.txt")
 	passRound(t, repo, id, stages, RoleRuthless, RoleSecurity)
-	handBack(t, repo, id, stages, RoleAuditor, unmeetablePrefix+"it asks for a write the record forbids\u001b[31m")
+	// The reason runs past the 200 bytes the state keeps, with a two-byte rune
+	// across the cut, so the cut walks back to a rune start.
+	handBack(t, repo, id, stages, RoleAuditor, unmeetablePrefix+"it asks for a write the record forbids\u001b[31m"+strings.Repeat("é", 150))
 
 	res, err := advance(repo.Root(), id, stages, Options{})
 	if err != nil {
@@ -546,6 +549,10 @@ func TestAnUnmeetableCriterionHandsTheLaneBackAtOnce(t *testing.T) {
 	if len(hb.Unmeetable) != 1 || !strings.HasPrefix(hb.Unmeetable[0], "ac-1: it asks for a write the record forbids") || strings.ContainsRune(hb.Unmeetable[0], '\u001b') {
 		t.Fatalf("the hand-back names the unmeetable criterion and its reason, sanitised: %q", hb.Unmeetable)
 	}
+	kept, cut := strings.CutSuffix(strings.TrimPrefix(hb.Unmeetable[0], "ac-1: "), "…")
+	if !cut || len(kept) > unmeetableReasonBytes || len(kept) < unmeetableReasonBytes-1 || !utf8.ValidString(kept) {
+		t.Fatalf("a reason past %d bytes is cut on a rune start and marked cut: %d bytes, cut %v: %q", unmeetableReasonBytes, len(kept), cut, hb.Unmeetable[0])
+	}
 	if _, err := os.Stat(filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), id, lane.ID, "validate", "round-1", FixDirName)); !os.IsNotExist(err) {
 		t.Fatalf("no fix brief is written for an unmeetable criterion: %v", err)
 	}
@@ -563,5 +570,13 @@ func TestAnUnmeetableCriterionHandsTheLaneBackAtOnce(t *testing.T) {
 	editState(t, repo.Root(), id, func(doc map[string]any) { doc["schema_version"] = schemaVersionUnmeetable })
 	if _, err := ReadState(repo.Root(), id); err == nil || !strings.Contains(err.Error(), "`unmeetable`") {
 		t.Fatalf("a version-32 file carrying an unmeetable criterion is refused, naming it: %v", err)
+	}
+	// The round's audit keeps it too, and is refused on its own once the
+	// hand-back carries none.
+	editState(t, repo.Root(), id, func(doc map[string]any) {
+		delete(doc["lanes"].([]any)[0].(map[string]any)["hand_back"].(map[string]any), "unmeetable")
+	})
+	if _, err := ReadState(repo.Root(), id); err == nil || !strings.Contains(err.Error(), "`unmeetable` on lane-1's round 1 audit") {
+		t.Fatalf("a version-32 file whose round audit alone carries an unmeetable criterion is refused, naming it: %v", err)
 	}
 }
