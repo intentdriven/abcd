@@ -298,6 +298,15 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/048aae06-3421-418b-85b3-0f7605749596>
   <https://www.rfc-editor.org/rfc/rfc8881.html>
   <https://github.com/git-lfs/git-lfs/blob/main/docs/api/locking.md>
+- **Keeping untrusted text away from an agent as free text (CaMeL, arXiv
+  2503.18813; design patterns for securing agents against prompt injection,
+  arXiv 2506.08837)** — what a peer pushes reaches an agent only as fixed
+  fields judged against the reader's own view, and a request to release a hold
+  shows only paths the reader can vouch for: the holder's own footprint and
+  entries of the default branch (itd-2609151838312703, itd-2612092137574573,
+  adr-2612092147248131).
+  <https://arxiv.org/abs/2503.18813>
+  <https://arxiv.org/abs/2506.08837>
 - **libsecret's `secret-tool` (GNOME, LGPL)** — the Linux home of the
   credential store's keychain home, reached through the freedesktop secret
   service: `store` reads the value from stdin and `lookup` prints it, each
