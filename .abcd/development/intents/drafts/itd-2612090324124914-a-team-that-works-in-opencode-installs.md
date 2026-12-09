@@ -44,7 +44,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - opencode's host profile behind itd-22's seam. opencode's plugins are code modules that run in its own process (adr-39's context), so a hook counterpart is a small shim that hands each event to the binary and maps its answer back.
 - The emitter: opencode's commands, agents and plugin generated from the reference host's files.
 - Every entry mapped; a counterpart that cannot do all the entry does is a degradation naming an open issue (dcn-2612090323004088).
-- A live check against an installed opencode, saved as a dated research note naming its version.
+- A live check against an installed opencode, saved as a dated research note naming its version and held to the allowlist itd-22's report clause states for every host's note: no field outside it, no home path, no email address, no account or project field and no token shape (dcn-2612091939505508).
 - opencode's own page in the per-host docs folder.
 - The change that declares opencode `supported`.
 - ahoy's install check for opencode, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry; reading the reference host's files today, they would say nothing of opencode's guard wiring (dcn-2612090405569118).
