@@ -1,0 +1,118 @@
+---
+id: itd-2612092137574573
+slug: one-account-can-ask-another-through-the
+spec_id: spc-2612092149277464
+kind: standalone
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2609151838312703, itd-2609091034175565]
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+related_intents: [itd-2609151838327688, itd-2610170634394993]
+related_adrs: [adr-2612092147248131, adr-2610150729333337, adr-2610031352212697, adr-38]
+---
+
+# One account can ask another, through the shared remote
+
+## Press Release
+
+> **An account blocked by another's reservation can ask for it, and the holder's own session answers.** One account can ask another, through the shared remote alone, to release or narrow a reservation it holds: a fixed-form request naming the held item, the requester's own item and the files they overlap on, with no free text. abcd checks the request is true before it goes out, so a request always names a hold that is live and files it really shares. The holder's session is shown the request at its next prompt or wake after its own next renewal, and answers it itself by releasing, narrowing or declining; the answer goes back the same way and the requester's session sees it at its next fetch. Two accounts on different machines settle an overlapping hold without a person relaying a message, and nothing relies on a folder only one machine can read.
+>
+> Maya, an autonomous-development practitioner, runs their sessions under one account while a colleague's sessions run under another, on another computer. "One evening my session needed one file in a package my colleague's lane had reserved whole. It asked for that file, my colleague's session narrowed its hold to the files it was really changing, and my session reserved the file and carried on. Neither of us had to be there, and nobody's session could be talked into giving anything up by a message."
+
+## Why This Matters
+
+On 2026-12-09 a reservation one account held on a whole package, `internal/core/implement/loop`, blocked an urgent fix another account needed to make in one file there. The reservation rules refused the second account's reservation, as they should, and gave it no way to ask: the only ask was a note left in a folder that one machine shares between its accounts, which no other computer and no hosted session can read, and which itd-2609151838312703 decision 3 already ruled out as a carrier. Announcements carry no fields for a request, and the holder's agent had no way to tell a real overlap from a made-up one. Until a holder can be asked through the shared remote, an overlapping hold is settled only by a person relaying a message, or by waiting out a lease that may run 24 hours.
+
+## Mechanism
+
+We expect two accounts to settle an overlapping hold without a person relaying a message, because the request reaches the holder through a fetch its own renewal already makes, and a request that abcd has proved true and that carries no free text is something an agent can decide on by itself, safely. This would be shown wrong if, in the first two weeks of two-account work after the change ships, a hold whose holder renewed it during a request's life is settled by a person relaying a message instead of an answer, or if more than half of the requests that reach a renewing holder lapse unanswered.
+
+## Scope Conditions
+
+- Holds for participants who can push to the shared remote and hold or seek reservations of issues and intents: people with write access and the hosted sessions they start. A release hold is never asked about. <!-- cond: cond-2612092149276006 -->
+- Holds for a holder whose hold is renewed (a build, a drain lane, or a person's renewals) or whose session runs a reservation act or reads its status: such a holder sees a request within half its lease. A hold never renewed and never read is bounded by its own lease alone, at most 24 hours. <!-- cond: cond-2612092149279281 -->
+- Holds for accounts acting in good faith: a request and its answer coordinate and are no access control. Anyone who can push can write one by hand, so a reader judges each one again on its own view and shows what fails as a doubt. <!-- cond: cond-2612092149277659 -->
+- Holds while the requester's item, the held item and the paths they share may be public for ever: they are on the default branch and in the hold's own trailers already, and status branches are never deleted. <!-- cond: cond-2612092149272234 -->
+- Holds for senders shown as claimed: a holder id names no account the forge's record of pushes could be matched against (itd-2609151838312703 C17). <!-- cond: cond-2612092149279272 -->
+- Holds for copies on a release that reads the two new kinds; an older copy shows each request or reply as a doubtful commit on its sender's branch and reads the rest. <!-- cond: cond-2612092149274745 -->
+
+## Acceptance Criteria
+
+- **C1, a true request is sent.** **Given** an account whose reservation of iss-Y with the footprint `internal/core/implement/loop/drain.go` backs off over another account's live reservation of itd-X, which holds the directory `internal/core/implement/loop`, and both records on origin's default branch, **when** its session runs `abcd reserve iss-Y --ask itd-X --footprint internal/core/implement/loop/drain.go`, **then** one commit that changes no file lands on the requester's own status branch, of kind `release-request`, naming itd-X, iss-Y, the hold's holder id and the path, standing until the hold's expiry as fetched (at least ten minutes, at most 24 hours), and the requester is told what went out and until when.
+- **C2, an untrue request is refused.** **Given** a request whose hold is released, lapsed, unreadable or the requester's own, whose path the hold does not share, whose reservation the requester could make without it, or that would back off over another hold too, **when** the session asks, **then** abcd refuses with exit 2, naming the check that failed, and pushes nothing.
+- **C3, nothing private or held back is asked about.** **Given** a held item or a requester's item not on origin's default branch, a record or path the embargo store on this machine holds, or a release hold `rel-vX.Y.Z`, **when** the session asks, **then** abcd refuses before any push, as an announcement is refused, and says why.
+- **C4, the holder's session is shown the request once, as data.** **Given** a standing request addressed to a holder, **when** the holder's next renewal (its own reserve act or the implement loop's renewal at half the lease) has fetched it and the holder's session reaches its next prompt or wake, **then** the prompt block shows one line rendered from the fields, naming the held record and its expiry, the requester's item and the shared paths as the holder's own footprint spells them, the three answers and the line that a request grants nothing and the choice is the holder's; the line is shown once.
+- **C5, no hook fetches for it.** **Given** a shared remote that does not answer, **when** a prompt is submitted, **then** the prompt hook returns within its one-second budget, touches no network, and shows requests from the last completed fetch with its age.
+- **C6, a release answers it.** **Given** a standing request to a holder, **when** the holder's session runs `abcd reserve itd-X --answer iss-Y --release` from the copy holding the reservation, **then** the release tombstone reaches origin first and a `release-reply` of `released` naming the request follows on the holder's own status branch; when the release is refused or fails, no reply is pushed.
+- **C7, a narrowing answers it.** **Given** a standing request for `internal/core/implement/loop/drain.go` over a hold on `internal/core/implement/loop`, **when** the holder's session renews with `--answer iss-Y` and a footprint naming files inside the held directory and not that file, **then** the narrowing renewal reaches origin and a reply of `narrowed` follows; a footprint that shares a requested path or reaches outside the held one is refused, naming the path, and nothing is pushed.
+- **C8, a decline answers it.** **Given** a standing request, **when** the holder's session runs `abcd reserve itd-X --answer iss-Y --decline`, **then** a reply of `declined` is pushed, the hold is unchanged, and the same requester's new request for itd-X within an hour of the reply's first fetch is refused, naming when it may ask again.
+- **C9, nothing answers on its own.** **Given** a standing request to a hold that a build or drain lane holds, **when** the implement loop renews, validates or lands, a drain moves, or any hook runs, **then** the hold's footprint and expiry change only as they would with no request, and no reply is pushed.
+- **C10, a forged request reaches nobody as a request.** **Given** a `release-request` written by hand that names a hold not live, a path outside the reader's footprint, an addressee that is not the reader, a sender that is not its branch's owner, or text outside its trailers, **when** the holder's checkout reads it, **then** it is not shown by its fields, only counted as a doubt on its branch, and every other announcement is still read.
+- **C11, a reply is checked against the reservations.** **Given** a reply of `released` while the hold is still live, of `narrowed` while the footprint still shares a requested path, or from a sender other than the hold's holder, **when** the requester's checkout reads it, **then** it is shown as doubtful with the reason, and the requester's next reservation is judged on the reservation branch alone.
+- **C12, the requester sees the answer.** **Given** a reply to its request, **when** the requester's next reserve act or `abcd status` has fetched it, **then** its prompt block shows the reply once, and a retried reservation that still backs off over the hold names the newest reply, or that no reply has come and when the request lapses.
+- **C13, requests are bounded.** **Given** a requester with a standing request for itd-X, **when** it asks for itd-X again, **then** nothing is sent and the standing request is reported; a sixth standing request from one requester is refused; and a holder's block shows at most three requests one by one, then a count and the command that lists them.
+- **C14, a request lapses with its hold.** **Given** a standing request, **when** its expiry passes, the hold is released or lapses, or its record is finished on origin's default branch, **then** no checkout shows it as standing.
+- **C15, it works across machines with nothing shared but the remote.** **Given** two clones with different homes and holder ids that share only one bare remote, **when** the first asks, the second renews and answers, and the first retries, **then** each step behaves as C1, C4, C6 and C12 say, and no file outside each clone and its own home is read.
+- **C16, announce does not send them.** **Given** a session, **when** it runs `abcd announce release-request itd-X` or `abcd announce release-reply itd-X`, **then** abcd refuses, naming `abcd reserve` as the verb that sends them, and pushes nothing.
+
+## Decomposition
+
+Hand-run four-piece table, 2026-12-09, with the technical facilitator on auto.
+
+| Part | Type | Home | Verdict |
+| --- | --- | --- | --- |
+| Asking a holder to release or narrow, showing the request to the holder, answering it, and showing the answer to the requester (C1 to C16) | capability | this intent | file here |
+| A request asks and never takes: only the holder's own act gives a hold up, a request is judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold is asked about, and requests are bounded | trust rule | [adr-2612092147248131](../../decisions/adrs/2612092147248131-a-request-to-release-a-hold-asks-and.md) and brief invariant 31, written at planning | minted |
+| A reservation act's fetch reads the status branches too | trust rule | brief invariant 7 and [adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md) as they stand, with the reservation clause naming the listing and fetch in the building change | clause at build |
+| A message from a peer informs and never authorises | stance | already held: itd-2609151838312703 decision 4 | cite, no new record |
+| The two kinds, their trailers, the reserve forms, the intake and the lines | plumbing | brief `37-reserve.md`, `38-announce.md` and `39-status.md`, at the spec's steps | spec |
+
+Verdict: SPLIT, the trust rule to an ADR and an invariant. Typed links: `builds_on` itd-2609151838312703 (the status branches and announcements) and itd-2609091034175565 (reservations). No reversal is flagged: the ADR keeps adr-2610150729333337 and adr-2610031352212697 as they stand, and decision 14 of itd-2609151838312703 stands.
+
+## Decisions
+
+1. The product thinker's, on 2026-12-09 (dcn-2612092138003656, dcn-2612092140128267): the request is planned as its own intent, and built as soon as it is ready and its footprint is free; the overlap of that day was settled by a person, outside this intent.
+2. The technical facilitator's, on auto (dcn-2612092146248066): the request and its answer are two new announcement kinds on the status branches, `release-request` and `release-reply`, not a record family or namespace of their own, since the kinds reuse the per-writer branch, the push hook's row, the ruleset, the validator, the intake and the prompt block.
+3. On auto (dcn-2612092146442945): asking and answering are forms of `abcd reserve`, so the request is judged on the reservation view and a reply is pushed only after the act it reports.
+4. On auto (dcn-2612092146517350): what makes a request true, checked before it is sent.
+5. On auto (dcn-2612092146519361): only verbs whose meaning is a fetch bring requests in; every reserve act and the implement loop's renewal read the status branches with the reservations, and the prompt hook stays disk-only.
+6. On auto (dcn-2612092146594297): a request's life, the one-per-pair rule, the decline's hour, the five-request cap and the block's three lines.
+7. On auto (dcn-2612092147109684): a reader judges a request again and shows paths in the holder's own words; a reply the reservations contradict is a doubt.
+8. On auto (dcn-2612092147104597): only the holder's own act answers, and nothing automated answers or releases.
+9. On auto (dcn-2612092147201738): the names of the kinds, trailers and flags, and the version skew accepted.
+10. On auto (dcn-2612092147200213): the requester learns the answer at its own next fetch; nothing schedules a wake for it.
+
+## SOTA
+
+Read on 2026-12-09 from the primary sources named.
+
+- **The lease break.** In SMB2 and SMB3 a server breaking a lease sends the holder a lease break notification, and the holder answers with a lease state that is a subset of the one the notification offers ([MS-SMB2] 2.2.23.2 Lease Break Notification, 2.2.24.2 Lease Break Acknowledgment). In NFSv4.1 the server recalls a delegation and the client returns it (RFC 8881 § 20.2 CB_RECALL, § 18.6 DELEGRETURN). Adopted: the holder chooses its own narrower hold, or returns it. Not adopted: both servers can revoke a holder that does not answer, and abcd has no server; the lease is the bound instead.
+- **The lease as the bound on an unresponsive holder** (Gray and Cheriton, SOSP 1989): a holder that does not renew loses the grant when its term ends. Reservations already work this way; a request does not shorten it.
+- **Forced unlock** (the Git LFS locking API): a user deletes another user's lock only with `force`, and the API has no way to ask the owner. Not adopted: abcd keeps release to the holder and asks instead.
+- **Peer text reaching an agent** (CaMeL, arXiv 2503.18813; design patterns for securing agents, arXiv 2506.08837; both read for [the session-messages note](../../research/notes/2026-10-14-session-messages-across-accounts.md)): keep untrusted text from reaching an agent as free text. Adopted: fixed fields, judged against the reader's own view, shown in the holder's own words.
+- **Per-writer namespaces on a shared git remote** (Radicle's collaborative objects, cited in the same note): each account writes only its own branch, which the status branches already do.
+
+Path 2: native, on the status branches and the reservation view already on the remote; no dependency.
+
+## Prior Art
+
+- [itd-2609151838312703](../shipped/itd-2609151838312703-sessions-announce-what-they-are-doing.md): the status branches, announcements, the prompt block and decision 14 on fetches.
+- [itd-2609091034175565](../shipped/itd-2609091034175565-nothing-tells-an-agent-that-a-record-it.md): reservations, their footprints, overlap and lease.
+- [itd-2609151838327688](../drafts/itd-2609151838327688-an-opt-in-adapter-to-a-local-message.md): the draft faster carrier, which would deliver a request sooner where it applies.
+- [itd-2610170634394993](itd-2610170634394993-several-headless-agents-work-one.md): coordination between headless agents, whose invariant 25 a request's bounded life keeps.
+- iss-2611060809264429: the exit code of a release refused over another holder, which the release answer meets and does not change.
+
+## Open Questions
+
+_None recorded yet._
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: we expect two accounts to settle an overlapping hold without a person relaying a message, because a request proved true and carrying no free text reaches the holder through the fetch its renewal already makes; shown wrong if in the first two weeks of two-account work a renewing holder's overlap is still settled by a relayed message, or most requests that reach a renewing holder lapse unanswered
