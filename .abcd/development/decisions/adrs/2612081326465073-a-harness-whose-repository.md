@@ -170,9 +170,12 @@ only on these four terms.
    launched for a role unless a passing log of decision 3's live run for that
    exact version is committed (dcn-2612081345251927, dcn-2612090233571704).
    The one start before those are in place is the version read: after the
-   search and before the lock, on the path abcd's launcher admits, with the
-   home the launch will use, a fresh empty folder outside the tree as its
-   working folder, no workspace and no settings (dcn-2612090233571704).
+   search and before the lock and any home is built, on the path abcd's
+   launcher admits, on an empty home and an empty working folder of its own,
+   made fresh outside the tree and removed after, never the profile's home,
+   with an environment of `PATH` and `HOME` alone, no workspace, no settings
+   and a limit of 10 seconds; the live run reads whether it changes anything in
+   the home it runs on (dcn-2612090233571704).
 3. **The guard is the only approver, and the policy a failure falls to is
    strict.** The launch pins the harness's permission policy to the mode that,
    headless, refuses whatever nothing allowed (for agy, `toolPermission`
