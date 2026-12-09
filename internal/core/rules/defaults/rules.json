@@ -143,10 +143,22 @@
         "what is the state of",
         "being built",
         "what is the status",
-        "what's the status"
+        "what's the status",
+        "give me the command",
+        "what command",
+        "which command",
+        "what's the command",
+        "what is the command",
+        "what do i type",
+        "what should i type",
+        "what should i run",
+        "what do i run",
+        "what do i paste",
+        "what should i paste"
       ],
       "rules": [
-        "Answer a question about the project from the record read in this turn, never from memory or from earlier in the conversation: where a capability stands, whether something is possible, planned or already built, and who is working on what are read from `abcd status`, `abcd <id>`, the intents in every bucket, the issues and decisions folders, the command pages and `abcd peers` before the answer is written. Cite the record id or page each claim rests on, and say plainly that a claim the record does not settle is unsettled rather than filling it in."
+        "Answer a question about the project from the record read in this turn, never from memory or from earlier in the conversation: where a capability stands, whether something is possible, planned or already built, and who is working on what are read from `abcd status`, `abcd <id>`, the intents in every bucket, the issues and decisions folders, the command pages and `abcd peers` first. Cite the record id or page each claim rests on, and say plainly that a claim the record does not settle is unsettled rather than filling it in.",
+        "When the person asks for a command, or for any text they must paste or type, open the reply with the whole command in a code block, every time, even when it was given a turn ago. Never point back to an earlier message or a file in its place, with words such as \"same as before\", \"see above\" or \"it is in plan.md\"; any one-line note follows the command. A person reading a long transcript cannot find an earlier command, while repeating it costs the session nothing, so the product thinker ruled on 9 Dec 2026 that every abcd-managed project answers this way."
       ]
     }
   }
