@@ -150,9 +150,9 @@ func (c *ClaudeCLI) askedModel(req Request) string {
 }
 
 // args is the launch's argv after the binary.
-func (c *ClaudeCLI) args(req Request) []string {
+func (c *ClaudeCLI) args(req Request, synced []byte) []string {
 	if c.profile != nil {
-		return append(c.walledFlags(req), "--", prompt(req))
+		return append(c.walledFlags(req, synced), "--", prompt(req))
 	}
 	shell := grantsShell(req.Tools)
 	mode := "dontAsk"
@@ -219,9 +219,9 @@ func walledDirRule(dir string) string { return "Read(/" + dir + "/**)" }
 
 // walledFlags is the walled launch's flags (spc-2610230813348813): hooks on,
 // so no --bare; the tools the stage holds and no others; the shell answered by
-// the approver, the only server the launch may start; and the profile's own
-// arguments.
-func (c *ClaudeCLI) walledFlags(req Request) []string {
+// the approver, the only server the launch may start; the profile's own
+// arguments; and every account-synced plugin in the login turned off.
+func (c *ClaudeCLI) walledFlags(req Request, synced []byte) []string {
 	shell := grantsShell(req.Tools)
 	mode := "dontAsk"
 	if shell {
@@ -229,6 +229,13 @@ func (c *ClaudeCLI) walledFlags(req Request) []string {
 	}
 	a := []string{"--print", "--output-format", "stream-json", "--verbose", "--permission-mode", mode}
 	a = append(a, c.profile.Args...)
+	// Every plugin the harness synced from the account into the login is turned off
+	// by name (iss-2612081401038761), from the settings the caller read and checked
+	// against the cap just before this launch, never a second read; a plugin synced
+	// since meets the launch's own judgement of its start-up report.
+	if synced != nil {
+		a = append(a, "--settings="+string(synced))
+	}
 	// The stage's file tools answer to no approver, so the walled directory is a deny rule.
 	a = append(a, "--disallowedTools="+strings.Join(append(slices.Clone(req.Denied), walledDirRule(c.profile.Dir)), ","))
 	dirs := []string{filepath.Dir(req.Brief)}
@@ -293,9 +300,14 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
 	}
+	var synced []byte
 	if c.profile != nil {
 		// A stage starts only on the settings abcd wrote.
 		if err := CheckWallSettings(*c.profile, c.approver); err != nil {
+			return Answer{}, nil, fail(Claude, ReasonRefused, "%s", err.Error())
+		}
+		var err error
+		if synced, err = syncedSettings(c.profile.Dir); err != nil {
 			return Answer{}, nil, fail(Claude, ReasonRefused, "%s", err.Error())
 		}
 	}
@@ -343,12 +355,24 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 	if tap != nil {
 		launch.stdoutTap = tap
 	}
-	res, err := launch.run(ctx, Claude, bin, c.args(req), seal, req.Dir, req.timeout())
+	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), seal, req.Dir, req.timeout())
 	tap.Close()
 	if tap != nil && req.ActivityLost != nil {
 		*req.ActivityLost = tap.loss()
 	}
 	transcript := res.transcript()
+	// A walled stage judges the plugins its own start-up report names, as the proof
+	// does, however the launch ended: one that loaded a plugin not the harness's own
+	// fails closed, whatever it did (iss-2612081401038761's stage half).
+	var unjudged error
+	if c.profile != nil {
+		var refused error
+		if refused, unjudged = judgeStagePlugins(res.stdout); refused != nil {
+			fl := fail(Claude, ReasonRefused, "%s", refused.Error())
+			keepSeen(fl, res, req.modelOr(c.model))
+			return Answer{}, transcript, fl
+		}
+	}
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that
 		// reported a limit and then waited until it was killed is that limit
@@ -384,6 +408,13 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 			effortNamed(fl, req)
 		}
 		return ans, transcript, err
+	}
+	// A stage that finished with its plugins unjudged fails as the proof would; one
+	// that failed on its own account above keeps that reason.
+	if unjudged != nil {
+		fl := fail(Claude, ReasonRefused, "%s", unjudged.Error())
+		keepSeen(fl, res, req.modelOr(c.model))
+		return Answer{}, transcript, fl
 	}
 	ans.ModelAsked, ans.PromptSHA256 = c.askedModel(req), promptSHA256(req)
 	ans.EffortAsked = req.Effort

@@ -231,9 +231,18 @@ func runStart(cmd *cobra.Command, r startRequest) error {
 		return refused(2, refusal.StartHostNotRunnable, startText("the copy of %s the session reads could not be kept: %s", loop.ConventionsFile, err.Error()))
 	}
 	hooks, left := startHooks(cmd.Root())
-	s := runner.Session{Profile: p, Bin: kept, Hooks: hooks, Conventions: convKept, Mode: r.mode, Prompt: r.prompt}
+	// The plugins synced from the account into the login are read once, and the
+	// session's settings turn off that list (iss-2612081401038761).
+	synced, err := runner.SyncedPlugins(p.Dir)
+	if err != nil {
+		return refused(2, refusal.StartWallNotHeld, startText("%s", err.Error()))
+	}
+	s := runner.Session{Profile: p, Bin: kept, Hooks: hooks, Conventions: convKept, Mode: r.mode, Prompt: r.prompt, SyncedPlugins: synced}
 	env, cleared := s.Env(os.Environ())
 	say("tools: %s; no others; no server and no server's tool; no browser tool; no plugin but the host's own", strings.Join(runner.SessionTools(), ", "))
+	if len(synced) > 0 {
+		say("plugins synced from the account into the login: %d, each turned off by name", len(synced))
+	}
 	say("hooks: abcd %s, a copy kept at %s, so an update, a rebuild or a removed worktree changes nothing this session runs", core.Version, kept)
 	say("conventions: %s, %d bytes, handed over whole as a copy only this account can read, kept at %s, as it stands at this moment", loop.ConventionsFile, len(conventions), convKept)
 	if r.mode == "" {
@@ -275,6 +284,18 @@ func runStart(cmd *cobra.Command, r startRequest) error {
 	}
 	if !runner.SessionConventionsHold(convKept, loop.ConventionsFile, conventions) {
 		return refused(2, refusal.StartWallNotHeld, startText("the copy of %s the session reads changed after the launch read it", loop.ConventionsFile))
+	}
+	// The session's settings turn off the synced plugins the start read; one the host
+	// synced into the login since would be left on, unjudged, so it opens nothing.
+	again, err := runner.SyncedPlugins(p.Dir)
+	if err != nil {
+		return refused(2, refusal.StartWallNotHeld, startText("%s", err.Error()))
+	}
+	for _, name := range again {
+		if !slices.Contains(synced, name) {
+			return refused(2, refusal.StartWallNotHeld, startText("the plugin %s was synced from the account into the login after the launch read it, "+
+				"so the session's settings would leave it on; start again, which turns it off", termsafe.Sanitize(name)))
+		}
 	}
 	say("%s", startReported(proof))
 	say("that was read from one launch with the session's arguments (in print mode, with abcd's own prompt and without a permission mode of yours), " +

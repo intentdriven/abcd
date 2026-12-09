@@ -404,6 +404,11 @@ type Session struct {
 	// Mode is the permission mode the person named and Prompt their first prompt, each ""
 	// for none.
 	Mode, Prompt string
+	// SyncedPlugins are the plugins synced from the account into the login, as the
+	// start read them once (SyncedPlugins): the settings turn off this list, never a
+	// second read of the login, so a login crossing the cap after the read cannot
+	// leave one on.
+	SyncedPlugins []string
 }
 
 // guardHold follows the guard's command in the session's PreToolUse hook: a guard
@@ -413,7 +418,8 @@ type Session struct {
 const guardHold = ` || { s=$?; if [ $s -gt 128 ]; then echo "abcd guard: FAILED TO RUN (exit $s) — the guard was stopped before it finished, so this command is held; run 'abcd ahoy' to see guard health" >&2; exit 2; fi; exit $s; }`
 
 // Settings is the session's settings, one JSON object: abcd's hooks, the host's own
-// attribution off, the built-in plugins named off, and every server's tool denied.
+// attribution off, the built-in plugins named off, every plugin synced from the account
+// into the login turned off by name (iss-2612081401038761), and every server's tool denied.
 func (s Session) Settings() []byte {
 	hooks := map[string][]hookGroup{}
 	for _, h := range s.Hooks {
@@ -427,7 +433,7 @@ func (s Session) Settings() []byte {
 		}
 		hooks[h.Event] = append(hooks[h.Event], g)
 	}
-	plugins := map[string]bool{}
+	plugins := syncedOff(s.SyncedPlugins)
 	for _, name := range sessionBuiltinPlugins {
 		plugins[name+"@builtin"] = false
 	}
@@ -527,6 +533,9 @@ func ProveSession(ctx context.Context, s Session, harness, repo string, ledger *
 	}
 	if _, err := wallProofRepository(dir); err != nil {
 		return SessionProof{}, &NoVerdictError{Detail: "its working directory could not be made a repository"}
+	}
+	if _, err := syncedPlugins(s.Profile.Dir); err != nil {
+		return SessionProof{}, err
 	}
 	marker := filepath.Join(dir, workingTreeMarker)
 	planted := map[string][]byte{
@@ -667,6 +676,9 @@ func readSessionProof(out []byte) (SessionProof, error) {
 			}
 			for _, pl := range *ev.Plugins {
 				if !pl.harnessOwn() {
+					if strings.HasSuffix(pl.Source, syncedSource) {
+						return proof, &WallError{WallPlugins, "the launch loaded the plugin " + hostName(pl.Name) + sessionSyncedRefusal}
+					}
 					return proof, &WallError{WallPlugins, "the launch loaded the plugin " + hostName(pl.Name) + ", which is not the harness's own"}
 				}
 				if switchedOff(pl) {
@@ -713,6 +725,12 @@ func readSessionProof(out []byte) (SessionProof, error) {
 	}
 	return proof, nil
 }
+
+// sessionSyncedRefusal is what a session's plugins check says of a plugin synced from the
+// account that its launch loaded all the same.
+const sessionSyncedRefusal = ", a plugin synced from the account into the login that the launch's settings did not turn off; " +
+	"start the session again, which turns off every account-synced plugin it finds in the login, " +
+	"and if the check still refuses it, turn the plugin off in the account, which syncs it into every login"
 
 // switchedOff reports whether a reported plugin is one the session's settings switch off,
 // by its name or by the source the settings name it under.

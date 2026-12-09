@@ -167,7 +167,7 @@ func loopFakeHarness(mode string) int {
 		// rejected rate_limit_event and error result its stream carries.
 		_ = os.WriteFile("halfway.txt", []byte("half done\n"), 0o600)
 		_ = os.WriteFile(field("Receipt: "), []byte(`{"schema_version": 1, "run_id": "`), 0o600)
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-3","model":"gemma-test-1"}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-3","model":"gemma-test-1","plugins":[]}`)
 		resets := os.Getenv(terminalResetEnv)
 		if resets == "" {
 			resets = "1791000000"
@@ -179,7 +179,7 @@ func loopFakeHarness(mode string) int {
 	if mode == "spentcrash" || mode == "retrycrash" || mode == "apicrash" || mode == "accountzero" {
 		// A launch past its init event that failed: having spent, stuck
 		// retrying, naming an API status, or on a zero exit with nothing spent.
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-5","model":"gemma-test-1","tools":[]}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-5","model":"gemma-test-1","tools":[],"plugins":[]}`)
 		switch mode {
 		case "spentcrash":
 			fmt.Println(`{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":4}}}`)
@@ -197,14 +197,14 @@ func loopFakeHarness(mode string) int {
 		// A login past its time limit (iss-2612071552382466): an assistant message
 		// whose error is authentication_failed, a failed result naming no API status,
 		// and exit 1. A synthetic stream, carrying no account data.
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-6","model":"gemma-test-1","tools":[]}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-6","model":"gemma-test-1","tools":[],"plugins":[]}`)
 		fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"Failed to authenticate"}]},"error":"authentication_failed","is_api_error_message":true}`)
 		fmt.Println(`{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Failed to authenticate: log in again"}`)
 		return 1
 	}
 	if mode == "startedcrash" {
 		// A launch that reached its init event and then failed.
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-4","model":"gemma-test-1"}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-4","model":"gemma-test-1","plugins":[]}`)
 		return 1
 	}
 	if mode == "notloggedin" {
@@ -282,7 +282,7 @@ func loopFakeHarness(mode string) int {
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake2","part":{"type":"step-finish","reason":"length"}}`)
 			return 0
 		}
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-2","model":"gemma-test-1"}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-2","model":"gemma-test-1","plugins":[]}`)
 		fmt.Println(`{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-2","stop_reason":"max_tokens"}`)
 		return 0
 	}
@@ -317,11 +317,11 @@ func loopFakeHarness(mode string) int {
 	case "receipt":
 		model = loopFakeReceiptModel
 	}
-	init, _ := json.Marshal(map[string]string{"type": "system", "subtype": "init", "session_id": "fake-session-2", "model": model})
+	init, _ := json.Marshal(map[string]any{"type": "system", "subtype": "init", "session_id": "fake-session-2", "model": model, "plugins": []any{}})
 	if mode == "metered" {
 		// The claude CLI 2.1's init and result events as they meter a run
 		// (internal/core/runner's real-stream fixture, reduced).
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-2","model":"claude-haiku-5-5","claude_code_version":"2.1.302"}`)
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-2","model":"claude-haiku-5-5","claude_code_version":"2.1.302","plugins":[]}`)
 		fmt.Println(`{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-2","stop_reason":"end_turn",` +
 			`"total_cost_usd":0.0038,"usage":{"input_tokens":2,"output_tokens":76,"cache_read_input_tokens":11228,"cache_creation_input_tokens":18650},` +
 			`"modelUsage":{"claude-haiku-5-5":{"provider":"firstParty"}}}`)
