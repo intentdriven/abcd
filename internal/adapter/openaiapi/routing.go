@@ -197,7 +197,7 @@ func (c *Client) decodeGeneration(raw []byte) (Generation, error) {
 	if r := d["total_cost"]; len(r) > 0 && !isNull(r) && json.Unmarshal(r, &cost) == nil && ReadableCost(cost) {
 		u.Cost = &cost
 	}
-	if u.readable() > 0 {
+	if readable(u) > 0 {
 		g.Usage = u
 	}
 	return g, nil
