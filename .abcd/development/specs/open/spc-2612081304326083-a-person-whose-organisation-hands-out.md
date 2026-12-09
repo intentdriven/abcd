@@ -113,6 +113,7 @@ invariant 29.
    - packages: internal/adapter/modelapi, internal/adapter/openaiapi
    - tests: every existing openaiapi and oracle test passes untouched; a modelapi test of the options
    - needs: none
+   - landed: 023ba8b2a437
 2. **The kind registry, every call site through it, behaviour-preserving**
    `internal/core/oracle/kinds.go` with the `openai` entry alone, and
    `call.go`, `connect.go`, `connect_guide.go`, `localpin.go`, `pin.go`,
