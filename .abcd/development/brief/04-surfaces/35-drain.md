@@ -1300,7 +1300,17 @@ on origin's default branch backs off, with a tip or without one
    its worktree and branch until the person discards it through the step verb,
    which ends the run. The run ended so still reads as handed back, never as a
    run whose landing settles the issue, so once the record changes on origin
-   the issue is re-admitted as any hand-back is.
+   the issue is re-admitted as any hand-back is. A drive says a lane handed
+   back as stuck, or as closed, in its own words, since the hand-back's home
+   names the step verb's discard, a host session's command: its line names
+   what stopped the lane from the lane's own record (a preflight that failed
+   three times in a row at land, the last exit status, the head, and that each
+   failure's output is in the drive's log; a refusal that cannot change; a
+   hold waited on past the bound; a pull request closed unmerged), and asks
+   the person to take the lane up again or discard it, in one of the drive's
+   own wordings that also says how the lane stopped. The route whole, with
+   its discard command, stays in the run's record
+   (iss-2612092210544262; dcn-2612092250406197).
 5. It reads what that lane has come to: its pull request opened (armed, or left
    open while the merge gate does not arm it), the run complete, or the lane
    handed back, which it routes (below). A pull request the forge reports

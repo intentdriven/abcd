@@ -2681,6 +2681,11 @@ func (t *terminal) sayMove(res DrainResult) {
 		if host {
 			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
 		}
+		// A lane stuck or closed is said and asked in the drive's own words
+		// (handback_lane.go), whatever its home names.
+		if a, why, ok := t.laneBack(r, run); ok {
+			ask, said = a, fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, why)
+		}
 		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
 			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
 			Detail: detail, Host: host, Sentence: "handed back: " + said})
