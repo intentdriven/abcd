@@ -102,7 +102,7 @@ documentation differ, the probe wins.
   `write_file` deny rules to what a command itself reads and writes; whether
   its rule vocabulary has a path pattern that covers a folder while leaving one
   inside it open; whether agy logs its settings; where a home's sign-in lies and what the sign-in writes into
-  the profile; whether agy expands an `@[label](path)` include in `AGENTS.md`
+  the profile; whether agy expands an include (`@[label]` then a path) in `AGENTS.md`
   that leaves the tree; whether agy honours an allow rule in its own
   `settings.json` beside `--settings`; whether agy loads a customization folder
   that appears in the tree during a run; which process a hook runs under;
@@ -239,7 +239,7 @@ documentation differ, the probe wins.
   is not read by the guard and could have written it. Every `AGENTS.md` and
   `GEMINI.md` agy would read is listed in the run's record as repository rules
   read; the launch reads each as data, and refuses one holding an
-  `@[label](path)` include that resolves, through links, outside the tree,
+  include (`@[label]` then a path) that resolves, through links, outside the tree,
   naming the include, since agy documents expanding such includes and an
   expanded file reaches the model with no tool call for the hook to see
   (dcn-2612081327565946). Until the seal step lands, the adapter refuses every

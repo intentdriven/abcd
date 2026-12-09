@@ -101,7 +101,7 @@ only on these four terms.
    cannot be kept out (for agy: `AGENTS.md` and `GEMINI.md`) are accepted, and
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
-   the guard. One holding an include (for agy, `@[label](path)`) that
+   the guard. One holding an include (for agy, `@[label]` then a path) that
    resolves, through links, outside the tree is refused, since an expanded
    file reaches the model with no tool call (dcn-2612081327565946). Accepting them is a step down from the claude and opencode
    runners, which keep the repository's instructions out (dcn-2610161624025493
