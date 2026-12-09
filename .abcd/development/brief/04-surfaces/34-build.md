@@ -1141,7 +1141,8 @@ does, and the fix brief names it as undecided, so the lane never lands on an
 audit that decided nothing (ruling DQ1a, 2026-09-29: an undecided audit reopens
 the work, never closes like a pass). A return the loop reads but cannot take as
 a verdict its request issued is refused, records no verdict, starts no fix round
-and counts against nothing (itd-50, criterion 5). Handed in finished, it writes
+and counts against nothing (itd-50, criterion 3, first written as 5). Handed
+in finished, it writes
 one line in the run record at the `audit-inconclusive` stage, naming the lane,
 the round, the return's path and the sha256 of its bytes with at most 200 bytes
 of the reason, once per lane and round whatever return is handed in. A return
@@ -1196,8 +1197,9 @@ started, a `pick` line naming the pick falsified (itd-2609211116005482), the
 intent's grounds entry left as written. The run starts nothing further for the
 lane: every later step is refused at the `handed-back` stage naming the
 hand-back, and building the intent again resumes the run and says the same.
-Moving the intent to `drafts/` with its replan reason (itd-50, criterion 3) is
-not made by this build.
+Moving the intent to `drafts/` with its replan reason (itd-50's criterion 3 as
+first written, moved to itd-2612090409554137 by dcn-2612090409472166) is not
+made by this build.
 
 **The tier each round asks for** (itd-2609170822093401, Decision 1 and
 criterion 10; spc-2609251028149555). Each validator a round hands out is asked

@@ -18,6 +18,8 @@ impact: additive
 # The Audit Loop Drives An Intent To Acceptance — Or Calls For A Replan
 
 > **Re-scoped on 2026-09-21** by the product thinker: the loop is the last stage of `abcd build` (itd-2609201916151817), not a per-intent mode. After the fidelity audit, a not-met verdict starts a fix round with a fresh implementer, bounded by the pace rule's fix-round count; exhaustion hands the intent back as unachievable, reopened to drafts with the reason. The press release and scope below are read through this paragraph and the Decisions section.
+>
+> **Narrowed on 2026-12-09** by the technical facilitator (dcn-2612090409472166): the replan hand-back to drafts and the hand verification, criteria 3 and 4 as first written, moved to the draft itd-2612090409554137, which builds on this intent. This intent delivers the fix round, its bound and the unreadable audit.
 
 
 ## Press Release
@@ -45,7 +47,7 @@ This intent is **project-agnostic**: every abcd project ships intents whose deli
 
 - **Every intent the run ships goes through it**: the loop is the last stage of `abcd build` (itd-2609201916151817), after the fidelity audit, not a mode the facilitator elects per intent (Decision 1, which supersedes the grill's `audit_mode` frontmatter and its `record-only` default).
 - **A not-met or undecided criterion starts a fix round**: a fresh implementer briefed on the criteria that did not pass, then a re-audit against the same acceptance criteria, until they read `MET` (Decisions 2 and 5). This mirrors the implementation-grain fix loop, whose validators return `SHIP` or `FIX FIRST` (and `APPROVE`, `BLOCK` or `NEEDS-INPUT`), lifted to the intent grain.
-- **The rounds are bounded by the pace rule's fix-round count**: `--fix-rounds <n>` on `abcd build`, `pace.fix_rounds` in the configuration layers, bundled 3 (Decision 6). Exhausting it with a criterion still not met, or a criterion judged unmeetable as written, ends the lane unachievable.
+- **The rounds are bounded by the pace rule's fix-round count**: `--fix-rounds <n>` on `abcd build`, `pace.fix_rounds` in the configuration layers, bundled 5 (Decision 6, as raised on 2 December 2026). Exhausting it with a criterion still not met, or a criterion judged unmeetable as written, ends the lane unachievable.
 - An audit that returns no verdict the loop can read starts no fix round and counts nothing against the budget.
 
 ### A terminal `UNACHIEVABLE` outcome + replan invitation
@@ -53,11 +55,13 @@ This intent is **project-agnostic**: every abcd project ships intents whose deli
 - A new terminal audit outcome distinct from `NOT_MET`: *the intent as written cannot be met*. It bounds the loop (a loop-to-acceptance intent that exhausts its budget or is judged unachievable terminates here rather than thrashing).
 - `UNACHIEVABLE` **summons a replan**: it surfaces an explicit invitation for the product thinker and facilitator to revisit the intent together (re-open to `drafts/`, or a dedicated replan surface — decided at plan). It is never an automatic rollback and never a silent give-up.
 - Generalises spc-31 (predecessor store)'s one-off `HOLD` outcome (flag-for-follow-up, never auto-rollback) into a first-class loop-exit state.
+- The replan hand-back to `drafts/` moved to itd-2612090409554137 (dcn-2612090409472166); here an unachievable lane stops and starts nothing further.
 
 ### Manual verification gated on machine-acceptance
 
 - The product thinker's manual verification of an intention runs **only after every machine-checkable criterion reads `MET`**. Verification is the last gate, not the first line of defence.
 - Manual sign-off is recorded as a **verification receipt** distinct from the machine verdict of record — so "the machine says MET" and "the product thinker confirms the intention is satisfied" are separately auditable.
+- Moved to itd-2612090409554137 (dcn-2612090409472166); this intent builds no hand verification.
 
 ## What's Out Of Scope
 
@@ -78,9 +82,9 @@ We expect a bounded fix round after the audit to turn most not-met verdicts into
 
 - **Given** a `build` lane whose fidelity audit returns not-met or undecided (inconclusive) on any criterion, **when** the verdict is recorded, **then** a fix round starts with a fresh implementer briefed on those criteria, and the audit re-runs after it.
 - **Given** the pace rule's fix-round count is exhausted with a criterion still not met, or the auditor judges a criterion unmeetable as written, **when** the loop reaches that point, **then** the lane stops with the verdict unachievable and starts nothing further.
-- **Given** an unachievable verdict, **when** the loop hands back, **then** the intent is moved to `drafts/` carrying `replan_reason` and its audit notes, the spec stays open, and the run's summary lists it for a replan.
-- **Given** every machine-checkable criterion reads met, **when** the lane reaches its landing, **then** the product thinker is offered a hand verification and the answer is recorded as a grounds entry on the intent in their words; a rejection of the criteria themselves reopens the intent as above.
 - **Given** an audit that returns no verdict the loop can read (a malformed or unreachable reviewer), **when** the loop processes it, **then** no fix round starts, nothing counts against the budget, and the run names the inconclusive audit in its summary.
+
+The replan hand-back and the hand verification, criteria 3 and 4 as first written, moved to itd-2612090409554137 (dcn-2612090409472166); the criterion above, first written as 5, is now the third.
 
 ## Resolved (grill 2026-06-02)
 
@@ -98,13 +102,13 @@ Ruled by the product thinker on 2026-09-21, in the interview that gave this inte
 
 1. **The loop is `build`'s last stage**, not a per-intent mode; every intent the run ships goes through it.
 2. **An iteration is a fix round** (fresh implementer plus re-audit), bounded by the pace rule's count; exhaustion, or a criterion judged unmeetable, is unachievable.
-3. **Unachievable reopens the intent to drafts** with the reason and its audit notes.
-4. **Hand verification is a grounds entry** in the product thinker's words, not a separate receipt.
+3. **Unachievable reopens the intent to drafts** with the reason and its audit notes (carried by itd-2612090409554137 since dcn-2612090409472166).
+4. **Hand verification is a grounds entry** in the product thinker's words, not a separate receipt (carried by itd-2612090409554137 since dcn-2612090409472166).
 
 Ruled by the product thinker on 2026-09-29, in autonomous run A's rulings (DQ1a and DR1):
 
-5. **An undecided audit reopens the work** (ruling DQ1a, on iss-2608290820473197): a criterion the audit could not decide fails the round exactly as a not-met one does, so the lane goes back to a fresh implementer with the finding and never lands on it. This supersedes the grill's reading that an inconclusive verdict stays fail-closed with no fix round: criterion 1 now names it, and criterion 5 is the audit that returns no verdict the loop can read, which starts no fix round and counts for nothing.
-6. **The fix-round count is a per-run value set beside the pace** (ruling DR1): `--fix-rounds <n>` on `abcd build`, `pace.fix_rounds` in the configuration layers, bundled 3.
+5. **An undecided audit reopens the work** (ruling DQ1a, on iss-2608290820473197): a criterion the audit could not decide fails the round exactly as a not-met one does, so the lane goes back to a fresh implementer with the finding and never lands on it. This supersedes the grill's reading that an inconclusive verdict stays fail-closed with no fix round: criterion 1 now names it, and criterion 5 (now the third) is the audit that returns no verdict the loop can read, which starts no fix round and counts for nothing.
+6. **The fix-round count is a per-run value set beside the pace** (ruling DR1): `--fix-rounds <n>` on `abcd build`, `pace.fix_rounds` in the configuration layers, bundled 3, raised to 5 by the product thinker's ruling of 2 December 2026 (iss-2612021201375528).
 
 ## SOTA
 

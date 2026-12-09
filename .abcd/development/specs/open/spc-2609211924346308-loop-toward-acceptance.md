@@ -11,7 +11,9 @@ production_mode: hand-written
 
 The design record for itd-50 as re-scoped on 2026-09-21: the audit-driven
 fix round as the last stage of `abcd build`, bounded by the pace rule,
-handing an unachievable intent back to drafts.
+ending an unachievable lane. Narrowed on 2026-12-09 (dcn-2612090409472166): the hand-back to
+drafts and the hand verification moved to the draft itd-2612090409554137, and this spec
+delivers itd-50's three remaining criteria.
 
 ## Scope
 
@@ -23,22 +25,15 @@ handing an unachievable intent back to drafts.
 2. **The bound**: the pace configuration's fix-round count (itd-2609201925079472)
    read per lane; the state file counts rounds; exhaustion, or an auditor
    verdict of unmeetable-as-written, sets `unachievable` (criterion 2).
-3. **The hand-back**: the intent is moved `planned/ → drafts/` under the
-   intent store's lock with `replan_reason: <text>` written and the audit
-   notes kept; the spec stays open; the run record and the summary list it
-   (criterion 3).
-4. **The hand verification**: when every checkable criterion reads met, the
-   loop's step interface returns a `verify` step naming the intent; the
-   host asks the product thinker one question; the answer is written with
-   `intent ready --grounds "<pursued|declined>: <their words>"`; declined
-   reopens as in 3 (criterion 4).
-5. **Inconclusive**: no fix round, no count, one line in the summary
-   (criterion 5).
+3. **Inconclusive**: no fix round, no count, one line in the summary
+   (criterion 3, first written as 5).
 
 ## Out of scope
 
 - A per-intent `audit_mode`; the loop applies to every lane.
 - A verification receipt schema; the grounds entry is the record.
+- The hand-back to drafts with `replan_reason`, and the hand verification
+  at the landing (criteria 3 and 4 as first written): moved to itd-2612090409554137 (dcn-2612090409472166).
 
 ## Footprint
 
@@ -47,11 +42,12 @@ handing an unachievable intent back to drafts.
 
 ## Approach
 
-Three additions to the implement spec's state machine (`fix-round`,
-`unachievable`, `verify`), the fix brief renderer beside the lane brief
-renderer, and the hand-back write in `internal/core/intent` (a bucket move
-the reclassify verb of itd-34 can also make). The auditor's request gains an
-"unmeetable as written" verdict value the ingest validates.
+Two additions to the implement spec's state machine (`fix-round` and
+`unachievable`), and the fix brief renderer beside the lane brief renderer.
+The auditor's request gains an "unmeetable as written" judgement the ingest
+validates, delivered as a reason on a NOT_MET criterion. The `verify` step and
+the hand-back write in `internal/core/intent` went with criteria 3 and 4 to
+itd-2612090409554137.
 
 ## How the criteria are satisfied
 
@@ -59,13 +55,15 @@ the reclassify verb of itd-34 can also make). The auditor's request gains an
 | --- | --- |
 | 1 fix round after not-met, re-audit | scope 1 |
 | 2 bounded; unachievable | scope 2 |
-| 3 reopened to drafts with the reason | scope 3 |
-| 4 hand verification as a grounds entry | scope 4 |
-| 5 inconclusive counts for nothing | scope 5 |
+| 3 (first written as 5) inconclusive counts for nothing | scope 3 |
+
+Criteria 3 and 4 as first written (reopened to drafts with the reason; hand
+verification as a grounds entry) moved to itd-2612090409554137 (dcn-2612090409472166).
 
 ## Progress
 
-The spec stays open until every criterion has landed.
+Every criterion this spec now carries has landed. The spec closes, and
+itd-50 ships, when lane-1 of run-2612090107083784 lands.
 
 - **Landed: criterion 1.** The validate stage of `abcd build`
   (`internal/core/implement/loop/validate.go`, spc-2609202134338445 piece 8)
@@ -74,7 +72,8 @@ The spec stays open until every criterion has landed.
   Under ruling DQ1a (decision 5) an undecided criterion fails the round as a
   not-met one does, and the fix brief names it as undecided.
 - **Landed: criterion 2.** The bound: the run's fix-round cap
-  (`--fix-rounds`, `pace.fix_rounds`, bundled 3; decision 6) is resolved with
+  (`--fix-rounds`, `pace.fix_rounds`, bundled 5 since the product thinker's
+  ruling of 2 December 2026, iss-2612021201375528, first 3 by decision 6) is resolved with
   the pace and kept in the run's state, and a round that does not pass once
   the lane has taken the cap stops the lane at the `handed-back` stage with the
   verdict unachievable and the last round's findings; the run starts nothing
@@ -88,20 +87,13 @@ The spec stays open until every criterion has landed.
   as the grill left it. A round whose audit states one hands the lane back
   unachievable at once, whatever fix rounds the cap leaves, naming each such
   criterion and its reason (`internal/core/implement/loop/validate.go`).
-- **Not built: criterion 3.** The hand-back leaves the intent in `planned/`.
-  The landing (spc-2609202134338445 piece 9, landed) carries records to the
-  default branch only on a validated lane's branch, and a handed-back lane
-  never lands, so the move to `drafts/` with `replan_reason` has no way to the
-  default branch; the loop never writes the checkout a run was started from
-  (`pickcommit.go`). It waits on a records landing of its own for a
-  handed-back intent lane (the failed work kept, the move committed on a
-  branch from the default branch, and pushed through the landing's preflight,
-  pull request and merge gate), which no record plans yet.
-- **Not built: criterion 4**, the hand verification. It needs a step at the
-  landing that waits on the product thinker's answer, which the loop does not
-  have (every await it hands out is an agent's), and its rejection reopens the
-  intent as criterion 3 does.
-- **Landed: criterion 5.** An audit return the loop reads but cannot take as a
+- **Moved: criteria 3 and 4 as first written** (the hand-back to drafts
+  with `replan_reason`, and the hand verification) went to itd-2612090409554137 (dcn-2612090409472166) after
+  the intent auditor judged both not met in two rounds of this lane. The
+  first waits on a records-only landing for a handed-back lane, the second on
+  a loop step that waits on the person's answer; neither exists. Until then a
+  handed-back lane leaves its intent in `planned/`.
+- **Landed: criterion 3 (first written as 5).** An audit return the loop reads but cannot take as a
   verdict its request issued is refused, records no verdict, starts no fix
   round and counts against nothing. Handed in finished, by `implement receipt`
   or by a drive's runner, it writes one line in the run's record at the
