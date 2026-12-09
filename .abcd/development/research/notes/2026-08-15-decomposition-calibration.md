@@ -3176,3 +3176,23 @@ The proposal: a person whose organisation issues Vertex AI keys, and no Gemini A
 Verdict: SPLIT. Typed links: refines itd-2609081951381895; builds on itd-2609221009495079. No reversal is flagged: the ADR extends adr-2609300107513982 and changes none of its decisions.
 
 Grade: the first routing put the drain's reviewers inside the capability, as the filed press release said; the plan's read of the seams found that the reviewers and the builder are runner agents the API adapter cannot reach, and the scope decision dcn-2612081252049465 moved them to their own draft. The other rows survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
+## 2026-12-09: abcd vouches that every harness it supports does the same things (planned with the technical facilitator on auto)
+
+The proposal, from the product thinker's direction (dcn-2612090322126851): abcd's plugin reaches Antigravity and opencode first, then Codex and DeepSeek's own harness; the Antigravity plugin carries exactly the reference host's functionality by the end of the surge, and from then on a change to one host that the other lacks is a parity failure. itd-22, a draft since the rebuild, was planned to carry the shared machinery.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the parity manifest, the host profile seam, the ladder and host states, the parity check and gate, the conformance suite, the docs skeleton | capability | itd-22 |
+| abcd's plugin on Antigravity at full parity | capability | itd-2612090324119649, new draft |
+| abcd's plugin on opencode at parity | capability | itd-2612090324124914, new draft |
+| a Codex runner, then its plugin at parity | capability | itd-2612090324132384, new draft |
+| a runner for DeepSeek's harness, then its plugin at parity | capability | itd-2612090324148809, new draft |
+| every supported host carries every surface entry, checked on every change | trust rule | adr-2612090323109607, extending adr-39, and a brief invariant written by the step that lands the gate |
+| the manifest's ids, the profile interface, the report's shape | plumbing | the spec and the brief's internals chapter, at its steps |
+
+The product thinker's rulings that came with the proposal (runners first, dcn-2612090322585526; OpenRouter as the stand-in, dcn-2612090322581739) are recorded as decisions, not routed as parts.
+
+Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waits on iss-2612090324565967 because that intent is not yet on the default branch. No reversal is flagged.
+
+Grade: pending, the product thinker is away; the routing of the per-host parts follows adr-39 rule 6 and the product thinker's ordering. The lexical match at filing linked the opencode draft to the Antigravity draft and the DeepSeek draft to the Codex draft as duplicates; both links were wrong (distinct hosts sharing a template) and were removed. The two plan reviews moved the routing once: the first table typed the parity rule a trust rule with no invariant and carried the rulings as rows of a fifth type; the rule now takes its invariant when its gate lands.

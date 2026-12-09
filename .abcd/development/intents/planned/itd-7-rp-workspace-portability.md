@@ -101,5 +101,5 @@ _Empty. Populated by intent-fidelity-reviewer when intent moves to shipped/._
 
 ## References
 
-[itd-22]: ../drafts/itd-22-harness-portability.md "itd-22 — harness portability"
+[itd-22]: itd-22-harness-portability.md "itd-22 — harness portability"
 [itd-6]: ../shipped/itd-6-rp-mcp-only-integration.md "itd-6 — RP-only integration via MCP"

@@ -1,0 +1,63 @@
+---
+id: itd-2612090324148809
+slug: a-team-that-works-in-deepseek-s-own
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2609201916056194]
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+blocked_by: [itd-22]
+---
+
+# abcd runs DeepSeek's coding harness as a sandboxed agent, then brings its plugin there at parity
+
+## Press Release
+
+> A team that works in DeepSeek's own coding-agent harness can have abcd start it as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin there and get everything the reference plugin gives, vouched for by abcd's parity check on every change.
+
+## Why This Matters
+
+The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugin comes to DeepSeek's own coding-agent harness after Antigravity and opencode, and that runners come first (dcn-2612090322585526). This is filed now as a draft and is not planned until Antigravity and opencode are supported.
+
+## Mechanism
+
+> _Prompted (the claim-recording gradient): why the authors expect this to work, as a falsifiable "we expect X because Y" — not the outcome restated. Replace this line with the claim, or with the exact token `None stated.` alone on its line to record the claim as considered and declined._
+
+## Scope Conditions
+
+> _Required (the claim-recording gradient): the population, platform, scale, or assumptions this claim holds under, one per top-level bullet — `abcd intent plan` stamps each with a persistent identity. Replace this line with those bullets, or with the exact token `None stated.` alone on its line._
+
+## Acceptance Criteria
+
+> _Seeded proposals, confirmed at planning._
+
+- **Given** the harness enabled as a runner, **when** a lane's implementer runs on it, **then** every tool call reaches abcd's guard.
+- **Given** the parity manifest and the harness's adaptor, **when** `abcd lint parity` runs, **then** the harness is reported `supported` with no missing entry.
+
+## What's In Scope
+
+- A runner for DeepSeek's harness: the harness started headless as a builder or reviewer, sealed and held to abcd's guard, with receipts naming the model and its tokens.
+- That harness's adaptor under itd-22 and the change that declares it `supported`.
+- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+
+## What's Out of Scope
+
+- DeepSeek's models reached through OpenRouter, which stay on the OpenRouter route inside the existing runners (dcn-2612090322581739).
+- Which work stays on the reference host (dcn-2612090322585526).
+
+## Open Questions
+
+- Which harness this is, by name and version, and whether it offers a headless mode, a hook contract and a plugin format; none is recorded yet, so the draft names it by its maker only.
+- Whether its repository customizations can be switched off (the rule the antigravity runner intent, itd-2612081252093459, sets for such a harness applies where they cannot).
+
+## Typed Links
+
+- builds on itd-22, recorded as `blocked_by`; builds on itd-2609201916056194 (the runner seam).
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._

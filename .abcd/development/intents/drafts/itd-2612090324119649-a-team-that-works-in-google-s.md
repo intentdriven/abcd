@@ -1,0 +1,73 @@
+---
+id: itd-2612090324119649
+slug: a-team-that-works-in-google-s
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: []
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+blocked_by: [itd-22]
+---
+
+# abcd's plugin for Antigravity does everything its reference plugin does
+
+## Press Release
+
+> A team that works in Google's Antigravity installs abcd's plugin there and gets everything abcd's Claude Code plugin gives: every command, every agent and every hook, writing the same records and holding the same checks. abcd vouches for it on every change: a command, an agent or a hook added for one host arrives on the other in the same change, or the change does not land, so the two plugins never drift apart.
+
+## Why This Matters
+
+The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end of the current development surge an abcd plugin for Antigravity carries exactly the functionality of the reference host's plugin, and that from then on the two develop at the same speed: a change to one that the other lacks is a parity failure. itd-22 builds the shared machinery (the parity manifest derived from the plugin surface, the host profile seam, the adaptor ladder and the gate, adr-2612090323109607). This intent is Antigravity's adoption under adr-39 rule 6: the adaptor that maps every manifest entry onto Antigravity's own forms, the plugin it emits, and the change that declares Antigravity supported, after which the gate holds both hosts level on every change.
+
+## Mechanism
+
+> _Prompted (the claim-recording gradient): why the authors expect this to work, as a falsifiable "we expect X because Y" — not the outcome restated. Replace this line with the claim, or with the exact token `None stated.` alone on its line to record the claim as considered and declined._
+
+## Scope Conditions
+
+> _Required (the claim-recording gradient): the population, platform, scale, or assumptions this claim holds under, one per top-level bullet — `abcd intent plan` stamps each with a persistent identity. Replace this line with those bullets, or with the exact token `None stated.` alone on its line._
+
+## Acceptance Criteria
+
+> _Seeded proposals, confirmed at planning._
+
+- **Given** the parity manifest and Antigravity's adaptor, **when** `abcd lint parity` runs, **then** Antigravity is reported `supported` with no missing entry.
+- **Given** the parity manifest and Antigravity's adaptor, **when** `abcd lint parity` runs, **then** Antigravity's report lists no degradation.
+- **Given** a command added to the reference host's plugin with no Antigravity counterpart, **when** the precheck runs, **then** it fails naming the command and Antigravity.
+- **Given** the emitted plugin installed for a person, **when** the install finishes, **then** no file was written inside any repository's tree.
+
+## What's In Scope
+
+- Antigravity's host profile behind itd-22's seam: agy's documented hook contract (its `PreToolUse` answer of `allow`, `deny`, `ask` or `force_ask`, a shallow `overwrite`, strict parsing) and every other event agy documents, mapped from the reference host's events.
+- The emitter: Antigravity's plugin generated from the reference host's files, every command, agent, skill and hook event given its counterpart in agy's own forms (workflows or skills, subagents, `hooks.json`), never written by hand.
+- Installation at the user level, so the repository's tree holds no Antigravity customization folder (the antigravity runner, itd-2612081252093459, refuses a tree that does).
+- A live check on a signed-in profile, saved as a dated research note naming agy's version, as the evidence of the close (dcn-2612090322591660).
+- Antigravity's own page in the per-host docs folder itd-22's skeleton opens.
+- The change that declares Antigravity `supported`, with no missing entry and no degradation (dcn-2612090323588436).
+- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+
+## What's Out of Scope
+
+- The antigravity runner, which starts agy as a sandboxed agent: itd-2612081252093459, which comes first (dcn-2612090322585526).
+- Driving agy through its agent client protocol, which the antigravity runner's records leave for later.
+- Which work stays on the reference host, such as security review: a later question to the product thinker, on the runner and parity evidence (dcn-2612090322585526).
+
+## Open Questions
+
+- Where agy loads a user-level plugin from, and whether every reference hook event has an agy counterpart: agy 1.5.26's bundled `hooks.md` documents `PreToolUse`; the other eleven events the reference host's `hooks/hooks.json` wires need a counterpart each, natively or through another seam, since no degradation is accepted on this host.
+- Whether a reference command maps to an agy workflow or an agy skill, judged by which one a person invokes by name the way the reference host's slash commands are.
+- How the installed plugin and the antigravity runner's sealed profile stay apart: the runner's profile must not load the person's plugin, and the plugin must never be written into the tree the runner checks.
+
+## Typed Links
+
+- builds on itd-22 (the parity machinery), recorded as `blocked_by`.
+- waits on itd-2612081252093459 (the antigravity runner), which is in review and not yet on the default branch, so the edge is held by iss-2612090324565967 until it lands (dcn-2612090323588436).
+- refines adr-39 rule 6 for one host.
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._

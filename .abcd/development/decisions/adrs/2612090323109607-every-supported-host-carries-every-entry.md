@@ -1,0 +1,111 @@
+---
+id: adr-2612090323109607
+slug: every-supported-host-carries-every-entry
+status: proposed
+date: 2026-12-09
+supersedes: null
+superseded_by: null
+related_intents: [itd-22, itd-113]
+related_rfcs: []
+related_adrs: [adr-23, adr-39]
+---
+
+# ADR-2612090323109607: Every supported host carries every entry of abcd's plugin surface, checked on every change
+
+## Context
+
+[adr-39](0039-host-tier-policy.md) sets the host tiers: the MCP front door as
+the floor, the current plugin host as the reference implementation, an
+adaptor ladder per host, and one parity conformance suite whose passing is the
+only ground for writing "supports host X" in the present tense. It says what
+the suite proves and leaves open when it runs and what it fails on.
+
+On 2026-12-09 the product thinker's direction, relayed to the planning of
+itd-22, made that question binding (dcn-2612090322126851): abcd's plugin goes to
+Antigravity and opencode first, then Codex and DeepSeek's own harness; by the
+end of the current development surge an Antigravity plugin carries exactly the
+reference host's functionality; and from then on the two develop at the same
+speed, so a change to one that the other lacks is a parity failure.
+
+A suite run at a release, or a report written by hand, cannot hold that rule:
+a command added on a Tuesday would merge with no counterpart and be found, at
+best, at the next cut. The rule needs a failure on the change that opens the
+gap, and a definition of "the functionality" that no one can quietly narrow.
+
+The plugin surface already has one resolver: the launch bundler's
+install-surface resolver (`internal/core/launch/installsurface.go`) reads what
+a harness would register from the reference host's files (`commands/**/*.md`,
+`agents/*.md`, `skills/*/SKILL.md`, `hooks/hooks.json` and the manifest's keys).
+
+## Decision
+
+We will hold every supported host to the reference host's plugin surface
+mechanically, on every change.
+
+1. **The parity manifest is derived, never written.** It is the list of
+   entries the install-surface resolver declares: every command, every agent,
+   every skill, every hook event and every token of a hook event's matcher,
+   each with a stable id. It is computed when a check runs and is stored
+   nowhere, so an entry cannot be added to the reference host, nor a matcher
+   widened, without the change appearing in it.
+2. **Every declared host maps every entry, from what it generates.** A host's
+   emitter, in the front-door tier beside its hook profile, generates its
+   plugin's artefacts from this tree on every check, so an edited page reaches
+   every host in the same change, and gives each manifest entry a counterpart at a rung of adr-39's ladder (the host's own
+   plugin format, another native seam, or the MCP floor), or names it missing.
+   A counterpart that cannot do all the entry does is a degradation: it states
+   what the host cannot do and names an issue in the open ledger
+   (dcn-2612090323004088). An artefact a host's plugin carries that maps to no
+   manifest entry is host-only functionality, and is refused the same way, so
+   parity binds in both directions. A host declares whether it accepts any
+   degradation; one that accepts none fails on the first
+   (dcn-2612090333469548).
+3. **A host is in one of three states.** `reference` (the host whose files the
+   manifest is read from), `adopting` (its gaps are reported and fail
+   nothing), and `supported`. A host's state, and whether it accepts any
+   degradation, are each set by a decision record opening with a fixed line,
+   and its declaration must equal the latest such record; a move from
+   supported to adopting, or from no degradation to accepting them, needs a
+   record a person took, not one taken on auto (dcn-2612090333469548). A host is
+   declared supported only by the change that makes its check pass, and only
+   then may a page or a release note say abcd supports it.
+4. **A gap on a supported host fails the gate.** A missing counterpart, a
+   degradation with no open issue, or a host-only artefact on a supported host
+   fails the precheck's audit tests and CI, on the change that opens it. No
+   baseline admits a missing function on a supported host.
+
+These terms bind the build of itd-22 and of every per-host adoption intent now,
+and are enforced from the moment itd-22's spec lands its gate; nothing enforces
+them yet, and no host other than the reference host is declared.
+
+## Alternatives Considered
+
+- **A parity report at each release cut, read by a person.** Rejected: a gap
+  merges and ships unseen until the cut, and the product thinker's same-speed
+  rule is about the change, not the release.
+- **A hand-maintained list of what each host supports.** Rejected: the list
+  and the surface drift apart the first time a command is added, which is
+  exactly the failure the rule exists to catch (adr-5, derive don't store).
+- **A baseline of accepted gaps, as the MCP conformance framework keeps.**
+  Kept only for degradations, each naming an open issue; refused for a missing
+  function on a supported host, since a baseline entry there would be the quiet
+  pass loud staging forbids.
+- **Chosen: a derived manifest, a per-host map, and a gate on every change.**
+  The check is cheap because it needs no harness installed; live runs on a
+  host's own harness stay evidence beside it (dcn-2612090322593978).
+
+## Consequences
+
+- Adding or changing a command, an agent, a skill or a hook event on the
+  reference host means its counterpart on every supported host is generated
+  again in the same change, or the change does not pass the gate. Development on a supported host is slower
+  per change and never falls behind.
+- The reverse holds too: a host cannot grow a function the reference host
+  lacks; a function wanted on one host first is added to the surface for all.
+- Each per-host adoption intent (adr-39 rule 6) ends by declaring its host
+  supported, which is the only way the present-tense claim becomes true.
+- A host difference that is real (a host with no counterpart for an event)
+  stays visible as a degradation with an open issue for as long as it exists.
+- The MCP floor rung is declared now and holds no counterpart until itd-113
+  wires the MCP front door; a counterpart at that rung before then is reported
+  missing.

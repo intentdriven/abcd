@@ -1,0 +1,70 @@
+---
+id: itd-2612090324124914
+slug: a-team-that-works-in-opencode-installs
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2609201916056194]
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+blocked_by: [itd-22]
+---
+
+# abcd's plugin for opencode does everything its reference plugin does
+
+## Press Release
+
+> A team that works in opencode installs abcd's plugin there and gets everything abcd's Claude Code plugin gives: every command, every agent and every hook, writing the same records and holding the same checks. Where opencode cannot do something the reference plugin does, abcd says so by name and keeps an open issue for it, and its parity check vouches for the rest on every change.
+
+## Why This Matters
+
+The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugin comes to opencode second, after Antigravity, and that abcd vouches every host it supports does the same things. opencode's runner already ships (itd-2609201916056194), so runners-first is met (dcn-2612090322585526). This intent is opencode's adoption under adr-39 rule 6: the adaptor that maps every parity manifest entry onto opencode's own forms, the plugin it emits, and the change that declares opencode supported under adr-2612090323109607.
+
+## Mechanism
+
+> _Prompted (the claim-recording gradient): why the authors expect this to work, as a falsifiable "we expect X because Y" — not the outcome restated. Replace this line with the claim, or with the exact token `None stated.` alone on its line to record the claim as considered and declined._
+
+## Scope Conditions
+
+> _Required (the claim-recording gradient): the population, platform, scale, or assumptions this claim holds under, one per top-level bullet — `abcd intent plan` stamps each with a persistent identity. Replace this line with those bullets, or with the exact token `None stated.` alone on its line._
+
+## Acceptance Criteria
+
+> _Seeded proposals, confirmed at planning._
+
+- **Given** the parity manifest and opencode's adaptor, **when** `abcd lint parity` runs, **then** opencode is reported `supported` with no missing entry.
+- **Given** an entry opencode can only partly serve, **when** `abcd lint parity` runs, **then** the report shows it as a degradation naming its open issue.
+- **Given** a runner launch on opencode, **when** the installed plugin exists in the person's opencode configuration, **then** the launch loads no part of it.
+
+## What's In Scope
+
+- opencode's host profile behind itd-22's seam. opencode's plugins are code modules that run in its own process (adr-39's context), so a hook counterpart is a small shim that hands each event to the binary and maps its answer back.
+- The emitter: opencode's commands, agents and plugin generated from the reference host's files.
+- Every entry mapped; a counterpart that cannot do all the entry does is a degradation naming an open issue (dcn-2612090323004088).
+- A live check against an installed opencode, saved as a dated research note naming its version.
+- opencode's own page in the per-host docs folder.
+- The change that declares opencode `supported`.
+
+## What's Out of Scope
+
+- The opencode runner, which shipped with itd-2609201916056194.
+- Driving opencode through its server's session endpoints, which the runner names as a later adapter.
+
+## Open Questions
+
+- The shim's language: opencode loads plugin modules, so whether the shim is a file abcd ships as it ships its hook scripts, and how it is pinned and verified like the hook binary (invariant 12).
+- Which of the reference host's twelve hook events opencode can raise, and which become degradations with open issues.
+- Whether the runner's seal keeps this plugin out of a runner launch: `--pure` blocks plugin modules, but the owner's global configuration still applies, so user-level commands and agents the emitter installs may load in a runner launch.
+- ahoy's install and guard-health checks, which read the reference host's files today, for opencode.
+
+## Typed Links
+
+- builds on itd-22 (the parity machinery), recorded as `blocked_by`.
+- builds on itd-2609201916056194 (the opencode runner).
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._

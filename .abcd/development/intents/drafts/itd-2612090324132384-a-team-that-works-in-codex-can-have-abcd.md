@@ -1,0 +1,64 @@
+---
+id: itd-2612090324132384
+slug: a-team-that-works-in-codex-can-have-abcd
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2609201916056194]
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+blocked_by: [itd-22]
+---
+
+# abcd runs Codex as a sandboxed agent, then brings its plugin to Codex at parity
+
+## Press Release
+
+> A team that works in Codex can have abcd start Codex as a sandboxed agent for its builders and reviewers, held to abcd's guard like every other runner, and then install abcd's plugin in Codex and get everything the reference plugin gives, vouched for by abcd's parity check on every change.
+
+## Why This Matters
+
+The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that after Antigravity and opencode, abcd's plugin comes to Codex, and that runners come first (dcn-2612090322585526): abcd must be able to start Codex as a sandboxed agent before its plugin is built to parity. This is filed now as a draft and is not planned until Antigravity and opencode are supported.
+
+## Mechanism
+
+> _Prompted (the claim-recording gradient): why the authors expect this to work, as a falsifiable "we expect X because Y" — not the outcome restated. Replace this line with the claim, or with the exact token `None stated.` alone on its line to record the claim as considered and declined._
+
+## Scope Conditions
+
+> _Required (the claim-recording gradient): the population, platform, scale, or assumptions this claim holds under, one per top-level bullet — `abcd intent plan` stamps each with a persistent identity. Replace this line with those bullets, or with the exact token `None stated.` alone on its line._
+
+## Acceptance Criteria
+
+> _Seeded proposals, confirmed at planning._
+
+- **Given** `roles.implementer.runner codex`, **when** a lane's implementer runs, **then** Codex runs with the repository's own customizations switched off and every tool call reaching abcd's guard.
+- **Given** the parity manifest and Codex's adaptor, **when** `abcd lint parity` runs, **then** Codex is reported `supported` with no missing entry.
+
+## What's In Scope
+
+- A codex runner beside the claude, opencode and antigravity runners: Codex started headless as a builder or reviewer, sealed against the repository's own customizations and held to abcd's guard, with receipts naming the model and its tokens.
+- Codex's adaptor under itd-22: a host profile for Codex's documented hook contract and an emitter for Codex's plugin format (a root `plugin.json` on the Agent Plugins schema with Codex settings under `extensions.com.openai`, per the 2026-10-23 SOTA note).
+- The change that declares Codex `supported`.
+- ahoy's install and guard-health checks for this host, which read the reference host's files today.
+
+## What's Out of Scope
+
+- Which work stays on the reference host (dcn-2612090322585526).
+
+## Open Questions
+
+- Codex plugin hooks apply only to a manually installed plugin and bar it from Codex's public directory (2026-10-23 SOTA note); whether a manual install is acceptable, recorded as a host difference.
+- How a Codex launch is sealed against the repository's customizations, and whether any cannot be switched off (the rule the antigravity runner intent, itd-2612081252093459, sets for such a harness would then apply).
+- Codex's hook page leaves exit codes other than 0 and 2 undefined; the profile needs them observed.
+
+## Typed Links
+
+- builds on itd-22, recorded as `blocked_by`; builds on itd-2609201916056194 (the runner seam).
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._

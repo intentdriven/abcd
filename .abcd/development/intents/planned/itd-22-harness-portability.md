@@ -1,0 +1,195 @@
+---
+id: itd-22
+slug: harness-portability
+spec_id: spc-2612090343258694
+kind: standalone
+suggested_kind: null
+reclassification_history: []
+severity: major
+builds_on: [itd-2609201916056194]
+impact: additive
+---
+
+# abcd Reaches Any Harness Through an Adaptor
+
+> **Widened on 2026-09-22** by the product thinker: the any-harness scope includes **no harness**. abcd run as the binary alone is a first-class way to manage a repository: it calls whichever harnesses are available for the roles that need one, and where a role's runner is unavailable the fallback is a host the operator configured rather than a host session that happens to be there (itd-2609201916056194). The adaptor ladder below gains that rung; the console that would drive it from outside a harness is reframed as an operator console served by the binary (research note, 2026-09-22) and is not this record.
+
+
+## Press Release
+
+> **abcd runs wherever the user's harness runs, and vouches that it does the same things there.** abcd's core is a transport-agnostic engine, and each harness reaches it through a thin adaptor built on one shared seam. An adaptor climbs a fixed ladder — the host's own plugin format first, any other native seam second, the MCP floor always. A parity manifest read from the plugin's own files lists every command, agent, skill and hook event, and every supported host must carry each one: a change that adds an entry for one host and not the others does not land, so the hosts move at the same speed. Adding a harness is one adaptor over an unchanged core, never a second copy of abcd.
+>
+> "We switched harnesses and abcd came with us," said Carol, whose team moved for cost reasons. "Same record, same gates, byte-identical lifeboats. The adaptor was thin because the machinery was already shared."
+
+## Why This Matters
+
+adr-23's portability promise — front doors over an unchanged core — needs shared machinery to be true in practice. Today the hook entrypoints hard-code one host's stdin payload schema, exit-code semantics, and tool naming; without a host profile seam, every port re-solves those, and without one parity suite, "supported on host X" is an unverifiable claim. adr-39 (host-tier policy) sets the tiers — MCP floor, reference host, an eventual open-source default gated on parity — and this intent builds the machinery all of those tiers stand on.
+
+On 2026-12-09 the product thinker made the adoption decision adr-39 rule 6 waits for (dcn-2612090322126851): abcd's plugin goes to Antigravity and opencode first, then Codex and DeepSeek's own harness; by the end of the current development surge the Antigravity plugin carries exactly the reference host's functionality; and from then on the two develop at the same speed, so a change to one that the other lacks is a parity failure. A report read at a release cannot hold that rule. It needs a check that fails on the change that opens the gap, over a list of the functionality that nobody can quietly narrow, which is what this intent builds (adr-2612090323109607).
+
+## What's In Scope
+
+- **The parity manifest** — every command, agent, skill and hook event of the reference host's plugin, read through the launch bundler's install-surface resolver (extended to name hook events and each token of their matchers), each with a stable id, derived when a check runs and stored nowhere (adr-2612090323109607).
+- **The host profile seam** — the host-specific payload schema, exit-code semantics, and tool-name assumptions currently hard-coded in the CLI hook entrypoints move behind a host profile, one Go type per host in the front-door tier (dcn-2612090322585877); the current host becomes profile #1 with behaviour unchanged.
+- **The adaptor ladder as testable behaviour** — each host's emitter, in the front-door tier beside its profile, generates its plugin from this tree on every check and maps every manifest entry to a counterpart at a rung (the host's own plugin format, another native seam, the MCP floor) or names it missing; a counterpart that cannot do all the entry does is a degradation that says what the host cannot do and names an open issue (loud staging), never a silent no-op (dcn-2612090323004088). A host is `reference`, `adopting` or `supported`; its state and whether it accepts any degradation are set by decision records the check reads, and loosening either needs a record a person took (dcn-2612090333469548).
+- **The parity check and its gate** — `abcd lint parity` prints the per-host report and an audit test in the precheck's set fails on the same findings, so a missing counterpart, an unbacked degradation or a host-only artefact on a supported host fails the change that opens it (dcn-2612090323568891, dcn-2612090322593978).
+- **The parity conformance suite, defined once and run per host** — the recorded hook corpus driven through each host's emitted hook wiring and read back through its profile, in the test suite, each check marked required or informative; a check that needs a host's own harness is reported not run where it is absent. Its per-check report is the adr-39 default-flip evidence, saved as a dated note when cited (dcn-2612090322591660, dcn-2612090333468798).
+- **Docs structure** — a host-neutral install/configuration skeleton that per-host pages slot into without editing existing pages, and a page in the per-host folder may name its own declared host and no other.
+
+## What's Out of Scope
+
+- The MCP front door itself — itd-113; it is the floor the ladder ends on, and a counterpart at that rung is reported missing until it is wired.
+- Per-host adoption — one intent per harness (adr-39 rule 6): Antigravity (itd-2612090324119649, first, with no degradation accepted), opencode (itd-2612090324124914, second), Codex (itd-2612090324132384) and DeepSeek's harness (itd-2612090324148809), the last two drafts not yet planned (dcn-2612090322126851). Each writes its host's profile, the emitter that generates its plugin, and the change that declares it supported (dcn-2612090323570606, dcn-2612090323588436).
+- The runners that start a host's harness as a sandboxed agent — itd-2609201916056194 and each per-host intent; they come first (dcn-2612090322585526), and the no-harness rung of the 2026-09-22 widening is theirs (dcn-2612090323570606).
+- Which work stays on the reference host, such as security review — a later question to the product thinker on runner and parity evidence (dcn-2612090322585526).
+- Models reached through OpenRouter — not hosts; their compliance is enforced inside the runners (dcn-2612090322581739).
+- The in-session dispatch check against itd-2's wire protocol — dropped with itd-2's supersession; agents are manifest entries (dcn-2612090323570606).
+- The lifeboat comparison between hosts — dropped, since packing reads no host input and the check could never fail (dcn-2612090333468798).
+- ahoy's install and guard-health checks for each host — each adoption intent's, since they read the reference host's files today.
+- The default-host flip — adr-39's gate, exercised with the parity report as evidence; not built here.
+
+## Mechanism
+
+We expect the hosts to stay level because the manifest is read from the same files the reference host loads, so no entry can be added without appearing in it, and the gate runs on every change in the precheck and CI rather than at a release. We expect the check to need no harness installed because each host's counterparts are mapped in code and the conformance checks run over recorded fixtures. This would be shown wrong if a change adding a command, agent, skill or hook event reached the default branch with no counterpart on a supported host, or if a host passed the check while a live run of its plugin lacked a function the reference host has.
+
+## Scope Conditions
+
+- The plugin surface is what the install-surface resolver declares: `commands/**/*.md`, `agents/*.md`, `skills/*/SKILL.md`, the events of `hooks/hooks.json` and the plugin manifest's keys; what a person reaches only through the binary is the same on every host and is not in the manifest, apart from ahoy's install and guard-health checks, which read the reference host's files and are each adoption intent's work. <!-- cond: cond-2612090343254538 -->
+- Hosts whose hook contract is a JSON payload in and an answer and exit code out, as the reference host and Codex document and agy 1.5.26 documents for `PreToolUse`; a host whose hooks are in-process modules reaches its profile through a shim its adoption intent writes. <!-- cond: cond-2612090343255802 -->
+- One reference host at planning, the current plugin host; no other host is declared until its adoption intent lands, so the gate is proven on a fixture host. <!-- cond: cond-2612090343257881 -->
+- The MCP floor rung holds no counterpart until itd-113 wires the MCP front door. <!-- cond: cond-2612090343253461 -->
+
+## Acceptance Criteria
+
+> _BDD format, per `itd-1-acceptance-gates`. Settled at planning on 2026-12-09 with the technical facilitator on auto and the product thinker away, after two plan reviews; each criterion carries one assertion._
+
+- **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each command page, agent page, skill, hook event and hook matcher token the reference host loads.
+- **Given** the same tree, **when** the parity manifest is derived twice, **then** the two encodings are byte-identical.
+- **Given** the hook entrypoints behind host profile #1, **when** the recorded hook corpus is replayed through the CLI's hook commands, **then** every case's stdout, stderr and exit code equal the baseline recorded before the seam moved.
+- **Given** a hook command run with a `--host` the binary does not declare, **when** the event is not the guard's pre-tool event, **then** it exits 1 with one line on stderr naming the declared hosts.
+- **Given** a hook command run with a `--host` the binary does not declare, **when** the event is the guard's pre-tool event, **then** it exits 2.
+- **Given** a host declared supported whose emitter leaves one manifest entry without a counterpart, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host and the entry.
+- **Given** a host declared supported, **when** a command page is added to the reference host's plugin with no counterpart on that host, **then** the precheck's parity audit test fails naming the command.
+- **Given** a reference hook event's matcher widened by one tool name that a supported host's emitter does not map, **when** the precheck's parity audit test runs, **then** it fails naming the new matcher entry.
+- **Given** a host declared adopting whose emitter leaves an entry without a counterpart, **when** `abcd lint parity` runs, **then** the entry is listed as a gap on that host's report.
+- **Given** a host declared adopting whose emitter leaves an entry without a counterpart, **when** `abcd lint parity` runs, **then** no error finding names that entry.
+- **Given** an entry mapped to a counterpart that cannot do all the entry does, **when** `abcd lint parity` runs, **then** the report shows a documented host difference naming what the host cannot do and its issue id.
+- **Given** a degradation that names no issue, or an issue that is not in the open ledger, **when** `abcd lint parity` runs, **then** it reports an error finding naming the entry.
+- **Given** a host declared to accept no degradation, **when** its emitter declares a degradation with an open issue, **then** `abcd lint parity` reports an error finding naming the entry.
+- **Given** a supported host's emitted plugin holding an artefact that no manifest entry maps to, **when** `abcd lint parity` runs, **then** it reports an error finding naming the artefact.
+- **Given** a host whose declared state differs from the latest host-state decision record naming it, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host moved from supported to adopting by a latest record taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host moved from accepting no degradation to accepting them by a latest record taken on auto, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a host whose latest state record is not adopting, **when** it is removed from the registry and `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a registered host other than the reference host with no state record, **when** `abcd lint parity` runs, **then** it reports an error finding naming the host.
+- **Given** a counterpart at the MCP floor rung while no MCP front door is wired, **when** `abcd lint parity` runs, **then** the entry is reported missing, naming itd-113.
+- **Given** a tree that holds no abcd plugin surface, **when** `abcd lint` runs, **then** `host-parity` is listed as skipped.
+- **Given** the reference host and a fixture host, **when** the conformance tests run, **then** both reports carry the same check ids.
+- **Given** a conformance report, **when** it is read, **then** every check in it is marked required or informative.
+- **Given** the recorded hook corpus given to a fixture host through its emitted hook wiring, **when** each case's answer is read back through the fixture profile, **then** it equals the reference host's answer for that case.
+- **Given** a check that needs a host's own harness, **when** that harness is absent, **then** the check is reported not run.
+- **Given** a check reported not run, **when** the report's totals are read, **then** it is counted in neither the passed nor the failed total.
+- **Given** the host-neutral docs skeleton, **when** a declared host's page is added to the per-host folder and the generator runs, **then** the only other file that changes is the generated host list.
+- **Given** a page in the per-host folder that names its own declared host, **when** docs-lint runs, **then** it reports no harness finding for that name.
+- **Given** a page in the per-host folder that names a harness other than its own declared host, **when** docs-lint runs, **then** it reports that harness's finding.
+
+## SOTA
+
+Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in the [harness, interop and lifeboats SOTA note](../../research/notes/2026-10-23-harness-interop-lifeboats-sota.md).
+
+- The three harnesses abcd sits beside share one hook idiom: a JSON object on stdin with `session_id`, `transcript_path`, `cwd` and `hook_event_name`; exit 0 with JSON on stdout, exit 2 blocks with stderr as the reason; Claude Code and Gemini CLI treat any other code as a non-blocking warning, while Codex's page leaves other codes undefined (to be tested in the parity suite); `hookSpecificOutput.additionalContext` and `decision`/`reason` (Claude Code, Codex and Gemini CLI hook references). Event names differ (`PreToolUse` against `BeforeTool`), and which events honour exit 2 differs, so a profile is logic, not data.
+- Plugin formats have converged on one shape under different manifest names: `.claude-plugin/plugin.json`, a root `plugin.json` with `extensions.com.openai` (Codex), `gemini-extension.json`; each with `skills/`, `hooks/hooks.json` and an MCP server file; Codex plugin hooks bar a plugin from its public directory (vendor plugin references).
+- Codex's root `plugin.json` declares the open Agent Plugins 1.0.0 schema (`agent-plugins.org`), a vendor-neutral "interoperability floor": a portable core of `plugin.json`, `skills/` (Agent Skills) and `mcp.json`, with client behaviour, hooks among it, under reverse-domain extension keys; its steering committee draws from Amazon, Cursor, Microsoft, OpenAI and Vercel. It is the obvious seam for the "host's own plugin format first" rung, and whether the adaptor's manifest emitter targets it is for the plan; hook profiles stay logic in code either way.
+- The Agent Skills `SKILL.md` format is the one unit all three load unchanged (agentskills.io specification); its own client showcase page rendered empty, so adoption is read from the vendors' pages.
+- Hosts now import each other's configuration (`claude import codex --dry-run`), which is the direction the AGENTS.md-only amendment already takes.
+- The parity suite has a working model in the MCP conformance framework: requirements per revision, a YAML baseline of accepted gaps scoped to individual checks, `checks.json` and a `tier-check` summary that separates required from informative scenarios.
+- LSP's capabilities ("not every language server can support all features") are the precedent for a rung that declares what it cannot do; the Agent Client Protocol is a second stdio floor for abcd *as* an agent, recorded and not recommended.
+- The AGENTS.md re-check's cited study (about 20% more cost, no gain in success from always-loaded context files) argues against any per-host prose layer in the docs skeleton.
+
+**Path 2 — native host profiles in code, shaped to the three documented hook contracts, with the MCP conformance framework as the model for the parity report, written as a dated lab artefact.** No new dependency. The independent fit-challenge runs at plan time.
+
+## Open Questions
+
+- resolved: Does a host profile live in code (a Go type per host) or in committed configuration the adaptor reads? In code, one Go type per host behind one interface (dcn-2612090322585877).
+- resolved: Testing strategy for parity: run the entire acceptance matrix on every adopted host, or a pinned sample per release? Every declared host on every change for the counterpart and fixture checks; live harness runs are informative evidence at adoption and at a cut (dcn-2612090322593978).
+- resolved: Where does the parity report live — a dated research note per run, or a receipt-shaped artefact beside the release gates? Derived on demand by `abcd lint parity`, stored nowhere, and saved as a dated research note only when cited as evidence (dcn-2612090322591660).
+- resolved: (SOTA 2026-10-23) Each baseline entry in the parity report that accepts a host gap: does it need an issue id, so loud staging survives the baseline mechanism? Yes, every degradation names an open issue, and a missing function is never accepted on a supported host (dcn-2612090323004088).
+
+## Decisions
+
+- dcn-2612090322126851: the product thinker's direction is the adoption decision for Antigravity, opencode, Codex and DeepSeek's harness, in that order, with Antigravity at full parity by the end of the surge and the two hosts level from then on.
+- dcn-2612090322585526: runners come first; which work stays on the reference host is a later question on evidence.
+- dcn-2612090322581739: OpenRouter stays the stand-in for any model through it; compliance lives inside the runners.
+- dcn-2612090322585877: a host profile is code, one Go type per host.
+- dcn-2612090322593978: counterpart and fixture checks on every change for every declared host; live runs are evidence.
+- dcn-2612090322591660: the report is derived on demand and saved as a dated note only when cited.
+- dcn-2612090323004088: every degradation names an open issue; a missing function is never accepted on a supported host.
+- dcn-2612090323568891: the front door is `abcd lint parity`, and the gate an audit test in the precheck's set.
+- dcn-2612090323570606: the itd-2 dispatch check is dropped, the no-harness rung is the runners', and each host's emitter is its adoption intent's.
+- dcn-2612090323588436: the Antigravity intent closes with no degradation at all, and its runner edge waits on iss-2612090324565967.
+- dcn-2612090333469548: the gate judges translation and state: emitters in the front-door tier run on every check, matcher tokens are entries, and host state and degradation policy come from decision records, loosened only by a person.
+- dcn-2612090333468798: the target runs only in abcd's own tree, the fixture checks run in the test suite, the lifeboat comparison is dropped, and an unknown host exits 1 (2 on the guard's pre-tool event).
+- adr-2612090323109607 (proposed): every supported host carries every entry of the plugin surface, checked on every change.
+
+## Decomposition
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the parity manifest, the host profile seam, the ladder and host states, the parity check and gate, the conformance suite, the docs skeleton | capability | this intent |
+| abcd's plugin on Antigravity at full parity | capability | itd-2612090324119649 (draft) |
+| abcd's plugin on opencode at parity | capability | itd-2612090324124914 (draft) |
+| a Codex runner, then its plugin at parity | capability | itd-2612090324132384 (draft) |
+| a runner for DeepSeek's harness, then its plugin at parity | capability | itd-2612090324148809 (draft) |
+| every supported host carries every surface entry, checked on every change; a missing function is never baselined | trust rule | adr-2612090323109607, extending adr-39, and a brief invariant written by the spec step that lands the gate, so the brief states it only once it is enforced |
+| the manifest's ids, the profile interface, the report's shape | plumbing | the spec, the brief's internals chapter and `internal/README.md`, at the spec's steps |
+
+The product thinker's rulings that came with the proposal are decisions, not parts: runners first and the reference host's retained work decided on evidence (dcn-2612090322585526), and OpenRouter as the stand-in for any model through it (dcn-2612090322581739).
+
+Verdict: SPLIT. Graded in the decomposition-calibration note.
+
+## Typed Links
+
+- refines adr-39 (its parity suite gains a gate on every change), through adr-2612090323109607.
+- builds on itd-2609201916056194 (the runner seam the per-host intents extend), recorded as `builds_on`.
+
+## Evidence (2026-08-26, second-harness adaptor lab, local tier)
+
+A local lab drove the existing hook entrypoints end to end from a second
+host's native plugin runtime: prompt-router injection with per-domain dedup,
+guard block-with-reason, session-start notices, and session-end capture all
+worked over an unchanged core. The cost was exactly what this intent
+predicts: the adaptor had to re-derive the stdin payload schema, the
+exit-code semantics, and the stderr contracts by reading the CLI hook source
+— the hand-derivation the host profile seam exists to remove. Two seam
+requirements the lab surfaced now sit in the ledger: the prompt-router has no
+removal signal for snapshotting clients (iss-2608261550580260), and
+`hook session-end` has no machine-readable result channel, only a stderr
+string contract (iss-2608261550596333). The lab's verification battery —
+injection proven from logs rather than model claims, forged-heading and
+separator red-team vectors, guard exit-mapping exhaustiveness, capture
+watermark invariants — is a concrete seed for the parity conformance suite.
+
+## Amendments
+
+Amended by itd-2610030814013772 (2026-10-03, its decision 7): abcd writes no tool-specific conventions file for any tool, and setup offers to retire one it finds that only repeats or links to AGENTS.md. This draft's portability work starts from that: each tool is pointed at AGENTS.md through its own configuration, never through a file abcd writes for it.
+
+Amended at planning on 2026-12-09 (dcn-2612090323570606): the no-harness rung the 2026-09-22 widening above gives the adaptor ladder is delivered by the runners and the plain-terminal drive instead, and the ladder stays the plugin's.
+
+## Audit Notes
+
+_Empty. Populated by intent-fidelity-reviewer when intent moves to shipped/._
+
+### Linkage note (2026-09-30)
+
+`blocked_by` named itd-2 (in-session subagent dispatch), which is superseded by
+itd-2609201916056194. The edge is dropped rather than relinked: the successor,
+a delegated agent run through a command-line model runner, does not carry the
+in-session dispatch contract this record waited on, and that dispatch is standing
+practice the conventions router (AGENTS.md) states. Ruling CF2 of 2026-09-30
+counts a blocker kept as a discipline as settled; the run's orchestrator read
+the same of a practice the router carries, so the edge has nothing left to
+wait on (recorded by the integration lane of autonomous run A).
+
+## Grounds
+
+- pursued: the product thinker expects that a parity check which fails on the very change that opens a gap keeps the Antigravity plugin level with the reference plugin once it reaches parity, so a team can move between the two without losing any abcd function; this would be shown wrong if, after Antigravity is declared supported, a function reaches one host's plugin and not the other's, or if keeping the gate green costs so much per change that work on the reference host stalls.
