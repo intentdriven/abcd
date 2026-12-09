@@ -123,7 +123,8 @@ only on these four terms.
    a path of allowlisted characters, `)`, then white space alone), a line holding `@` followed directly by a
    character other than white space anywhere on it, a code span or a code
    block included, that is not such an include, white space being the space,
-   the tab and the carriage return and a line ending at a line feed, so an
+   the tab, and a carriage return only where a line feed follows it
+   directly, and a line ending at a line feed, so an
    include form abcd does not know fails closed whatever span a reader
    would see, at the cost that an email address or an `@name` in a rule file
    refuses the launch (dcn-2612090441584704), a path
@@ -212,7 +213,10 @@ only on these four terms.
    through links, in both forms; a program such a command starts is not read by
    the guard, a filter for mistakes (adr-42), and what it reads is a residual
    (dcn-2612090126164544). The hook judges every argument of a shell call, not
-   only its command line (dcn-2612090125550134). A hook that crashes, times
+   only its command line (dcn-2612090125550134), and denies a file-tool call
+   whose path is not absolute, so it never judges a relative path against
+   one base while the harness opens it against another
+   (dcn-2612090546498863). A hook that crashes, times
    out or answers something unreadable must leave the call unrun. For agy this
    binds the build and is unconfirmed: agy documents only that such a hook
    fails open so that a broken hook does not block tool calls; abcd reads the
@@ -226,9 +230,10 @@ only on these four terms.
    with an `overwrite` running the rewritten line and one with a malformed
    `overwrite` not running the original, an unknown tool denied, and the
    hook handed a file-tool path holding a link then `..` exactly as the call
-   wrote it, through `view_file` and `write_to_file` alike, and no include
-   written inside a code span expanded (dcn-2612090441510739,
-   dcn-2612090512394262, dcn-2612090441584704), every launch's settings deny
+   wrote it, absolute or relative, through `view_file` and `write_to_file`
+   alike, and no include written inside a plain one-line code span expanded
+   (dcn-2612090441510739, dcn-2612090512394262, dcn-2612090546498863,
+   dcn-2612090441584704), every launch's settings deny
    the shell and the file tools (dcn-2612081345355630); after it, a file
    tool whose hook the run never showed handed that path as written stays
    denied (dcn-2612090512394262).
