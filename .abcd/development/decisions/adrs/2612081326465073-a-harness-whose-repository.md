@@ -133,7 +133,8 @@ only on these four terms.
    customization in the tree or a directory the launch adds, or that changes
    any file the launch's include walk reached, compared in both forms and by
    file identity (dcn-2612090408373982), so no text customization and no
-   included file reaches the harness unjudged, whether or not it reads one
+   included file reaches the harness unjudged, short of the recorded residual
+   of a program a cleared command starts, whether or not it reads one
    during a run, at the cost that a role on such a harness cannot change those
    files (dcn-2612090312168321). A directory the launch adds to the harness's reach
    is searched for the executable roots and the text customizations as the

@@ -471,7 +471,9 @@ documentation differ, the probe wins.
   file the launch file lists as reached by the include walk, compared as
   written, in its collapsed form, as the kernel walks it through links
   (dcn-2612090408373982) and by file identity, so no rule file
-  and no include reaches agy that the launch did not judge; the cost is that a
+  and no include reaches agy that the launch did not judge, short of the
+  recorded residual: a program a cleared command starts, which the guard does
+  not read, can still write or rename one; the cost is that a
   role on agy cannot change a repository's rule files, abcd's own `AGENTS.md`
   among them, nor any file they include (dcn-2612090312168321); a file-tool call whose path
   reaches the profile, or a command line that reaches it (by its absolute path,
