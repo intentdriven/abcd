@@ -66,7 +66,14 @@ mechanically, on every change.
    artefacts the emitter generated (dcn-2612090406138300). A counterpart that
    cannot do all the entry does is a degradation: it states what the host
    cannot do and names an issue in the open ledger (dcn-2612090323004088). A
-   control is never a degradation on a supported host, and each accepted
+   control is never a degradation on a supported host in what makes it a
+   control. The control class of the prompt and pre-tool hook entries
+   (`hook:UserPromptSubmit`, `hook:PreToolUse`) covers the outcome of their
+   answers and the context they add, and nothing beside them: a system
+   message or a session title a host's profile cannot carry is a degradation
+   the host's emitter declares on each entry whose reference answers carry
+   it, held to every rule of a degradation, and on those two entries it is
+   judged as a convenience's is (dcn-2612092113345013). Each accepted
    degradation is named in that host's session at start and on its guard's
    first call (dcn-2612090406136594, dcn-2612090440305340). An artefact a host's plugin carries that maps to no
    manifest entry is host-only functionality, and is refused the same way, so
@@ -89,9 +96,9 @@ mechanically, on every change.
    check reads. A host is declared supported only by the change that makes its
    check pass, and only then may a page or a release note say abcd supports it.
 4. **A gap on a supported host fails the gate.** A missing counterpart, a
-   degradation with no open issue or on a control, or a host-only artefact on a
-   supported host fails the precheck's audit tests and CI, on the change that
-   opens it. So does a required conformance check that failed or did not run:
+   degradation with no open issue or on a control's outcome or context, or a
+   host-only artefact on a supported host fails the precheck's audit tests
+   and CI, on the change that opens it. So does a required conformance check that failed or did not run:
    the hook corpus, run through every shim on each rung and on a dogfood build
    that fails, and again there under a hostile inherited `ABCD_HOST`, and the
    shim-failure cases (a missing binary, a killed guard, a guard exit outside
@@ -138,7 +145,8 @@ them yet, and no host other than the reference host is declared.
   supported, which is the only way the present-tense claim becomes true.
 - A host difference that is real (a host with no counterpart for an event)
   stays visible as a degradation with an open issue for as long as it exists,
-  on the report and in that host's session, and only on a convenience.
+  on the report and in that host's session, and only on a convenience or on a
+  part of a control's answer beside its outcome and context (dcn-2612092113345013).
 - A hook command names its host, in the `ABCD_HOST` environment variable its
   shim sets on each call, never deferring to an inherited value at any site
   (dcn-2612090508268190, dcn-2612090543288024, dcn-2612090619278584), which a binary older than the change ignores rather
