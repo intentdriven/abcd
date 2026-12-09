@@ -130,7 +130,7 @@ func TestAnsweringDomainRecallsAsksForACommand(t *testing.T) {
 		"see above",
 		"follows the command",
 		"long transcript",
-		"every abcd-managed project",
+		"named placeholder",
 	} {
 		if !strings.Contains(rule, want) {
 			t.Errorf("the %s command rule misses %q:\n%s", answeringDomain, want, rule)
@@ -145,6 +145,9 @@ func TestAnsweringDomainRecallsAsksForACommand(t *testing.T) {
 // TestAnsweringDomainIgnoresMentionsOfACommand holds the command recall to
 // asking for one: text that only mentions a command, such as a commit message
 // or an instruction to change one, recalls nothing of it.
+// A mention that carries an ask phrase itself (a quoted "which command to
+// run") does recall the domain: the cost is one rule block of reply format,
+// accepted over a narrower phrase list that misses real asks.
 func TestAnsweringDomainIgnoresMentionsOfACommand(t *testing.T) {
 	rs := Defaults()
 	for _, prompt := range []string{
