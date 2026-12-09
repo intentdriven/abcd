@@ -41,6 +41,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - **Given** the emitted plugin installed for a person, **when** the install finishes, **then** no file was written inside any repository's tree.
 - **Given** the live check's saved research note, **when** the gate's allowlist test reads it, **then** it holds no field outside the allowlist, no home path, no email address and no token shape.
 - **Given** a launch of the antigravity runner, **when** the installed plugin exists in the person's Antigravity configuration, **then** the launch loads no part of it.
+- **Given** the change that declares Antigravity `supported`, **when** it is read, **then** it cites a dated live note for that harness version showing a denied call unrun, a held call unrun and a passed call meeting agy's own permission prompt.
 
 ## What's In Scope
 
@@ -53,6 +54,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that by the end o
 - ahoy's install check for this host, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry (dcn-2612090405569118).
 - Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; the reference shims are run once against the last released binary, as evidence beside the hermetic fixture; and the hostile `ABCD_HOST` runs of `hook-corpus` reach every generated shim's old-home branch (dcn-2612090619278584).
 - Carried from itd-22 (dcn-2612091939492990): a call abcd's guard passes is no decision on this host, its own permission flow deciding, so the profile encodes a pass as the host's no-decision answer and never as its approval, and `hook-corpus` fails a profile that does; the hook path carries no rewritten-command answer.
+- Carried from itd-22 (dcn-2612091939492200): the change that declares Antigravity `supported` cites a dated live note for the harness version it declares, written under itd-22's note allowlist (dcn-2612091939505508), showing a call abcd's guard denies left unrun, a call the shim holds (the guard killed by a signal, or the old home folder present) left unrun, and a call the guard passes still meeting agy's own permission prompt; every required check reads agy's answers back through its own profile, so this note is what shows the profile's model of the host is right.
 
 ## What's Out of Scope
 

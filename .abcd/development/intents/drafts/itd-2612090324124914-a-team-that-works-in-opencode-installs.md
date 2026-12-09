@@ -38,6 +38,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - **Given** the parity manifest and opencode's adaptor, **when** `abcd lint parity` runs, **then** opencode is reported `supported` with no missing entry.
 - **Given** an entry opencode can only partly serve, **when** `abcd lint parity` runs, **then** the report shows it as a degradation naming its open issue.
 - **Given** a runner launch on opencode, **when** the installed plugin exists in the person's opencode configuration, **then** the launch loads no part of it.
+- **Given** the change that declares opencode `supported`, **when** it is read, **then** it cites a dated live note for that harness version showing a denied call unrun, a held call unrun and a passed call meeting opencode's own permission prompt.
 
 ## What's In Scope
 
@@ -50,6 +51,7 @@ The product thinker ruled on 2026-12-09 (dcn-2612090322126851) that abcd's plugi
 - ahoy's install check for opencode, and its own guard-health check behind itd-22's seam, the counterpart of the `health:guard` entry; reading the reference host's files today, they would say nothing of opencode's guard wiring (dcn-2612090405569118).
 - Carried from itd-22 (dcn-2612090543315343), if this is the first host adoption intent planned, or what an earlier one left undelivered: a guarded pre-tool call that this host's profile cannot place, a tool missing from its map, is held rather than let through with exit 1; `TestReferenceShimOlderBinary` gains a run of the pre-tool shim's old-home branch; the reference shims are run once against the last released binary, as evidence beside the hermetic fixture; and the hostile `ABCD_HOST` runs of `hook-corpus` reach every generated shim's old-home branch (dcn-2612090619278584).
 - Carried from itd-22 (dcn-2612091939492990): a call abcd's guard passes is no decision on this host, its own permission flow deciding, so the profile encodes a pass as the host's no-decision answer and never as its approval, and `hook-corpus` fails a profile that does; the hook path carries no rewritten-command answer.
+- Carried from itd-22 (dcn-2612091939492200): the change that declares opencode `supported` cites a dated live note for the harness version it declares, written under itd-22's note allowlist (dcn-2612091939505508), showing a call abcd's guard denies left unrun, a call the shim holds (the guard killed by a signal, or the old home folder present) left unrun, and a call the guard passes still meeting opencode's own permission prompt; every required check reads opencode's answers back through its own profile, so this note is what shows the profile's model of the host is right.
 
 ## What's Out of Scope
 

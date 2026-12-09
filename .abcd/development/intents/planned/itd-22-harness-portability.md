@@ -63,7 +63,7 @@ We expect the hosts to stay level because the manifest is read from the same fil
 
 ## Acceptance Criteria
 
-> _BDD format, per `itd-1-acceptance-gates`. Settled at planning on 2026-12-09 with the technical facilitator on auto and the product thinker away, after two plan reviews, and widened after the security and ruthless reviews of the plan (dcn-2612090405569118, dcn-2612090406136594, dcn-2612090406138300) their second round (dcn-2612090406148976, dcn-2612090440216224, dcn-2612090440294194, dcn-2612090440305340) their third (dcn-2612090508268190, dcn-2612090508352358, dcn-2612090508364346, dcn-2612090508450995, dcn-2612090508457188) their fourth (dcn-2612090543288024, dcn-2612090543298809, dcn-2612090543301300) and the fifth security review (dcn-2612090619190185, dcn-2612090619278584), and then by the full ruthless and security reviews of 7a10517 (dcn-2612091939385810, dcn-2612091939492990, dcn-2612091939505508); each criterion carries one assertion._
+> _BDD format, per `itd-1-acceptance-gates`. Settled at planning on 2026-12-09 with the technical facilitator on auto and the product thinker away, after two plan reviews, and widened after the security and ruthless reviews of the plan (dcn-2612090405569118, dcn-2612090406136594, dcn-2612090406138300) their second round (dcn-2612090406148976, dcn-2612090440216224, dcn-2612090440294194, dcn-2612090440305340) their third (dcn-2612090508268190, dcn-2612090508352358, dcn-2612090508364346, dcn-2612090508450995, dcn-2612090508457188) their fourth (dcn-2612090543288024, dcn-2612090543298809, dcn-2612090543301300) and the fifth security review (dcn-2612090619190185, dcn-2612090619278584), and then by the full ruthless and security reviews of 7a10517 (dcn-2612091939385810, dcn-2612091939492990, dcn-2612091939505508, with dcn-2612091939492200 carried by the host drafts); each criterion carries one assertion._
 
 - **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each command page the reference host loads.
 - **Given** this tree's plugin files, **when** the parity manifest is derived, **then** it holds exactly one entry for each agent page the reference host loads.
@@ -210,6 +210,7 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 - dcn-2612091939385810: the hook commands abcd's runners render name the reference host on each command, in the seam's step, so the refusal of a command with no host never holds a drive's lanes or a started session.
 - dcn-2612091939492990: a call the guard passes is no decision, the host's own permission flow deciding, and a different answer from an approval; the rewritten-command answer is dropped from the hook path.
 - dcn-2612091939505508: one allowlist, stated in the report clause, binds every saved conformance report and every host's live-check note.
+- dcn-2612091939492200: each host adoption intent declares its host supported only in a change citing a dated live note for that harness version that shows a denied call unrun, a held call unrun and a passed call meeting the host's own permission prompt; each host draft carries it.
 - adr-2612090323109607 (proposed): every supported host carries every entry of the plugin surface, checked on every change.
 
 ## Decomposition
