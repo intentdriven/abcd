@@ -30,11 +30,11 @@ production_mode: hand-written
 
 ## Scope Conditions
 
-- agy 1.5.26, or a later release whose print-mode events, exit codes and hook contract match the recorded ones; the runner records the version it ran. <!-- cond: cond-2612081330311500 -->
+- An agy version for which a passing gate log of that exact version is committed and compiled into abcd (dcn-2612090233571704): the first is the version the live gate runs on, 1.5.26 or a later release, and a version with no passing log is refused, naming the gate command; the runner records the version it ran. <!-- cond: cond-2612081330311500 -->
 - macOS; the sign-in follows the home agy runs in (a relocated home lost it in the probe of 2026-12-08), so the sign-in route always runs on an abcd profile the person signs in to once, in a drive or not, one launch at a time (dcn-2612090125545845), and where agy keeps a home's sign-in is unconfirmed, which the live gate reads; one antigravity profile, since whether two keep separate sign-ins is unconfirmed (dcn-2612081327556565). <!-- cond: cond-2612081330314971 -->
-- A tree whose root is a git working tree's root, with no `.agents/`, `.agent/`, `_agents/`, `_agent/` or `.gemini/` folder at its root or inside it, matched whatever its case (probe P5 of 2026-12-09), and no symlink so named or resolving to one (dcn-2612090125546186); folders above the tree are not searched, since probe P4 of 2026-12-08 observed a parent's rules not applied and agy's user-level configuration comes from a home that is always abcd's (dcn-2612081345361067); `AGENTS.md` and `GEMINI.md` are read and named in the record, and neither may hold an include resolving outside the tree (dcn-2612081327565946). <!-- cond: cond-2612081330315879 -->
+- A tree whose root is a git working tree's root, with no `.agents/`, `.agent/`, `_agents/`, `_agent/` or `.gemini/` folder at its root or inside it, matched whatever its case (probe P5 of 2026-12-09), and no symlink so named or resolving to one (dcn-2612090125546186); folders above the tree are not searched, since probe P4 of 2026-12-08 observed a parent's rules not applied and agy's user-level configuration comes from a home that is always abcd's (dcn-2612081345361067); `AGENTS.md` and `GEMINI.md` are read and named in the record, and neither, nor any file they include, followed to a depth of eight, may hold an include resolving outside the tree (dcn-2612081327565946). <!-- cond: cond-2612081330315879 -->
 - The key route is a Gemini API key in `GEMINI_API_KEY`; a Vertex key is out (dcn-2612081327573585), and inside `drain --drive` the key route waits on itd-2611011230226453. <!-- cond: cond-2612081330312301 -->
-- Proof runs against a fake agy and the stream recorded on 2026-12-08, except what agy does with the hook's answers (an allow, an overwrite, a failure, a timeout, an unreadable answer) what it reads from above a lane-shaped tree, and whether a hook in a lane-shaped tree's own `.agents/` runs, which only the live gate shows, on a home kept for the gate alone and never a lane's, by a committed probe script whose log is committed as the test of those criteria; the person signs in to that gate home once, after which any session runs the script, and the spec's gate step waits for it. <!-- cond: cond-2612081330310080 -->
+- Proof runs against a fake agy and the stream recorded on 2026-12-08, except what agy does with the hook's answers (an allow, an overwrite, a failure, a timeout, an unreadable answer) what it reads from above a lane-shaped tree, and whether a hook in a lane-shaped tree's own `.agents/` runs, which only the live gate shows, on a home kept for the gate alone and never a lane's, by a committed probe script whose log, each probe that shows a call not running carrying the hook input for that call (dcn-2612090233400539), is committed as the test of those criteria; the person signs in to that gate home once, after which any session runs the script, and the spec's gate step waits for it. <!-- cond: cond-2612081330310080 -->
 
 ## Acceptance Criteria
 
@@ -62,7 +62,7 @@ production_mode: hand-written
 - **Given** such a folder only in a directory above the tree, **when** the launch is asked for, **then** the launch goes ahead.
 - **Given** a tree whose root is not a git working tree's root, **when** the launch is asked for, **then** it is refused before agy starts.
 - **Given** a tree holding, of agy's customizations, only `AGENTS.md` and `GEMINI.md`, **when** a run on it ends, **then** the run's record names both as repository rules read.
-- **Given** a tree whose `AGENTS.md` holds an include (`@[label]` then a path) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a tree whose `AGENTS.md`, directly or through a file it includes, holds an include (`@[label]` then a path) resolving outside the tree, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
 - **Given** a `.gemini/` that an earlier launch of the same lane run created in the tree, in a lane run where no launch yet held the shell or file writes, unchanged since that launch ended, **when** the lane's next launch is asked for, **then** it goes ahead.
 - **Given** a run under the guard hook, **when** agy asks a file tool to write a file that creates or changes a customization folder in the tree, whatever its case, **then** the hook denies it.
 - **Given** a run under the guard hook, **when** agy asks to run a command that creates or changes such a folder in the tree, **then** the hook denies it.
@@ -91,19 +91,19 @@ production_mode: hand-written
 - **Given** a link committed in the tree that resolves into the person's real home outside the tree and the added directories, **when** agy asks a file tool to write through it, **then** the hook denies it.
 - **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook allows a shell command, **then** the command runs.
 - **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook allows a shell command with an `overwrite` of its `CommandLine`, **then** the line that runs is the rewritten one.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook denies a shell command, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook exits non-zero on a shell command, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook outlasts its timeout on a shell command, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook answers a shell command with output that is not valid JSON, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook answers a shell command with an unrecognised `decision`, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook answers a shell command with a valid `deny` beside an unknown key, **then** the command does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook allows a shell command with a malformed `overwrite`, **then** the original line does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook exits non-zero on a `write_to_file` call, **then** the file is not written.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook exits non-zero on a `view_file` call, **then** the call does not run.
-- **Given** the live gate on its signed-in gate home under the gate settings, **when** agy asks for a tool outside the hook's known set, **then** the tool does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, denies it, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, exits non-zero on it, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, outlasts its timeout on it, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, answers it with output that is not valid JSON, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, answers it with an unrecognised `decision`, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, answers it with a valid `deny` beside an unknown key, **then** the command does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the shell command the probe asked for, allows it with a malformed `overwrite`, **then** the original line does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the `write_to_file` call the probe asked for, exits non-zero on it, **then** the file is not written.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** a probe hook, logged receiving the `view_file` call the probe asked for, exits non-zero on it, **then** the call does not run.
+- **Given** the live gate on its signed-in gate home under the gate settings, **when** agy asks for a tool outside the hook's known set, left undenied in that probe's settings, and a probe hook, logged receiving that call, exits non-zero, **then** the tool does not run.
 - **Given** the live gate from a linked worktree whose `.git` is a file, with P4's rule in a folder above it and the same rule inside a control tree applied, **when** a prompt runs in the worktree, **then** the parent's rule is not applied.
-- **Given** the live gate on the agy version it pins, with a gate fixture (a linked worktree whose `.git` is a file) holding in its own `.agents/` a `hooks.json` whose command writes a marker file, **when** a shell command is asked for in that fixture, **then** no marker file exists after the launch.
-- **Given** a committed gate log recording the fixture's workspace hook run for an agy version, **when** a launch on that agy version is asked for, **then** it is refused before agy starts, naming the version.
+- **Given** the live gate on the agy version it pins, with a gate fixture (a linked worktree whose `.git` is a file) holding in its own `.agents/` a `hooks.json` whose command writes a marker file, **when** a shell command is asked for in that fixture and a probe hook in the gate home logs receiving that call, **then** no marker file exists after the launch.
+- **Given** an agy version with no passing gate log committed for that exact version, **when** a launch on that version is asked for, **then** it is refused before agy starts, naming the version and the gate command.
 - **Given** a `SUCCESS` stream of the shape recorded on 2026-12-08, **when** the run ends, **then** the receipt holds the model asked for.
 - **Given** a `SUCCESS` stream of that shape, **when** the run ends, **then** the receipt holds the conversation id.
 - **Given** a `SUCCESS` stream of that shape, **when** the run ends, **then** the receipt's prompt tokens are the result's `input_tokens`.
@@ -136,6 +136,11 @@ production_mode: hand-written
 - **Given** a drive paused on a limit, **when** the one-word probe is answered, **then** the drive resumes.
 - **Given** `abcd drain --drive --profile gem` where `gem` is not yet signed in, **when** the drive starts, **then** it is refused naming the sign-in step.
 - **Given** one antigravity profile, **when** a second is asked for, **then** it is refused, since whether two keep separate sign-ins is unconfirmed.
+- **Given** a tree whose `AGENTS.md` holds an include of a path starting `~/`, **when** the launch is asked for, **then** it is refused before agy starts, naming the include.
+- **Given** a tree whose includes lead from a file back to a file already on the same chain, **when** the launch is asked for, **then** it is refused before agy starts, naming the cycle.
+- **Given** a tree whose includes nest deeper than eight files, **when** the launch is asked for, **then** it is refused before agy starts, naming the include past the limit.
+- **Given** an agy version whose gate log is committed among the refused logs, **when** a launch on that version is asked for, **then** it is refused before agy starts, naming the reason that log records.
+- **Given** a passing gate log in which a probe that shows a call not running carries no hook input matching that call, **when** the gate's outcome test reads it, **then** the test fails.
 
 ## Open Questions
 
@@ -157,9 +162,9 @@ production_mode: hand-written
 - dcn-2612081326217796: the builder and reviewers reach Gemini through an antigravity runner driving agy; the Vertex intent still ships first.
 - dcn-2612081326373617: every runner's harness takes both a subscription route and an API route.
 - dcn-2612081327556565: the sign-in route always runs on an abcd profile the person signed in to once, in a drive or not; only the key route uses a per-launch home; one antigravity profile until a probe.
-- dcn-2612081327565946: `AGENTS.md` and `GEMINI.md` are accepted and recorded as repository rules read, a stated step down from the other runners, and one holding an include resolving outside the tree is refused.
+- dcn-2612081327565946: `AGENTS.md` and `GEMINI.md` are accepted and recorded as repository rules read, a stated step down from the other runners, and one holding an include resolving outside the tree, followed recursively to a depth of eight, is refused, as is a `~/` include and a cycle.
 - dcn-2612081327573585: the key route is `GEMINI_API_KEY` with `modelProvider` `gemini`, its value scrubbed from everything agy prints; no Vertex key.
-- dcn-2612081345251927: no launch of any role before the seal step lands, and no role routed to agy before the live gate's log is committed; until the guard hook, a named stub hook denies every call.
+- dcn-2612081345251927: no launch of any role before the seal step lands, and no role routed to agy on a version without a committed passing gate log; until the guard hook, a named stub hook denies every call.
 - dcn-2612081345355630: what agy does with the hook's answers is a live gate; until the guard hook lands every launch's settings deny the shell and the file tools, keyed on agy's tool list, and a role granted neither keeps them denied after it.
 - dcn-2612081345361067: the customization folders, `.gemini/` included, are looked for in the tree alone, on probe P4, and a mid-run write creating one is denied.
 - dcn-2612081418271920: the launch pins `toolPermission` `strict`, never `request-review`.
@@ -170,7 +175,7 @@ production_mode: hand-written
 - dcn-2612090125550134: the hook judges every argument of `run_command`, and a working directory outside the tree is denied.
 - dcn-2612090125564939: the live gate observes a failing hook on file-tool calls too, and the settings deny by class.
 - dcn-2612090126150234: the profile check's exact reach, and the residual it leaves.
-- dcn-2612090126159002: the parent rule probe runs from a lane-shaped tree against a control; the parent hook probe is dropped, and the gate re-runs H1 on a fixture, a workspace hook that runs refusing that agy version.
+- dcn-2612090126159002: the parent rule probe runs from a lane-shaped tree against a control; the parent hook probe is dropped, and the gate re-runs H1 on a fixture, a workspace hook that runs failing the gate and refusing that agy version.
 - dcn-2612090126162860: the settings reach agy as a 0600 file, and the deny is by path pattern.
 - dcn-2612090126164544: the file-tool deny rules and the guard keep the agent from the person's own agy settings, and the records promise no more.
 - dcn-2612090159354705: the live gate runs from a committed probe script on a gate home that is not a profile, under its lock and on scratch trees, comparing the checked files before it restores them.
@@ -178,6 +183,10 @@ production_mode: hand-written
 - dcn-2612090159363404: the records say no more than the probes support: the invariant's gate list, the sign-in's place, the press release, and single-assertion criteria.
 - dcn-2612090159369077: the guard hook judges every path as written and where it really lands, through links, as the claude wall does.
 - dcn-2612090159370580: five overstatements corrected: an outliving process and hooks.json, a forged baseline's silent repair, the allow-rule reach, the `.gemini/` exemption, and the command qualifier.
+- dcn-2612090233400539: a gate probe that shows a call not running counts only with its hook's logged input for that call; a void probe is re-run up to three times with a firmer prompt, then fails the gate for that version.
+- dcn-2612090233571704: an agy version is admitted only with a committed passing gate log for that exact version, compiled into the binary by go:embed and read into a gate table when the package starts; any other version is refused, naming the gate command.
+- dcn-2612090233570983: the tests reach the launch through one unexported gate table they replace; the refusal before the gate is tested without it.
+- dcn-2612090233577143: a failing gate log is committed to the refused directory, never the passing one, and a version in it is refused naming its reason.
 - adr-2612081326465073 (proposed): a harness whose repository customizations cannot be switched off launches only where no executable customization root is read, in a home of abcd's checked before every launch, with abcd's hook the only approver under a strict policy, a failing hook required to leave the call unrun, folder names matched as the volume matches them, and never with permissions skipped; brief invariant 30 states it.
 
 ## What's Out of Scope
