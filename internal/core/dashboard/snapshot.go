@@ -66,6 +66,22 @@ var (
 	readDrain         = loop.ReadDrain
 )
 
+// fileReaders is the file readers one build calls, taken from the variables
+// once, when the build starts. A reader the build stops waiting for may run
+// on past the build, so it calls what the build took and never reads the
+// variables again: a run left going cannot meet a test putting them back.
+type fileReaders struct {
+	payloads func(string) ([]rules.FillRecord, error)
+	ledger   func(string, runner.LedgerQuery) (runner.LedgerListing, error)
+	preview  func(context.Context, string, time.Time) (launch.PreviewSummary, bool, error)
+	drain    func(string) (loop.DrainState, bool, error)
+}
+
+// currentReaders is the file readers the variables hold now.
+func currentReaders() fileReaders {
+	return fileReaders{payloads: readPayloads, ledger: readLedger, preview: readLatestPreview, drain: readDrain}
+}
+
 // flight lets one run of a reader go at a time: a build that finds the last
 // run still going does not start another beside it.
 type flight struct{ running atomic.Bool }
@@ -225,13 +241,14 @@ func build(ctx context.Context, src Sources, fl *readers) *Snapshot {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
 	defer cancel()
 	now := src.now().UTC()
+	rd := currentReaders()
 	proj := readProject(ctx, src.Root)
 	// The file readers start together, each under a bound of its own, so a
 	// slow one never spends the time of one after it.
-	session := begin(ctx, &fl.session, func(context.Context) *rules.FillRecord { return readSession(src.Home, proj) })
-	spend := begin(ctx, &fl.spend, func(context.Context) spendState { return readSpend(src.Home, proj) })
-	preview := begin(ctx, &fl.preview, func(rctx context.Context) *launch.PreviewSummary { return readPreview(rctx, proj, now) })
-	drain := begin(ctx, &fl.drain, func(context.Context) drainPart { return readDrainPart(src.Root) })
+	session := begin(ctx, &fl.session, func(context.Context) *rules.FillRecord { return readSession(rd.payloads, src.Home, proj) })
+	spend := begin(ctx, &fl.spend, func(context.Context) spendState { return readSpend(rd.ledger, src.Home, proj) })
+	preview := begin(ctx, &fl.preview, func(rctx context.Context) *launch.PreviewSummary { return readPreview(rctx, rd.preview, proj, now) })
+	drain := begin(ctx, &fl.drain, func(context.Context) drainPart { return readDrainPart(rd.drain, src.Root) })
 	in := statusInputs{
 		now:      now,
 		checkout: readCheckout(ctx, src.Root, proj),
@@ -315,11 +332,11 @@ func readCheckout(ctx context.Context, root string, proj project) checkoutState 
 // readSession is this project's newest session's last payload: the newest
 // fill record whose root commit is the project's (D35). Every other
 // project's session is dropped.
-func readSession(home string, proj project) *rules.FillRecord {
+func readSession(read func(string) ([]rules.FillRecord, error), home string, proj project) *rules.FillRecord {
 	if proj.rootCommit == "" {
 		return nil
 	}
-	recs, err := readPayloads(home)
+	recs, err := read(home)
 	if err != nil {
 		return nil
 	}
@@ -337,8 +354,8 @@ func readSession(home string, proj project) *rules.FillRecord {
 // count (LedgerTotals.add): only a key route's cost is spend, and the rest
 // is an estimate; a cost is recorded only when the entry carries one in USD
 // that reads as a cost.
-func readSpend(home string, proj project) spendState {
-	listing, err := readLedger(home, runner.LedgerQuery{All: true})
+func readSpend(read func(string, runner.LedgerQuery) (runner.LedgerListing, error), home string, proj project) spendState {
+	listing, err := read(home, runner.LedgerQuery{All: true})
 	if err != nil {
 		return spendState{}
 	}
@@ -371,10 +388,10 @@ func readSpend(home string, proj project) spendState {
 }
 
 // readPreview is the newest dry run's report among the project's checkouts.
-func readPreview(ctx context.Context, proj project, now time.Time) *launch.PreviewSummary {
+func readPreview(ctx context.Context, read func(context.Context, string, time.Time) (launch.PreviewSummary, bool, error), proj project, now time.Time) *launch.PreviewSummary {
 	var best *launch.PreviewSummary
 	for _, c := range proj.checkouts {
-		p, ok, err := readLatestPreview(ctx, c, now)
+		p, ok, err := read(ctx, c, now)
 		if err != nil || !ok {
 			continue
 		}
@@ -387,8 +404,8 @@ func readPreview(ctx context.Context, proj project, now time.Time) *launch.Previ
 }
 
 // readDrainPart reads the drain's state through its read-only reader.
-func readDrainPart(root string) drainPart {
-	st, live, err := readDrain(root)
+func readDrainPart(read func(string) (loop.DrainState, bool, error), root string) drainPart {
+	st, live, err := read(root)
 	if err != nil {
 		return drainPart{}
 	}
