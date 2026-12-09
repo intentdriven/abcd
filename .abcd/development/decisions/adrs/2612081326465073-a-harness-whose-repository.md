@@ -103,7 +103,11 @@ only on these four terms.
    the run's record names each one as repository rules read; they can steer the
    model, but run nothing, and every tool call the model makes still reaches
    the guard. Their includes (for agy, `@[label]` then a path) are followed
-   recursively, to a depth of at most eight, each resolved through links: a
+   recursively, to a depth of at most eight, each resolved through links and
+   judged in two forms, the lexically collapsed form and the form walked
+   component by component through links as the kernel walks it, either form
+   leaving the tree or the two naming different files refusing
+   (dcn-2612090408373982): a
    relative path both against the folder of the file holding it and against
    the tree root (in a directory the launch adds, also against that
    directory's root), since the harness documents no base for includes, any
@@ -123,7 +127,8 @@ only on these four terms.
    (dcn-2612081327565946). During the run, the hook denies a write, by any
    tool, that creates or changes a file whose name folds to such a text
    customization in the tree or a directory the launch adds, or that changes
-   any file the launch's include walk reached, so no text customization and no
+   any file the launch's include walk reached, compared in both forms and by
+   file identity (dcn-2612090408373982), so no text customization and no
    included file reaches the harness unjudged, whether or not it reads one
    during a run, at the cost that a role on such a harness cannot change those
    files (dcn-2612090312168321). A directory the launch adds to the harness's reach
@@ -159,7 +164,9 @@ only on these four terms.
    outlives a run) is a residual recorded, not closed
    (dcn-2612090126150234). During the run its hook and guard refuse a file
    write or a command line that reaches the profile, each path judged both as
-   written and where it really lands, through links, a write through a link
+   written and where it really lands, through links, walked as the kernel
+   walks it and collapsed, a path whose two forms name different files
+   refused (dcn-2612090408373982), a write through a link
    denied whether or not its target exists (dcn-2612090159369077), and a tool
    that walks a directory allowed only where no link leads out of the tree or
    to an absent target (dcn-2612090246554117), each denied folder compared
@@ -191,7 +198,7 @@ only on these four terms.
    by path pattern, computed at each launch, never written into a record, and
    listing no other entry of the home (dcn-2612090126162860). abcd's guard refuses a command line that reaches the real home outside the
    tree and the directories the launch adds, judging each path where it lands,
-   through links; a program such a command starts is not read by
+   through links, in both forms; a program such a command starts is not read by
    the guard, a filter for mistakes (adr-42), and what it reads is a residual
    (dcn-2612090126164544). The hook judges every argument of a shell call, not
    only its command line (dcn-2612090125550134). A hook that crashes, times
