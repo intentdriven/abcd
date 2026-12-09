@@ -69,12 +69,15 @@ const (
 	EventStopping = "stopping"
 	// EventNote: any other line, which is its Sentence.
 	EventNote = "note"
+	// EventAgentCall: an agent of a lane's stage ran once. Quiet where a drive
+	// hands its events on: the run's screen counts it and the log says it.
+	EventAgentCall = "agent-call"
 )
 
 // DriveEventKinds is every kind a DriveEvent carries.
 var DriveEventKinds = []string{EventJudged, EventOpened, EventTook, EventStageStarted, EventStageDone, EventRoundFailed,
 	EventRoundNotRun, EventActivity, EventStillRunning, EventWait, EventResumed, EventLanded, EventMerged, EventHandedBack,
-	EventHeldBack, EventPassedOver, EventSetAside, EventStopping, EventNote}
+	EventHeldBack, EventPassedOver, EventSetAside, EventStopping, EventNote, EventAgentCall}
 
 // DriveStagePreflight is the Stage of a lane's preflight, which runs in the
 // drive's own checkout before its landing and is no stage of the run.

@@ -106,3 +106,80 @@ func TestTheDeliveryAuditRefusesWhatItDidNotIssue(t *testing.T) {
 		}
 	}
 }
+
+// TestAnUnmeetableCriterionIsReadAndValidated is itd-50's criterion 2, the
+// auditor's side: a NOT_MET criterion may say it cannot be met as written, with
+// the reason, and the ingest's validator reads that and refuses it anywhere
+// else: on a criterion judged any other way, or with no reason in it. The
+// request states the field, so the auditor is told it exists.
+func TestAnUnmeetableCriterionIsReadAndValidated(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, plannedDir+"/itd-10-alpha.md", plannedLinked("itd-10", "alpha", "spc-1"))
+	a, _ := deliveryAuditOf(t, root)
+	issued := func(v string) string {
+		v = strings.Replace(v, placeholderRubricHash, a.RubricHash, 1)
+		return strings.Replace(v, placeholderPromptHash, a.PromptHash, 1)
+	}
+	judged := func(verdict, unmeetable string) []byte {
+		v := issued(validVerdict(a.ReceiptID))
+		v = strings.Replace(v, `"verdict": "MET"`, `"verdict": "`+verdict+`", "unmeetable": `+unmeetable, 1)
+		if verdict != "MET" {
+			v = strings.Replace(v, `"MET": 1`, `"MET": 0`, 1)
+			v = strings.Replace(v, `"`+verdict+`": 0`, `"`+verdict+`": 1`, 1)
+		}
+		return []byte(v)
+	}
+
+	got, err := a.Check(judged("NOT_MET", `"it asks for a write the record forbids"`))
+	if err != nil {
+		t.Fatalf("a NOT_MET criterion judged unmeetable as written is a verdict: %v", err)
+	}
+	if len(got.NotMet) != 1 || len(got.Unmeetable) != 1 || got.Unmeetable[0].Criterion != "ac-1" ||
+		got.Unmeetable[0].Reason != "it asks for a write the record forbids" {
+		t.Fatalf("the unmeetable criterion is read with its reason: %+v", got)
+	}
+	if got, err := a.Check(judged("NOT_MET", `""`)); err != nil || len(got.Unmeetable) != 0 {
+		t.Fatalf("an empty unmeetable is a plain not-met: %+v %v", got, err)
+	}
+	for name, c := range map[string][2]string{
+		"on MET":          {"MET", `"no reason"`},
+		"on INCONCLUSIVE": {"INCONCLUSIVE", `"no reason"`},
+		"blank reason":    {"NOT_MET", `"   "`},
+	} {
+		if _, err := a.Check(judged(c[0], c[1])); err == nil || !strings.Contains(err.Error(), "unmeetable") {
+			t.Fatalf("%s: an unmeetable judgement is refused, naming the field: %v", name, err)
+		}
+	}
+	req := a.Request("- the whole delivery\n")
+	if !strings.Contains(req, `"unmeetable"`) || !strings.Contains(req, "unmeetable: ") {
+		t.Fatalf("the request states the field in its shape and its rubric:\n%s", req)
+	}
+}
+
+// TestAnUnmeetableCriterionIsKeptInTheAuditNotes: the ingest writes the
+// auditor's reason under the criterion it judged unmeetable, so the audit notes
+// an unachievable intent is replanned from say why.
+func TestAnUnmeetableCriterionIsKeptInTheAuditNotes(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, plannedDir+"/itd-10-alpha.md", plannedLinked("itd-10", "alpha", "spc-1"))
+	writeFile(t, root, specsOpen+"/spc-1-alpha.md", specNaming("spc-1", "alpha", "itd-10"))
+	a, _ := deliveryAuditOf(t, root)
+	v := validVerdict(a.ReceiptID)
+	v = strings.Replace(v, placeholderRubricHash, a.RubricHash, 1)
+	v = strings.Replace(v, placeholderPromptHash, a.PromptHash, 1)
+	v = strings.Replace(v, `"verdict": "MET"`, `"verdict": "NOT_MET", "unmeetable": "it asks for a write the record forbids"`, 1)
+	v = strings.Replace(strings.Replace(v, `"MET": 1`, `"MET": 0`, 1), `"NOT_MET": 0`, `"NOT_MET": 1`, 1)
+	if _, err := Reconcile(root, "spc-1", "", RemainderRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ingestVerdict(root, writeVerdictRaw(t, root, v)); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(root, shippedDir, "itd-10-alpha.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "  unmeetable as written: it asks for a write the record forbids\n") {
+		t.Fatalf("the audit notes keep the unmeetable reason:\n%s", body)
+	}
+}

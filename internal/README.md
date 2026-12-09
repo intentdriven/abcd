@@ -509,8 +509,8 @@ plugin surface, and a future MCP server share one engine.
   `textwidth`.
 - **`surface/cli/drivescreen/`** — the drawing of `abcd drain --drive`
   (spc-2611251805244246): the model of a drive built from the loop's events
-  and states as values of its own, and from it the start, the card, the key and
-  status bars, the outcomes, the closing summary and the plain lines, at a
+  and states as values of its own, and from it the start, the board and its
+  views, the stop question, the outcomes, the closing summary and the plain lines, at a
   frame's width, look and colour rung, and `Live`, which redraws one region in
   place. It reads no environment, clock or file descriptor and imports nothing
   of the loop; `surface/cli`'s `driveScreen` maps the loop's values onto it and

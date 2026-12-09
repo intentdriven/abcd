@@ -407,7 +407,7 @@ func (l *Live) trim() {
 }
 
 // shed is region no taller than f's window less one row: its top lines go
-// first, so its last line, the status bar, stays.
+// first, so its last line, the key line, stays.
 func shed(region []Line, f Frame) []Line {
 	if keep := max(1, f.Rows-1); f.Rows > 0 && len(region) > keep {
 		return region[len(region)-keep:]

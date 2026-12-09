@@ -3177,6 +3177,23 @@ Verdict: SPLIT. Typed links: refines itd-2609081951381895; builds on itd-2609221
 
 Grade: the first routing put the drain's reviewers inside the capability, as the filed press release said; the plan's read of the seams found that the reviewers and the builder are runner agents the API adapter cannot reach, and the scope decision dcn-2612081252049465 moved them to their own draft. The other rows survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
 
+## 2026-12-08: the drain's builder and reviewers run on Gemini through Antigravity CLI (planned with the technical facilitator on auto)
+
+The proposal: the drain's builder and reviewers run on Gemini through a runner for Google's Antigravity CLI, on the person's own Google sign-in or a Gemini API key, held to abcd's guard as a Claude lane is.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the builder, the reviewers and the judge on Gemini through agy: routed roles, the drive and the sign-in | capability | itd-2612081252093459 |
+| the key route for routed roles (GEMINI_API_KEY) | capability | itd-2612081252093459 |
+| the key route inside drain --drive | capability | itd-2611011230226453 |
+| a harness whose repository customizations cannot be switched off launches only where no executable customization root is read, its names matched as the volume matches them, in a home of abcd's checked before every launch; its guard is the only approver under a strict policy, every tool it does not know denied by the settings, and a failing hook shown live to leave the call unrun before any shell or file grant; never skip permissions | trust rule | adr-2612081326465073, extending adr-2610222222326104 and dcn-2610161624025493, and brief invariant 30 |
+| a per-runner wall, held credentials and limit probe, and profile kinds | plumbing | the brief's runner chapter and internal/README.md, at the spec's steps 1, 3 and 7 |
+| an adapter on agy's agent client protocol | later capability | iss-2612081327385416 |
+
+Verdict: SPLIT. Typed links: builds on itd-2609201916056194; related to itd-2612081243126597 and itd-2611011230226453. No reversal is flagged: the ADR extends adr-2610222222326104 and dcn-2610161624025493 and changes none of their decisions; dcn-2612081326217796 replaces only the harness dcn-2612081252049465 named for this draft, not its ruling that the Vertex intent ships first.
+
+Grade: the draft was filed for a runner set up for Vertex; the person's direction moved it to the Antigravity CLI before planning (dcn-2612081326217796), and the plan's probes of 2026-12-08 moved the sign-in row from a shared keychain sign-in to one the person makes once on an abcd profile, in a drive or not (dcn-2612081327556565). The trust-rule and later-capability rows were added by the plan's read of agy's documentation; the trust rule's failure policy then moved from ask to strict on probes S1 and S2 (dcn-2612081418271920), and its name match to case-insensitive on probe P5 (dcn-2612090125546186); after the reviews of 7dbebd4 the trust rule's live run became a committed probe script on a home kept for it, before which no role launches (dcn-2612090159354705, dcn-2612081345251927), and its hook judges paths where they really land (dcn-2612090159369077); after the review of 985c937 the trust rule admits an agy version only with a committed passing log of that live run for it (dcn-2612090233571704), counts a negative probe only with the hook input for its call (dcn-2612090233400539), and keeps a failing log apart (dcn-2612090233577143); the security review of the same head moved the trust rule's tree search to the directories a launch adds (dcn-2612090246555449) and its hook to deny a walking tool where a link leads out (dcn-2612090246554117). No row was dropped. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
 ## 2026-12-09: abcd vouches that every harness it supports does the same things (planned with the technical facilitator on auto)
 
 The proposal, from the product thinker's direction (dcn-2612090322126851): abcd's plugin reaches Antigravity and opencode first, then Codex and DeepSeek's own harness; the Antigravity plugin carries exactly the reference host's functionality by the end of the surge, and from then on a change to one host that the other lacks is a parity failure. itd-22, a draft since the rebuild, was planned to carry the shared machinery.

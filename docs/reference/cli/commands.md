@@ -1995,16 +1995,27 @@ limits, outages and stuck queues at a capped interval, says what it waits on, ke
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
 The first limit a run meets leaves its evidence under the same logs. One drive
-holds a checkout at a time, whatever its profile; a second exits 3. A drive that is stopped, stops short or
-holds an issue back exits 3, and one a failed check stopped exits 2. The first interrupt, hang-up or termination is a
-stop: the agent in a call finishes that call, the lane's reservation is released (or,
-where the stop cannot be applied, kept, and left to lapse unless a live driver renews
+holds a checkout at a time, whatever its profile; a second exits 3. A drive that stops short or
+holds an issue back exits 3, however it was stopped, and one a failed check stopped exits 2.
+A stop now lets the agent in a call finish that call, releases the lane's reservation (or,
+where the stop cannot be applied, keeps it, left to lapse unless a live driver renews
 it; where only some of the run's holds could be left, a renewal of the run keeps
-every one), the
-lane stays on its branch, and the last lines name the run, the lane and the command
-that resumes it. A second kills the running agent's process group and exits at once
-(exit 130), naming when the reservation lapses. Without --drive a drain is one move,
-as below.
+every one), leaves the lane on its branch, and names the run, the lane and the command
+that resumes it. A stop after the lane in hand lets that lane run to its end, opens no
+further lane, leaves the drain open and exits 0, naming who set it and when. Where the
+drive reads no key (a pipe, an input that is not the output's terminal, TERM dumb or
+unset, or the plain look), the first interrupt is a stop after the lane in hand, the second a stop now
+(exit 130), and any signal after that kills the running agent's process group and exits
+at once (exit 130), naming when the reservation lapses. Where it reads keys, q on the
+board or an interrupt asks whether to stop after the lane in hand, now, or not at all,
+and sets nothing; a stop chosen there exits 0, a second interrupt within two seconds is a stop now
+(exit 130), and once the drive is stopping now an interrupt kills. A termination or a
+hang-up is a stop now (exit 143 or 129) and a further signal kills. Before the drive's
+loop begins, during the start and its live proof, the first signal of any kind is a
+stop now that exits 3. Ctrl-Z pauses the drive with every agent and preflight process
+group it started, and fg continues them, saying how long it stood paused; a start while
+a drive is paused names its pid and says fg there resumes it, Ctrl-C there stops it.
+Without --drive a drain is one move, as below.
 
 A drive on a release binary takes each newer stable release of abcd itself, on the yes
 that names this: at a lane boundary, at most about once an hour, it asks the release

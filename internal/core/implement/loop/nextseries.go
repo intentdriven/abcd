@@ -70,10 +70,14 @@ const (
 	// SeriesPickRemoved: the run's directory was removed, the way out of a
 	// handed-back run.
 	SeriesPickRemoved = "removed"
+	// SeriesPickPullRequest: the run's lane landed and waits only for a
+	// person to merge its pull request, which counts as done for the series
+	// as it does for the drain (iss-2610111014218303).
+	SeriesPickPullRequest = "pull-request"
 )
 
 // seriesOutcomes are the outcomes a series writes, and the only ones it reads.
-var seriesOutcomes = []string{SeriesPickInProgress, SeriesPickDelivered, SeriesPickHandedBack, SeriesPickRemoved}
+var seriesOutcomes = []string{SeriesPickInProgress, SeriesPickDelivered, SeriesPickHandedBack, SeriesPickRemoved, SeriesPickPullRequest}
 
 // NextSeries is one series of picks, between invocations.
 type NextSeries struct {
@@ -244,7 +248,7 @@ func seriesMove(repoRoot string, o Options, st *NextSeries) (NextResult, error) 
 			return NextResult{}, err
 		}
 		if outcome == SeriesPickInProgress {
-			res.Next = fmt.Sprintf("drive %s's run %s: `abcd implement step --run %s`; run `abcd build next` again once it is delivered or its lane stops, and the series picks again",
+			res.Next = fmt.Sprintf("drive %s's run %s: `abcd implement step --run %s`; run `abcd build next` again once it is delivered, waits on a person's merge, or its lane stops, and the series picks again",
 				pk.Intent, pk.RunID, pk.RunID)
 			return finish(changed)
 		}
@@ -323,7 +327,7 @@ func seriesMove(repoRoot string, o Options, st *NextSeries) (NextResult, error) 
 
 // seriesPickedNext is what a call that picked within a series says next.
 func seriesPickedNext(res NextResult) string {
-	return res.Start.Next + "; once it is delivered or its lane stops, run `abcd build next` again and the series picks again (" +
+	return res.Start.Next + "; once it is delivered, waits on a person's merge, or its lane stops, run `abcd build next` again and the series picks again (" +
 		countPhrase(res.Series.Max, res.Series.UntilEmpty) + ")"
 }
 
@@ -343,6 +347,8 @@ func seriesOutcome(repoRoot, runID string) (string, bool, error) {
 		return SeriesPickDelivered, falsified, nil
 	case run.handedBack():
 		return SeriesPickHandedBack, falsified, nil
+	case awaitingMerge(run):
+		return SeriesPickPullRequest, falsified, nil
 	}
 	return SeriesPickInProgress, falsified, nil
 }

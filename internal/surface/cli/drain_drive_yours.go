@@ -235,6 +235,20 @@ func writeDriveYours(repoRoot string, y driveYours) error {
 	return werr
 }
 
+// driveYoursOwner is the user id that owns the yours file fi describes, ok
+// false where the system names none: a seam the tests stand another owner of
+// the file in with. Only the file's check reads it; the folder's
+// (driveOwnFolder) reads its owner itself, so a test that stands another owner
+// of the file in still has the folder checked against this account, and the
+// file's check is reached past it.
+var driveYoursOwner = func(fi fs.FileInfo) (uid int, ok bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(st.Uid), true
+}
+
 // errNoYoursFile is a yours file that is not there.
 var errNoYoursFile = errors.New("no drive has kept a yours list in this checkout")
 
@@ -269,7 +283,7 @@ func readDriveYours(repoRoot string) (y driveYours, notes []string, err error) {
 		return driveYours{}, nil, errors.New(driveLogDir + " is not a folder only this account can write, so no list kept there is read")
 	}
 	if fi, err := dir.Lstat(driveYoursName); err == nil {
-		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != driveEuid() {
+		if uid, ok := driveYoursOwner(fi); !ok || uid != driveEuid() {
 			return driveYours{}, nil, fmt.Errorf("%s is not this account's, so it is not read", driveYoursRel)
 		}
 	}

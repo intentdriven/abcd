@@ -14,54 +14,34 @@ package openaiapi
 import (
 	"encoding/json"
 	"math"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 )
 
 // MaxTopLogprobs bounds how many alternatives a call asks for at a token: the
-// protocol's own ceiling.
-const MaxTopLogprobs = 20
+// protocol's own ceiling, which the model-API seam's option holds to.
+const MaxTopLogprobs = modelapi.MaxTopLogprobs
 
 // maxLogprobToken bounds one alternative's token text, which is the
 // provider's own text: an answer token is a few bytes.
 const maxLogprobToken = 64
 
-// TokenLogprob is one alternative at the answer's first token: the token as
-// the provider spelled it, scrubbed and bounded, and its natural-log
-// probability.
-type TokenLogprob struct {
-	// Token is the provider's own text, scrubbed of the key and at most
-	// maxLogprobToken bytes, and NOT safe for a terminal. It is kept byte for
-	// byte so a caller can compare it with its labels: termsafe.Sanitize
-	// would turn a newline inside it into '?' and an invalid UTF-8 byte into
-	// U+FFFD, and the comparison would no longer read what the model said. A
-	// caller that prints it sanitises it where it prints, as the decision
-	// adapter's error does (strconv.Quote, then the router's termsafe pass).
-	Token   string
-	Logprob float64
-}
-
-// LogprobSink receives the first answer token's alternatives once an answer
-// is admitted: the alternatives that read (the top list, or the token chosen
-// alone when the provider sent no list), and whether the answer carried any
-// log-probabilities at all.
-//
-// It runs when the client admits the answer, before Complete returns, so a
-// layer above the client can still refuse the call after it ran: oracle's
-// Call discards an answer whose reported model its denylist refuses. The
-// alternatives count only when the whole call returns no error. A sink keeps
-// them for its caller to read after the call, and never acts on them itself.
-type LogprobSink func(top []TokenLogprob, carried bool)
+// TokenLogprob is one alternative at the answer's first token, and
+// LogprobSink what receives the first token's alternatives once an answer is
+// admitted: the model-API seam's own (modelapi.TokenLogprob,
+// modelapi.LogprobSink). A token is kept byte for byte, at most
+// maxLogprobToken bytes and scrubbed of the key, and is NOT safe for a
+// terminal; a sink runs before Complete returns, and its alternatives count
+// only when the whole call returns no error.
+type (
+	TokenLogprob = modelapi.TokenLogprob
+	LogprobSink  = modelapi.LogprobSink
+)
 
 // WithTopLogprobs asks the call for the log-probabilities of its answer's
 // tokens, n alternatives at each (bounded to 1 through MaxTopLogprobs), and
 // hands the first token's to sink. A nil sink, or n below 1, asks nothing.
-func WithTopLogprobs(n int, sink LogprobSink) Option {
-	return func(c *Client) {
-		if sink == nil || n < 1 {
-			return
-		}
-		c.topLogprobs, c.logprobSink = min(n, MaxTopLogprobs), sink
-	}
-}
+func WithTopLogprobs(n int, sink LogprobSink) Option { return modelapi.WithTopLogprobs(n, sink) }
 
 // logprobFields are the request fields a call that asks adds.
 func (c *Client) logprobFields(fields map[string]any) {

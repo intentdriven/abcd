@@ -536,6 +536,9 @@ var actsSites = map[string]bool{
 	"notePassedOver " + EventPassedOver:  true,
 	"holdBack " + EventHeldBack:          true,
 	"sayStep " + EventNote:               false,
+	"sayStep " + EventAgentCall:          false,
+	"stopLane " + EventSetAside:          false,
+	"sayToLog " + EventNote:              false,
 	"sayStep " + EventStageDone:          false,
 	"sayStep " + EventLanded:             false,
 	"sayStep " + EventResumed:            false,
@@ -560,6 +563,11 @@ var actsSites = map[string]bool{
 	"notRun " + EventRoundNotRun:        false,
 	"ownPreflight " + EventStageDone:    false,
 	"ownPreflight " + EventRoundFailed:  false,
+	// The stop after the lane in hand is the person's own ask, set or
+	// withdrawn by them, so none of its events asks them to act.
+	"announceAfterLane " + EventNote:     false,
+	"announceAfterLane " + EventStopping: false,
+	"endsAfterLane " + EventStopping:     false,
 }
 
 // The sites that set Acts are held by a table: every DriveEvent literal in the
@@ -663,6 +671,7 @@ func kindValue(t *testing.T, name string) string {
 		"EventActivity": EventActivity, "EventStillRunning": EventStillRunning, "EventWait": EventWait, "EventResumed": EventResumed,
 		"EventLanded": EventLanded, "EventMerged": EventMerged, "EventHandedBack": EventHandedBack, "EventHeldBack": EventHeldBack,
 		"EventPassedOver": EventPassedOver, "EventSetAside": EventSetAside, "EventStopping": EventStopping, "EventNote": EventNote,
+		"EventAgentCall": EventAgentCall,
 	} {
 		if k == name {
 			return v

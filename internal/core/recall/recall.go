@@ -71,6 +71,11 @@ func (r Result) Lines() []string {
 	return out
 }
 
+// Layer is the layer this recall took or omitted key from, "project" or
+// "machine", the word Labels puts in brackets, and "" for a key it did not
+// take or omit.
+func (r Result) Layer(key string) string { return r.layers[key] }
+
 // Labels names keys as the hook's diagnostic does, each with its layer —
 // "mem-… (project)", "mem-… (machine)" — so the out-of-band log says whose
 // words went into the context, as the rules line's "(repo override)" does.

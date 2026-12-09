@@ -574,8 +574,10 @@ without the flags, continues it:
 
 - while the last pick's run is in progress, the call picks nothing: `pick` and
   `start` are `null`, and `next` names the run to drive with `implement step`;
-- once that run is delivered (complete) or its lane stops (handed back, or its
-  run directory removed), the call picks again among the rest, writing that
+- once that run is delivered (complete), its lane waits only for a person to
+  merge its pull request (as the drain reads the same lane), or its lane stops
+  (handed back, or its run directory removed), the call picks again among the
+  rest, writing that
   pick's reason onto its intent the same way. An intent the series has already
   picked is excluded at the check `series`;
 - the series picks only inside the pace rule's window: once the window has
@@ -590,9 +592,10 @@ without the flags, continues it:
 `series` carries `state` (the file), `started` (this call began it), `max`,
 `until_empty`, `pace`, `window_started_at`, `next_eligible_at`, `picks` (each
 `intent`, `run_id`, `picked_at`, `outcome`: `in-progress`, `delivered`,
-`handed-back` or `removed`, and `falsified`), `stopped`, `ended_at` and
+`pull-request` (waiting on a person's merge), `handed-back` or `removed`, and
+`falsified`), `stopped`, `ended_at` and
 `complete`. So to build until nothing is left: run `build next --until-empty`,
-drive the run it starts to delivery or hand-back, then run `build next` again,
+drive the run it starts to delivery, an open pull request or hand-back, then run `build next` again,
 and repeat until `series.complete` is true.
 
 Refusals, each writing nothing:
@@ -1053,10 +1056,13 @@ A lane's stages run in order:
    since its agent may still be writing it, and neither does one the loop will
    not read at all (past its size cap, or not a regular file), which is refused
    at the read, naming the file. Once the lane has taken the
-   run's fix rounds, a round that still does not pass hands the lane back: the
+   run's fix rounds, a round that still does not pass hands the lane back, and
+   so does a round whose audit judges a criterion unmeetable as written (its
+   `unmeetable` reason), whatever fix rounds are left: the
    result carries `hand_back` (`verdict` `unachievable`, the last `round`, the
-   `fix_rounds` cap, the `findings` returns and the criteria `not_met` or
-   `undecided`), and the run starts nothing further for it. The lanes beside it
+   `fix_rounds` the lane took, the `findings` returns, the criteria `not_met` or
+   `undecided`, and each `unmeetable` criterion with the auditor's reason), and
+   the run starts nothing further for it. The lanes beside it
    finish; no new lane opens and no lane closes the spec, and a lane whose round
    passes is held before it pushes or arms (`/abcd:implement` names the hold).
    Once nothing is left to move, every step is refused at the `handed-back`

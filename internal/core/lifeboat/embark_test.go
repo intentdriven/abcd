@@ -434,6 +434,38 @@ func TestVerifyManifestToleratesLayer3(t *testing.T) {
 	}
 }
 
+// TestVerifyManifestCapsExcludedLayer pins iss-2611060809535371: the lifeboat is
+// untrusted input, so the per-file size cap covers every regular file in the
+// tree, the manifest-excluded layer included, and the refusal names the file and
+// the cap in the same form as a hashed file's. An excluded file at the cap still
+// passes. The probe entry point refuses the same lifeboat.
+func TestVerifyManifestCapsExcludedLayer(t *testing.T) {
+	for _, rel := range []string{"review/big.bin", "graveyard/low-confidence/big.json", "principles.md"} {
+		t.Run(rel, func(t *testing.T) {
+			repo := packFixture(t)
+			dest, _ := packInto(t, repo, okScan)
+			mustWrite(t, filepath.Join(dest, filepath.FromSlash(rel)), make([]byte, maxEmbarkFileBytes+1))
+			want := fmt.Sprintf("lifeboat file %q exceeds the %d-byte cap", rel, maxEmbarkFileBytes)
+			err := verifyManifest(dest)
+			if err == nil || err.Error() != want {
+				t.Fatalf("verifyManifest = %v, want %q", err, want)
+			}
+			if _, err := EmbarkProbe(dest, t.TempDir()); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("EmbarkProbe = %v, want an error carrying %q", err, want)
+			}
+		})
+	}
+
+	t.Run("at the cap passes", func(t *testing.T) {
+		repo := packFixture(t)
+		dest, _ := packInto(t, repo, okScan)
+		mustWrite(t, filepath.Join(dest, "review", "edge.bin"), make([]byte, maxEmbarkFileBytes))
+		if err := verifyManifest(dest); err != nil {
+			t.Errorf("an excluded file at the cap must pass: %v", err)
+		}
+	})
+}
+
 // ---------------------------------------------------------------------------
 // EmbarkProbe — gates + mapping
 // ---------------------------------------------------------------------------

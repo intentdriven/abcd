@@ -1,5 +1,6 @@
 {"kind":"set-aside"}
 {"kind":"stage-started","stage":"implement","round":1,"role":"implementer"}
+{"kind":"agent-call","quiet":true}
 {"kind":"stage-done","stage":"implement","round":1}
 {"kind":"stage-done","stage":"validate","round":1}
 {"kind":"landed","stage":"land"}

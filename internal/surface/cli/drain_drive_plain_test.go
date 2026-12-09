@@ -69,10 +69,15 @@ func replayPlainDrive(t *testing.T, in io.Reader, out io.Writer, args ...string)
 }
 
 // TestDrivePlainLinesWhereNoRegionMayBeDrawn: each way the drive writes plain
-// lines gives the plain fixture byte for byte, and none reads its input or
+// lines gives the plain feed of the fixture byte for byte, and none reads its input or
 // enters key mode.
 func TestDrivePlainLinesWhereNoRegionMayBeDrawn(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join(driveScreenTestdata, "plain.txt"))
+	want, err := os.ReadFile(filepath.Join(driveScreenTestdata, "feed.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The plain look draws its marks in ASCII.
+	wantASCII, err := os.ReadFile(filepath.Join(driveScreenTestdata, "feed-ascii.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +128,10 @@ func TestDrivePlainLinesWhereNoRegionMayBeDrawn(t *testing.T) {
 			}
 			keys, readers := countInput(t)
 			got := strings.ReplaceAll(c.run(t), "\r\n", "\n")
+			want := want
+			if c.name == "accessible plain" {
+				want = wantASCII
+			}
 			if !strings.Contains(got, string(want)) {
 				t.Fatalf("the plain fixture is not in the output byte for byte:\n%s", got)
 			}

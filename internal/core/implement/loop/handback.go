@@ -129,8 +129,13 @@ func handBackSummary(key string, hb HandBack) string {
 		}
 		return b.String()
 	}
-	fmt.Fprintf(&b, "%s is handed back as %s: round %d did not pass after %s, the run's cap (%s)",
-		key, hb.Verdict, hb.Round, fixRoundsPhrase(hb.FixRounds), hb.Verdicts)
+	if len(hb.Unmeetable) > 0 {
+		fmt.Fprintf(&b, "%s is handed back as %s: round %d's audit judged a criterion unmeetable as written, so no fix round starts (%s, after %s); unmeetable as written: %s",
+			key, hb.Verdict, hb.Round, hb.Verdicts, fixRoundsPhrase(hb.FixRounds), strings.Join(hb.Unmeetable, "; "))
+	} else {
+		fmt.Fprintf(&b, "%s is handed back as %s: round %d did not pass after %s, the run's cap (%s)",
+			key, hb.Verdict, hb.Round, fixRoundsPhrase(hb.FixRounds), hb.Verdicts)
+	}
 	if len(hb.NotMet) > 0 {
 		fmt.Fprintf(&b, "; not met: %s", strings.Join(hb.NotMet, ", "))
 	}

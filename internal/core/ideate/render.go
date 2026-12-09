@@ -34,6 +34,10 @@ func render(v verdictDoc, at time.Time) string {
 	b.WriteString("primary-source research, a grill against the existing record, and an\n")
 	b.WriteString("independent adversarial review. This record exists so the idea is not\n")
 	b.WriteString("re-litigated: it stands whether the idea lived or died.\n\n")
+	// The version is the run's claim about which rules its reviewers were
+	// given, and the record says so rather than presenting it as proof.
+	fmt.Fprintf(&b, "Composed under the ideate page's prompt_version %s: the version of the rules\n", v.promptVer)
+	b.WriteString("the run states its legs followed.\n\n")
 
 	b.WriteString("## The idea\n\n")
 	fmt.Fprintf(&b, "%s\n\n", termsafe.BlockText(v.idea))

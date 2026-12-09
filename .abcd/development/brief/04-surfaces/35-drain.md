@@ -458,24 +458,23 @@ sentence and a `state:` line per change to the log, and draws. `driveWindow`
 input is that same terminal, `TERM` is set and not `dumb` and the window is 20 columns
 or more, the drive may read the terminal; where it may and the chosen look is not
 the plain one, it keeps a region at the foot of the window and redraws it in place. The region
-is the card for the lane in hand (the header with the lane's mark, short id, title and
-age; the stages done; the latest failed round; the stage running, its round, its time and
-the agent's last activity; what follows), the key bar (`C-c stop`), and the status bar on
-the last row: the state as `loop.DriveLine` composes it, the issues taken, landed, in
-hand and queued, the yours count, and the clock. With no lane taken the counts are all
-nought, so the bar names the stage in their place: `judging <n> issues` while the drive
-works, n the latest judgement's eligible count or, before one, the header's
-(`Model.Candidates`), and `no lanes yet` otherwise (iss-2612071558445690). A judge's
+is the board of the 8 Dec ruling (dcn-2612080855587672; `drivescreen.Board`): the header
+with the drive's end and age, the counts on one line, a row per run in hand and per run
+that ended in the last hour, and the key line; a run opened on Enter, the yours view and
+the list of every run that ended are views of the same board. A judge's
 start is a note naming its issue (`judging iss-<id>`, `Options.JudgeStarting`), and its
 return a note with what it answered (`Options.JudgeEnded`, `loop.judgeSaid`), so a run of
-judges reads as progress (iss-2612071601127378). Each issue reaching an outcome prints
-two lines above it, its mark and title and then what became of it. No row wraps; a
-narrow window cuts each line and sheds the card's lines before the bars. A line on
+judges reads as progress (iss-2612071601127378). An issue reaching an outcome becomes a
+row of the runs that ended, not a line above the region, and before the first lane the
+board names the stage in place of the runs (`judging 988 issues`, or `no lanes yet` in a
+wait; iss-2612071558445690). No row wraps; a
+narrow window cuts each line and sheds the board's oldest rows first. A line on
 standard error, where it is the same terminal, prints above the region. While the region
-stands the terminal is in key mode (`term.StartKeys`), and one reader takes its answers
-to the cursor question (only `ESC [ row ; col R` inside the window, within 200
-milliseconds of the question) and discards every other byte, so a key changes nothing
-and is not echoed. Key mode is ended on every way out: the drive's return, a panic, the
+stands the terminal is in key mode (`term.StartKeys` with `term.PassControls`, so a C-s
+never stops the output and the drive's writes behind it), and one reader takes its
+answers to the cursor question (only `ESC [ row ; col R` inside the window, within 200
+milliseconds of the question) and hands every other read to the board's key reader
+(`drivekeys.Reader`), so a key is not echoed and only the board's keys act. Key mode is ended on every way out: the drive's return, a panic, the
 kill's exit and a re-execution, and around any answer loop; a terminal another process
 group left in key mode is told on standard error and in the log. No child the drive
 starts takes the terminal as its input, and each runs in a process group of its own or
@@ -751,8 +750,7 @@ changes and at each renewal tick while an agent is in its call, with a version o
 drive's process id and start time, when it was written and when it will have written again,
 each word masked and the home redacted; it is not run state, and the next drive overwrites
 it. The drive's log writes `state: <line>` when the word, what it is on or the act
-changes, its plain lines write the same change as a plain `state:` line, and its status bar
-draws its word, its elapsed time and the act where the state names one, without the on part. The board's facilitator view draws the whole line as its `drive:` row, and its
+changes, and its plain lines write the same change as a plain `state:` line. The board's facilitator view draws the whole line as its `drive:` row, and its
 machine-readable form carries the value and the line under `drive`; the product thinker's
 view draws only the state word and the wait's named end, as its first building line in
 place of "nothing right now" (`building: drive waiting until 14:00`, the clock time in the
@@ -1166,15 +1164,48 @@ its stage's home to itself. A credential variable the harness would bill
 through refuses the start, naming itd-2611011230226453, and so does a start from
 inside an agent's own session.
 
-A stop takes two presses. The first interrupt, hang-up or termination is said first, the
-stop waiting on its notice for a second at most so the end it brings stands below it,
-one line before the first move and two short ones after it (`driveStopLines`,
-iss-2612071556025819); it leaves the drive's context live, so the agent in a call finishes that call and its receipt is
-recorded; the run then takes the stop in its order, saving the lane's uncommitted work
-aside and releasing its reservation and claims so a peer may take the issue up, leaves
-the lane on its branch, and names the run, the lane and the command that resumes it.
+A stop is applied one way, whichever of the keys, a signal or the headless channel makes
+it (spc-2611251808081374 step 3): it is set after the lane in hand, withdrawn, or made
+now. A stop after the lane in hand lets that lane run to its end, opens no further lane
+and takes no new release, writes a line on each lane in progress naming where it was set
+and when, and ends the drive with exit 0, its drain left open; it can be withdrawn until
+the lane ends. The drive reads keys only where it draws the board, so never in the plain
+look. Where it reads no key, the first interrupt is that stop, the second a stop now
+(exit 130), and any signal after that a kill. Where it reads keys, `q` on the board or an
+interrupt from any view asks whether to stop after the lane, now, or not at all, and sets
+nothing (the drive key ruling of 8 Dec); while a stop after the lane is set, the board's `n` makes
+it now and its `k` withdraws it, and an answer that comes within a tenth of a second of
+the key before it, or in one read with other keys, is not taken and is asked for again;
+a stop chosen there exits 0, a second interrupt within two seconds of the one that asked is
+a stop now (exit 130), a later one asks again, and once the drive is stopping now any
+interrupt kills. A termination or a hang-up is a stop now (exit 143 or 129) and a further
+signal kills. Before the loop begins, during the start and its live proof, the first
+signal of any kind is a stop now that exits 3. A drive that held an issue back exits 3
+however it was stopped (dcn-2612022147133051; adr-2610222222326104 as amended on
+2026-12-04). After the yes one line says what an interrupt does, in the wording for keys
+read or no key read, and the full plan and the log of every start carry a `stop` line
+with both cases.
+
+A suspend pauses the drive whole (iss-2612080850202953). Before the drive stops on
+Ctrl-Z it stops every agent and preflight process group it started, which the terminal's
+own stop does not reach since each leads a group of its own, and writes a short paused
+screen naming the runs in hand; on `fg` it continues those groups and says in one line how
+long it stood paused. A start in the same checkout while a drive is paused names the
+paused drive's pid and says that `fg` in its window resumes it and Ctrl-C there stops it.
+From the board, `s` in an opened run, confirmed with `y`, stops that run alone at its next
+step, the agent in a call finishing that call first: its branch is kept, its reservation is
+released, it is passed over for the rest of the drive, and the drive goes on to its next
+issue (dcn-2612080855587672).
+
+A stop now is said first, the stop waiting on its notice for a second at most so the
+end it brings stands below it, one line before the first move and two short ones after
+it (`driveStopLines`, iss-2612071556025819). It leaves the drive's context live, so the agent in a call finishes that call
+and its receipt is recorded; the run then takes the stop in its order, saving the lane's
+uncommitted work aside and releasing its reservation and claims so a peer may take the
+issue up, leaves the lane on its branch, and names the run, the lane and the command that
+resumes it.
 Where the stop cannot be applied to a run, such as one whose file states another version and that the drive could not claim, the drive releases nothing of it: its reservation is kept, and left to lapse at its lease unless a live driver renews it (where only some of the run's holds could be left, a renewal of the run keeps every one), the drive's end says when it lapses, and a later start reads a run its drain lists as reserved until then (itd-2611141610197753 criterion 10).
-The second signal ends the context, which kills the process group, and names when the
+The kill ends the context, which kills the process group, and names when the
 reservation lapses. Nothing is handed back for a stop. A later drive on the same copy
 takes the run over, reserving it again before the signal's mark goes, and lands it; one
 that finds the issue held hands its lane back as stuck, and one at the person's own cap

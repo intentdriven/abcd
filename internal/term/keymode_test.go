@@ -196,3 +196,170 @@ func TestKeyModeGuardRestoresAndRepanics(t *testing.T) {
 		t.Errorf("after the panic the terminal is %+v, want %+v", after, before)
 	}
 }
+
+// controlsOn is a's attributes with output flow control and the extended
+// input characters switched on, as a fresh terminal has them, so a test of
+// PassControls starts from what it switches off whatever the platform's
+// default.
+func controlsOn(t *testing.T, f *os.File) syscall.Termios {
+	t.Helper()
+	a := attrs(t, f)
+	a.Iflag |= syscall.IXON
+	a.Lflag |= syscall.IEXTEN
+	if err := ptytest.SetAttrs(f, a); err != nil {
+		t.Fatal(err)
+	}
+	return attrs(t, f)
+}
+
+// TestKeyModePassingControlsAlsoClearsFlowControlAndExtendedInput holds the
+// drive's key mode (spc-2611251808081374, "The key mode"): PassControls also
+// clears IXON and IEXTEN, so C-s, C-q, C-v and C-o reach the program, and
+// changes nothing else; ISIG and OPOST stay, and Restore puts back exactly
+// what it found.
+func TestKeyModePassingControlsAlsoClearsFlowControlAndExtendedInput(t *testing.T) {
+	pinForeground(t, true)
+	p := ptytest.Open(t, 80, 24)
+	before := controlsOn(t, p.Terminal)
+	s, err := StartKeys(p.Terminal, Hooks{}, PassControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Guard()
+	got := attrs(t, p.Terminal)
+	want := before
+	want.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.IEXTEN
+	want.Iflag &^= syscall.IXON
+	want.Cc[syscall.VMIN] = 1
+	want.Cc[syscall.VTIME] = 0
+	if !ptytest.Same(got, want) {
+		t.Errorf("key mode passing the controls left %+v, want %+v", got, want)
+	}
+	if got.Lflag&syscall.ISIG == 0 {
+		t.Errorf("key mode passing the controls cleared ISIG: lflag %#x", got.Lflag)
+	}
+	if got.Oflag&syscall.OPOST == 0 {
+		t.Errorf("key mode passing the controls cleared OPOST: oflag %#x", got.Oflag)
+	}
+	if err := s.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if got := attrs(t, p.Terminal); !ptytest.Same(got, before) {
+		t.Errorf("Restore left %+v, want %+v", got, before)
+	}
+}
+
+// TestKeyModeWithoutPassControlsKeepsFlowControl holds the existing call
+// shape: a session started without the option leaves IXON and IEXTEN as it
+// found them.
+func TestKeyModeWithoutPassControlsKeepsFlowControl(t *testing.T) {
+	pinForeground(t, true)
+	p := ptytest.Open(t, 80, 24)
+	before := controlsOn(t, p.Terminal)
+	s, err := StartKeys(p.Terminal, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Guard()
+	got := attrs(t, p.Terminal)
+	if got.Iflag&syscall.IXON != before.Iflag&syscall.IXON || got.Lflag&syscall.IEXTEN != before.Lflag&syscall.IEXTEN {
+		t.Errorf("key mode without the option changed IXON or IEXTEN: iflag %#x lflag %#x", got.Iflag, got.Lflag)
+	}
+}
+
+// TestKeyModePassingControlsReadsTheControlKeysAndKeepsOutputFlowing holds
+// what the option is for: C-s, C-q, C-v and C-o typed at the terminal are
+// read as keys, none swallowed by the terminal, and the output is not frozen
+// by the C-s.
+func TestKeyModePassingControlsReadsTheControlKeysAndKeepsOutputFlowing(t *testing.T) {
+	pinForeground(t, true)
+	p := ptytest.Open(t, 80, 24)
+	controlsOn(t, p.Terminal)
+	s, err := StartKeys(p.Terminal, Hooks{}, PassControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Guard()
+	const typed = "\x13\x11\x16\x0fx"
+	got := readThrough(p.Terminal, 'x')
+	p.Type(t, "\x13")
+	p.Type(t, "\x11")
+	p.Type(t, "\x16")
+	p.Type(t, "\x0f")
+	p.Type(t, "x")
+	select {
+	case r := <-got:
+		if r != typed {
+			t.Errorf("read %q, want %q: a control key was swallowed by the terminal", r, typed)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the typed keys were not all read")
+	}
+	// A C-s with flow control on would stop the output here, until a C-q.
+	again := readThrough(p.Terminal, 0x13)
+	p.Type(t, "\x13")
+	select {
+	case r := <-again:
+		if r != "\x13" {
+			t.Fatalf("read %q, want the second C-s", r)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second C-s was not read")
+	}
+	off := len(p.Output())
+	if _, err := p.Terminal.WriteString("still flowing\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	p.WaitFor(t, off, "still flowing", 5*time.Second)
+}
+
+// TestKeyModeResumePassesTheControlsAgain holds that the option outlives a
+// suspend: entering key mode again after a stop clears IXON and IEXTEN again.
+func TestKeyModeResumePassesTheControlsAgain(t *testing.T) {
+	pinForeground(t, true)
+	p := ptytest.Open(t, 80, 24)
+	before := controlsOn(t, p.Terminal)
+	s, err := StartKeys(p.Terminal, Hooks{}, PassControls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Guard()
+	inKeys := attrs(t, p.Terminal)
+	// A stop puts the terminal back as found, as KeySession.stop does
+	// before it stops the process.
+	s.mu.Lock()
+	if _, err := s.put(s.orig); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	s.suspended = true
+	s.mu.Unlock()
+	if got := attrs(t, p.Terminal); !ptytest.Same(got, before) {
+		t.Fatalf("the stand-in stop left %+v, want %+v", got, before)
+	}
+	if !s.resume() {
+		t.Fatal("resume entered no key mode")
+	}
+	if got := attrs(t, p.Terminal); !ptytest.Same(got, inKeys) {
+		t.Errorf("after a resume the terminal is %+v, want %+v", got, inKeys)
+	}
+}
+
+// readThrough reads f on a goroutine until a read ends with the byte last,
+// or fails, and sends what it read.
+func readThrough(f *os.File, last byte) <-chan string {
+	got := make(chan string, 1)
+	go func() {
+		var read []byte
+		b := make([]byte, 16)
+		for {
+			n, err := f.Read(b)
+			read = append(read, b[:n]...)
+			if err != nil || n > 0 && b[n-1] == last {
+				break
+			}
+		}
+		got <- string(read)
+	}()
+	return got
+}
