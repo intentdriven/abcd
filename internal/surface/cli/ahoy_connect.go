@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -240,7 +241,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				// Every representation of the key, not only its literal form:
 				// the adapter scrubs first, and this is the last time.
-				msg := openaiapi.Scrub(err.Error(), req.Key)
+				msg := modelapi.Scrub(err.Error(), req.Key)
 				code := 2
 				if errors.Is(err, ask.ErrInterrupted) {
 					code = ask.ExitInterrupted
