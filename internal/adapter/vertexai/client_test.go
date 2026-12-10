@@ -401,9 +401,10 @@ func TestTheFirstByteLimitAbandonsTheCall(t *testing.T) {
 
 // TestValidateBaseURLAdmitsTheTwoShapes: a vertex base is the shared pin
 // (https, or http to this machine) with a path of /v1 or
-// /v1/projects/<id>/locations/<loc>; a Google regional host whose region
-// differs from the path's location is refused, since Vertex would process
-// the call in the host's region. No refusal quotes the URL.
+// /v1/projects/<id>/locations/<loc>; a Google regional or multi-region host
+// whose location differs from the path's location is refused, since Vertex
+// would process the call in the host's location (dcn-2612100802417790,
+// dcn-2612101103418448). No refusal quotes the URL.
 func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 	for _, ok := range []string{
 		"http://127.0.0.1:8080/v1",
@@ -413,6 +414,8 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 		"https://us-central1-aiplatform.googleapis.com/v1/projects/123456/locations/us-central1",
 		"https://us-central1-aiplatform.googleapis.com./v1/projects/123456/locations/us-central1",
 		"https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/us",
+		"https://aiplatform.eu.rep.googleapis.com./v1/projects/p/locations/eu",
+		"https://aiplatform.us.rep.googleapis.com/v1",
 		"https://gw.example.org/v1/projects/p/locations/global",
 	} {
 		if err := ValidateBaseURL(ok); err != nil {
@@ -432,6 +435,11 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 		"https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/global",
 		// A fully qualified host (a trailing dot) is the same regional host.
 		"https://us-central1-aiplatform.googleapis.com./v1/projects/p/locations/europe-west4",
+		// A multi-region host (aiplatform.<loc>.rep.googleapis.com) is held
+		// to its path's location as a regional host is.
+		"https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/eu",
+		"https://aiplatform.eu.rep.googleapis.com/v1/projects/p/locations/global",
+		"https://AIPLATFORM.US.REP.googleapis.com./v1/projects/p/locations/eu",
 		// A host still ending in a dot after one is trimmed (an empty label)
 		// is refused at the read, not left to fail at the call.
 		"https://us-central1-aiplatform.googleapis.com../v1/projects/p/locations/us-central1",

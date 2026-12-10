@@ -444,7 +444,9 @@ rather than skipped:
   A vertex block's `base_url` passes the shared pin, and its path is `/v1`
   (express mode's global address) or `/v1/projects/<project>/locations/<location>`,
   each segment lower case letters, digits and `-`; on a Google regional host
-  (`<region>-aiplatform.googleapis.com`) the region must be the path's location.
+  (`<region>-aiplatform.googleapis.com`) or multi-region host
+  (`aiplatform.<location>.rep.googleapis.com`) the host's location must be the
+  path's location (dcn-2612100802417790, dcn-2612101103418448).
   Its host is plain ASCII (an internationalised host is written in its `xn--`
   form, since the dialler maps any other form before it connects) and ends in
   at most one dot, so the read judges the host the call reaches.

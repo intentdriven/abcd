@@ -121,6 +121,9 @@ var (
 	projectfulRe = regexp.MustCompile(`^/v1/projects/[a-z0-9][a-z0-9-]{0,62}/locations/([a-z0-9][a-z0-9-]{0,62})$`)
 	// regionalHostRe is a Google regional Vertex host, its region captured.
 	regionalHostRe = regexp.MustCompile(`^([a-z0-9-]+)-aiplatform\.googleapis\.com$`)
+	// repHostRe is a Google multi-region (or other locational) Vertex host,
+	// aiplatform.<loc>.rep.googleapis.com, its location captured.
+	repHostRe = regexp.MustCompile(`^aiplatform\.([a-z0-9-]+)\.rep\.googleapis\.com$`)
 )
 
 // globalHost is Vertex's global address.
@@ -184,12 +187,14 @@ func BaseURL(project, location string) (string, error) {
 // ValidateBaseURL admits a vertex block's base URL: the shared pin
 // (modelapi.ValidateBaseURL), and a path of /v1 or
 // /v1/projects/<id>/locations/<loc>, a trailing slash allowed. On a Google
-// regional host the region must be the path's location: Vertex processes a
-// call in the host's region whatever location the path names, so a mismatch
-// would send the brief somewhere the block does not say (dcn-2612100802417790).
-// A gateway's host is left alone. Every host is plain ASCII and ends in at
-// most one dot (dcn-2612100943131469). The refusal never quotes the URL,
-// which may carry a secret.
+// regional host (<region>-aiplatform.googleapis.com) or multi-region host
+// (aiplatform.<loc>.rep.googleapis.com) the host's location must be the
+// path's: Vertex processes a call in the host's location whatever location
+// the path names, so a mismatch would send the brief somewhere the block does
+// not say (dcn-2612100802417790, extended to the multi-region host by
+// dcn-2612101103418448). A gateway's host is left alone. Every host is
+// plain ASCII and ends in at most one dot (dcn-2612100943131469). The
+// refusal never quotes the URL, which may carry a secret.
 func ValidateBaseURL(raw string) error {
 	if err := modelapi.ValidateBaseURL(raw); err != nil {
 		return err
@@ -220,8 +225,10 @@ func ValidateBaseURL(raw string) error {
 	if m == nil {
 		return errors.New("base_url's path is neither /v1 nor /v1/projects/<project>/locations/<location>, the two shapes a vertex block takes")
 	}
-	if r := regionalHostRe.FindStringSubmatch(host); r != nil && r[1] != m[1] {
-		return errors.New("base_url's regional host and its path's location differ; Vertex would process the call in the host's region, so the two must name the same location")
+	for _, re := range []*regexp.Regexp{regionalHostRe, repHostRe} {
+		if r := re.FindStringSubmatch(host); r != nil && r[1] != m[1] {
+			return errors.New("base_url's regional or multi-region host and its path's location differ; Vertex would process the call in the host's location, so the two must name the same location")
+		}
 	}
 	return nil
 }
