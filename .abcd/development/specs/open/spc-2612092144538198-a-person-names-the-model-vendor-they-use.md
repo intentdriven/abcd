@@ -118,7 +118,16 @@ issue cannot ship (dcn-2612100007141332).
   and home, and its reason, which the shipped change already writes with the
   writers' model and each class at or above `default` with its model, now
   also names `models.classes` in the machine's file, so the person sees which
-  classes collided and where to change them.
+  classes collided and where to change them. Its home keeps its place and
+  its three ways out, and its first way out says the class to change is one
+  at or above `default`, since giving `small` another model never reaches a
+  code reviewer.
+- The class-map line `abcd build` prints (`ReviewSet.ClassMapPhrase` in
+  `reviewset.go`), the reviewer-walk package comment at the head of
+  `reviewers.go`, and the build command page each say the walk skips
+  `small` for the two code-review roles, so none of them still describes a
+  walk without the floor (the reviewer-floor change that shipped ahead of
+  this plan deferred these three texts and the home's wording here).
 - A reviewer asked at a versionless alias keeps the model its return names
   (dcn-2612092314319551). Where the asked model is an alias with a line
   (`modelname.Alias`) and the model the return names reads, by
