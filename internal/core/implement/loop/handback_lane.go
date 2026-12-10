@@ -15,8 +15,11 @@ import (
 // are the person's. A handed-back lane is never resumed (drain_readmit.go): its
 // work is finished by hand in the worktree and branch the run keeps, or the
 // issue's record is changed on origin's default branch so a drain judges it
-// afresh and opens a new lane on it, or the run is discarded. The route whole
-// stays the run's record and the event's Host detail.
+// afresh and opens a new lane on it, or the run is discarded. Where the issue
+// is finished or with someone else (a home that is not a person's, or a
+// refusal whose final says so through finalNotThisLanes), the discard is the
+// person's one act. The route whole stays the run's record and the event's
+// Host detail.
 
 // laneActs are the acts open to a person on a lane handed back as stuck or
 // closed, the tail of every ask below.
@@ -35,11 +38,28 @@ const (
 	askStuckRefused        = "its step kept being refused the same way: " + laneActs
 	askStuckOther          = "it could not go on: " + laneActs
 	askClosed              = "its pull request was closed unmerged: " + laneActs
+	askStuckElsewhere      = finalNotThisLanes + ": discard the run, or leave its worktree and branch for whoever the issue is with"
 )
 
+// finalNotThisLanes ends every final of a refusal that says the issue is
+// finished or with someone else (notThisLanes): a lane handed back on one is
+// asked only to be discarded, chosen by this constant and never by the
+// final's other words.
+const finalNotThisLanes = "its issue is no longer this lane's to work on"
+
+// notThisLanes is the final of a refusal saying why, the issue finished or
+// with someone else, ending with finalNotThisLanes.
+func notThisLanes(why string) string {
+	return why + "; " + finalNotThisLanes
+}
+
+// personsHome begins the home of every hand-back whose issue stays a
+// person's; a home beginning otherwise (terminal.dropRun's: the peer who
+// holds it, no one when it has finished, another copy) names someone else.
+const personsHome = "a person:"
+
 // preflightFailed begins the refusal a lane's own preflight failing logs
-// (terminal.stepRefused), and the reason a refusal that cannot change gives
-// for a preflight that cannot pass.
+// (terminal.stepRefused).
 const preflightFailed = "its preflight failed"
 
 // stuckForMinutes begins the reason stuckReason gives a lane stuck by the
@@ -98,15 +118,15 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 		return ""
 	}
-	reason := r.Reason
+	reason, home := r.Reason, r.Home
 	if lane != nil && lane.HandBack != nil {
-		reason = lane.HandBack.Reason
+		reason, home = lane.HandBack.Reason, lane.HandBack.Home
 	}
 	var ref *LaneRefused
 	if lane != nil && lane.Refused != nil && lane.Refused.Reason != "" && strings.HasSuffix(reason, lane.Refused.Reason) {
 		ref = lane.Refused
 	}
-	preflight := ref != nil && (strings.HasPrefix(ref.Reason, preflightFailed) || strings.HasPrefix(ref.Final, preflightFailed))
+	preflight := ref != nil && strings.HasPrefix(ref.Reason, preflightFailed)
 	last := func() string {
 		if ref == nil {
 			return ""
@@ -124,11 +144,17 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		if s := read(reason); s != "" {
 			why = s
 		}
+	case strings.HasPrefix(ref.Final, PreflightFinalPrefix):
+		ask, why = askStuckPreflightFinal, "its preflight failed in a way that cannot change"
+		if s := read(ref.Final); s != "" {
+			why = s + ", which cannot change"
+		}
+		why += ", refused at " + refusedAt(*ref)
+		if s := last(); s != "" {
+			why += ": " + s
+		}
 	case ref.Final != "":
 		ask, why = askStuckFinal, "its step was refused at "+refusedAt(*ref)+" in a way that cannot change"
-		if preflight {
-			ask, why = askStuckPreflightFinal, "its preflight failed at "+refusedAt(*ref)+" in a way that cannot change"
-		}
 		if s := read(ref.Final); s != "" {
 			why += " (" + s + ")"
 		}
@@ -162,6 +188,11 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		if s := last(); s != "" {
 			why += ": " + s
 		}
+	}
+	if r.Kind == HandBackStuck && ((home != "" && !strings.HasPrefix(home, personsHome)) || (ref != nil && strings.HasSuffix(ref.Final, finalNotThisLanes))) {
+		// The issue is finished or with someone else: its work and its
+		// record are not the person's, only the run this lane left.
+		ask = askStuckElsewhere
 	}
 	if lane != nil && lane.HeadSHA != "" {
 		why += ", on " + shortSHA(lane.HeadSHA)

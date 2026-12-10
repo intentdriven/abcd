@@ -7,10 +7,14 @@ import (
 
 // A lane handed back as stuck or closed is said in the drive's own words
 // (iss-2612092210544262): the hand-back's line names what stopped the lane and
-// why, its head and where the failure's output is, and the ask names the act
-// that is the person's, taking the lane up again or discarding it, in one of
-// the drive's own wordings. The discard command the hand-back's home names is
-// a host session's, and stays out of both; the run's record keeps it.
+// why, its head and where the failure's output is, and the ask, in one of the
+// drive's own wordings, says how it stopped and the acts that are the
+// person's. A handed-back lane is never resumed (drain_readmit.go), so where
+// the issue is still the person's those acts are finishing its work by hand,
+// changing the issue's record so a drain opens a new lane, or discarding the
+// run; where it is finished or with someone else, discarding the run alone.
+// The discard command the hand-back's home names is a host session's, and
+// stays out of both; the run's record keeps it.
 
 // stuckHead is the head the stuck lane's preflight failed at.
 const stuckHead = "69c3e36af0571234567890abcdef1234567890ab"
@@ -84,13 +88,31 @@ func wantLaneActs(t *testing.T, name, ask string) {
 	}
 }
 
-// TestAStuckHandBackSaysWhyItStuckAndAsksForTheLane: tonight's lane, whose
+// wantDiscardOnly fails unless ask is a drive ask whose one act is the
+// discard of the run: the issue is finished or with someone else, so
+// finishing its work or changing its record is not the person's to do.
+func wantDiscardOnly(t *testing.T, name, ask string) {
+	t.Helper()
+	if !DriveAsk(ask) || !strings.Contains(ask, "discard the run") || strings.Contains(ask, "finish its work") ||
+		strings.Contains(ask, "change the issue's record") || strings.Contains(ask, "up again") || hostCommand(ask) {
+		t.Errorf("%s: the ask is not the drive's own with the discard as its one act: %q", name, ask)
+	}
+}
+
+// droppedHome is the home dropRun writes on a lane whose issue is with whose,
+// a host session's discard command among it.
+func droppedHome(whose string) string {
+	return whose + "; the run " + evRun + " keeps its worktree and branch abcd/" + evHanded + "-lane-1, until `abcd implement step --run " +
+		evRun + " --discard lane-1` discards them"
+}
+
+// TestAStuckHandBackSaysWhyItStuckAndAsksThePersonsActs: tonight's lane, whose
 // preflight failed three times in the drive's own checkout, is handed back
 // with a line naming the preflight, the count the record holds, the head and
 // the drive's log, and an ask naming the preflight and the acts a person has;
 // neither names the host session's discard command, nor stands in for it with
 // the host session's placeholder.
-func TestAStuckHandBackSaysWhyItStuckAndAsksForTheLane(t *testing.T) {
+func TestAStuckHandBackSaysWhyItStuckAndAsksThePersonsActs(t *testing.T) {
 	refused := LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 3, Since: driveAt(10), Last: driveAt(38)}
 	hb := stuckBy(t, refused)
 	e, line := handedBackSaid(t, func(root string) DrainResult { return stuckLaneMove(t, root, hb, &refused) })
@@ -131,17 +153,36 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 		says    []string
 		never   []string
 		asks    string
+		// discardOnly is a lane whose issue is finished or with someone
+		// else: the discard is the person's one act.
+		discardOnly bool
 	}
 	stuck := func(name string, r LaneRefused, says, never []string, asks string) stuckCase {
 		return stuckCase{name: name, hb: stuckBy(t, r), refused: &r, says: says, never: never, asks: asks}
 	}
+	elsewhere := func(c stuckCase) stuckCase { c.discardOnly = true; return c }
 	stale := &LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 1, Since: driveAt(10), Last: driveAt(10)}
 	peer := "the reservation on " + evHanded + " is held by quinn until 2026-12-10T01:00:00Z"
 	cases := []stuckCase{
-		stuck("a preflight that cannot pass", LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 1,
-			Final: "its preflight failed at the landing head after 2 fix rounds", Since: driveAt(10), Last: driveAt(10)},
-			[]string{"its preflight failed at land in a way that cannot change", "after 2 fix rounds", "exit status 2", shortSHA(stuckHead)},
-			[]string{"in a row"}, "its preflight failed in a way that cannot change"),
+		// The refusals and the finals landfix-1209 writes for a landing's
+		// preflight that cannot pass (preflightfix.go there): its fix rounds
+		// spent, or its records commit failed or left to a person. Each is
+		// still the person's issue, so each asks the full acts.
+		stuck("a preflight that cannot pass", LaneRefused{Stage: string(StageLand),
+			Reason: "the preflight failed at the landing head 69c3e36af057, and the landing has opened 2 fix round(s) already, the most it opens",
+			Count:  1, Final: "its preflight failed at the landing head after 2 fix round(s)", Since: driveAt(10), Last: driveAt(10)},
+			[]string{"its preflight failed at the landing head after 2 fix round(s)", "cannot change", "the most it opens", shortSHA(stuckHead)},
+			[]string{"in a row", "the drive's log"}, "its preflight failed in a way that cannot change"),
+		stuck("a preflight whose records round did not pass", LaneRefused{Stage: string(StageLand),
+			Reason: "the preflight failed at the landing head 69c3e36af057, and its records round did not pass; a fix round's fresh round would not hear of it",
+			Count:  1, Final: "its preflight failed at a landing head whose records round did not pass", Since: driveAt(10), Last: driveAt(10)},
+			[]string{"its preflight failed at a landing head whose records round did not pass", "cannot change"},
+			[]string{"in a row", "the drive's log"}, "its preflight failed in a way that cannot change"),
+		stuck("a preflight whose records commit went to a person", LaneRefused{Stage: string(StageLand),
+			Reason: "the preflight failed at the landing head 69c3e36af057, and its records commit went to a person before any round: its merge was left to a person; a fix round's fresh round would not hear of it",
+			Count:  1, Final: "its preflight failed at a landing head whose records commit went to a person", Since: driveAt(10), Last: driveAt(10)},
+			[]string{"its preflight failed at a landing head whose records commit went to a person", "cannot change"},
+			[]string{"in a row", "the drive's log"}, "its preflight failed in a way that cannot change"),
 		stuck("cannot change", LaneRefused{Stage: string(StageLand), Check: "fence", Reason: "the issue is not open at the lane's base", Count: 1,
 			Final: "the issue is finished", Since: driveAt(10), Last: driveAt(10)},
 			[]string{"cannot change", "the issue is finished", "the issue is not open at the lane's base", "land (fence)"}, nil,
@@ -158,8 +199,17 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 			[]string{"refused the same way 3 times in a row at implement"}, nil, "its step kept being refused the same way"),
 		{name: "no refusal", hb: HandBack{Kind: HandBackStuck, Home: stuckHome(), Reason: "no reviewer of another model could be started"},
 			says: []string{"no reviewer of another model could be started"}, asks: "it could not go on"},
-		{name: "a stale refusal", hb: HandBack{Kind: HandBackStuck, Home: stuckHome(), Reason: peer}, refused: stale,
-			says: []string{peer}, never: []string{"preflight", "in a row", "the drive's log"}, asks: "it could not go on"},
+		{name: "a stale refusal, the issue with a peer", hb: HandBack{Kind: HandBackStuck, Home: droppedHome("the peer who holds it"), Reason: peer},
+			refused: stale, says: []string{peer}, never: []string{"preflight", "in a row", "the drive's log"},
+			asks: "its issue is no longer this lane's to work on", discardOnly: true},
+		{name: "the issue finished", hb: HandBack{Kind: HandBackStuck, Home: droppedHome("no one: the issue has finished on the default branch"),
+			Reason: "the reservation on " + evHanded + " was released: " + evHanded + " is finished on origin's default branch"},
+			says: []string{"is finished on origin's default branch"}, asks: "its issue is no longer this lane's to work on", discardOnly: true},
+		elsewhere(stuck("a final naming the issue finished", LaneRefused{Stage: string(StageLand), Check: "fence",
+			Reason: "the reservation on " + evHanded + " was released: " + evHanded + " is finished on origin's default branch",
+			Count:  1, Final: notThisLanes(evHanded + " is finished on origin's default branch"),
+			Since: driveAt(10), Last: driveAt(10)},
+			[]string{"is finished on origin's default branch", "cannot change"}, nil, "its issue is no longer this lane's to work on")),
 		{name: "closed", hb: HandBack{Kind: HandBackClosed, Home: stuckHome(), Reason: "pull request #12 was closed without merging"},
 			says: []string{"pull request #12 was closed without merging"}, asks: "its pull request was closed unmerged"},
 	}
@@ -181,13 +231,17 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 				t.Errorf("%s: the hand-back's line names, or stands in for, a host session's command: %q", c.name, said)
 			}
 		}
-		wantLaneActs(t, c.name, e.Ask)
+		if c.discardOnly {
+			wantDiscardOnly(t, c.name, e.Ask)
+		} else {
+			wantLaneActs(t, c.name, e.Ask)
+		}
 		if !strings.HasPrefix(e.Ask, c.asks) {
 			t.Errorf("%s: the ask does not say how the lane stopped (%q): %q", c.name, c.asks, e.Ask)
 		}
 		asks[e.Ask] = true
 	}
-	if len(asks) != len(cases)-1 {
-		t.Errorf("each way a lane stops asks in its own words, a stale refusal as one with none: %d asks, %v", len(asks), asks)
+	if len(asks) != len(cases)-4 {
+		t.Errorf("each way a lane stops asks in its own words, a preflight that cannot pass as one, an issue finished or with someone else as one: %d asks, %v", len(asks), asks)
 	}
 }

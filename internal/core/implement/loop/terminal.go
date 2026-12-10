@@ -3539,7 +3539,7 @@ func (t *terminal) peerTook(runID string) bool {
 		return false
 	}
 	r := refuse(StageReservation, "", "", lost, "see the reason")
-	r.final = "the issue is no longer this lane's to work on"
+	r.final = finalNotThisLanes
 	t.stayAsItIs(runID, run.Key, r)
 	return true
 }
@@ -4990,7 +4990,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.final == "" && r.Contention {
-		r.final = "another drive took the issue up after this lane stopped"
+		r.final = notThisLanes("another drive took the issue up after this lane stopped")
 	}
 	if r.final == "" {
 		if t.blocked(runID, blockTakeUp, r.Reason) {

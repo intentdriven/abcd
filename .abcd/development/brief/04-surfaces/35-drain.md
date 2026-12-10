@@ -1305,8 +1305,10 @@ on origin's default branch backs off, with a tip or without one
    names the step verb's discard, a host session's command: its line names
    what stopped the lane from the lane's own record (a preflight that failed
    the bound's count of times in a row at land, the last exit status, the
-   head, and that each failure's output is in the drive's log; a preflight or
-   another refusal that cannot change; a hold waited on past the minutes
+   head, and that each failure's output is in the drive's log; a preflight
+   that cannot pass, its fix rounds spent or its records commit failed or
+   left to a person, or another refusal that cannot change; a hold
+   waited on past the minutes
    bound, with its minutes; refusals of changing kinds at one stage past the
    minutes bound, with their minutes and the last refusal; a pull request
    closed unmerged). The lane's last refusal is read only where the
@@ -1316,7 +1318,13 @@ on origin's default branch backs off, with a tip or without one
    the person has, since a handed-back lane is never resumed: finish its work
    by hand in the worktree and branch its run keeps, change the issue's record
    on origin's default branch so a drain judges it afresh and opens a new
-   lane (above), or discard the run. The route whole, with its discard
+   lane (above), or discard the run. Where the issue is finished or with
+   someone else, those two acts are not the person's, and the ask offers the
+   discard alone: a hand-back whose home names no person (the peer who holds
+   the issue, no one once it has finished, another copy) and a refusal that
+   cannot change because the issue finished at the lane's base or on origin's
+   default branch, its reservation became another's, or another drive took
+   it up. The route whole, with its discard
    command, stays in the run's record
    (iss-2612092210544262; dcn-2612092250406197).
 5. It reads what that lane has come to: its pull request opened (armed, or left

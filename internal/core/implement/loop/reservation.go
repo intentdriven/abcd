@@ -642,7 +642,7 @@ func renewIssueAtFence(c Context, lane Lane, id string, term time.Duration, act 
 			r := contend(stage, "", lane.ID,
 				fmt.Sprintf("the reservation on %s is now %s's, until %s%s", id, nh.Holder, stamp(nh.Expiry), not),
 				act.stays+"; take other work, or settle the record with "+nh.Holder+", then "+again)
-			r.final = "the reservation on " + id + " is now " + nh.Holder + "'s"
+			r.final = notThisLanes("the reservation on " + id + " is now " + nh.Holder + "'s")
 			return time.Time{}, r
 		case claim.NotHeldAnotherCopy:
 			return time.Time{}, contend(stage, "", lane.ID,
@@ -653,7 +653,7 @@ func renewIssueAtFence(c Context, lane Lane, id string, term time.Duration, act 
 				r := contend(stage, "", lane.ID,
 					"the reservation on "+id+" was released: "+id+" is finished on "+claim.Remote+"'s default branch"+not,
 					"confirm the record is finished on the default branch, and hand the lane back or close its pull request")
-				r.final = id + " is finished on " + claim.Remote + "'s default branch"
+				r.final = notThisLanes(id + " is finished on " + claim.Remote + "'s default branch")
 				return time.Time{}, r
 			}
 			return time.Time{}, contend(stage, "", lane.ID,
