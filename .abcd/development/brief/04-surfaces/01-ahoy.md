@@ -249,13 +249,27 @@ terminal and writes nothing. For the same reason the walkthrough is this
 sub-verb, which the person runs, rather than a question the install pass asks:
 declining is not running it, and changes nothing.
 
-Run at a terminal with no model named, the setup lists the service's models
+Run at a terminal with no model named, an OpenAI-compatible setup lists the service's models
 with the key it holds (one request to the service's model list, which follows
 no redirect and gives up after ten seconds), offers the names abcd accepts as
 model identifiers in the plain-Terminal list, typing part of a name to narrow
 it, and verifies the model picked with one real completion before anything is
 written; a list is never taken as the verification. Off a terminal, a setup
 with no model named is refused.
+
+A setup of the `vertex` kind (Gemini on Vertex AI reached with a Vertex API
+key, itd-2612081243126597) takes the Google Cloud project and a
+location, `global` unless named, in place of the base URL, and derives the
+address from them: Vertex's global address for `global`, and the location's
+regional address otherwise. A multi-region location is refused, naming the
+base URL route that sets it up; a gateway's base URL is taken in place of
+the project and the location, never beside them. That kind lists no models, so
+its model is required wherever the setup runs and is refused before the key is
+asked; a setup with no key, one asking for stream usage and the guided form are
+refused. The one verification call asks the first model for sixteen tokens,
+and the block is written with its kind, `"api": "vertex"`, only when it
+succeeds. The board names each block's kind beside its name when the block
+names one.
 
 ### The guided setup
 
