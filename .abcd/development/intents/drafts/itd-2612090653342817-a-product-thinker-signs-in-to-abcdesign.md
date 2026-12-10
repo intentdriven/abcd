@@ -30,9 +30,9 @@ We expect product thinkers to propose brief changes and judge mock rounds more o
 
 ## Scope Conditions
 
-- A project whose team has registered its own GitHub App, runs its own relay holding the App's secret, and has granted the product thinker write access to the repository. The page on abcdesign.app signs in through GitHub's web flow alone, through that relay (adr-2610161400542916). A team set up with the device flow only cannot sign in here.
+- On abcdesign.app, a project whose team has registered its own GitHub App, runs its own relay holding the App's secret, and has granted the product thinker write access to the repository. The page there signs in through GitHub's web flow alone, through that relay (adr-2610161400542916). A team set up with the device flow only cannot sign in here.
 - On abcdesign.app, a project not marked sensitive. A sensitive project is in scope only through the same pages served locally, on the host's own computer (the fifth criterion), and nothing of it reaches abcdesign.app.
-- People with write access only. A guest who joins a live session with just a name keeps that route (itd-2610091016262335), and this standing surface has no guest path.
+- People with write access only. A guest who joins a live session with just a name keeps that route (itd-2610091016262335), and this standing surface has no guest path (dcn-2612100718327151). The product thinker confirms this at planning.
 - The brief first; intents and acceptance criteria follow once the brief surface ships.
 - Mocks are judged and commented on, never edited, on this surface.
 - Ordering ideas and approving intents are not part of this intent. Both are proposed for the dashboard in the drafts itd-2610070550516046 and itd-2610040740122709.
@@ -47,10 +47,10 @@ We expect product thinkers to propose brief changes and judge mock rounds more o
 
 ## Open Questions
 
-- resolved: which surface the product thinker opens first. The product thinker ruled on 9 December 2026 that the dashboard opens first, with Brief and Mocks as tiles leading to abcdesign.app.
+- resolved: which surface the product thinker opens first. The product thinker ruled on 9 December 2026 that the dashboard opens first, with Brief and Mocks as links leading to abcdesign.app.
 - Where a mock round's artefacts and the product thinker's judgements are stored, so a static page can read and write them: settled with itd-2610171228577260 before planning.
-- How the team's relay stores and refreshes the browser-held GitHub token over a working day, when no one hosts a live session: a standing surface holds a user token for a working day rather than a call's length, and adr-2610161400542916 has the relay hold the secret for sign-in and for every refresh.
-- Which local server serves Brief and Mocks for a sensitive project: the dashboard, or the session relay, which already serves a sensitive project's page locally with `abcd session start` (adr-2610161400542916). Serving them from the dashboard goes beyond what adr-2610032150581128 grants it today, and so would ordering and approving on the dashboard. Each needs an amendment to that ADR before a spec, and the dashboard's read-only brief (itd-2610032150577708 decision 93) holds unless that amendment reverses it.
+- How the page holds the GitHub token over a working day, when no one hosts a live session, and how a refresh goes through the team's relay. A standing surface holds a user token for a working day rather than a call's length. GitHub's refresh of a user access token needs the App's client secret, so only the team's relay can make that call for the page. Today the brief's session chapter (`.abcd/development/brief/04-surfaces/37-session.md`) keeps the token in the page's memory only, and gives the relay no refresh route and no token at rest. Either answer changes that chapter.
+- Which local server serves Brief and Mocks for a sensitive project: the dashboard, or the session relay, which already serves a sensitive project's page locally with `abcd session start` (adr-2610161400542916). Serving them from the dashboard goes beyond what adr-2610032150581128 grants it today, and so would ordering and approving on the dashboard. Each needs an amendment to that ADR before a spec. Serving the pages from the dashboard would also reverse the dashboard's read-only brief (itd-2610032150577708 decision 93). That decision is the product thinker's ruling, so only a new ruling of theirs reverses it, and they confirm at planning whether it should.
 
 ## Typed Links
 
