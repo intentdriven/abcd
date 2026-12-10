@@ -80,6 +80,13 @@ var Known = map[string]bool{
 	// the reader would drop every marked record as malformed and the
 	// question would go invisible with it.
 	DecisionNeededKey: true,
+	// handed_back is what a drive's hand-back needs, other than a
+	// judgement's question (iss-2612100701545475): one line a person's next
+	// drain writes when it takes in the drive's note, saying what to look
+	// at, or the stage a lane stopped at, its refusal and the run's log
+	// command. Optional, and written only by that take-in, but KNOWN, or the
+	// reader would drop every such record as malformed.
+	HandedBackKey: true,
 
 	"related_specs": true, "related_issues": true,
 	"synthesis_clusters": true, "wontfix_reason": true, "resolution": true,
@@ -185,6 +192,12 @@ func RemedyOf(fm map[string]any) string {
 // classification, which is re-derived every run (decision 8): it is the
 // hand-back's flag, kept on the record until a person answers it.
 const DecisionNeededKey = "decision_needed"
+
+// HandedBackKey is the hand-back's need's frontmatter key
+// (iss-2612100701545475; dcn-2612100722567241): one line, what a drive's
+// hand-back that is not a judgement's needs of a person. It is a record of
+// the need, not the drain's classification, which does not read it.
+const HandedBackKey = "handed_back"
 
 // MachineRemedy is the one remedy an automatic filer writes when it has no fix
 // to propose (ruling H12 of 2026-09-29): every new issue carries a remedy

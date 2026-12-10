@@ -64,6 +64,7 @@ func issueFromFrontmatter(fm map[string]any, status State, path, body string) Is
 	iss.Refines = asStrList(fm["refines"])
 	iss.FindingRef = asString(fm["finding_ref"])
 	iss.DecisionNeeded = asString(fm[issueschema.DecisionNeededKey])
+	iss.HandedBack = asString(fm[issueschema.HandedBackKey])
 	if rb, ok := fm["resolved_by"].(map[string]any); ok {
 		iss.ResolvedBy = &ResolvedBy{
 			Intent: asString(rb["intent"]),
