@@ -37,6 +37,23 @@ import "strings"
 // shell, so the guard refuses the form wherever a shell expands it and names
 // `$(…)` in its place. It is refused at the `${` itself, read as bash reads
 // it past a backslash-newline, and none of its body is read for that.
+//
+// A second such shape is an ANSI-C string, `$'…'`, one of whose escapes
+// decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`, `\c@`). bash ends
+// the string at the NUL and goes on with the word after the closing quote;
+// zsh keeps the NUL in the word, and a command it runs receives the word cut
+// at the NUL: `/bin/echo /$'\0'tmp` prints `/tmp` in bash and `/` in zsh. No
+// prefix tells it: the tokenizer reports it as it decodes the string
+// (decodeAnsiCQuote), in a word, a redirection's target and a parameter's
+// default, and the refusal names the word without the escape.
+//
+// A NUL that ends its word is refused as well. An external command does
+// receive the same bytes from both shells there, since its argument ends at
+// the NUL, but zsh keeps the NUL in its own copy of the word: a builtin sees
+// it (`echo x$'\0'` prints the NUL in zsh), and a parameter assigned it holds
+// it, so `v=$'\0'; echo "$v"x` hands on `x` in bash and an empty word in zsh.
+// The guard reads a parameter's value from the line, so it would judge the
+// bash word, and the two shells do not agree.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -49,6 +66,12 @@ const familyHostUnreadable = "host-unreadable shape"
 const braceSubstitutionEntryID = "brace-command-substitution"
 
 const familyBraceSubstitution = "brace command substitution"
+
+// ansiCNulEntryID is the reserved id an ANSI-C string whose escape decodes a
+// NUL is refused under. No registry entry may claim it.
+const ansiCNulEntryID = "ansi-c-decoded-nul"
+
+const familyAnsiCNul = "ANSI-C string decoding a NUL"
 
 // hostUnreadableShape is one shape the guard refuses where a shell expands it.
 type hostUnreadableShape struct {
@@ -68,8 +91,13 @@ type hostUnreadableShape struct {
 	// id, when set, is the reserved id of a shape refused on grounds of its
 	// own, which why gives, in place of the host's checker's: the words that
 	// follow name in the refusal. Such a shape is looked for in a script the
-	// line runs as well (ownGroundsShapeSignals).
-	id, why string
+	// line runs as well (ownGroundsShapeSignals). family is its refusal's
+	// family.
+	id, why, family string
+	// decoded marks the shape the tokenizer tells as it decodes an ANSI-C
+	// string (ansiCNulShape), which has no prefix; hostUnreadableIn passes
+	// it by.
+	decoded bool
 }
 
 // label is the shape's form as a refusal quotes it.
@@ -112,7 +140,62 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		posix:   "`$(…)`, which runs the same commands in every shell",
 		example: `echo "${ date; }"`,
 		id:      braceSubstitutionEntryID,
+		family:  familyBraceSubstitution,
 		why:     "runs its body as commands only in bash 5.3, ksh93 and mksh; every other shell refuses it as a bad substitution."},
+	{decoded: true, form: "$'…'", name: "`$'…'` string whose escape decodes to NUL (`\\0`, `\\x00`, `\\u0000`, `\\c@`)",
+		posix:   "the word without the escape, which bash and zsh read alike (`''` for an empty delimiter, as in `read -d ''`)",
+		example: `/bin/echo /$'\0'tmp/scratch`,
+		id:      ansiCNulEntryID,
+		family:  familyAnsiCNul,
+		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
+			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
+}
+
+// ansiCNulShape is one more than the index in hostUnreadableShapes of the
+// ANSI-C string that decodes a NUL.
+func ansiCNulShape() int {
+	for k, sh := range hostUnreadableShapes {
+		if sh.decoded {
+			return k + 1
+		}
+	}
+	return 0
+}
+
+// ansiCNulIn reports whether text, a word or a parameter expansion's body
+// as the line writes it, holds an ANSI-C string one of whose escapes decodes
+// a NUL. The text of a single-quoted string is not looked at, nor a `$'`
+// inside double quotes unless inDouble says a shell decodes it there (bash
+// does in a parameter's default).
+func ansiCNulIn(text string, inDouble bool) bool {
+	if !strings.Contains(text, "'") {
+		return false
+	}
+	dq := false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			dq = !dq
+		case c == '$' && (!dq || inDouble) && dollarThen(text, i, '\'') >= 0:
+			_, _, next, nul, err := decodeAnsiCQuote(text, dollarThen(text, i, '\'')+1)
+			if err != nil {
+				return false
+			}
+			if nul {
+				return true
+			}
+			i = next - 1
+		case c == '\'' && !dq:
+			j := strings.IndexByte(text[i+1:], '\'')
+			if j < 0 {
+				return false
+			}
+			i += j + 1
+		}
+	}
+	return false
 }
 
 // hostUnreadableShapesOfTheHost are the shapes refused because the host's
@@ -147,7 +230,7 @@ func hostUnreadableIn(text string) int {
 			i++
 		case text[i] == '$':
 			for k, sh := range hostUnreadableShapes {
-				if !strings.HasPrefix(text[i:], sh.prefix) {
+				if sh.decoded || !strings.HasPrefix(text[i:], sh.prefix) {
 					continue
 				}
 				if j := i + len(sh.prefix); sh.next != "" && (j >= len(text) || strings.IndexByte(sh.next, text[j]) < 0) {
@@ -328,7 +411,7 @@ func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
 		return payloadSignal{
 			id:        sh.id,
 			verdict:   VerdictBlock,
-			family:    familyBraceSubstitution,
+			family:    sh.family,
 			reason:    "A " + sh.name + " " + sh.why,
 			successor: "In its place, write " + sh.posix + ".",
 		}

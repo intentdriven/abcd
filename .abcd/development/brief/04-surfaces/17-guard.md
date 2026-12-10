@@ -221,6 +221,18 @@ refusal naming the script as the guard's other script refusals do. Where a
 command holds both, it is the one a script's reading finds. The teaching
 plane's rule for `host-unreadable-shape` does not list it.
 
+The list holds a second shape refused on grounds of its own, under its own
+reserved id, `ansi-c-decoded-nul`: an ANSI-C string, `$'…'`, one of whose
+escapes decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`, `\c@`),
+wherever a shell decodes it, in a word, a substitution, a `-c` string or a
+parameter's default. bash ends the string at the NUL and goes on with the word
+after the closing quote, while zsh keeps the NUL and a command it runs receives
+the word cut there, so the two shells hand on different words. A NUL that ends
+its word is refused too, since a parameter assigned it holds the NUL in zsh
+alone. The refusal names the portable form, the word without the escape (`''`
+for an empty delimiter, as in `read -d ''`); text no shell decodes is not
+refused.
+
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
 command it sees, whatever it decides, to `.abcd/.work.local/permission-prompts.jsonl`
