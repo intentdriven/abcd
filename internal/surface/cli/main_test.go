@@ -76,7 +76,7 @@ func TestMain(m *testing.M) {
 	// value is kept so the wiring itself stays asserted, against a temporary
 	// GOCACHE (ahoy_worktree_test.go).
 	shippedWorktreeTrimCache = worktreeTrimCache
-	worktreeTrimCache = func(bool, time.Time) worktree.CacheTrim {
+	worktreeTrimCache = func([]string, bool, time.Time) worktree.CacheTrim {
 		return worktree.CacheTrim{Skipped: "a test stands in for the trim"}
 	}
 	// Nor does a lane any test makes start a detached trim, or stamp the marker
@@ -108,7 +108,7 @@ func TestMain(m *testing.M) {
 	// The real spawn of the lane's trim re-executes this binary, which runs the
 	// trim's verb, against the stand-in above, under the test's private home
 	// (TestSpawnCacheTrimRunsTheVerbDetached).
-	if os.Getenv(trimChildEnv) == "1" && slices.Equal(os.Args[1:], []string{"ahoy", "worktree", "trim-cache"}) {
+	if os.Getenv(trimChildEnv) == "1" && len(os.Args) >= 4 && slices.Equal(os.Args[1:4], []string{"ahoy", "worktree", "trim-cache"}) {
 		os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	// The AI-written interviews' tests put a stub runner on PATH as claude:

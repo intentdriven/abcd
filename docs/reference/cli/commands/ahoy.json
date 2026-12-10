@@ -485,6 +485,11 @@
         {
           "name": "dry-run",
           "type": "bool"
+        },
+        {
+          "name": "lane-checkout",
+          "type": "list",
+          "hidden": true
         }
       ],
       "inputs": [],
