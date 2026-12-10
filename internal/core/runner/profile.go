@@ -213,9 +213,14 @@ func DriveProfile(home, name string) (Profile, error) {
 		}, credentialVars...),
 		// The user layer is the file under CLAUDE_CONFIG_DIR: naming it alone
 		// leaves out the project and local layers of the working tree.
-		Args: []string{"--no-session-persistence", "--strict-mcp-config", "--setting-sources=user"},
+		Args: []string{"--no-session-persistence", "--strict-mcp-config", userSettingsOnly},
 	}.withStageRoot(abcdhome.Path(home, stageHomesLeaf, name, "no-checkout")), nil
 }
+
+// userSettingsOnly names the harness's user settings layer alone, leaving out
+// the project and local layers of the working tree a launch runs in. Every
+// Claude launch abcd starts passes it, walled or not.
+const userSettingsOnly = "--setting-sources=user"
 
 // harnessGuards are where a walled launch's harness may not lie: the profile, the
 // repository, every lane's worktree and the stage's own files, all of which a stage's work
