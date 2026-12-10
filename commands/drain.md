@@ -1750,25 +1750,33 @@ drain, and the dry run, once the ledger they read carries it, flag it by the rul
 question as its reason. Once the decision record is written, take the
 `decision_needed:` line out of the issue; the next drain judges it afresh.
 
-A drive (`--drive`) in a checkout with a remote named `origin` writes neither
-the promotion nor the marker in the checkout (with no such remote it routes
-them as above, since no later move could judge a note). It keeps each such hand-back as a note in the account's own abcd
+A drive (`--drive`) in a checkout with a remote named `origin` writes nothing
+in the checkout for a hand-back (with no such remote it routes them as above,
+since no later move could judge a note). It keeps each user-visible,
+trust-rule, stuck and closed hand-back as a note in the account's own abcd
 folder, `~/.abcd.noindex/handbacks/<root-sha>/<iss-N>.json`, keyed on the
 repository's root commit (mode 0600 in folders of mode 0700, written whole by
 rename), and routes it `home`, its `wrote` saying the note was kept and nothing
 in this checkout was written; the tombstone still publishes it on origin. The
 next `abcd drain` you run without `--drive` takes each note in before it judges
 or opens anything: where this checkout holds the issue's record as origin's
-default branch does, at the blob the judgement read, it makes the promotion or
-writes the marker with the note's question, names it under "taken in from the
-notes a drive kept outside this checkout" (and among `routed` in `--json`),
-and removes the note; any other note is kept. `abcd capture promote <iss-N>`
+default branch does, at the blob the judgement read, it folds the note into the
+issue's record, names it under "taken in from the notes a drive kept outside
+this checkout" (and among `routed` in `--json`), and removes the note; any
+other note is kept. A trust rule's note writes the marker with its question. A
+user-visible note makes the promotion and writes what to look at as the
+issue's `handed_back:` line, never a marker. A stuck or closed lane's note
+writes `handed_back:` holding the stage the lane stopped at, its refusal in the
+words the drive's end summary uses, and the run's log command (`abcd implement
+status --run <run>`). `handed_back:` is a record of what is needed, one line
+added to the open issue's frontmatter with every other line kept; no rule of
+the drain reads it, so take it out once it is settled. `abcd capture promote <iss-N>`
 promotes one by hand. Every move that plans, a drive's included, removes a note
 whose issue is no longer open on origin's default branch, whose record there
 changed, or which origin shows promoted or marked, in one line of `next`. A
 note that is not a regular file of this account within 64 KiB, that is not
-named for its issue's id, that does not parse, or that is of a newer version
-or another kind is left where it is and named on stderr by `abcd drain`
+named for its issue's id, that does not parse, that is of a newer version
+or another kind, or a stuck or closed lane's that names no run, is left where it is and named on stderr by `abcd drain`
 without `--drive`, a refused move's included, and nothing is written for it. A
 take-in that fails is said in `next` and never refuses the move, and a move
 refused after its take-in names what it took in. The store is shared by every

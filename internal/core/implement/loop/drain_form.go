@@ -439,7 +439,7 @@ func routeAlone(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, 
 		if routedInLane(st, l, a.id) {
 			continue
 		}
-		r, err := hr.route(repoRoot, a.id, "lane", a.hb, origin, now)
+		r, err := hr.route(repoRoot, a.id, "lane", a.hb, &run, origin, now)
 		if err != nil {
 			return out, err
 		}
@@ -500,7 +500,7 @@ func routeLaneHandBack(repoRoot string, hr handBackRouter, st DrainState, l Drai
 		if id == "" {
 			continue
 		}
-		r, err := hr.route(repoRoot, id, "lane", hb, origin, now)
+		r, err := hr.route(repoRoot, id, "lane", hb, &run, origin, now)
 		if err != nil {
 			return out, err
 		}

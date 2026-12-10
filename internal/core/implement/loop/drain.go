@@ -1385,7 +1385,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// routed judge's (drain_judge.go), and records it.
 	take := func(j DrainJudgement) error {
 		if j.Applied && j.Answer == JudgementYes {
-			r, err := hr.route(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, origin, now)
+			r, err := hr.route(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, nil, origin, now)
 			if err != nil {
 				// Nothing is taken: the answer waits on disk, with its hold.
 				if rf, ok := AsRefusal(err); ok {
