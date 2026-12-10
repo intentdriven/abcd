@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/claim"
 )
 
@@ -20,7 +21,7 @@ func TestALaneAWallEndedIsTakenUpByTheNextStart(t *testing.T) {
 	claimHoldAtLand(w, func() { edited = true })
 	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
 	home, _ := stopWorld(t, false)
-	const why = "runner.claude.model in ~/.abcd.noindex/config.json changed while the drive ran"
+	why := "runner.claude.model in " + abcdhome.Display("config.json") + " changed while the drive ran"
 	res, err := claimStartWith(t, w, home, func(o *TerminalOptions) {
 		o.BeforeStage = func() error {
 			if edited {
