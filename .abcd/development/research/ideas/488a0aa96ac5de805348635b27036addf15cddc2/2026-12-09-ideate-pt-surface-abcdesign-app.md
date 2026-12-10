@@ -36,7 +36,7 @@ every id resolved in this repository when the verdict was recorded.
 
 | Record | Relation | Note |
 |---|---|---|
-| itd-2610091016262335 | covered | Planned brief editor at abcdesign.app/< owner>/< repo>/brief/ with GitHub sign-in, comments, suggestions and history; but scoped to the brief only during a live session, intents later, and a sensitive local project sends nothing to abcdesign.app (partly contradicts). |
+| itd-2610091016262335 | covered | Planned brief editor at `abcdesign.app/<owner>/<repo>/brief/` with GitHub sign-in, comments, suggestions and history; but scoped to the brief only during a live session, intents later, and a sensitive local project sends nothing to abcdesign.app (partly contradicts). |
 | itd-2610032150577708 | contradicted | Planned: the PT's main surface is the local dashboard over Tailscale, showing what waits on them; the brief is read only there and links to the abcdesign.app editor (decision 93). Principle facilitator-default-thinker-optional also bears here: every surface addresses the facilitator by default. |
 | adr-2610091016270711 | covered | Sign-in through the team's own GitHub App; a change lands only as a PR or issue; abcdesign.app is static and abcd runs no server. |
 | adr-2610161400542916 | covered | The page asks nobody for technical input; local sessions never touch abcdesign.app. |
@@ -140,7 +140,7 @@ The reviewers agree, so no ruling was needed.
 
 ## The reframing
 
-abcdesign.app is the product thinker's authoring surface for the two things they shape: after GitHub sign-in through the team's own App, they pick a project and, at abcdesign.app/< owner>/< repo>/brief/ and /mock/, propose changes to the brief, then its intents and acceptance criteria, and judge and comment on mock rounds rather than edit mocks, with or without a live session. The page stays static, abcd holds no key, and every change lands as a PR or issue. The dashboard stays the PT's surface for what waits on them, ordering and approvals; a sensitive project gets the same pages served locally; and the intent says which of the two the PT opens first.
+abcdesign.app is the product thinker's authoring surface for the two things they shape: after GitHub sign-in through the team's own App, they pick a project and, at `abcdesign.app/<owner>/<repo>/brief/` and /mock/, propose changes to the brief, then its intents and acceptance criteria, and judge and comment on mock rounds rather than edit mocks, with or without a live session. The page stays static, abcd holds no key, and every change lands as a PR or issue. The dashboard stays the PT's surface for what waits on them, ordering and approvals; a sensitive project gets the same pages served locally; and the intent says which of the two the PT opens first.
 
 ## What follows
 

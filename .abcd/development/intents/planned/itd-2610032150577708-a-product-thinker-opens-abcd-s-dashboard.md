@@ -230,6 +230,10 @@ _The five choices the fifth round of mock-ups leaves open are decided in the spe
 - resolved: do the notes and "Still right" stay on the dashboard, or move to the brief editor? Decision 32 shows the brief read only on the dashboard, with the editor at abcdesign.app for editing, and criteria 5 to 7 have you mark a sentence, leave a note and tap "Still right" on the dashboard itself. Settled while you are away (decision 91, dcn-2612021754313684): both stay on the dashboard, beside the suggestions rounds 3 to 5 bring there. You ruled otherwise on 2026-12-04 (decision 93): both move to the brief editor.
 - resolved: does an answer go to the waiting agent at once, or is it kept first and passed on later? Decision 27 names an answer as acting at once, outside decision 17's review: allowing a held command lets it run on the computer straight away. Your fourth list renamed the button that answers because an answer is kept first rather than sent (decision 57). Settled while you are away (decision 92, dcn-2612021754327655): an answer goes at once, and Record answer says that abcd records it as it passes it on; this intent takes no answer from the page, so the acting-from-the-dashboard draft builds it so. It is yours to rule otherwise.
 
+## Typed Links
+
+- **related `itd-2612090653342817`** (the product thinker shapes the brief and judges mock rounds on abcdesign.app): it keeps this dashboard opened first and its brief read only (decision 93), and adds links from here to Brief and Mocks on abcdesign.app. Whether the dashboard or the session relay serves those pages locally for a sensitive project is an open question there, and serving them from here would need an amendment to adr-2610032150581128.
+
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
