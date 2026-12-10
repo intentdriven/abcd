@@ -2032,6 +2032,7 @@ Sub-verbs: none.
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
 | `--drive-counts` (hidden) | string |
+| `--drive-review-set` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--full` | bool |
