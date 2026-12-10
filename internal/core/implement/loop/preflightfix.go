@@ -176,7 +176,7 @@ func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string,
 			r := refuse(string(StageLand), "", lane.ID,
 				"the preflight failed at the landing head "+shortSHA(lane.HeadSHA)+", and "+why+"; a fix round's fresh round would not hear of it",
 				"settle the finding and the preflight yourself on the lane's branch and land it with `abcd land`, or end the lane with `abcd implement step --run "+st.RunID+" --discard "+lane.ID+"`; the loop opens no fix round over it")
-			r.final = "its preflight failed at a landing head whose records round did not pass"
+			r.final = PreflightFinalPrefix + "a landing head whose records round did not pass"
 			return false, r
 		}
 		if wanted, err := recordsRoundWanted(c, lane); err != nil {
@@ -185,7 +185,7 @@ func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string,
 			r := refuse(string(StageLand), "", lane.ID,
 				"the preflight failed at the landing head "+shortSHA(lane.HeadSHA)+", and its records commit went to a person before any round: "+why+"; a fix round's fresh round would not hear of it",
 				"settle it and the preflight yourself on the lane's branch and land it with `abcd land`, or end the lane with `abcd implement step --run "+st.RunID+" --discard "+lane.ID+"`; the loop opens no fix round over it")
-			r.final = "its preflight failed at a landing head whose records commit went to a person"
+			r.final = PreflightFinalPrefix + "a landing head whose records commit went to a person"
 			return false, r
 		}
 		pending, err := recordsRoundPending(c, lane)
@@ -213,7 +213,7 @@ func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string,
 			r := refuse(string(StageLand), "", lane.ID,
 				fmt.Sprintf("the preflight failed at the landing head %s, and the landing has opened %d fix round(s) already, the most it opens", shortSHA(lane.HeadSHA), n),
 				"the lane is a person's: settle the preflight on the lane's branch and land it with `abcd land`, or end the lane with `abcd implement step --run "+st.RunID+" --discard "+lane.ID+"`")
-			r.final = fmt.Sprintf("its preflight failed at the landing head after %d fix round(s)", n)
+			r.final = fmt.Sprintf(PreflightFinalPrefix+"the landing head after %d fix round(s)", n)
 			return false, r
 		}
 		dir, err := preflightFixDir(st.RunID, lane.ID, lane.preflightFixes()+1)

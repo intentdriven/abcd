@@ -1371,7 +1371,9 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"brief naming the output and the landing head, commits the fix on top of the records\n" +
 			"commit, a round of its own judges it, and the landing then asks for a preflight\n" +
 			"receipt at the new head. An empty output, a branch moved off the landing head and a\n" +
-			"records commit still owed its own round are refused, with nothing written. The cap\n" +
+			"records commit still owed its own round are refused, with nothing written; a records\n" +
+			"commit whose own round did not pass, or that went to a person, is refused for good,\n" +
+			"the lane being that person's. The note goes to the run's current lane. The cap\n" +
 			"counts per lane: a lane's landing opens at most two fix rounds; a third failure is\n" +
 			"refused for a person. The drive notes its own preflight's failures the same way, but\n" +
 			"only a preflight that ran and failed.\n\n" +

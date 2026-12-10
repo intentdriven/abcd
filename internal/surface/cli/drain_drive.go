@@ -8,6 +8,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -1602,7 +1603,13 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
-			return preflightRunError(ctx, err, tail.bytes())
+			kept := tail.bytes()
+			if line := gateGaveUpIn(kept); line != "" {
+				// The line itself, with its run's figures, goes to the drive's
+				// log; the refusal names only which gate words it read.
+				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+termsafe.Sanitize(fsutil.RedactHome(line)))
+			}
+			return preflightRunError(ctx, err, kept)
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it.
@@ -1634,24 +1641,37 @@ func (w *preflightTail) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.b = append(w.b, p...)
 	if len(w.b) > 2*w.max {
-		w.b = append([]byte(nil), w.b[len(w.b)-w.max:]...)
+		// One byte more than is kept, so bytes still sees whether the kept
+		// output opens on a whole line.
+		w.b = append([]byte(nil), w.b[len(w.b)-w.max-1:]...)
 	}
 	return len(p), nil
 }
 
+// bytes is the output kept, its last max bytes, opening on a whole line: a cut
+// inside a line drops what is left of it, so no line is made of part of one.
 func (w *preflightTail) bytes() []byte {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if len(w.b) > w.max {
-		return slices.Clone(w.b[len(w.b)-w.max:])
+	if len(w.b) <= w.max {
+		return slices.Clone(w.b)
 	}
-	return slices.Clone(w.b)
+	whole := w.b[len(w.b)-w.max-1] == '\n'
+	b := w.b[len(w.b)-w.max:]
+	if i := bytes.IndexByte(b, '\n'); !whole && i >= 0 {
+		b = b[i+1:]
+	}
+	return slices.Clone(b)
 }
 
 // gateGaveUpIn is the closing line of a load or race gate that gave up with
 // nothing run, as it opens a line of tail (loadGateTimedOutMark,
-// loadGateGaveUpMark), or "". A test's own output that quotes the words is
-// indented under its test, so it opens no line.
+// loadGateGaveUpMark), or "". The words are the branch's to print as much as
+// the gate's: a test, a TestMain or a recipe's echo can write them at a line's
+// start. A forged line sends a failing preflight to the stuck check, which
+// hands the lane back after its count of refusals, where a failing preflight
+// went before fix rounds existed; so the stuck path is the safe side of a
+// forgery, and a fix round is never opened by one.
 func gateGaveUpIn(tail []byte) string {
 	for line := range strings.SplitSeq(string(tail), "\n") {
 		if strings.HasPrefix(line, loadGateTimedOutMark) || strings.HasPrefix(line, loadGateGaveUpMark) {
@@ -1661,11 +1681,23 @@ func gateGaveUpIn(tail []byte) string {
 	return ""
 }
 
+// gateGaveUpReason is the fixed refusal text for a gate inside the preflight
+// that gave up, naming which gate words it read and never the line: the line
+// carries the load, pids and seconds of its run, and the stuck check counts a
+// refusal only when its reason repeats.
+func gateGaveUpReason(line string) string {
+	if strings.HasPrefix(line, loadGateGaveUpMark) {
+		return "a load gate inside the preflight's recipe printed `" + loadGateGaveUpMark + "`, giving up its place with nothing run"
+	}
+	return "a load or race gate inside the preflight's recipe printed `" + loadGateTimedOutMark + "`, with nothing run"
+}
+
 // preflightRunError is the error of a lane's preflight program that was started
 // and ended with err, tail the last of its output: a loop.PreflightRunFailed,
 // which opens a fix round at the landing, only when make itself exited with its
 // failure status (preflightMakeFailed), the drive did not end it, and no load or
-// race gate inside its recipe gave up (gateGaveUpIn). Every other ending keeps
+// race gate inside its recipe gave up (gateGaveUpIn), which keeps the stuck
+// path with a reason of fixed text (gateGaveUpReason). Every other ending keeps
 // its plain error and goes to the stuck check: the outer load gate giving up
 // exits 1 and a program never started 127 (`implement load --wait`), and a kill
 // or a signal has no exit status. Other refusals inside make's recipes still
@@ -1678,7 +1710,7 @@ func preflightRunError(ctx context.Context, err error, tail []byte) error {
 		return err
 	}
 	if line := gateGaveUpIn(tail); line != "" {
-		return fmt.Errorf("a gate inside the preflight gave up (%s): %w", termsafe.Sanitize(line), err)
+		return fmt.Errorf("%s: %w", gateGaveUpReason(line), err)
 	}
 	return &loop.PreflightRunFailed{Err: err}
 }

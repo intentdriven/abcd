@@ -4757,7 +4757,9 @@ lane's directory and opens a fix round on the lane: a fresh implementer is hande
 brief naming the output and the landing head, commits the fix on top of the records
 commit, a round of its own judges it, and the landing then asks for a preflight
 receipt at the new head. An empty output, a branch moved off the landing head and a
-records commit still owed its own round are refused, with nothing written. The cap
+records commit still owed its own round are refused, with nothing written; a records
+commit whose own round did not pass, or that went to a person, is refused for good,
+the lane being that person's. The note goes to the run's current lane. The cap
 counts per lane: a lane's landing opens at most two fix rounds; a third failure is
 refused for a person. The drive notes its own preflight's failures the same way, but
 only a preflight that ran and failed.

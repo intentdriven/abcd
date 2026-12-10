@@ -113,7 +113,7 @@ func TestOnlyMakesFailureExitIsAFailedPreflightRun(t *testing.T) {
 // TestAGateThatGaveUpInsideThePreflightIsNoFailedRun: make's failure exit
 // over a recipe whose load or race gate gave up, its closing line among the
 // output's last, goes to the stuck check rather than to a fix round, and says
-// which gate line it read.
+// which gate words it read.
 func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
 	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
 	var ee *exec.ExitError
@@ -135,8 +135,52 @@ func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
 		}
 		got := preflightRunError(context.Background(), err, tail.bytes())
 		var ran *loop.PreflightRunFailed
-		if errors.As(got, &ran) || !errors.Is(got, err) || !strings.Contains(got.Error(), "gave up") {
+		if errors.As(got, &ran) || !errors.Is(got, err) || !strings.Contains(got.Error(), "with nothing run") {
 			t.Fatalf("a gate that gave up inside the recipe is no failed run: %v", got)
 		}
+	}
+}
+
+// TestAGateThatGaveUpGivesTheSameReasonEveryRun: the error a gate's route
+// returns becomes the lane's refusal reason, which the stuck check counts only
+// when it repeats; a real gate line differs every run (its load, pids and
+// seconds), so the error names which gate words it read, never the line, and
+// two runs whose lines differ give one reason.
+func TestAGateThatGaveUpGivesTheSameReasonEveryRun(t *testing.T) {
+	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
+		t.Fatalf("premise: make exits %d: %v", preflightMakeFailed, err)
+	}
+	reason := func(res implement.WaitResult) string {
+		t.Helper()
+		line := timedOutLine(res)
+		return preflightRunError(context.Background(), err, []byte(line+"\nmake: *** [preflight] Error 1\n")).Error()
+	}
+	first := reason(implement.WaitResult{WaitedS: 7200, Still: []string{implement.WaitOnLoad}, Load: 41.5, WaitLoad: 32, Cores: 16})
+	second := reason(implement.WaitResult{WaitedS: 7201, Still: []string{implement.WaitOnLoad}, Load: 77.2, WaitLoad: 32, Cores: 16})
+	if first != second || strings.Contains(first, "41.5") {
+		t.Fatalf("two runs whose gate lines differ give one reason, naming no figure of the line:\n%s\n%s", first, second)
+	}
+	gave := preflightRunError(context.Background(), err, []byte(gaveUpLine(implement.WaitResult{WaitedS: 60, GaveUp: "the checkout changed"})+"\n")).Error()
+	if gave == first || !strings.Contains(gave, loadGateGaveUpMark) || !strings.Contains(first, loadGateTimedOutMark) {
+		t.Fatalf("the reason names which gate words it read:\n%s\n%s", first, gave)
+	}
+}
+
+// TestAPreflightTailOpensOnAWholeLine: the drive's kept tail of a preflight's
+// output opens on a whole line, so a cut never makes a line of an indented one.
+func TestAPreflightTailOpensOnAWholeLine(t *testing.T) {
+	tail := &preflightTail{max: 16}
+	for range 20 {
+		if _, err := tail.Write([]byte("    indented " + loadGateTimedOutMark + "\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tail.Write([]byte("last\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(tail.bytes()); got != "last\n" {
+		t.Fatalf("the tail opens on a whole line: %q", got)
 	}
 }
