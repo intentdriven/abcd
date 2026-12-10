@@ -1080,8 +1080,10 @@ func reviewersFor(s *layered.Stack, role string) ([]string, layered.Layer, strin
 // lanes will launch on, a drive's walled one. A drive asks it before it takes
 // its checkout or opens a lane, so a reviewer no route on this machine can run
 // is refused there, naming the role, the model and the configuration to set,
-// rather than waiting at review for ever. A review set that does not resolve
-// is refused in the review stage's own words.
+// rather than waiting at review for ever, and each run a drive starts asks it
+// again of the review set it resolved (reviewersLaunch), since the class map and
+// the review set are read again as each run starts. A review set that does not
+// resolve is refused in the review stage's own words.
 func CheckReviewersLaunch(o Options, repoRoot string) error {
 	if o.Runners == nil {
 		return nil
@@ -1089,6 +1091,15 @@ func CheckReviewersLaunch(o Options, repoRoot string) error {
 	review, _, err := resolveReviewSet(o.roots(repoRoot), o)
 	if err != nil {
 		return err
+	}
+	return reviewersLaunch(o, review)
+}
+
+// reviewersLaunch refuses review where o.Runners cannot launch one of its
+// reviewers, as CheckReviewersLaunch says; nil when o carries no runners.
+func reviewersLaunch(o Options, review ReviewSet) error {
+	if o.Runners == nil {
+		return nil
 	}
 	for _, r := range review.Roles {
 		for _, c := range r.Reviewers {

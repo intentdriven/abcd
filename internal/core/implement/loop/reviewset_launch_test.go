@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -137,5 +138,40 @@ func TestARunStartedAfterTheClassMapChangedLaunchesItsReviewers(t *testing.T) {
 	}
 	if err := cfg.CanLaunch(RoleRuthless, "anthropic/claude-gone-1", false); err == nil {
 		t.Fatal("a route no map read in the process names is taken by name")
+	}
+}
+
+// TestADriveRunWhoseReviewerCannotLaunchIsRefusedAtItsStart: a drive admits its
+// review set at its start, and each run reads the class map again, so a map edited
+// mid-drive to a reviewer model the drive's runners cannot launch is refused as that
+// run starts, in the review stage's words, before it reserves or writes anything; a
+// map edited to one they can launch starts the run.
+func TestADriveRunWhoseReviewerCannotLaunchIsRefusedAtItsStart(t *testing.T) {
+	const unlaunchable, launchable = "othervendor/model-1", "anthropic/claude-opus-6"
+	noQuota := func(context.Context, string) (runner.Quota, bool, error) { return runner.Quota{}, false, nil }
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	machineConfig(t, `{"runner":{"claude":{}}}`)
+	roots, _ := layered.RootsFor(repo.Root())
+	cfg := walledFor(t, roots)
+	if err := CheckReviewersLaunch(Options{Roots: &roots, Runners: cfg}, repo.Root()); err != nil {
+		t.Fatalf("premise: the drive's start admits its review set: %v", err)
+	}
+	machineConfig(t, `{"models":{"classes":{"research":"`+unlaunchable+`"}},"runner":{"claude":{}}}`)
+	o := Options{Runners: cfg, ClassMapRead: cfg.AddClassRoutes, Profile: "drive", Quota: noQuota}
+	_, err := Start(repo.Root(), "itd-10", o)
+	ref := mustRefusal(t, err)
+	if ref.Stage != StageReview || !strings.Contains(err.Error(), unlaunchable) || !strings.Contains(err.Error(), RoleRuthless) {
+		t.Fatalf("want the review stage's refusal naming the role and the model: %v", err)
+	}
+	listed, err := ListRuns(repo.Root(), "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Runs) != 0 {
+		t.Fatalf("a run refused at its start wrote a run: %+v", listed.Runs)
+	}
+	machineConfig(t, `{"models":{"classes":{"research":"`+launchable+`"}},"runner":{"claude":{}}}`)
+	if _, err := Start(repo.Root(), "itd-10", o); err != nil {
+		t.Fatalf("a run whose reviewers launch is refused: %v", err)
 	}
 }
