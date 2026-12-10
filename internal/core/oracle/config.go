@@ -115,6 +115,9 @@ type Provider struct {
 	Key     string   `json:"key,omitempty"`
 	Models  []string `json:"models"`
 	Origin  string   `json:"origin"`
+	// API is the block's API kind (kinds.go), the protocol its calls speak;
+	// "" is the OpenAI-compatible kind, KindOpenAI.
+	API string `json:"api,omitempty"`
 	// StreamUsage is the block's stream_usage: false stops a call asking for
 	// usage in the stream (openaiapi.StreamUsageField), for a server that
 	// refuses the field. nil, the default, asks (itd-166 decision 4).
@@ -970,6 +973,12 @@ func (a apiConnections) Named(name string) (Connection, bool) {
 	if !ok {
 		return Connection{}, false
 	}
+	// The settings are the block's kind's; a kind the registry does not hold
+	// (the read admits none) accepts none.
+	var accepts []string
+	if k, err := kindOf(p); err == nil {
+		accepts = slices.Clone(k.Accepts)
+	}
 	var roles map[string]string
 	for agent, t := range a.c.roles {
 		if t.Provider == name {
@@ -982,7 +991,7 @@ func (a apiConnections) Named(name string) (Connection, bool) {
 	return Connection{
 		Name:    p.Name,
 		Models:  append([]string(nil), p.Models...),
-		Accepts: openaiapi.AcceptedSettings(),
+		Accepts: accepts,
 		Roles:   roles,
 		Keyed:   keyed(p),
 	}, true

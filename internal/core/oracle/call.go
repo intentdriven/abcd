@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -47,7 +48,9 @@ type CallRecord struct {
 	// (decision 5).
 	PromptSHA256 string `json:"prompt_sha256"`
 	// AdapterAdded names the request fields the adapter sent on its own
-	// (openaiapi.StreamUsageField), which are not settings sent.
+	// (the kind's AdapterAdded, kinds.go: openaiapi.StreamUsageField on an
+	// OpenAI-compatible block that asks for usage in the stream), which are
+	// not settings sent.
 	AdapterAdded []string `json:"adapter_added"`
 	// ServedProvider is the upstream provider an aggregator names as the one
 	// that served the call; "" when the response names none.
@@ -95,7 +98,7 @@ type CallRecord struct {
 // the output contract the answer is judged by.
 type CallRequest struct {
 	Target   Target
-	Brief    openaiapi.Brief
+	Brief    modelapi.Brief
 	Settings Settings
 	// Contract is the output contract the host sub-agent's payload is judged
 	// by; nil admits any answer.
@@ -109,11 +112,11 @@ type CallRequest struct {
 // resolves to nothing, because an unauthenticated call is never made. An
 // answer whose reported model an oracle.denylist entry refuses is discarded:
 // the provider substituted a model the configuration refuses, and the refusal
-// names what it reported. A sink an openaiapi.WithTopLogprobs option in opts
+// names what it reported. A sink a modelapi.WithTopLogprobs option in opts
 // carries has already run by then, inside the call, so what it was handed
 // counts only when Call returns no error (judge.LogprobAdapter reads it
 // after).
-func (c *APIConfig) Call(ctx context.Context, creds credential.Source, req CallRequest, opts ...openaiapi.Option) ([]byte, CallRecord, error) {
+func (c *APIConfig) Call(ctx context.Context, creds credential.Source, req CallRequest, opts ...modelapi.Option) ([]byte, CallRecord, error) {
 	t := req.Target
 	if err := c.Admit(t.Provider, t.Model); err != nil {
 		return nil, CallRecord{}, fmt.Errorf("oracle adapter: %s/%s is refused before any call: %w", t.Provider, t.Model, err)
@@ -166,8 +169,9 @@ func resolveKey(creds credential.Source, p Provider) (string, error) {
 	return key, nil
 }
 
-// complete is the one place a call is made: the client built on the pinned
-// base URL, the answer read, and the reported model held to oracle.denylist.
+// complete is the one place a call is made: the client p's kind opens on the
+// pinned base URL (kinds.go), the answer read, and the reported model held to
+// oracle.denylist.
 // The request asks for usage in the stream unless p's block turns that off,
 // and a refusal of it is returned as the adapter gave it: Call names the
 // setting that stops asking, and the setup's verification (Connect) asks
@@ -177,29 +181,34 @@ func resolveKey(creds credential.Source, p Provider) (string, error) {
 // only after the answer is admitted (pin.go).
 //
 // A model p's block pins is sent with its pin as OpenRouter's provider
-// routing object, and the record carries the pin on the asked side. A model
-// a block on this machine pins is probed before its first use in the process
-// and refused when the server reports otherwise (localpin.go); the call is
+// routing object (the OpenAI-compatible kind's client shapes the request so),
+// and the record carries the pin on the asked side. A model a block on this
+// machine pins is probed before its first use in the process and refused
+// when the server reports otherwise (localpin.go); the call is
 // self-contained, so no tool call is asked of the server.
-func complete(ctx context.Context, p Provider, key, model string, brief openaiapi.Brief, settings Settings,
-	contract func([]byte) error, denylist []DenyEntry, opts ...openaiapi.Option) ([]byte, CallRecord, error) {
+func complete(ctx context.Context, p Provider, key, model string, brief modelapi.Brief, settings Settings,
+	contract func([]byte) error, denylist []DenyEntry, opts ...modelapi.Option) ([]byte, CallRecord, error) {
 	provider := p.Name
-	client, err := openaiapi.New(p.BaseURL, key, opts...)
+	k, err := kindOf(p)
+	if err != nil {
+		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+	}
+	client, err := k.Open(p, key, opts...)
 	if err != nil {
 		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
 	}
 	var served *LocalServed
 	if pin, ok := p.LocalPins[model]; ok {
-		if served, err = checkLocal(ctx, client, p, pin, model, false, true); err != nil {
+		lp, ok := client.(localProber)
+		if !ok {
+			return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s pins %s on this machine, and its api kind %s has no local probe, "+
+				"so nothing is sent", provider, model, k.Name)
+		}
+		if served, err = checkLocal(ctx, lp.prober(), p, pin, model, false, true); err != nil {
 			return nil, CallRecord{}, err
 		}
 	}
-	req := openaiapi.Request{Model: model, Brief: brief, Settings: settings, NoStreamUsage: !p.AsksStreamUsage()}
-	if pin, ok := p.pin(model); ok {
-		r := pin.Routing()
-		req.Provider = &r
-	}
-	res, err := client.Complete(ctx, req, contract)
+	res, err := client.Complete(ctx, modelapi.Request{Model: model, Brief: brief, Settings: settings}, contract)
 	if err != nil {
 		return nil, CallRecord{}, fmt.Errorf("oracle adapter: provider %s, model %s: %w", provider, model, err)
 	}
@@ -228,13 +237,20 @@ func complete(ctx context.Context, p Provider, key, model string, brief openaiap
 // and the response the adapter read, with what a server on this machine
 // reported when it was probed (served, nil on any other route): nothing in
 // it was asked of the model, and building it sends nothing (criterion 8).
-func callRecord(p Provider, brief openaiapi.Brief, settings Settings, res openaiapi.Result, served *LocalServed) CallRecord {
+//
+// The fields the adapter added, and whether the route is on this machine, are
+// p's kind's to say (kinds.go): complete has resolved the kind before any
+// call, so a kind the registry does not hold never reaches here, and would
+// read as adding nothing on a route off this machine.
+func callRecord(p Provider, brief modelapi.Brief, settings Settings, res modelapi.Result, served *LocalServed) CallRecord {
 	rec := CallRecord{Provider: p.Name, ModelAsked: res.ModelAsked, ModelReported: res.ModelReported,
-		PromptSHA256: openaiapi.PromptSHA256(brief), AdapterAdded: []string{},
+		PromptSHA256: modelapi.PromptSHA256(brief), AdapterAdded: []string{},
 		ServedProvider: res.Provider, GenerationID: res.GenerationID, FinishReason: res.FinishReason,
 		GenerationReadback: ReadbackNotAsked}
-	if p.AsksStreamUsage() {
-		rec.AdapterAdded = append(rec.AdapterAdded, openaiapi.StreamUsageField)
+	local := false
+	if k, err := kindOf(p); err == nil {
+		rec.AdapterAdded = append(rec.AdapterAdded, k.AdapterAdded(p)...)
+		local = k.Local(p)
 	}
 	var un Unpin
 	// The asked side: the model and the prompt are always the call's own, and
@@ -254,7 +270,6 @@ func callRecord(p Provider, brief openaiapi.Brief, settings Settings, res openai
 	}
 	// A route to this machine lists its local fields, and a local pin's
 	// context is the context asked for (localpin.go).
-	local := openaiapi.IsLocal(p.BaseURL)
 	if pin, ok := p.LocalPins[res.ModelAsked]; ok {
 		rec.LocalPin, rec.LocalServed = &pin, served
 	}
