@@ -739,7 +739,7 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 	unpin, pinNote := drivePinBuild(dogfoodHome(), runner.SelfBinary(), os.Getpid())
 	defer unpin()
 	if pinNote != "" {
-		fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(pinNote)))
+		fmt.Fprintln(cmd.ErrOrStderr(), wholeField(summaryFrame(cmd.ErrOrStderr(), false), fsutil.RedactHome(pinNote)))
 	}
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
@@ -1624,7 +1624,7 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			if line := gateGaveUpIn(kept); line != "" {
 				// The line itself, with its run's figures, goes to the drive's
 				// log; the refusal gives one reason whichever gate words it read.
-				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+termsafe.Sanitize(fsutil.RedactHome(line)))
+				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+wholeField(summaryFrame(w, false), fsutil.RedactHome(line)))
 			}
 			return preflightRunError(ctx, err, kept)
 		}

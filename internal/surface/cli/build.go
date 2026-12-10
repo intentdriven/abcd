@@ -1521,7 +1521,7 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 					if nerr != nil {
 						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, nerr)
 					}
-					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+termsafe.Sanitize(rel)+"; the step opens a fix round over it")
+					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+wholeField(summaryFrame(cmd.ErrOrStderr(), false), rel)+"; the step opens a fix round over it")
 				}
 				// An interrupt or a termination ends the context, and the runner
 				// kills the process group it started through its own handle: a
