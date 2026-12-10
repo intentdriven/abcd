@@ -15,7 +15,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> A repository decides whether the model that wrote a change may review it: a setting in its .abcd/config.json, off by default, replaces the fixed rule that a model never reviews its own work; abcd's own repository turns it on; and when the setting is on and the repository's model floor leaves no other model at the reviewer's tier, the run stops with one line naming the floor and the setting, rather than searching for a reviewer it can never have. Today the fixed rule and a repository floor can together make every review impossible, as happened on 10 December when the only other top-tier model ran out of credit. Ruled in dcn-2612100540285995's successor decision of the same day.
+> A repository decides whether the model that wrote a change may review it: a setting in its .abcd/config.json, off by default, replaces the fixed rule that a model never reviews its own work; abcd's own repository turns it on; and when the setting is on and the repository's model floor leaves no other model at the reviewer's tier, the run stops with one line naming the floor and the setting, rather than searching for a reviewer it can never have. Today the fixed rule and a repository floor can together make every review impossible, as happened on 10 December when the only other top-tier model ran out of credit. Ruled in dcn-2612100550191154.
 
 ## Why This Matters
 
