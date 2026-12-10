@@ -108,8 +108,9 @@ func TestWithNoMergingReaderTheElementDropsSilently(t *testing.T) {
 }
 
 func TestTheMergingElementIsSwitchable(t *testing.T) {
-	// A mode that does not read would be a note: switched off, the mode is
-	// not read at all, so there is none.
+	// Switched off, the element does not render; the mode is still read,
+	// since the chip's `waiting` turns on it (spc-2611281205023617 step 2,
+	// criterion 22), and a reading that failed is still noted.
 	root := composeRepo(t)
 	showByRepo(t, root, KeyMerging)
 	var asked []string
@@ -126,10 +127,11 @@ func TestTheMergingElementIsSwitchable(t *testing.T) {
 	if _, ok := res.Row.Element(KeyMerging); ok {
 		t.Errorf("a switched-off element rendered: %q", res.Row.Plain())
 	}
-	if len(res.Notes) != 0 {
-		t.Errorf("notes = %q, want none: a switched-off element reads nothing", res.Notes)
+	if len(res.Notes) != 1 {
+		t.Errorf("notes = %q, want the reader's note: the chip reads the mode whatever shows", res.Notes)
 	}
 
+	asked = nil
 	withMergingMode(t, mergingAnswer(MergingAuto, "", &asked))
 	res, err = ComposeContext(context.Background(), root, Payload{}, set)
 	if err != nil {
@@ -138,8 +140,8 @@ func TestTheMergingElementIsSwitchable(t *testing.T) {
 	if _, ok := res.Row.Element(KeyMerging); ok {
 		t.Errorf("a switched-off element rendered under auto: %q", res.Row.Plain())
 	}
-	if len(asked) != 0 {
-		t.Errorf("a switched-off element asked its reader about %q", asked)
+	if len(asked) != 1 {
+		t.Errorf("the chip asked the reader %d times, want once: %q", len(asked), asked)
 	}
 }
 
@@ -167,7 +169,9 @@ func TestAReaderNoteSaysNotReadAndIsPassedOn(t *testing.T) {
 }
 
 // TestTheBundledRowNeitherShowsNorReadsTheMode: the bundled table hides the
-// merging element (decision 40), so its reader is not asked.
+// merging element (decision 40), so it never draws; its reader is asked once
+// all the same, for the chip (spc-2611281205023617 step 2), and its note is
+// passed on, since a mode not read reads as human.
 func TestTheBundledRowNeitherShowsNorReadsTheMode(t *testing.T) {
 	root := composeRepo(t)
 	var asked []string
@@ -176,7 +180,7 @@ func TestTheBundledRowNeitherShowsNorReadsTheMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := res.Row.Element(KeyMerging); ok || len(asked) != 0 || len(res.Notes) != 0 {
+	if _, ok := res.Row.Element(KeyMerging); ok || len(asked) != 1 || len(res.Notes) != 1 {
 		t.Errorf("the hidden element drew %q, asked %q, noted %q", res.Row.Plain(), asked, res.Notes)
 	}
 }

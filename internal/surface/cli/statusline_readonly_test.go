@@ -329,7 +329,7 @@ func TestStatuslineWritesOnlyTheFillFile(t *testing.T) {
 				writeUserSettings(t, `{"schema_version":1,"previous_command":"printf prev"}`)
 				layFillDir(t, home)
 			},
-			want:     "waiting on the product thinker",
+			want:     "product thinker",
 			wantFill: true,
 		},
 		{
@@ -386,7 +386,7 @@ func TestStatuslineCreatesNoDirectory(t *testing.T) {
 		{
 			name:  "no abcd home at all",
 			setup: func(t *testing.T, home, repo string) { manageByMarker(t, repo) },
-			want:  "waiting on the product thinker",
+			want:  "product thinker",
 		},
 		{
 			name: "an abcd home with no fill directory",
@@ -394,7 +394,7 @@ func TestStatuslineCreatesNoDirectory(t *testing.T) {
 				manageByMarker(t, repo)
 				registerInHistory(t, home, repo)
 			},
-			want: "waiting on the product thinker",
+			want: "product thinker",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -421,7 +421,7 @@ func TestStatuslineWritesNothingWithoutASessionID(t *testing.T) {
 				layFillDir(t, home)
 			},
 			payload: payloadFor,
-			want:    "waiting on the product thinker",
+			want:    "product thinker",
 		},
 		{
 			name: "no context percentage",
@@ -432,7 +432,7 @@ func TestStatuslineWritesNothingWithoutASessionID(t *testing.T) {
 			payload: func(repo string) string {
 				return `{"cwd":"` + repo + `","session_id":"` + fillSession + `","model":{"display_name":"Opus"},"context_window":{"used_percentage":null}}`
 			},
-			want: "waiting on the product thinker",
+			want: "product thinker",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -499,7 +499,7 @@ func TestStatuslineRowRendersWhenTheFillWriteFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("statusline: %v\n%s", err, stderr)
 	}
-	if !strings.Contains(stdout, "abcd-managed") && !strings.Contains(stdout, "waiting on") {
+	if !strings.Contains(stdout, "abcd-managed") && !strings.Contains(stdout, "waiting") {
 		t.Errorf("the row did not render: stdout %q", stdout)
 	}
 	if !strings.Contains(stderr, "context fill was not recorded") || !strings.Contains(stderr, "the row renders without it") {

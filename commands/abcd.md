@@ -199,10 +199,15 @@ present, and which `.abcd/` work tiers exist.
 In a repository abcd manages the board also carries one line of presence — the
 `statusline` object in the JSON (`state`, `plain`, `elements`), rendered as a
 `presence:` line in the text form. It is the same row the host's status line
-shows, in plain words: the badge first (`abcd-managed`, `waiting on the
-technical facilitator` or `waiting on the product thinker`, from the state
-`/abcd:mode` stores), the count of approval prompts that waited or were
-refused while any did, then `repository:branch`. The `facilitator:` element
+shows, in plain words: the chip first, naming one role at a time (the role
+of the oldest answer that blocks, `technical facilitator` or `product
+thinker`, from the state `/abcd:mode` stores; else `building ...` while builds
+run; else `abcd-managed`), then `waiting` and how long the answer has waited
+(`waiting 2h`) where it blocks and `facilitator.mode` is `human` or not read,
+never under `auto`, the count of approval prompts that waited or were
+refused while any did, then `repository:branch`. The view the row is drawn
+in follows the chip: the product thinker's while the chip names them for a
+blocking answer, which leaves the model and the context out. The `facilitator:` element
 (key `merging`), the session name and the intent and issue counts are hidden by
 the bundled table, and show only where a `statusline` layer in
 `~/.abcd.noindex/config.json` or `.abcd/config.json` sets them visible. Where
@@ -224,7 +229,8 @@ refused home, `facilitator: human (computer's file not read)`. The merge gate
 does not rely on the row: it and everything else that decides a merge take
 their own reading. `facilitator.mode` is not the state `/abcd:mode` keeps.
 Relay the `plain` text when the
-state is not `managed`: it says whose answer the loop is waiting on. The field
+state is not `managed`: it says whose answer the loop is waiting on, and for
+how long. The field
 is omitted in a repository abcd does not manage. The board reads the state and
 never changes it; `/abcd:mode` is the writer.
 

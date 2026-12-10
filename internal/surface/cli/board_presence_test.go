@@ -46,8 +46,10 @@ func TestBoardPresenceLineIsTheRendersPlainForm(t *testing.T) {
 	if got := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "presence:")); got != want.Row.Plain() {
 		t.Errorf("presence line = %q, want the render's plain form %q", got, want.Row.Plain())
 	}
-	if !strings.HasPrefix(want.Row.Plain(), "waiting on the product thinker") {
-		t.Errorf("precondition: the render's plain form should lead with the parked badge, got %q", want.Row.Plain())
+	// The chip names the role and `waiting` follows it as its own part
+	// (spc-2611281205023617 step 2): the board relays the row's words.
+	if !strings.HasPrefix(want.Row.Plain(), "product thinker waiting") {
+		t.Errorf("precondition: the render's plain form should lead with the parked chip and waiting, got %q", want.Row.Plain())
 	}
 
 	var got struct {

@@ -12,16 +12,25 @@ package mode
 // neither hook changes anything, so a state the human set by hand to say which
 // hat they wear is not clobbered by the message they type next.
 //
+// A session start runs the same reset (ResetAtSessionStart), once the session
+// that asked is the one starting or is no longer live: the session file beside
+// the marker names it (spc-2611281205023617 decisions 34 and 36). A question
+// another live session holds stays, and so does a state set by hand.
+//
 // The marker lives beside the store, in the same local-ephemeral tier, and
 // follows the store's rules: it is written only where the tier already is, the
 // tier is never created on the way to a write, and every read and write goes
 // through an os.Root so a symlinked ancestor cannot walk it out of the checkout.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/localtier"
@@ -31,6 +40,24 @@ import (
 // content is the state the question was admitted under, one word; only its
 // presence is load-bearing.
 const QuestionOpenRelPath = TierRelPath + "/question_open"
+
+// QuestionSessionRelPath names the session whose question the guard admitted,
+// one line, beside the marker (spc-2611281205023617 decision 36). The marker
+// keeps its one word, so every reader of it, an older installed release's
+// included, reads what it always read; only the session-start reset reads
+// this file. It is written after the marker and removed after it, and it is
+// honoured only beside a marker and only when it is not older than the
+// marker, so one an older release's clear left behind never pairs with a
+// later marker.
+const QuestionSessionRelPath = TierRelPath + "/question_open_session"
+
+// sessionIDRe is a session id the session file may hold: the host's ids, and
+// the occupancy markers' own rule for them.
+var sessionIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+func validSessionID(id string) bool {
+	return sessionIDRe.MatchString(id) && id != "." && id != ".."
+}
 
 // HasTier reports whether repoRoot holds the local-ephemeral tier as a real
 // directory — the same presence test SetAt applies before it writes. It says
@@ -52,8 +79,15 @@ func tierIn(root *os.Root) bool {
 }
 
 // MarkQuestionOpen records that a question was admitted while the loop was
-// parked on s. It refuses, writing nothing, where the tier is absent.
-func MarkQuestionOpen(repoRoot string, s State) error {
+// parked on s, asked by the session sessionID. It refuses, writing nothing,
+// where the tier is absent.
+//
+// The marker is written first and the session file after it, so a write cut
+// between the two leaves a marker with no session file, which the
+// session-start reset reads as a marker an older release wrote. A sessionID
+// that is not a session id ("" among them) writes no session file and removes
+// any left beside an earlier marker, so it cannot pair with this one.
+func MarkQuestionOpen(repoRoot string, s State, sessionID string) error {
 	if !s.Valid() {
 		return unknown(s)
 	}
@@ -69,7 +103,43 @@ func MarkQuestionOpen(repoRoot string, s State) error {
 	if err := fsutil.WriteFileAtomicInRoot(root, QuestionOpenRelPath, []byte(string(s)+"\n"), storePerm); err != nil {
 		return fmt.Errorf("writing the question marker at %s: %w", QuestionOpenRelPath, err)
 	}
+	if !validSessionID(sessionID) {
+		return removeSessionFile(root)
+	}
+	if err := fsutil.WriteFileAtomicInRoot(root, QuestionSessionRelPath, []byte(sessionID+"\n"), storePerm); err != nil {
+		return fmt.Errorf("writing the question's session at %s: %w", QuestionSessionRelPath, err)
+	}
 	return nil
+}
+
+// removeSessionFile removes the session file as itself (a symlink is never
+// followed); an absent one is not an error.
+func removeSessionFile(root *os.Root) error {
+	if err := root.Remove(QuestionSessionRelPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("clearing the question's session at %s: %w", QuestionSessionRelPath, err)
+	}
+	return nil
+}
+
+// honouredSession is the session the session file names, read beside the
+// marker whose info is marker: a regular file within the store's cap, not
+// older than the marker, holding one session id. ok is false for anything
+// else, which reads as a marker with no session file.
+//
+// It asks git nothing: the session file pairs only with a marker the reset
+// has already found untracked, and a session id it names decides no more
+// than whether that marker's asker is still live.
+func honouredSession(root *os.Root, marker fs.FileInfo) (string, bool) {
+	fi, err := root.Lstat(QuestionSessionRelPath)
+	if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(marker.ModTime()) {
+		return "", false
+	}
+	data, err := fsutil.ReadGuardedInRoot(root, QuestionSessionRelPath, maxStoreBytes)
+	if err != nil {
+		return "", false
+	}
+	id := strings.TrimSpace(string(data))
+	return id, validSessionID(id)
 }
 
 // QuestionOpenForTest reports whether a question is marked open in repoRoot.
@@ -136,6 +206,8 @@ func ResetOnAnswer(repoRoot string) (bool, error) {
 	fi, err := localtier.LstatInRoot(root, QuestionOpenRelPath)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		// A session file with no marker pairs with nothing: it is removed.
+		removeOrphanSession(root)
 		return false, nil
 	case err != nil:
 		return false, fmt.Errorf("reading the question marker at %s, so the mode was not reset: %w", QuestionOpenRelPath, err)
@@ -143,18 +215,159 @@ func ResetOnAnswer(repoRoot string) (bool, error) {
 		return false, fmt.Errorf("a directory stands at the question marker's path %s, which the gate never writes and the reset cannot clear, so the mode was not reset; remove it by hand", QuestionOpenRelPath)
 	}
 	if markerStale(root, repoRoot) {
-		if err := root.Remove(QuestionOpenRelPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return false, fmt.Errorf("a stale question marker at %s, left under a mode since set again, could not be cleared: %w", QuestionOpenRelPath, err)
-		}
-		return false, nil
+		return false, clearStaleMarker(root)
 	}
+	return resetAndClear(root, repoRoot)
+}
+
+// clearStaleMarker removes a marker left under a mode since set again, and
+// the session file after it.
+func clearStaleMarker(root *os.Root) error {
+	if err := root.Remove(QuestionOpenRelPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("a stale question marker at %s, left under a mode since set again, could not be cleared: %w", QuestionOpenRelPath, err)
+	}
+	return removeSessionFile(root)
+}
+
+// resetAndClear records Managed, then removes the marker, then the session
+// file: the state first, so a failure between them leaves the marker for the
+// next reset to retry.
+func resetAndClear(root *os.Root, repoRoot string) (bool, error) {
 	if err := SetAt(repoRoot, Managed); err != nil {
 		return false, fmt.Errorf("the mode was not reset: %w", err)
 	}
 	if err := root.Remove(QuestionOpenRelPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return true, fmt.Errorf("the mode was reset to managed, but the question marker at %s could not be cleared, so the next message resets it again: %w", QuestionOpenRelPath, err)
 	}
+	if err := removeSessionFile(root); err != nil {
+		return true, fmt.Errorf("the mode was reset to managed, but %w", err)
+	}
 	return true, nil
+}
+
+// removeOrphanSession removes a session file standing with no marker beside
+// it, where the tier is a real directory. Every reader ignores a session file
+// alone, so one that cannot be removed changes nothing and is not said.
+func removeOrphanSession(root *os.Root) {
+	if !tierIn(root) {
+		return
+	}
+	if fi, err := root.Lstat(QuestionSessionRelPath); err != nil || fi.IsDir() {
+		return
+	}
+	_ = removeSessionFile(root)
+}
+
+// LiveSessions is what the session-start reset knows of the sessions running
+// on the machine: every live session's id, and the ids of those that started
+// in this checkout (internal/core/occupancy's Live, read by the front door).
+type LiveSessions struct {
+	IDs        []string
+	InCheckout []string
+}
+
+// ResetAtSessionStart is the reset a session start runs (spc-2611281205023617
+// decisions 34 and 36; iss-2609291032194222): the answer's reset, through
+// the same marker, acting only where no live session still holds the
+// question open. It sets the mode back to managed, clearing the marker and
+// the session file, only when the marker is present, names the stored word,
+// and names a session that is either the one starting (a resume: its
+// question tool call is gone) or no longer among the live sessions (a crash,
+// a killed terminal, or a clear, which gives the host a new id). A marker
+// naming another live session is left, mode and marker both, so a second
+// session's start never says nobody is waited on while an answer is owed.
+//
+// A marker with no honoured session file (one an older release wrote, or one
+// whose session write was cut) resets only when no live session other than
+// the starting one started in this checkout. live is asked only where the
+// answer turns on it; where it cannot answer, nothing is reset. A mode set by
+// hand (no marker, or a marker naming another word) survives every start
+// with its age, and so does a store that cannot be read, which leaves nothing
+// for the marker to name. A session file with no marker is removed.
+//
+// A live list that does not name the starting session is incomplete and
+// resets nothing. live can take seconds, so the marker and the session file
+// are read again after it, and nothing is reset unless both are as they were.
+// Every git question (whether the marker or the store is tracked) is bound to
+// ctx, the hook's budget; live is the caller's to bind.
+func ResetAtSessionStart(ctx context.Context, repoRoot, starting string, live func() (LiveSessions, error)) (bool, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return false, fmt.Errorf("opening the checkout to reset %s at the session start: %w", StoreName, err)
+	}
+	defer root.Close()
+	if !tierIn(root) {
+		return false, nil
+	}
+	fi, err := root.Lstat(QuestionOpenRelPath)
+	if err == nil {
+		// A marker git tracks came with a commit, not from a question
+		// asked here, and resets nothing.
+		err = localtier.UntrackedContext(ctx, repoRoot, QuestionOpenRelPath)
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		removeOrphanSession(root)
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("reading the question marker at %s, so the mode was not reset: %w", QuestionOpenRelPath, err)
+	case !fi.Mode().IsRegular():
+		// Nothing the gate wrote; the answer's reset names it.
+		return false, nil
+	}
+	current, err := readAtContext(ctx, repoRoot)
+	if err != nil {
+		return false, nil
+	}
+	if marked, ok := markerWord(root); !ok || marked != current {
+		return false, nil
+	}
+	asker, named := honouredSession(root, fi)
+	if named && asker == starting {
+		return resetAndClear(root, repoRoot)
+	}
+	sessions, err := live()
+	if err != nil {
+		return false, nil
+	}
+	// The starting session's own start noted it before this reset ran, so
+	// a list without it is incomplete (its note failed, or the table was
+	// read before it): an asker missing from it may still be live.
+	if !slices.Contains(sessions.IDs, starting) {
+		return false, nil
+	}
+	if named {
+		if slices.Contains(sessions.IDs, asker) {
+			return false, nil
+		}
+	} else {
+		for _, id := range sessions.InCheckout {
+			if id != starting {
+				return false, nil
+			}
+		}
+	}
+	// live can take seconds, and a live session may have asked a question
+	// meanwhile: the reset acts only on the marker and session file it
+	// judged, read again unchanged.
+	if !questionUnchanged(root, fi, asker, named) {
+		return false, nil
+	}
+	return resetAndClear(root, repoRoot)
+}
+
+// questionUnchanged reports whether the marker is still the file marker
+// describes, the same file with the same time and size, and the session file
+// beside it still names asker (or, where named is false, still names none).
+// A marker the gate wrote again is a new file, so a question asked since the
+// first read answers false.
+func questionUnchanged(root *os.Root, marker fs.FileInfo, asker string, named bool) bool {
+	fi, err := root.Lstat(QuestionOpenRelPath)
+	if err != nil || !os.SameFile(fi, marker) || !fi.ModTime().Equal(marker.ModTime()) || fi.Size() != marker.Size() {
+		return false
+	}
+	again, ok := honouredSession(root, fi)
+	return ok == named && again == asker
 }
 
 // markerStale reports whether the marker is stale: the store reads, and the
@@ -222,5 +435,5 @@ func ClearQuestionOpenOtherThan(repoRoot string, s State) error {
 	if err := root.Remove(QuestionOpenRelPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("clearing the question marker at %s: %w", QuestionOpenRelPath, err)
 	}
-	return nil
+	return removeSessionFile(root)
 }

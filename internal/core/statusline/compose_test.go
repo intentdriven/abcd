@@ -93,7 +93,9 @@ func TestComposeReadsTheThreeInputs(t *testing.T) {
 	root := composeRepo(t)
 	seedRecord(t, root)
 	showByRepo(t, root, KeyIntents, KeyIssues)
-	if err := mode.SetAt(root, mode.ProductThinker); err != nil {
+	// The facilitator's block keeps the facilitator's view, which shows the
+	// model; the product thinker's would leave it out (step 2's view).
+	if err := mode.SetAt(root, mode.Facilitator); err != nil {
 		t.Fatal(err)
 	}
 	p, err := ParsePayload([]byte(fullPayloadJSON))
@@ -104,10 +106,10 @@ func TestComposeReadsTheThreeInputs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compose: %v", err)
 	}
-	if res.State != StateProductThinker {
-		t.Errorf("State = %q, want %q", res.State, StateProductThinker)
+	if res.State != StateFacilitator {
+		t.Errorf("State = %q, want %q", res.State, StateFacilitator)
 	}
-	if res.Row.Elements[0].Key != KeyPresence || res.Row.Elements[0].Plain != "waiting on the product thinker" {
+	if res.Row.Elements[0].Key != KeyPresence || res.Row.Elements[0].Plain != "technical facilitator" {
 		t.Errorf("the badge is not element one: %+v", res.Row.Elements[0])
 	}
 	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root)+":main" {

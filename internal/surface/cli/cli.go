@@ -2475,6 +2475,11 @@ outside the dedup ledger.`,
 			// Which checkout this session works in, for the record verbs' count
 			// of sessions sharing a main checkout (hook_occupancy.go).
 			noteOccupancy(cmd, in, cwd)
+			// A waiting mode an agent's question set, whose asking session is
+			// this one or has ended, is set back to managed before the row
+			// renders; it runs after noteOccupancy, so a clear's earlier
+			// session already reads as gone (hook_occupancy.go).
+			resetModeAtSessionStart(ctx, cmd.ErrOrStderr(), in, cwd)
 			// The away block, on every source, compaction included, and the
 			// session's start copy noted (spc-2610180914469489 step 2). The
 			// block is the home store's own words, never a tracked file's.
