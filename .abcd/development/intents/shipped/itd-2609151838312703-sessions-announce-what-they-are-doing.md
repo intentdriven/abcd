@@ -11,7 +11,7 @@ impact: additive
 origin: researcher-authored
 production_mode: dictated-and-formatted
 related_issues: [iss-2609091037191879]
-related_intents: [itd-2609151838327688, itd-2610100704270254, itd-2609150819440345, itd-2610170634394993]
+related_intents: [itd-2609151838327688, itd-2610100704270254, itd-2609150819440345, itd-2610170634394993, itd-2612092137574573]
 related_adrs: [adr-2610031352212697, adr-2610150729333337]
 ---
 

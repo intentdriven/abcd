@@ -287,6 +287,26 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   once it has passed (itd-2609221656373558). "Leases: an efficient
   fault-tolerant mechanism for distributed file cache consistency", SOSP 1989.
   <https://doi.org/10.1145/74850.74870>
+- **Lease breaks and delegation recalls (Microsoft's SMB2 protocol
+  specification, MS-SMB2 2.2.23.2 and 2.2.24.2; RFC 8881, NFSv4.1, § 20.2
+  CB_RECALL and § 18.6 DELEGRETURN), with Git LFS's locking API as the
+  contrast** — the holder is asked to give way and itself chooses a narrower
+  state or returns what it holds, which is the shape of the request to release
+  or narrow a reservation (itd-2612092137574573, adr-2612092147248131); unlike
+  both protocols abcd has no server to revoke a holder that does not answer,
+  and unlike Git LFS's forced unlock nobody but the holder releases a hold.
+  <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/048aae06-3421-418b-85b3-0f7605749596>
+  <https://www.rfc-editor.org/rfc/rfc8881.html>
+  <https://github.com/git-lfs/git-lfs/blob/main/docs/api/locking.md>
+- **Keeping untrusted text away from an agent as free text (CaMeL, arXiv
+  2503.18813; design patterns for securing agents against prompt injection,
+  arXiv 2506.08837)** — what a peer pushes reaches an agent only as fixed
+  fields judged against the reader's own view, and a request to release a hold
+  shows only paths the reader can vouch for: the holder's own footprint and
+  entries of the default branch (itd-2609151838312703, itd-2612092137574573,
+  adr-2612092147248131).
+  <https://arxiv.org/abs/2503.18813>
+  <https://arxiv.org/abs/2506.08837>
 - **libsecret's `secret-tool` (GNOME, LGPL)** — the Linux home of the
   credential store's keychain home, reached through the freedesktop secret
   service: `store` reads the value from stdin and `lookup` prints it, each

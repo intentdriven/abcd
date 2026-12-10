@@ -265,4 +265,5 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612081302311943](2612081302311943-a-provider-block-names-its-api-kind-and.md) | A provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header | proposed | 2026-12-08 |
 | [adr-2612081326465073](2612081326465073-a-harness-whose-repository.md) | A harness whose repository customizations cannot be switched off launches only from a tree with no executable customization roots, under a guard hook that fails to a strict policy | proposed | 2026-12-08 |
 | [adr-2612090323109607](2612090323109607-every-supported-host-carries-every-entry.md) | Every supported host carries every entry of abcd's plugin surface, checked on every change | proposed | 2026-12-09 |
+| [adr-2612092147248131](2612092147248131-a-request-to-release-a-hold-asks-and.md) | A request to release a hold asks and never takes | proposed | 2026-12-09 |
 <!-- /index -->

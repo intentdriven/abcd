@@ -3228,3 +3228,19 @@ The product thinker's rulings that came with the proposal (runners first, dcn-26
 Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waited on iss-2612090324565967 while that intent was not yet on the default branch; it reached the default branch before this plan landed, and the edge is now recorded as `blocked_by`, which resolved the issue. No reversal is flagged.
 
 Grade: pending, the product thinker is away; the routing of the per-host parts follows adr-39 rule 6 and the product thinker's ordering. The lexical match at filing linked the opencode draft to the Antigravity draft and the DeepSeek draft to the Codex draft as duplicates; both links were wrong (distinct hosts sharing a template) and were removed. The two plan reviews moved the routing once: the first table typed the parity rule a trust rule with no invariant and carried the rulings as rows of a fifth type; the rule now takes its invariant when its gate lands.
+
+## 2026-12-09: one account asks another, through the shared remote, to release or narrow a reservation (planned with the technical facilitator on auto)
+
+The proposal: an account blocked by another's reservation asks the holder, through the shared remote alone, to release or narrow it, with a fixed-form request abcd proves true before it is sent; the holder's session answers it.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| asking, showing the request to the holder, answering, showing the answer to the requester | capability | itd-2612092137574573 |
+| a request asks and never takes: only the holder's own act gives a hold up, judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold asked about, requests bounded | trust rule | adr-2612092147248131 and brief invariant 32 |
+| a reservation act's fetch reads the status branches too | trust rule | brief invariant 7 and adr-38 as they stand, the reservation clause amended in the building change |
+| a message from a peer informs and never authorises | stance | already held, itd-2609151838312703 decision 4 |
+| the two kinds, their trailers, the reserve forms, the intake and the lines | plumbing | brief 37-reserve, 38-announce and 39-status, at the spec's steps |
+
+Verdict: SPLIT. Typed links: builds on itd-2609151838312703 and itd-2609091034175565. No reversal is flagged: decision 14 of itd-2609151838312703, that only a verb whose job is a fetch fetches announcements, stands, and the fetch is added to a verb's meaning rather than to a hook.
+
+Grade: the filed draft named the hooks as the carrier that would bring the request to the holder; the plan's read of the record (itd-2609151838312703 decision 14, invariant 7, `PromptNotes` reading from disk) moved that to the fetch every reservation act already makes, so the first routing's implied hook change did not survive. The trust-rule row was added by the plan; the capability row survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
