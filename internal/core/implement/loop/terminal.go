@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -207,8 +208,10 @@ type TerminalOptions struct {
 	Review *ReviewRoute
 	// Preflight runs the repository's preflight behind the load gate in
 	// checkout, the drive's own checkout of a lane's head, whose full commit
-	// id is head (preflightcheckout.go), never the lane's worktree.
-	Preflight func(ctx context.Context, checkout, head string) error
+	// id is head (preflightcheckout.go), never the lane's worktree. The
+	// preflight's own output is written to log too, which a failure hands to
+	// the lane's fix round (preflightfix.go).
+	Preflight func(ctx context.Context, checkout, head string, log io.Writer) error
 	// PreflightAllowed says whether a lane's preflight may run, given its
 	// worktree, base and head: the head its landing lands, the judged head or
 	// the landing's records commit on it, never what the worktree has checked
@@ -2681,6 +2684,11 @@ func (t *terminal) sayMove(res DrainResult) {
 		if host {
 			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
 		}
+		// A lane stuck or closed is said and asked in the drive's own words
+		// (handback_lane.go), whatever its home names.
+		if a, why, ok := t.laneBack(r, run); ok {
+			ask, said = a, fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, why)
+		}
 		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
 			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
 			Detail: detail, Host: host, Sentence: "handed back: " + said})
@@ -3534,7 +3542,7 @@ func (t *terminal) peerTook(runID string) bool {
 		return false
 	}
 	r := refuse(StageReservation, "", "", lost, "see the reason")
-	r.final = "the issue is no longer this lane's to work on"
+	r.final = finalNotThisLanes
 	t.stayAsItIs(runID, run.Key, r)
 	return true
 }
@@ -3764,7 +3772,8 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 	// The preflight runs in the drive's own checkout of the lane's stored head,
 	// never in the lane's worktree (preflightcheckout.go), and a receipt is the
 	// drive's own only for a head it saw pass there.
-	held, passed, perr := t.ownPreflight(ctx, runID, lane)
+	out := &tailBuffer{max: MaxPreflightLog}
+	held, passed, perr := t.ownPreflight(ctx, runID, lane, out)
 	switch {
 	case ctx.Err() != nil || t.stopped() || t.stopHolds():
 		return false, "", nil
@@ -3778,13 +3787,50 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		t.minted[lane.HeadSHA] = true
 		return true, "", nil
 	default:
-		return t.laneRefused(ctx, runID, lane.ID, "its preflight failed: "+perr.Error(), "")
+		// A preflight that ran and failed at the landing head opens a fix round
+		// on the lane (preflightfix.go): the failure is noted with its output
+		// and the lane is stepped again, which opens it. Any other error (one
+		// that is no PreflightRunFailed) says nothing of the head's content and
+		// goes to the stuck check, as before; so does a failure that cannot be
+		// noted, and one past its fix rounds goes at once.
+		why, final := "", ""
+		var ran *PreflightRunFailed
+		if errors.As(perr, &ran) {
+			var noted bool
+			if why, final, noted = t.notePreflightFailed(runID, lane, out.Bytes()); noted {
+				return true, "", nil
+			}
+		}
+		if why == "" {
+			why = "its preflight failed: " + perr.Error()
+		}
+		return t.laneRefused(ctx, runID, lane.ID, why, final)
 	}
+}
+
+// notePreflightFailed notes the lane's preflight as failed at its landing
+// head, with out, its output, and reports whether it did. A failure already
+// noted at that head, which the step after it did not take up, is not noted
+// again. A refusal says why in why, and final says why the lane cannot go on
+// when the landing's fix rounds are spent.
+func (t *terminal) notePreflightFailed(runID string, lane Lane, out []byte) (why, final string, noted bool) {
+	if ld := lane.Landing; ld != nil && ld.PreflightFailed != nil && ld.PreflightFailed.Head == lane.HeadSHA {
+		return "", "", false
+	}
+	rel, err := NotePreflightFailed(t.repoRoot, runID, out, t.o.Options)
+	if err != nil {
+		if r, ok := AsRefusal(err); ok && r.final != "" {
+			return r.Reason, r.final, false
+		}
+		return "", "", false
+	}
+	t.say("%s %s: the preflight failed at the landing head %s; its output is kept at %s, and a fix round opens on the lane", runID, lane.ID, shortSHA(lane.HeadSHA), rel)
+	return "", "", true
 }
 
 // preflight runs a lane's preflight on a context a stop also ends, this terminal's or one
 // set from outside it, so one queued at the load gate or running does not outlast it.
-func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
+func (t *terminal) preflight(ctx context.Context, checkout, head string, log io.Writer) error {
 	pctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	looked := make(chan struct{})
@@ -3813,7 +3859,7 @@ func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
 	var err error
 	t.beginCall("the preflight")
 	t.showWorking(t.onLane)
-	t.renewing(func() { err = t.o.Preflight(pctx, checkout, head) })
+	t.renewing(func() { err = t.o.Preflight(pctx, checkout, head, log) })
 	cancel()
 	<-looked
 	return err
@@ -4985,7 +5031,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.final == "" && r.Contention {
-		r.final = "another drive took the issue up after this lane stopped"
+		r.final = notThisLanes("another drive took the issue up after this lane stopped")
 	}
 	if r.final == "" {
 		if t.blocked(runID, blockTakeUp, r.Reason) {

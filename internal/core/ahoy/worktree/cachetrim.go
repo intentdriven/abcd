@@ -98,21 +98,29 @@ type CacheTrim struct {
 // until the rest fit the person's limit, as of now, keeping every entry used
 // inside CacheTrimKeep, or under a dry run only counts them. It reports rather
 // than returns a failure: a trim never fails what asked for it.
-func TrimGoCache(dryRun bool, now time.Time) CacheTrim {
-	return trimGoCache(dryRun, now, goCacheLimit)
+//
+// The go it asks is held to the in-checkout rule from the working directory and
+// each of held: never one inside any of them or any working tree of their
+// repositories (tools.LookPath's dir, once for each). A lane's start runs the
+// trim detached from a directory of its own, which holds no checkout, so it
+// names here the checkout the lane was opened from and the lane's own worktree;
+// nil holds the working directory alone.
+func TrimGoCache(held []string, dryRun bool, now time.Time) CacheTrim {
+	return trimGoCache(held, dryRun, now, goCacheLimit)
 }
 
 // TrimGoCacheToForTest is TrimGoCache to a limit the caller gives, for a test standing a
 // small cache over one with no configuration file.
 func TrimGoCacheToForTest(limit uint64, dryRun bool, now time.Time) CacheTrim {
-	return trimGoCache(dryRun, now, func() (uint64, string) { return limit, "" })
+	return trimGoCache(nil, dryRun, now, func() (uint64, string) { return limit, "" })
 }
 
-// trimGoCache is TrimGoCache with where its limit comes from, read only once the
-// cache has proved to be one: limit answers the bytes, or why it has none.
-func trimGoCache(dryRun bool, now time.Time, limit func() (uint64, string)) CacheTrim {
+// trimGoCache is TrimGoCache with where its limit comes from, read only
+// once the cache has proved to be one: limit answers the bytes, or why it has
+// none.
+func trimGoCache(held []string, dryRun bool, now time.Time, limit func() (uint64, string)) CacheTrim {
 	out := CacheTrim{KeepHours: int(CacheTrimKeep / time.Hour)}
-	dir, skip := goCachePath()
+	dir, skip := goCachePath(held)
 	if skip != "" {
 		out.Skipped = skip
 		return out
@@ -197,10 +205,18 @@ func goCacheLimit() (uint64, string) {
 // goCachePath is the directory `go env GOCACHE` reports, or why there is none to
 // trim. It never guesses: no go command, no trim. The go asked is the one PATH
 // finds, held to the in-checkout rule (tools.LookPath, from the working
-// directory), so a go inside the working tree is never run and nothing is
-// trimmed.
-func goCachePath() (dir, skip string) {
-	goBin, err := tools.LookPath("go", "")
+// directory and each of held), so a go inside any of their working trees is
+// never run and nothing is trimmed.
+func goCachePath(held []string) (dir, skip string) {
+	var goBin string
+	var err error
+	// LookPath holds one directory besides the working directory, so it is
+	// asked once for each; any refusal is the answer.
+	for _, h := range append([]string{""}, held...) {
+		if goBin, err = tools.LookPath("go", h); err != nil {
+			break
+		}
+	}
 	switch {
 	case errors.Is(err, tools.ErrInsideWorkingTree):
 		return "", "the go command PATH finds is never run: " + tools.ErrInsideWorkingTree.Error()

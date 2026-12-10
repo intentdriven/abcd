@@ -524,7 +524,7 @@
     {
       "path": "abcd implement step",
       "sentence": "Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.",
-      "usage": "abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]",
+      "usage": "abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]",
       "flags": [
         {
           "name": "accept-config-change",
@@ -532,6 +532,10 @@
         },
         {
           "name": "discard",
+          "type": "string"
+        },
+        {
+          "name": "preflight-failed",
           "type": "string"
         },
         {

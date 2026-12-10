@@ -55,7 +55,7 @@ func newPrePushCaseIn(t *testing.T, format string) *prePushCase {
 	root := prePushSourceRoot(t)
 	if format != "" {
 		base := t.TempDir()
-		c := &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: withoutPreflightClock(gittest.Env(t))}
+		c := &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: withoutPreflightEnv(gittest.Env(t))}
 		c.seed(root, format)
 		return c
 	}
@@ -66,14 +66,18 @@ func newPrePushCaseIn(t *testing.T, format string) *prePushCase {
 // which the receipt script's mint reads for the run's time lines.
 const preflightClockEnv = "ABCD_PREFLIGHT_CLOCK"
 
-// withoutPreflightClock is env less a clock it inherited. make preflight exports
-// its clock to every step, and the records-only rule runs this package's named
-// tests straight under it, so a case's mint would read that run's clock and
-// write its times into the fixture's receipt (iss-2612030911418988). A test that
-// wants a clock names its own (mintTimed).
-func withoutPreflightClock(env []string) []string {
+// withoutPreflightEnv is env less a clock and a records-only base it inherited.
+// make preflight exports its clock to every step, and the records-only rule
+// runs this package's named tests straight under it, so a case's mint would
+// read that run's clock and write its times into the fixture's receipt
+// (iss-2612030911418988). A test that wants a clock names its own (mintTimed).
+// abcd drain --drive passes its lane's preflight origin's tip as the base
+// (recordsOnlyBaseEnv), a commit no case holds, so a case's records-only check
+// would run in full (iss-2612092201442385).
+func withoutPreflightEnv(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
-		return strings.HasPrefix(kv, preflightClockEnv+"=")
+		k, _, _ := strings.Cut(kv, "=")
+		return k == preflightClockEnv || k == recordsOnlyBaseEnv
 	})
 }
 
@@ -82,10 +86,11 @@ func withoutPreflightClock(env []string) []string {
 // from that one (fixture_template_test.go), its clone's origin set to its own
 // origin and a fetch made again so git's note of it names that origin too.
 // With a stand-in git on PATH, or none, seed lays every case out itself. The
-// case's environment is env without an inherited clock (withoutPreflightClock).
+// case's environment is env without an inherited clock or records-only base
+// (withoutPreflightEnv).
 func prePushCaseFromTemplate(t *testing.T, key string, env []string, seed func(c *prePushCase)) *prePushCase {
 	t.Helper()
-	env = withoutPreflightClock(env)
+	env = withoutPreflightEnv(env)
 	at := func(base string) *prePushCase {
 		return &prePushCase{t: t, dir: filepath.Join(base, "work"), origin: filepath.Join(base, "origin.git"), env: env}
 	}
@@ -744,8 +749,11 @@ func (c *prePushCase) receiptLines(commit string) []string {
 // TestPreflightReceiptNamesItsScope (iss-2610251555094324): a receipt says
 // whether the unit and race stages ran. A records-only one carries the
 // classifier's verdict and the merge base it was taken at, so a later reader
-// can redo the check, and it lets the push through like a full one.
+// can redo the check, and it lets the push through like a full one. It runs
+// under the base a drive passes its lane's preflight, a commit no case holds,
+// which a case never inherits (iss-2612092201442385).
 func TestPreflightReceiptNamesItsScope(t *testing.T) {
+	t.Setenv(recordsOnlyBaseEnv, "0123456789abcdef0123456789abcdef01234567")
 	t.Run("full", func(t *testing.T) {
 		c := newPrePushCase(t)
 		head := c.commit("feature.md", "a feature\n")
@@ -807,6 +815,10 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skip("make unavailable")
 	}
+	// A drive's preflight exports origin's tip as the classifier's base, a
+	// commit the clone lacks; the Makefile's classifier must not read it here
+	// (iss-2612100549034514).
+	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
 	c := newPrePushCase(t)
 	root := prePushSourceRoot(t)
 	// go.mod too: the Makefile reads the toolchain it declares as it parses.

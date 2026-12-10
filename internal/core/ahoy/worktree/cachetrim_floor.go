@@ -87,7 +87,8 @@ func goTrimStep(trim func(dryRun bool, now time.Time) CacheTrim) trimStep {
 // before with the cache's name just before a trim starts, since a large cache
 // takes minutes. It never fails: what it could not do is in the answer.
 func TrimForFloor(home, dir string, now time.Time, before func(cache string)) FloorTrim {
-	return trimForFloor(home, dir, now, before, []trimStep{goTrimStep(TrimGoCache)})
+	trim := func(dryRun bool, now time.Time) CacheTrim { return TrimGoCache(nil, dryRun, now) }
+	return trimForFloor(home, dir, now, before, []trimStep{goTrimStep(trim)})
 }
 
 // trimForFloor is TrimForFloor over steps.
