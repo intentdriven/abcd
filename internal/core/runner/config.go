@@ -342,11 +342,16 @@ func (c *Config) modelled(rc RunnerConfig, model string) RunnerConfig {
 
 // providerConfigured reports whether the machine configures provider.
 func (c *Config) providerConfigured(provider string) bool {
-	if c.api == nil {
-		return false
-	}
-	_, ok := c.api.Provider(provider)
+	_, ok := c.providerOf(provider)
 	return ok
+}
+
+// providerOf returns the machine's block for provider, if it configures one.
+func (c *Config) providerOf(provider string) (oracle.Provider, bool) {
+	if c.api == nil {
+		return oracle.Provider{}, false
+	}
+	return c.api.Provider(provider)
 }
 
 // admitModel is the allowlist check a model route passes when it is read
@@ -526,7 +531,9 @@ func (c *Config) target(route Route, hostSession bool) string {
 // when it can, else a refusal naming the role, the model and what would let
 // it run, by why it was refused: for a model a denylist entry refuses, that
 // entry or models.classes, since a provider block does not lift it; for a
-// provider not configured or a model off its list, oracle.api.<provider>; and
+// provider not configured or a model off its list, oracle.api.<provider>; for
+// a provider whose api kind is not openai, models.classes set to a model an
+// openai provider lists, since no runner and not the host can take it; and
 // outside a drive's walled launch, where every role runs on the claude
 // harness whatever its route, a runner route too. It names configuration keys
 // and the machine's file as abcd displays it, never a secret or an absolute
@@ -560,6 +567,14 @@ func (c *Config) CanLaunch(role, model string, hostSession bool) error {
 		// The request's own rules refused it (holdRequestModel), in words that
 		// say what to do.
 		return errors.New(text)
+	}
+	if p, ok := c.providerOf(provider); ok && p.Kind() != oracle.KindOpenAI {
+		// The block already lists the model, and admitModel refuses its kind
+		// on every target, the host included: only a model of another kind's
+		// provider lets the role run.
+		return fmt.Errorf("%s; set models.classes to a model a provider of api kind %s lists, in %s, since a runner agent "+
+			"carries its own harness configuration and no edit to a block of api kind %s lifts this", text, oracle.KindOpenAI,
+			layered.Config.MachineOrigin(), p.Kind())
 	}
 	remedy := fmt.Sprintf("set oracle.api.%s listing %s in %s", layered.BoundKey(provider), layered.BoundKey(id), layered.Config.MachineOrigin())
 	if c.profile == nil {

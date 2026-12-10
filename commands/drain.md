@@ -179,8 +179,9 @@ the drive's start, and hold until the drive ends. The review set (`review.*` and
 reviewer per review role, at the `research` class; `review.reviewers` runs two
 (`commands/build.md`). A review set with a reviewer no route on this machine can launch
 refuses the start, before anything is reserved, naming the role, the model and what to set:
-the denylist entry or `models.classes` for a model an entry refuses, `oracle.api.<provider>`
-otherwise; a run the drive starts after the class map or the review set changed asks the
+the denylist entry or `models.classes` for a model an entry refuses, `models.classes` set to
+a model an `openai`-kind provider lists for a model of a provider of another kind,
+`oracle.api.<provider>` otherwise; a run the drive starts after the class map or the review set changed asks the
 same again. One whose reviewer cannot launch is refused as it starts, before the run writes
 or reserves anything of its own, and the drive ends on that refusal: the issue the lane was
 for was reserved and judged first, and that reservation is released, but no other issue is
