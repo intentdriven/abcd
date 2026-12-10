@@ -68,7 +68,7 @@ Surveyed on 2026-12-08 from Google's Vertex AI documentation (the express-mode A
 - dcn-2612081252049465: single-call steps only, behind a shared adapter seam; runner routes to a Vertex provider are refused.
 - dcn-2612081302100738: cost recorded as not reported; no price table.
 - dcn-2612081302171306: a hand-edited https gateway address is allowed, as for OpenAI-compatible blocks.
-- adr-2612081302311943 (proposed): a provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header; brief invariant 29 states it.
+- adr-2612081302311943 (accepted): a provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header; brief invariant 29 states it.
 
 ## What's Out of Scope
 
@@ -96,4 +96,6 @@ Verdict: SPLIT. Graded in the decomposition-calibration note.
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-dd29c5c4ba74 -->
+Fidelity review OWED (receipt rcp-dd29c5c4ba74).
+<!-- abcd-review-end receipt=rcp-dd29c5c4ba74 -->
