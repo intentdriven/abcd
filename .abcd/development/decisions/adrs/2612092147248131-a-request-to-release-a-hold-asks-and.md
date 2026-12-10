@@ -60,7 +60,9 @@ We will treat a request to release a hold as a question, never as a grant:
    copy's own record of the answers it pushed, the newest governing, never by
    a tip's age or a reply on the remote; the narrowing it keeps is the
    footprint the answer itself pushed, with only the paths this copy's own
-   callers named after it and never a path read from a tip or a path the
+   callers named after it (a lane's widening to a path within a requested
+   one adds that path alone, never the requested path nor any other path
+   beneath it) and never a path read from a tip or a path the
    run widened to before the answer, narrowed further
    as the run's own landings narrow it and never widened back over what they
    dropped; a receipt that hands the record back moves no path the answer
@@ -68,8 +70,9 @@ We will treat a request to release a hold as a question, never as a grant:
    the holding copy wrote it and it names nothing beyond that footprint, so
    a tip of that footprint and a requested path is narrowed back, never
    renewed as it stands, and while a release answer stands no tip is taken
-   as a hold, a hold the drain kept for a judgement and one handed to a
-   run's start included, whatever commit the tip shows (a run's renewal between two such reservations still re-signs
+   as a hold, a hold the drain kept for a judgement, the holds a forming
+   bundle keeps for its lead and members, and one handed to a run's start
+   or carried by it as a member's included, whatever commit the tip shows (a run's renewal between two such reservations still re-signs
    the tip it finds, as every renewal does, which is accepted as a forged
    reservation is, since any pusher can already hold a path by one); and after a release only the holder's explicit reservation,
    whether it reserves afresh, renews this copy's own hold or takes it
@@ -80,8 +83,11 @@ We will treat a request to release a hold as a question, never as a grant:
    holder's id. A lane's own widening, for a path its branch changes or at
    a step's opening to its packages, is a new reservation of that path,
    judged for overlap like any other, and ends a narrowing answer's effect
-   when it names a path that is, lies within or contains a path the
-   request asked for. No code
+   when it names a path that is or contains a path the request asked for;
+   one that names a path lying within a requested path leaves the effect
+   standing and the kept footprint grows by that path alone, so the rest
+   of the requested path stays given up and no later reservation widens
+   back over it. No code
    path of abcd's releases, narrows or lets a hold lapse early because a
    request exists: not the
    implement loop, the drain, build, land, a renewal or any hook. A hold that
