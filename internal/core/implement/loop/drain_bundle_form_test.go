@@ -995,3 +995,49 @@ func TestAnIssueTheCapStoppedAtIsTakenUpOnceARefusedBundleFreesHolds(t *testing.
 		t.Fatalf("the move takes up the issue the cap stopped it at: %+v, next %s", third.Judging, third.Next)
 	}
 }
+
+// TestAReviewRefusalOfABundleStopsTheMove (iss-2612092119094959): a review set is the
+// machine's or the repository's, never a bundle's issue's, so a bundle whose start is
+// refused at the review stage stops the move as a lane's does: the move refuses with
+// that reason, both the lead's hold and its member's are released, and no further issue
+// is reserved, so no smaller bundle forms on the same refused set. Watched failing with
+// the review stage taken out of the bundle's stop: the move passed the lead over and
+// walked the members again.
+func TestAReviewRefusalOfABundleStopsTheMove(t *testing.T) {
+	repo, bare := bundleDrainRepo(t)
+	bundleMachineConfig(t, `{"drain":{"bundle_max":2}}`)
+	const why = "the review set's research reviewer for ruthless-reviewer cannot be launched on this machine"
+	asked := refuseBundles(t, func(string) *Refusal {
+		return refuse(StageReview, "", "", why, "set models.classes; nothing was written")
+	})
+	first := mustDrain(t, repo, Options{}, DrainOptions{})
+	lead, m1, m2, m3 := orderOf(t, first)
+	leadHold := refOf(t, bare, lead)
+	second := judge(t, repo, Options{}, first, JudgementNo, "", noReason)
+	m1Hold := refOf(t, bare, m1)
+	if second.Judging == nil || second.Judging.Issue != m1 || m1Hold == "" {
+		t.Fatalf("premise: the member is reserved and judged after the lead: %+v", second.Judging)
+	}
+	path := writeAnswer(t, repo, second.Judging, judgementAnswer(second.Judging, JudgementNo, "", noReason))
+	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path})
+	ref, ok := AsRefusal(err)
+	if !ok || ref.Stage != StageReview || !strings.Contains(err.Error(), why) {
+		t.Fatalf("the move goes on past a review set the bundle's start refused: %v; passed %+v, judging %+v, stopped %q", err, res.Passed, res.Judging, res.Stopped)
+	}
+	if strings.Contains(err.Error(), "nothing was written") {
+		t.Fatalf("the move reserved and judged two issues, and its refusal says nothing was written: %v", err)
+	}
+	if len(*asked) != 1 || (*asked)[0].lead != lead {
+		t.Fatalf("the bundle on the lead was asked to start once: %+v", *asked)
+	}
+	releasedOver(t, bare, lead, leadHold)
+	releasedOver(t, bare, m1, m1Hold)
+	for _, id := range []string{m2, m3} {
+		if got := refOf(t, bare, id); got != "" {
+			t.Fatalf("the move reserved %s after the refusal: %s", id, got)
+		}
+	}
+	if st := formedState(t, repo); st.Forming != nil {
+		t.Fatalf("the refused bundle is still forming: %+v", st.Forming)
+	}
+}

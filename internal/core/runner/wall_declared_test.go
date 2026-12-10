@@ -188,6 +188,14 @@ func TestAnEditOfWhatADriveHoldsStopsItNamingTheKey(t *testing.T) {
 				doc[k] = 1
 			}
 		}), inConfig("a1", "a2", "a3", "a4", "a5") + " and 2 more"},
+		{"five config.json keys and another declaration together", map[string]string{
+			"config.json": editedBase(t, func(doc map[string]any) {
+				for _, k := range []string{"a1", "a2", "a3", "a4", "a5"} {
+					doc[k] = 1
+				}
+			}),
+			"dogfood-roots": "/elsewhere\thttps://example.invalid/x.git\n",
+		}, inConfig("a1", "a2", "a3", "a4", "a5") + " and 1 more"},
 		{"a key that would split the line", edit(func(doc map[string]any) {
 			doc["a\u2028b"] = 1
 		}), inConfig("a?b")},

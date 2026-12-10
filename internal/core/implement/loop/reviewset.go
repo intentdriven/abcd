@@ -53,7 +53,10 @@ package loop
 // security-reviewer; the intent-auditor keeps its single run (decision 6).
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -667,8 +670,64 @@ func resolveReviewSet(roots layered.Roots, o Options) (ReviewSet, []string, erro
 // the first run's where nothing read one before. A run the drive starts on another
 // is said (reviewDrift): the class map and the review set are taken at each run start
 // and stop nothing (dcn-2612100004130262), so a change to them, a weaker review
-// included, is at least seen (dcn-2612100207502352).
+// included, is at least seen (dcn-2612100207502352). A drive that re-executes itself
+// asks no question, so it carries the set it holds across the move (CarriedReviewSet)
+// and the new process holds that one before any run reads another
+// (HoldCarriedReviewSet): an edit made before the move is said after it too.
 var drivenReviews sync.Map
+
+// maxCarriedReviewSet bounds a carried review set: one a drive writes is a few
+// kilobytes, the routes and origins in it each bounded.
+const maxCarriedReviewSet = 32 << 10
+
+// CarriedReviewSet is the review set o's drive holds as the one its question showed,
+// written as its re-execution carries it to the process it becomes; "" when o is no
+// drive's or it holds none yet.
+func CarriedReviewSet(o Options) string {
+	if !drivenBy(o) {
+		return ""
+	}
+	v, ok := drivenReviews.Load(o.Runners)
+	if !ok {
+		return ""
+	}
+	raw, err := json.Marshal(v.(ReviewSet))
+	if err != nil || len(raw) > maxCarriedReviewSet {
+		return ""
+	}
+	return string(raw)
+}
+
+// ReadCarriedReviewSet reads a review set CarriedReviewSet wrote: one JSON object,
+// bounded, with no field it does not write, that passes the check a run's stored set
+// is read back through (written). Anything else is refused whole, its value not
+// repeated.
+func ReadCarriedReviewSet(value string) (ReviewSet, error) {
+	refused := errors.New("not a review set a drive carries")
+	if value == "" || len(value) > maxCarriedReviewSet {
+		return ReviewSet{}, refused
+	}
+	dec := json.NewDecoder(strings.NewReader(value))
+	dec.DisallowUnknownFields()
+	var rs ReviewSet
+	if err := dec.Decode(&rs); err != nil || dec.More() || !rs.written() {
+		return ReviewSet{}, refused
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return ReviewSet{}, refused
+	}
+	return rs, nil
+}
+
+// HoldCarriedReviewSet holds rs, the set a re-executed drive was carried
+// (ReadCarriedReviewSet), as the one its question showed, in place of any held for
+// o's runners, so each run it starts is compared with it (reviewDrift). It holds
+// nothing where o is no drive's.
+func HoldCarriedReviewSet(o Options, rs ReviewSet) {
+	if drivenBy(o) {
+		drivenReviews.Store(o.Runners, rs)
+	}
+}
 
 // drivenBy reports whether o is a drive's: a profile, and runners on its walled login.
 func drivenBy(o Options) bool {

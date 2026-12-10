@@ -869,7 +869,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	// issue is reserved or judged on it (drain.go). Runners on no walled login are
 	// not the drive's launch, and admit nothing to ask.
 	if drivenBy(o) {
-		if err := reviewersLaunch(o, review, "the run wrote and reserved nothing, and a drain's move stops here, the reservation it took for the judgement released"); err != nil {
+		if err := reviewersLaunch(o, review, "the run wrote and reserved nothing of its own"); err != nil {
 			return StartResult{}, err
 		}
 	}

@@ -186,7 +186,8 @@ or reserves anything of its own, and the drive ends on that refusal: the issue t
 for was reserved and judged first, and that reservation is released, but no other issue is
 reserved or judged on the refused set. A run that starts on a review set other than the one
 the drive's question showed says how in its record, old -> new, as in `class research
-anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`.
+anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`. A drive that moves
+onto a newer release takes that set with it, so a change made before the move is said after it.
 
 **Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
 taken as the next run starts and stop nothing: `models` (the class map and the effort) and

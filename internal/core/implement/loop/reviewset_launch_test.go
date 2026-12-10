@@ -209,3 +209,72 @@ func TestADriveRunOnAnotherReviewSetSaysSo(t *testing.T) {
 		t.Fatalf("the run's record does not say its review set changed: %+v", st.Record)
 	}
 }
+
+// TestAReexecutedDriveComparesWithTheSetItsQuestionShowed: a drive that re-executes
+// itself after an update asks no question, and its new process holds new runners. The
+// set the old process held is carried across (CarriedReviewSet, ReadCarriedReviewSet,
+// HoldCarriedReviewSet), so an edit made before the move is said by the first run
+// after it, rather than taken in as the set the question showed (iss-2612092119094959).
+func TestAReexecutedDriveComparesWithTheSetItsQuestionShowed(t *testing.T) {
+	const weaker = "anthropic/claude-haiku-5"
+	noQuota := func(context.Context, string) (runner.Quota, bool, error) { return runner.Quota{}, false, nil }
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	machineConfig(t, `{"runner":{"claude":{}}}`)
+	roots, _ := layered.RootsFor(repo.Root())
+	before := Options{Runners: walledFor(t, roots), Profile: "drive"}
+	if _, err := ReviewSetFor(before, repo.Root()); err != nil {
+		t.Fatal(err)
+	}
+	carried := CarriedReviewSet(before)
+	if carried == "" {
+		t.Fatal("the drive holds no review set to carry across its move")
+	}
+	machineConfig(t, `{"models":{"classes":{"research":"`+weaker+`"},"effort":{"research":"low"}},"runner":{"claude":{}}}`)
+
+	cfg := walledFor(t, roots)
+	after := Options{Runners: cfg, ClassMapRead: cfg.AddClassRoutes, Profile: "drive", Quota: noQuota, noReserve: true}
+	rs, err := ReadCarriedReviewSet(carried)
+	if err != nil {
+		t.Fatalf("a set a drive carried is refused: %v", err)
+	}
+	HoldCarriedReviewSet(after, rs)
+	start, err := Start(repo.Root(), "itd-10", after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "class research " + BundledClasses[ClassResearch] + " at " + BundledEffort + " -> " + weaker + " at low"
+	if said := strings.Join(start.Diagnostics, "\n"); !strings.Contains(said, "differs from the one the drive's question showed") || !strings.Contains(said, want) {
+		t.Fatalf("the first run after the move does not say the set changed before it (%q): %q", want, start.Diagnostics)
+	}
+}
+
+// TestACarriedReviewSetIsOneADriveWrote: what a drive carries it reads back, and
+// anything else is refused whole: no set, another shape, a field it never writes, a
+// value past the bound, trailing text, and a set no resolver writes.
+func TestACarriedReviewSetIsOneADriveWrote(t *testing.T) {
+	r := launchRoots(t, `{"runner":{"claude":{}}}`)
+	o := Options{Roots: &r, Runners: walledFor(t, r), Profile: "drive"}
+	rs, err := ReviewSetFor(o, r.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried := CarriedReviewSet(o)
+	back, err := ReadCarriedReviewSet(carried)
+	if err != nil || back.String() != rs.String() {
+		t.Fatalf("the carried set does not read back: %v\n%s\n%s", err, back.String(), rs.String())
+	}
+	if CarriedReviewSet(Options{Roots: &r, Runners: walledFor(t, r)}) != "" {
+		t.Fatal("a run that is no drive's carries a set")
+	}
+	stray := strings.Replace(carried, `"roles"`, `"stray":1,"roles"`, 1)
+	weak := strings.Replace(carried, `"value":`, `"value":9`, 1)
+	for name, value := range map[string]string{
+		"empty": "", "not json": "review", "an array": "[]", "a field it never writes": stray,
+		"trailing text": carried + " {}", "past the bound": carried + strings.Repeat(" ", maxCarriedReviewSet),
+		"a ceiling no resolver writes": weak, "no roles": `{"roles":[],"judge":null,"max_reviewers":{"value":1}}`,
+	} {
+		if _, err := ReadCarriedReviewSet(value); err == nil {
+			t.Errorf("%s: a value no drive wrote is read as a carried set", name)
+		}
+	}
+}

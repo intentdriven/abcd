@@ -26,13 +26,16 @@ func TestAReviewRefusalAtALanesStartStopsTheMove(t *testing.T) {
 	t.Cleanup(func() { startLane = was })
 	const why = "the review set's research reviewer for ruthless-reviewer cannot be launched on this machine"
 	startLane = func(string, string, Options) (StartResult, error) {
-		return StartResult{}, refuse(StageReview, "", "", why, "set models.classes")
+		return StartResult{}, refuse(StageReview, "", "", why, "set models.classes; nothing was written")
 	}
 	path := writeAnswer(t, repo, first.Judging, judgementAnswer(first.Judging, JudgementNo, "", "the remedy changes neither"))
 	res, err := Drain(repo.Root(), Options{}, DrainOptions{Judgement: path})
 	ref, ok := AsRefusal(err)
 	if !ok || ref.Stage != StageReview || !strings.Contains(err.Error(), why) {
 		t.Fatalf("the move goes on past a review set the start refused: %v; passed %+v, judging %+v, stopped %q", err, res.Passed, res.Judging, res.Stopped)
+	}
+	if strings.Contains(err.Error(), "nothing was written") || !strings.Contains(err.Error(), "released the reservation on "+secondIssue) {
+		t.Fatalf("the refusal does not say what became of the move's reservation, or says nothing was written: %v", err)
 	}
 	releasedOver(t, bare, secondIssue, taken)
 	if got := refOf(t, bare, eligibleIssue); got != "" {
@@ -64,6 +67,9 @@ func TestADriveEndsOnAReviewerItCannotLaunch(t *testing.T) {
 	if res.Ended != TerminalRefused || !ok || ref.Stage != StageReview || !strings.Contains(err.Error(), unlaunchable) ||
 		!strings.Contains(err.Error(), "cannot be launched") {
 		t.Fatalf("the drive does not end on the reviewer it cannot launch: %v, %+v\n%s", err, res, w.said())
+	}
+	if strings.Contains(err.Error(), "nothing was written") || strings.Contains(err.Error(), "the reservation it took for the judgement released") {
+		t.Fatalf("the remedy says what the drain's release has not yet done, or that nothing was written: %v", err)
 	}
 	var reserved []string
 	for _, id := range []string{secondIssue, eligibleIssue, thirdIssue} {
