@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -29,6 +30,7 @@ const declaredBase = `{
   },
   "facilitator": {"mode": "human"},
   "land": {"push": true, "enqueue": true},
+  "drain": {"bundle_max": 3},
   "models": {"classes": {"research": "claude-opus-5-5"}, "effort": {"research": "high"}},
   "review": {"reviewers": 1}
 }`
@@ -85,7 +87,7 @@ func TestAnEditOfWhatADriveReadsAgainLeavesTheWallStanding(t *testing.T) {
 			delete(doc, "review")
 		}),
 		"the held members rewritten in another order": `{"review": {"reviewers": 1},
-"land": {"enqueue": true, "push": true}, "facilitator": {"mode": "human"},
+"land": {"enqueue": true, "push": true}, "facilitator": {"mode": "human"}, "drain": {"bundle_max": 3},
 "models": {"effort": {"research": "high"}, "classes": {"research": "claude-opus-5-5"}},
 "oracle": {"review": "host", "api": {"local": {"models": ["m1"], "base_url": "http://127.0.0.1:8080/v1"}}, "denylist": ["othervendor/*"]},
 "roles": {"implementer": {"timeout": "2h", "runner": "claude"}},
@@ -108,81 +110,116 @@ func TestAnEditOfWhatADriveReadsAgainLeavesTheWallStanding(t *testing.T) {
 	}
 }
 
+// inConfig is how a stop line names keys of config.json: the file, then each key quoted.
+func inConfig(keys ...string) string {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = `"` + k + `"`
+	}
+	return abcdhome.Display("config.json") + " (" + strings.Join(quoted, ", ") + ")"
+}
+
 // TestAnEditOfWhatADriveHoldsStopsItNamingTheKey: a held member that changes, is added
 // or goes stops the drive, at the check before a stage and at a start tried again, and
-// each stop names the deepest key that changed; a config.json that can no longer be
-// read, and every other declaration, are named by the file.
+// each stop names every key that changed, the deepest whose value changed, up to five
+// and then how many more, so one edit never hides another made with it; a config.json
+// that can no longer be read, and every other declaration, are named by the file.
 func TestAnEditOfWhatADriveHoldsStopsItNamingTheKey(t *testing.T) {
 	w := newReproveWorld(t, "")
-	// key is the key the stop names in the file, "" where it names the file alone.
+	edit := func(f func(doc map[string]any)) map[string]string {
+		return map[string]string{"config.json": editedBase(t, f)}
+	}
 	for _, tc := range []struct {
-		name, file, edited, key string
+		name   string
+		edited map[string]string
+		// named is what the stop names before "changed while ...".
+		named string
 	}{
-		{"the runner's model", "config.json", editedBase(t, func(doc map[string]any) {
+		{"the runner's model", edit(func(doc map[string]any) {
 			member(doc, "runner")["claude"] = map[string]any{"model": "anthropic/claude-fable-1"}
-		}), "runner.claude.model"},
-		{"a role's timeout", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("runner.claude.model")},
+		{"a role's timeout", edit(func(doc map[string]any) {
 			member(doc, "roles")["implementer"] = map[string]any{"runner": "claude", "timeout": "3h"}
-		}), "roles.implementer.timeout"},
-		{"the denylist", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("roles.implementer.timeout")},
+		{"the denylist", edit(func(doc map[string]any) {
 			member(doc, "oracle")["denylist"] = []any{"othervendor/*", "anthropic/claude-fable-1"}
-		}), "oracle.denylist"},
-		{"a provider block's models", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("oracle.denylist")},
+		{"a provider block's models", edit(func(doc map[string]any) {
 			member(doc, "oracle")["api"] = map[string]any{"local": map[string]any{"base_url": "http://127.0.0.1:8080/v1", "models": []any{"m1", "m2"}}}
-		}), "oracle.api.local.models"},
-		{"the review route", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("oracle.api.local.models")},
+		{"the review route", edit(func(doc map[string]any) {
 			member(doc, "oracle")["review"] = "rp"
-		}), "oracle.review"},
-		{"the runner settings removed", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("oracle.review")},
+		{"the runner settings removed", edit(func(doc map[string]any) {
 			delete(doc, "runner")
-		}), "runner"},
-		{"the ledger added", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("runner")},
+		{"the ledger added", edit(func(doc map[string]any) {
 			doc["ledger"] = map[string]any{"retention_days": 120}
-		}), "ledger"},
-		{"the facilitator's mode", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("ledger")},
+		{"the facilitator's mode", edit(func(doc map[string]any) {
 			member(doc, "facilitator")["mode"] = "auto"
-		}), "facilitator.mode"},
-		{"the landing's push", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("facilitator.mode")},
+		{"the landing's push", edit(func(doc map[string]any) {
 			member(doc, "land")["push"] = false
-		}), "land.push"},
-		{"a held object turned to a value", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("land.push")},
+		{"a held object turned to a value", edit(func(doc map[string]any) {
 			doc["land"] = true
-		}), "land"},
-		{"a member no list names added", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("land")},
+		{"a member no list names added", edit(func(doc map[string]any) {
 			doc["load"] = map[string]any{"preflights": 2}
-		}), "load"},
-		{"an absent member set to null", "config.json", editedBase(t, func(doc map[string]any) {
+		}), inConfig("load")},
+		{"an absent member set to null", edit(func(doc map[string]any) {
 			doc["pace"] = nil
-		}), "pace"},
-		{"a file that no longer reads", "config.json", `{"runner": `, ""},
-		{"a held key written twice", "config.json", declaredBase[:len(declaredBase)-1] + `,"runner": {"claude": {"model": "anthropic/claude-opus-5-5"}}}`, ""},
-		{"a file that reads as no object", "config.json", `["runner"]`, ""},
-		{"another declaration", "rules.json", `{"schema_version": 1, "disabled": true, "domains": {}}`, ""},
+		}), inConfig("pace")},
+		{"the drain's settings and the facilitator's mode together", edit(func(doc map[string]any) {
+			member(doc, "drain")["bundle_max"] = 4
+			member(doc, "facilitator")["mode"] = "auto"
+		}), inConfig("drain.bundle_max", "facilitator.mode")},
+		{"a provider block and the denylist together", edit(func(doc map[string]any) {
+			member(doc, "oracle")["api"] = map[string]any{"local": map[string]any{"base_url": "http://127.0.0.1:9090/v1", "models": []any{"m1"}}}
+			member(doc, "oracle")["denylist"] = []any{}
+		}), inConfig("oracle.api.local.base_url", "oracle.denylist")},
+		{"a config.json key and another declaration together", map[string]string{
+			"config.json":   editedBase(t, func(doc map[string]any) { member(doc, "facilitator")["mode"] = "auto" }),
+			"dogfood-roots": "/elsewhere\thttps://example.invalid/x.git\n",
+		}, inConfig("facilitator.mode") + " and " + abcdhome.Display("dogfood-roots")},
+		{"more than five", edit(func(doc map[string]any) {
+			for _, k := range []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7"} {
+				doc[k] = 1
+			}
+		}), inConfig("a1", "a2", "a3", "a4", "a5") + " and 2 more"},
+		{"a key that would split the line", edit(func(doc map[string]any) {
+			doc["a\u2028b"] = 1
+		}), inConfig("a?b")},
+		{"a file that no longer reads", map[string]string{"config.json": `{"runner": `}, abcdhome.Display("config.json")},
+		{"a held key written twice", map[string]string{"config.json": declaredBase[:len(declaredBase)-1] + `,"runner": {"claude": {"model": "anthropic/claude-opus-5-5"}}}`},
+			abcdhome.Display("config.json")},
+		{"a file that reads as no object", map[string]string{"config.json": `["runner"]`}, abcdhome.Display("config.json")},
+		{"another declaration", map[string]string{"rules.json": `{"schema_version": 1, "disabled": true, "domains": {}}`}, abcdhome.Display("rules.json")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writeDeclaration(t, w.p, "config.json", declaredBase)
 			writeDeclaration(t, w.p, "rules.json", `{"schema_version": 1, "disabled": false, "domains": {}}`)
+			writeDeclaration(t, w.p, "dogfood-roots", "")
 			if _, err := WriteWallSettings(w.p, w.c.approver); err != nil {
 				t.Fatal(err)
 			}
 			pins := PinStart(w.p.PersonHome)
-			writeDeclaration(t, w.p, tc.file, tc.edited)
-			named := abcdhome.Display(tc.file)
-			if tc.key != "" {
-				named = tc.key + " in " + named
+			for file, body := range tc.edited {
+				writeDeclaration(t, w.p, file, body)
 			}
 			var we *WallError
 			err := CheckWallSettingsBesideHarness(w.p, w.c.approver)
 			if !errors.As(err, &we) || we.Wall != WallSettingsFile {
 				t.Fatalf("an edit of a held part does not stop the drive: %v", err)
 			}
-			if want := named + " changed while the drive ran"; we.Detail != want {
+			if want := tc.named + " changed while the drive ran"; we.Detail != want {
 				t.Fatalf("the stop does not name what changed:\n got %q\nwant %q", we.Detail, want)
 			}
 			if err := pins.Check(); !errors.As(err, &we) || we.Wall != WallSettingsFile {
 				t.Fatalf("an edit of a held part does not stop a start tried again: %v", err)
 			}
-			if want := named + " changed while the start waited to try again"; we.Detail != want {
+			if want := tc.named + " changed while the start waited to try again"; we.Detail != want {
 				t.Fatalf("the retried start's stop does not name what changed:\n got %q\nwant %q", we.Detail, want)
 			}
 		})
@@ -202,7 +239,7 @@ func TestAnAbsentMemberAndANullOneAreHeldApart(t *testing.T) {
 		withNull[declaredPart{file: configDeclaration, key: k}] = v
 	}
 	for _, tc := range []struct{ was, now map[declaredPart]string }{{absent, withNull}, {withNull, absent}} {
-		if got, want := declaredChange(tc.was, tc.now), "pace in "+abcdhome.Display(configDeclaration); got != want {
+		if got, want := declaredChange(tc.was, tc.now), inConfig("pace"); got != want {
 			t.Fatalf("absent and null are held as one: got %q, want %q", got, want)
 		}
 	}

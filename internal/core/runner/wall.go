@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -348,7 +349,13 @@ const configDeclaration = "config.json"
 // a drain begins): a lane's own code runs as the person and could otherwise change
 // what runs after it with no stop, and a member added later is held without anyone
 // remembering a list. A member a person wants to edit under a running drive joins
-// this list only by a recorded decision.
+// this list only by a recorded decision, and so does a key added under models or
+// review, which rides this exemption unheld.
+//
+// The exemption is accepted knowing a lane's own code can change these two for
+// later runs with no stop (dcn-2612100207502352): both review roles still run, only
+// models the walled login admits launch and the denylist holds, and a run that
+// starts on a review set other than the one the drive's question showed says so.
 var takenPerRun = []string{"models", "review"}
 
 // wallLoaded are what a launch would load from the walled directory beside its
@@ -657,11 +664,16 @@ func decodeHeld(raw []byte) (any, bool) {
 	return v, true
 }
 
-// declaredChange names the first part of the person's machine declarations that
-// differs between was and now, as the stop line says it, "" when none does: the
-// file, for one held whole, or the deepest key of configDeclaration whose value
-// changed, which the file names. Parts are taken in the order of
-// personDeclarations, a file whole before its members, and members by name.
+// changesNamed is how many changed parts a stop line names before it counts the
+// rest: one edit never hides another made with it (dcn-2612100207502352).
+const changesNamed = 5
+
+// declaredChange names what differs between was and now in the person's machine
+// declarations, as the stop line says it, "" when nothing does: every file held whole
+// that changed, and in configDeclaration every changed key, each the deepest whose
+// value changed and each quoted, up to changesNamed parts and then how many more. A
+// file that changed between reading as one object and not is named whole, its keys
+// not. Files are taken in the order of personDeclarations, keys by name.
 func declaredChange(was, now map[declaredPart]string) string {
 	parts := slices.Collect(maps.Keys(was))
 	for part := range now {
@@ -675,26 +687,67 @@ func declaredChange(was, now map[declaredPart]string) string {
 		}
 		return cmp.Compare(a.key, b.key)
 	})
+	whole := map[string]bool{}
 	for _, part := range parts {
-		if was[part] == now[part] {
+		if part.key == "" && was[part] != now[part] {
+			whole[part.file] = true
+		}
+	}
+	var files []string
+	keys := map[string][]string{}
+	named, more := 0, 0
+	for _, part := range parts {
+		if was[part] == now[part] || (part.key != "" && whole[part.file]) {
 			continue
 		}
-		if part.key == "" {
-			return abcdhome.Display(part.file)
+		var changed []string
+		if part.key != "" {
+			changed = changedKeys(part.key, was[part], now[part])
 		}
-		key := changedKey(part.key, was[part], now[part])
-		return termsafe.Sanitize(layered.BoundKey(key)) + " in " + abcdhome.Display(part.file)
+		if !slices.Contains(files, part.file) {
+			if named == changesNamed {
+				more += max(1, len(changed))
+				continue
+			}
+			files = append(files, part.file)
+			if part.key == "" {
+				named++
+			}
+		}
+		for _, k := range changed {
+			if named == changesNamed {
+				more++
+				continue
+			}
+			keys[part.file] = append(keys[part.file], strconv.Quote(termsafe.SanitizeLine(layered.BoundKey(k))))
+			named++
+		}
 	}
-	return ""
+	if len(files) == 0 {
+		return ""
+	}
+	said := make([]string, 0, len(files))
+	for _, f := range files {
+		if ks := keys[f]; len(ks) > 0 {
+			said = append(said, abcdhome.Display(f)+" ("+strings.Join(ks, ", ")+")")
+		} else {
+			said = append(said, abcdhome.Display(f))
+		}
+	}
+	line := strings.Join(said, " and ")
+	if more > 0 {
+		line += fmt.Sprintf(" and %d more", more)
+	}
+	return line
 }
 
-// changedKey is key, or below it the first member, in sorted order, whose value
-// differs between the canonical JSON values was and now ("" for absent), followed
-// down while both sides are objects.
-func changedKey(key, was, now string) string {
+// changedKeys are key, or below it every member whose value differs between the
+// canonical JSON values was and now ("" for absent), each followed down while both
+// sides are objects, in sorted order.
+func changedKeys(key, was, now string) []string {
 	a, b := canonicalObject(was), canonicalObject(now)
 	if a == nil || b == nil {
-		return key
+		return []string{key}
 	}
 	members := slices.Sorted(maps.Keys(a))
 	for k := range b {
@@ -703,12 +756,16 @@ func changedKey(key, was, now string) string {
 		}
 	}
 	slices.Sort(members)
+	var out []string
 	for _, m := range members {
 		if a[m] != b[m] {
-			return changedKey(key+"."+m, a[m], b[m])
+			out = append(out, changedKeys(key+"."+m, a[m], b[m])...)
 		}
 	}
-	return key
+	if len(out) == 0 {
+		return []string{key}
+	}
+	return out
 }
 
 // canonicalObject is the canonical JSON of each member of the object canon holds, nil
