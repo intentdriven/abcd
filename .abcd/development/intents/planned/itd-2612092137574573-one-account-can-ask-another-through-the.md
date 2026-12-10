@@ -119,6 +119,7 @@ Verdict: SPLIT, the trust rule to an ADR and an invariant. Typed links: `builds_
 43. On auto (dcn-2612100148096355, replacing decision 36's step-result carrier): a printing verb's surface reads the tier on every return, a refusal, a wait or a back-off included, prints the lines beside what it renders, then marks them.
 44. On auto (dcn-2612100148107321): an answers-ledger entry ends only by a write this copy's own act makes into the ledger, the reserve verb's fresh reservation or a widening naming a requested path again, never by what a tip shows.
 45. On auto (dcn-2612100148112547): the ask's decline hour counts only a decline to one of its own asks, the intake's caps are an accepted silencing lever, the entry lookup reads the default branch alone, and step 6 gains the widening, forged-tip and positive own-push cases.
+46. On auto, folding a fifth code review and a fifth security review (dcn-2612100240097712): under a narrowed answer the stand-in also replaces the run record's widened paths; a live tip is taken as a run's or a drain's hold only when this copy wrote it and it names nothing beyond the stand-in, and none under a release answer; the intake's judgement runs inside the status fetch's bound; the explicit-reservation cases move to the surface package; and a file only `HEAD` holds is vouched by neither test.
 
 ## SOTA
 

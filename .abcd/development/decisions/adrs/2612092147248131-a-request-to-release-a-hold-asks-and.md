@@ -60,9 +60,17 @@ We will treat a request to release a hold as a question, never as a grant:
    copy's own record of the answers it pushed, the newest governing, never by
    a tip's age or a reply on the remote; the narrowing it keeps is the
    footprint the answer itself pushed, with only the paths this copy's own
-   callers named after it and never a path read from a tip, narrowed further
+   callers named after it and never a path read from a tip or a path the
+   run widened to before the answer, narrowed further
    as the run's own landings narrow it and never widened back over what they
-   dropped; and after a release only the holder's explicit reservation
+   dropped; a live tip is taken as the run's or the drain's hold only when
+   the holding copy wrote it and it names nothing beyond that footprint, so
+   a tip of that footprint and a requested path is narrowed back, never
+   renewed as it stands, and while a release answer stands no tip is taken
+   as a hold (a run's renewal between two such reservations still re-signs
+   the tip it finds, as every renewal does, which is accepted as a forged
+   reservation is, since any pusher can already hold a path by one); and after a release only the holder's explicit reservation,
+   whether it reserves afresh or renews this copy's own hold,
    reserves the record again. An answer's effect ends only when the holding
    copy's own act writes that end into its record once its push reached
    origin, never because a tip shows a requested path again or a fresh
@@ -158,8 +166,9 @@ We will treat a request to release a hold as a question, never as a grant:
 6. **The request travels only by fetches a verb's meaning names.** No hook
    fetches for it. A reservation act keeps its own fetch of the reservations as
    it is, and reads the status branches in a second fetch after it, whose
-   failure never fails or delays the act, so one bad status branch cannot cost
-   a renewal; a reserve act never asks the forge's record of pushes. The ask
+   failure never fails or delays the act and whose judgement of what it
+   brought runs inside that fetch's time bound, so one bad status branch, or
+   a mass of requests written by hand, cannot cost a renewal; a reserve act never asks the forge's record of pushes. The ask
    and the answer each push once to the sender's own status branch.
    Invariant 7's clauses say all of this in the changes that build it.
 
