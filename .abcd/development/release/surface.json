@@ -531,6 +531,13 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "lane-checkout",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": true
         }
       ]
     },
@@ -3209,6 +3216,13 @@
         },
         {
           "name": "discard",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "preflight-failed",
           "shorthand": "",
           "type": "string",
           "required": false,

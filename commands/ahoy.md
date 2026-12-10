@@ -2057,7 +2057,13 @@ gate runs it once, inline, before it refuses a waiter at the disk floor, under t
 same hourly pacing (`commands/implement.md`). The build loop
 runs this verb detached whenever it makes a lane, for a build and a drain alike, at
 most once an hour across the account (`~/.abcd.noindex/go-cache-trim.json`), and the
-lane does not wait for it. What a detached run could not do (skipped, an entry it
+lane does not wait for it. That run starts in an empty directory of its own,
+`~/.abcd.noindex/go-cache-trim.d/`, so a go installed under the home is asked, and
+its go is held outside the checkout the lane was opened from and the lane's own
+worktree as well (a go in either's working trees is never run), which the lane
+hands it as `--lane-checkout`, once for each, a hidden flag that is the lane's own
+and takes only an absolute path; a lane that names none, or one that is no
+absolute path, starts no run and records the skip. What a detached run could not do (skipped, an entry it
 could not remove, still over the limit, or never finished) is said on stderr by the
 next lane that starts one; nothing stops the lane. `--dry-run` deletes and records
 nothing. It exits 0 when the cache was walked with nothing refused, and 1 when it was

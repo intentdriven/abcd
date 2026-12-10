@@ -8,6 +8,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/core/dogfood"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -711,6 +713,10 @@ var driveResolveDays = func(_ context.Context, repoRoot string, roots layered.Ro
 // driveClock is what the end's way on is judged against, a seam the tests move.
 var driveClock = time.Now
 
+// drivePinBuild pins the dogfood build a drive runs from (dogfood.Pin), a seam the
+// tests watch.
+var drivePinBuild = dogfood.Pin
+
 // writeDrivePlan writes the plan the consent showed at the head of a log the start
 // opens, each line stamped, so a drive nobody watched start says what its yes covered.
 func writeDrivePlan(log io.Writer, plan *drivescreen.Plan) {
@@ -732,6 +738,15 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 // release; one that repeats before its first move goes back to the kept copy, and past
 // that move names the copy.
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
+	// A drive started from a dogfood build pins it, so the build of a newer
+	// reviewed tip never prunes it from under the drive, whose wall would then
+	// stop at the next stage on abcd's binary gone (iss-2612091906228672). A
+	// re-execution keeps the process, whose next start pins the new binary.
+	unpin, pinNote := drivePinBuild(dogfoodHome(), runner.SelfBinary(), os.Getpid())
+	defer unpin()
+	if pinNote != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), wholeField(summaryFrame(cmd.ErrOrStderr(), false), fsutil.RedactHome(pinNote)))
+	}
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
 	f.lanes = &atomic.Bool{}
@@ -1573,8 +1588,8 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
 // what a link under that Go root reaches outside it, or anything a program
 // loads from outside PATH and that Go root.
-func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string) error {
-	return func(ctx context.Context, checkout, head string) error {
+func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string, log io.Writer) error {
+	return func(ctx context.Context, checkout, head string, log io.Writer) error {
 		program, args, err := drivePreflightProgram()
 		if err != nil {
 			return err
@@ -1608,12 +1623,27 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		if err := runner.CheckPinnedBinaries(p); err != nil {
 			return err
 		}
-		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), w)
+		// The preflight's own output goes to the drive's log and to log, which
+		// the loop hands to the lane's fix round when it fails.
+		// The output's last lines are also kept here, where a gate that gave
+		// up inside the preflight's recipe is read from them.
+		tail := &preflightTail{max: preflightTailSize}
+		out := io.MultiWriter(w, tail)
+		if log != nil {
+			out = io.MultiWriter(w, tail, log)
+		}
+		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), out)
 		// Tracked while it runs, so a pause stops its group with the drive.
 		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
-			return err
+			kept := tail.bytes()
+			if line := gateGaveUpIn(kept); line != "" {
+				// The line itself, with its run's figures, goes to the drive's
+				// log; the refusal gives one reason whichever gate words it read.
+				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+wholeField(summaryFrame(w, false), fsutil.RedactHome(line)))
+			}
+			return preflightRunError(ctx, err, kept)
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it.
@@ -1622,6 +1652,108 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		}
 		return runner.CheckPinnedBinaries(p)
 	}
+}
+
+// preflightMakeFailed is the exit status make gives when a recipe of its target
+// failed: the preflight ran and its own checks failed on the head's content.
+const preflightMakeFailed = 2
+
+// preflightTailSize is how much of a preflight's output the drive keeps to read
+// a gate's closing line from: make stops at the recipe that failed, so the line
+// a gate printed as it gave up is among the last.
+const preflightTailSize = 8 << 10
+
+// preflightTail keeps the last bytes written to it.
+type preflightTail struct {
+	mu  sync.Mutex
+	max int
+	b   []byte
+}
+
+func (w *preflightTail) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.b = append(w.b, p...)
+	if len(w.b) > 2*w.max {
+		// One byte more than is kept, so bytes still sees whether the kept
+		// output opens on a whole line.
+		w.b = append([]byte(nil), w.b[len(w.b)-w.max-1:]...)
+	}
+	return len(p), nil
+}
+
+// bytes is the output kept, its last max bytes, opening on a whole line: a cut
+// inside a line drops what is left of it, so no line is made of part of one.
+func (w *preflightTail) bytes() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.b) <= w.max {
+		return slices.Clone(w.b)
+	}
+	whole := w.b[len(w.b)-w.max-1] == '\n'
+	b := w.b[len(w.b)-w.max:]
+	if !whole {
+		// The window opens inside a line, so what is left of that line is
+		// dropped; a window with no line's end in it is all fragment, and
+		// keeps nothing.
+		i := bytes.IndexByte(b, '\n')
+		if i < 0 {
+			return nil
+		}
+		b = b[i+1:]
+	}
+	return slices.Clone(b)
+}
+
+// gateGaveUpIn is the closing line of a load or race gate that gave up with
+// nothing run, as it opens a line of tail (loadGateTimedOutMark,
+// loadGateGaveUpMark), or "". The words are the branch's to print as much as
+// the gate's: a test, a TestMain or a recipe's echo can write them at a line's
+// start. A forged line sends a failing preflight to the stuck check, which
+// hands the lane back after its count of refusals, where a failing preflight
+// went before fix rounds existed; so the stuck path is the safe side of a
+// forgery, and a fix round is never opened by one. Every gate that gave up
+// gives one reason (gateGaveUpReason), so a forged line, whichever words it
+// prints, counts toward the stuck check and hands the lane back after its
+// count of refusals.
+func gateGaveUpIn(tail []byte) string {
+	for line := range strings.SplitSeq(string(tail), "\n") {
+		if strings.HasPrefix(line, loadGateTimedOutMark) || strings.HasPrefix(line, loadGateGaveUpMark) {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
+// gateGaveUpReason is the one refusal text for a gate inside the preflight
+// that gave up. It names neither the line nor which gate words it read: the
+// line carries the load, pids and seconds of its run, the branch chooses which
+// words it prints, and the stuck check counts a refusal only when its reason
+// repeats, so any difference would let a run reset the count. The drive's log
+// says which line was read.
+const gateGaveUpReason = "its preflight's load gate gave up, with nothing it gated run"
+
+// preflightRunError is the error of a lane's preflight program that was started
+// and ended with err, tail the last of its output: a loop.PreflightRunFailed,
+// which opens a fix round at the landing, only when make itself exited with its
+// failure status (preflightMakeFailed), the drive did not end it, and no load or
+// race gate inside its recipe gave up (gateGaveUpIn), which keeps the stuck
+// path with a reason of fixed text (gateGaveUpReason). Every other ending keeps
+// its plain error and goes to the stuck check: the outer load gate giving up
+// exits 1 and a program never started 127 (`implement load --wait`), and a kill
+// or a signal has no exit status. Other refusals inside make's recipes still
+// exit 2 and open a fix round, not told apart here: a recipe's child killed for
+// memory, a receipt check over a tree that moved, a merge check that refuses,
+// and a missing preflight target (dcn-2612091934560186).
+func preflightRunError(ctx context.Context, err error, tail []byte) error {
+	var ee *exec.ExitError
+	if ctx.Err() != nil || !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
+		return err
+	}
+	if line := gateGaveUpIn(tail); line != "" {
+		return fmt.Errorf("%s: %w", gateGaveUpReason, err)
+	}
+	return &loop.PreflightRunFailed{Err: err}
 }
 
 // drivePreflightCmd is a lane's preflight as it is started: in checkout, its

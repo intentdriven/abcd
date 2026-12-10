@@ -27,8 +27,8 @@ const schemaVersionPrevious = SchemaVersion - 1
 // migrates from name that earlier version as schemaVersionPrevious, never a
 // fixed older version a later bump leaves behind (iss-2610142134346602).
 func TestTheStoredTextTestsReadTheVersionJustBeforeTheCurrent(t *testing.T) {
-	if schemaVersionPrevious != schemaVersionUnmeetable {
-		t.Fatalf("the version before %d is the newest version read but never written: %d, %d", SchemaVersion, schemaVersionPrevious, schemaVersionUnmeetable)
+	if schemaVersionPrevious != schemaVersionUnfixed {
+		t.Fatalf("the version before %d is the newest version read but never written: %d, %d", SchemaVersion, schemaVersionPrevious, schemaVersionUnfixed)
 	}
 	// The needles are joined at run time so this file's own source matches
 	// only where a test passes the version, not where this test names it.
@@ -56,7 +56,7 @@ var capHandBack = map[string]any{
 
 // unmeetableCapHandBack is capHandBack as a round whose audit judged a
 // criterion unmeetable as written hands the lane back (itd-50, criterion 2),
-// a field only SchemaVersion and later keep.
+// a field only the version after schemaVersionUnmeetable and later keep.
 var unmeetableCapHandBack = func() map[string]any {
 	hb := map[string]any{"unmeetable": []any{"ac-1: it asks for a write the record forbids"}}
 	for k, v := range capHandBack {
@@ -161,7 +161,7 @@ func TestARunStateRefusesHandBackTextItNeverWrites(t *testing.T) {
 	}{
 		"the receipt's": {receiptHandBack, every}, "the cap's": {capHandBack, every},
 		// An earlier version that carries it is refused for that alone.
-		"the unmeetable audit's": {unmeetableCapHandBack, []int{SchemaVersion}},
+		"the unmeetable audit's": {unmeetableCapHandBack, []int{SchemaVersion, schemaVersionUnmeetable + 1}},
 	} {
 		hb := fixture.hb
 		for _, version := range fixture.versions {

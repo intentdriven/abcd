@@ -637,6 +637,11 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  answered, pacing the trim a lane's start and the
                                  load gate's disk floor ask for to once an hour
                                  (iss-2611041338455722, iss-2611220942266387)
+  go-cache-trim.d/               the empty directory a lane's detached trim runs
+                                 from, holding no program and no checkout, so a go
+                                 under the home is asked; the trim holds its go
+                                 outside the lane's checkout and worktree by name
+                                 (iss-2612092210441243)
   runs/<root-sha>/               an autonomous run's shared state: the run log, one
                                  claim per record, one record per joined session
                                  (itd-2609221656373558)
@@ -2063,5 +2068,6 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--dry-run` | bool |
+| `--lane-checkout` (hidden) | stringArray |
 
 <!-- surface-appendix:end -->

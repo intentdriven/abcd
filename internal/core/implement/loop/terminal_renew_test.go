@@ -4,6 +4,7 @@ package loop
 
 import (
 	"context"
+	"io"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -93,19 +94,19 @@ func TestAReservationRenewsDuringAPreflight(t *testing.T) {
 	o.MaxLanes = 1
 	renewed := false
 	inner := o.Preflight
-	o.Preflight = func(ctx context.Context, wt, head string) error {
+	o.Preflight = func(ctx context.Context, wt, head string, _ io.Writer) error {
 		at.Add(int64(90 * time.Minute))
 		st, _, err := readDrain(w.repo.Root())
 		if err != nil || len(st.Lanes) == 0 {
 			t.Errorf("no drain: %v", err)
-			return inner(ctx, wt, head)
+			return inner(ctx, wt, head, io.Discard)
 		}
 		// A renewal is a fetch and a push, which a loaded runner once took
 		// past a five-second wait to make while this stand-in waited
 		// (iss-2612022218392055): it waits for the run's record of one as
 		// long as the test can.
 		renewed = testtiming.Await(t, 20*time.Millisecond, func() bool { return renewalRecorded(w.repo.Root(), st.Lanes[0].RunID) })
-		return inner(ctx, wt, head)
+		return inner(ctx, wt, head, io.Discard)
 	}
 	if _, err := RunTerminal(context.Background(), w.repo.Root(), o); err != nil {
 		t.Fatalf("%v\n%s", err, strings.Join(w.lines, "\n"))

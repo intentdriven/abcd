@@ -876,7 +876,12 @@ the conventions ("The hold on a sub-agent's writes"); past that, a file those
 tools write is judged by what it is and where it lands: The stop's files and
 the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
 working copy's checklist and its last good copy are denied wherever they stand;
-on a drive's walled stage, a file outside what the stage may write is denied;
+on a drive's walled stage, a file outside what the stage may write is denied,
+its path judged collapsed and as the kernel walks it, a `..` after a link
+stepping up from where the link leads, and denied too where the two forms name
+different files or the path holds a NUL byte (`StageWriteRefusal`;
+iss-2612090408201257), though the guard reads the tree once, before the host's
+tool runs, so a directory swapped for a link after that judgement is not caught;
 a file whose path the guard cannot read to its end is denied; in a main checkout two or more live sessions started in, outside
 that checkout's own local tier (`.abcd/.work.local/`, which git ignores), it is
 denied with the record verbs' refusal (`occupancy.CheckPath`, which walks up to
