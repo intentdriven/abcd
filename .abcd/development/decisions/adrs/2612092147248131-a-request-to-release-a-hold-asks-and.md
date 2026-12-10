@@ -63,21 +63,25 @@ We will treat a request to release a hold as a question, never as a grant:
    callers named after it and never a path read from a tip or a path the
    run widened to before the answer, narrowed further
    as the run's own landings narrow it and never widened back over what they
-   dropped; a live tip is taken as the run's or the drain's hold only when
+   dropped; a receipt that hands the record back moves no path the answer
+   gave up onto another record's hold; a live tip is taken as the run's or the drain's hold only when
    the holding copy wrote it and it names nothing beyond that footprint, so
    a tip of that footprint and a requested path is narrowed back, never
    renewed as it stands, and while a release answer stands no tip is taken
-   as a hold (a run's renewal between two such reservations still re-signs
+   as a hold, a hold the drain kept for a judgement and one handed to a
+   run's start included, whatever commit the tip shows (a run's renewal between two such reservations still re-signs
    the tip it finds, as every renewal does, which is accepted as a forged
    reservation is, since any pusher can already hold a path by one); and after a release only the holder's explicit reservation,
-   whether it reserves afresh or renews this copy's own hold,
-   reserves the record again. An answer's effect ends only when the holding
+   whether it reserves afresh, renews this copy's own hold or takes it
+   over, reserves the record again. An answer's effect ends only when the holding
    copy's own act writes that end into its record once its push reached
    origin, never because a tip shows a requested path again or a fresh
    reservation, since anyone who can push can write such a tip under the
    holder's id. A lane's own widening, for a path its branch changes or at
    a step's opening to its packages, is a new reservation of that path,
-   judged for overlap like any other. No code
+   judged for overlap like any other, and ends a narrowing answer's effect
+   when it names a path that is, lies within or contains a path the
+   request asked for. No code
    path of abcd's releases, narrows or lets a hold lapse early because a
    request exists: not the
    implement loop, the drain, build, land, a renewal or any hook. A hold that
@@ -168,7 +172,9 @@ We will treat a request to release a hold as a question, never as a grant:
    it is, and reads the status branches in a second fetch after it, whose
    failure never fails or delays the act and whose judgement of what it
    brought runs inside that fetch's time bound, so one bad status branch, or
-   a mass of requests written by hand, cannot cost a renewal; a reserve act never asks the forge's record of pushes. The ask
+   a mass of requests written by hand, cannot cost a renewal; what the bound
+   leaves unjudged is counted as not yet judged, and the next fetching act
+   judges it first, in the order it was first fetched; a reserve act never asks the forge's record of pushes. The ask
    and the answer each push once to the sender's own status branch.
    Invariant 7's clauses say all of this in the changes that build it.
 
