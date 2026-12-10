@@ -25,7 +25,9 @@ package runner
 //     so abcd bundles no vendor denylist and the allowlist alone decides, and
 //     an oracle.denylist entry the configuration writes still refuses a model
 //     it matches), so a route off the list is refused before any runner can
-//     be launched. The claude runner's route of the harness's own vendor,
+//     be launched. A route to a provider whose api kind is not openai is
+//     refused the same way, since a runner agent carries its own harness
+//     configuration (dcn-2612081252049465). The claude runner's route of the harness's own vendor,
 //     where the machine configures no block for that vendor, is kept when
 //     read and admitted at each launch instead (admitRunnerModel,
 //     iss-2612081002083867). A model a request asks for (a review set's class) is
@@ -358,6 +360,14 @@ func (c *Config) admitModel(route string) error {
 	}
 	if err := c.api.Admit(provider, model); err != nil {
 		return fmt.Errorf("which is refused before any runner is launched: %w", err)
+	}
+	// A runner agent carries its own harness configuration, which knows only
+	// the OpenAI-compatible protocol's bearer key: it cannot honour another
+	// kind's key header or its pinned address (dcn-2612081252049465).
+	if p, ok := c.api.Provider(provider); ok && p.Kind() != oracle.KindOpenAI {
+		return fmt.Errorf("which is refused before any runner is launched: provider %s is of api kind %s, and a runner agent "+
+			"carries its own harness configuration, which cannot honour this block's key header and pinned address (adr-2612081302311943)",
+			provider, p.Kind())
 	}
 	return nil
 }

@@ -422,6 +422,17 @@ plugin surface, and a future MCP server share one engine.
   committed guard hooks, the `.gitattributes` line keeping them at LF, the public
   family, and the gitignored stub) into a repo it configures, importing this package
   for the paths and for the one canonical statement of the private layer's reach.
+- **`adapter/modelapi/`** — the model-API seam (itd-2612081243126597,
+  adr-2612081302311943), on `adapter/hosting`'s pattern and not the planned
+  `adapter/oracle/` below: the one interface a single-call step reaches a model
+  through (`Client`, whose one method `Complete` sends a brief and returns the
+  answer the output contract admits), the neutral types (brief, request,
+  result, usage, call options, the `ErrNoAnswer` and `ErrUnreachable`
+  sentinels), and what every protocol's network path shares: the key scrub,
+  the redirect-refusing client, the call limits, the wording of a call that
+  ended without an answer, and the pinned base URL. `core/oracle/kinds.go` is
+  the kind registry that opens a protocol's client behind it, while the trust
+  rules stay in `core/oracle`'s configuration read. It makes no call of its own.
 - **`adapter/repoprompt/`** — the RepoPrompt reviewer route (itd-6): a client of
   MCP's Streamable HTTP transport, spoken with the standard library, that sends
   one review request to the MCP server the person names on their own machine
@@ -446,6 +457,14 @@ plugin surface, and a future MCP server share one engine.
   byte span, so two secrets on one line cannot leak each other through the
   snippet they share. `core/launch` consumes it before a bundle is published;
   external scanners stay config-selected plug-ins behind the same seam.
+- **`adapter/vertexai/`** — the `vertex` kind's wire (itd-2612081243126597):
+  one client over Vertex AI's streamed generateContent, for a person whose
+  organisation hands out Vertex API keys. It implements `adapter/modelapi`'s
+  `Client` through the seam's shared wire, sends the key in `x-goog-api-key`
+  alone to a pinned base of one of Vertex's two path shapes, and offers none of
+  the optional capabilities (model listing, the local probe, the generation
+  readback, log probabilities). It imports the standard library, `modelapi` and
+  `termsafe`, never another adapter.
 - **`abcdhome/`** — the one place the user-level home's name is spelled: the
   folder abcd keeps in the person's home directory for its machine-scoped
   records and stores, `~/.abcd.noindex`. `Check` is the stop: while the old

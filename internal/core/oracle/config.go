@@ -14,6 +14,13 @@ package oracle
 //     declaring one is refused, because a block names the address a key is sent
 //     to, and a checkout must never be able to aim the person's key at a
 //     server of its choosing.
+//   - A block's api member names its kind (kinds.go, adr-2612081302311943):
+//     absent, or openai, is the OpenAI-compatible kind; vertex is Gemini on
+//     Vertex AI, whose base_url path is /v1 or
+//     /v1/projects/<project>/locations/<location> and whose model is one path
+//     segment, and which refuses the members only the OpenAI-compatible kind
+//     reads (pins, read_generation, stream_usage, logprob_models), naming
+//     each. Every rule here binds every kind alike.
 //   - oracle.denylist is optional and the configuration's own: abcd bundles
 //     no vendor denylist. An entry the repository or the machine writes
 //     refuses a model it matches even when a provider lists it; the layers
@@ -145,6 +152,14 @@ type Provider struct {
 // stream: unless its block sets stream_usage to false.
 func (p Provider) AsksStreamUsage() bool { return p.StreamUsage == nil || *p.StreamUsage }
 
+// Kind is the block's API kind: KindOpenAI for a block that names none.
+func (p Provider) Kind() string {
+	if p.API == "" {
+		return KindOpenAI
+	}
+	return p.API
+}
+
 // Target is where a role or a judgement type is pointed: a configured
 // provider and a model on its list.
 type Target struct {
@@ -225,6 +240,8 @@ type APIConfig struct {
 
 // providerFile is a provider block as the file spells it, decoded strictly.
 type providerFile struct {
+	// API is the block's api member, nil when the block omits it.
+	API         *string  `json:"api"`
 	BaseURL     string   `json:"base_url"`
 	Key         *string  `json:"key"`
 	Models      []string `json:"models"`
@@ -329,7 +346,7 @@ func (c *APIConfig) readProviders(s *layered.Stack) error {
 				origin, apiKey, name, Harness)
 		}
 	}
-	if err := s.Claim(apiKey+".*", "base_url", "key", "models", streamUsageKey, pinsKey, readGenerationKey, logprobModelsKey); err != nil {
+	if err := s.Claim(apiKey+".*", "api", "base_url", "key", "models", streamUsageKey, pinsKey, readGenerationKey, logprobModelsKey); err != nil {
 		return fmt.Errorf("oracle adapter: %w", err)
 	}
 	for _, name := range names {
@@ -357,10 +374,23 @@ func (c *APIConfig) provider(name string, fd layered.Found) (Provider, error) {
 	if err != nil {
 		return Provider{}, err
 	}
-	if err := openaiapi.ValidateBaseURL(pf.BaseURL); err != nil {
+	// The kind decides which members the block may set and how its address
+	// and models are checked; every other rule below binds every kind.
+	k, err := blockKind(pf.API)
+	if err != nil {
+		return Provider{}, err
+	}
+	if err := k.admitMembers(fd.Raw); err != nil {
+		return Provider{}, err
+	}
+	if err := k.ValidateBase(pf.BaseURL); err != nil {
 		return Provider{}, err
 	}
 	p := Provider{Name: name, BaseURL: pf.BaseURL, Origin: fd.Origin, StreamUsage: pf.StreamUsage}
+	// An explicit openai reads exactly as a block that names no kind.
+	if k.Name != KindOpenAI {
+		p.API = k.Name
+	}
 	if pf.Key != nil {
 		if !credential.ValidName(*pf.Key) {
 			return Provider{}, fmt.Errorf("key %q is not a plain credential name (lower case letters, digits, '.', '_' and '-'); "+
@@ -376,8 +406,8 @@ func (c *APIConfig) provider(name string, fd layered.Found) (Provider, error) {
 	}
 	seen := map[string]bool{}
 	for _, m := range pf.Models {
-		if !validModel(m) {
-			return Provider{}, fmt.Errorf("model %q is not a model identifier", layered.BoundKey(m))
+		if !k.ValidModel(m) {
+			return Provider{}, fmt.Errorf("model %q is not a model identifier a block of api %s lists", layered.BoundKey(m), k.Name)
 		}
 		if seen[m] {
 			return Provider{}, fmt.Errorf("model %s is listed twice", m)

@@ -11,12 +11,13 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/vertexai"
 )
 
 // TestABlockThatNamesNoKindIsOpenAICompatible: a provider block read with no
-// api member resolves to the OpenAI-compatible kind, which is the only kind
-// the registry holds, and a name it does not hold is refused naming the kinds
-// there are (spc-2612081304326083 step 2).
+// api member resolves to the OpenAI-compatible kind; the registry holds it
+// and the vertex kind (spc-2612081304326083 step 4), and a name it does not
+// hold is refused naming the kinds there are (step 2).
 func TestABlockThatNamesNoKindIsOpenAICompatible(t *testing.T) {
 	f := newFx(t)
 	f.machineConfig(`{"oracle":{"api":{` + openrouterBlock + `}}}`)
@@ -31,11 +32,11 @@ func TestABlockThatNamesNoKindIsOpenAICompatible(t *testing.T) {
 	if err != nil || k.Name != KindOpenAI {
 		t.Fatalf("kindOf = %q, %v; want %s", k.Name, err, KindOpenAI)
 	}
-	if got := slices.Sorted(maps.Keys(kinds)); !reflect.DeepEqual(got, []string{KindOpenAI}) {
-		t.Fatalf("the registry holds %v, want the OpenAI-compatible kind alone", got)
+	if got := slices.Sorted(maps.Keys(kinds)); !reflect.DeepEqual(got, []string{KindOpenAI, KindVertex}) {
+		t.Fatalf("the registry holds %v, want the OpenAI-compatible and vertex kinds", got)
 	}
 	if _, err := kindNamed("smoke-signals"); err == nil || !strings.Contains(err.Error(), `"smoke-signals"`) ||
-		!strings.Contains(err.Error(), KindOpenAI) {
+		!strings.Contains(err.Error(), KindOpenAI) || !strings.Contains(err.Error(), KindVertex) {
 		t.Fatalf("an unknown kind: %v", err)
 	}
 }
@@ -168,5 +169,51 @@ func TestAConnectionAcceptsItsKindsSettings(t *testing.T) {
 	if _, _, err := complete(context.Background(), p, "", "typesafe/jev-1.13", sidesBrief, Settings{"temperature": json.RawMessage(`0`)}, nil, nil); err == nil ||
 		!strings.Contains(err.Error(), "not a kind abcd speaks") {
 		t.Fatalf("a call through an unknown kind: %v", err)
+	}
+}
+
+// TestTheVertexKindIsItsAdaptersOwn: the vertex kind takes its adapter's
+// settings, reads the members a vertex block may set, adds no request field
+// on its own (whatever stream_usage would say, which a vertex block cannot
+// set), and reads a loopback address as on this machine.
+func TestTheVertexKindIsItsAdaptersOwn(t *testing.T) {
+	k, ok := kinds[KindVertex]
+	if !ok {
+		t.Fatal("the registry holds no vertex kind")
+	}
+	if !reflect.DeepEqual(k.Accepts, vertexai.AcceptedSettings()) {
+		t.Errorf("Accepts = %v, want %v", k.Accepts, vertexai.AcceptedSettings())
+	}
+	if want := []string{"api", "base_url", "key", "models"}; !reflect.DeepEqual(k.Members, want) {
+		t.Errorf("Members = %v, want %v", k.Members, want)
+	}
+	if got := k.AdapterAdded(Provider{API: KindVertex}); len(got) != 0 {
+		t.Errorf("AdapterAdded = %v, want none: a nil stream_usage must not claim usage in the stream", got)
+	}
+	if !k.Local(Provider{BaseURL: "http://127.0.0.1:8080/v1"}) || k.Local(Provider{BaseURL: "https://aiplatform.googleapis.com/v1"}) {
+		t.Error("Local does not read the address as on this machine or not")
+	}
+}
+
+// TestTheVertexClientOffersNoOptionalCapability: the vertex client is
+// Complete alone: it lists no models, reads no generation back and has no
+// local probe, so each is refused or skipped by the caller's type assertion.
+func TestTheVertexClientOffersNoOptionalCapability(t *testing.T) {
+	k, ok := kinds[KindVertex]
+	if !ok {
+		t.Fatal("the registry holds no vertex kind")
+	}
+	c, err := k.Open(Provider{API: KindVertex, BaseURL: "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global"}, "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.(modelLister); ok {
+		t.Error("the vertex client lists models")
+	}
+	if _, ok := c.(generationReader); ok {
+		t.Error("the vertex client reads a generation back")
+	}
+	if _, ok := c.(localProber); ok {
+		t.Error("the vertex client has a local probe")
 	}
 }
