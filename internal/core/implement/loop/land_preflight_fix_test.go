@@ -453,3 +453,45 @@ func TestAPreflightOutputKeepsItsTailOnAWholeLine(t *testing.T) {
 		t.Fatalf("the buffer keeps the last line in its size, and holds no more than twice it: %q (%d held)", got, len(w.b))
 	}
 }
+
+// TestNoFixRoundOpensOverARecordsCommitLeftToAPerson: a records commit whose
+// own round did not pass, or that went to a person before any round, is left
+// to that person; a fix round's fresh round would not hear of it and would arm
+// the merge, so the note is refused for good, as a sync is (resyncLane).
+func TestNoFixRoundOpensOverARecordsCommitLeftToAPerson(t *testing.T) {
+	for name, c := range map[string]struct {
+		walk func(f *landFixture)
+		want string
+	}{
+		"a failed records round": {func(f *landFixture) {
+			f.validated(t)
+			f.step(t)
+			f.step(t)
+			f.recordsRound(t, "FIX FIRST", "APPROVE")
+			f.step(t)
+		}, "said FIX FIRST of the landing's records"},
+		"a parked records commit": {func(f *landFixture) {
+			f.validated(t)
+			f.tellRoundOfNothing(t)
+			f.step(t)
+			f.step(t)
+		}, "went to a person before any round"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := autoFixture(t)
+			c.walk(f)
+			l := currentLane(t, f.repo, f.runID)
+			if l.Landing == nil || !l.Landing.RecordsDone || l.Landing.Pushed != "" {
+				t.Fatalf("premise: the landing's records commit is made and nothing pushed: %+v", l.Landing)
+			}
+			_, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{})
+			r := mustRefusal(t, err)
+			if !strings.Contains(r.Reason, c.want) || !strings.Contains(r.Reason, "would not hear of it") || r.final == "" {
+				t.Fatalf("the note is refused for good, naming why: %+v", r)
+			}
+			if l := currentLane(t, f.repo, f.runID); l.Landing.PreflightFailed != nil || l.preflightFixes() != 0 {
+				t.Fatalf("no note is written and no fix round opens: %+v", l.Landing)
+			}
+		})
+	}
+}

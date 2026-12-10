@@ -645,8 +645,13 @@ on top which weakens delivered behaviour or its test is a finding); the push the
 head. The records commit stays below every later head: a receipt or a push
 over a branch that dropped it is refused, and a round past it that fails at the
 fix-round cap hands the lane back, the records being made. A drive notes only a
-preflight that ran and failed, never a changed tool, a module check or a load
-gate that gave up. The cap counts per lane: a lane's landing opens at most two
+preflight that ran and failed, never a changed tool, a module check, the outer
+load gate giving up, or a load or race gate inside the preflight whose closing
+line says it gave up; any other refusal inside the preflight's own recipes (a
+child killed for memory, a receipt check over a moved tree, a merge check, a
+missing target) still reads as a failure and opens a fix round. A records
+commit whose own round did not pass, or that went to a person, takes no note,
+as it takes no sync. The cap counts per lane: a lane's landing opens at most two
 such rounds, and a failure past them is refused for good, so a drive hands the
 lane back. The receipt verb looks the path up
 among every outstanding await of the run, and the stage completes only when a

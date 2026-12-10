@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 )
 
@@ -43,7 +44,7 @@ func TestImplementStepPreflightFailedIsWired(t *testing.T) {
 		{[]string{"--preflight-failed", failed, "--release", "lane-1"}, "name another decision"},
 		{[]string{"--preflight-failed", dir}, "is not a regular file"},
 		{[]string{"--preflight-failed", empty}, "is empty"},
-		{[]string{"--preflight-failed", failed}, "not at a landing whose records commit is made"},
+		{[]string{"--preflight-failed", failed}, "the run's current lane, the first not yet done, which is lane-1 at "},
 	} {
 		args := append([]string{"implement", "step"}, append(c.args, "--json")...)
 		ref := refusalDocs(t, 2, args...)
@@ -90,7 +91,7 @@ func TestOnlyMakesFailureExitIsAFailedPreflightRun(t *testing.T) {
 	}
 	makeFailed := func() error { return exit(2, "make", "-s", "-f", os.DevNull, "no-such-target") }
 	var ran *loop.PreflightRunFailed
-	if err := preflightRunError(context.Background(), makeFailed()); !errors.As(err, &ran) {
+	if err := preflightRunError(context.Background(), makeFailed(), []byte("--- FAIL: TestX\n    a test quoting "+loadGateTimedOutMark+"\nmake: *** [preflight] Error 1\n")); !errors.As(err, &ran) {
 		t.Fatalf("make's failure exit is a failed run: %v", err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
@@ -103,8 +104,39 @@ func TestOnlyMakesFailureExitIsAFailedPreflightRun(t *testing.T) {
 		"ended by the drive":    {ended, makeFailed()},
 		"a plain error":         {context.Background(), errors.New("a tool changed")},
 	} {
-		if err := preflightRunError(c.ctx, c.err); errors.As(err, &ran) || err != c.err {
+		if err := preflightRunError(c.ctx, c.err, nil); errors.As(err, &ran) || err != c.err {
 			t.Fatalf("%s is no failed run, its error kept: %v", name, err)
+		}
+	}
+}
+
+// TestAGateThatGaveUpInsideThePreflightIsNoFailedRun: make's failure exit
+// over a recipe whose load or race gate gave up, its closing line among the
+// output's last, goes to the stuck check rather than to a fix round, and says
+// which gate line it read.
+func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
+	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
+		t.Fatalf("premise: make exits %d: %v", preflightMakeFailed, err)
+	}
+	for _, line := range []string{
+		timedOutLine(implement.WaitResult{WaitedS: 7200}),
+		gaveUpLine(implement.WaitResult{WaitedS: 60, GaveUp: "the checkout changed"}),
+	} {
+		tail := &preflightTail{max: 256}
+		for range 40 {
+			if _, werr := tail.Write([]byte("ok  some/package 1.0s\n")); werr != nil {
+				t.Fatal(werr)
+			}
+		}
+		if _, werr := tail.Write([]byte(line + "\nmake: *** [preflight] Error 1\n")); werr != nil {
+			t.Fatal(werr)
+		}
+		got := preflightRunError(context.Background(), err, tail.bytes())
+		var ran *loop.PreflightRunFailed
+		if errors.As(got, &ran) || !errors.Is(got, err) || !strings.Contains(got.Error(), "gave up") {
+			t.Fatalf("a gate that gave up inside the recipe is no failed run: %v", got)
 		}
 	}
 }

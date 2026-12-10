@@ -1590,16 +1590,19 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 		}
 		// The preflight's own output goes to the drive's log and to log, which
 		// the loop hands to the lane's fix round when it fails.
-		out := w
+		// The output's last lines are also kept here, where a gate that gave
+		// up inside the preflight's recipe is read from them.
+		tail := &preflightTail{max: preflightTailSize}
+		out := io.MultiWriter(w, tail)
 		if log != nil {
-			out = io.MultiWriter(w, log)
+			out = io.MultiWriter(w, tail, log)
 		}
 		cmd := drivePreflightCmd(ctx, program, args, checkout, withRecordsOnlyBase(env, tip), out)
 		// Tracked while it runs, so a pause stops its group with the drive.
 		err = procgroup.RunLed(cmd)
 		procgroup.KillLeft(cmd)
 		if err != nil {
-			return preflightRunError(ctx, err)
+			return preflightRunError(ctx, err, tail.bytes())
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it.
@@ -1614,19 +1617,68 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 // failed: the preflight ran and its own checks failed on the head's content.
 const preflightMakeFailed = 2
 
+// preflightTailSize is how much of a preflight's output the drive keeps to read
+// a gate's closing line from: make stops at the recipe that failed, so the line
+// a gate printed as it gave up is among the last.
+const preflightTailSize = 8 << 10
+
+// preflightTail keeps the last bytes written to it.
+type preflightTail struct {
+	mu  sync.Mutex
+	max int
+	b   []byte
+}
+
+func (w *preflightTail) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.b = append(w.b, p...)
+	if len(w.b) > 2*w.max {
+		w.b = append([]byte(nil), w.b[len(w.b)-w.max:]...)
+	}
+	return len(p), nil
+}
+
+func (w *preflightTail) bytes() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.b) > w.max {
+		return slices.Clone(w.b[len(w.b)-w.max:])
+	}
+	return slices.Clone(w.b)
+}
+
+// gateGaveUpIn is the closing line of a load or race gate that gave up with
+// nothing run, as it opens a line of tail (loadGateTimedOutMark,
+// loadGateGaveUpMark), or "". A test's own output that quotes the words is
+// indented under its test, so it opens no line.
+func gateGaveUpIn(tail []byte) string {
+	for line := range strings.SplitSeq(string(tail), "\n") {
+		if strings.HasPrefix(line, loadGateTimedOutMark) || strings.HasPrefix(line, loadGateGaveUpMark) {
+			return strings.TrimSpace(line)
+		}
+	}
+	return ""
+}
+
 // preflightRunError is the error of a lane's preflight program that was started
-// and ended with err: a loop.PreflightRunFailed, which opens a fix round at the
-// landing, only when make itself exited with its failure status
-// (preflightMakeFailed) and the drive did not end it. Every other ending keeps
-// its plain error and goes to the stuck check: the load gate giving up exits
-// 1 and a program never started 127 (`implement load --wait`), and a kill or a
-// signal has no exit status. A gate inside the preflight that refuses on the
-// machine (the disk floor, a race gate's limit) fails make's recipe as a
-// failing test does, and is not told apart here.
-func preflightRunError(ctx context.Context, err error) error {
+// and ended with err, tail the last of its output: a loop.PreflightRunFailed,
+// which opens a fix round at the landing, only when make itself exited with its
+// failure status (preflightMakeFailed), the drive did not end it, and no load or
+// race gate inside its recipe gave up (gateGaveUpIn). Every other ending keeps
+// its plain error and goes to the stuck check: the outer load gate giving up
+// exits 1 and a program never started 127 (`implement load --wait`), and a kill
+// or a signal has no exit status. Other refusals inside make's recipes still
+// exit 2 and open a fix round, not told apart here: a recipe's child killed for
+// memory, a receipt check over a tree that moved, a merge check that refuses,
+// and a missing preflight target (dcn-2612091934560186).
+func preflightRunError(ctx context.Context, err error, tail []byte) error {
 	var ee *exec.ExitError
 	if ctx.Err() != nil || !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
 		return err
+	}
+	if line := gateGaveUpIn(tail); line != "" {
+		return fmt.Errorf("a gate inside the preflight gave up (%s): %w", termsafe.Sanitize(line), err)
 	}
 	return &loop.PreflightRunFailed{Err: err}
 }

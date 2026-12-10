@@ -1132,8 +1132,15 @@ over each of the run's lanes' own diff.
    fix-round cap hands the lane back, since the records are already made.
    `abcd drain --drive` notes its own preflight's failure the same way, but
    only when the preflight ran and failed (make's failure exit); a changed
-   tool or pin, a module check or a load gate that gave up goes to the stuck
-   check as before. The cap counts per lane: a lane's landing opens at most
+   tool or pin, a module check, the outer load gate giving up, or a load or
+   race gate inside the preflight whose closing `LOAD GATE TIMED OUT` or
+   `LOAD GATE: GAVE UP` line is among the output's last goes to the stuck
+   check as before. Any other refusal inside the preflight's own recipes
+   still exits as a failure and opens a fix round: a recipe's child killed
+   for memory, a receipt check over a tree that moved, a merge check that
+   refuses, or a repository with no `preflight` target. A records commit
+   whose own round did not pass, or that went to a person, takes no note: the
+   lane is that person's. The cap counts per lane: a lane's landing opens at most
    two such rounds, across a resync too, and a third failure is refused for
    good and the lane goes to a person. Before the push it announces
    `merging <the lane's record>` on your status branch, through the code

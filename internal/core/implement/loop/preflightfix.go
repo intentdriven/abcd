@@ -158,8 +158,8 @@ func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string,
 		ld := lane.Landing
 		if lane.Stage != StageLand || ld == nil || !ld.RecordsDone || ld.Pushed != "" || ld.Armed || ld.Merge != "" {
 			return false, refuse(string(StageLand), "", lane.ID,
-				"the lane is not at a landing whose records commit is made and not yet pushed, so it has no landing head for a preflight failure to be noted at",
-				"run `abcd implement step` until the landing waits for its preflight receipt, and note a preflight that failed on that head")
+				"a preflight failure is noted for the run's current lane, the first not yet done, which is "+lane.ID+" at "+string(lane.Stage)+"; the lane is not at a landing whose records commit is made and not yet pushed, so it has no landing head for a preflight failure to be noted at",
+				"run `abcd implement step` until "+lane.ID+"'s landing waits for its preflight receipt, and note a preflight that failed on that head; a later lane's failure is noted once the lanes before it are done or discarded")
 		}
 		if len(bytes.TrimSpace(log)) == 0 {
 			return false, refuse(string(StageLand), "", lane.ID,
@@ -167,6 +167,27 @@ func NotePreflightFailed(repoRoot, runID string, log []byte, o Options) (string,
 				"note the failure with the file the failed preflight wrote its output to")
 		}
 		c := Context{RepoRoot: repoRoot, State: *st, Now: o.now()}
+		// A records commit whose own round did not pass, or that went to a
+		// person before any round, is left to that person: the fix round's
+		// fresh round would not hear of the finding or the reason, and would
+		// arm the merge the loop left to them, so no fix round opens over it,
+		// as no sync does (resyncLane).
+		if why := failedRecordsRound(c, lane); why != "" {
+			r := refuse(string(StageLand), "", lane.ID,
+				"the preflight failed at the landing head "+shortSHA(lane.HeadSHA)+", and "+why+"; a fix round's fresh round would not hear of it",
+				"settle the finding and the preflight yourself on the lane's branch and land it with `abcd land`, or end the lane with `abcd implement step --run "+st.RunID+" --discard "+lane.ID+"`; the loop opens no fix round over it")
+			r.final = "its preflight failed at a landing head whose records round did not pass"
+			return false, r
+		}
+		if wanted, err := recordsRoundWanted(c, lane); err != nil {
+			return false, err
+		} else if why := recordsParked(c, lane); wanted && why != "" {
+			r := refuse(string(StageLand), "", lane.ID,
+				"the preflight failed at the landing head "+shortSHA(lane.HeadSHA)+", and its records commit went to a person before any round: "+why+"; a fix round's fresh round would not hear of it",
+				"settle it and the preflight yourself on the lane's branch and land it with `abcd land`, or end the lane with `abcd implement step --run "+st.RunID+" --discard "+lane.ID+"`; the loop opens no fix round over it")
+			r.final = "its preflight failed at a landing head whose records commit went to a person"
+			return false, r
+		}
 		pending, err := recordsRoundPending(c, lane)
 		if err != nil {
 			return false, err
