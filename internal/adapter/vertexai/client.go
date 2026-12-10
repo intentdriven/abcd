@@ -1,0 +1,418 @@
+// Package vertexai is the vertex kind's wire (adr-2612081302311943,
+// itd-2612081243126597, spc-2612081304326083 step 4): one client over Vertex
+// AI's generateContent protocol, so a person whose organisation hands out
+// Vertex API keys reaches Gemini with the key they already have, for abcd's
+// single-call steps.
+//
+// The client is a modelapi.Client and holds the same guarantees every kind
+// is held to, through the seam's shared wire (modelapi):
+//
+//   - the base URL is pinned per provider block (modelapi.ValidateBaseURL),
+//     and its path is one of Vertex's two shapes, /v1 (express mode's global
+//     address) or /v1/projects/<id>/locations/<loc>; a redirect is never
+//     followed (modelapi.NewHTTPClient), so the key and the brief go only
+//     where the block says;
+//   - the key travels only in the x-goog-api-key header, never as an
+//     Authorization header and never as a key query parameter, and no error
+//     or result carries it: Vertex's own text (its error, the model version it
+//     reports, a block message and the answer itself) is scrubbed of every
+//     representation of the key (modelapi.Scrubber) before it reaches either;
+//   - the answer is streamed (streamGenerateContent with alt=sse), bounded in
+//     size and in time by the seam's limits, and complete only with a finish
+//     reason;
+//   - a setting the protocol does not take is refused before any call, and an
+//     ask the protocol cannot serve (token log probabilities) is refused when
+//     the client is built, never emulated.
+//
+// Google's references for the wire: the streamGenerateContent method
+// (docs.cloud.google.com/vertex-ai/generative-ai/docs/reference/rest/v1/projects.locations.publishers.models/streamGenerateContent),
+// the GenerateContentResponse and GenerationConfig shapes beside it, the
+// express-mode API reference for the x-goog-api-key header, and the error
+// envelope of google.aip.dev/193.
+//
+// It uses the standard library, modelapi and termsafe; it reads no file and
+// no credential store: the caller resolves the key by name and hands the
+// value in.
+package vertexai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+const (
+	// DefaultFirstByteTimeout, DefaultIdleTimeout and DefaultTotalTimeout are
+	// a call's limits when the caller sets none: the same as every other
+	// kind's, since a reasoning model's answer is as slow on Vertex.
+	DefaultFirstByteTimeout = 5 * time.Minute
+	DefaultIdleTimeout      = 2 * time.Minute
+	DefaultTotalTimeout     = 30 * time.Minute
+	// defaultEventTimeout bounds the time between two events of a stream.
+	defaultEventTimeout = 10 * time.Minute
+	// errorBodyWait bounds the read of a failed call's body; it must be
+	// non-zero, or every error body is cut off at once.
+	errorBodyWait = 30 * time.Second
+	// MaxResponseBytes bounds a successful answer: a plain body, one event of
+	// a stream, and the answer a stream assembles.
+	MaxResponseBytes = 4 << 20
+	// maxStreamBytes bounds everything a stream may send, its framing and
+	// the thought parts a model streams beside its answer included.
+	maxStreamBytes = 16 * MaxResponseBytes
+	// MaxStopSequences is how many stop sequences Vertex takes
+	// (GenerationConfig.stopSequences: "Maximum 5 items in the list").
+	MaxStopSequences = 5
+)
+
+// prefix starts every error the client returns.
+const prefix = "vertexai"
+
+// settingField maps each setting a routing row may set to its
+// generationConfig field. model, contents and systemInstruction are the
+// adapter's own and are never a setting.
+var settingField = map[string]string{
+	"frequency_penalty": "frequencyPenalty",
+	"max_tokens":        "maxOutputTokens",
+	"presence_penalty":  "presencePenalty",
+	"seed":              "seed",
+	"stop":              "stopSequences",
+	"temperature":       "temperature",
+	"top_p":             "topP",
+}
+
+// AcceptedSettings returns the settings this adapter accepts, sorted: the
+// declaration the vertex kind carries on a provider connection, so a setting
+// outside it is refused before a step runs. The slice is a copy.
+func AcceptedSettings() []string {
+	out := make([]string, 0, len(settingField))
+	for k := range settingField {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// modelRe is a Vertex publisher model id: it goes into the request path as
+// one segment, so it has no '/' and no ':' and does not begin with a dot.
+var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// ValidModel reports whether m is a model id a vertex call may name.
+func ValidModel(m string) bool { return modelRe.MatchString(m) }
+
+var (
+	// projectfulRe is the projectful base path, escaped: a project id or
+	// number and a location, each lower case letters, digits and '-'. The
+	// strict project-id rule (6 to 30 characters, a letter first) is the
+	// setup's, which derives the address; a hand-edited block may hold a
+	// project number (dcn-2612100802400449).
+	projectfulRe = regexp.MustCompile(`^/v1/projects/[a-z0-9][a-z0-9-]{0,62}/locations/([a-z0-9][a-z0-9-]{0,62})$`)
+	// regionalHostRe is a Google regional Vertex host, its region captured.
+	regionalHostRe = regexp.MustCompile(`^([a-z0-9-]+)-aiplatform\.googleapis\.com$`)
+)
+
+// globalHost is Vertex's global address.
+const globalHost = "aiplatform.googleapis.com"
+
+// BaseURL is the vertex base address for a project and a location, the one
+// place its shape is written (dcn-2612100802393508): Vertex's global
+// host for the global location, and the location's regional host otherwise,
+// each with the projectful path. Whether an API key is taken on this path is
+// not verified against Vertex; a live check that finds otherwise changes this
+// function and ValidateBaseURL, and no caller.
+func BaseURL(project, location string) string {
+	host := globalHost
+	if location != "global" {
+		host = location + "-" + globalHost
+	}
+	return (&url.URL{Scheme: "https", Host: host, Path: "/v1/projects/" + project + "/locations/" + location}).String()
+}
+
+// ValidateBaseURL admits a vertex block's base URL: the shared pin
+// (modelapi.ValidateBaseURL), and a path of /v1 or
+// /v1/projects/<id>/locations/<loc>, a trailing slash allowed. On a Google
+// regional host the region must be the path's location: Vertex processes a
+// call in the host's region whatever location the path names, so a mismatch
+// would send the brief somewhere the block does not say (dcn-2612100802417790).
+// A gateway's host is left alone. The refusal never quotes the URL, which may carry a secret.
+func ValidateBaseURL(raw string) error {
+	if err := modelapi.ValidateBaseURL(raw); err != nil {
+		return err
+	}
+	u, _ := url.Parse(raw)
+	p := strings.TrimSuffix(u.EscapedPath(), "/")
+	if p == "/v1" {
+		return nil
+	}
+	m := projectfulRe.FindStringSubmatch(p)
+	if m == nil {
+		return errors.New("base_url's path is neither /v1 nor /v1/projects/<project>/locations/<location>, the two shapes a vertex block takes")
+	}
+	if r := regionalHostRe.FindStringSubmatch(strings.ToLower(u.Hostname())); r != nil && r[1] != m[1] {
+		return errors.New("base_url's regional host and its path's location differ; Vertex would process the call in the host's region, so the two must name the same location")
+	}
+	return nil
+}
+
+// Client is one vertex provider connection. It holds the key; it never
+// prints it.
+type Client struct {
+	base     *url.URL
+	host     string
+	key      string
+	scrubber modelapi.Scrubber
+	timeout  time.Duration // the total cap
+	// firstByte bounds the wait for the answer's first byte, idle the
+	// silence between two reads of it, events the time between two events
+	// of a stream, and errorWait the read of a failed call's body.
+	firstByte time.Duration
+	idle      time.Duration
+	events    time.Duration
+	errorWait time.Duration
+	hc        *http.Client
+}
+
+// New returns a client for the vertex address baseURL (ValidateBaseURL),
+// sending key in x-goog-api-key; an empty key sends none, for a gateway on
+// this machine that needs none. A log-probability ask is refused: Vertex
+// serves none on the models abcd routes to, and none is emulated.
+func New(baseURL, key string, opts ...modelapi.Option) (*Client, error) {
+	if err := ValidateBaseURL(baseURL); err != nil {
+		return nil, err
+	}
+	o := modelapi.Collect(opts...)
+	if o.TopLogprobs > 0 || o.Sink != nil {
+		return nil, errors.New(prefix + ": token log probabilities are not served on the vertex kind; the ask is refused, not emulated")
+	}
+	u, _ := url.Parse(baseURL)
+	// net/http matches localhost in lower case alone when it decides not to
+	// proxy a call, so LOCALHOST is spelt in lower case (as openaiapi does).
+	if strings.EqualFold(u.Hostname(), "localhost") {
+		u.Host = strings.ToLower(u.Host)
+	}
+	c := &Client{
+		base:      u,
+		host:      u.Host,
+		key:       key,
+		scrubber:  modelapi.NewScrubber(key),
+		timeout:   DefaultTotalTimeout,
+		firstByte: DefaultFirstByteTimeout,
+		idle:      DefaultIdleTimeout,
+		events:    defaultEventTimeout,
+		errorWait: errorBodyWait,
+		hc:        modelapi.NewHTTPClient(),
+	}
+	if o.Total > 0 {
+		c.timeout = o.Total
+	}
+	if o.FirstByte > 0 {
+		c.firstByte = o.FirstByte
+	}
+	if o.Idle > 0 {
+		c.idle = o.Idle
+	}
+	return c, nil
+}
+
+// callURL is the address one call goes to: the publisher model's
+// streamGenerateContent under the pinned base, asking for server-sent
+// events. Only the path below the base and the query are set here; the
+// scheme, host and port are the block's own.
+func callURL(base *url.URL, model string) string {
+	d := *base
+	escaped := strings.TrimSuffix(base.EscapedPath(), "/") + "/publishers/google/models/" + url.PathEscape(model) + ":streamGenerateContent"
+	p, err := url.PathUnescape(escaped)
+	if err != nil {
+		p = escaped
+	}
+	d.Path, d.RawPath = p, escaped
+	d.RawQuery = "alt=sse"
+	return d.String()
+}
+
+// Complete sends one brief and returns the answer the contract admits. The
+// request is refused before any call when it names no model, a model that is
+// not a plain id, or a setting the protocol does not take. contract is the
+// output contract the host sub-agent's payload is judged by; nil admits any
+// answer (a verification call).
+func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract func([]byte) error) (modelapi.Result, error) {
+	body, err := render(req)
+	if err != nil {
+		return modelapi.Result{}, err
+	}
+	l := modelapi.StartLimits(ctx, c.timeout, c.idle)
+	defer l.Stop()
+	l.Send(c.firstByte)
+	httpReq, err := http.NewRequestWithContext(l.Context(), http.MethodPost, callURL(c.base, req.Model), bytes.NewReader(body))
+	if err != nil {
+		return modelapi.Result{}, c.fail("the request could not be built")
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "text/event-stream, application/json")
+	if c.key != "" {
+		httpReq.Header.Set("x-goog-api-key", c.key)
+	}
+	resp, err := c.hc.Do(httpReq)
+	if err != nil {
+		return modelapi.Result{}, c.wire().CallError(l, err)
+	}
+	defer resp.Body.Close()
+	live := l.Body(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return modelapi.Result{}, c.failedStatus(l, resp)
+	}
+	if modelapi.EventStream(resp.Header.Get("Content-Type")) {
+		return c.readSSE(l, live, req.Model, contract)
+	}
+	return c.readJSON(l, live, req.Model, contract)
+}
+
+// failedStatus reports a non-200 answer: the seam's wording of the status
+// and Vertex's own error.message, scrubbed (modelapi.Wire.FailedStatus),
+// with the hint for the status appended to that finished message, never
+// passed through the prefix a second time.
+func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
+	body, err := c.wire().FailedStatus(l, resp)
+	if h := hint(resp.StatusCode, body); h != "" {
+		return errors.New(err.Error() + "; " + h)
+	}
+	return err
+}
+
+// hint is what a refusal at status adds, so the person knows where to look;
+// body is the error body, scrubbed, "" when it was cut off.
+func hint(status int, body string) string {
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden || (status == http.StatusBadRequest && keyInvalid(body)):
+		return "the key was refused: a Vertex API key works only on Vertex's own address, for the project and location its organisation enabled it for"
+	case status == http.StatusNotFound:
+		return "there is no such model at this project and location"
+	case status == http.StatusTooManyRequests:
+		return "the quota is spent; retry later, or raise the quota"
+	case status >= 500 && status <= 599:
+		return "Vertex failed on its side; retry later"
+	}
+	return ""
+}
+
+// keyInvalid reports whether a Google error body's details name the key as
+// invalid (an ErrorInfo whose reason is API_KEY_INVALID), which Google's
+// APIs answer with 400 rather than 401 (dcn-2612100802431578).
+func keyInvalid(body string) bool {
+	var env struct {
+		Error struct {
+			Details []struct {
+				Reason string `json:"reason"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(body), &env) != nil {
+		return false
+	}
+	return slices.ContainsFunc(env.Error.Details, func(d struct {
+		Reason string `json:"reason"`
+	}) bool {
+		return d.Reason == "API_KEY_INVALID"
+	})
+}
+
+// part, turn and request are the generateContent request body.
+type part struct {
+	Text string `json:"text"`
+}
+
+type turn struct {
+	Role  string `json:"role,omitempty"`
+	Parts []part `json:"parts"`
+}
+
+type request struct {
+	SystemInstruction *turn                      `json:"systemInstruction,omitempty"`
+	Contents          []turn                     `json:"contents"`
+	GenerationConfig  map[string]json.RawMessage `json:"generationConfig,omitempty"`
+}
+
+// render builds the request body: the instructions as the system
+// instruction, the input as one user turn, and each setting as its
+// generationConfig field, refused unless the protocol takes it.
+func render(req modelapi.Request) ([]byte, error) {
+	switch {
+	case strings.TrimSpace(req.Model) == "":
+		return nil, errors.New(prefix + ": the request names no model; the adapter asks for the model it is given, and it was given none")
+	case !ValidModel(req.Model):
+		return nil, fmt.Errorf("%s: model %q is not a Vertex model id (letters, digits, '.', '_' and '-', at most 128); it goes into the request's path, so it is refused before the call",
+			prefix, termsafe.Sanitize(modelapi.Bound(req.Model)))
+	}
+	r := request{Contents: []turn{{Role: "user", Parts: []part{{Text: req.Brief.Input}}}}}
+	if req.Brief.Instructions != "" {
+		r.SystemInstruction = &turn{Parts: []part{{Text: req.Brief.Instructions}}}
+	}
+	keys := make([]string, 0, len(req.Settings))
+	for k := range req.Settings {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		field, ok := settingField[k]
+		if !ok {
+			return nil, fmt.Errorf("%s: setting %q is not one the vertex adapter accepts (%s); it is refused before the call, never dropped",
+				prefix, termsafe.Sanitize(modelapi.Bound(k)), strings.Join(AcceptedSettings(), ", "))
+		}
+		v := req.Settings[k]
+		if !json.Valid(v) {
+			return nil, fmt.Errorf("%s: setting %s is not JSON", prefix, k)
+		}
+		if k == "stop" {
+			var err error
+			if v, err = stopSequences(v); err != nil {
+				return nil, err
+			}
+		}
+		if r.GenerationConfig == nil {
+			r.GenerationConfig = map[string]json.RawMessage{}
+		}
+		r.GenerationConfig[field] = v
+	}
+	return json.Marshal(r)
+}
+
+// stopSequences is a stop setting as Vertex takes it: a list of at most
+// MaxStopSequences strings, a single string being a list of one.
+func stopSequences(v json.RawMessage) (json.RawMessage, error) {
+	var one string
+	if json.Unmarshal(v, &one) == nil {
+		return json.Marshal([]string{one})
+	}
+	var many []string
+	if json.Unmarshal(v, &many) != nil {
+		return nil, errors.New(prefix + ": setting stop is not a string or a list of strings")
+	}
+	if len(many) > MaxStopSequences {
+		return nil, fmt.Errorf("%s: setting stop has %d sequences; Vertex takes at most %d", prefix, len(many), MaxStopSequences)
+	}
+	return v, nil
+}
+
+// wire is the client's errors' wording, from its fields as they stand: the
+// seam's shared wire, under this adapter's prefix, with the client's keyed
+// scrubber and the limits its calls run under (the zero Wire scrubs nothing,
+// so every field is set).
+func (c *Client) wire() modelapi.Wire {
+	return modelapi.Wire{Prefix: prefix, Host: c.host, Scrubber: c.scrubber,
+		Total: c.timeout, FirstByte: c.firstByte, Idle: c.idle, ErrorWait: c.errorWait}
+}
+
+// fail is every error the client returns: prefixed, and scrubbed of the key
+// a last time, whatever built it.
+func (c *Client) fail(msg string) error { return c.wire().Fail(msg) }
