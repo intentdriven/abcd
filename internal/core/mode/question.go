@@ -311,7 +311,7 @@ func ResetAtSessionStart(ctx context.Context, repoRoot, starting string, live fu
 		// Nothing the gate wrote; the answer's reset names it.
 		return false, nil
 	}
-	current, err := ReadAtContext(ctx, repoRoot)
+	current, err := readAtContext(ctx, repoRoot)
 	if err != nil {
 		return false, nil
 	}

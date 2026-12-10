@@ -72,18 +72,18 @@ func Set(cwd string, s State) error {
 // here, and reporting "nobody is waiting" over it would hide exactly the parked
 // stop this store exists to make visible.
 func ReadAt(repoRoot string) (State, error) {
-	return ReadAtContext(context.Background(), repoRoot)
+	return readAtContext(context.Background(), repoRoot)
 }
 
-// ReadAtContext is ReadAt with its git question bound to ctx, for a reader
+// readAtContext is ReadAt with its git question bound to ctx, for a reader
 // that holds a budget (the status line); a context that ends first is an
 // error, never Managed.
-func ReadAtContext(ctx context.Context, repoRoot string) (State, error) {
+func readAtContext(ctx context.Context, repoRoot string) (State, error) {
 	s, _, err := ReadSinceAtContext(ctx, repoRoot)
 	return s, err
 }
 
-// ReadSinceAtContext is ReadAtContext with the time the stored word was last
+// ReadSinceAtContext is readAtContext with the time the stored word was last
 // written: the store file's modification time, which dates a block
 // (spc-2611281205023617 decision 26). SetAt writes nothing when the word
 // being set is the one already stored, so a re-set keeps the time. An absent
