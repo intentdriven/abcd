@@ -5,7 +5,7 @@ cluster, made under the [prefer-sota](../../principles/prefer-sota.md) and
 [sota-per-intent](../../principles/sota-per-intent.md) principles: the
 researcher proposes, and the independent fit-challenge is still owed at plan
 time. The intents served are
-[itd-22](../../intents/drafts/itd-22-harness-portability.md) (abcd reaches any
+[itd-22](../../intents/planned/itd-22-harness-portability.md) (abcd reaches any
 harness through an adaptor),
 [itd-113](../../intents/drafts/itd-113-abcd-s-core-verbs-are-reachable-over-mcp.md)
 (the MCP front door),

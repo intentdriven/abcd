@@ -372,6 +372,10 @@ func TestARefusedRunAfterAGoodOneLeavesTheGoodRunsReport(t *testing.T) {
 // refused run, so a change to what the script prints fails here rather than
 // leaving the measure reading no report.
 func TestTheScriptsOwnLinesAreTheOnesRead(t *testing.T) {
+	// A drive's preflight exports origin's tip as the classifier's base, a
+	// commit no fixture holds; the records-only mint below must not read it
+	// (iss-2612100549034514).
+	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
 	dir := t.TempDir()
 	logOf := func(name, out string) string {
 		path := filepath.Join(dir, name)

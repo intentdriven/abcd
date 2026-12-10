@@ -55,7 +55,7 @@ Two adversarial reviews of the widened draft then found five things, and the rul
 - **The pushed half cost a merge-queue pass per claim**, fifteen to sixteen minutes measured on this repository. A reservation branch opens no pull request and enters no queue.
 - **Every collision on record was covered without a claim.** That held while every session shared one machine. A second person or a cloud session has no sibling worktree to list, and the resolve-time refusal fires only after their work has merged.
 
-Three homes were weighed for a lease on one machine: The shared `.git`, the machine-scoped `~/.abcd.noindex/` lane keyed on the root commit, and the host's session registry (a source through hooks, never a surface, per [itd-22](../drafts/itd-22-harness-portability.md)). All three are one computer's knowledge, which decision 1 rules out as the source of truth.
+Three homes were weighed for a lease on one machine: The shared `.git`, the machine-scoped `~/.abcd.noindex/` lane keyed on the root commit, and the host's session registry (a source through hooks, never a surface, per [itd-22](../planned/itd-22-harness-portability.md)). All three are one computer's knowledge, which decision 1 rules out as the source of truth.
 
 ### The reviews and the planning interview (2026-10-03)
 
@@ -285,7 +285,7 @@ None open.
 - `.githooks/pre-push`, `internal/core/guard/defaults/guard.json` and `internal/core/implement/loop/land.go`: The hook a reservation push meets, the registry that rules out lease flags, and the land stage the fence sits in.
 - [Brief invariant 7](../../brief/02-constraints/03-invariants.md): Implicit operations never touch the network; every reservation push and fetch belongs to a verb that says so.
 - [Loud staging](../../principles/loud-staging.md): Its letter is about unwired code announcing itself; this record applies its spirit, an explicit refusal and never a half-working stub, to a reservation that cannot reach the remote.
-- [itd-22](../drafts/itd-22-harness-portability.md): The host-profile seam; the reason the host's session registry is never the reservation's home.
+- [itd-22](../planned/itd-22-harness-portability.md): The host-profile seam; the reason the host's session registry is never the reservation's home.
 
 ## Audit Notes
 

@@ -148,7 +148,7 @@ step chosen per install shape from where the command on the search path
 resolves, with the vendor's generic step for an unknown shape and "held" for
 a harness whose own settings hold its updates. This contradicts the "one per
 adapter to start" proposal in the open questions, on the grounds above; the
-ruling is the technical facilitator's. The independent fit-challenge is still owed before the build, and the questions below are kept for it.
+ruling is the technical facilitator's. Ruled 2026-12-09: Path 2's per-shape update step is taken and its held verdict is not (dcn-2612091933211901). The fit-challenge was the 2026-12-09 review pair on the settling change, which held Path 2's update step against the spec's earlier ruling.
 
 Questions this pass raised for the fit-challenge before the build. They are kept here, not under Open Questions, so they do not hold a build the record already rules ready:
 
@@ -162,8 +162,8 @@ Owed at planning, for the product thinker to confirm: the revised press release,
 
 Open for the technical facilitator:
 
-- A harness with an adapter whose version reads but for which abcd ships no floor (today the floor names one harness): proposed, it is named as having no floor to check against, never as current (brief invariant 16).
-- The harness's own update step: one per adapter, or one per install shape read from where the command resolves (the design review's finding 4); proposed, one per adapter to start, and a harness whose own settings hold its updates is named as held rather than given a command.
+- A harness with an adapter whose version reads but for which abcd ships no floor (today the floor names one harness): proposed, it is named as having no floor to check against, never as current (brief invariant 16) — resolved: as proposed (dcn-2612091932585899).
+- The harness's own update step: one per adapter, or one per install shape read from where the command resolves (the design review's finding 4); proposed, one per adapter to start, and a harness whose own settings hold its updates is named as held rather than given a command — resolved: one step per install shape, read from where the command resolves, with the harness's own command where the shape is not recognised; a Homebrew install's step names the formula or cask its resolved path names (dcn-2612091943064549); held is not built; this revises spc-2610031342374947 open design question 3 (dcn-2612091933211901).
 
 ## Audit Notes
 

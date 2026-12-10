@@ -375,7 +375,12 @@ func openBundle(repoRoot string, o Options, st *DrainState, plan *capture.DrainP
 		if ok && r.capped != nil {
 			return bundleOpened{capped: r.capped, left: leftNote}
 		}
-		if !ok || (r.Stage == StageReservation && !r.Contention) {
+		// A review set the start refused is no issue's: it stops the move as a
+		// lane's does (drain.go), the bundle's holds released as the move ends.
+		if ok && r.Stage == StageReview {
+			reviewStopped(r)
+		}
+		if !ok || (r.Stage == StageReservation && !r.Contention) || r.Stage == StageReview {
 			return bundleOpened{err: err}
 		}
 		if err := unreadableRefusal(repoRoot, r.unjudged); err != nil {

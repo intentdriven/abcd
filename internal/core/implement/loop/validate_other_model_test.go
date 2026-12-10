@@ -243,10 +243,12 @@ func TestOtherClassLeansToTheWritersModel(t *testing.T) {
 	if got, ok := otherClass(rs, RoleRuthless, research, nil, nil); ok {
 		t.Errorf("no model counts as other than no writer: %+v", got)
 	}
-	// The order is Classes', wrapping round: small's next is research.
+	// The order is Classes', wrapping round: small's next is research. A
+	// moved reviewer never steps down to small (iss-2612092109501194), so
+	// default takes no class where small alone holds another model.
 	rs.Classes[0].Model, rs.Classes[1].Model, rs.Classes[2].Model = "x/gpt-5", "x/gpt-5", "x/gpt-5"
-	if got, ok := otherClass(rs, RoleRuthless, rs.Classes[2], []string{"gpt-5"}, nil); !ok || got.Class != ClassSmall {
-		t.Errorf("default takes small, the next class holding another model: %+v %v", got, ok)
+	if got, ok := otherClass(rs, RoleRuthless, rs.Classes[2], []string{"gpt-5"}, nil); ok {
+		t.Errorf("default never steps down to small, the one class holding another model: %+v", got)
 	}
 	rs.Classes[3].Model = "x/gpt-5"
 	if got, ok := otherClass(rs, RoleRuthless, rs.Classes[3], []string{"gpt-5"}, nil); ok {
@@ -292,15 +294,14 @@ func TestNoOtherModelHandsBack(t *testing.T) {
 			}
 		})
 	}
-	// The map's small class holds another model, but a run whose state holds
-	// no map chooses among the classes its set recorded, none of them small.
+	// The map's small class holds another model, but a moved reviewer never
+	// steps down to small (iss-2612092109501194); and a run whose state
+	// holds no map chooses among the classes its set recorded, none of them
+	// small.
 	const smallDiffers = `{"models":{"classes":{"research":"anthropic/claude-fable-5","top":"anthropic/claude-fable-5","default":"anthropic/claude-fable-5","small":"anthropic/claude-haiku-4-5"}}}`
-	t.Run("the stored map's other class is taken", func(t *testing.T) {
+	t.Run("the stored map's small class is never taken", func(t *testing.T) {
 		repo, id := otherModelRun(t, smallDiffers, "claude-fable-5")
-		a := stepAwait(t, repo, id, DefaultStages(), Options{})
-		if a.Class != ClassSmall || a.Model != "anthropic/claude-haiku-4-5" {
-			t.Fatalf("the research reviewer moves to small, the one class holding another model: %+v", a)
-		}
+		stuck(t, repo, id)
 	})
 	t.Run("a run with no stored map chooses among its set's classes", func(t *testing.T) {
 		repo, id := otherModelRun(t, smallDiffers, "claude-fable-5")
@@ -329,9 +330,11 @@ func TestTheWritersAreEveryModelThatWroteTheLane(t *testing.T) {
 		if v := validatorAt(t, repo.Root(), id, first.Receipt); !slices.Equal(v.WriterModels, []string{"claude-fable-5", "claude-sonnet-5-5"}) {
 			t.Fatalf("both writers are recorded, the runner's first: %+v", v.WriterModels)
 		}
+		// The default reviewer passes the receipt's named model and never
+		// steps down to small, so it shares top with its sibling.
 		second := stepAwait(t, repo, id, stages, Options{})
-		if second.Class != ClassSmall {
-			t.Fatalf("the default reviewer passes the receipt's named model for small: %+v", second)
+		if second.Class != ClassTop {
+			t.Fatalf("the default reviewer passes the receipt's named model for top: %+v", second)
 		}
 	})
 	t.Run("an unknown name beside a runner's report", func(t *testing.T) {
@@ -361,7 +364,8 @@ func TestTheWritersAreEveryModelThatWroteTheLane(t *testing.T) {
 		if len(l.Validation) != 2 {
 			t.Fatalf("premise: the second round is open: %d rounds", len(l.Validation))
 		}
-		if first.Class != ClassTop || second.Class != ClassSmall {
+		// Never small: the default reviewer shares top with its sibling.
+		if first.Class != ClassTop || second.Class != ClassTop {
 			t.Fatalf("neither the first writer's model nor the fixer's reviews the second round: %+v %+v", first, second)
 		}
 		if v := validatorAt(t, repo.Root(), id, second.Receipt); !slices.Equal(v.WriterModels, []string{"claude-sonnet-5-5", "claude-fable-5"}) {

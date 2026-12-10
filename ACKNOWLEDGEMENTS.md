@@ -331,6 +331,13 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   and `MCP-Protocol-Version` headers), and the initialize, `tools/list` and
   `tools/call` exchanges one review takes.
   <https://modelcontextprotocol.io/specification/2025-06-18/basic/transports>
+- **The MCP conformance framework** — the model for itd-22's host parity
+  report and conformance checks (adr-2612090323109607): requirements stated
+  per revision, checks marked required or informative and reported apart, and
+  a baseline of known gaps scoped to individual checks, which the ADR keeps
+  only for degradations that each name an open issue and refuses for a
+  missing function on a supported host.
+  <https://github.com/modelcontextprotocol/conformance>
 - **GitLab's documentation-testing severity policy** — the warn-then-promote
   discipline the writing-style guide's preamble adopts: deterministic prose
   checks may block, heuristics stay advisory, and a rule is promoted to
