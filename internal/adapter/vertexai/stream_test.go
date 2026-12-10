@@ -240,3 +240,76 @@ func TestAnOversizedStreamIsRefused(t *testing.T) {
 		t.Fatalf("an oversized answer reads as never connected: %v", err)
 	}
 }
+
+// TestAnOversizedEventIsRefusedUnread: one data line longer than
+// MaxResponseBytes is refused by the per-event bound before it is decoded,
+// so the refusal names one event, not the assembled answer.
+func TestAnOversizedEventIsRefusedUnread(t *testing.T) {
+	big := event(t, map[string]any{"candidates": candidate0("STOP", text(strings.Repeat("a", MaxResponseBytes+1))), "modelVersion": "gemini-2.5-flash-001"})
+	f := newFake(t, serveSSE(sse(big)))
+	_, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
+	if err == nil || !strings.Contains(err.Error(), "streamed one event larger than") {
+		t.Fatalf("err = %v, want the oversized event refused by the one-event bound", err)
+	}
+	if errors.Is(err, modelapi.ErrNoAnswer) {
+		t.Fatalf("an oversized event reads as never connected: %v", err)
+	}
+}
+
+// TestAnOversizedWholeStreamIsRefused: a stream past maxStreamBytes is
+// refused even when no event and no answer passes its own bound: here the
+// bytes are comment lines, which carry no answer text, ahead of a complete
+// answer that would otherwise be admitted.
+func TestAnOversizedWholeStreamIsRefused(t *testing.T) {
+	comment := ": " + strings.Repeat("x", 1<<20) + "\r\n"
+	tail := sse(event(t, map[string]any{"candidates": candidate0("STOP", text(`{}`)), "modelVersion": "gemini-2.5-flash-001"}))
+	f := newFake(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for written := 0; written <= maxStreamBytes; written += len(comment) {
+			if _, err := io.WriteString(w, comment); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, tail)
+	})
+	_, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
+	if err == nil || !strings.Contains(err.Error(), "answered with a stream larger than") {
+		t.Fatalf("err = %v, want the stream refused by the whole-stream bound", err)
+	}
+}
+
+// TestAMalformedEventIsRefused: a data line that is not JSON, or is JSON of
+// another shape than a GenerateContentResponse, ends the answer; it is never
+// read past, and the decoder's text (which can quote the event) is dropped.
+func TestAMalformedEventIsRefused(t *testing.T) {
+	for _, bad := range []string{
+		`{"candidates": [ {"content": ` + vertexKey,
+		`{"candidates": "not a list", "modelVersion": "gemini-2.5-flash-001"}`,
+	} {
+		f := newFake(t, serveSSE(sse(split(t)[0], bad, split(t)[2])))
+		_, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
+		if err == nil || !strings.Contains(err.Error(), "stream event that is not a GenerateContentResponse") {
+			t.Fatalf("event %q: err = %v, want the malformed event refused", bad, err)
+		}
+		if leak := keyLeak(err.Error()); leak != "" || strings.Contains(err.Error(), "not a list") {
+			t.Fatalf("event %q: the refusal quotes the event: %v", bad, err)
+		}
+	}
+}
+
+// TestAKeySplitAcrossTwoEventsIsScrubbed: the answer is scrubbed after its
+// events are joined, so a key whose halves arrive in two events, neither
+// half a match on its own, still reaches the caller replaced.
+func TestAKeySplitAcrossTwoEventsIsScrubbed(t *testing.T) {
+	cut := len("vk-") + len(keyCore)/2
+	f := newFake(t, serveSSE(sse(
+		event(t, map[string]any{"candidates": candidate0("", text(`{"verdict":"keep","note":"`+vertexKey[:cut])), "modelVersion": "gemini-2.5-flash-001", "responseId": "r-1"}),
+		event(t, map[string]any{"candidates": candidate0("STOP", text(vertexKey[cut:]+`"}`)), "modelVersion": "gemini-2.5-flash-001", "responseId": "r-1"}))))
+	res, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leak := keyLeak(string(res.Content)); leak != "" || !strings.Contains(string(res.Content), modelapi.Redacted) {
+		t.Fatalf("content = %s, want the split key scrubbed", res.Content)
+	}
+}

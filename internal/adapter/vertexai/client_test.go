@@ -411,6 +411,7 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 		"http://127.0.0.1:8080/v1/projects/my-proj/locations/global",
 		"https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
 		"https://us-central1-aiplatform.googleapis.com/v1/projects/123456/locations/us-central1",
+		"https://us-central1-aiplatform.googleapis.com./v1/projects/123456/locations/us-central1",
 		"https://aiplatform.us.rep.googleapis.com/v1/projects/p/locations/us",
 		"https://gw.example.org/v1/projects/p/locations/global",
 	} {
@@ -429,6 +430,8 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 		"https://aiplatform.googleapis.com/v1?key=leak-me",
 		"https://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/us-central1",
 		"https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/global",
+		// A fully qualified host (a trailing dot) is the same regional host.
+		"https://us-central1-aiplatform.googleapis.com./v1/projects/p/locations/europe-west4",
 	} {
 		err := ValidateBaseURL(bad)
 		if err == nil {

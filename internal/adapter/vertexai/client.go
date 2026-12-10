@@ -159,7 +159,10 @@ func ValidateBaseURL(raw string) error {
 	if m == nil {
 		return errors.New("base_url's path is neither /v1 nor /v1/projects/<project>/locations/<location>, the two shapes a vertex block takes")
 	}
-	if r := regionalHostRe.FindStringSubmatch(strings.ToLower(u.Hostname())); r != nil && r[1] != m[1] {
+	// A fully qualified host (one trailing dot) names the same regional
+	// host, and TLS verification trims the dot, so it is matched without it.
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if r := regionalHostRe.FindStringSubmatch(host); r != nil && r[1] != m[1] {
 		return errors.New("base_url's regional host and its path's location differ; Vertex would process the call in the host's region, so the two must name the same location")
 	}
 	return nil
