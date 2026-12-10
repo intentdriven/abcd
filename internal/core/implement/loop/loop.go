@@ -861,10 +861,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		return StartResult{}, err
 	}
 	// A drive admitted its review set at its start, and each run reads the class
-	// map and the review set again: a run whose reviewer the drive's runners cannot
-	// launch is refused here, before it reserves or runs anything, rather than at
-	// its first review (CheckReviewersLaunch).
-	if o.Profile != "" {
+	// map and the review set again: a run whose reviewer the drive's walled runners
+	// cannot launch is refused here, before it reserves or runs anything, rather
+	// than at its first review (CheckReviewersLaunch). Runners on no walled login
+	// are not the drive's launch, and admit nothing to ask.
+	if o.Profile != "" && o.Runners != nil && o.Runners.OnWalledLogin() {
 		if err := reviewersLaunch(o, review); err != nil {
 			return StartResult{}, err
 		}
