@@ -59,10 +59,15 @@ We will treat a request to release a hold as a question, never as a grant:
    again a hold its holder released in answer: each is judged by the holding
    copy's own record of the answers it pushed, the newest governing, never by
    a tip's age or a reply on the remote; the narrowing it keeps is the
-   footprint the answer itself pushed, narrowed further as the run's own
-   landings narrow it and never widened back over what they dropped; and
-   after a release only the holder's explicit reservation reserves the
-   record again. A lane's own widening, for a path its branch changes or at
+   footprint the answer itself pushed, with only the paths this copy's own
+   callers named after it and never a path read from a tip, narrowed further
+   as the run's own landings narrow it and never widened back over what they
+   dropped; and after a release only the holder's explicit reservation
+   reserves the record again. An answer's effect ends only when the holding
+   copy's own act writes that end into its record once its push reached
+   origin, never because a tip shows a requested path again or a fresh
+   reservation, since anyone who can push can write such a tip under the
+   holder's id. A lane's own widening, for a path its branch changes or at
    a step's opening to its packages, is a new reservation of that path,
    judged for overlap like any other. No code
    path of abcd's releases, narrows or lets a hold lapse early because a
@@ -87,7 +92,9 @@ We will treat a request to release a hold as a question, never as a grant:
    text that passed review to reach it, or a path this copy's own caller
    named to a reservation act that reached origin (a fresh reservation's
    footprint, a widening's added paths or an answer's narrowing), as its
-   local record of those acts keeps it. An act that carries a fetched tip's
+   local record of those acts keeps it; a run's start and a drain's hold for
+   a judgement name only what their caller read from the record or the
+   footprint an answer kept, never a tip's path. An act that carries a fetched tip's
    footprint forward, a renewal or a resume, adds nothing to that record,
    since a tip under the reader's own id may be anyone's text and a renewal
    only re-signs it. A held path that is not vouched is shown only as the
@@ -111,7 +118,8 @@ We will treat a request to release a hold as a question, never as a grant:
    and is no doubt. The
    writer keeps an honest sender's courtesies: one standing per requester and
    held record, a decline barring the same pair for an hour, at most five
-   standing per requester, the decline's hour checked first, counted from this
+   standing per requester, the decline's hour checked first and kept only for
+   a decline naming a request this copy sent, all counted from this
    copy's own record of the requests it sent, never from a branch another
    pusher can append to. A reader does not rely on them, since a request can
    be written by hand and a sender id minted at will: the reader's own decline,
@@ -121,7 +129,10 @@ We will treat a request to release a hold as a question, never as a grant:
    the commit or sender; at most three are shown for one held record in a
    day, counted across senders. A request is marked shown only by a surface
    that printed it, and a verb that prints requests prints every one its copy
-   has judged and not yet marked, whichever act fetched it. A request line is bounded in
+   has judged and not yet marked, whichever act fetched it, on every return
+   it makes: the surface reads its copy's record once the act returns,
+   whatever it returned, a refusal, a wait or a back-off included, and
+   prints the requests beside what it renders there. A request line is bounded in
    bytes, reply lines are bounded in number, and both sit inside the status
    block's existing line cap, so requests cannot crowd the rules out of the
    prompt.
@@ -139,6 +150,11 @@ We will treat a request to release a hold as a question, never as a grant:
    forged reservation already blocks more. So are two more silencing levers:
    three true requests from minted ids use a held record's day of shown
    requests, and the holder's own decline bars every sender for its hour.
+   So is a wider one: the reader keeps the caps it already holds on how many
+   status branches and kept commits it reads, so a pusher minting enough of
+   either can keep every request unread, which silences the whole channel
+   but moves no hold and leaves each requester waiting out the lease as
+   today.
 6. **The request travels only by fetches a verb's meaning names.** No hook
    fetches for it. A reservation act keeps its own fetch of the reservations as
    it is, and reads the status branches in a second fetch after it, whose
@@ -185,8 +201,8 @@ built.
 - **Harder:** a holder that never answers holds until its lease ends, up to 24
   hours; a request cannot shorten that. A holder sees a request only after a
   fetch, in the output of the next verb its session runs that prints
-  requests (a reserve act, a loop step or receipt), whichever act of its
-  copy fetched it, so the answer is not immediate; a session that runs no
+  requests (a reserve act, a loop step or receipt), whether that verb
+  succeeds, waits or is refused, and whichever act of its copy fetched it, so the answer is not immediate; a session that runs no
   such verb sees it at its next prompt.
 - **A run keeps an answer:** every reservation the loop and the drain make
   on their own must read the holding copy's own record of the answers it
