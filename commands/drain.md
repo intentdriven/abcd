@@ -181,21 +181,29 @@ reviewer per review role, at the `research` class; `review.reviewers` runs two
 refuses the start, before anything is reserved, naming the role, the model and what to set:
 the denylist entry or `models.classes` for a model an entry refuses, `oracle.api.<provider>`
 otherwise; a run the drive starts after the class map or the review set changed asks the
-same again, and one whose reviewer cannot launch is refused as it starts, before it reserves
-anything.
+same again. One whose reviewer cannot launch is refused as it starts, before the run writes
+or reserves anything of its own, and the drive ends on that refusal: the issue the lane was
+for was reserved and judged first, and that reservation is released, but no other issue is
+reserved or judged on the refused set. A run that starts on a review set other than the one
+the drive's question showed says how in its record, old -> new, as in `class research
+anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`.
 
 **Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
 taken as the next run starts and stop nothing: `models` (the class map and the effort) and
 `review` (the review set). Every other member is held for the whole drive, whether it is read
 once or where it is used: the runner settings, `roles`, `ledger`, every `oracle.*` setting,
 `facilitator.mode`, `land.*`, the drain's and the pace's settings and any member added
-later. An edit of one ends the run before its next stage, and the line names the deepest key
-that changed, as in `facilitator.mode in ~/.abcd.noindex/config.json changed while the drive
-ran`; a file that no longer reads as one JSON object is named by the file. The lane in hand
-is left where it stood, its run and branch kept, and the next start takes it up, reading the
-edit. Each of the other machine declarations (`rules.json`, `oracle-routing.json`,
-`dogfood-roots`, `trusted-roots`, `local-transcript-roots`) is compared whole, and a change to
-one ends the run the same way, naming the file.
+later. An edit of one ends the run before its next stage, and the line names every key
+that changed, each the deepest whose value changed and each in quotes, up to five and then how
+many more, as in `~/.abcd.noindex/config.json ("drain.bundle_max", "facilitator.mode") changed
+while the drive ran`; a file that no longer reads as one JSON object is named by the file.
+Each of the other machine declarations (`rules.json`, `oracle-routing.json`, `dogfood-roots`,
+`trusted-roots`, `local-transcript-roots`) is compared whole, and a change to one ends the run
+the same way, named in the same line. The lane in hand is left where it stood, its run and
+branch kept, and the next start takes it up, reading the edit. The two members taken per run
+stay open to an edit by anything running as you, a lane's own tests included: both review
+roles still run, only models the separate login admits launch and the denylist holds, and a
+run started on another review set says so in its record.
 
 **Two subscriptions, two directories.** With one directory there the drive runs on it.
 With several it refuses, naming them, until `--profile <name>` names the one to run on:

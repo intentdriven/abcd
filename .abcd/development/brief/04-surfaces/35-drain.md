@@ -935,14 +935,21 @@ run with the harness's own updates off. The launch runs in a repository of one e
 commit, the base the approver judges against, and a refusal from it says the harness's
 version. Before each stage and each preflight the settings, the files a stage's shell
 reads, the machine declarations, abcd's binary and the harness are compared with the
-start, and a difference stops the drive, naming what changed: the file, or in the machine's
-`config.json` the deepest key that changed. That file is compared member by member, every
-top-level member but two: `models` (the class map and the effort) and `review` (the review
-set) are read again as each run starts, so an edit of either is taken by the next run and
-stops nothing. An edit of any other member stops the drive, the runner settings, the provider
-blocks, the denylist, the facilitator's mode, the landing's switches and the drain's and pace
-settings among them, since a lane's own code runs as the person and could otherwise change
-what runs after it; a file that no longer reads as one JSON object is named by the file.
+start, and a difference stops the drive, naming everything that changed, up to five parts
+and then how many more, so one edit never hides another: each file, or in the machine's
+`config.json` each key that changed, the deepest whose value changed, in quotes. That file is
+compared member by member, every top-level member but two: `models` (the class map and the
+effort) and `review` (the review set) are read again as each run starts, so an edit of either
+is taken by the next run and stops nothing. An edit of any other member stops the drive, the
+runner settings, the provider blocks, the denylist, the facilitator's mode, the landing's
+switches and the drain's and pace settings among them, since a lane's own code runs as the
+person and could otherwise change what runs after it; a file that no longer reads as one JSON
+object is named by the file. The two exempt members are open to that same code, and the
+exception is accepted because the person ruled that class and review changes are taken at the
+next run: both review roles still run, only models the walled login admits launch, the
+denylist holds, and a run that starts on a review set other than the one the drive's question
+showed says how in its record. A run whose reviewer the drive cannot launch is refused as it
+starts, and the drive ends on that refusal, no further issue reserved or judged.
 
 The harness is the one exception, and only where the file a run proved is gone or a release check finds its name now leads to another file the run's team admits. The start
 reads that file's code-signing team with the system's own tool and keeps it where the system
