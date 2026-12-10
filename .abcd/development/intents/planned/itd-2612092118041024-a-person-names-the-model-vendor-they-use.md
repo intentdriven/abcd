@@ -32,12 +32,12 @@ We expect no code review to land on the small class after this change, because t
 
 ## Scope Conditions
 
-- The bundled vendor table holds Anthropic's row alone; OpenAI and Gemini rows wait on iss-2612092138550090, and a person on another vendor keeps setting every class in `models.classes`. <!-- cond: cond-2612092144535024 -->
+- The bundled vendor table holds Anthropic's row alone; OpenAI and Gemini rows wait on iss-2612092138550090, or, if its tier-word fix lands before step 3, on the issue that fix files for the rows, and that fix repoints each line here naming the rows' issue to it; a person on another vendor keeps setting every class in `models.classes`. <!-- cond: cond-2612092144535024 -->
 - An alias resolves only inside a harness (the claude runner and the host session); a route through opencode or a provider block under `oracle.api` needs a full model id. <!-- cond: cond-2612092144535218 -->
 - The floor tells models apart only as the model comparison does: it holds while the comparison reads an alias with no version (`opus`) as the same model as any model of its line, and has no tier words for OpenAI or Gemini (iss-2612092138550090). <!-- cond: cond-2612092144539882 -->
 - A repository that commits `review.floor` is read only by an abcd from the second step on; an earlier one refuses the unknown key. <!-- cond: cond-2612092144533034 -->
 - The freshness lookup needs a provider block for the vendor's own API, with its key, on the machine; it runs only when the person asks for it. <!-- cond: cond-2612092144535613 -->
-- A run started before the change, on the release between the shipped small-class skip and step 1 included, keeps every reviewer already stored, small class included, since its stored-state check accepts the class either walk gives, and hands its next reviewer out with the skip, never at small; it keeps the pinned model ids it started on until it ends, and on a drive, a re-executed one included, that holds for the id the old bundled map named for each class the machine's file does not override at the drive's start, and for ids the machine's map still names. <!-- cond: cond-2612092144537028 -->
+- A run started before the change, on the release between the shipped small-class skip and step 1 included, keeps every reviewer already stored, small class included, since its stored-state check accepts the class either walk gives, and hands its next reviewer out with the skip, never at small; it keeps the pinned model ids it started on until it ends, and on a drive, a re-executed one included, that holds for the id the old bundled map named for each class whose route at the drive's start is still the bundled Anthropic alias for it, and for ids the machine's map still names. <!-- cond: cond-2612092144537028 -->
 
 ## SOTA
 
@@ -60,7 +60,7 @@ Step 1, the fallback floor and the aliases:
 - **Given** a machine class map that gives `research`, `top` and `default` the writer's model and `small` another, **when** a code reviewer of a lane that writer wrote is handed out, **then** it is not moved to `small`, and the lane is handed back to the person with a reason that names `models.classes` in `~/.abcd.noindex/config.json`, the writer's model and each class that collided with it.
 - **Given** a configuration list that names `small` as a reviewer and no `review.floor` of `refuse`, **when** the review set resolves, **then** the reviewer is asked at `small`, as configured.
 - **Given** a class map under which a code-review role's classes at or above `default` hold no model other than the implementer's configured model, or, with the implementer on the host, only one model, **when** a run starts with no `review.floor` set, by `abcd build`, `abcd drain` or a drive, **then** one line before the first lane (on stderr, and on a drive's consent screen before it asks to start) says the floor cannot be met, naming that model, the classes concerned and `models.classes` in `~/.abcd.noindex/config.json`; a role whose own list names a class at another model draws no line.
-- **Given** a run state written at version 33 with a reviewer moved to `small`, **when** a newer abcd reads it, **then** the run goes on with the reviewers already stored and the pinned model ids it started with, its next reviewer handed out at a class at or above `default`, on a drive as well, one that re-executed itself onto the new release included (the id the old bundled map named for each class the machine's file does not override, and any id the machine's map still names), rather than being refused; a model only the run's stored state names, a retired id of a class the machine's file has since mapped elsewhere included, is still refused on a drive.
+- **Given** a run state written at version 33 with a reviewer moved to `small`, **when** a newer abcd reads it, **then** the run goes on with the reviewers already stored and the pinned model ids it started with, its next reviewer handed out at a class at or above `default`, on a drive as well, one that re-executed itself onto the new release included (the id the old bundled map named for each class whose route is still the bundled Anthropic alias for it, and any id the machine's map still names), rather than being refused; a model only the run's stored state names, a retired id of a class the machine's file has since mapped elsewhere included, is still refused on a drive.
 - **Given** no `models` configuration, **when** a run resolves its class map, **then** the classes are `anthropic/fable`, `anthropic/opus`, `anthropic/sonnet` and `anthropic/haiku`, and a claude launch at `research` passes `--model=fable`.
 - **Given** a class whose route is an alias, in any spelling the harness takes (`anthropic/opus[1m]`, `anthropic/Opus`), **when** it would be launched through opencode or an `oracle.api` provider, a fallback launch after a failed claude launch included, **then** the launch is refused before it starts, naming the class, the alias and `models.classes` as where to set a full id.
 - **Given** a machine with an Anthropic provider block whose model list names no alias, **when** a drive launches a reviewer at a bundled class on the claude harness, **then** the alias is launched, and an `oracle.denylist` entry still refuses it.
@@ -123,12 +123,16 @@ Step 3, the vendor table and the lookup:
 - dcn-2612100007250779: a retired bundled id is seeded only for a class the machine's file does not override; revises dcn-2612092314175405 and dcn-2612092233528334.
 - dcn-2612100007336166: invariant 31's dearer-class bound covers `review.floor` and this intent's keys; `oracle.denylist` may exclude a class so the walk takes a dearer one of the machine's map.
 - dcn-2612100007346683: the security review's five build conditions are clauses of the step text: one normaliser, the no-provider entry, a quoted and bounded floor value, the list block's match and pinned address, and the by-hand header off the command line.
-- dcn-2612092117521242 is delivered in part: the table ships with Anthropic's row alone (dcn-2612092139262664), and iss-2612092138550090 completes it with OpenAI's and Gemini's.
+- dcn-2612100047053716: a retired bundled id is seeded only for a class whose route is still the bundled Anthropic alias for it, never on its map layer alone, and the review set's hand-off to `ClassMapRead` is the same list; revises dcn-2612100007250779.
+- dcn-2612100047172465: the link to the small-class issue haikufix-1209 resolves is restored by a commit of its own after the merge, never inside the merge commit; revises dcn-2612100007243389.
+- dcn-2612100047187243: the host hand-out issue's alias-line half waits on step 1, and a tier-word fix landing before step 3 files the rows as their own issue and repoints this intent's lines to it.
+- dcn-2612100047201809: the round-4 security review's build conditions: an unwalled alias launch the block does not list stays refused, the floor value prints as the judge refusal prints its value, and `loop.ReadRecord`'s clause has a test.
+- dcn-2612092117521242 is delivered in part: the table ships with Anthropic's row alone (dcn-2612092139262664), and iss-2612092138550090 completes it with OpenAI's and Gemini's, or the issue its tier-word fix files for the rows if that fix lands before step 3.
 - The repository floor restricts and never selects: which model each class runs, and how hard it works, stay the machine's to say. The trust rule is the restriction class of adr-2611011332427073 (proposed), stated as brief invariant 31, which binds and which nothing enforces for `review.floor` until step 2 ships.
 
 ## What's Out of Scope
 
-- OpenAI and Gemini rows in the vendor table, waiting on iss-2612092138550090.
+- OpenAI and Gemini rows in the vendor table, waiting on iss-2612092138550090 or the issue its tier-word fix files for them.
 - A lookup that runs by itself, on a schedule or at a session's start (adr-38).
 - Resolving an alias to a full id inside abcd for an API or opencode route.
 - A floor on the judge, which no calibrated agent runs yet, or on any role but the two code-review roles.
@@ -142,7 +146,7 @@ Step 3, the vendor table and the lookup:
 | Reviews never fall to small; a vendor's aliases; the repository floor; the freshness lookup | capability | this intent |
 | A repository never picks which model, effort or route a class runs, and may only restrict | trust rule | adr-2611011332427073 (restriction class), and brief invariant 31 |
 | The vendor table's shape, the state's floor field, where the floor is checked | plumbing | the brief's configuration page at the spec's steps |
-| OpenAI and Gemini rows; tier words in the model comparison | later capability | iss-2612092138550090 |
+| OpenAI and Gemini rows; tier words in the model comparison | later capability | iss-2612092138550090 (the rows move to the issue its fix files, if that fix lands before step 3) |
 
 Verdict: SPLIT: the trust rule and the later vendors go to their homes, and the four capability parts stay one intent because the person ruled them three ordered deliveries of one plan (dcn-2612092130585221). Graded in the decomposition-calibration note.
 
