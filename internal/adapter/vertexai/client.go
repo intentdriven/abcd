@@ -150,7 +150,8 @@ var multiRegions = []string{"eu", "us"}
 // person typed to the strict rules: a project id of 6 to 30 lower case
 // letters, digits and '-', a letter first and no '-' last, and a location of
 // the same alphabet whose regional host is a DNS name. A multi-region
-// location is refused, since its host is not the regional shape. No refusal
+// location is refused, since its host is not the regional shape; its
+// refusal names the --base-url route, which the read admits. No refusal
 // quotes either value. Whether an API key is taken on this path is not
 // verified against Vertex; a live check that finds otherwise changes this
 // function and ValidateBaseURL, and no caller.
@@ -160,7 +161,8 @@ func BaseURL(project, location string) (string, error) {
 	}
 	if slices.Contains(multiRegions, location) {
 		return "", errors.New("the location is a multi-region, which Vertex serves on a host of its own rather than a regional one; " +
-			"write the block's base_url by hand for it")
+			"set it up with --api vertex --base-url https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc> " +
+			"in place of --project and --location")
 	}
 	if !locationRe.MatchString(location) {
 		return "", errors.New("the location is not a Vertex location: lower case letters, digits and '-', " +

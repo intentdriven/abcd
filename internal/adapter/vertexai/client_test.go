@@ -479,8 +479,8 @@ func TestTheDerivedAddressIsTheSpecs(t *testing.T) {
 // to 30 lower case letters, digits and '-', a letter first and no '-' last;
 // a location is a lower case region name whose regional host label stays a
 // DNS label; a multi-region location, served on a host of its own, is
-// refused rather than given a regional host that does not exist. Nothing a
-// refusal says quotes the value.
+// refused rather than given a regional host that is not a documented
+// endpoint. Nothing a refusal says quotes the value.
 func TestBaseURLHoldsTheProjectAndLocationToTheirRules(t *testing.T) {
 	for _, tc := range []struct{ project, location string }{
 		{"abcdef", "global"},
@@ -522,6 +522,28 @@ func TestBaseURLHoldsTheProjectAndLocationToTheirRules(t *testing.T) {
 		if (tc.project != "" && len(tc.project) > 2 && strings.Contains(err.Error(), tc.project)) ||
 			(len(tc.location) > 2 && strings.Contains(err.Error(), tc.location)) {
 			t.Errorf("BaseURL(%q, %q) quotes what it was given: %v", tc.project, tc.location, err)
+		}
+	}
+}
+
+// TestAMultiRegionRefusalNamesTheGatewayRoute: the multi-region refusal
+// sends the person to the setup's own --base-url route, which the read
+// admits for the multi-region host and which keeps the verification call,
+// rather than to a block written by hand.
+func TestAMultiRegionRefusalNamesTheGatewayRoute(t *testing.T) {
+	const route = "--api vertex --base-url https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>"
+	for _, loc := range []string{"us", "eu"} {
+		_, err := BaseURL("my-proj", loc)
+		if err == nil || !strings.Contains(err.Error(), route) {
+			t.Errorf("BaseURL(my-proj, %s) = %v, want it to name %q", loc, err, route)
+		}
+		if err != nil && strings.Contains(err.Error(), "by hand") {
+			t.Errorf("BaseURL(my-proj, %s) still sends the person to write the block by hand: %v", loc, err)
+		}
+		// The route it names is one the read admits.
+		base := "https://aiplatform." + loc + ".rep.googleapis.com/v1/projects/my-proj/locations/" + loc
+		if err := ValidateBaseURL(base); err != nil {
+			t.Errorf("ValidateBaseURL(%s) = %v, want the named route admitted", base, err)
 		}
 	}
 }

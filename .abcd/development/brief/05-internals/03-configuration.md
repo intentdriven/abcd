@@ -471,7 +471,10 @@ rather than skipped:
   letters, digits and `-`, a letter first and no `-` last, and a location of
   the same alphabet, a letter first, no `-` last and at most 52 characters, so
   the regional host stays a DNS name; a multi-region location (`us`, `eu`),
-  served on a host of its own, is refused, and its block is written by hand.
+  served on a host of its own, is refused; it is set up instead with `--api
+  vertex --base-url
+  https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`,
+  which the read admits and which keeps the verification call.
   `--base-url` in place of the project and location sets up a gateway, held to
   the vertex shapes above, and the two together are refused. `--model` is
   required, since the kind lists no models, and is refused before the key is

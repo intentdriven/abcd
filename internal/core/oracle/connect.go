@@ -167,10 +167,10 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 		}
 		req.Models = []string{m}
 	}
-	for _, m := range req.Models {
-		if e, denied := Denied(cfg.denylist, m); denied {
-			return ConnectResult{}, fmt.Errorf("oracle adapter: provider %s %s", req.Provider, deniedError(m, e))
-		}
+	// A model picked was offered from the denylist's survivors; the check
+	// stands here too, for a caller that did not run CheckConnect first.
+	if err := checkConnectDenied(req, cfg.denylist); err != nil {
+		return ConnectResult{}, err
 	}
 	res := ConnectResult{Provider: req.Provider, API: req.API, BaseURL: req.BaseURL, Models: append([]string(nil), req.Models...),
 		KeyHome: req.Home, Diagnostics: append([]string(nil), cfg.Diagnostics...)}
@@ -229,18 +229,34 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 
 // CheckConnect refuses, before the key is asked for, a request Connect would
 // refuse on what needs no key: the provider's name, the base URL, the models
-// named, the home and the key's name, the configuration in force, and a
-// provider already configured there. A front door that reads the key from
-// the person runs it first, so nobody pastes a key for a setup that cannot
-// finish. The key itself, absent here, is Connect's to check. For a vertex
-// setup it derives the address first, so the refusals of a project or a
-// location come before the key too.
+// named, the home and the key's name, the configuration in force, a
+// provider already configured there, and a model named that its denylist
+// refuses, for every kind. A front door that reads the key from the person
+// runs it first, so nobody pastes a key for a setup that cannot finish. The
+// key itself, absent here, is Connect's to check. For a vertex setup it
+// derives the address first, so the refusals of a project or a location come
+// before the key too.
 func CheckConnect(req ConnectRequest) error {
 	if err := checkConnect(&req, len(req.Models) == 0 && req.Pick != nil); err != nil {
 		return err
 	}
-	_, err := loadForConnect(req)
-	return err
+	cfg, err := loadForConnect(req)
+	if err != nil {
+		return err
+	}
+	return checkConnectDenied(req, cfg.denylist)
+}
+
+// checkConnectDenied refuses a model named that an oracle.denylist entry in
+// force matches, naming the entry. It needs no key, so CheckConnect runs it
+// before the key is asked for; Connect runs it again on what it will verify.
+func checkConnectDenied(req ConnectRequest, denylist []DenyEntry) error {
+	for _, m := range req.Models {
+		if e, denied := Denied(denylist, m); denied {
+			return fmt.Errorf("oracle adapter: provider %s %s", req.Provider, deniedError(m, e))
+		}
+	}
+	return nil
 }
 
 // loadForConnect reads the configuration in force for a setup and refuses a

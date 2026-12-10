@@ -1812,7 +1812,9 @@ elsewhere, say); `--env` stays open.
 project and the location, `global` unless named: Vertex's global address for
 `global`, and the location's regional address otherwise. The project id is 6
 to 30 lower case letters, digits and `-`, a letter first; a multi-region
-location (`us`, `eu`) is refused, and its block is written by hand. A
+location (`us`, `eu`) is refused: set it up with `--api vertex --base-url
+https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`
+in place of `--project` and `--location`, which keeps the verification call. A
 gateway in front of Vertex is given with `--base-url` in place of `--project`
 and `--location`, never beside them, and must be of a Vertex address's shape.
 `--model` is required (the kind lists no models, so no list is offered at a
