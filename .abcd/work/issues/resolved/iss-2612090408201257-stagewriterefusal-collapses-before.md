@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/guard/stagewrites.go"
 remedy: "judge the link-resolved form, walked component by component as the kernel walks it, as well as the collapsed one, and refuse where either leaves the allowed directories or where the two name different files, with a test that builds its path by joining strings and fails first"
+resolution: "StageWriteRefusal and the approver's critical-removal check now also judge the path walked as the kernel walks it, a .. after a link stepping up from where the link leads, and the stage write refuses where the collapsed and walked forms name different files (dcn-2612091916257170)"
+impact: fix
 ---
 
 StageWriteRefusal collapses .. before resolving links, so a path through an in-tree link to the tree root then .. judges inside the tree while the kernel reaches outside

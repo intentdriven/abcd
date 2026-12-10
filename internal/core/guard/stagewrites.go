@@ -631,8 +631,13 @@ func firstOf(names []string, holds func(string) bool) string {
 // when it may: such a stage writes only in dirs, its working tree and run
 // directories, and nothing there the approver protects, no gate file, and no
 // record its work does not declare. A path that is no absolute one, or whose last
-// part is a link, is refused, and both the path as written and where it really
-// lands are judged.
+// part is a link, is refused. The path is judged collapsed, where that collapsed
+// form really lands, and walked as the kernel walks it, a `..` after a link stepping
+// up from where the link leads (kernelWalk); either form outside the allowed
+// directories refuses it, and so do two forms that name different files, since
+// which one a host's file tool opens is the host's choice
+// (dcn-2612090408373982). Forms that differ only as text, as a write under a
+// linked folder does, name one file and stay open.
 func StageWriteRefusal(dirs, declared []string, path string) string {
 	if !filepath.IsAbs(path) {
 		return "a drive's stage's file tool names a file by its full path"
@@ -642,10 +647,20 @@ func StageWriteRefusal(dirs, declared []string, path string) string {
 	}
 	fold := approveFoldsCase()
 	clean := filepath.Clean(path)
-	if fi, err := os.Lstat(clean); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		return "a drive's stage does not write through a link"
+	for _, p := range []string{clean, path} {
+		if fi, err := os.Lstat(p); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return "a drive's stage does not write through a link"
+		}
 	}
-	for _, candidate := range []string{clean, fsutil.RealExistingPath(clean)} {
+	walked, ok := kernelWalk(path)
+	collapsed, okc := kernelWalk(clean)
+	if !ok || !okc {
+		return "a drive's stage does not write through more links than the kernel follows"
+	}
+	if !sameFileNamed(walked, collapsed, fold) {
+		return "a drive's stage writes no path whose spelling, collapsed and walked as the kernel walks it, names two different files"
+	}
+	for _, candidate := range []string{clean, fsutil.RealExistingPath(clean), walked} {
 		inside := false
 		for _, d := range dirs {
 			for _, dir := range []string{filepath.Clean(d), fsutil.RealExistingPath(filepath.Clean(d))} {
@@ -669,8 +684,10 @@ func StageWriteRefusal(dirs, declared []string, path string) string {
 	if facts.hooksUnread != "" {
 		return "a drive's stage writes nothing the guard cannot check against the hooks directories git runs here, and " + facts.hooksUnread
 	}
-	if name, ok := facts.protects(pathUse{path: clean, ok: true, written: path}); ok {
-		return "a drive's stage does not write " + fsutil.DisplayPath(name) + ", which is protected"
+	for _, p := range []string{clean, walked} {
+		if name, ok := facts.protects(pathUse{path: p, ok: true, written: path}); ok {
+			return "a drive's stage does not write " + fsutil.DisplayPath(name) + ", which is protected"
+		}
 	}
 	return ""
 }
