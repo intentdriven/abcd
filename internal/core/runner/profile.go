@@ -219,7 +219,7 @@ func DriveProfile(home, name string) (Profile, error) {
 
 // userSettingsOnly names the harness's user settings layer alone, leaving out
 // the project and local layers of the working tree a launch runs in. Every
-// Claude launch abcd starts passes it, walled or not.
+// launch the runner starts for a role passes it, walled or not.
 const userSettingsOnly = "--setting-sources=user"
 
 // harnessGuards are where a walled launch's harness may not lie: the profile, the

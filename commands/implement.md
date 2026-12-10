@@ -361,7 +361,8 @@ implement load --wait` or `--race-gate` waiter queued at the load gate (read
 from the process table every thirty seconds), so a role queued behind other
 preflights is not killed for the machine's wait, up to the bound again: a run
 lasts at most twice its bound, and a kill says how long it waited there. The claude runner runs in print
-mode, with `--bare` when a session steps the run, and under `abcd drain --drive`
+mode, with `--bare` and the person's own settings alone
+(`--setting-sources=user`) when a session steps the run, and under `abcd drain --drive`
 on the drive's profile with that profile's own settings alone
 (`--setting-sources=user` and `--strict-mcp-config`, abcd's hooks there on), so
 in either case the repository's hooks, plugins and configured servers do

@@ -164,7 +164,7 @@ func (c *ClaudeCLI) args(req Request, synced []byte) []string {
 		"--output-format", "stream-json", "--verbose",
 		"--no-session-persistence",
 		// The person's own settings alone: the working tree's project and
-		// local layers are the repository's, not the person's.
+		// local layers are left out, as the walled profile leaves them out.
 		userSettingsOnly,
 		"--permission-mode", mode,
 	}
