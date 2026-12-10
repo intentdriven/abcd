@@ -29,6 +29,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
@@ -183,10 +184,22 @@ type Input struct {
 	// Table is the resolved table the row is drawn from; nil draws the
 	// bundled table.
 	Table *Table `json:"-"`
-	// View is the table's column being drawn; "" draws the facilitator's
-	// working by hand, the one view step 1 of spc-2611281205023617 draws
-	// (the view follows the chip from its step 2).
+	// View is the table's column being drawn; "" draws the view the chip
+	// gives (viewFor), which is what Compose sets.
 	View View `json:"-"`
+	// StateSince is when the mode store's word was written, which dates its
+	// block (decision 26); zero where it is not known.
+	StateSince time.Time `json:"-"`
+	// Now is the time the block's age is counted to; the render reads no
+	// clock of its own. Zero renders `waiting` with no age.
+	Now time.Time `json:"-"`
+	// Blocks are the blocks the sources behind the block seam report beyond
+	// the mode store's own.
+	Blocks []Block `json:"-"`
+	// Reviews are the reviews people owe, from the review rung's source.
+	Reviews []Review `json:"-"`
+	// Building is true while any build runs, from the builds rung's source.
+	Building bool `json:"-"`
 }
 
 // deEmphasis is the colour every bracket, the checkout and the pull request
@@ -219,21 +232,31 @@ func renderRow(in Input, set Settings) Row {
 	if t == nil {
 		t = bundled
 	}
+	chip := chooseChip(in)
 	v := in.View
 	if v == "" {
-		v = ViewFacilitatorHuman
+		v = viewFor(chip, in.Merging.State)
 	}
+	// `waiting` renders where the chip's block waits on a person and the
+	// view shows the part; the chip's word is red exactly while it does.
+	waiting := chip.Waiting && isShown(t, set, KeyWaiting, v)
 	row := Row{Elements: make([]Element, 0, len(t.Order)), sep: t.Separator}
 	for _, k := range t.Order {
 		if k == KeyPresence {
-			// The badge leads, and nothing abcd owns precedes it (ac-1). It is
+			// The chip leads, and nothing abcd owns precedes it (ac-1). It is
 			// placed from inside the ordered walk rather than prepended
 			// afterwards, so its position is the SAME fact as every other
 			// element's: move it in the order and it moves in the row.
-			row.Elements = append(row.Elements, renderBadge(in.State, set.Presence))
+			row.Elements = append(row.Elements, renderChip(chip, set.Presence, waiting))
 			continue
 		}
 		if !isShown(t, set, k, v) {
+			continue
+		}
+		if k == KeyWaiting {
+			if waiting {
+				row.Elements = append(row.Elements, waitingElement(t.Word(k, v, "label"), chip, in.Now, set.Theme))
+			}
 			continue
 		}
 		if el, ok := renderElement(k, in, set, t, t.Cell(k, v)); ok {

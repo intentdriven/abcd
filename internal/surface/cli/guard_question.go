@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/mode"
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -149,6 +151,9 @@ type questionReads struct {
 	state question.State
 	root  string
 	mode  mode.State
+	// session is the asking session's id, which the marker's session file
+	// names for the session-start reset (spc-2611281205023617 decision 36).
+	session string
 }
 
 // questionState makes every store read the question gate's decision takes
@@ -160,7 +165,7 @@ type questionReads struct {
 // It writes nothing; a store it cannot read is named in the state, never
 // fatal.
 func questionState(cmd *cobra.Command, cwd, sessionID string) questionReads {
-	r := questionReads{mode: mode.Managed}
+	r := questionReads{mode: mode.Managed, session: sessionID}
 	r.state.Away, r.state.AwayErr = awayAtQuestion(cwd, sessionID)
 	r.state.Verbs = verbsOf(cmd.Root())
 	questionLimitsAt(cwd, &r.state)
@@ -395,7 +400,7 @@ func actOnQuestionVerdict(cmd *cobra.Command, reads questionReads, v question.Ve
 		// be set no longer names the mode in force, so the answer clears it
 		// and leaves the mode alone (mode.ResetOnAnswer), while a mode set
 		// with no marker would stay parked with nothing left to reset it.
-		if err := mode.MarkQuestionOpen(reads.root, want); err != nil {
+		if err := mode.MarkQuestionOpen(reads.root, want, reads.session); err != nil {
 			return questionFailOpen(stderr, "the question could not be marked open, so the mode was not set from its chip and will not reset on the answer (%s)", err)
 		}
 		if want != reads.mode {
@@ -427,7 +432,7 @@ func markUncheckedOpen(stderr io.Writer, reads questionReads) error {
 	if !namesSomebody(reads) {
 		return nil
 	}
-	if err := mode.MarkQuestionOpen(reads.root, reads.mode); err != nil {
+	if err := mode.MarkQuestionOpen(reads.root, reads.mode, reads.session); err != nil {
 		// The question was never abcd's to check, so it ran as any other
 		// tool's does; what failed is the reset, and only that is said, on
 		// exit 1, loud and never blocking.
@@ -456,7 +461,7 @@ func markRefusedOpen(reads questionReads) string {
 	if !namesSomebody(reads) {
 		return ""
 	}
-	if err := mode.MarkQuestionOpen(reads.root, reads.mode); err != nil {
+	if err := mode.MarkQuestionOpen(reads.root, reads.mode, reads.session); err != nil {
 		return "\nabcd guard: the mode, " + string(reads.mode) + ", could not be marked for reset at " + mode.QuestionOpenRelPath +
 			", so the next message will not return it to managed (" + termsafe.Sanitize(scrubPaths(err)) + ")."
 	}
@@ -937,5 +942,72 @@ func resetModeOnAnswer(w io.Writer, cwd string) {
 		fmt.Fprintf(w, "abcd mode: after the question, %s\n", termsafe.Sanitize(scrubPaths(err)))
 	case reset:
 		fmt.Fprintln(w, "abcd mode: the question was answered, so the mode is reset to managed")
+	}
+}
+
+// resetModeAtSessionStart is the session-start hook's reset
+// (spc-2611281205023617 decisions 34 and 36; iss-2609291032194222): a mode an
+// agent's admitted question set goes back to managed when the session that
+// asked is this one (a resume, whose question tool call is gone) or is no
+// longer live, and a question another live session holds stays with its age.
+// The live sessions are the occupancy markers whose hosts still run, read
+// only where the answer turns on them; where they cannot be read, nothing is
+// reset. A sub-agent's start is not a new session and resets nothing. One
+// line on stderr says what moved, as the answer's reset says it; nothing goes
+// to stdout, and every failure is named and never stops the session.
+func resetModeAtSessionStart(w io.Writer, in hookInput, cwd string) {
+	if in.AgentID != "" {
+		return
+	}
+	root, err := mode.Root(cwd)
+	if err != nil {
+		return
+	}
+	live := func() (mode.LiveSessions, error) {
+		m, ok := sessionNameMachine()
+		if !ok || m.Home == "" {
+			return mode.LiveSessions{}, errors.New("no session table on this machine")
+		}
+		sessions, err := occupancy.Live(m.Home, m.ReadTable)
+		if err != nil {
+			return mode.LiveSessions{}, err
+		}
+		here := sameCheckout(root)
+		var out mode.LiveSessions
+		for _, s := range sessions {
+			out.IDs = append(out.IDs, s.ID)
+			if here(s.Checkout) {
+				out.InCheckout = append(out.InCheckout, s.ID)
+			}
+		}
+		return out, nil
+	}
+	reset, err := mode.ResetAtSessionStart(root, in.SessionID, live)
+	switch {
+	case err != nil:
+		fmt.Fprintf(w, "abcd mode: at the session start, %s\n", termsafe.Sanitize(scrubPaths(err)))
+	case reset:
+		fmt.Fprintln(w, "abcd mode: the question asked before this session started was left unanswered, so the mode is reset to managed")
+	}
+}
+
+// sameCheckout reports whether a checkout an occupancy marker names is root:
+// the marker holds the path with its symlinks resolved, so root is compared
+// resolved, and as the same directory where the two are spelt otherwise.
+func sameCheckout(root string) func(string) bool {
+	want := root
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		want = real
+	}
+	wantInfo, wantErr := os.Stat(want)
+	return func(checkout string) bool {
+		if checkout == want {
+			return true
+		}
+		if wantErr != nil {
+			return false
+		}
+		fi, err := os.Stat(checkout)
+		return err == nil && os.SameFile(fi, wantInfo)
 	}
 }

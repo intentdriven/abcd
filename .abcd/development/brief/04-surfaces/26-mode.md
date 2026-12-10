@@ -3,8 +3,11 @@
 `/abcd:mode` holds two facts the agent loop is judged by. The first is the
 waiting-on state behind the status line's badge: `managed`, `facilitator` or
 `product-thinker`, stored per checkout at `.abcd/.work.local/mode`, printed by
-bare `abcd mode` and set by `abcd mode <state>` (itd-200, spc-70). The badge,
-who sets it and when it resets are described with the board that shows it, in
+bare `abcd mode` and set by `abcd mode <state>` (itd-200, spc-70); the file's
+modification time dates the wait, and setting the word already stored writes
+nothing, so its age holds. The badge,
+who sets it and when it resets (on the answer, and at a session start once
+the asking session has ended) are described with the board that shows it, in
 [`08-abcd.md`](08-abcd.md) ("The presence line" and "The badge is true at
 every stop"). The second is the away mode, below: the person's word that they
 are away and sessions should work on (itd-2610180912189125,

@@ -235,10 +235,19 @@ an unmanaged repository the line is absent and the field omitted. It is not
 
 **The presence line** (itd-200, spc-70) adds to the four fields: in a repository abcd manages, the text render carries a
 `presence:` line and the JSON a `statusline` object, both the plain form of the
-same row the host's status line shows — the badge first (`abcd-managed`,
-`waiting on the technical facilitator`, `waiting on the product thinker`), the
-prompts count while any wait, then the repository and the branch, as
-`repository:branch`. The `facilitator:`
+same row the host's status line shows — the chip first, naming one role at a
+time (spc-2611281205023617 step 2): the role of the oldest answer that blocks
+(`technical facilitator` or `product thinker`, from the state `abcd mode`
+stores, dated by its file's modification time), else `building ...` while
+builds run, else `abcd-managed`; then `waiting` and the answer's age
+(`waiting 2h`), red with no background and the chip's word red with it, where
+the answer blocks and `facilitator.mode` resolves to `human` or is not read,
+and never under `auto`; then the prompts count while any wait, then the
+repository and the branch, as `repository:branch`. The view the row is drawn
+in follows the chip and the mode: the product thinker's while the chip names
+them for a block, which leaves out the model, the context, the agents and the
+pull requests, else the facilitator's working by hand or under `auto`; a
+pending review turns the chip, never the view, and no setting chooses a role. The `facilitator:`
 element (key `merging`), the session name and the record's counts are hidden by
 the bundled table (spc-2611281205023617 decision 40) and show only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
@@ -272,8 +281,9 @@ the user-level setting has switched the status line off, and it never runs the
 previous status command that `abcd statusline` falls back to.
 
 **The badge is true at every stop** (itd-2609212130146198,
-spc-2609212139593041). The badge reads exactly one of its three labels and
-never the bare tool name, and its colour ends at the badge: the closing
+spc-2609212139593041). The badge, the chip since spc-2611281205023617, reads
+exactly one of its labels and never the bare tool name, and its colour ends at
+the badge: the closing
 sequence restores the default foreground and background and nothing else, so
 the rest of the row keeps whatever styling the host gives it. The two moments
 the badge must change are two moments the hooks already see. Before abcd's
@@ -299,7 +309,17 @@ cleared and the state left as set. A state store the reset cannot read is no
 evidence of a state set since, so it is reset to managed all the same. With no
 marker neither hook changes anything, so a state the human set by hand survives
 the message they type next, and `abcd mode <state>` clears a marker naming
-another state, keeping one naming the state it sets. At a stop that is not a question the agent sets the
+another state, keeping one naming the state it sets. The guard names the
+asking session in a second file beside the marker, `question_open_session`,
+written after it and cleared after it; the marker itself stays one word, so
+an older release reads it unchanged. A session start runs the same reset
+(spc-2611281205023617 decisions 34 and 36; iss-2609291032194222) where the
+session that asked is the one starting or is no longer live, so a question a
+crash, a killed terminal or a clear left open does not park the state for
+good; a question another live session holds stays, with its age, and so does
+a state set by hand. A marker with no session file beside it, or one older
+than it, resets only where no other live session started in the checkout,
+and nothing resets where the live sessions cannot be read. At a stop that is not a question the agent sets the
 state itself with `abcd mode`, naming whom it addresses. A repository abcd
 does not manage, or one without the local tier, has no badge, and its
 questions are still held to their limits by the guard hook ([`17-guard.md`](17-guard.md)); there the mode is neither read nor set.

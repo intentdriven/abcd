@@ -264,8 +264,8 @@ func TestRenderBadgeStates(t *testing.T) {
 		wantPlain string
 	}{
 		{state: StateManaged, wantPlain: "abcd-managed"},
-		{state: StateFacilitator, wantPlain: "waiting on the technical facilitator"},
-		{state: StateProductThinker, wantPlain: "waiting on the product thinker"},
+		{state: StateFacilitator, wantPlain: "technical facilitator"},
+		{state: StateProductThinker, wantPlain: "product thinker"},
 	}
 	seen := map[string]State{}
 	for _, tc := range cases {
@@ -312,15 +312,16 @@ func TestRenderUnknownStateFallsBackToManaged(t *testing.T) {
 }
 
 // TestBadgeNeverReadsABareTag is itd-2609212130146198 criterion 1: in a
-// managed repository the badge reads exactly one of the three labels, whatever
+// managed repository the chip reads exactly one of its labels, whatever
 // the state that reaches the render, and never the bare tool name — a bare
 // "abcd" says the tool is present but not that the repository is managed or
 // that anybody is waiting (iss-2609170627427239).
 func TestBadgeNeverReadsABareTag(t *testing.T) {
 	labels := map[string]bool{
-		"abcd-managed":                         true,
-		"waiting on the product thinker":       true,
-		"waiting on the technical facilitator": true,
+		"abcd-managed":          true,
+		"building ...":          true,
+		"product thinker":       true,
+		"technical facilitator": true,
 	}
 	for _, st := range []State{StateManaged, StateFacilitator, StateProductThinker, State(""), State("nonsense")} {
 		in := fullInput(t)
@@ -330,7 +331,7 @@ func TestBadgeNeverReadsABareTag(t *testing.T) {
 			t.Fatalf("%q: no badge element", st)
 		}
 		if !labels[badge.Plain] {
-			t.Errorf("state %q renders the badge %q, which is not one of the three labels", st, badge.Plain)
+			t.Errorf("state %q renders the chip %q, which is not one of its labels", st, badge.Plain)
 		}
 		if strings.TrimSpace(stripANSI(badge.Rendered)) != badge.Plain {
 			t.Errorf("state %q: the rendered badge reads %q, not its label %q", st, stripANSI(badge.Rendered), badge.Plain)
@@ -712,17 +713,18 @@ func stripANSI(s string) string {
 }
 
 // TestRoleBadgeWordsAreTheModeVocabulary (iss-2609260100396332): the role
-// badges carry mode's own "waiting on …" words rather than a copy of them, so
-// the badge and every other front door that names the owed person cannot drift
-// apart.
+// chips carry mode's own role names rather than a copy of them, so the chip
+// and every other front door that names the owed person cannot drift apart;
+// `waiting` is a part of its own beside the chip (spc-2611281205023617
+// step 2), where the old badge read mode's "waiting on …" phrase.
 func TestRoleBadgeWordsAreTheModeVocabulary(t *testing.T) {
 	for _, st := range []State{StateFacilitator, StateProductThinker} {
-		want := st.WaitingOn()
+		want := st.Addressee()
 		if want == "" {
-			t.Fatalf("%s.WaitingOn() is empty; a role state owes somebody an answer", st)
+			t.Fatalf("%s.Addressee() is empty; a role state owes somebody an answer", st)
 		}
-		if got := renderBadge(st, Pair{}).Plain; got != want {
-			t.Errorf("badge for %s = %q, want mode's %q", st, got, want)
+		if got := renderChip(Chip{Kind: ChipRole, Role: st}, Pair{}, false).Plain; got != want {
+			t.Errorf("chip for %s = %q, want mode's %q", st, got, want)
 		}
 	}
 	if got := StateManaged.WaitingOn(); got != "" {

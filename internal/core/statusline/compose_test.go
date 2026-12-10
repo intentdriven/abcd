@@ -107,7 +107,7 @@ func TestComposeReadsTheThreeInputs(t *testing.T) {
 	if res.State != StateProductThinker {
 		t.Errorf("State = %q, want %q", res.State, StateProductThinker)
 	}
-	if res.Row.Elements[0].Key != KeyPresence || res.Row.Elements[0].Plain != "waiting on the product thinker" {
+	if res.Row.Elements[0].Key != KeyPresence || res.Row.Elements[0].Plain != "product thinker" {
 		t.Errorf("the badge is not element one: %+v", res.Row.Elements[0])
 	}
 	if got := plainOf(t, res.Row, KeyCheckout); got != filepath.Base(root)+":main" {

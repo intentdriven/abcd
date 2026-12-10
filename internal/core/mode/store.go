@@ -1,11 +1,13 @@
 package mode
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -77,12 +79,37 @@ func ReadAt(repoRoot string) (State, error) {
 // that holds a budget (the status line); a context that ends first is an
 // error, never Managed.
 func ReadAtContext(ctx context.Context, repoRoot string) (State, error) {
+	s, _, err := ReadSinceAtContext(ctx, repoRoot)
+	return s, err
+}
+
+// ReadSinceAtContext is ReadAtContext with the time the stored word was last
+// written: the store file's modification time, which dates a block
+// (spc-2611281205023617 decision 26). SetAt writes nothing when the word
+// being set is the one already stored, so a re-set keeps the time. An absent
+// store reads as Managed with the zero time.
+func ReadSinceAtContext(ctx context.Context, repoRoot string) (State, time.Time, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
-		return "", fmt.Errorf("opening the checkout to read %s: %w", StoreName, err)
+		return "", time.Time{}, fmt.Errorf("opening the checkout to read %s: %w", StoreName, err)
 	}
 	defer root.Close()
+	s, err := readIn(ctx, root, repoRoot)
+	if err != nil || s == Managed {
+		return s, time.Time{}, err
+	}
+	// The stat follows the read through the same root, so it names the file
+	// just read; a rename between the two dates the newer word, which is the
+	// word a later read returns.
+	var since time.Time
+	if fi, err := root.Lstat(FileRelPath); err == nil {
+		since = fi.ModTime()
+	}
+	return s, since, nil
+}
 
+// readIn reads the stored word through an open root.
+func readIn(ctx context.Context, root *os.Root, repoRoot string) (State, error) {
 	// Resolved inside the os.Root so a symlinked ANCESTOR — `.abcd` or
 	// `.work.local` committed as a symlink out of the tree — cannot walk the read
 	// outside the checkout. A path that escapes the root is not an fs.ErrNotExist,
@@ -116,9 +143,14 @@ func ReadAtContext(ctx context.Context, repoRoot string) (State, error) {
 //
 // The write itself is a whole-file replacement through fsutil's atomic writer, so
 // the rename is the commit point and a concurrent reader sees either the old
-// state or the new one, never a half-written word. It needs no lock because it
-// reads nothing first: two writers race to a well-formed file, and the later
-// rename wins.
+// state or the new one, never a half-written word. It needs no lock: two
+// writers race to a well-formed file, and the later rename wins.
+//
+// Setting the word already stored writes nothing, so the file's modification
+// time, which dates a block on the status line (spc-2611281205023617 decision
+// 26), holds across a re-set: a loop that parks on the same person again has
+// not started a new wait. The comparison is of the file's exact bytes, read as
+// a regular file within the store's cap; anything else is written over.
 func SetAt(repoRoot string, s State) error {
 	if !s.Valid() {
 		return unknown(s)
@@ -138,7 +170,11 @@ func SetAt(repoRoot string, s State) error {
 			ErrNoLocalTier, TierRelPath, StoreName)
 	}
 
-	if err := fsutil.WriteFileAtomicInRoot(root, FileRelPath, []byte(string(s)+"\n"), storePerm); err != nil {
+	want := []byte(string(s) + "\n")
+	if held, err := fsutil.ReadGuardedInRoot(root, FileRelPath, maxStoreBytes); err == nil && bytes.Equal(held, want) {
+		return nil
+	}
+	if err := fsutil.WriteFileAtomicInRoot(root, FileRelPath, want, storePerm); err != nil {
 		return fmt.Errorf("writing %s at %s: %w", StoreName, FileRelPath, err)
 	}
 	return nil
