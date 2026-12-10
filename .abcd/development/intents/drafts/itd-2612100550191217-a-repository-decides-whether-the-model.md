@@ -15,7 +15,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> A repository decides whether the model that wrote a change may review it: a setting in its .abcd/config.json, off by default, replaces the fixed rule that a model never reviews its own work; abcd's own repository turns it on; and when the setting is on and the repository's model floor leaves no other model at the reviewer's tier, the run stops with one line naming the floor and the setting, rather than searching for a reviewer it can never have. Today the fixed rule and a repository floor can together make every review impossible, as happened on 10 December when the only other top-tier model ran out of credit. Ruled in dcn-2612100550191154.
+> A repository decides whether the model that wrote a change may review it. A setting in its .abcd/config.json, the self-review rule, replaces abcd's fixed rule: when it is on, the writer's model may not review its own change. It is off by default, and abcd's own repository turns it on. Where the rule is on and the repository's model floor leaves no other model at the reviewer's tier, a second setting, the self-review fallback (on by default), lets the writer's model review but holds the change from landing, shown as waiting for review, until another account re-reviews it through the hand-over of itd-2612100555112643; with the fallback off, the run stops with one line naming the floor and both settings, rather than searching for a reviewer it can never have. Today the fixed rule and a repository floor can together make every review impossible, as happened on 10 December when the only other top-tier model ran out of credit. Ruled in dcn-2612100550191154 and dcn-2612100557383103.
 
 ## Why This Matters
 
@@ -40,7 +40,3 @@ _None recorded yet._
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
-
-
-Addendum (10 December): a second setting, on by default, lets the writer's own model review when no allowed reviewer is available, holding the change from landing until another account re-reviews it through itd-2612100555112643; the run stops only when that setting is off. See the decision of the same day that amends dcn-2612100550191154. The two intents are planned together.
-A held change is shown as waiting for review.
