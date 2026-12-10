@@ -76,6 +76,21 @@ func TestRecordsOnlyClassifiesARecordTierChange(t *testing.T) {
 	}
 }
 
+// TestRecordsOnlyReadsNoBaseItInherited (iss-2612100549034514): a drive's
+// preflight exports ABCD_RECORDS_ONLY_BASE, origin's tip, to every step, and
+// that commit is in no fixture; a test's classifier takes a base only where
+// the test passes one, so a records change still reads as records-only
+// against the fixture's own origin/main.
+func TestRecordsOnlyReadsNoBaseItInherited(t *testing.T) {
+	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
+	r := recordsRepo(t)
+	r.Write(".abcd/work/issues/open/iss-2.md", "two\n")
+	r.Commit("records")
+	if out, ok := recordsOnly(t, r); !ok || !strings.Contains(out, "merge base with origin/main, "+r.Git("rev-parse", "origin/main")+",") {
+		t.Fatalf("under an inherited base = %v, %q; want records-only against origin/main", ok, out)
+	}
+}
+
 // TestRecordsOnlyRunsEverythingElseInFull: the classifier is fail-closed. A
 // code change mixed into a records change, a path outside the two tiers (the
 // docs and the conventions file included, which CI's own classifier treats
