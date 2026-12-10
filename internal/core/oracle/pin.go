@@ -41,6 +41,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/layered"
 )
@@ -220,15 +221,20 @@ type readback struct {
 
 // readGeneration reads OpenRouter's record of res through client, the one
 // the call used: never off OpenRouter, never without the id the response
-// named. Its failure is the outcome's reason, never the call's.
-func readGeneration(ctx context.Context, client *openaiapi.Client, p Provider, res openaiapi.Result) readback {
+// named, and never through a client whose kind cannot read one back (the
+// readback is a generationReader's, kinds.go). Its failure is the outcome's
+// reason, never the call's.
+func readGeneration(ctx context.Context, client modelapi.Client, p Provider, res modelapi.Result) readback {
+	gr, reads := client.(generationReader)
 	switch {
 	case !isOpenRouter(p.BaseURL):
 		return readback{state: ReadbackFailed, reason: "the provider is not OpenRouter, which alone keeps a generation record"}
 	case res.GenerationID == "":
 		return readback{state: ReadbackFailed, reason: "the answer named no generation id to read the record of"}
+	case !reads:
+		return readback{state: ReadbackFailed, reason: "the provider's api kind reads no generation record back"}
 	}
-	g, err := client.Generation(ctx, res.GenerationID)
+	g, err := gr.Generation(ctx, res.GenerationID)
 	if err != nil {
 		return readback{state: ReadbackFailed, reason: err.Error()}
 	}

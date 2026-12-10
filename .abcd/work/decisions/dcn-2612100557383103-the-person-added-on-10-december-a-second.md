@@ -1,0 +1,7 @@
+---
+id: dcn-2612100557383103
+slug: the-person-added-on-10-december-a-second
+date: 2026-12-10
+on_auto: true
+---
+2026-12-10 — The person added on 10 December a second repository setting, the self-review fallback, on by default. It acts only where the self-review rule of dcn-2612100550191154 is on and no other model at the reviewer's tier is available: the build carries on and the writer's own model reviews the change, and that change is always held from landing, shown as waiting for review, until another account has re-reviewed it (and fixed it where needed). The hold comes with the fallback itself, whatever the cross-account sign-off setting of itd-2612100555112643 says, so the rule is never relaxed into a change landing on its writer's review alone; the re-review uses that intent's hand-over. With the fallback off, the run stops as dcn-2612100550191154 says. Grounds: it keeps the best review available and keeps building, while the self-review rule still holds at landing. Consequences: the two intents are planned together; a repository with no second account keeps each such change held until one reviews it; and While every account pushes as one forge user, the re-review by another account guards against mistakes, not against anyone who holds the shared credentials, who could write the second review themselves; it becomes a trust boundary only once the accounts push as different forge users and the forge's own required-approval rule backs it. Reversal: turn the fallback off per repository, or change its default, as its own decision.
