@@ -328,37 +328,28 @@ var stagesWritten sync.Map
 
 // personDeclarations are the machine files that decide what abcd runs. A person
 // who edits what a drive holds of one stops it running: the next start reads the
-// edit. Each is held whole but configDeclaration, held by the parts the drive
-// reads once (heldConfigKeys).
+// edit. Each is held whole but configDeclaration, held member by member, all but
+// takenPerRun.
 var personDeclarations = []string{configDeclaration, "rules.json", "oracle-routing.json", "dogfood-roots", "trusted-roots", "local-transcript-roots"}
 
-// configDeclaration is the machine's configuration file, held by its parts.
+// configDeclaration is the machine's configuration file, held by its members.
 const configDeclaration = "config.json"
 
-// heldConfigKeys are the parts of the machine's config.json a drive reads once,
-// before its first stage, and holds for its whole length (dcn-2612092123283539),
-// each with where it is read:
+// takenPerRun are the top-level members of the machine's config.json a recorded
+// decision names as taken at the next run start, which an edit of under a running
+// drive stops nothing (dcn-2612100004130262, revising dcn-2612092123283539): models,
+// the class map (models.classes) and the effort (models.effort), and review, the
+// review set (review.reviewers, review.judge, review.max_reviewers), each read
+// again as a run starts.
 //
-//   - runner, roles and ledger: Load, which the drive's start reads its runner
-//     configuration through (runner.claude, runner.opencode, runner.fallback_host,
-//     runner.local_servers; roles.<role>.runner and roles.<role>.timeout; the launch
-//     ledger's retention), every lane launching on that Config;
-//   - oracle.api (the provider blocks), oracle.denylist,
-//     oracle.bundled_context_providers, oracle.roles and oracle.judgements:
-//     oracle.LoadAPI, read through Load at the start and once more through the
-//     loop's LoadTiering, for the model-tier routing, as the drive's loop begins;
-//   - oracle.review and oracle.rp: oracle.LoadReview, read once through the loop's
-//     LoadReviewRoute as the drive's loop begins.
-//
-// Everything else in the file is read again where it is used: the class map
-// (models.classes), models.effort and the review set (review.*) as each run starts,
-// and the drain's and the gates' settings at each move, so an edit of one is taken
-// there and stops nothing.
-var heldConfigKeys = []string{
-	"runner", "roles", "ledger",
-	"oracle.api", "oracle.denylist", "oracle.bundled_context_providers", "oracle.roles", "oracle.judgements",
-	"oracle.review", "oracle.rp",
-}
+// Every other member is held, whether the drive reads it once (runner, roles,
+// ledger and the oracle.* settings, read before its first stage) or where it is
+// used (facilitator.mode at each arming, land.* at each landing, drain and pace as
+// a drain begins): a lane's own code runs as the person and could otherwise change
+// what runs after it with no stop, and a member added later is held without anyone
+// remembering a list. A member a person wants to edit under a running drive joins
+// this list only by a recorded decision.
+var takenPerRun = []string{"models", "review"}
 
 // wallLoaded are what a launch would load from the walled directory beside its
 // settings. Each must stay absent or empty.
@@ -593,30 +584,15 @@ const syncedRefusal = ", a plugin synced from the account into the drive's login
 	"and if the check still refuses it, turn the plugin off in the account, which syncs it into every login"
 
 // declaredPart is one part of the person's machine declarations a drive holds: a
-// file whole, key "", or one of heldConfigKeys in configDeclaration.
+// file whole, key "", or a top-level member of configDeclaration.
 type declaredPart struct{ file, key string }
 
-// declaredParts are every part a drive may hold, in the order a change is named:
-// each file in personDeclarations, configDeclaration whole (held only where it cannot
-// be read as a JSON object) and then by each held key.
-func declaredParts() []declaredPart {
-	var out []declaredPart
-	for _, name := range personDeclarations {
-		out = append(out, declaredPart{file: name})
-		if name == configDeclaration {
-			for _, k := range heldConfigKeys {
-				out = append(out, declaredPart{file: name, key: k})
-			}
-		}
-	}
-	return out
-}
-
 // declaredNow reads what a drive holds of the person's machine declarations: each
-// file's hash, but configDeclaration's held keys, each by its value in a canonical
-// form, so an edit of another part, or a rewrite that keeps the held values, leaves
-// them as they were. A configDeclaration that does not read as one JSON object with no
-// key twice is held whole, as the other files are. An absent part is "".
+// file's hash, but configDeclaration's members, all but takenPerRun, each by its
+// value in a canonical form, so an edit of a member taken per run, or a rewrite that
+// keeps the held values, leaves them as they were. A configDeclaration that does not
+// read as one JSON object with no key twice is held whole, as the other files are.
+// An absent part has no entry.
 func declaredNow(p Profile) map[declaredPart]string {
 	out := map[declaredPart]string{}
 	for _, name := range personDeclarations {
@@ -638,9 +614,8 @@ func declaredNow(p Profile) map[declaredPart]string {
 	return out
 }
 
-// heldConfigParts is the canonical JSON of each of heldConfigKeys raw holds, by key;
-// false when raw is not one JSON object with no key twice. A key whose path runs
-// through a value that is not an object is held as that value, marked so.
+// heldConfigParts is the canonical JSON of each top-level member raw holds but
+// takenPerRun, by name; false when raw is not one JSON object with no key twice.
 func heldConfigParts(raw []byte) (map[string]string, bool) {
 	if jsonstrict.NoDuplicateKeys(raw) != nil {
 		return nil, false
@@ -654,23 +629,11 @@ func heldConfigParts(raw []byte) (map[string]string, bool) {
 		return nil, false
 	}
 	out := map[string]string{}
-	for _, k := range heldConfigKeys {
-		var at any = doc
-		found := true
-		for _, seg := range strings.Split(k, ".") {
-			m, isObject := at.(map[string]any)
-			if !isObject {
-				at = []any{"not an object", at}
-				break
-			}
-			if at, found = m[seg]; !found {
-				break
-			}
-		}
-		if !found {
+	for k, v := range doc {
+		if slices.Contains(takenPerRun, k) {
 			continue
 		}
-		canon, err := json.Marshal(at)
+		canon, err := json.Marshal(v)
 		if err != nil {
 			return nil, false
 		}
@@ -697,9 +660,22 @@ func decodeHeld(raw []byte) (any, bool) {
 // declaredChange names the first part of the person's machine declarations that
 // differs between was and now, as the stop line says it, "" when none does: the
 // file, for one held whole, or the deepest key of configDeclaration whose value
-// changed, which the file names.
+// changed, which the file names. Parts are taken in the order of
+// personDeclarations, a file whole before its members, and members by name.
 func declaredChange(was, now map[declaredPart]string) string {
-	for _, part := range declaredParts() {
+	parts := slices.Collect(maps.Keys(was))
+	for part := range now {
+		if _, both := was[part]; !both {
+			parts = append(parts, part)
+		}
+	}
+	slices.SortFunc(parts, func(a, b declaredPart) int {
+		if c := cmp.Compare(slices.Index(personDeclarations, a.file), slices.Index(personDeclarations, b.file)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.key, b.key)
+	})
+	for _, part := range parts {
 		if was[part] == now[part] {
 			continue
 		}
