@@ -44,6 +44,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -429,8 +430,10 @@ func (n *nulNames) flush() {
 // whether the preflight ran and exited 0 (passed), with or without a hold
 // after it; and the preflight's own error when it ran and failed. A passing
 // preflight whose checkout still holds the head's content, and whose receipt
-// was taken, is the one outcome with neither a hold nor an error.
-func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane) (held string, passed bool, perr error) {
+// was taken, is the one outcome with neither a hold nor an error. The
+// preflight's own output goes to log as well as to the drive's log, so a
+// failure can be handed to a fix round (preflightfix.go).
+func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, log io.Writer) (held string, passed bool, perr error) {
 	if err := heldBeforeGit(t.repoRoot, t.o.Options.remote); err != nil {
 		return heldWhy(err) + ", so the lane's preflight is not run", false, nil
 	}
@@ -450,7 +453,7 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane) (h
 		Sentence: fmt.Sprintf("%s %s: running the preflight in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))}
 	t.setCall(start)
 	t.emit(start)
-	if perr := t.preflight(ctx, c.dir, lane.HeadSHA); perr != nil {
+	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, log); perr != nil {
 		if ctx.Err() == nil && !t.stopped() {
 			// What the drive started for the preflight it ends: a stop ends it
 			// with the drive's own outcome instead.

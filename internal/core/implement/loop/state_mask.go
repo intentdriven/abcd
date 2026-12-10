@@ -102,6 +102,7 @@ func (l Lane) masked() Lane {
 	l.Syncs = maskEach(l.Syncs, func(s Sync) Sync {
 		s.Siblings, s.Paths = maskEach(s.Siblings, line), maskEach(s.Paths, line)
 		s.Merged, s.Brief, s.Receipt, s.Head = line(s.Merged), line(s.Brief), line(s.Receipt), line(s.Head)
+		s.PreflightLog = line(s.PreflightLog)
 		return s
 	})
 	l.Hold = maskPtr(l.Hold, func(h Hold) Hold {
@@ -129,6 +130,10 @@ func (l Lane) masked() Lane {
 	l.Landing = maskPtr(l.Landing, func(ld Landing) Landing {
 		ld.Records, ld.PreflightReceipt, ld.Pushed = line(ld.Records), line(ld.PreflightReceipt), line(ld.Pushed)
 		ld.Body, ld.PRURL, ld.Merge, ld.Merged = line(ld.Body), line(ld.PRURL), line(ld.Merge), line(ld.Merged)
+		ld.PreflightFailed = maskPtr(ld.PreflightFailed, func(f PreflightFailure) PreflightFailure {
+			f.Head, f.Log = line(f.Head), line(f.Log)
+			return f
+		})
 		return ld
 	})
 	l.Refused = maskPtr(l.Refused, func(r LaneRefused) LaneRefused {
