@@ -40,7 +40,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	var dryRun, list, full, takeOver, drive, yes, noSelfUpdate bool
 	var profile, show string
 	var maxLanes, inWork, opened, drainNumber int
-	var driveCounts string
+	var driveCounts, driveReviewSet string
 	var accessible string
 	var pace, subAgents, fixRounds, judgement, skipReason, until, afterUpdate string
 	var skip, unskip, updateRefused []string
@@ -427,6 +427,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveOpenedFlag + " and " + driveDrainNumberFlag + " are a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed(driveCountsFlag[2:]) && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: " + driveCountsFlag + " is a drive's own, and this is no drive (nothing written)"}
+			case cmd.Flags().Changed(driveReviewSetFlag[2:]) && !drive:
+				return &exitError{Code: 2, Msg: "abcd drain: " + driveReviewSetFlag + " is a drive's own, and this is no drive (nothing written)"}
 			case cmd.Flags().Changed("accessible") && !drive:
 				return &exitError{Code: 2, Msg: "abcd drain: --accessible chooses how a drive draws, and this is no drive; add --drive or leave it out (nothing written)"}
 			case cmd.Flags().Changed("accessible") && !validLook(accessible):
@@ -461,13 +463,19 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 					skips:  drainSkips{skip: skip, reason: skipReason, unskip: unskip},
 					opened: opened, drainNumber: drainNumber,
 					seriesGiven: cmd.Flags().Changed(driveOpenedFlag[2:]) || cmd.Flags().Changed(driveDrainNumberFlag[2:]),
-					counts:      driveCounts, countsGiven: cmd.Flags().Changed(driveCountsFlag[2:])}
+					counts:      driveCounts, countsGiven: cmd.Flags().Changed(driveCountsFlag[2:]),
+					reviewSet: driveReviewSet, reviewSetGiven: cmd.Flags().Changed(driveReviewSetFlag[2:])}
 				if err := driveResumeRefused(repoRoot, f); err != nil {
 					return err
 				}
 				if f.countsGiven {
 					// driveResumeRefused has read the value as a drive's counts.
 					f.carried, _ = parseDriveCounts(f.counts)
+				}
+				if f.reviewSetGiven {
+					// driveResumeRefused has read the value as a set a drive carries.
+					rs, _ := loop.ReadCarriedReviewSet(f.reviewSet)
+					f.heldReview = &rs
 				}
 				if err := driveCapFromDrain(repoRoot, &f); err != nil {
 					return err
@@ -539,7 +547,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().IntVar(&opened, driveOpenedFlag[2:], 0, "a drive's own, passed when it re-executes itself: the lanes it has opened")
 	cmd.Flags().IntVar(&drainNumber, driveDrainNumberFlag[2:], 0, "a drive's own, passed when it re-executes itself: the drain of the drive it goes on with")
 	cmd.Flags().StringVar(&driveCounts, driveCountsFlag[2:], "", "a drive's own, passed when it re-executes itself: the counts of the drains it went on past")
-	for _, hidden := range []string{"after-update", "update-refused", driveOpenedFlag[2:], driveDrainNumberFlag[2:], driveCountsFlag[2:]} {
+	cmd.Flags().StringVar(&driveReviewSet, driveReviewSetFlag[2:], "", "a drive's own, passed when it re-executes itself: the review set its question showed")
+	for _, hidden := range []string{"after-update", "update-refused", driveOpenedFlag[2:], driveDrainNumberFlag[2:], driveCountsFlag[2:], driveReviewSetFlag[2:]} {
 		if err := cmd.Flags().MarkHidden(hidden); err != nil {
 			panic(err)
 		}

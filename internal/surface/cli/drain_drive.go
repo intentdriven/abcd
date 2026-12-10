@@ -358,7 +358,13 @@ type driveFlags struct {
 	counts      string
 	countsGiven bool
 	carried     loop.DrainCounts
-	takeOver    bool
+	// reviewSet is the hidden --drive-review-set as given (reviewSetGiven says it
+	// was, which only a resuming start may), and heldReview the set it reads: the one
+	// the drive's question showed, which each run is compared with (loop.reviewDrift).
+	reviewSet      string
+	reviewSetGiven bool
+	heldReview     *loop.ReviewSet
+	takeOver       bool
 	// profile is the --profile name, "" for none given.
 	profile string
 	skips   drainSkips
@@ -889,6 +895,11 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// routes the walled launch takes by name.
 	o := loop.Options{Roots: &roots, Runners: walled, ClassMapRead: walled.AddClassRoutes, TakeOver: f.takeOver, Pace: f.pace,
 		SubAgents: f.subAgents, FixRounds: f.fixRounds, Profile: p.Name()}
+	// A re-executed drive asks no question, so the review set the first one showed comes
+	// in its arguments, held before any run reads another (iss-2612092119094959).
+	if f.resuming() && f.heldReview != nil {
+		loop.HoldCarriedReviewSet(o, *f.heldReview)
+	}
 	if err := driveHoldsToProfile(repoRoot, p.Name()); err != nil {
 		return err
 	}
@@ -1198,8 +1209,14 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	case f.resuming():
 		say(driveLine + f.refused[len(f.refused)-1] + " could not start, so the drive is going on with " + f.self.Version)
 	}
+	// A drive moved by a release that carried no review set compares its runs with the
+	// first set read after the move, and says so once.
+	if f.resuming() && f.heldReview == nil && !*f.said {
+		say(driveLine + "the review set the drive's question showed did not come across this move, so each run from here is compared with the first set read after it")
+	}
 	*f.said = true
 	updates := newDriveUpdate(repoRoot, p, f, sig.stop, say, detail)
+	updates.reviews = func() string { return loop.CarriedReviewSet(o) }
 	terminal := loop.TerminalOptions{
 		Options:          o,
 		Drain:            d,

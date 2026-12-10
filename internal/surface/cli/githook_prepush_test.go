@@ -815,6 +815,10 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skip("make unavailable")
 	}
+	// A drive's preflight exports origin's tip as the classifier's base, a
+	// commit the clone lacks; the Makefile's classifier must not read it here
+	// (iss-2612100549034514).
+	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
 	c := newPrePushCase(t)
 	root := prePushSourceRoot(t)
 	// go.mod too: the Makefile reads the toolchain it declares as it parses.

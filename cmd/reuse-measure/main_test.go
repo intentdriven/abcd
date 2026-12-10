@@ -383,7 +383,8 @@ func TestARefusedRunAfterAGoodOneLeavesTheGoodRunsReport(t *testing.T) {
 // leaving the measure reading no report.
 func TestTheScriptsOwnLinesAreTheOnesRead(t *testing.T) {
 	// The base a drive passes its lane's preflight names a commit no fixture
-	// holds, and the script never inherits it (iss-2612092201442385).
+	// holds, and the script never inherits it (iss-2612092201442385,
+	// iss-2612100549034514).
 	t.Setenv(recordsOnlyBaseEnv, "0123456789abcdef0123456789abcdef01234567")
 	dir := t.TempDir()
 	logOf := func(name, out string) string {

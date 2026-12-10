@@ -2180,6 +2180,19 @@ walk:
 			if !ok || (r.Stage == StageReservation && !r.Contention) {
 				return refuseMoved(err)
 			}
+			// A review set the start refused (one that does not resolve, or a
+			// reviewer a drive's runners cannot launch) is the machine's or the
+			// repository's, not this issue's: it would refuse every issue after
+			// this one, each reserved and judged first, so it stops the move,
+			// the judgement's reservation released, and a drive ends on its
+			// reason and remedy.
+			if r.Stage == StageReview {
+				reviewStopped(r)
+				if clause, _, _ := holds.release(v.ID, ""); clause != "" {
+					r.Reason += "; " + clause
+				}
+				return refuseMoved(err)
+			}
 			// A peer the start's own check could not read, there since the
 			// move's check above, stops the move with the move's refusal:
 			// it would hold every issue after this one as well.
@@ -2977,4 +2990,13 @@ func syncRouted(res *DrainResult, st DrainState) {
 			}
 		}
 	}
+}
+
+// reviewStopped is a review-stage refusal of a start as a drain's move stops on it.
+// Its remedy was written for a start that writes nothing, and the move reserved and
+// judged before the start, so the remedy no longer says nothing was written; what
+// became of the move's reservation is said in the reason once its release has run
+// (a lane's), or as the move ends (a bundle's).
+func reviewStopped(r *Refusal) {
+	r.Remedy = strings.TrimSuffix(r.Remedy, "; nothing was written")
 }
