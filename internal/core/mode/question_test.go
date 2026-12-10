@@ -463,6 +463,10 @@ func TestResetAtSessionStart(t *testing.T) {
 		{name: "no session file, no other live session here", live: liveAs(mode.LiveSessions{IDs: []string{"s-me", "s-far"}, InCheckout: []string{"s-me"}}), reset: true},
 		{name: "no session file, another live session here", live: liveAs(mode.LiveSessions{IDs: []string{"s-me", "s-other"}, InCheckout: []string{"s-me", "s-other"}})},
 		{name: "no session file, live sessions unread", live: liveUnread},
+		// A live list without the starting session, whose own start noted
+		// it, is incomplete: an asker missing from it may still be live.
+		{name: "a live list without the starting session", asker: "s-other", live: liveAs(mode.LiveSessions{})},
+		{name: "no session file, a live list without the starting session", live: liveAs(mode.LiveSessions{IDs: []string{"s-far"}})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -475,6 +479,58 @@ func TestResetAtSessionStart(t *testing.T) {
 				assertReset(t, root)
 			} else {
 				assertUntouched(t, root, mode.Facilitator, since, tc.asker != "")
+			}
+		})
+	}
+}
+
+// TestResetAtSessionStartLeavesAQuestionAskedWhileItRead: the live sessions
+// take a while to read, and a live session may ask a question meanwhile. The
+// reset acts only on the marker and the session file it read before; where
+// either changed while live was read, nothing is reset and the new question
+// keeps its marker and its session.
+func TestResetAtSessionStartLeavesAQuestionAskedWhileItRead(t *testing.T) {
+	cases := []struct {
+		name   string
+		asker  string
+		during func(t *testing.T, root string)
+		holder string
+	}{
+		{name: "a new question over a named asker", asker: "s-gone", holder: "s-new", during: func(t *testing.T, root string) {
+			if err := mode.MarkQuestionOpen(root, mode.Facilitator, "s-new"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "a new question over a marker with no session file", holder: "s-new", during: func(t *testing.T, root string) {
+			if err := mode.MarkQuestionOpen(root, mode.Facilitator, "s-new"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "the session file rewritten beside the same marker", asker: "s-gone", holder: "s-new", during: func(t *testing.T, root string) {
+			if err := os.WriteFile(sessionFilePath(root), []byte("s-new\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := parkedByAgent(t, mode.Facilitator, tc.asker)
+			live := func() (mode.LiveSessions, error) {
+				tc.during(t, root)
+				return mode.LiveSessions{IDs: []string{"s-me", "s-new"}, InCheckout: []string{"s-me"}}, nil
+			}
+			reset, err := mode.ResetAtSessionStart(context.Background(), root, "s-me", live)
+			if err != nil || reset {
+				t.Fatalf("ResetAtSessionStart = %v, %v; want false, nil: the question asked while it read is not the one it read", reset, err)
+			}
+			if got, _ := mode.ReadAt(root); got != mode.Facilitator {
+				t.Errorf("mode = %q; want the new question's facilitator", got)
+			}
+			if _, err := os.Lstat(markerPath(root)); err != nil {
+				t.Errorf("the new question's marker went: %v", err)
+			}
+			if b, err := os.ReadFile(sessionFilePath(root)); err != nil || string(b) != tc.holder+"\n" {
+				t.Errorf("session file = %q (%v); want the new question's %q", b, err, tc.holder)
 			}
 		})
 	}

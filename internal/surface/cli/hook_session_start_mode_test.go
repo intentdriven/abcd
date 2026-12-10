@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -167,4 +170,91 @@ func TestAClearResetsItsOwnEarlierQuestion(t *testing.T) {
 	if strings.Contains(stdout, "waiting") || !strings.Contains(stdout, "abcd-managed") {
 		t.Errorf("the fresh session's row = %q; want abcd-managed and no waiting", stdout)
 	}
+}
+
+// TestSessionStartResetEndsWithItsBudget: the reset is bound to the hook's
+// budget throughout, the checkout's root lookup and the process-table read
+// included. A git that stalls on the root, or a table read that stalls, is
+// stopped when the budget ends, and the reset leaves the mode as it was.
+func TestSessionStartResetEndsWithItsBudget(t *testing.T) {
+	within := func(t *testing.T, ctx context.Context, repo string) {
+		t.Helper()
+		done := make(chan struct{})
+		var stderr bytes.Buffer
+		go func() {
+			defer close(done)
+			resetModeAtSessionStart(ctx, &stderr, hookInput{SessionID: "s-me"}, repo)
+		}()
+		select {
+		case <-done:
+		case <-time.After(stopCeiling):
+			t.Fatalf("the session-start reset had not returned %s after its budget ended; it waited on work the budget should have stopped", stopCeiling)
+		}
+	}
+
+	t.Run("a stalled root lookup", func(t *testing.T) {
+		repo, _, since := parkedRepo(t, mode.Facilitator, "s-gone")
+		store := filepath.Join(repo, filepath.FromSlash(mode.FileRelPath))
+		before, err := os.ReadFile(store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fakeGit(t, "exec "+slowSleep)
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		within(t, ctx, repo)
+		// Read without git, which is the stalled fake here.
+		after, err := os.ReadFile(store)
+		fi, statErr := os.Stat(store)
+		if err != nil || statErr != nil || string(after) != string(before) || !fi.ModTime().Equal(since) {
+			t.Errorf("the store moved: %q (%v, %v); want %q since %v, untouched", after, err, statErr, before, since)
+		}
+	})
+
+	t.Run("a stalled process table", func(t *testing.T) {
+		repo, f, since := parkedRepo(t, mode.Facilitator, "s-gone")
+		f.launch(7101)
+		tab, _ := f.machine().ReadTable()
+		if err := occupancy.Note(f.home, "s-me", repo, sessionname.Host{PID: 7101, StartUnix: f.made.Add(-time.Hour).Unix()}, tab); err != nil {
+			t.Fatal(err)
+		}
+		started, release := make(chan struct{}), make(chan struct{})
+		t.Cleanup(func() { close(release) })
+		var once sync.Once
+		m := f.machine()
+		m.ReadTable = func() (sessionname.Table, error) {
+			once.Do(func() { close(started) })
+			<-release
+			return sessionname.Table{}, errors.New("released")
+		}
+		m.ReadTableContext = func(ctx context.Context) (sessionname.Table, error) {
+			once.Do(func() { close(started) })
+			select {
+			case <-ctx.Done():
+				return sessionname.Table{}, ctx.Err()
+			case <-release:
+				return sessionname.Table{}, errors.New("released")
+			}
+		}
+		sessionNameMachine = func() (sessionname.Machine, bool) { return m, true }
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-started:
+				cancel()
+			case <-release:
+			}
+		}()
+		within(t, ctx, repo)
+		select {
+		case <-started:
+		default:
+			t.Fatal("precondition: the reset never read the process table")
+		}
+		if st, at := modeSince(t, repo); st != mode.Facilitator || !at.Equal(since) {
+			t.Errorf("mode = %q since %v; want facilitator since %v, untouched", st, at, since)
+		}
+	})
 }

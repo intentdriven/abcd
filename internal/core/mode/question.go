@@ -283,9 +283,13 @@ type LiveSessions struct {
 // answer turns on it; where it cannot answer, nothing is reset. A mode set by
 // hand (no marker, or a marker naming another word) survives every start
 // with its age, and so does a store that cannot be read, which leaves nothing
-// for the marker to name. A session file with no marker is removed. Every git
-// question (whether the marker or the store is tracked) is bound to ctx, the
-// hook's budget.
+// for the marker to name. A session file with no marker is removed.
+//
+// A live list that does not name the starting session is incomplete and
+// resets nothing. live can take seconds, so the marker and the session file
+// are read again after it, and nothing is reset unless both are as they were.
+// Every git question (whether the marker or the store is tracked) is bound to
+// ctx, the hook's budget; live is the caller's to bind.
 func ResetAtSessionStart(ctx context.Context, repoRoot, starting string, live func() (LiveSessions, error)) (bool, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
@@ -326,18 +330,44 @@ func ResetAtSessionStart(ctx context.Context, repoRoot, starting string, live fu
 	if err != nil {
 		return false, nil
 	}
+	// The starting session's own start noted it before this reset ran, so
+	// a list without it is incomplete (its note failed, or the table was
+	// read before it): an asker missing from it may still be live.
+	if !slices.Contains(sessions.IDs, starting) {
+		return false, nil
+	}
 	if named {
 		if slices.Contains(sessions.IDs, asker) {
 			return false, nil
 		}
-		return resetAndClear(root, repoRoot)
-	}
-	for _, id := range sessions.InCheckout {
-		if id != starting {
-			return false, nil
+	} else {
+		for _, id := range sessions.InCheckout {
+			if id != starting {
+				return false, nil
+			}
 		}
 	}
+	// live can take seconds, and a live session may have asked a question
+	// meanwhile: the reset acts only on the marker and session file it
+	// judged, read again unchanged.
+	if !questionUnchanged(root, fi, asker, named) {
+		return false, nil
+	}
 	return resetAndClear(root, repoRoot)
+}
+
+// questionUnchanged reports whether the marker is still the file marker
+// describes, the same file with the same time and size, and the session file
+// beside it still names asker (or, where named is false, still names none).
+// A marker the gate wrote again is a new file, so a question asked since the
+// first read answers false.
+func questionUnchanged(root *os.Root, marker fs.FileInfo, asker string, named bool) bool {
+	fi, err := root.Lstat(QuestionOpenRelPath)
+	if err != nil || !os.SameFile(fi, marker) || !fi.ModTime().Equal(marker.ModTime()) || fi.Size() != marker.Size() {
+		return false
+	}
+	again, ok := honouredSession(root, fi)
+	return ok == named && again == asker
 }
 
 // markerStale reports whether the marker is stale: the store reads, and the

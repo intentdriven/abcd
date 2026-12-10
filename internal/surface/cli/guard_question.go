@@ -21,6 +21,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
@@ -952,14 +953,17 @@ func resetModeOnAnswer(w io.Writer, cwd string) {
 // longer live, and a question another live session holds stays with its age.
 // The live sessions are the occupancy markers whose hosts still run, read
 // only where the answer turns on them; where they cannot be read, nothing is
-// reset. A sub-agent's start is not a new session and resets nothing. One
-// line on stderr says what moved, as the answer's reset says it; nothing goes
-// to stdout, and every failure is named and never stops the session.
+// reset. The root lookup and the process-table read are bound to ctx, the
+// hook's budget, as the reset's own git questions are; a machine with no
+// bounded table reader reads through its unbounded one. A sub-agent's start
+// is not a new session and resets nothing. One line on stderr says what
+// moved, as the answer's reset says it; nothing goes to stdout, and every
+// failure is named and never stops the session.
 func resetModeAtSessionStart(ctx context.Context, w io.Writer, in hookInput, cwd string) {
 	if in.AgentID != "" {
 		return
 	}
-	root, err := mode.Root(cwd)
+	root, err := gitutil.CheckoutRootContext(ctx, cwd, mode.StoreName)
 	if err != nil {
 		return
 	}
@@ -968,7 +972,11 @@ func resetModeAtSessionStart(ctx context.Context, w io.Writer, in hookInput, cwd
 		if !ok || m.Home == "" {
 			return mode.LiveSessions{}, errors.New("no session table on this machine")
 		}
-		sessions, err := occupancy.Live(m.Home, m.ReadTable)
+		read := m.ReadTable
+		if m.ReadTableContext != nil {
+			read = func() (sessionname.Table, error) { return m.ReadTableContext(ctx) }
+		}
+		sessions, err := occupancy.Live(m.Home, read)
 		if err != nil {
 			return mode.LiveSessions{}, err
 		}
