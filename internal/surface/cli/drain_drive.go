@@ -1606,7 +1606,7 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			kept := tail.bytes()
 			if line := gateGaveUpIn(kept); line != "" {
 				// The line itself, with its run's figures, goes to the drive's
-				// log; the refusal names only which gate words it read.
+				// log; the refusal gives one reason whichever gate words it read.
 				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+termsafe.Sanitize(fsutil.RedactHome(line)))
 			}
 			return preflightRunError(ctx, err, kept)

@@ -112,8 +112,8 @@ func TestOnlyMakesFailureExitIsAFailedPreflightRun(t *testing.T) {
 
 // TestAGateThatGaveUpInsideThePreflightIsNoFailedRun: make's failure exit
 // over a recipe whose load or race gate gave up, its closing line among the
-// output's last, goes to the stuck check rather than to a fix round, and says
-// which gate words it read.
+// output's last, goes to the stuck check rather than to a fix round, with the
+// one reason a gate that gave up is given, whichever words it printed.
 func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
 	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
 	var ee *exec.ExitError
