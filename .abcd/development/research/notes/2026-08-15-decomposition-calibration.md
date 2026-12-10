@@ -3193,3 +3193,22 @@ The proposal: the drain's builder and reviewers run on Gemini through a runner f
 Verdict: SPLIT. Typed links: builds on itd-2609201916056194; related to itd-2612081243126597 and itd-2611011230226453. No reversal is flagged: the ADR extends adr-2610222222326104 and dcn-2610161624025493 and changes none of their decisions; dcn-2612081326217796 replaces only the harness dcn-2612081252049465 named for this draft, not its ruling that the Vertex intent ships first.
 
 Grade: the draft was filed for a runner set up for Vertex; the person's direction moved it to the Antigravity CLI before planning (dcn-2612081326217796), and the plan's probes of 2026-12-08 moved the sign-in row from a shared keychain sign-in to one the person makes once on an abcd profile, in a drive or not (dcn-2612081327556565). The trust-rule and later-capability rows were added by the plan's read of agy's documentation; the trust rule's failure policy then moved from ask to strict on probes S1 and S2 (dcn-2612081418271920), and its name match to case-insensitive on probe P5 (dcn-2612090125546186); after the reviews of 7dbebd4 the trust rule's live run became a committed probe script on a home kept for it, before which no role launches (dcn-2612090159354705, dcn-2612081345251927), and its hook judges paths where they really land (dcn-2612090159369077); after the review of 985c937 the trust rule admits an agy version only with a committed passing log of that live run for it (dcn-2612090233571704), counts a negative probe only with the hook input for its call (dcn-2612090233400539), and keeps a failing log apart (dcn-2612090233577143); the security review of the same head moved the trust rule's tree search to the directories a launch adds (dcn-2612090246555449) and its hook to deny a walking tool where a link leads out (dcn-2612090246554117). No row was dropped. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
+## 2026-12-10: a person assigns each role to any route and model class, per context (confirmed by the person)
+
+The proposal: a person places the builder, the reviewers and every other role on any subscription harness or API provider, at any model class, separately for the drive, `abcd build` and a session's own sub-agents, with abcd coordinating.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| each role takes a route and a class per context, and a read view shows the effective table | capability | itd-2612100728152309 |
+| only the person's own layer may make a route spend money | trust rule | adr-2612100728170293 and brief invariant 31 |
+| every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | trust rule | adr-2612100728177286, extending adr-2612081326465073 |
+| the budget, the cap raise and spend metrics | capability | itd-2611011230226453, itd-2611012123486967 and the draft itd-2612100702043707, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| Antigravity, Vertex and Codex runners and kinds | capability | itd-2612081252093459, itd-2612081243126597, Codex owed |
+| a builder on an API-only model | capability | the draft itd-2612100707088457, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| roles name a need, never a vendor; a fallback is evidence | stance | held |
+| one resolver section for roles, routes, classes and contexts | plumbing | the brief's configuration chapter, at planning |
+
+Verdict: SPLIT. Typed links: builds on itd-2609081951381895, itd-166 and itd-2611101419006280, with an advisory reversal flag on the last one's decision 7; related to itd-2609170822093401, whose tier half this may supersede, for the product thinker to confirm.
+
+Grade: the routing survey of 2026-12-10 proposed the table with a third trust rule for reviewer independence, a key-route budget amendment and two stance principles. The person confirmed one umbrella intent, the spend ADR with its invariant and the guard ADR (dcn-2612100728080195); the reviewer-independence rule and the stances were held, and the budget stayed with itd-2611011230226453. The guard rule's invariant was not asked for. The capability row survived unchanged.

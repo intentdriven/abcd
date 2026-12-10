@@ -264,4 +264,6 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612041634092661](2612041634092661-a-declared-release-schedule-may-start-a.md) | A declared release schedule may start a cut unattended | proposed | 2026-12-04 |
 | [adr-2612081302311943](2612081302311943-a-provider-block-names-its-api-kind-and.md) | A provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header | proposed | 2026-12-08 |
 | [adr-2612081326465073](2612081326465073-a-harness-whose-repository.md) | A harness whose repository customizations cannot be switched off launches only from a tree with no executable customization roots, under a guard hook that fails to a strict policy | proposed | 2026-12-08 |
+| [adr-2612100728170293](2612100728170293-only-the-person-s-own-configuration.md) | Only the person's own configuration layer may make a route spend money | proposed | 2026-12-10 |
+| [adr-2612100728177286](2612100728177286-every-runner-abcd-starts-meets-a.md) | Every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | proposed | 2026-12-10 |
 <!-- /index -->
