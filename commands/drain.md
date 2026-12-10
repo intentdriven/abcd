@@ -206,6 +206,16 @@ stay open to an edit by anything running as you, a lane's own tests included: bo
 roles still run, only models the separate login admits launch and the denylist holds, and a
 run started on another review set says so in its record.
 
+A Vertex block (`"api": "vertex"`, Gemini on Vertex AI with a Vertex API key, set up with
+`abcd ahoy connect --api vertex`, `commands/ahoy.md`) serves the drain's judgements, not its
+builder or its reviewers. The person's own `~/.abcd.noindex/config.json` may route the
+eligibility judgement to it (`oracle.judgements.eligibility-residual`), and the answer is
+taken as any provider's is, its receipt naming the model Vertex reports and its tokens with
+cost not reported. The builder and the reviewers run as runner agents, which carry their own
+harness configuration and cannot honour a Vertex block's key header and pinned address, so a
+runner's model route or a review class whose model is a Vertex provider's is refused before
+any runner is launched, naming the provider's kind.
+
 **Two subscriptions, two directories.** With one directory there the drive runs on it.
 With several it refuses, naming them, until `--profile <name>` names the one to run on:
 

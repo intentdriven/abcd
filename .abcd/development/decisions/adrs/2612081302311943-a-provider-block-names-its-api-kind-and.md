@@ -1,7 +1,9 @@
 ---
 id: adr-2612081302311943
 slug: a-provider-block-names-its-api-kind-and
-status: proposed
+status: accepted
+accepted_by: "REPPL"
+accepted_at: 2026-12-10T11:06:00Z
 date: 2026-12-08
 supersedes: null
 superseded_by: null

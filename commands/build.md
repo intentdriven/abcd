@@ -778,7 +778,12 @@ A class map for a second provider points each class at that provider's models
 in `~/.abcd.noindex/config.json`. The provider's block under `oracle.api` lists
 the models it serves, and a runner admits a class's model against that list.
 abcd bundles no model names for another vendor, so the ids below are an
-example: use the ones your provider lists.
+example: use the ones your provider lists. The provider must be of the
+OpenAI-compatible kind: a Vertex block (`"api": "vertex"`, Gemini on Vertex AI
+with a Vertex API key, `commands/ahoy.md`) serves abcd's judgements, not the
+builder or the reviewers, which run as runner agents carrying their own harness
+configuration, so a class or a runner route whose model is a Vertex provider's
+is refused before any runner is launched, naming the provider's kind.
 
 ```json
 {

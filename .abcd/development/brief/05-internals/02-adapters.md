@@ -283,9 +283,11 @@ the interface, and only the `openai` kind has any of it.
 The `vertex` kind is `internal/adapter/vertexai`, for a person whose
 organisation hands out Vertex API keys. Its block's base URL is Vertex's own
 address in one of two shapes, `/v1` (express mode's global address) or
-`/v1/projects/<project>/locations/<location>`, and on a Google regional host the
-region must be the path's location, since Vertex processes a call in the host's
-region whatever the path names; the host is plain ASCII and ends in at most one
+`/v1/projects/<project>/locations/<location>`, and on a Google regional host
+(`<region>-aiplatform.googleapis.com`) or multi-region host
+(`aiplatform.<location>.rep.googleapis.com`) the host's location must be the
+path's, since Vertex processes a call in the host's location whatever the path
+names; the host is plain ASCII and ends in at most one
 dot, so the check reads the host the call reaches. A model id is one path segment (letters,
 digits, `.`, `_` and `-`). One call is one streamed
 `<base>/publishers/google/models/<model>:streamGenerateContent?alt=sse`, the
