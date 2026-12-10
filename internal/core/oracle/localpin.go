@@ -179,10 +179,14 @@ func (c *APIConfig) LocalPinFor(provider, model string) (LocalPin, bool) {
 }
 
 // IsLocal reports whether provider is a configured block whose base URL is on
-// this machine.
+// this machine, as its kind reads the address (kinds.go).
 func (c *APIConfig) IsLocal(provider string) bool {
 	p, ok := c.providers[provider]
-	return ok && openaiapi.IsLocal(p.BaseURL)
+	if !ok {
+		return false
+	}
+	k, err := kindOf(p)
+	return err == nil && k.Local(p)
 }
 
 // probeReuse is how long a self-contained call may reuse a report the pin
@@ -233,11 +237,20 @@ func (c *APIConfig) ProbeLocal(ctx context.Context, creds credential.Source, pro
 	if err != nil {
 		return nil, nil, err
 	}
-	client, err := openaiapi.New(p.BaseURL, key)
+	k, err := kindOf(p)
 	if err != nil {
 		return nil, nil, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
 	}
-	served, err := checkLocal(ctx, client, p, pin, model, build, false)
+	client, err := k.Open(p, key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("oracle adapter: provider %s: %w", provider, err)
+	}
+	lp, ok := client.(localProber)
+	if !ok {
+		return nil, nil, fmt.Errorf("oracle adapter: provider %s pins %s on this machine, and its api kind %s has no local probe, "+
+			"so nothing is sent", provider, model, k.Name)
+	}
+	served, err := checkLocal(ctx, lp.prober(), p, pin, model, build, false)
 	if err != nil {
 		return nil, nil, err
 	}

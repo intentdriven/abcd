@@ -8,18 +8,18 @@ import (
 	"math"
 	"strings"
 
-	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
-// Caller is one call through the OpenAI-compatible API adapter;
-// *oracle.APIConfig implements it. Its Call admits the target against the
+// Caller is one call through the model-API seam, to the provider block's
+// kind's adapter; *oracle.APIConfig implements it. Its Call admits the target against the
 // allowlist and oracle.denylist again and resolves the key by name, so a
 // target built anywhere is held to adr-2609221009491186 before any call.
 type Caller interface {
-	Call(ctx context.Context, creds credential.Source, req oracle.CallRequest, opts ...openaiapi.Option) ([]byte, oracle.CallRecord, error)
+	Call(ctx context.Context, creds credential.Source, req oracle.CallRequest, opts ...modelapi.Option) ([]byte, oracle.CallRecord, error)
 }
 
 // Adapter is the decision model through the one interface: the question is
@@ -31,7 +31,7 @@ type Adapter struct {
 	Calls   Caller
 	Creds   credential.Source
 	Target  oracle.Target
-	Options []openaiapi.Option
+	Options []modelapi.Option
 }
 
 // adapterInstructions frame every typed question the adapter is sent.
@@ -62,7 +62,7 @@ func (a Adapter) Judge(ctx context.Context, s State, q Question) (Answer, error)
 		got = v
 		return err
 	}
-	brief := openaiapi.Brief{Instructions: adapterInstructions, Input: render(s, q)}
+	brief := modelapi.Brief{Instructions: adapterInstructions, Input: render(s, q)}
 	_, rec, err := a.Calls.Call(ctx, a.Creds, oracle.CallRequest{Target: a.Target, Brief: brief, Contract: contract}, a.Options...)
 	if err != nil {
 		return Answer{}, err

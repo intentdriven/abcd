@@ -615,11 +615,21 @@ func (g *guide) listed(base, host string) (*GuideListed, error) {
 		}
 		return nil, refuse("the resume object's model list has the status %q", layered.BoundKey(l.Status))
 	}
-	client, err := openaiapi.New(base, "")
+	// The guide walks an OpenAI-compatible service alone, whose kind lists
+	// its models keyless.
+	k, err := kindNamed(KindOpenAI)
 	if err != nil {
 		return nil, fmt.Errorf("oracle adapter: %w", err)
 	}
-	listing, err := client.Models(g.ctx, func(id string) bool { return g.modelRefusal(id) == "" })
+	client, err := k.Open(Provider{BaseURL: base}, "")
+	if err != nil {
+		return nil, fmt.Errorf("oracle adapter: %w", err)
+	}
+	lister, ok := client.(modelLister)
+	if !ok {
+		return nil, fmt.Errorf("oracle adapter: the %s kind cannot list models", k.Name)
+	}
+	listing, err := lister.Models(g.ctx, func(id string) bool { return g.modelRefusal(id) == "" })
 	var le *openaiapi.ListError
 	switch {
 	case errors.As(err, &le) && le.NeedsKey:
