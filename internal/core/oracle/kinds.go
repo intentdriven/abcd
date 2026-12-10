@@ -180,8 +180,12 @@ func (k kind) admitMembers(raw json.RawMessage) error {
 
 // kindNames is the registry's names, sorted and comma-separated.
 func kindNames() string {
-	return strings.Join(slices.Sorted(maps.Keys(kinds)), ", ")
+	return strings.Join(Kinds(), ", ")
 }
+
+// Kinds returns the API kinds a provider block may name, sorted: the closed
+// set a front door offers.
+func Kinds() []string { return slices.Sorted(maps.Keys(kinds)) }
 
 // openaiChat is the OpenAI-compatible kind's client: an openaiapi.Client
 // with the block it was opened for, whose stream_usage and provider pins

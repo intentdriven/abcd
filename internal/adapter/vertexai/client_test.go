@@ -432,6 +432,16 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 		"https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/global",
 		// A fully qualified host (a trailing dot) is the same regional host.
 		"https://us-central1-aiplatform.googleapis.com./v1/projects/p/locations/europe-west4",
+		// A host still ending in a dot after one is trimmed (an empty label)
+		// is refused at the read, not left to fail at the call.
+		"https://us-central1-aiplatform.googleapis.com../v1/projects/p/locations/us-central1",
+		"https://./v1",
+		// A host outside ASCII is refused: net/http maps an ideographic full
+		// stop (U+3002) to a dot before it dials, so this would reach the
+		// us-central1 host while the regional check read no regional host.
+		"https://us-central1-aiplatform\u3002googleapis.com/v1/projects/p/locations/europe-west4",
+		"https://us-central1-aiplatform.googleapis.com\u3002/v1/projects/p/locations/us-central1",
+		"https://gw.ex\u00e4mple.org/v1",
 	} {
 		err := ValidateBaseURL(bad)
 		if err == nil {
@@ -453,12 +463,65 @@ func TestTheDerivedAddressIsTheSpecs(t *testing.T) {
 		{"my-proj", "global", "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global"},
 		{"my-proj", "us-central1", "https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1"},
 	} {
-		got := BaseURL(tc.project, tc.location)
-		if got != tc.want {
-			t.Errorf("BaseURL(%s, %s) = %q, want %q", tc.project, tc.location, got, tc.want)
+		got, err := BaseURL(tc.project, tc.location)
+		if err != nil || got != tc.want {
+			t.Errorf("BaseURL(%s, %s) = %q, %v; want %q", tc.project, tc.location, got, err, tc.want)
 		}
 		if err := ValidateBaseURL(got); err != nil {
 			t.Errorf("BaseURL(%s, %s) is refused by ValidateBaseURL: %v", tc.project, tc.location, err)
+		}
+	}
+}
+
+// TestBaseURLHoldsTheProjectAndLocationToTheirRules: the setup derives the
+// address from what the person typed, so the strict rules are the
+// derivation's (dcn-2612100802400449 deferred them here): a project id is 6
+// to 30 lower case letters, digits and '-', a letter first and no '-' last;
+// a location is a lower case region name whose regional host label stays a
+// DNS label; a multi-region location, served on a host of its own, is
+// refused rather than given a regional host that does not exist. Nothing a
+// refusal says quotes the value.
+func TestBaseURLHoldsTheProjectAndLocationToTheirRules(t *testing.T) {
+	for _, tc := range []struct{ project, location string }{
+		{"abcdef", "global"},
+		{"my-project-123456789012345678", "europe-west4"},
+		{"my-proj", strings.Repeat("a", 52)},
+	} {
+		if _, err := BaseURL(tc.project, tc.location); err != nil {
+			t.Errorf("BaseURL(%q, %q) = %v, want it admitted", tc.project, tc.location, err)
+		}
+	}
+	for _, tc := range []struct{ project, location, names string }{
+		{"abcde", "global", "project"},                           // five characters
+		{"my-project-12345678901234567890", "global", "project"}, // thirty-one
+		{"1234567", "global", "project"},                         // a project number: the read admits it, the setup does not
+		{"My-proj", "global", "project"},
+		{"my-proj-", "global", "project"},
+		{"my_proj", "global", "project"},
+		{"my-proj/x", "global", "project"},
+		{"", "global", "project"},
+		{"my-proj", "", "location"},
+		{"my-proj", "US-central1", "location"},
+		{"my-proj", "-us", "location"},
+		{"my-proj", "us-", "location"},
+		{"my-proj", "1us", "location"},
+		{"my-proj", "us/central1", "location"},
+		{"my-proj", "europe-west4.evil", "location"},
+		{"my-proj", strings.Repeat("a", 53), "location"},
+		{"my-proj", "us", "multi-region"},
+		{"my-proj", "eu", "multi-region"},
+	} {
+		got, err := BaseURL(tc.project, tc.location)
+		if err == nil {
+			t.Errorf("BaseURL(%q, %q) = %q, want a refusal naming the %s", tc.project, tc.location, got, tc.names)
+			continue
+		}
+		if !strings.Contains(err.Error(), tc.names) {
+			t.Errorf("BaseURL(%q, %q) = %v, want it to name the %s", tc.project, tc.location, err, tc.names)
+		}
+		if (tc.project != "" && len(tc.project) > 2 && strings.Contains(err.Error(), tc.project)) ||
+			(len(tc.location) > 2 && strings.Contains(err.Error(), tc.location)) {
+			t.Errorf("BaseURL(%q, %q) quotes what it was given: %v", tc.project, tc.location, err)
 		}
 	}
 }

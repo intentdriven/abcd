@@ -48,6 +48,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -125,18 +126,57 @@ var (
 // globalHost is Vertex's global address.
 const globalHost = "aiplatform.googleapis.com"
 
+var (
+	// projectIDRe is a Google Cloud project id as a person types it: 6 to 30
+	// lower case letters, digits and '-', a letter first and no '-' last. It
+	// is the setup's rule; the configuration read admits a project number
+	// too (projectfulRe, dcn-2612100802400449).
+	projectIDRe = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	// locationRe is a Vertex location: lower case letters, digits and '-', a
+	// letter first and no '-' last, at most 52 characters, so the regional
+	// host's first label (the location and "-aiplatform") stays within a DNS
+	// label's 63.
+	locationRe = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,50}[a-z0-9])?$`)
+)
+
+// multiRegions are the locations Vertex serves on a multi-region host of
+// their own (aiplatform.<loc>.rep.googleapis.com), not on a regional host.
+var multiRegions = []string{"eu", "us"}
+
 // BaseURL is the vertex base address for a project and a location, the one
-// place its shape is written (dcn-2612100802393508): Vertex's global
-// host for the global location, and the location's regional host otherwise,
-// each with the projectful path. Whether an API key is taken on this path is
-// not verified against Vertex; a live check that finds otherwise changes this
+// place its shape is written (dcn-2612100802393508): Vertex's global host for
+// the global location, and the location's regional host otherwise, each with
+// the projectful path. It is the setup's derivation, so it holds what the
+// person typed to the strict rules: a project id of 6 to 30 lower case
+// letters, digits and '-', a letter first and no '-' last, and a location of
+// the same alphabet whose regional host is a DNS name. A multi-region
+// location is refused, since its host is not the regional shape. No refusal
+// quotes either value. Whether an API key is taken on this path is not
+// verified against Vertex; a live check that finds otherwise changes this
 // function and ValidateBaseURL, and no caller.
-func BaseURL(project, location string) string {
+func BaseURL(project, location string) (string, error) {
+	if !projectIDRe.MatchString(project) {
+		return "", errors.New("the project id is not 6 to 30 lower case letters, digits and '-', starting with a letter and not ending in '-'")
+	}
+	if slices.Contains(multiRegions, location) {
+		return "", errors.New("the location is a multi-region, which Vertex serves on a host of its own rather than a regional one; " +
+			"write the block's base_url by hand for it")
+	}
+	if !locationRe.MatchString(location) {
+		return "", errors.New("the location is not a Vertex location: lower case letters, digits and '-', " +
+			"starting with a letter, not ending in '-', and at most 52 characters")
+	}
 	host := globalHost
 	if location != "global" {
 		host = location + "-" + globalHost
 	}
-	return (&url.URL{Scheme: "https", Host: host, Path: "/v1/projects/" + project + "/locations/" + location}).String()
+	base := (&url.URL{Scheme: "https", Host: host, Path: "/v1/projects/" + project + "/locations/" + location}).String()
+	// What is derived is held to what the read admits, so the setup can
+	// never write a block its own read refuses.
+	if err := ValidateBaseURL(base); err != nil {
+		return "", err
+	}
+	return base, nil
 }
 
 // ValidateBaseURL admits a vertex block's base URL: the shared pin
@@ -145,12 +185,31 @@ func BaseURL(project, location string) string {
 // regional host the region must be the path's location: Vertex processes a
 // call in the host's region whatever location the path names, so a mismatch
 // would send the brief somewhere the block does not say (dcn-2612100802417790).
-// A gateway's host is left alone. The refusal never quotes the URL, which may carry a secret.
+// A gateway's host is left alone. Every host is plain ASCII and ends in at
+// most one dot (dcn-2612100943131469). The refusal never quotes the URL,
+// which may carry a secret.
 func ValidateBaseURL(raw string) error {
 	if err := modelapi.ValidateBaseURL(raw); err != nil {
 		return err
 	}
 	u, _ := url.Parse(raw)
+	// The host is judged in the form it is dialled in. A host outside ASCII
+	// is refused: net/http maps it (an ideographic full stop becomes a dot)
+	// before it dials, so the regional check below would read one host and
+	// the call reach another. A fully qualified host (one trailing dot) names
+	// the same host, and TLS verification trims the dot, so it is matched
+	// without it; a host still ending in a dot after that has an empty label,
+	// which no call can reach, and is refused here rather than at the call.
+	hostname := u.Hostname()
+	for i := 0; i < len(hostname); i++ {
+		if hostname[i] >= utf8.RuneSelf {
+			return errors.New("base_url's host is not plain ASCII; write an internationalised host in its xn-- form")
+		}
+	}
+	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
+	if host == "" || strings.HasSuffix(host, ".") {
+		return errors.New("base_url's host ends in an empty label (more than one trailing dot)")
+	}
 	p := strings.TrimSuffix(u.EscapedPath(), "/")
 	if p == "/v1" {
 		return nil
@@ -159,9 +218,6 @@ func ValidateBaseURL(raw string) error {
 	if m == nil {
 		return errors.New("base_url's path is neither /v1 nor /v1/projects/<project>/locations/<location>, the two shapes a vertex block takes")
 	}
-	// A fully qualified host (one trailing dot) names the same regional
-	// host, and TLS verification trims the dot, so it is matched without it.
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if r := regionalHostRe.FindStringSubmatch(host); r != nil && r[1] != m[1] {
 		return errors.New("base_url's regional host and its path's location differ; Vertex would process the call in the host's region, so the two must name the same location")
 	}

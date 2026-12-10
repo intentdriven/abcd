@@ -1743,7 +1743,9 @@ command for the person.**
 ### By hand
 
 The setup is `abcd ahoy connect <provider> --base-url <url> --model <model>
-[--model <model>…] --home <home> [--key <name>] [--stream-usage=false]`. **This writes, under
+[--model <model>…] --home <home> [--key <name>] [--stream-usage=false]`, or, for
+Gemini on Vertex AI, `--api vertex --project <project>` in place of `--base-url`
+(below). **This writes, under
 `~/.abcd.noindex/` and, for the keychain home, into the platform keychain.** Ask the
 technical facilitator which home through your question tool, under a `Tech`
 chip, after relaying `key_homes`, and offer the three without
@@ -1803,6 +1805,25 @@ A `--file` pointer is refused, naming the link, when any directory between the
 home and the tool's file is a symlink, wherever it leads (a `~/.config` linked
 elsewhere, say); `--env` stays open.
 `--home none` sets up a server that takes no key.
+
+`--api vertex` sets up Gemini on Vertex AI, reached with a Vertex API key:
+`abcd ahoy connect <provider> --api vertex --project <project> [--location
+<location>] --model <model> --home <home>`. The address is derived from the
+project and the location, `global` unless named: Vertex's global address for
+`global`, and the location's regional address otherwise. The project id is 6
+to 30 lower case letters, digits and `-`, a letter first; a multi-region
+location (`us`, `eu`) is refused, and its block is written by hand. A
+gateway in front of Vertex is given with `--base-url` in place of `--project`
+and `--location`, never beside them, and must be of a Vertex address's shape.
+`--model` is required (the kind lists no models, so no list is offered at a
+terminal) and is refused before the key is asked; `--home none`,
+`--stream-usage` and `--guide` are refused. The key is read and kept exactly
+as above; the one verification call asks the first model for sixteen tokens,
+and the block is written with `"api": "vertex"` only when it succeeds. Relay
+the `api` and the derived `base_url` beside the rest of the result. The
+verification proves only that the address and the key answered; whether a key
+works for every model and location the person means to use is theirs to
+check.
 
 Run in a terminal (stdin, stdout and stderr all terminals) with no `--model`,
 the command lists the service's models with the key it holds: the pasted key,

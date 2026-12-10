@@ -165,6 +165,13 @@
           "hidden": false
         },
         {
+          "name": "api",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "base-url",
           "shorthand": "",
           "type": "string",
@@ -214,9 +221,23 @@
           "hidden": false
         },
         {
+          "name": "location",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "model",
           "shorthand": "",
           "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "project",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         },

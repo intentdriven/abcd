@@ -1946,6 +1946,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--answer` | string |
+| `--api` | string |
 | `--base-url` | string |
 | `--env` | string |
 | `--field` | string |
@@ -1953,7 +1954,9 @@ Sub-verbs: none.
 | `--guide` | bool |
 | `--home` | string |
 | `--key` | string |
+| `--location` | string |
 | `--model` | stringArray |
+| `--project` | string |
 | `--resume` | string |
 | `--stream-usage` | bool |
 

@@ -285,7 +285,8 @@ organisation hands out Vertex API keys. Its block's base URL is Vertex's own
 address in one of two shapes, `/v1` (express mode's global address) or
 `/v1/projects/<project>/locations/<location>`, and on a Google regional host the
 region must be the path's location, since Vertex processes a call in the host's
-region whatever the path names. A model id is one path segment (letters,
+region whatever the path names; the host is plain ASCII and ends in at most one
+dot, so the check reads the host the call reaches. A model id is one path segment (letters,
 digits, `.`, `_` and `-`). One call is one streamed
 `<base>/publishers/google/models/<model>:streamGenerateContent?alt=sse`, the
 key in `x-goog-api-key` alone, never an `Authorization` header and never a
@@ -318,7 +319,10 @@ reaches Vertex: the adapter, the configuration read and the dispatch are
 exercised against a fake of its HTTP API on the loopback address. Whether
 Vertex takes an API key on the projectful path is not verified against Vertex;
 the base address is shaped in one function (`vertexai.BaseURL`), so a live
-check that finds otherwise changes it alone (dcn-2612100802393508).
+check that finds otherwise changes it alone (dcn-2612100802393508). Its caller is
+`ahoy connect --api vertex`, which derives a block's address from the project
+and location the person names, holding both to the strict rules of a project id
+and a location before the one verification call.
 
 ### The decision adapter — typed judgements, measured in a lab first
 

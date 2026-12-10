@@ -130,14 +130,17 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
 
 ```
       --answer string               with --guide and --resume: the answer to the question the resume object leaves open
-      --base-url string             the provider's OpenAI-compatible base URL: https, or http to a server on this machine
+      --api string                  the provider's API kind: openai | vertex; omitted, openai, an OpenAI-compatible service at --base-url; vertex is Gemini on Vertex AI with a Vertex API key, its address derived from --project and --location
+      --base-url string             the provider's base URL: https, or http to a server on this machine; for --api vertex, a gateway's address of a Vertex shape, in place of --project and --location
       --env string                  for --home external: the environment variable that holds the value
       --field string                for --home external: the dotted field of --file that holds the value (auth.token)
       --file string                 for --home external: a tool's JSON configuration file under the home directory, written from ~/
       --guide[=true|false]          work the values out one question a turn and print the command to paste into a terminal; writes nothing, and the provider name is optional
       --home string                 where the key lives: external | abcd | keychain | none; external reads --env, or --file and --field; abcd reads it from stdin, hidden at a terminal, into the owner-only ~/.abcd.noindex/credentials.json; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key
       --key string                  the credential's name (default: the provider's name)
+      --location string             with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4
       --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one
+      --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
       --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false (default true)
 ```

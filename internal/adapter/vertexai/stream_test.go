@@ -285,13 +285,18 @@ func TestAMalformedEventIsRefused(t *testing.T) {
 	for _, bad := range []string{
 		`{"candidates": [ {"content": ` + vertexKey,
 		`{"candidates": "not a list", "modelVersion": "gemini-2.5-flash-001"}`,
+		// encoding/json quotes this input in its own message ("cannot
+		// unmarshal number 98765432109876543210 into ... index of type
+		// int"), so this row is the one that proves the decoder's text is
+		// dropped.
+		`{"candidates": [{"index": 98765432109876543210}], "modelVersion": "gemini-2.5-flash-001"}`,
 	} {
 		f := newFake(t, serveSSE(sse(split(t)[0], bad, split(t)[2])))
 		_, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
 		if err == nil || !strings.Contains(err.Error(), "stream event that is not a GenerateContentResponse") {
 			t.Fatalf("event %q: err = %v, want the malformed event refused", bad, err)
 		}
-		if leak := keyLeak(err.Error()); leak != "" || strings.Contains(err.Error(), "not a list") {
+		if leak := keyLeak(err.Error()); leak != "" || strings.Contains(err.Error(), "not a list") || strings.Contains(err.Error(), "98765432109876543210") {
 			t.Fatalf("event %q: the refusal quotes the event: %v", bad, err)
 		}
 	}

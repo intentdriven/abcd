@@ -445,6 +445,9 @@ rather than skipped:
   (express mode's global address) or `/v1/projects/<project>/locations/<location>`,
   each segment lower case letters, digits and `-`; on a Google regional host
   (`<region>-aiplatform.googleapis.com`) the region must be the path's location.
+  Its host is plain ASCII (an internationalised host is written in its `xn--`
+  form, since the dialler maps any other form before it connects) and ends in
+  at most one dot, so the read judges the host the call reaches.
   A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
   128. A vertex block reads `api`, `base_url`, `key` and `models` alone, and
   refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
@@ -458,6 +461,23 @@ rather than skipped:
   `openai` is refused when the configuration is read, naming the kind: a runner
   agent carries its own harness configuration, which cannot honour the block's
   key header and pinned address (dcn-2612081252049465).
+
+  `abcd ahoy connect <provider> --api vertex --project <project> [--location
+  <location>] --model <model> --home <home>` writes such a block. The address
+  is derived in one function (`vertexai.BaseURL`): Vertex's global host for
+  `global`, the default, and `<location>-aiplatform.googleapis.com` otherwise.
+  The derivation holds what the person typed to the strict rules the read
+  leaves to it (dcn-2612100802400449): a project id of 6 to 30 lower case
+  letters, digits and `-`, a letter first and no `-` last, and a location of
+  the same alphabet, a letter first, no `-` last and at most 52 characters, so
+  the regional host stays a DNS name; a multi-region location (`us`, `eu`),
+  served on a host of its own, is refused, and its block is written by hand.
+  `--base-url` in place of the project and location sets up a gateway, held to
+  the vertex shapes above, and the two together are refused. `--model` is
+  required, since the kind lists no models, and is refused before the key is
+  asked; `--home none`, `--stream-usage` and `--guide` are refused. The one
+  verification call asks sixteen tokens, the key in `x-goog-api-key`, and the
+  key and the block are written only when it succeeds.
 - **A call asks for its usage unless the block says not to.** The adapter sends
   `stream_options.include_usage` with every call, so the streamed answer ends
   with the token counts and the cost the call record carries (itd-166). A
