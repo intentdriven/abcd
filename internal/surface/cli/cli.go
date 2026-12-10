@@ -2479,7 +2479,7 @@ outside the dedup ledger.`,
 			// this one or has ended, is set back to managed before the row
 			// renders; it runs after noteOccupancy, so a clear's earlier
 			// session already reads as gone (hook_occupancy.go).
-			resetModeAtSessionStart(cmd.ErrOrStderr(), in, cwd)
+			resetModeAtSessionStart(ctx, cmd.ErrOrStderr(), in, cwd)
 			// The away block, on every source, compaction included, and the
 			// session's start copy noted (spc-2610180914469489 step 2). The
 			// block is the home store's own words, never a tracked file's.

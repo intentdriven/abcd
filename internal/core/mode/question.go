@@ -23,6 +23,7 @@ package mode
 // through an os.Root so a symlinked ancestor cannot walk it out of the checkout.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -124,8 +125,12 @@ func removeSessionFile(root *os.Root) error {
 // marker whose info is marker: a regular file within the store's cap, not
 // older than the marker, holding one session id. ok is false for anything
 // else, which reads as a marker with no session file.
+//
+// It asks git nothing: the session file pairs only with a marker the reset
+// has already found untracked, and a session id it names decides no more
+// than whether that marker's asker is still live.
 func honouredSession(root *os.Root, marker fs.FileInfo) (string, bool) {
-	fi, err := localtier.LstatInRoot(root, QuestionSessionRelPath)
+	fi, err := root.Lstat(QuestionSessionRelPath)
 	if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(marker.ModTime()) {
 		return "", false
 	}
@@ -247,7 +252,7 @@ func removeOrphanSession(root *os.Root) {
 	if !tierIn(root) {
 		return
 	}
-	if fi, err := localtier.LstatInRoot(root, QuestionSessionRelPath); err != nil || fi.IsDir() {
+	if fi, err := root.Lstat(QuestionSessionRelPath); err != nil || fi.IsDir() {
 		return
 	}
 	_ = removeSessionFile(root)
@@ -278,8 +283,10 @@ type LiveSessions struct {
 // answer turns on it; where it cannot answer, nothing is reset. A mode set by
 // hand (no marker, or a marker naming another word) survives every start
 // with its age, and so does a store that cannot be read, which leaves nothing
-// for the marker to name. A session file with no marker is removed.
-func ResetAtSessionStart(repoRoot, starting string, live func() (LiveSessions, error)) (bool, error) {
+// for the marker to name. A session file with no marker is removed. Every git
+// question (whether the marker or the store is tracked) is bound to ctx, the
+// hook's budget.
+func ResetAtSessionStart(ctx context.Context, repoRoot, starting string, live func() (LiveSessions, error)) (bool, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
 		return false, fmt.Errorf("opening the checkout to reset %s at the session start: %w", StoreName, err)
@@ -288,7 +295,12 @@ func ResetAtSessionStart(repoRoot, starting string, live func() (LiveSessions, e
 	if !tierIn(root) {
 		return false, nil
 	}
-	fi, err := localtier.LstatInRoot(root, QuestionOpenRelPath)
+	fi, err := root.Lstat(QuestionOpenRelPath)
+	if err == nil {
+		// A marker git tracks came with a commit, not from a question
+		// asked here, and resets nothing.
+		err = localtier.UntrackedContext(ctx, repoRoot, QuestionOpenRelPath)
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		removeOrphanSession(root)
@@ -299,7 +311,7 @@ func ResetAtSessionStart(repoRoot, starting string, live func() (LiveSessions, e
 		// Nothing the gate wrote; the answer's reset names it.
 		return false, nil
 	}
-	current, err := ReadAt(repoRoot)
+	current, err := ReadAtContext(ctx, repoRoot)
 	if err != nil {
 		return false, nil
 	}

@@ -955,7 +955,7 @@ func resetModeOnAnswer(w io.Writer, cwd string) {
 // reset. A sub-agent's start is not a new session and resets nothing. One
 // line on stderr says what moved, as the answer's reset says it; nothing goes
 // to stdout, and every failure is named and never stops the session.
-func resetModeAtSessionStart(w io.Writer, in hookInput, cwd string) {
+func resetModeAtSessionStart(ctx context.Context, w io.Writer, in hookInput, cwd string) {
 	if in.AgentID != "" {
 		return
 	}
@@ -982,10 +982,10 @@ func resetModeAtSessionStart(w io.Writer, in hookInput, cwd string) {
 		}
 		return out, nil
 	}
-	reset, err := mode.ResetAtSessionStart(root, in.SessionID, live)
+	reset, err := mode.ResetAtSessionStart(ctx, root, in.SessionID, live)
 	switch {
 	case err != nil:
-		fmt.Fprintf(w, "abcd mode: at the session start, %s\n", termsafe.Sanitize(scrubPaths(err)))
+		diagnosticLine(w, "abcd mode: at the session start, %s", scrubPaths(err))
 	case reset:
 		fmt.Fprintln(w, "abcd mode: the question asked before this session started was left unanswered, so the mode is reset to managed")
 	}

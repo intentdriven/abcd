@@ -467,7 +467,7 @@ func TestResetAtSessionStart(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root, since := parkedByAgent(t, mode.Facilitator, tc.asker)
-			reset, err := mode.ResetAtSessionStart(root, "s-me", tc.live)
+			reset, err := mode.ResetAtSessionStart(context.Background(), root, "s-me", tc.live)
 			if err != nil || reset != tc.reset {
 				t.Fatalf("ResetAtSessionStart = %v, %v; want %v, nil", reset, err, tc.reset)
 			}
@@ -491,11 +491,11 @@ func TestResetAtSessionStartIgnoresASessionFileOlderThanTheMarker(t *testing.T) 
 	}
 	// It names the starting session, which would reset; read as absent, the
 	// other live session in the checkout holds it.
-	reset, err := mode.ResetAtSessionStart(root, "s-me", liveAs(mode.LiveSessions{IDs: []string{"s-me", "s-other"}, InCheckout: []string{"s-me", "s-other"}}))
+	reset, err := mode.ResetAtSessionStart(context.Background(), root, "s-me", liveAs(mode.LiveSessions{IDs: []string{"s-me", "s-other"}, InCheckout: []string{"s-me", "s-other"}}))
 	if err != nil || reset {
 		t.Fatalf("ResetAtSessionStart over a stale session file = %v, %v; want false, nil", reset, err)
 	}
-	reset, err = mode.ResetAtSessionStart(root, "s-me", liveAs(mode.LiveSessions{IDs: []string{"s-me"}, InCheckout: []string{"s-me"}}))
+	reset, err = mode.ResetAtSessionStart(context.Background(), root, "s-me", liveAs(mode.LiveSessions{IDs: []string{"s-me"}, InCheckout: []string{"s-me"}}))
 	if err != nil || !reset {
 		t.Fatalf("with no other live session = %v, %v; want true, nil", reset, err)
 	}
@@ -516,7 +516,7 @@ func TestResetAtSessionStartKeepsAModeSetByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	none := liveAs(mode.LiveSessions{IDs: []string{"s-me"}, InCheckout: []string{"s-me"}})
-	if reset, err := mode.ResetAtSessionStart(root, "s-me", none); err != nil || reset {
+	if reset, err := mode.ResetAtSessionStart(context.Background(), root, "s-me", none); err != nil || reset {
 		t.Fatalf("no marker: %v, %v; want false, nil", reset, err)
 	}
 	if got, at, _ := mode.ReadSinceAtContext(context.Background(), root); got != mode.ProductThinker || !at.Equal(since) {
@@ -525,7 +525,7 @@ func TestResetAtSessionStartKeepsAModeSetByHand(t *testing.T) {
 	if err := mode.MarkQuestionOpen(root, mode.Facilitator, "s-me"); err != nil {
 		t.Fatal(err)
 	}
-	if reset, err := mode.ResetAtSessionStart(root, "s-me", none); err != nil || reset {
+	if reset, err := mode.ResetAtSessionStart(context.Background(), root, "s-me", none); err != nil || reset {
 		t.Fatalf("a marker naming another word: %v, %v; want false, nil", reset, err)
 	}
 	assertUntouched(t, root, mode.ProductThinker, since, true)
@@ -536,7 +536,7 @@ func TestResetAtSessionStartKeepsAModeSetByHand(t *testing.T) {
 func TestASessionFileWithNoMarkerIsRemovedByTheNextReset(t *testing.T) {
 	for name, reset := range map[string]func(string) (bool, error){
 		"session start": func(root string) (bool, error) {
-			return mode.ResetAtSessionStart(root, "s-me", liveAs(mode.LiveSessions{}))
+			return mode.ResetAtSessionStart(context.Background(), root, "s-me", liveAs(mode.LiveSessions{}))
 		},
 		"answer": mode.ResetOnAnswer,
 	} {
