@@ -394,11 +394,11 @@ func TestAhoyWorktreePruneExitCodes(t *testing.T) {
 
 // shippedWorktreeTrimCache is the trim prune ships with; TestMain keeps it and
 // stands in for it, so only a test that sets a temporary GOCACHE runs it.
-var shippedWorktreeTrimCache func(bool, time.Time) worktree.CacheTrim
+var shippedWorktreeTrimCache func([]string, bool, time.Time) worktree.CacheTrim
 
 // shippedLaneOpened is what the binary hands the build loop to call when it makes
 // a lane; TestMain keeps it and clears the loop's, so no test starts a real trim.
-var shippedLaneOpened func()
+var shippedLaneOpened func(string, string)
 
 // tempGoCacheEntries has `go env GOCACHE` name a temporary directory holding one
 // old entry of five bytes and one fresh entry, and restores the shipping trim
@@ -409,7 +409,7 @@ func tempGoCacheEntries(t *testing.T) (cache, old, fresh string) {
 	cache = t.TempDir()
 	t.Setenv("GOCACHE", cache)
 	prev := worktreeTrimCache
-	worktreeTrimCache = func(dry bool, now time.Time) worktree.CacheTrim {
+	worktreeTrimCache = func(_ []string, dry bool, now time.Time) worktree.CacheTrim {
 		return worktree.TrimGoCacheToForTest(tinyCacheLimit, dry, now)
 	}
 	t.Cleanup(func() { worktreeTrimCache = prev })
@@ -506,7 +506,7 @@ func TestAhoyWorktreePruneSkipsAMissingGoCache(t *testing.T) {
 func TestAhoyWorktreePruneSurvivesAFailingTrim(t *testing.T) {
 	repo := worktreeFixture(t)
 	prev := worktreeTrimCache
-	worktreeTrimCache = func(bool, time.Time) worktree.CacheTrim {
+	worktreeTrimCache = func([]string, bool, time.Time) worktree.CacheTrim {
 		return worktree.CacheTrim{Path: "cache", Failed: 3}
 	}
 	t.Cleanup(func() { worktreeTrimCache = prev })
@@ -1051,26 +1051,200 @@ func TestAhoyWorktreeTrimCache(t *testing.T) {
 	}
 }
 
+// laneHeld is what a lane hands the kick to hold the trim's go outside of: the
+// checkout it was opened from and its own worktree.
+var laneHeld = []string{"/checkout", "/store/lane"}
+
 // TestALaneStartsOneDetachedTrimAnHour: the first lane asks for the trim, the next
 // inside the hour does not, and neither says anything while all is well.
 func TestALaneStartsOneDetachedTrimAnHour(t *testing.T) {
 	home := t.TempDir()
 	now := time.Now()
 	spawned := 0
-	spawn := func(dir string) error {
+	spawn := func(dir string, held []string) error {
 		spawned++
-		if dir != home {
-			t.Errorf("the trim runs from the home, so it holds no checkout: %s", dir)
+		if strings.Join(held, "\n") != strings.Join(laneHeld, "\n") {
+			t.Errorf("the trim holds what the lane named, %q, not %q", laneHeld, held)
+		}
+		// The trim runs from a directory of its own in the abcd home, empty, so
+		// it holds no checkout a prune may remove and no program.
+		if dir == home || !fsutil.PathWithin(dir, abcdhome.Path(home), false) {
+			t.Errorf("the trim runs from its own directory in the abcd home, not %s", dir)
+		}
+		if ents, err := os.ReadDir(dir); err != nil || len(ents) != 0 {
+			t.Errorf("the trim's directory is an empty directory: %v %v", ents, err)
 		}
 		return nil
 	}
 	var errw bytes.Buffer
 
-	kickCacheTrim(&errw, home, now, spawn)
-	kickCacheTrim(&errw, home, now.Add(time.Minute), spawn)
+	kickCacheTrim(&errw, home, laneHeld, now, spawn)
+	kickCacheTrim(&errw, home, laneHeld, now.Add(time.Minute), spawn)
 
 	if spawned != 1 || errw.Len() != 0 {
 		t.Fatalf("one trim, quietly: %d, %q", spawned, errw.String())
+	}
+}
+
+// trimFakeGo puts a stand-in go at bin/go, the only go on PATH, reached by bin's
+// absolute path. It answers `go env GOCACHE` with a cache of the go command's
+// shape and leaves the file ran behind when it runs.
+func trimFakeGo(t *testing.T, bin string) (ran string) {
+	t.Helper()
+	cache := filepath.Join(t.TempDir(), "go-build")
+	for _, d := range []string{cache, bin} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readme := "This directory holds cached build artifacts from the Go build system.\n"
+	if err := os.WriteFile(filepath.Join(cache, "README"), []byte(readme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ran = filepath.Join(t.TempDir(), "ran")
+	// PATH holds bin alone, so the script names what it runs by its path.
+	script := "#!/bin/sh\n/usr/bin/touch '" + ran + "'\necho '" + cache + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	return ran
+}
+
+// laneCheckout is a git working tree a lane was opened from, outside the home.
+func laneCheckout(t *testing.T) string {
+	t.Helper()
+	checkout := t.TempDir()
+	if err := os.Mkdir(filepath.Join(checkout, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return checkout
+}
+
+// trimAsKicked stands in for spawnCacheTrim: it runs the verb the kick asks for,
+// with the arguments it hands the real spawn, from the directory it hands it, in
+// this process and with the shipping trim, and keeps what the verb answered.
+func trimAsKicked(t *testing.T, got **worktree.CacheTrim) func(dir string, held []string) error {
+	prev := worktreeTrimCache
+	worktreeTrimCache = shippedWorktreeTrimCache
+	t.Cleanup(func() { worktreeTrimCache = prev })
+	return func(dir string, held []string) error {
+		t.Chdir(dir)
+		var out, errb bytes.Buffer
+		Run(append(cacheTrimArgs(held), "--json"), &out, &errb)
+		var r worktree.CacheTrim
+		if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+			t.Fatalf("the verb answered no trim: %v\n%s\n%s", err, out.String(), errb.String())
+		}
+		*got = &r
+		return nil
+	}
+}
+
+// TestALaneTrimAsksAGoInstalledUnderTheHome (iss-2612092210441243): a go the
+// person installed under their home, where the go.dev tarball leaves it, is no
+// repository's, so the trim a lane's start runs asks it where the cache is. The
+// trim ran from the home, which the in-checkout rule holds a program inside of,
+// so every hourly trim skipped.
+func TestALaneTrimAsksAGoInstalledUnderTheHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	ran := trimFakeGo(t, filepath.Join(home, ".local", "go", "bin"))
+	var got *worktree.CacheTrim
+	var errw bytes.Buffer
+
+	kickCacheTrim(&errw, home, []string{laneCheckout(t), t.TempDir()}, time.Now(), trimAsKicked(t, &got))
+
+	if got == nil || got.Skipped != "" || errw.Len() != 0 {
+		t.Fatalf("the trim asked the go under the home: %+v, %q", got, errw.String())
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("the go under the home never ran: %v", err)
+	}
+}
+
+// TestALaneTrimRefusesAGoInsideTheLanesCheckout: the trim runs from a directory
+// of its own, and holds the go it asks outside the checkout the lane was opened
+// from all the same, so a go in that checkout's own bin folder, put on PATH by
+// its absolute path (a direnv PATH_add bin), is never run.
+func TestALaneTrimRefusesAGoInsideTheLanesCheckout(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	checkout := laneCheckout(t)
+	ran := trimFakeGo(t, filepath.Join(checkout, "bin"))
+	var got *worktree.CacheTrim
+	var errw bytes.Buffer
+
+	kickCacheTrim(&errw, home, []string{checkout, t.TempDir()}, time.Now(), trimAsKicked(t, &got))
+
+	if got == nil || !strings.Contains(got.Skipped, "never run") {
+		t.Fatalf("the go inside the lane's checkout is refused: %+v, %q", got, errw.String())
+	}
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Fatalf("the go inside the lane's checkout ran (%v)", err)
+	}
+}
+
+// TestALaneTrimRefusesAGoInsideTheLanesWorktree: the lane's own worktree lives
+// in the store, outside the checkout the lane was opened from, and is held all
+// the same, so a go in its bin folder is never run.
+func TestALaneTrimRefusesAGoInsideTheLanesWorktree(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Cleanup(gitutil.SwapAccountHomeForTest(func() (string, error) { return home, nil }))
+	lane := t.TempDir()
+	if err := os.WriteFile(filepath.Join(lane, ".git"), []byte("gitdir: /nowhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := trimFakeGo(t, filepath.Join(lane, "bin"))
+	var got *worktree.CacheTrim
+	var errw bytes.Buffer
+
+	kickCacheTrim(&errw, home, []string{laneCheckout(t), lane}, time.Now(), trimAsKicked(t, &got))
+
+	if got == nil || !strings.Contains(got.Skipped, "never run") {
+		t.Fatalf("the go inside the lane's worktree is refused: %+v, %q", got, errw.String())
+	}
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Fatalf("the go inside the lane's worktree ran (%v)", err)
+	}
+}
+
+// TestALaneTrimWithNoCheckoutToHoldIsSkipped: the trim runs from a directory of
+// its own, which holds no checkout, so a lane that names none to hold its go
+// outside of, or one that is not an absolute path, starts no trim: the skip is
+// said, recorded for the next lane, and no go is run.
+func TestALaneTrimWithNoCheckoutToHoldIsSkipped(t *testing.T) {
+	for name, held := range map[string][]string{
+		"none":       nil,
+		"empty":      {"", "/lane"},
+		"a relative": {"/checkout", "lane"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, now := t.TempDir(), time.Now()
+			var errw bytes.Buffer
+			spawned := 0
+			kickCacheTrim(&errw, home, held, now, func(string, []string) error { spawned++; return nil })
+			if spawned != 0 || !strings.Contains(errw.String(), "no checkout") {
+				t.Fatalf("said %q, spawned %d", errw.String(), spawned)
+			}
+			last, _, err := worktree.ClaimCacheTrim(home, now.Add(time.Hour))
+			if err != nil || last.Trim == nil || !strings.Contains(last.Trim.Skipped, "no checkout") {
+				t.Fatalf("the skip is recorded: %+v %v", last, err)
+			}
+		})
+	}
+}
+
+// TestTrimCacheRefusesARelativeLaneCheckout: a relative checkout would hold
+// nothing, so the verb refuses it and trims nothing.
+func TestTrimCacheRefusesARelativeLaneCheckout(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var out, errb bytes.Buffer
+	if code := Run(cacheTrimArgs([]string{"rel/checkout"}), &out, &errb); code != 2 || !strings.Contains(errb.String(), "absolute path") {
+		t.Fatalf("exit %d, said %q", code, errb.String())
 	}
 }
 
@@ -1078,7 +1252,7 @@ func TestALaneStartsOneDetachedTrimAnHour(t *testing.T) {
 // own, so the next lane to ask says it on stderr, and starts the next trim all
 // the same. All that is said is masked: the marker is a file on disk.
 func TestALaneSaysWhatTheLastTrimCouldNotDo(t *testing.T) {
-	spawnOK := func(string) error { return nil }
+	spawnOK := func(string, []string) error { return nil }
 	now := time.Now()
 	for name, c := range map[string]struct {
 		save *worktree.CacheTrim
@@ -1092,14 +1266,14 @@ func TestALaneSaysWhatTheLastTrimCouldNotDo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
 			var errw bytes.Buffer
-			kickCacheTrim(&errw, home, now, spawnOK)
+			kickCacheTrim(&errw, home, laneHeld, now, spawnOK)
 			if c.save != nil {
 				if err := worktree.SaveCacheTrim(home, now, *c.save); err != nil {
 					t.Fatal(err)
 				}
 			}
 			spawned := 0
-			kickCacheTrim(&errw, home, now.Add(time.Hour), func(string) error { spawned++; return nil })
+			kickCacheTrim(&errw, home, laneHeld, now.Add(time.Hour), func(string, []string) error { spawned++; return nil })
 			if !strings.Contains(errw.String(), c.want) || spawned != 1 {
 				t.Fatalf("said %q, spawned %d", errw.String(), spawned)
 			}
@@ -1111,11 +1285,11 @@ func TestALaneSaysWhatTheLastTrimCouldNotDo(t *testing.T) {
 	t.Run("a clean run says nothing", func(t *testing.T) {
 		home := t.TempDir()
 		var errw bytes.Buffer
-		kickCacheTrim(&errw, home, now, spawnOK)
+		kickCacheTrim(&errw, home, laneHeld, now, spawnOK)
 		if err := worktree.SaveCacheTrim(home, now, worktree.CacheTrim{Path: "/c", LimitBytes: 100, LeftBytes: 50, EntriesRemoved: 3}); err != nil {
 			t.Fatal(err)
 		}
-		kickCacheTrim(&errw, home, now.Add(time.Hour), spawnOK)
+		kickCacheTrim(&errw, home, laneHeld, now.Add(time.Hour), spawnOK)
 		if errw.Len() != 0 {
 			t.Fatalf("said %q", errw.String())
 		}
@@ -1128,13 +1302,13 @@ func TestALaneSurvivesATrimThatCannotStart(t *testing.T) {
 	t.Run("the spawn fails", func(t *testing.T) {
 		var errw bytes.Buffer
 		home, now := t.TempDir(), time.Now()
-		kickCacheTrim(&errw, home, now, func(string) error { return errors.New("no fork") })
+		kickCacheTrim(&errw, home, laneHeld, now, func(string, []string) error { return errors.New("no fork") })
 		if !strings.Contains(errw.String(), "no fork") {
 			t.Fatalf("said %q", errw.String())
 		}
 		// An hour on, the next lane names the spawn, not a run that did not finish.
 		errw.Reset()
-		kickCacheTrim(&errw, home, now.Add(time.Hour), func(string) error { return nil })
+		kickCacheTrim(&errw, home, laneHeld, now.Add(time.Hour), func(string, []string) error { return nil })
 		if !strings.Contains(errw.String(), "could not start: no fork") || strings.Contains(errw.String(), "did not finish") {
 			t.Fatalf("said %q", errw.String())
 		}
@@ -1146,7 +1320,7 @@ func TestALaneSurvivesATrimThatCannotStart(t *testing.T) {
 		}
 		var errw bytes.Buffer
 		spawned := 0
-		kickCacheTrim(&errw, home, time.Now(), func(string) error { spawned++; return nil })
+		kickCacheTrim(&errw, home, laneHeld, time.Now(), func(string, []string) error { spawned++; return nil })
 		if spawned != 0 || !strings.Contains(errw.String(), "not trimmed") {
 			t.Fatalf("said %q, spawned %d", errw.String(), spawned)
 		}
@@ -1198,7 +1372,7 @@ func TestSpawnCacheTrimRunsTheVerbDetached(t *testing.T) {
 	t.Setenv(trimChildEnv, "1")
 	marker := abcdhome.Path(home, "go-cache-trim.json")
 
-	if err := spawnCacheTrim(home); err != nil {
+	if err := spawnCacheTrim(home, []string{t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
 
