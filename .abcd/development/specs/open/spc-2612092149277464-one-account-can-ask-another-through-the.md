@@ -82,24 +82,34 @@ and never takes.
   the forge's record of pushes (`FetchStatus`'s `PusherLookup`, the forge
   activity read): it reads the status branches by git alone, as
   `fetchStatus` does. The prompt hook stays disk-only (`PromptNotes`).
-  The act whose status fetch brought a request addressed to the reader
-  returns the request's line in its result, rendered and bounded as the
-  prompt block renders it (Lines, below), and marks nothing
-  (dcn-2612092345260026, replacing the mark at fetch of
-  dcn-2612092245173359). Only a surface that printed the line marks it
-  shown, after printing, as the prompt router marks its block (`defer
-  status.MarkShown()` in `internal/surface/cli/cli.go`). The printing verbs
-  are `abcd reserve` (`internal/surface/cli/reserve.go`) and the loop verbs
-  whose result already carries the run's renewal, `abcd implement step` and
-  `abcd implement receipt` (`internal/surface/cli/build.go`, through the step
-  result that `renewReservation`'s renewal feeds). Every other caller of
-  `claim.Reserve` prints no request and marks nothing, so the request is left
-  for the prompt block at the next prompt or wake: `claim.RenewDue` from the
-  load gate (`abcd implement load`), `claim.RenewHeld` from `abcd implement
+  A reservation act whose status fetch brought a request addressed to the
+  reader keeps it in this tier's intake, judged (Reader, below), and marks
+  nothing. A *printing verb*, at every run and after its own acts, prints
+  every standing request addressed to the reader that this tier's intake
+  has judged and not marked shown, whichever act of this copy fetched it,
+  rendered, capped and bounded as the prompt block renders them (Lines,
+  below), and only once it has printed them marks them shown, as the prompt
+  router marks its block (`defer status.MarkShown()` in
+  `internal/surface/cli/cli.go`); it reads the tier from disk and fetches
+  nothing for it (dcn-2612100041321688, replacing the rule of
+  dcn-2612092345260026 that only the act whose fetch brought a request
+  returns its line, which replaced the mark at fetch of
+  dcn-2612092245173359). The printing verbs are `abcd reserve` in every form
+  (`internal/surface/cli/reserve.go`) and the loop verbs whose result
+  already carries the run's renewal, `abcd implement step` and `abcd
+  implement receipt` (`internal/surface/cli/build.go`, through the step
+  result `loop.go` returns). Every other caller of `claim.Reserve` prints no
+  request and marks nothing: `abcd build`'s start and resume (`reserveStart`,
+  `reserveAgain`), `claim.RenewDue` from the load gate (`abcd implement
+  load`, `--wait` included), `claim.RenewHeld` from `abcd implement
   heartbeat`, `loop.RenewRuns` and `loop.RenewRunsIn` from the load gate and
-  `abcd implement status`, and a drain's finishing and lease renewals. A
-  printing verb's output is what a session in mid-turn reads, and it takes no
-  prompt while its turn runs.
+  `abcd implement status`, a lane's widening (`widen.go`, the one a receipt
+  makes before its renewal included), and a drain's finishing and lease
+  renewals. What a silent act fetched is printed by the session's next
+  printing verb, whose own fetch need bring nothing, or shown by the prompt
+  block at the next prompt or wake, whichever comes first. A printing verb's
+  output is what a session in mid-turn reads, and it takes no prompt while
+  its turn runs.
   Invariant 7's reservation clause, written in step 2, names the listing, the
   second fetch, and that a reserve act never asks the forge's push record.
 - **What makes a request true (dcn-2612092146517350, dcn-2612092245187936).** Judged after the
@@ -116,7 +126,8 @@ and never takes.
   is shared with the held footprint by `sharedPath` and is not a generated file
   the default branch declares; each path either equals a path of the held
   footprint or names an entry (a file or a directory) of origin's default
-  branch as the act's fetch just brought it, the writer's *vouched-path test*
+  branch as the act's fetch just brought it, looked up by its literal path
+  (Reader below), the writer's *vouched-path test*
   (dcn-2612092232096680; the reader vouches on its own, stricter test, Reader
   below, since a held footprint is itself text any pusher can write), so a
   sentence or a command written beneath a held directory or
@@ -181,11 +192,15 @@ and never takes.
   it keeps an announcement's, by commit, with the first-fetch time; for each
   requested path, whether it names an entry of the default branch that same
   fetch brought; and, from the held record's reservation branch as that fetch
-  brought it, the holder and footprint of the tip standing when the request
-  was sent (the newest tip dated at or before its `Abcd-Sent-At`, a sent time
-  after the first fetch read as the first fetch), which tells a request that
-  ended by its hold passing to another holder from a doubt
-  (dcn-2612092345419651). Every later fetch judges it again. The prompt hook
+  brought it, the holder and footprint of *the tip standing when the request
+  was sent*: of every tip the held record's branch had standing at any
+  moment from its `Abcd-Sent-At` to its first fetch (a sent time after the
+  first fetch read as the first fetch), the newest under the holder the
+  request names, or else the newest of them (dcn-2612100041345392), so a
+  requester whose clock runs behind is still judged against the hold it
+  asked about, and a sent time written early can only name an older holder,
+  which reads as ended. It tells a request that ended by its hold passing to
+  another holder from a doubt (dcn-2612092345419651). Every later fetch judges it again. The prompt hook
   asks no remote; a request no fetching act has judged yet (first met by the
   prompt hook's own intake, in a sibling worktree or after a fetch that ran
   no intake) is held back as not yet judged,
@@ -207,17 +222,38 @@ and never takes.
     tip. A request that named that holder, whose hold later passed to another,
     has ended and is no doubt, a checkout that first reads it only after the
     take-over included.
-  - **The vouched-path rule (dcn-2612092344327879, dcn-2612092345122483).** A
+  - **The vouched-path rule (dcn-2612092344327879, dcn-2612092345122483,
+    dcn-2612100041063588, dcn-2612100041346071).** A
     path is *vouched* for the reader when it names an entry (a file or a
     directory) of origin's default branch as last fetched, text that passed
     review to reach it; or, for a request addressed to the reader, when it
-    equals a path of the footprint this copy's own last reservation act for
-    the held record pushed, which every reservation act keeps in the local
-    tier beside its pushed note (`notePushed`, written through `heldBy` into
-    a sibling's tier as that note is) when its push reaches origin: the
-    *own-push record*. The held footprint as the reservation branch shows it
-    vouches for nothing, since anyone who can push can write a tip under the
-    reader's holder id and copy key whose footprint is a sentence. So for each
+    equals a path of this copy's *own-push record* for the held record. An
+    entry is looked up by the literal path alone, as claim already looks one
+    up with `cat-file -t <ref>:<path>` (`internal/core/claim/directory.go`),
+    never through a pathspec, glob or pattern, for the writer's test and this
+    rule alike, so a path carrying `*`, `?`, `[`, `!` or a leading `:` names
+    only an entry of exactly that name. The own-push record is kept in the
+    local tier beside the pushed note (`notePushed`, written through
+    `heldBy` into a sibling's tier as that note is) when a reservation act's
+    push reaches origin, and it gains a path only when this copy's own caller
+    named that path to the act: the footprint argument of a fresh reservation
+    (`abcd reserve <record> --footprint`, a run's start, a drain's
+    reservation for judgement), the paths a lane's widening adds (`widen.go`,
+    never the tip's footprint it carries beside them), or an answer's
+    narrowing. The caller hands the act the paths it named beside the
+    footprint, and a caller that names none adds none. An act that carries a
+    fetched tip's footprint forward adds nothing, whatever it pushes: a
+    renewal (`decideRenew` keeps the tip's footprint, `remote.go`), so the
+    loop's half-lease and landing renewals, `abcd reserve <record> --renew`,
+    `claim.RenewDue`, `claim.RenewHeld` and a renewal made for a sibling
+    worktree; and a resume's or a leaving landing's re-reservation
+    (`reserveAgain`, `reserveOnLeavingLand`, which join a tip's paths to the
+    footprint with `heldWith`). After such a push the record holds those of
+    the pushed paths it already held, and no other. The held footprint as the
+    reservation branch shows it vouches for nothing, since anyone who can
+    push can write a tip under the reader's holder id and copy key whose
+    footprint is a sentence, and a renewal of the reader's that re-signs that
+    tip does not make it the reader's text. So for each
     requested path a shown line names the held path it falls under only when
     that held path is vouched, otherwise the deepest path above it that names
     an entry of origin's default branch, otherwise it counts it; and the
@@ -236,9 +272,11 @@ and never takes.
     nothing) bars showing any new request for that held
     record, from any sender, for one hour from the reply's push (each
     worktree's bar reads its own tier's ledger, as its shown markers already
-    are, so a worktree that neither holds the record nor answered may show a
-    new request inside the hour, an accepted courtesy gap,
-    dcn-2612092345259291); *the dedupe rule* (dcn-2612092345409664): the same
+    are, so any copy outside the answering worktree's ledger may show a new
+    request inside the hour: a worktree that neither holds the record nor
+    answered, or the holding copy itself when the decline was made from
+    another clone or computer, an accepted courtesy gap,
+    dcn-2612092345259291, dcn-2612100041359384); *the dedupe rule* (dcn-2612092345409664): the same
     held record, requester's item and sorted set of paths is shown at most
     once while the request shown with them stands, from any sender and in any
     commit, and once that request has ended the same ask is a new request and
@@ -246,8 +284,12 @@ and never takes.
     requests are shown for one held record in any 24 hours, counted across
     every sender. What a bar holds back is listed by `abcd status --list` and
     counted, never shown one by one.
-  - A reply is shown to the requester it names (`Abcd-To` one of the reader's
-    ids, `Abcd-Request` a request the reader's own branch holds); it is doubtful,
+  - A reply is shown to the requester it names only when `Abcd-To` is one of
+    the reader's ids and `Abcd-Request` names a request in this copy's asks
+    ledger, never one the reader's status branch merely holds, which any
+    pusher can append to; a reply to any other request is counted and
+    listed by `abcd status --list`, never shown (dcn-2612100041331808). A
+    reply shown is doubtful,
     with the reason, when its sender is not the held reservation's holder (its
     live holder, or the holder its newest tombstone names), when it says
     `released` over a hold still live by a tip written before the reply was
@@ -269,17 +311,20 @@ and never takes.
   record and its expiry, the requester's item, the paths as the reader vouches
   for them (above), the three answers as commands carrying `--request <the
   request's commit>`, and ends with the line that a request grants nothing and
-  the choice is the holder's. The same line is what a printing verb shows from
-  the result of the act whose fetch brought the request (Fetch, above), under
-  the same shown-once marker, written only once the line is printed. A
+  the choice is the holder's. The same lines, at most three one by one and a
+  count, are what a printing verb prints of the requests the tier holds
+  judged and unmarked (Fetch, above), under the same shown-once marker,
+  written only once they are printed. A
   request line is at most 768 bytes: its paths
   are shown whole, in order, while the line stays inside that bound, and the
   rest are counted on it (`and N more paths`); a reply line, of closed fields
   only, is at most 256 bytes. So the request and reply lines take at most 2,816
   bytes of the block, whatever is pushed. Each is shown at most once while it
   stands, by the dedupe rule (above). A reservation act that backs off over a hold
-  the requester asked about adds one line naming the newest reply, or that
-  none has come and when the request lapses.
+  that a request in this copy's asks ledger asked about adds one line naming
+  the newest reply to that request, or that none has come and when the
+  request lapses; a reply to a request not in the ledger is never named
+  there (dcn-2612100041331808).
 - **Answers (dcn-2612092147104597, dcn-2612092232372296,
   dcn-2612092244505546, dcn-2612092345259291, dcn-2612092345391183,
   dcn-2612092345555038).** The answer act fetches as
@@ -303,8 +348,9 @@ and never takes.
   as `prepare.go` measures a narrowed renewal, so the renewal rows never drop
   it and renew at the whole footprint. The reply `narrowed` is pushed only
   when the renewal's result reports the narrowing made (`Result.Narrowed`);
-  a renewal that kept the whole footprint after all is reported as made with
-  no reply sent, exit 2. `--decline` pushes the reply alone.
+  a renewal that kept the whole footprint after all, which only a hold that
+  changed between the fetch and the push can cause, is reported as made with
+  no reply sent, exit 3, as the surface's back-off is (dcn-2612100041359384). `--decline` pushes the reply alone.
   The *answers ledger* (its format, writer and reader in
   `request_answers.go`, built in step 4, dcn-2612092345551373) keeps one
   entry per answer: the request commit, the answer, the held record, the
@@ -325,38 +371,56 @@ and never takes.
   reply; the implement loop, the drain, build, land and the hooks call no
   answer path, and a renewal with a request standing builds the same message
   it builds without one.
-- **An answer outlasts every loop re-reservation (dcn-2612092345259291,
-  replacing the since-that-tip rule of dcn-2612092244512456).** The implement
-  loop reserves a record its run holds or held again in three places, in
+- **An answer outlasts every loop reservation (dcn-2612092345259291,
+  dcn-2612100041324758, replacing the since-that-tip rule of
+  dcn-2612092244512456).** The implement loop and the drain reserve a record
+  this copy holds or held, on their own, in five places, all in
   `internal/core/implement/loop/reservation.go`: `reserveAgain` (at an `abcd
   build` resume and a drive's take-up), `reserveOnLeavingLand` (an issue lane
-  leaving its landing for a fresh round), and `reserveKey` where either falls
-  through to a fresh reservation. Today the first two widen a tip that does
-  not cover what the run needs (`widenReservation`), and the first reserves
-  a released record afresh, which would undo an answer. So an entry of the
-  holding worktree's answers ledger governs every one of them for its
-  record, with no relation to when the tip was written, any number of
-  renewals between the answer and the re-reservation included:
-  - A `narrowed` entry: the footprint the answer act itself pushed, as the
-    entry keeps it, with the paths this copy's own later acts added that
-    share no requested path, stands in for the step's packages or the
-    found_at. The re-reservation renews the live tip as it stands when that
-    tip covers it, and otherwise reserves that footprint, judged like any
-    reservation; never the step's packages or the found_at whole, and never
-    a requested path. So a tip another pusher wrote narrower still under the
-    holder's id and copy key is widened back to the answered footprint and
-    no further. The half-lease renewal (`renewReservation`) only narrows, as
-    today, and is not a way back.
-  - A `released` entry: no loop re-reservation reserves the record again on
-    its own. `reserveAgain`, `reserveOnLeavingLand` and a drive's take-up
-    refuse, naming the release answer, its requester and `abcd reserve
-    <record>`, and the run waits for the holder's explicit reservation, which
-    is judged like any reservation and ends the entry.
+  leaving its landing for a fresh round), `reserveStart` (a new run's start,
+  by `abcd build` or a drain's lane), `reserveForJudgement` (a drain move's
+  hold while its judgement is awaited, `drain.go`), and `reserveKey` where
+  any of them falls through to a fresh reservation. Today the first two
+  widen a tip that does not cover what the run needs (`widenReservation`),
+  and every one but `reserveOnLeavingLand` reserves a released record
+  afresh, which would undo an answer. So an entry of the holding worktree's answers ledger governs
+  every one of them for its record, with no relation to when the tip was
+  written, any number of renewals between the answer and the reservation
+  included. When the ledger holds two or more standing entries for one
+  record, the newest governs, and no path any standing `narrowed` entry
+  gave up is reserved by the loop on its own:
+  - A `narrowed` entry: the *stand-in footprint* is the footprint the answer
+    act itself pushed, as the entry keeps it, with the paths this copy's own
+    later acts added that share no path any standing entry asked for. It
+    stands in for the step's packages or the found_at in all five places,
+    and passes through the narrowing the step's packages pass through today
+    (`inFlightFootprint`, `narrow.go`, and at an issue lane's landing that
+    landing's narrowing), so a reservation never takes back a path the run's
+    own landing narrowing dropped, and a tip the loop narrowed is renewed as
+    it stands. The reservation renews the live tip as it stands when that
+    tip covers the stand-in so narrowed, and otherwise reserves it, judged
+    like any reservation; never the step's packages or the found_at whole,
+    and never a requested path. So a tip another pusher wrote narrower still
+    under the holder's id and copy key is widened back to the stand-in and
+    no further. A drain move counts this copy's live tip as its hold
+    (`ownHold`, `drain.go`) when it covers the stand-in, not the found_at.
+    The half-lease renewal (`renewReservation`) only narrows, as today, and
+    is not a way back.
+  - A `released` entry: no loop or drain reservation reserves the record
+    again on its own. `reserveAgain`, `reserveOnLeavingLand`, a drive's
+    take-up, `reserveStart` and `reserveForJudgement` each back off, as over
+    another's hold, naming the release answer, its requester and `abcd
+    reserve <record>`: a run waits, no new run starts on the record, and a
+    drain move passes the issue over as contended. The entry ends only at
+    the holder's explicit `abcd reserve <record>`, which is judged like any
+    reservation, so a run started after it, and that run's resumes, reserve
+    as today.
   - A `narrowed` entry ends when this copy's tip of the record names one of
     its requested paths again through an act judged for overlap like any
-    reservation: a lane's own widening for a path its branch changes
-    (`widen.go`), which is a new reservation of that path and backs off over
-    the requester's hold as over any other, or the holder's explicit `abcd
+    reservation: a lane's own widening (`widen.go`), for a path its branch
+    changes or at a step's opening to its packages (`holdOpeningStep`),
+    which is a new reservation of that path and backs off over the
+    requester's hold as over any other, or the holder's explicit `abcd
     reserve`. Either kind ends when the record is finished on the default
     branch.
   - A `narrowed` or `released` reply another pusher wrote onto the holder's
@@ -371,7 +435,7 @@ C14: step 4. C12: steps 4 and 5. C13: steps 3 and 4. C15: step 6. C16: step 1.
 
 ## Footprint
 
-- packages: internal/core/claim/announce.go, internal/core/claim/message.go, internal/core/claim/request.go, internal/core/claim/request_judge.go, internal/core/claim/request_asks.go, internal/core/claim/request_answers.go, internal/core/claim/request_answer.go, internal/core/claim/remote.go, internal/core/claim/renewdue.go, internal/core/claim/crowd.go, internal/core/claim/status.go, internal/core/claim/status_index.go, internal/core/claim/status_notes.go, internal/surface/cli/announce.go, internal/surface/cli/reserve.go, internal/surface/cli/status.go, internal/surface/cli/build.go, internal/core/implement/loop/reservation.go, internal/core/implement/loop/loop.go, commands/reserve.md, commands/announce.md, commands/status.md, docs/reference/cli/commands.md, docs/reference/cli/commands/reserve.json, .abcd/development/brief/04-surfaces/37-reserve.md, .abcd/development/brief/04-surfaces/38-announce.md, .abcd/development/brief/04-surfaces/39-status.md, .abcd/development/brief/02-constraints/03-invariants.md
+- packages: internal/core/claim/announce.go, internal/core/claim/message.go, internal/core/claim/request.go, internal/core/claim/request_judge.go, internal/core/claim/request_asks.go, internal/core/claim/request_answers.go, internal/core/claim/request_answer.go, internal/core/claim/remote.go, internal/core/claim/prepare.go, internal/core/claim/renewdue.go, internal/core/claim/crowd.go, internal/core/claim/status.go, internal/core/claim/status_index.go, internal/core/claim/status_notes.go, internal/surface/cli/announce.go, internal/surface/cli/reserve.go, internal/surface/cli/status.go, internal/surface/cli/build.go, internal/core/implement/loop/reservation.go, internal/core/implement/loop/loop.go, internal/core/implement/loop/widen.go, internal/core/implement/loop/drain.go, commands/reserve.md, commands/announce.md, commands/status.md, docs/reference/cli/commands.md, docs/reference/cli/commands/reserve.json, .abcd/development/brief/04-surfaces/37-reserve.md, .abcd/development/brief/04-surfaces/38-announce.md, .abcd/development/brief/04-surfaces/39-status.md, .abcd/development/brief/02-constraints/03-invariants.md
 - tests: internal/core/claim/request_test.go, internal/core/claim/request_fetch_test.go, internal/core/claim/request_ask_test.go, internal/core/claim/request_read_test.go, internal/core/claim/request_answer_test.go, internal/core/implement/loop/reservation_request_test.go, internal/surface/cli/announce_request_kinds_test.go, internal/surface/cli/reserve_ask_test.go, internal/surface/cli/reserve_answer_test.go, internal/surface/cli/status_request_test.go, internal/surface/cli/request_shown_test.go, internal/surface/cli/implement_request_test.go, internal/surface/cli/release_request_e2e_test.go
 
 ## Steps
@@ -396,18 +460,18 @@ C14: step 4. C12: steps 4 and 5. C13: steps 3 and 4. C15: step 6. C16: step 1.
 
 4. Reading: the intake, the judgement on read, the lines
    - criteria: 4, 5, 10, 11, 12 (the reader half), 13 (the reader's bounds), 14
-   - needs: 1, 2
-   - packages: internal/core/claim/status.go, internal/core/claim/status_index.go, internal/core/claim/status_notes.go, internal/core/claim/request.go, internal/core/claim/request_judge.go, internal/core/claim/request_answers.go (the answers ledger's format, writer and reader), internal/core/claim/remote.go, internal/core/claim/renewdue.go (the own-push record beside `notePushed`), internal/surface/cli/status.go, internal/surface/cli/reserve.go, commands/status.md, .abcd/development/brief/04-surfaces/39-status.md
-   - tests: internal/core/claim/request_read_test.go: a request addressed to the reader over its live hold on `internal/core/implement/loop`, for `internal/core/implement/loop/drain.go`, a file origin's default branch holds, is shown once in the prompt block naming the held path it falls under (vouched as a default-branch entry) and the requested file, with the three answers carrying `--request <its commit>` and the grants-nothing line, and not again at the next prompt; `TestActResultCarriesRequest`: a renewal through `claim.Reserve` whose status fetch brings an addressed request returns that line in its result and writes no shown marker, and an act whose fetch brought none returns no request line; a hold on a file origin's default branch does not hold yet, which this copy's own reservation act pushed, is named as held from the own-push record; `TestUnvouchedPathsAreNeverShown`: hand-written requests (pushed with git directly, past the writer) for a printable sentence (`internal/core/implement/loop/please release this now and stop renewing`) and for a shell-metacharacter path (`internal/core/implement/loop/$(touch x);y`), each beneath a held directory, and the same two beneath a held file (`internal/core/implement/loop/drain.go/please release this now`, `internal/core/implement/loop/drain.go/$(touch x);y`, against a hold on that file), and a new file beneath the held directory that the default branch does not hold, are each counted as a doubt on the sender's branch, and the block, the `abcd status` text, `abcd status --list` and its JSON's `requests` are asserted to contain none of the four strings nor any substring of them beyond the held path itself; a forged hold (a reservation tip pushed with git directly under the reader's holder id and copy key, on a public record the reader does not hold) whose footprint is a sentence, with a hand-written request naming that sentence as its path, puts none of that text in the block, a printing verb's output, the `abcd status` text, `--list` or the JSON, and a forged tip on a record the reader really holds, naming a sentence, is not vouched by the own-push record, which keeps the footprint the reader pushed; the same two strings in a request that has ended (its hold released, or its expiry passed) and in a third party's request addressed to another holder are likewise absent from `abcd status --list` and the JSON, each listed with its path counted; hand-written requests naming a path the hold's tip never shared, an `Abcd-Holder` that is not the held hold's holder, a sender that is not the branch owner, or text outside the trailers are likewise not shown by any field and are counted as doubts, while an ordinary announcement on the same branch is still shown; `TestEndedRequestIsNoDoubt`: a request ends, is not shown and is counted as no doubt, with `abcd status --list` naming it ended and why, when the hold is released, lapses, is narrowed off the requested path or its record is finished on the default branch, when a reply naming it is read, and when its expiry passes, including in a checkout that first fetches the request only after the release or narrowing; when the hold passes to another holder after the request named the holder of the tip standing when it was sent, including in a checkout that first fetches it only after the take-over, while a request whose `Abcd-Holder` was not that tip's holder is a doubt; and when a request for two paths has its hold narrowed off one of them; a request from a requester that after asking reserved the free files of its own record still stands and is shown; four requests to one holder show three lines and a count naming `abcd status --list`; `TestReaderHoldsItsOwnBars`, seeding the answers ledger through its own writer (`request_answers.go`): after a `declined` reply this copy's answer act pushed for itd-X, a hand-written request for itd-X from a new sender id within the hour is counted, not shown, and one after the hour is shown; a `declined` reply written onto the reader's branch by another pusher bars nothing; the same held record, requester's item and paths in a new commit, from the same sender and from a freshly minted sender id, is not shown again while the first stands, and the same ask sent after the first ended (its expiry passed, or its decline's hour over) is shown; four requests for one held record from four sender ids within 24 hours show three and count the fourth; `TestRequestLinesAreBounded`: five senders each push a request of sixteen paths at the longest the message cap admits, every path an entry of the default branch beneath the held directory, and six replies addressed to the reader, and each request line is at most 768 bytes with its unshown paths counted on it, each reply line at most 256 bytes, the request and reply lines together at most 2,816 bytes, and the block at most `maxNoteLines` lines and its count line; a reply of `released` over a still-live hold, of `narrowed` over a footprint still sharing a requested path, or from a sender other than the hold's holder is shown as doubtful with its reason, and a `released` reply over a hold reserved again after the reply was sent is not; a reply addressed to the reader is shown once; a third party's request, addressed to another holder, is no doubt; the reader's own standing request is shown once with when it lapses; a third party's request appears in `abcd status --list` and its JSON and in nobody else's block. internal/surface/cli/status_request_test.go: the text and JSON of `abcd status` carry `requests` and `replies` with their fields, ended requests and doubts; `TestPromptHookFetchesNothingForRequests`: with origin unreachable and a request kept from an earlier fetch, the prompt router returns inside the hook's budget, starts no git process that talks to a remote, and shows the request with the fetch's age, while a request kept by the prompt hook's own intake that no fetching act has judged is held back as not yet judged, neither shown nor a doubt; `TestRequestsLeaveRulesBudget`: the prompt router run over the maximal view of `TestRequestLinesAreBounded` and over the same view without the two kinds, with a prompt that recalls rule domains, leaves a rules budget (`rules.RulesBudget` of the reserved bytes) that falls by at most 2,816 bytes between the two and stays above zero, and the hook's whole output stays inside `rules.InjectionBudgetBytes`. internal/surface/cli/request_shown_test.go: `TestReservePrintsThenMarksRequest`: `abcd reserve <record> --renew` whose fetch brings an addressed request prints the line in its text and its JSON and only then writes the shown marker, so the prompt router that follows does not show it again; `TestSilentRenewalLeavesRequestForPrompt`: a renewal by `abcd implement heartbeat` (`claim.RenewHeld`) and by the load gate's `claim.RenewDue` whose fetch brought an addressed request prints nothing of it and writes no marker, and the next prompt router shows it. Each fails before (the intake drops the new kinds as doubtful commits) and passes after, `TestPromptHookFetchesNothingForRequests` included, since before this step no request is shown.
+   - needs: 1, 2, 3
+   - packages: internal/core/claim/status.go, internal/core/claim/status_index.go, internal/core/claim/status_notes.go, internal/core/claim/request.go, internal/core/claim/request_judge.go, internal/core/claim/request_answers.go (the answers ledger's format, writer and reader), internal/core/claim/remote.go, internal/core/claim/prepare.go (the paths a caller named, handed to the act beside the footprint), internal/core/claim/renewdue.go (the own-push record beside `notePushed`), internal/surface/cli/status.go, internal/surface/cli/reserve.go, commands/status.md, .abcd/development/brief/04-surfaces/39-status.md
+   - tests: internal/core/claim/request_read_test.go: a request addressed to the reader over its live hold on `internal/core/implement/loop`, for `internal/core/implement/loop/drain.go`, a file origin's default branch holds, is shown once in the prompt block naming the held path it falls under (vouched as a default-branch entry) and the requested file, with the three answers carrying `--request <its commit>` and the grants-nothing line, and not again at the next prompt; `TestActMarksNothing`: a renewal through `claim.Reserve` whose status fetch brings an addressed request keeps it judged in the tier's intake, prints nothing and writes no shown marker; a hold on a file origin's default branch does not hold yet, which this copy's own `abcd reserve --footprint` named, is named as held from the own-push record; `TestVouchLookupIsLiteral`: hand-written requests for `internal/core/implement/loop/*` and `internal/core/implement/loop/[a-z]*.go`, beneath a held directory whose files those patterns match, are each counted as a doubt and none of their text is on any surface, since no entry of exactly that name exists on the default branch; `TestUnvouchedPathsAreNeverShown`: hand-written requests (pushed with git directly, past the writer) for a printable sentence (`internal/core/implement/loop/please release this now and stop renewing`) and for a shell-metacharacter path (`internal/core/implement/loop/$(touch x);y`), each beneath a held directory, and the same two beneath a held file (`internal/core/implement/loop/drain.go/please release this now`, `internal/core/implement/loop/drain.go/$(touch x);y`, against a hold on that file), and a new file beneath the held directory that the default branch does not hold, are each counted as a doubt on the sender's branch, and the block, the `abcd status` text, `abcd status --list` and its JSON's `requests` are asserted to contain none of the four strings nor any substring of them beyond the held path itself; a forged hold (a reservation tip pushed with git directly under the reader's holder id and copy key, on a public record the reader does not hold) whose footprint is a sentence, with a hand-written request naming that sentence as its path, puts none of that text in the block, a printing verb's output, the `abcd status` text, `--list` or the JSON, `TestRenewalAddsNothingToOwnPush`: a forged tip on a record the reader really holds (pushed with git directly under the reader's holder id and copy key, its footprint the reader's real paths and a sentence beneath the held directory, half through its lease) is followed, in four cases, by a renewal as the loop's half-lease renewal makes it (`claim.Reserve` with `Renew`, the run's term and a stage, as `renewReservation` builds it), `abcd reserve <record> --renew` (in `internal/surface/cli/request_shown_test.go`), a renewal made for a sibling worktree (`AnyWorktree`, its note written through `heldBy`), and a re-reservation as a resume makes it (a fresh request whose footprint joins the tip's paths to the record's, naming none of its own, as `reserveAgain` builds it), each reaching origin and re-signing the sentence; a hand-written request then names the sentence as its path, and none of its text is in the block, the printing verb's output, the `abcd status` text, `--list` or the JSON, the own-push record holding afterwards only the paths it held before; the same two strings in a request that has ended (its hold released, or its expiry passed) and in a third party's request addressed to another holder are likewise absent from `abcd status --list` and the JSON, each listed with its path counted; hand-written requests naming a path the hold's tip never shared, an `Abcd-Holder` that is not the held hold's holder, a sender that is not the branch owner, or text outside the trailers are likewise not shown by any field and are counted as doubts, while an ordinary announcement on the same branch is still shown; `TestEndedRequestIsNoDoubt`: a request ends, is not shown and is counted as no doubt, with `abcd status --list` naming it ended and why, when the hold is released, lapses, is narrowed off the requested path or its record is finished on the default branch, when a reply naming it is read, and when its expiry passes, including in a checkout that first fetches the request only after the release or narrowing; when the hold passes to another holder after the request named the holder of the tip standing when it was sent, including in a checkout that first fetches it only after the take-over, while a request whose `Abcd-Holder` was not that tip's holder is a doubt; and when a request for two paths has its hold narrowed off one of them; a request from a requester that after asking reserved the free files of its own record still stands and is shown; four requests to one holder show three lines and a count naming `abcd status --list`; `TestReaderHoldsItsOwnBars`, seeding the answers ledger through its own writer (`request_answers.go`): after a `declined` reply this copy's answer act pushed for itd-X, a hand-written request for itd-X from a new sender id within the hour is counted, not shown, and one after the hour is shown; a `declined` reply written onto the reader's branch by another pusher bars nothing; the same held record, requester's item and paths in a new commit, from the same sender and from a freshly minted sender id, is not shown again while the first stands, and the same ask sent after the first ended (its expiry passed, or its decline's hour over) is shown; four requests for one held record from four sender ids within 24 hours show three and count the fourth; `TestRequestLinesAreBounded`: five senders each push a request of sixteen paths at the longest the message cap admits, every path an entry of the default branch beneath the held directory, and six replies addressed to the reader, and each request line is at most 768 bytes with its unshown paths counted on it, each reply line at most 256 bytes, the request and reply lines together at most 2,816 bytes, and the block at most `maxNoteLines` lines and its count line; a reply of `released` over a still-live hold, of `narrowed` over a footprint still sharing a requested path, or from a sender other than the hold's holder is shown as doubtful with its reason, and a `released` reply over a hold reserved again after the reply was sent is not; a reply addressed to the reader, naming a request in its asks ledger, is shown once; a request written onto the reader's own status branch under its sender id by another pusher, with a `declined` reply to it from the holder's id addressed to the reader, is counted and listed by `abcd status --list` and not shown, and a retried reservation that backs off over that hold names no reply; a request whose `Abcd-Sent-At` runs an hour behind, sent over a hold reserved half an hour before it was fetched, is judged against that hold and shown, not counted as a doubt; a third party's request, addressed to another holder, is no doubt; the reader's own standing request is shown once with when it lapses; a third party's request appears in `abcd status --list` and its JSON and in nobody else's block. internal/surface/cli/status_request_test.go: the text and JSON of `abcd status` carry `requests` and `replies` with their fields, ended requests and doubts; `TestPromptHookFetchesNothingForRequests`: with origin unreachable and a request kept from an earlier fetch, the prompt router returns inside the hook's budget, starts no git process that talks to a remote, and shows the request with the fetch's age, while a request kept by the prompt hook's own intake that no fetching act has judged is held back as not yet judged, neither shown nor a doubt; `TestRequestsLeaveRulesBudget`: the prompt router run over the maximal view of `TestRequestLinesAreBounded` and over the same view without the two kinds, with a prompt that recalls rule domains, leaves a rules budget (`rules.RulesBudget` of the reserved bytes) that falls by at most 2,816 bytes between the two and stays above zero, and the hook's whole output stays inside `rules.InjectionBudgetBytes`. internal/surface/cli/request_shown_test.go: `TestReservePrintsThenMarksRequest`: `abcd reserve <record> --renew` whose fetch brings an addressed request prints the line in its text and its JSON and only then writes the shown marker, so the prompt router that follows does not show it again; `TestSilentRenewalLeavesRequestForPrompt`: a renewal by `abcd implement heartbeat` (`claim.RenewHeld`) and by the load gate's `claim.RenewDue` whose fetch brought an addressed request prints nothing of it and writes no marker, and the next prompt router shows it; `TestReservePrintsWhatSilentActsFetched`: after `claim.RenewHeld` fetched an addressed request and marked nothing, `abcd reserve <another record> --footprint <path>`, whose own fetch brings nothing new, prints the request's line and then marks it, and the prompt router that follows does not show it again. Each fails before (the intake drops the new kinds as doubtful commits) and passes after, `TestPromptHookFetchesNothingForRequests` included, since before this step no request is shown; but the negative cases (a request counted as a doubt or held back with none of its text on any surface, `TestVouchLookupIsLiteral` and `TestRenewalAddsNothingToOwnPush` among them, a reply not shown), which an unbuilt intake already meets, hold the boundary and pass before and after.
 
 5. Answering: `abcd reserve <held> --answer <for> --request <commit>` with `--release`, `--footprint` or `--decline`
    - criteria: 6, 7, 8, 12 (the requester's back-off line)
    - needs: 3, 4
    - packages: internal/core/claim/request_answer.go, internal/core/claim/remote.go, internal/core/claim/crowd.go, internal/surface/cli/reserve.go, commands/reserve.md, docs/reference/cli/commands.md, docs/reference/cli/commands/reserve.json, .abcd/development/brief/04-surfaces/37-reserve.md, .abcd/development/brief/02-constraints/03-invariants.md (invariant 7's status-branch clause: the answer's one push to the holder's own status branch, dcn-2612092345560194)
-   - tests: internal/core/claim/request_answer_test.go: `--release` from the holding copy pushes the tombstone and then a `released` reply naming the request, in that order on origin; from another copy it is refused as a release is today, with no reply pushed; a release push refused by origin leaves no reply; `--footprint` naming files inside the held directory and not the requested file renews and replies `narrowed`, and one naming the requested file, or a path outside the held footprint, is refused naming the path with nothing pushed; `--footprint` naming eighty files of a held directory, a narrowing whose message passes the 4096-byte cap, is refused (exit 2) naming the cap, with no renewal and no reply on origin, and a renewal whose result reports no narrowing sends no reply; `--decline` pushes a `declined` reply and leaves the hold's tip unchanged; each answer is kept in the answers ledger with its answer, record, requested paths and, for a narrowing, the footprint and commit the renewal pushed, the release's or narrowing's entry written before its reply is pushed; an answer made from a sibling worktree of the holding one writes its entry into both worktrees' tiers; an answer whose `--request` names no kept request, a request from another requester's item, or one not addressed to the reader is refused; with a newer request for the same requester's item pushed by another sender between the prompt and the answer, the reply's `Abcd-Request` names the commit given, the narrowing is judged against that request's paths and the refusal names only a path the shown line named; a reply push that fails after a release reports the release made and the reply not sent, and a rerun of the same answer, the request now ended by the release, finds it by its commit and its ledger entry with no reply, and pushes the reply alone, origin's reservation branch holding one tombstone; likewise after a narrowing, origin's reservation branch holding one narrowing renewal and no second; the requester's retried reservation that still backs off names the newest reply, or that none came and when the request lapses. internal/surface/cli/reserve_answer_test.go: the flag combinations (`--answer` with none or two of `--release`, `--footprint`, `--decline`; `--answer` without `--request`; `--request` or `--decline` without `--answer`) refused as usage errors, the exit codes and the JSON's `reply`. Each fails before (no answer form) and passes after.
+   - tests: internal/core/claim/request_answer_test.go: `--release` from the holding copy pushes the tombstone and then a `released` reply naming the request, in that order on origin; from another copy it is refused as a release is today, with no reply pushed; a release push refused by origin leaves no reply; `--footprint` naming files inside the held directory and not the requested file renews and replies `narrowed`, and those files enter the own-push record, and one naming the requested file, or a path outside the held footprint, is refused naming the path with nothing pushed; `--footprint` naming eighty files of a held directory, a narrowing whose message passes the 4096-byte cap, is refused (exit 2) naming the cap, with no renewal and no reply on origin, and a renewal whose result reports no narrowing sends no reply and exits 3; `--decline` pushes a `declined` reply and leaves the hold's tip unchanged; each answer is kept in the answers ledger with its answer, record, requested paths and, for a narrowing, the footprint and commit the renewal pushed, the release's or narrowing's entry written before its reply is pushed; an answer made from a sibling worktree of the holding one writes its entry into both worktrees' tiers; an answer whose `--request` names no kept request, a request from another requester's item, or one not addressed to the reader is refused; with a newer request for the same requester's item pushed by another sender between the prompt and the answer, the reply's `Abcd-Request` names the commit given, the narrowing is judged against that request's paths and the refusal names only a path the shown line named; a reply push that fails after a release reports the release made and the reply not sent, and a rerun of the same answer, the request now ended by the release, finds it by its commit and its ledger entry with no reply, and pushes the reply alone, origin's reservation branch holding one tombstone; likewise after a narrowing, origin's reservation branch holding one narrowing renewal and no second; the requester's retried reservation that still backs off names the newest reply, or that none came and when the request lapses. internal/surface/cli/reserve_answer_test.go: the flag combinations (`--answer` with none or two of `--release`, `--footprint`, `--decline`; `--answer` without `--request`; `--request` or `--decline` without `--answer`) refused as usage errors, the exit codes and the JSON's `reply`. Each fails before (no answer form) and passes after.
 
 6. Nothing answers on its own, and two machines with only the remote
-   - criteria: 4 (the act's output in a run), 7 (an answer outlasts every loop re-reservation), 9, 15
+   - criteria: 4 (the act's output in a run), 7 (an answer outlasts every loop reservation), 9, 15
    - needs: 5
-   - packages: internal/core/implement/loop/reservation.go (`reserveAgain`, `reserveOnLeavingLand` and `reserveKey` read the answers ledger, and the renewal hands on the request line its fetch brought; no answering path), internal/core/implement/loop/loop.go (the step result carries the request line), internal/surface/cli/build.go (`abcd implement step` and `abcd implement receipt` print it, then mark it shown), internal/core/implement/loop/widen.go (read only), .abcd/development/brief/04-surfaces/37-reserve.md
-   - tests: internal/core/implement/loop/reservation_request_test.go: with a standing request to a lane's hold, the loop's renewal at half the lease, a drain's re-reserve and the land stage's renewal build the same reservation message they build with no request (footprint, lease and stage compared field by field) and push no status commit; a source scan in the same test finds no caller of the answer path outside the reserve verb's answer form; `TestAnswerOutlastsReReservation`: a run holding `internal/core/implement/loop` whose holder answered `--footprint` with two files in it reserves the directory again in none of these, renewing the narrowed tip as it stands and not backing off over the requester's hold on `drain.go`: its next `abcd build` resume, a second resume after the first, a resume after a half-lease renewal wrote a newer tip, a drive's take-up, and an issue lane leaving its landing for a fresh round (`reserveOnLeavingLand`); the same with the answer made from a sibling worktree of the holding one; a tip pushed by hand under the holder's id and copy key, narrower than the answered footprint and dated before the reply, is widened back to the answered footprint at the next resume and no further; after a `--release` answer, a resume and a drive's take-up reserve nothing and refuse naming the release answer and `abcd reserve`, and the holder's explicit reservation is then judged like any; a later lane that needs `drain.go` widens and backs off over the requester's hold, and once it holds `drain.go` again the entry governs nothing; a resume whose answers ledger holds no entry, or whose only `narrowed` reply is one another pusher wrote onto the holder's branch, widens as today. internal/surface/cli/implement_request_test.go: `TestLoopRenewalPrintsRequest`: `abcd implement step` whose half-lease renewal fetched an addressed request prints its line and then marks it shown, and `abcd implement load`'s renewal of the same leaves it unmarked for the prompt block. internal/surface/cli/release_request_e2e_test.go: two clones of one bare origin, each with its own HOME and holder id and nothing else shared, run the whole exchange through the CLI (the second reserves a directory, the first's reservation of a file in it backs off, the first asks, the second renews and sees the request in that renewal's own output with no prompt-router run, narrows, the first retries and reserves the file and sees the reply in that act's output or at its next prompt-router run), with each process's HOME and TMPDIR its own clone's and no folder shared between the two but the bare origin, so the exchange cannot lean on a shared folder. The source-scan and same-message cases hold the boundary the ADR names and pass before and after the build's other steps, failing only if a later step adds an answering path; the resume and output cases and the end-to-end test fail before this step and pass after.
+   - packages: internal/core/implement/loop/reservation.go (`reserveAgain`, `reserveOnLeavingLand`, `reserveStart`, `reserveForJudgement` and `reserveKey` read the answers ledger, and `reserveStart` and `reserveForJudgement` name their footprint to the own-push record; no answering path), internal/core/implement/loop/drain.go (`ownHold` reads the stand-in footprint), internal/core/implement/loop/widen.go (a widening names the paths it adds to the own-push record), internal/core/implement/loop/loop.go (the step result carries the request lines the tier holds judged and unmarked), internal/surface/cli/build.go (`abcd implement step` and `abcd implement receipt` print them, then mark them shown), .abcd/development/brief/04-surfaces/37-reserve.md
+   - tests: internal/core/implement/loop/reservation_request_test.go: with a standing request to a lane's hold, the loop's renewal at half the lease, a drain's re-reserve and the land stage's renewal build the same reservation message they build with no request (footprint, lease and stage compared field by field) and push no status commit; a source scan in the same test finds no caller of the answer path outside the reserve verb's answer form; `TestAnswerOutlastsReReservation`: a run holding `internal/core/implement/loop` whose holder answered `--footprint` with two files in it reserves the directory again in none of these, renewing the narrowed tip as it stands and not backing off over the requester's hold on `drain.go`: its next `abcd build` resume, a second resume after the first, a resume after a half-lease renewal wrote a newer tip, a drive's take-up, and an issue lane leaving its landing for a fresh round (`reserveOnLeavingLand`); the same with the answer made from a sibling worktree of the holding one; a tip pushed by hand under the holder's id and copy key, narrower than the answered footprint and dated before the reply, is widened back to the answered footprint at the next resume and no further; after a `--release` answer, a resume and a drive's take-up reserve nothing and refuse naming the release answer and `abcd reserve`, and the holder's explicit reservation is then judged like any; a later lane that needs `drain.go` widens and backs off over the requester's hold, and once it holds `drain.go` again the entry governs nothing; a resume whose answers ledger holds no entry, or whose only `narrowed` reply is one another pusher wrote onto the holder's branch, widens as today; `TestAnswerGovernsStartAndDrain`: after a `--release` answer on an issue, a drain move whose judgement hold's tip changed passes the issue over as contended and reserves nothing, and a new run's start (by `abcd build` and by a drain's lane) reserves nothing and refuses naming the release answer and `abcd reserve`, while after the holder's `abcd reserve` the start and its resumes reserve as today; after a `--footprint` answer the drain move counts the narrowed tip as its hold and renews nothing at the whole found_at; `TestResumeKeepsLandingNarrowing`: an intent run whose holder answered `--footprint c.go d.go` during step 1, whose landing's renewal then dropped both, resumes after a peer reserved `c.go` without backing off, renewing its tip as it stands; `TestNewestNarrowingGoverns`: two narrowing answers on one record, the first keeping `c.go`, `d.go` and `b.go` and the second `c.go` and `d.go`, and the next resume, take-up and drain move reserve `b.go` in none of them; `TestLoopRenewalAddsNothingToOwnPush`: a forged tip on the run's record carrying a sentence, followed by the loop's own `renewReservation` at half the lease and by an `abcd build` resume (`reserveAgain`), then a hand-written request naming the sentence, puts none of its text in the block or the output of `abcd implement step`. internal/surface/cli/implement_request_test.go: `TestLoopRenewalPrintsRequest`: `abcd implement step` whose half-lease renewal fetched an addressed request prints its line and then marks it shown, and `abcd implement load`'s renewal of the same leaves it unmarked for the prompt block; `TestPrintingVerbPrintsWhatSilentActsFetched`: in four cases a silent act fetches an addressed request first and marks nothing (an `abcd build` resume, the load gate's renewal under `abcd implement load --wait`, `abcd implement status`, and a receipt's widening before its renewal), then the next printing verb (`abcd implement step`, or that same `abcd implement receipt`), whose own fetch brings nothing new, prints the line and then marks it, and the prompt router that follows does not show it again. internal/surface/cli/release_request_e2e_test.go: two clones of one bare origin, each with its own HOME and holder id and nothing else shared, run the whole exchange through the CLI (the second reserves a directory, the first's reservation of a file in it backs off, the first asks, the second renews and sees the request in that renewal's own output with no prompt-router run, narrows, the first retries and reserves the file and sees the reply in that act's output or at its next prompt-router run), with each process's HOME and TMPDIR its own clone's and no folder shared between the two but the bare origin, so the exchange cannot lean on a shared folder. The source-scan and same-message cases hold the boundary the ADR names and pass before and after the build's other steps, failing only if a later step adds an answering path, and so do the load gate's half of `TestLoopRenewalPrintsRequest` and `TestLoopRenewalAddsNothingToOwnPush`, which an unbuilt loop already meets; the resume, start, drain and output cases and the end-to-end test fail before this step and pass after.

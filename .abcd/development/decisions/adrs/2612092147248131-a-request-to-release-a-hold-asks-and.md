@@ -52,15 +52,19 @@ We will treat a request to release a hold as a question, never as a grant:
 
 1. **Only the holder's own act gives a hold up.** A hold is released or narrowed
    only by the holder's explicit release or narrowing renewal, made from a copy
-   the reservation rules already let make it. No re-reservation of abcd's (a
-   run's resume, a drive's take-up, a lane leaving its landing for a fresh
-   round, a renewal) widens a hold back over paths its holder gave up in
-   answer, or reserves again a hold its holder released in answer: each is
-   judged by the holding copy's own record of the answers it pushed, never by
-   a tip's age or a reply on the remote, and the narrowing it keeps is the
-   footprint the answer itself pushed. A lane's own widening for a path its
-   branch changes is a new reservation of that path, judged for overlap like
-   any other. No code
+   the reservation rules already let make it. No reservation abcd makes on
+   its own (a run's resume or start, a drive's take-up, a lane leaving its
+   landing for a fresh round, a drain's hold for a judgement, a renewal)
+   widens a hold back over paths its holder gave up in answer, or reserves
+   again a hold its holder released in answer: each is judged by the holding
+   copy's own record of the answers it pushed, the newest governing, never by
+   a tip's age or a reply on the remote; the narrowing it keeps is the
+   footprint the answer itself pushed, narrowed further as the run's own
+   landings narrow it and never widened back over what they dropped; and
+   after a release only the holder's explicit reservation reserves the
+   record again. A lane's own widening, for a path its branch changes or at
+   a step's opening to its packages, is a new reservation of that path,
+   judged for overlap like any other. No code
    path of abcd's releases, narrows or lets a hold lapse early because a
    request exists: not the
    implement loop, the drain, build, land, a renewal or any hook. A hold that
@@ -79,9 +83,14 @@ We will treat a request to release a hold as a question, never as a grant:
    sender chose, and so is a held footprint, since anyone who can push can
    write a reservation tip under another's holder id; so the reader shows only
    what it can vouch for: a path that names an entry of origin's default branch
-   as last fetched, text that passed review to reach it, or a path of the
-   footprint this copy's own reservation act pushed, as its local record of
-   that act keeps it. A held path that is not vouched is shown only as the
+   as last fetched, looked up by its literal path and never as a pattern,
+   text that passed review to reach it, or a path this copy's own caller
+   named to a reservation act that reached origin (a fresh reservation's
+   footprint, a widening's added paths or an answer's narrowing), as its
+   local record of those acts keeps it. An act that carries a fetched tip's
+   footprint forward, a renewal or a resume, adds nothing to that record,
+   since a tip under the reader's own id may be anyone's text and a renewal
+   only re-signs it. A held path that is not vouched is shown only as the
    deepest path above it that names such an entry, or counted. A requested
    path that is not vouched makes the request a doubt, and the writer refuses
    to send a path that neither names such an entry nor equals a path of the
@@ -111,7 +120,8 @@ We will treat a request to release a hold as a question, never as a grant:
    are shown at most once while the request shown with them stands, whatever
    the commit or sender; at most three are shown for one held record in a
    day, counted across senders. A request is marked shown only by a surface
-   that printed it. A request line is bounded in
+   that printed it, and a verb that prints requests prints every one its copy
+   has judged and not yet marked, whichever act fetched it. A request line is bounded in
    bytes, reply lines are bounded in number, and both sit inside the status
    block's existing line cap, so requests cannot crowd the rules out of the
    prompt.
@@ -119,8 +129,9 @@ We will treat a request to release a hold as a question, never as a grant:
    names the request commit its holder was shown, never the newest one. A reply
    of released or narrowed is pushed only after that act reached origin, a
    narrowed only when the renewal did narrow, and a narrowing the writer
-   cannot write is refused before any push; a
-   reader shows a reply the reservations contradict as a doubt. The requester's
+   cannot write is refused before any push; a reader shows a reply only to a
+   request its own copy's record of its asks keeps, and one the reservations
+   contradict as a doubt. The requester's
    own next reservation is judged on the reservation branch, never on a reply.
    A forged decline is the one reply the reservations cannot contradict; it
    can make an honest requester wait an hour for one held record, which is
@@ -155,9 +166,11 @@ built.
   injection route itd-2609151838312703 closed, and the fields say everything a
   holder needs to decide.
 - **Vouching for a held footprint because the reservation branch shows it
-  under the reader's own id.** Rejected: the reservation branches admit any
-  pusher's commit, so a forged tip under the reader's id would carry a
-  sentence into its prompt labelled as its own footprint.
+  under the reader's own id, or because the reader's own renewal re-signed
+  it.** Rejected: the reservation branches admit any pusher's commit, and a
+  renewal pushes the tip's footprint as it found it, so a forged tip under
+  the reader's id would carry a sentence into its prompt labelled as its own
+  footprint.
 - **Showing any requested path that passes the footprint grammar and the
   sanitiser.** Rejected: the grammar admits every printing rune, spaces and
   shell metacharacters included, and a path beneath a held directory or file
@@ -171,14 +184,16 @@ built.
   needed.
 - **Harder:** a holder that never answers holds until its lease ends, up to 24
   hours; a request cannot shorten that. A holder sees a request only after a
-  fetch, in the output of the act that fetched it, at its next renewal at the
-  latest, so the answer is not immediate; a session that reads no such output
-  sees it at its next prompt.
-- **A run keeps an answer:** every re-reservation the loop makes must read
-  the holding copy's own record of the answers it sent, so a narrowing or a
-  release on a run's hold is not undone by the run's next resume, take-up or
-  fresh round, however many renewals came between; after a release the run
-  waits for the holder's explicit reservation.
+  fetch, in the output of the next verb its session runs that prints
+  requests (a reserve act, a loop step or receipt), whichever act of its
+  copy fetched it, so the answer is not immediate; a session that runs no
+  such verb sees it at its next prompt.
+- **A run keeps an answer:** every reservation the loop and the drain make
+  on their own must read the holding copy's own record of the answers it
+  sent, so a narrowing or a release on a run's hold is not undone by the
+  run's next resume, take-up, fresh round, a new run's start or a drain's
+  hold for a judgement, however many renewals came between; after a release
+  the run waits for the holder's explicit reservation.
 - **Every reservation act fetches more:** one listing and one separate fetch
   of the status branches after the reservations' own; invariant 7's
   reservation clause must name it, and that a reserve act never asks the
