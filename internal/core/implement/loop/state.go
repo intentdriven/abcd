@@ -428,7 +428,7 @@ const SchemaVersion = 34
 const schemaVersionUnfixed = 33
 
 // schemaVersionUnmeetable is the last version before an audit and a hand-back
-// kept the criteria judged unmeetable as written.
+// kept the criteria judged unmeetable as written: read, never written.
 const schemaVersionUnmeetable = 32
 
 // schemaVersionUnrearmed is the last version before a landing kept its
