@@ -2180,6 +2180,18 @@ walk:
 			if !ok || (r.Stage == StageReservation && !r.Contention) {
 				return refuseMoved(err)
 			}
+			// A review set the start refused (one that does not resolve, or a
+			// reviewer a drive's runners cannot launch) is the machine's or the
+			// repository's, not this issue's: it would refuse every issue after
+			// this one, each reserved and judged first, so it stops the move,
+			// the judgement's reservation released, and a drive ends on its
+			// reason and remedy.
+			if r.Stage == StageReview {
+				if clause, _, _ := holds.release(v.ID, ""); clause != "" {
+					r.Reason += "; " + clause
+				}
+				return refuseMoved(err)
+			}
 			// A peer the start's own check could not read, there since the
 			// move's check above, stops the move with the move's refusal:
 			// it would hold every issue after this one as well.

@@ -175,3 +175,37 @@ func TestADriveRunWhoseReviewerCannotLaunchIsRefusedAtItsStart(t *testing.T) {
 		t.Fatalf("a run whose reviewers launch is refused: %v", err)
 	}
 }
+
+// TestADriveRunOnAnotherReviewSetSaysSo: an edit of the class map or the effort under a
+// running drive stops nothing (dcn-2612100004130262), so a run that starts on a review
+// set other than the one the drive's question showed says how, old -> new, in its
+// record and its result (dcn-2612100207502352), a weaker review included.
+func TestADriveRunOnAnotherReviewSetSaysSo(t *testing.T) {
+	const changed = "anthropic/claude-opus-6"
+	noQuota := func(context.Context, string) (runner.Quota, bool, error) { return runner.Quota{}, false, nil }
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	machineConfig(t, `{"runner":{"claude":{}}}`)
+	roots, _ := layered.RootsFor(repo.Root())
+	cfg := walledFor(t, roots)
+	o := Options{Runners: cfg, ClassMapRead: cfg.AddClassRoutes, Profile: "drive", Quota: noQuota, noReserve: true}
+	if _, err := ReviewSetFor(o, repo.Root()); err != nil {
+		t.Fatal(err)
+	}
+	machineConfig(t, `{"models":{"classes":{"research":"`+changed+`"},"effort":{"research":"low"}},"runner":{"claude":{}}}`)
+	start, err := Start(repo.Root(), "itd-10", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "class research " + BundledClasses[ClassResearch] + " at " + BundledEffort + " -> " + changed + " at low"
+	said := strings.Join(start.Diagnostics, "\n")
+	if !strings.Contains(said, "differs from the one the drive's question showed") || !strings.Contains(said, want) {
+		t.Fatalf("the run does not say its review set changed (%q): %q", want, start.Diagnostics)
+	}
+	st, err := ReadState(repo.Root(), start.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(st.Record, func(e Entry) bool { return e.Stage == StageReview && strings.Contains(e.Note, want) }) {
+		t.Fatalf("the run's record does not say its review set changed: %+v", st.Record)
+	}
+}
