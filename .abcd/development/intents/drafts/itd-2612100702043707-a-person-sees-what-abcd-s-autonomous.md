@@ -5,7 +5,8 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: []
+builds_on: [itd-166]
+related_intents: [itd-2611011325403127, itd-2609292107351737]
 severity: minor
 origin: researcher-authored
 production_mode: hand-written
@@ -15,11 +16,11 @@ production_mode: hand-written
 
 ## Press Release
 
-> A person sees what abcd's autonomous work cost. Every run of a drive, a drain lane or a build records what it spent as it goes: each agent launch's tokens in and out (and cached), its model and route, its wall time, and the run's total, plus the machine time its gated tests held. The figures are kept with the run's record, summed per lane, per issue or intent, per drive and per day, and shown later on the dashboard beside what each run delivered (landed, handed back, passed over), so a person can judge what a landed change or a handed-back issue cost, compare models and spot runs that spend without landing. The person asked for it on 10 December, after a drive spent about 199 agent runs over 6h48m and landed nothing.
+> A person sees what abcd's autonomous work cost. Each model call already records its model, tokens and cost (itd-166). Now abcd adds those figures up for the work it does on its own: per lane, per issue or intent, per drive and per day. It counts the harness runs each lane started and the machine time its gated tests held. The dashboard shows each sum beside what the run delivered: landed, handed back or passed over. So a person can see what a landed change or a handed-back issue cost, compare models, and spot runs that spend without landing. A route is named by its label, never by a URL or a key. The figures stay in the checkout's local tier or the machine's own abcd folder, never in a committed record.
 
 ## Why This Matters
 
-> _Why this matters to the user — replace before planning._
+> Each model call's spend is on record (itd-166), but nothing adds it up for a drive, a lane or a day. The request came on 10 December, after a drive started about 199 agent runs over 6h48m and landed nothing. itd-2611011325403127 reports the cost of each landing and itd-2609292107351737 the token cost of each session; this draft adds the sums for runs that land nothing, the harness-run count and the dashboard view.
 
 ## Mechanism
 
