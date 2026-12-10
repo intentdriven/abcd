@@ -186,8 +186,38 @@ func TestTheBareLaunchIsUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := f.argv(t, Claude)
-	if !slices.Contains(argv, "--bare") || argWith(argv, "--setting-sources=") != "" || argWith(argv, "--tools=") != "" {
+	if !slices.Contains(argv, "--bare") || argWith(argv, "--tools=") != "" {
 		t.Fatalf("the bare launch keeps its shape: %q", argv)
+	}
+}
+
+// TestTheBareLaunchReadsOnlyThePersonsOwnSettings: a runner with no profile
+// names the user layer alone, as the walled launch does, so the settings files
+// of the working tree it runs in are not read.
+func TestTheBareLaunchReadsOnlyThePersonsOwnSettings(t *testing.T) {
+	for _, shell := range []bool{false, true} {
+		f := newFake(t, "ok", Claude)
+		c, req := newClaude(""), f.request("ruthless-reviewer")
+		if shell {
+			c.approver, req = "/opt/abcd/bin/abcd", f.shellRequest("implementer")
+		}
+		if _, _, err := c.Run(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		argv := f.argv(t, Claude)
+		end := slices.Index(argv, "--")
+		if end < 0 {
+			t.Fatalf("no end-of-options marker: %q", argv)
+		}
+		var sources []string
+		for _, a := range argv[:end] {
+			if strings.HasPrefix(a, "--setting-sources") {
+				sources = append(sources, a)
+			}
+		}
+		if !slices.Equal(sources, []string{"--setting-sources=user"}) {
+			t.Fatalf("shell %v: setting sources %q, want the user layer alone: %q", shell, sources, argv)
+		}
 	}
 }
 
