@@ -661,6 +661,48 @@ func standingTerm(t *testing.T, tell func(string)) (*driveTerm, *keyRecord) {
 	return dt, rec
 }
 
+// TestADrivesPanicLeavesNoDrawOfItsScreen: a drive whose loop panics closes
+// its screen on the way out, so no draw of the screen's own outlives the
+// drive: none writes to the terminal once key mode is ended, and none reads
+// a seam a later test swaps (iss-2612090343325344).
+func TestADrivesPanicLeavesNoDrawOfItsScreen(t *testing.T) {
+	recordKeyMode(t)
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	pinDriveWindow(t, 80)
+	wasTicks, wasInput, wasMade := driveScreenTicks, driveAnswerInput, driveScreenMade
+	t.Cleanup(func() { driveScreenTicks, driveAnswerInput, driveScreenMade = wasTicks, wasInput, wasMade })
+	driveScreenTicks = true
+	driveAnswerInput = func(io.Reader) io.Reader { return strings.NewReader("") }
+	var scr *driveScreen
+	driveScreenMade = func(s *driveScreen, _ io.Writer) { scr = s }
+	armed := false
+	driveTerminal = func(context.Context, string, loop.TerminalOptions) (loop.TerminalResult, error) {
+		scr.mu.Lock()
+		armed = scr.region && scr.timer != nil
+		scr.mu.Unlock()
+		panic("a loop's panic")
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("the panic did not go on")
+			}
+		}()
+		var out, errb strings.Builder
+		Run([]string{"drain", "--drive", "--yes"}, &out, &errb)
+	}()
+	if !armed {
+		t.Fatal("premise: the region had no draw of its own waiting when the loop panicked")
+	}
+	scr.mu.Lock()
+	closed, timer := scr.closed, scr.timer
+	scr.mu.Unlock()
+	if !closed || timer != nil {
+		t.Fatalf("after the panic the screen is closed %v with a draw waiting %v: its ticks outlive the drive", closed, timer != nil)
+	}
+}
+
 // TestDriveRestoresKeyModeOnEveryWayOut: key mode is ended at the end, on a
 // panic, before the kill's exit and before a re-execution, each through the
 // counting seam and the one restoring path; an interrupt that only stops

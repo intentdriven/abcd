@@ -123,6 +123,7 @@ invariant 29.
    - packages: internal/core/oracle, internal/core/decide/judge
    - tests: every existing oracle and judge test passes untouched; registry tests that an absent api member resolves to openai and that the optional capabilities are reached only by type assertion
    - needs: 1
+   - landed: 7937a554eaae
 3. **The shared wire helpers**
    The key-scrub family, the call limits, `callError` and the
    redirect-refusing client move into `modelapi`, with forwarding shims in
