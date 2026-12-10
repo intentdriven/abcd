@@ -132,6 +132,7 @@ invariant 29.
    - packages: internal/adapter/modelapi, internal/adapter/openaiapi, internal/surface/cli/ahoy_connect.go, internal/surface/cli/ahoy_credential.go
    - tests: every existing scrub, limit and redirect test passes untouched; modelapi tests of the scrub over each key encoding and of a refused redirect
    - needs: 1
+   - landed: 5733451f5302
 4. **The Vertex adapter, wired**
    `internal/adapter/vertexai/client.go` and `stream.go`, the `vertex`
    registry entry, the `api` member and its refusals in `config.go`, and the
