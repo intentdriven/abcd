@@ -40,3 +40,6 @@ _None recorded yet._
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
+
+
+Addendum (10 December): a second setting, on by default, lets the writer's own model review when no allowed reviewer is available, holding the change from landing until another account re-reviews it through itd-2612100555112643; the run stops only when that setting is off. See the decision of the same day that amends dcn-2612100550191154. The two intents are planned together.
