@@ -16,16 +16,25 @@ the repository reviewer floor (dcn-2612092117512052), then the per-vendor alias
 table and the explicit freshness lookup (dcn-2612092117521242). Each step lands
 alone and leaves the tree shippable. The fallback's skip of the small class
 ships ahead of this plan, as its own urgent change on branch haikufix-1209
-resolving iss-2612092109501194, by dcn-2612092236434695: every hand-out walks <!-- record-lint: forward-looking -->
-with the skip, and its stored-state check accepts the class either walk gives,
-with or without the skip, so a state written before it still reads. That
-change lands on the default branch first and this branch is then rebased onto
-it (dcn-2612092314186032); step 1 builds on it and keeps the rest. This branch
-carries no copy of iss-2612092109501194, which arrives from haikufix-1209, and <!-- record-lint: forward-looking -->
-the intent's `related_issues` leaves it out until then, since the drift gate
-refuses an id no ledger record carries. The rebase restores the link both
-ways: it adds that id to the intent's `related_issues` and
-itd-2612092118041024 to `related_intents` on the record where it then sits.
+resolving iss-2612092109501194: every hand-out walks with the skip, the rule <!-- record-lint: forward-looking -->
+dcn-2612092236434695 records, and the change's stored-state check, which that <!-- record-lint: forward-looking -->
+decision does not record, accepts the class either walk gives, with or
+without the skip, so a state written before it still reads. That change lands
+on the default branch first, and the default branch is then merged into this
+branch (dcn-2612092314186032, revised by dcn-2612100007243389): a rebase
+would replay the commits here that add, edit and delete the issue record
+that change resolves, and stop at a conflict whose replayed side deletes the
+resolved record, while a merge reads the branch's net diff, which holds no
+copy of it. The merge is tried first in a copy on the real refs. Step 1
+builds on that change and keeps the rest. This branch carries no copy of
+iss-2612092109501194, which arrives from haikufix-1209, and the intent's <!-- record-lint: forward-looking -->
+`related_issues` leaves it out until then, since the drift gate refuses an id
+no ledger record carries. The merge's change restores the link both ways: it
+adds that id to the intent's `related_issues` and itd-2612092118041024 to
+`related_intents` on the record where it then sits. The intent names neither
+iss-2612092138550090 nor iss-2612092234042672 in `related_issues`, and neither
+names it back, since it delivers neither and an intent naming an unresolved
+issue cannot ship (dcn-2612100007141332).
 
 ### Approach
 
@@ -56,14 +65,18 @@ itd-2612092118041024 to `related_intents` on the record where it then sits.
   line: `fable`, `opus`, `sonnet` and `haiku`, each its own, and `default`,
   `best` and `opusplan`, with none, and `Alias(route)`, which reads an
   `anthropic/` route as one of them after normalising it as the denylist's
-  matcher does (oracle's `normalizeModel`: lower-cased, a leading `~` dropped,
-  a `:variant` or bracketed suffix such as `[1m]` dropped), so
-  `anthropic/opus[1m]` and `anthropic/Opus` are `opus`'s alias for every alias
-  rule below (dcn-2612092314314830). `runner` and `loop` import it; step 3's
+  matcher does (lower-cased, a leading `~` dropped, a `:variant` or bracketed
+  suffix such as `[1m]` dropped), so `anthropic/opus[1m]` and `anthropic/Opus`
+  are `opus`'s alias for every alias rule below (dcn-2612092314314830). There
+  is one normaliser: oracle's `normalizeModel` moves to `modelname` as
+  `Normalize`, and `oracle/config.go`'s matcher calls it, so the denylist and
+  the alias reader cannot read one spelling two ways (dcn-2612100007346683,
+  for the reason dcn-2612092233426169 keeps one family list). `runner` and `loop` import it; step 3's
   vendor table builds its Anthropic row from the same list.
-- Shipped ahead, and step 1's precondition (dcn-2612092236434695, on branch <!-- record-lint: forward-looking -->
-  haikufix-1209, resolving iss-2612092109501194, on the default branch before <!-- record-lint: forward-looking -->
-  step 1 starts): `otherClass`'s walk never steps down to `small`
+- Shipped ahead, and step 1's precondition (haikufix-1209's change,
+  resolving iss-2612092109501194, on the default branch before step 1 starts; <!-- record-lint: forward-looking -->
+  dcn-2612092236434695 records the skip, and the stored-state check below is <!-- record-lint: forward-looking -->
+  in the change alone): `otherClass`'s walk never steps down to `small`
   unless the role's entry is itself `small`, so a reviewer is moved only among
   `research`, `top` and `default`, and a reviewer a configuration list names at
   `small` is still asked there (dcn-2612092139074540); the stored-state check
@@ -180,8 +193,13 @@ itd-2612092118041024 to `related_intents` on the record where it then sits.
   change (`anthropic/claude-fable-5`, `anthropic/claude-opus-5-5`,
   `anthropic/claude-sonnet-5-5`, `anthropic/claude-haiku-4-5`), compiled in.
   They are seeded where every drive start seeds its routes: `loop.ClassRoutes`
-  returns the class map's routes in class order followed by each retired id
-  the map does not already name, and `drain_drive.go`'s `driveWalled` hands
+  returns the class map's routes in class order followed, for each class whose
+  route at this start is the bundled one (its `MapLayer` bundled, the
+  machine's file not overriding it), by the id the old bundled map named for
+  that class, where the map does not already name it (dcn-2612100007250779);
+  a class the machine's file overrides seeds no retired id, so a resumed run's
+  stored id of a class the person has since mapped elsewhere is refused with
+  `noClassMapNames`, as the tree refuses it today, and `drain_drive.go`'s `driveWalled` hands
   that to the walled configuration (`WithClassRoutes`) as every drive starts,
   a drive that re-executes itself onto a new release (`--after-update`)
   included, which resumes its run and resolves no review set before it
@@ -193,7 +211,7 @@ itd-2612092118041024 to `related_intents` on the record where it then sits.
   walled launch takes by name only what the machine's map resolved during the
   process (`loop.go`'s `ClassMapRead`, `runner`'s `noClassMapNames`,
   `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`) stands, and a stored
-  route neither the map nor that list names is refused as today. A run
+  route neither the map nor those seeded ids name is refused as today. A run
   started on a machine-mapped id resumes while the machine's map still names
   it.
 - Denylist over an alias (dcn-2612092139106219, dcn-2612092234187482,
@@ -207,9 +225,11 @@ itd-2612092118041024 to `related_intents` on the record where it then sits.
   as that line (an entry for `anthropic/claude-haiku-4-5` against `haiku`)
   refuses the launch; for an alias with none (`default`, `best`, `opusplan`),
   any entry naming a model of an Anthropic family (`opus`, `sonnet`, `haiku`,
-  `fable`, `mythos`), and any entry whose provider part is `anthropic`, the
+  `fable`, `mythos`), any entry whose provider part is `anthropic`, the
   harness's vendor, whatever model it names (so a line newer than the
-  binary's family list still holds it), refuses it, since abcd cannot say
+  binary's family list still holds it), and any entry with no provider part
+  (which `Refuses` matches against the model alone) whose model
+  `modelname.Read` reads as no known family, refuses it, since abcd cannot say
   which model the harness resolves it to. Each refusal names the entry and
   says to set that class to a full id the entry does not match. `deniedFor`
   judges both rules as `admitModelFor` does, so `CanLaunch`, which a drive's
@@ -245,7 +265,11 @@ itd-2612092118041024 to `related_intents` on the record where it then sits.
   that holds it is read with `Lookup`, as `resolveClassMap` reads its layers,
   and `refuse` from any of them holds (a restriction under adr-2611011332427073 and brief invariant
   31). Any other value, or a non-string, is refused at the `review` stage naming
-  the key, the value, the file and the two accepted values.
+  the key, the value, the file and the two accepted values; the value is a
+  repository's string and the line reaches stderr, a drive's consent screen
+  and its log, so it is printed quoted and bounded, `%q` over
+  `layered.BoundKey`, as the effort refusal in the same file prints its value
+  (`reviewset.go`), never cut alone (dcn-2612100007346683).
 - Under `refuse`, `resolveReviewSet` returns a refusal at the `review` stage,
   before anything is written, (a) when a role's list names `small`, naming
   `review.reviewers` and `review.floor` with each file; (b) when step 1's
@@ -290,9 +314,14 @@ dcn-2612092139278558).
   the vendor, each class's route and layer, and per class the model the newest
   run record in the checkout's run store reports for a launch at that class
   (`Route.Model`) or, for a host-run reviewer, the model its return named
-  (`ReviewerNamed`, step 1), or `none recorded`. `--check` is the explicit network ask
-  (adr-38 tier 2): it requires a machine-layer provider block whose `base_url`
-  host is the row's list host, reads its key from the credential store, and
+  (`ReviewerNamed`, step 1), or `none recorded`, reading each run record
+  through `loop.ReadRecord`, never by a reader of its own. `--check` is the
+  explicit network ask (adr-38 tier 2): it requires a machine-layer provider
+  block whose `base_url` matches the row's list address on scheme, host and
+  port; two such blocks are refused, naming both, never chosen between. It
+  reads that block's key from the credential store and sends the request to
+  the block's own pinned address (brief invariant 29), refusing, before any
+  request, a block whose pinned address is not the table's list address; it
   makes `GET /v1/models?lifecycle[]=active&limit=1000` there alone through
   `internal/adapter/openaiapi`'s guarded client, extended with a listing that
   keeps each entry's `line` and `lifecycle` beside its `id` under the client's
@@ -322,8 +351,10 @@ dcn-2612092139278558).
 - Precondition, before step 3 is built (dcn-2612092314326697): one request of
   the vendor's model list, `GET https://api.anthropic.com/v1/models?limit=1`
   with the key in the provider block's own header (the bearer header of the
-  `openai` kind), made by hand outside any test, the key named by its variable
-  and never printed; its status, and whether the entries carry `line` and
+  `openai` kind), made by hand outside any test, the header passed from
+  standard input or a file of the account's own, never an expanded variable
+  on the command line, which every account on a shared machine can read in
+  the process table, and the key never printed; its status, and whether the entries carry `line` and
   `lifecycle`, are recorded as a decision, as step 1 records its live check.
   A refused header or missing fields replan step 3 before it starts, since the
   httptest fake below proves only what the fake was told to answer.
@@ -339,11 +370,11 @@ dcn-2612092139278558).
 1. No move to `small`; the hand-back names the setting and the collided classes: the skip shipped ahead (dcn-2612092236434695), then step 1's `Floor` and `noOtherModelHandBack`. <!-- record-lint: forward-looking -->
 2. A configured `small` reviewer is asked there: step 1, the entry class is never judged against the floor.
 3. The floor-unmet line before the first lane, from a build, a drain and a drive's consent: step 1, `floorUnmet` in `resolveReviewSet` and the front doors that print it.
-4. A version-33 state with a reviewer at `small` reads and resumes, on a drive too: step 1, the empty-`Floor` check that accepts either walk, the version note, and the retired bundled ids that `loop.ClassRoutes` seeds at every drive start.
+4. A version-33 state with a reviewer at `small` reads and resumes, on a drive too: step 1, the empty-`Floor` check that accepts either walk, the version note, and the retired bundled ids that `loop.ClassRoutes` seeds at every drive start for each class the machine's file does not override.
 5. The bundled aliases and `--model=fable`: step 1, `BundledClasses` and `askedModel`.
 6. An alias through opencode or an API provider is refused, on a fallback launch too: step 1, alias admission in `admitModelFor`.
 7. A drive launches the alias despite an Anthropic block that does not list it: step 1, `byName` for aliases.
-8. A full-id denylist entry refuses the alias of its line, however it is spelled, and any Anthropic entry refuses a line-less alias: step 1, the match in `admitModelFor` and `deniedFor` through `modelname`.
+8. A full-id denylist entry refuses the alias of its line, however it is spelled, and any Anthropic entry, or one with no provider naming no known family, refuses a line-less alias: step 1, the match in `admitModelFor` and `deniedFor` through `modelname`.
 9. A repository `refuse` with an unmeetable map is refused with nothing written: step 2.
 10. `refuse` with a list naming `small` is refused: step 2.
 11. `refuse` from any layer holds: step 2.
@@ -360,33 +391,34 @@ dcn-2612092139278558).
 
 ## Footprint
 
-- packages: internal/core/modelname, internal/core/matrix, internal/core/implement/loop, internal/core/runner, internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli, commands/build.md, commands/implement.md, commands/ahoy.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
-- tests: internal/core/modelname (the moved samemodel cases), internal/core/matrix (samemodel_test.go's delegation test, reviewscore_test.go), internal/core/implement/loop (reviewers_test.go, reviewset_test.go, modelset_test.go, state tests), internal/core/runner (subscription_model_test.go, config tests, dispatch tests, live_effort_test.go), internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli (drain, drive, drive re-execution, build and ahoy models surface tests)
+- packages: internal/core/modelname, internal/core/oracle, internal/core/matrix, internal/core/implement/loop, internal/core/runner, internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli, commands/build.md, commands/implement.md, commands/ahoy.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
+- tests: internal/core/modelname (the moved samemodel cases, `Alias`, `Normalize`), internal/core/oracle (the denylist matching tests, unchanged), internal/core/matrix (samemodel_test.go's delegation test, reviewscore_test.go), internal/core/implement/loop (reviewers_test.go, reviewset_test.go, modelset_test.go, state tests), internal/core/runner (subscription_model_test.go, config tests, dispatch tests, live_effort_test.go), internal/adapter/openaiapi, internal/core/ahoy/models, internal/surface/cli (drain, drive, drive re-execution, build and ahoy models surface tests)
 
 ## Steps
 
 1. **The fallback never takes the small class; the bundled classes are aliases**
    Precondition: haikufix-1209's change, the small-class skip and its
    either-walk stored-state check for iss-2612092109501194 <!-- record-lint: forward-looking -->
-   (dcn-2612092236434695), is on the default branch and this branch is rebased <!-- record-lint: forward-looking -->
-   onto it before the step starts (dcn-2612092314186032); the step neither
+   (the skip recorded by dcn-2612092236434695), is on the default branch and <!-- record-lint: forward-looking -->
+   the default branch is merged into this branch before the step starts
+   (dcn-2612100007243389, revising dcn-2612092314186032); the step neither
    repeats nor resolves it. The
    `modelname` leaf package, the set's floor and the check it decides, state version 34, the hand-back reason, a host-run reviewer's named model, the floor line
    and its front doors, `BundledClasses` as aliases, alias admission, the
    retired bundled ids seeded at every drive start, the denylist's line match, and the docs above.
-   - packages: internal/core/modelname (new), internal/core/matrix (samemodel.go, checkcopy.go, reviewscore.go, samemodel_test.go, reviewscore_test.go), internal/core/implement/loop (reviewset.go, reviewers.go, state.go, state_mask.go, terminal.go), internal/core/runner (config.go, claude.go, live_effort_test.go), internal/surface/cli (drain.go, drain_drive.go, drain_drive_reviewset_test.go, drain_drive_update_test.go, build_reviewset_surface_test.go), commands/build.md, commands/implement.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md
-   - tests: watched failing before the change and passing after: `TestTheHandBackNamesTheCollidedClasses` (reviewers_test.go: research, top and default at the writer's model, small another; the lane hands back stuck, and its reason names models.classes, the writer's model and each collided class); `TestACollapsedReviewSetSaysSoAtStart` (reviewset_test.go: the line names the model, the classes and models.classes; a role whose own list names small at another model draws none); `TestAVersion34StateCarriesTheFloor` (today a version-34 file is newer than the reader and refused; after, it reads, and a version-33 file carrying floor, or a version-34 one whose floor is `small` or an unknown word, is refused); `TestAFlooredSetAcceptsTheFlooredWalkAlone` (state tests: a version-34 state with floor default whose reviewer is stored at the class the walk with the floor gives reads, and the same state with that reviewer at small from another entry is refused; a version-34 state with no floor, a migrated run, accepts either; today every version-34 file is refused, so the first half fails); `TestAVersion33StateMovedToSmallStillReads` (a fixture of a version-33 state whose reviewer the walk without the skip moved to small reads and resumes, its next reviewer is handed out at a class at or above default, and it is written back at version 34 with no floor and reads again; on the precondition base the read already passes, and the write-back at 34 fails before the change); `TestAHostReviewAtAnAliasKeepsTheModelItNamed` (reviewers_test.go: a host-run reviewer asked at `anthropic/haiku` whose return names `claude-haiku-5-5` records both, and the state reads; today the named model is dropped); `TestTheBundledClassesAreAliases` (modelset_test.go, replacing the pinned-id assertion at line 35) and a claude argv test showing `--model=fable`; `TestAnAliasIsRefusedOffTheHarness` (runner: opencode and an API block, and a claude launch that fails and falls back through `runOn` to `runner.fallback_host` of opencode with a block listing the alias; rows for `anthropic/haiku`, `anthropic/opus[1m]` and `anthropic/Haiku`; today refused by the provider list or launched on the fallback, so it fails on the reason, which must name the alias and models.classes); `TestAFullIdDenylistEntryRefusesItsLinesAlias` (runner, on the claude runner's walled launch and on an unwalled one whose block lists the alias: `anthropic/claude-haiku-4-5` refuses `anthropic/haiku`, `anthropic/Haiku` and `anthropic/haiku[1m]`, not `anthropic/opus`, and refuses `anthropic/best`; an entry `anthropic/claude-opus-5-5` refuses `anthropic/opus[1m]`; an entry `anthropic/claude-newline-1`, of no family the binary lists, refuses `anthropic/best`; and `CanLaunch`'s text ends with the denylist remedy, never `oracle.api.anthropic listing`); `TestADriveLaunchesAnAliasDespiteABlockList` (runner: a walled launch with an Anthropic block listing full ids only); `TestADrainStartPrintsTheFloorLine` and `TestTheDriveConsentNamesTheFloorLine` (surface/cli: the line on a drain's stderr and on the drive's consent screen before it asks); `modelname`'s own tests of `Alias` (case, a bracketed and a `:variant` suffix, a leading `~`, and a non-`anthropic/` route that is no alias). Moved with the switch, failing if the retired list is left out: `TestClassRoutesCarriesTheRetiredBundledIds` (reviewset_test.go: the map's routes in class order, then each retired id the map does not name, none twice) and `TestAResumedDriveKeepsTheRetiredBundledIds` (internal/surface/cli, drain_drive_update_test.go: a drive re-executed with `--after-update` resumes a run whose stored reviewer is at `anthropic/claude-fable-5`; the walled configuration `driveWalled` built admits it by name with no review set resolved, while a stored id outside the list and the machine's map is still refused with `noClassMapNames`). Regression guards, passing before and after on the precondition base: haikufix-1209's own tests that the walk never steps down to small and that a reviewer stored at small before the fix reads, kept as they stand; `TestAConfiguredSmallReviewerIsAskedThere` (`otherClass` already returns a differing entry class); `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`, unchanged; `samemodel_test.go`'s cases, moved to `modelname` as they stand, and `reviewscore_test.go`, reading the moved list. Brought to the aliases: `subscription_model_test.go`'s `testClassRoutes`, `TestTheConsentNamesTheReviewPair` (drain_drive_reviewset_test.go:18) and the two expectations in build_reviewset_surface_test.go (:59, :162-163), which hard-code the pinned ids and the old fallback wording. Live evidence: `TestEachBundledClassLaunchesAtItsEffort` through the load gate, run outside any drive lane with a credential, as above; a skip is not a pass.
+   - packages: internal/core/modelname (new), internal/core/oracle (config.go: `normalizeModel` calls `modelname.Normalize`), internal/core/matrix (samemodel.go, checkcopy.go, reviewscore.go, samemodel_test.go, reviewscore_test.go), internal/core/implement/loop (reviewset.go, reviewers.go, state.go, state_mask.go, terminal.go), internal/core/runner (config.go, claude.go, live_effort_test.go), internal/surface/cli (drain.go, drain_drive.go, drain_drive_reviewset_test.go, drain_drive_update_test.go, build_reviewset_surface_test.go), commands/build.md, commands/implement.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md
+   - tests: watched failing before the change and passing after: `TestTheHandBackNamesTheCollidedClasses` (reviewers_test.go: research, top and default at the writer's model, small another; the lane hands back stuck, and its reason names models.classes, the writer's model and each collided class); `TestACollapsedReviewSetSaysSoAtStart` (reviewset_test.go: the line names the model, the classes and models.classes; a role whose own list names small at another model draws none); `TestAVersion34StateCarriesTheFloor` (today a version-34 file is newer than the reader and refused; after, it reads, and a version-33 file carrying floor, or a version-34 one whose floor is `small` or an unknown word, is refused); `TestAFlooredSetAcceptsTheFlooredWalkAlone` (state tests: a version-34 state with floor default whose reviewer is stored at the class the walk with the floor gives reads, and the same state with that reviewer at small from another entry is refused; a version-34 state with no floor, a migrated run, accepts either; today every version-34 file is refused, so the first half fails); `TestAVersion33StateMovedToSmallStillReads` (a fixture of a version-33 state whose reviewer the walk without the skip moved to small reads and resumes, its next reviewer is handed out at a class at or above default, and it is written back at version 34 with no floor and reads again; on the precondition base the read already passes, and the write-back at 34 fails before the change); `TestAHostReviewAtAnAliasKeepsTheModelItNamed` (reviewers_test.go: a host-run reviewer asked at `anthropic/haiku` whose return names `claude-haiku-5-5` records both, and the state reads; today the named model is dropped); `TestTheBundledClassesAreAliases` (modelset_test.go, replacing the pinned-id assertion at line 35) and a claude argv test showing `--model=fable`; `TestAnAliasIsRefusedOffTheHarness` (runner: opencode and an API block, and a claude launch that fails and falls back through `runOn` to `runner.fallback_host` of opencode with a block listing the alias; rows for `anthropic/haiku`, `anthropic/opus[1m]` and `anthropic/Haiku`; today refused by the provider list or launched on the fallback, so it fails on the reason, which must name the alias and models.classes); `TestAFullIdDenylistEntryRefusesItsLinesAlias` (runner, on the claude runner's walled launch and on an unwalled one whose block lists the alias: `anthropic/claude-haiku-4-5` refuses `anthropic/haiku`, `anthropic/Haiku` and `anthropic/haiku[1m]`, not `anthropic/opus`, and refuses `anthropic/best`; an entry `anthropic/claude-opus-5-5` refuses `anthropic/opus[1m]`; an entry `anthropic/claude-newline-1`, of no family the binary lists, refuses `anthropic/best`, and so does an entry `claude-newline-1` with no provider part, while an entry `gpt-6-luna` with no provider part does not; and `CanLaunch`'s text ends with the denylist remedy, never `oracle.api.anthropic listing`); `TestADriveLaunchesAnAliasDespiteABlockList` (runner: a walled launch with an Anthropic block listing full ids only); `TestADrainStartPrintsTheFloorLine` and `TestTheDriveConsentNamesTheFloorLine` (surface/cli: the line on a drain's stderr and on the drive's consent screen before it asks); `modelname`'s own tests of `Alias` and `Normalize` (case, a bracketed and a `:variant` suffix, a leading `~`, and a non-`anthropic/` route that is no alias; `Normalize` fails before the change, since it does not exist). Moved with the switch, failing if the retired list is left out: `TestClassRoutesCarriesTheRetiredBundledIds` (reviewset_test.go: the map's routes in class order, then the retired id of each class the machine's file does not override, where the map does not name it, none twice; a row whose machine file maps `research` to another model carries no `anthropic/claude-fable-5`) and `TestAResumedDriveKeepsTheRetiredBundledIds` (internal/surface/cli, drain_drive_update_test.go: a drive re-executed with `--after-update` resumes a run whose stored reviewer is at `anthropic/claude-fable-5`; the walled configuration `driveWalled` built admits it by name with no review set resolved, while a stored id outside the list and the machine's map, and a stored `anthropic/claude-fable-5` once the machine's file maps `research` elsewhere, are still refused with `noClassMapNames`). Regression guards, passing before and after on the precondition base: haikufix-1209's own tests that the walk never steps down to small, kept as they stand; oracle's denylist matching tests, unchanged, now answered through `modelname.Normalize`; `TestAConfiguredSmallReviewerIsAskedThere` (`otherClass` already returns a differing entry class); `TestAModelNoClassMapNamesIsRefusedNamingTheClassMap`, unchanged; `samemodel_test.go`'s cases, moved to `modelname` as they stand, and `reviewscore_test.go`, reading the moved list. Brought to the floor (dcn-2612100007241913): haikufix-1209's `TestAReviewerStoredAtSmallBeforeTheFloorStillReads` (reviewers_floor_test.go) starts a fresh run, which after step 1 stores floor default and refuses a reviewer at small from another entry, so it fails after the change as it stands; its state edit also drops the stored floor, so the state reads as a migrated version-34 run with no floor, which accepts the class either walk gives, the case it guards, and `TestAVersion33StateMovedToSmallStillReads` keeps the version-33 case. Brought to the aliases: `subscription_model_test.go`'s `testClassRoutes`, `TestTheConsentNamesTheReviewPair` (drain_drive_reviewset_test.go:18) and the two expectations in build_reviewset_surface_test.go (:59, :162-163), which hard-code the pinned ids and the old fallback wording. Live evidence: `TestEachBundledClassLaunchesAtItsEffort` through the load gate, run outside any drive lane with a credential, as above; a skip is not a pass.
    - needs: none
 2. **A repository's reviewer floor refuses a run that cannot meet it**
    `review.floor`, `warn` or `refuse`, a restriction from both layers, checked
    at the end of `resolveReviewSet`, and its docs.
-   - packages: internal/core/implement/loop (reviewset.go), commands/build.md, .abcd/development/brief/05-internals/03-configuration.md
-   - tests: each fails before the change and passes after. `TestARepositoryFloorRefusesAnUnmeetableMap` (nothing written; the refusal names review.floor and its file, models.classes in the machine's file, the classes and their model); `TestTheFloorRefusesASmallReviewer`; `TestRefuseFromEitherLayerHolds` (table: machine refuse with repository warn, and the reverse); `TestABadFloorValueIsRefused`; `TestAMetFloorChangesNothing` (the resolved set equals the set with no floor key; today the key is unknown under the claimed namespace and refused); `TestTheFloorWithAndWithoutAnImplementerModel` (the implementer on a runner with a model and on the host).
+   - packages: internal/core/implement/loop (reviewset.go), commands/build.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md
+   - tests: each fails before the change and passes after. `TestARepositoryFloorRefusesAnUnmeetableMap` (nothing written; the refusal names review.floor and its file, models.classes in the machine's file, the classes and their model); `TestTheFloorRefusesASmallReviewer`; `TestRefuseFromEitherLayerHolds` (table: machine refuse with repository warn, and the reverse); `TestABadFloorValueIsRefused` (also: a value of more than 80 bytes holding a control character is printed quoted and bounded); `TestAMetFloorChangesNothing` (the resolved set equals the set with no floor key; today the key is unknown under the claimed namespace and refused); `TestTheFloorWithAndWithoutAnImplementerModel` (the implementer on a runner with a model and on the host).
    - needs: 1
 3. **A per-vendor alias table, the machine's vendor, and the freshness lookup**
    `vendors.go`, `models.vendor`, `abcd ahoy models` and `--check`, and their docs.
-   - packages: internal/core/implement/loop (vendors.go, reviewset.go), internal/core/modelname (read: the row's aliases and lines), internal/adapter/openaiapi (models.go: the listing that keeps line and lifecycle), internal/core/ahoy/models, internal/surface/cli, commands/ahoy.md, commands/build.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
-   - tests: watched failing before the change and passing after: `TestTheVendorRowFillsTheClasses` (anthropic row plus a machine override of small; each class's layer); `TestAnUnknownVendorIsRefused`; `TestARepositoryVendorIsSkipped`; `TestAhoyModelsBareOpensNoConnection` (under the zero-network harness the citation gate uses, with a run record reporting a model per class); `TestAhoyModelsCheckNamesANewerModel` (also: the advice names the remap for the host session and a full id in models.classes for a drive), `TestAhoyModelsCheckNamesALineWithNoActiveModel` and `TestAhoyModelsCheckSendsTheKeyToTheListHostAlone` (an httptest fake of the list API: it asserts the key arrived as the block kind's bearer header on the one request and in no other header, a redirect to another host is refused unfollowed, and an error body echoing the key is scrubbed); `TestAhoyModelsCheckNamesAnUnreportedClassUnchecked`; `TestAhoyModelsCheckWithNoBlockAsksForNoKey`; `TestAhoyModelsCheckSaysWhenTheHeaderIsRefused` (the fake answers 401: exit 2, naming the block and its kind, no second request); openaiapi's listing keeps `line` and `lifecycle` and scrubs the key from them. Regression guard, passing before and after: the surface wiring test that every verb is reachable from the CLI and the command page, which the new sub-verb must keep passing.
+   - packages: internal/core/implement/loop (vendors.go, reviewset.go), internal/core/modelname (read: the row's aliases and lines), internal/adapter/openaiapi (models.go: the listing that keeps line and lifecycle), internal/core/ahoy/models, internal/surface/cli, commands/ahoy.md, commands/build.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/brief/04-surfaces/34-build.md, .abcd/development/brief/04-surfaces/01-ahoy.md, docs/reference/cli
+   - tests: watched failing before the change and passing after: `TestTheVendorRowFillsTheClasses` (anthropic row plus a machine override of small; each class's layer); `TestAnUnknownVendorIsRefused`; `TestARepositoryVendorIsSkipped`; `TestAhoyModelsBareOpensNoConnection` (under the zero-network harness the citation gate uses, with a run record reporting a model per class); `TestAhoyModelsCheckNamesANewerModel` (also: the advice names the remap for the host session and a full id in models.classes for a drive), `TestAhoyModelsCheckNamesALineWithNoActiveModel` and `TestAhoyModelsCheckSendsTheKeyToTheListHostAlone` (an httptest fake of the list API: it asserts the key arrived as the block kind's bearer header on the one request and in no other header, a redirect to another host is refused unfollowed, and an error body echoing the key is scrubbed); `TestAhoyModelsCheckNamesAnUnreportedClassUnchecked`; `TestAhoyModelsCheckWithNoBlockAsksForNoKey`; `TestAhoyModelsCheckSaysWhenTheHeaderIsRefused` (the fake answers 401: exit 2, naming the block and its kind, no second request); `TestAhoyModelsCheckMatchesTheBlockOnSchemeHostAndPort` (a block at the list host on another scheme or port is not taken; two blocks at the list address are refused naming both; a block whose pinned address is not the list address is refused before any request); the fake's address reaches the check through an in-package value the test sets, never an environment variable or a configuration key; openaiapi's listing keeps `line` and `lifecycle` and scrubs the key from them. Regression guard, passing before and after: the surface wiring test that every verb is reachable from the CLI and the command page, which the new sub-verb must keep passing.
    - order: after step 2, the person's delivery order (dcn-2612092130585221); the code does not depend on step 2
    - needs: 2
 
