@@ -2684,6 +2684,11 @@ func (t *terminal) sayMove(res DrainResult) {
 		if host {
 			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
 		}
+		// A lane stuck or closed is said and asked in the drive's own words
+		// (handback_lane.go), whatever its home names.
+		if a, why, ok := t.laneBack(r, run); ok {
+			ask, said = a, fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, why)
+		}
 		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
 			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
 			Detail: detail, Host: host, Sentence: "handed back: " + said})
@@ -3537,7 +3542,7 @@ func (t *terminal) peerTook(runID string) bool {
 		return false
 	}
 	r := refuse(StageReservation, "", "", lost, "see the reason")
-	r.final = "the issue is no longer this lane's to work on"
+	r.final = finalNotThisLanes
 	t.stayAsItIs(runID, run.Key, r)
 	return true
 }
@@ -5026,7 +5031,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.final == "" && r.Contention {
-		r.final = "another drive took the issue up after this lane stopped"
+		r.final = notThisLanes("another drive took the issue up after this lane stopped")
 	}
 	if r.final == "" {
 		if t.blocked(runID, blockTakeUp, r.Reason) {

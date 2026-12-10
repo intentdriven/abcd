@@ -491,8 +491,9 @@ func handBackAsk(r DrainRoute) (ask, command string) {
 }
 
 // The asks a drive's event puts to a person: a hand-back's by its route's kind
-// (handBackAsk), a hold's on a judge that did not answer, and a pass's. These
-// are the only words an event's Ask carries.
+// (handBackAsk), a hold's on a judge that did not answer, and a pass's. These,
+// and a stuck or closed lane's (handback_lane.go), are the only words an
+// event's Ask carries.
 const (
 	askPromoted       = "a look at the intent draft it was promoted to"
 	askDecisionRecord = "a decision record, on a rule of trust or safety"
@@ -508,7 +509,8 @@ const (
 // ask to, as it holds an outcome to the drive's words.
 func DriveAsk(ask string) bool {
 	switch ask {
-	case askPromoted, askDecisionRecord, askRule, askHome, askLook, askUnjudged, askPassedOver:
+	case askPromoted, askDecisionRecord, askRule, askHome, askLook, askUnjudged, askPassedOver,
+		askStuckPreflight, askStuckPreflightFinal, askStuckFinal, askStuckHold, askStuckMinutes, askStuckRefused, askStuckOther, askClosed, askStuckElsewhere:
 		return true
 	}
 	return false
