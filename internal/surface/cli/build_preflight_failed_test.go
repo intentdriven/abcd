@@ -135,7 +135,7 @@ func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
 		}
 		got := preflightRunError(context.Background(), err, tail.bytes())
 		var ran *loop.PreflightRunFailed
-		if errors.As(got, &ran) || !errors.Is(got, err) || !strings.Contains(got.Error(), "with nothing run") {
+		if errors.As(got, &ran) || !errors.Is(got, err) || !strings.HasPrefix(got.Error(), gateGaveUpReason) {
 			t.Fatalf("a gate that gave up inside the recipe is no failed run: %v", got)
 		}
 	}
@@ -144,8 +144,9 @@ func TestAGateThatGaveUpInsideThePreflightIsNoFailedRun(t *testing.T) {
 // TestAGateThatGaveUpGivesTheSameReasonEveryRun: the error a gate's route
 // returns becomes the lane's refusal reason, which the stuck check counts only
 // when it repeats; a real gate line differs every run (its load, pids and
-// seconds), so the error names which gate words it read, never the line, and
-// two runs whose lines differ give one reason.
+// seconds), and the branch chooses which gate words it prints, so the error
+// names neither the line nor the words: every gate that gave up gives one
+// reason.
 func TestAGateThatGaveUpGivesTheSameReasonEveryRun(t *testing.T) {
 	err := exec.Command("make", "-s", "-f", os.DevNull, "no-such-target").Run()
 	var ee *exec.ExitError
@@ -162,9 +163,11 @@ func TestAGateThatGaveUpGivesTheSameReasonEveryRun(t *testing.T) {
 	if first != second || strings.Contains(first, "41.5") {
 		t.Fatalf("two runs whose gate lines differ give one reason, naming no figure of the line:\n%s\n%s", first, second)
 	}
+	// The branch prints the words, so a reason that told the two apart would
+	// let it reset the count by alternating them: both give one reason.
 	gave := preflightRunError(context.Background(), err, []byte(gaveUpLine(implement.WaitResult{WaitedS: 60, GaveUp: "the checkout changed"})+"\n")).Error()
-	if gave == first || !strings.Contains(gave, loadGateGaveUpMark) || !strings.Contains(first, loadGateTimedOutMark) {
-		t.Fatalf("the reason names which gate words it read:\n%s\n%s", first, gave)
+	if gave != first {
+		t.Fatalf("the two gate words give one reason:\n%s\n%s", first, gave)
 	}
 }
 
@@ -182,5 +185,12 @@ func TestAPreflightTailOpensOnAWholeLine(t *testing.T) {
 	}
 	if got := string(tail.bytes()); got != "last\n" {
 		t.Fatalf("the tail opens on a whole line: %q", got)
+	}
+	frag := &preflightTail{max: 16}
+	if _, err := frag.Write([]byte("x\n" + strings.Repeat("y", 40) + loadGateTimedOutMark)); err != nil {
+		t.Fatal(err)
+	}
+	if got := frag.bytes(); len(got) != 0 {
+		t.Fatalf("a window with no line's end keeps nothing: %q", got)
 	}
 }
