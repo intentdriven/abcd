@@ -265,11 +265,12 @@ regional address otherwise. A multi-region location is refused, naming the
 base URL route that sets it up; a gateway's base URL is taken in place of
 the project and the location, never beside them. That kind lists no models, so
 its model is required wherever the setup runs and is refused before the key is
-asked; a setup with no key, one asking for stream usage and the guided form are
-refused. The one verification call asks the first model for sixteen tokens,
-and the block is written with its kind, `"api": "vertex"`, only when it
-succeeds. The board names each block's kind beside its name when the block
-names one.
+asked; a setup with no key, one that sets stream usage either way, and the
+guided form are refused. The one verification call asks the first model
+for sixteen tokens, and the block is written with its kind, `"api": "vertex"`,
+only when it succeeds. The board names a block's kind beside its name when the
+kind is other than `openai`; a block naming `"api": "openai"` reads as one
+naming no kind.
 
 ### The guided setup
 

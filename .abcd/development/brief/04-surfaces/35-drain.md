@@ -1699,7 +1699,19 @@ default, the request above is the host's. A decision adapter turned on for this
 judgement (`eligibility-residual`,
 [`../05-internals/02-adapters.md`](../05-internals/02-adapters.md)) is asked
 first, once per request, and an answer from it is taken in that move with no
-runner started. When the person's own layer routes
+runner started. A Vertex block (`"api": "vertex"`, Gemini on Vertex AI with a
+Vertex API key, set up as [`01-ahoy.md`](01-ahoy.md) describes) serves the
+drain's judgements, not its builder or its reviewers: the person's own
+`~/.abcd.noindex/config.json` may route this judgement to it
+(`oracle.judgements.eligibility-residual`), and the answer is taken as any
+provider's is, its receipt naming the model Vertex reports and its tokens with
+cost not reported. The builder and the reviewers run as runner agents, which
+carry their own harness configuration and cannot honour a Vertex block's key
+header and pinned address, so a runner's model route or a review class whose
+model is a Vertex provider's is refused before any runner is launched, naming
+the provider's kind
+([adr-2612081302311943](../../decisions/adrs/2612081302311943-a-provider-block-names-its-api-kind-and.md)).
+When the person's own layer routes
 `roles.drain-judge.runner` to the claude runner, the move that writes the host's
 request also writes the runner a brief of its own, the same question over the
 same quoted record with an answer shape that carries no digest, and starts the

@@ -322,7 +322,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&project, "project", "", "with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first) the address is derived from")
 	cmd.Flags().StringVar(&location, "location", "", "with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4")
 	cmd.Flags().StringArrayVar(&models, "model", nil, "a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); "+
-		"omitted at a terminal, the service's models are listed with the key and you pick one")
+		"omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models")
 	enumFlag(cmd.Flags(), &home, "home", "", "where the key lives: ", oracle.KeyHomes(),
 		"; external reads --env, or --file and --field; abcd reads it from stdin, hidden at a terminal, into the owner-only "+credential.StorePath+
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
