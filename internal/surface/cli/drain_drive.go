@@ -27,6 +27,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/core/dogfood"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -706,6 +707,10 @@ var driveResolveDays = func(_ context.Context, repoRoot string, roots layered.Ro
 // driveClock is what the end's way on is judged against, a seam the tests move.
 var driveClock = time.Now
 
+// drivePinBuild pins the dogfood build a drive runs from (dogfood.Pin), a seam the
+// tests watch.
+var drivePinBuild = dogfood.Pin
+
 // writeDrivePlan writes the plan the consent showed at the head of a log the start
 // opens, each line stamped, so a drive nobody watched start says what its yes covered.
 func writeDrivePlan(log io.Writer, plan *drivescreen.Plan) {
@@ -727,6 +732,15 @@ var errAnotherDrive = &exitError{Code: 3, Msg: "abcd drain --drive: another driv
 // release; one that repeats before its first move goes back to the kept copy, and past
 // that move names the copy.
 func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) error {
+	// A drive started from a dogfood build pins it, so the build of a newer
+	// reviewed tip never prunes it from under the drive, whose wall would then
+	// stop at the next stage on abcd's binary gone (iss-2612091906228672). A
+	// re-execution keeps the process, whose next start pins the new binary.
+	unpin, pinNote := drivePinBuild(dogfoodHome(), runner.SelfBinary(), os.Getpid())
+	defer unpin()
+	if pinNote != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(pinNote)))
+	}
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
 	f.lanes = &atomic.Bool{}
