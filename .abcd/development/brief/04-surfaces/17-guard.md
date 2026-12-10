@@ -223,7 +223,7 @@ plane's rule for `host-unreadable-shape` does not list it.
 
 The list holds a second shape refused on grounds of its own, under its own
 reserved id, `ansi-c-decoded-nul`: an ANSI-C string, `$'…'`, one of whose
-escapes decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`, `\c@`),
+escapes decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`),
 wherever a shell decodes it, in a word, a substitution, a `-c` string or a
 parameter's default. bash ends the string at the NUL and goes on with the word
 after the closing quote, while zsh keeps the NUL and a command it runs receives
@@ -232,6 +232,11 @@ its word is refused too, since a parameter assigned it holds the NUL in zsh
 alone. The refusal names the portable form, the word without the escape (`''`
 for an empty delimiter, as in `read -d ''`); text no shell decodes is not
 refused.
+A third, under `ansi-c-control-escape`, is an ANSI-C string holding a control
+escape, `\cX` (`\c@` included), in the same places: bash decodes it to a
+control byte, while zsh 5.9 does not decode it and keeps the text `cX`
+(dcn-2612100008022246). The refusal names `printf` with an octal escape in its
+place (`printf '\001'` for `\cA`), which reads the same in both shells.
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell

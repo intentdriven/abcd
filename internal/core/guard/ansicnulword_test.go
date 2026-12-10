@@ -31,7 +31,6 @@ func TestDecodedNulInAnsiCStringIsRefused(t *testing.T) {
 		{`/bin/echo /$'\u0000'tmp`, true},
 		{`/bin/echo /$'\u0'tmp`, true},
 		{`/bin/echo /$'\U00000000'tmp`, true},
-		{`/bin/echo /$'\c@'tmp`, true},
 		// More of the word after the NUL, inside the quote or after it.
 		{`/bin/echo $'a\0b'`, true},
 		{`/bin/echo $'a\0'b`, true},
@@ -85,7 +84,7 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 	for _, cmd := range []string{
 		`/bin/echo $'a\tb'`,
 		`printf $'%s\n' x`,
-		`/bin/echo $'\x41' $'\101' $'\u00e9' $'\cA'`,
+		`/bin/echo $'\x41' $'\101' $'\u00e9'`,
 		`/bin/echo $'\01'x`,
 		`/bin/echo $'\\0'tmp`,
 		`/bin/echo $'\c' $'\x' $'\u'`,
@@ -103,5 +102,52 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 		if containsString(d.Matches, ansiCNulEntryID) || d.Verdict != VerdictAllow {
 			t.Errorf("Check(%q) = %s %q, matches %v, want allow\n  %s", cmd, d.Verdict, d.EntryID, d.Matches, d.Message)
 		}
+	}
+}
+
+// zsh 5.9 does not decode a control escape in an ANSI-C string: it keeps the
+// text `cX`, where bash hands on the control byte (dcn-2612100008022246).
+
+// TestControlEscapeInAnsiCStringIsRefused: a `\cX` escape, `\c@` included,
+// is refused under its own id wherever a shell decodes the string, and the
+// refusal names the shape and printf's octal escape in its place.
+func TestControlEscapeInAnsiCStringIsRefused(t *testing.T) {
+	r := Defaults()
+	for _, esc := range []string{`\cA`, `\c@`, `\c/`, `\c?`} {
+		q := "$'" + esc + "'"
+		for _, cmd := range []string{
+			"/bin/echo /" + q + "tmp",
+			"/bin/echo " + q,
+			"v=" + q + "x; /bin/echo \"$v\"",
+			"/bin/echo \"$(/bin/echo " + q + "x)\"",
+			"bash -c \"/bin/echo /" + q + "tmp\"",
+			"/bin/echo hi > out" + q + "x",
+			"/bin/cat <<< " + q + "x",
+			"[[ " + q + "x == x ]] && /bin/echo y",
+			"/bin/echo ${X:-" + q + "tmp}",
+			"/bin/echo \"${X:-" + q + "tmp}\"",
+		} {
+			d, err := r.Check(cmd)
+			if err != nil {
+				t.Fatalf("Check(%q): %v", cmd, err)
+			}
+			if d.Verdict != VerdictBlock || d.EntryID != ansiCControlEntryID {
+				t.Errorf("Check(%q) = %s %q, matches %v, want block %q\n  %s",
+					cmd, d.Verdict, d.EntryID, d.Matches, ansiCControlEntryID, d.Message)
+				continue
+			}
+			for _, want := range []string{"`$'…'`", "`\\cX`", "bash", "zsh", "`printf '\\001'`"} {
+				if !strings.Contains(d.Message, want) {
+					t.Errorf("Check(%q) refusal does not carry %q:\n  %s", cmd, want, d.Message)
+				}
+			}
+		}
+	}
+	// A `\c` with nothing after it in the string is no control escape.
+	if d, err := r.Check(`/bin/echo $'a\c'`); err != nil || containsString(d.Matches, ansiCControlEntryID) {
+		t.Errorf("Check of a trailing `\\c` = %+v, %v; want no %q", d, err, ansiCControlEntryID)
+	}
+	if !containsString(reservedEntryIDs, ansiCControlEntryID) {
+		t.Errorf("reservedEntryIDs = %v, want %q listed", reservedEntryIDs, ansiCControlEntryID)
 	}
 }

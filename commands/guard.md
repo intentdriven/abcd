@@ -1957,11 +1957,15 @@ Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
 body) is not refused.
 
 An ANSI-C string, `$'…'`, one of whose escapes decodes to NUL (`\0`, `\x00`,
-`\u0000`, `\U00000000`, `\c@`), is a **block** in every mode
+`\u0000`, `\U00000000`), is a **block** in every mode
 (`ansi-c-decoded-nul`), wherever a shell decodes it: bash ends the string at the
 NUL and goes on with the word, while zsh keeps the NUL and a command it runs
 receives the word cut there, so the two shells hand on different words. Write
 the word without the escape (`''` for an empty delimiter, as in `read -d ''`).
+One holding a control escape, `\cX` (`\c@` included), is a **block** too
+(`ansi-c-control-escape`): bash decodes it to a control byte, while zsh does not
+decode it and keeps the text `cX`. Write the byte with `printf` and an octal
+escape instead (`printf '\001'` for `\cA`), which reads the same in both shells.
 
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,

@@ -39,7 +39,7 @@ import "strings"
 // it past a backslash-newline, and none of its body is read for that.
 //
 // A second such shape is an ANSI-C string, `$'…'`, one of whose escapes
-// decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`, `\c@`). bash ends
+// decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`). bash ends
 // the string at the NUL and goes on with the word after the closing quote;
 // zsh keeps the NUL in the word, and a command it runs receives the word cut
 // at the NUL: `/bin/echo /$'\0'tmp` prints `/tmp` in bash and `/` in zsh. No
@@ -54,6 +54,15 @@ import "strings"
 // it, so `v=$'\0'; echo "$v"x` hands on `x` in bash and an empty word in zsh.
 // The guard reads a parameter's value from the line, so it would judge the
 // bash word, and the two shells do not agree.
+//
+// A third is an ANSI-C string holding a control escape, `\cX` (`\c@`
+// included): bash decodes it to a control byte, while zsh 5.9 does not decode
+// it and keeps the text `cX` (dcn-2612100008022246). It is told the same way,
+// and refused under an id of its own rather than the NUL's: the two differ in
+// what zsh does with the escape and in the form to write instead (printf's
+// octal escape here, the word without the escape there), and one id would
+// name a single rewrite for both. A `\c@` is refused as a control escape,
+// since zsh never decodes it to a NUL.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -72,6 +81,22 @@ const familyBraceSubstitution = "brace command substitution"
 const ansiCNulEntryID = "ansi-c-decoded-nul"
 
 const familyAnsiCNul = "ANSI-C string decoding a NUL"
+
+// ansiCControlEntryID is the reserved id an ANSI-C string holding a control
+// escape is refused under. No registry entry may claim it.
+const ansiCControlEntryID = "ansi-c-control-escape"
+
+const familyAnsiCControl = "ANSI-C string with a control escape"
+
+// ansiCKind is what decodeAnsiCQuote found in an ANSI-C string that bash and
+// zsh read differently.
+type ansiCKind int
+
+const (
+	ansiCPlain ansiCKind = iota
+	ansiCNul
+	ansiCControl
+)
 
 // hostUnreadableShape is one shape the guard refuses where a shell expands it.
 type hostUnreadableShape struct {
@@ -94,10 +119,10 @@ type hostUnreadableShape struct {
 	// line runs as well (ownGroundsShapeSignals). family is its refusal's
 	// family.
 	id, why, family string
-	// decoded marks the shape the tokenizer tells as it decodes an ANSI-C
-	// string (ansiCNulShape), which has no prefix; hostUnreadableIn passes
-	// it by.
-	decoded bool
+	// decoded, when set, marks the shape the tokenizer tells as it decodes
+	// an ANSI-C string (ansiCShape), which has no prefix; hostUnreadableIn
+	// passes it by.
+	decoded ansiCKind
 }
 
 // label is the shape's form as a refusal quotes it.
@@ -142,34 +167,41 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		id:      braceSubstitutionEntryID,
 		family:  familyBraceSubstitution,
 		why:     "runs its body as commands only in bash 5.3, ksh93 and mksh; every other shell refuses it as a bad substitution."},
-	{decoded: true, form: "$'…'", name: "`$'…'` string whose escape decodes to NUL (`\\0`, `\\x00`, `\\u0000`, `\\c@`)",
+	{decoded: ansiCNul, form: "$'…'", name: "`$'…'` string whose escape decodes to NUL (`\\0`, `\\x00`, `\\u0000`)",
 		posix:   "the word without the escape, which bash and zsh read alike (`''` for an empty delimiter, as in `read -d ''`)",
 		example: `/bin/echo /$'\0'tmp/scratch`,
 		id:      ansiCNulEntryID,
 		family:  familyAnsiCNul,
 		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
 			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
+	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with a control escape (`\\cX`, such as `\\cA` or `\\c@`)",
+		posix:   "`printf` with an octal escape (`printf '\\001'` for `\\cA`), which reads the same in both shells",
+		example: `/bin/echo /$'\cA'tmp`,
+		id:      ansiCControlEntryID,
+		family:  familyAnsiCControl,
+		why: "is read differently by bash, which decodes the escape to a control byte, " +
+			"and by zsh, which does not decode it and keeps the text `cX`, so the two shells hand on different words."},
 }
 
-// ansiCNulShape is one more than the index in hostUnreadableShapes of the
-// ANSI-C string that decodes a NUL.
-func ansiCNulShape() int {
+// ansiCShape is one more than the index in hostUnreadableShapes of the
+// shape an ANSI-C string of kind is, and 0 for a plain one.
+func ansiCShape(kind ansiCKind) int {
 	for k, sh := range hostUnreadableShapes {
-		if sh.decoded {
+		if kind != ansiCPlain && sh.decoded == kind {
 			return k + 1
 		}
 	}
 	return 0
 }
 
-// ansiCNulIn reports whether text, a word or a parameter expansion's body
-// as the line writes it, holds an ANSI-C string one of whose escapes decodes
-// a NUL. The text of a single-quoted string is not looked at, nor a `$'`
-// inside double quotes unless inDouble says a shell decodes it there (bash
-// does in a parameter's default).
-func ansiCNulIn(text string, inDouble bool) bool {
+// ansiCShapeIn is ansiCShape of the first ANSI-C string in text, a word or
+// a parameter expansion's body as the line writes it, that bash and zsh read
+// differently, and 0 when it holds none. The text of a single-quoted string
+// is not looked at, nor a `$'` inside double quotes unless inDouble says a
+// shell decodes it there (bash does in a parameter's default).
+func ansiCShapeIn(text string, inDouble bool) int {
 	if !strings.Contains(text, "'") {
-		return false
+		return 0
 	}
 	dq := false
 	for i := 0; i < len(text); i++ {
@@ -179,23 +211,23 @@ func ansiCNulIn(text string, inDouble bool) bool {
 		case c == '"':
 			dq = !dq
 		case c == '$' && (!dq || inDouble) && dollarThen(text, i, '\'') >= 0:
-			_, _, next, nul, err := decodeAnsiCQuote(text, dollarThen(text, i, '\'')+1)
+			_, _, next, kind, err := decodeAnsiCQuote(text, dollarThen(text, i, '\'')+1)
 			if err != nil {
-				return false
+				return 0
 			}
-			if nul {
-				return true
+			if shape := ansiCShape(kind); shape > 0 {
+				return shape
 			}
 			i = next - 1
 		case c == '\'' && !dq:
 			j := strings.IndexByte(text[i+1:], '\'')
 			if j < 0 {
-				return false
+				return 0
 			}
 			i += j + 1
 		}
 	}
-	return false
+	return 0
 }
 
 // hostUnreadableShapesOfTheHost are the shapes refused because the host's
@@ -230,7 +262,7 @@ func hostUnreadableIn(text string) int {
 			i++
 		case text[i] == '$':
 			for k, sh := range hostUnreadableShapes {
-				if sh.decoded || !strings.HasPrefix(text[i:], sh.prefix) {
+				if sh.decoded != ansiCPlain || !strings.HasPrefix(text[i:], sh.prefix) {
 					continue
 				}
 				if j := i + len(sh.prefix); sh.next != "" && (j >= len(text) || strings.IndexByte(sh.next, text[j]) < 0) {

@@ -888,11 +888,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			hostShape = preferShape(hostShape, hostUnreadableIn(text))
 		}
 	}
-	// noteAnsiCNul records an ANSI-C string one of whose escapes decoded a
-	// NUL, which bash and zsh read differently (ansiCNulShape).
-	noteAnsiCNul := func() {
-		if !ownGroundsShape(hostShape) {
-			hostShape = preferShape(hostShape, ansiCNulShape())
+	// noteAnsiCShape records shape, an ANSI-C string bash and zsh read
+	// differently (ansiCShape), when it is one.
+	noteAnsiCShape := func(shape int) {
+		if shape > 0 && !ownGroundsShape(hostShape) {
+			hostShape = preferShape(hostShape, shape)
 		}
 	}
 	// noteTargetShape records the first shape the guard refuses in the
@@ -909,9 +909,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		if !ownGroundsShape(hostShape) {
 			hostShape = preferShape(hostShape, hostUnreadableInWord(line[from:to]))
 		}
-		if ansiCNulIn(line[from:to], false) {
-			noteAnsiCNul()
-		}
+		noteAnsiCShape(ansiCShapeIn(line[from:to], false))
 	}
 	// addRedirect records one redirection of the command being built, its
 	// target read as the shell reads the word. An empty target is the `<` of
@@ -1667,13 +1665,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// `"${^@}"`), and the guard does not work out which do.
 	//
 	// Each one is asked for a shape the host's own command checker cannot
-	// read (noteHostShape), and for an ANSI-C string in it that decodes a NUL
-	// (noteAnsiCNul): bash decodes one in a default, quoted or not.
+	// read (noteHostShape), and for an ANSI-C string in it that bash and zsh
+	// read differently (noteAnsiCShape): bash decodes one in a default, quoted
+	// or not.
 	parameterExpansion := func(body string, split bool) {
 		noteHostShape("${" + body + "}")
-		if ansiCNulIn(body, true) {
-			noteAnsiCNul()
-		}
+		noteAnsiCShape(ansiCShapeIn(body, true))
 		start := len(segs)
 		expandedBody(body)
 		feedFrom(start)
@@ -2289,13 +2286,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// bash hands the child. Quoting must not change argument semantics
 			// (doc.go): `git push $'--force'` fires, like `git push '--force'`.
 			// `$\⏎'…'` is the same string as bash reads it.
-			decoded, forged, next, nul, err := decodeAnsiCQuote(line, dollarThen(line, i, '\'')+1)
+			decoded, forged, next, kind, err := decodeAnsiCQuote(line, dollarThen(line, i, '\'')+1)
 			if err != nil {
 				return fail(err)
 			}
-			if nul {
-				noteAnsiCNul()
-			}
+			noteAnsiCShape(ansiCShape(kind))
 			prev := 0
 			for _, k := range forged {
 				addCur(decoded[prev:k], 0)
@@ -3966,7 +3961,8 @@ func handOnDocs(segs []segment, list *segList, docs []docRun) {
 // is also what keeps unknownMark unforgeable (unknown.go): no decoded byte is
 // ever a NUL. zsh keeps the NUL in the word instead, so the two shells hand on
 // different words: decodeAnsiCQuote reports the NUL, and the tokenizer refuses
-// the string under ansiCNulEntryID (hostunreadable.go).
+// the string under ansiCNulEntryID (hostunreadable.go). It reports a `\cX`
+// control escape as well, which zsh does not decode (ansiCControlEntryID).
 //
 // forged lists the offsets in the decoded bytes of each varMark an escape
 // decoded (`$'\x01'`, `\001`, `\cA`, `\u0001`): the byte bash hands on, which
@@ -3978,9 +3974,12 @@ func readAnsiCQuote(line string, start int) ([]byte, []int, int, error) {
 	return decoded, forged, next, err
 }
 
-// decodeAnsiCQuote is readAnsiCQuote, also reporting whether an escape in the
-// body decoded a NUL, where bash ended the string.
-func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, bool, error) {
+// decodeAnsiCQuote is readAnsiCQuote, also reporting what bash and zsh read
+// differently in the body: a `\cX` control escape bash read before it ended
+// the string (ansiCControl), else an escape that decoded a NUL, where bash
+// ended it (ansiCNul), else ansiCPlain. A `\c` the body ends with has no X
+// and is no control escape.
+func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, error) {
 	end := -1
 	for i := start; i < len(line); i++ {
 		if line[i] == '\\' {
@@ -3993,20 +3992,27 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, bool, error) 
 		}
 	}
 	if end < 0 {
-		return nil, nil, 0, false, fmt.Errorf("%w: unterminated $'' quote", ErrUnparsableCommand)
+		return nil, nil, 0, ansiCPlain, fmt.Errorf("%w: unterminated $'' quote", ErrUnparsableCommand)
 	}
 	body := line[start:end]
 	var out []byte
 	var forged []int
+	kind := ansiCPlain
 	for i := 0; i < len(body); {
 		if body[i] != '\\' || i+1 >= len(body) {
 			out = append(out, body[i])
 			i++
 			continue
 		}
+		if body[i+1] == 'c' && i+2 < len(body) {
+			kind = ansiCControl
+		}
 		decoded, next := decodeAnsiCEscape(body, i+1)
 		if nul := bytes.IndexByte(decoded, 0); nul >= 0 {
-			return append(out, decoded[:nul]...), forged, end + 1, true, nil
+			if kind == ansiCPlain {
+				kind = ansiCNul
+			}
+			return append(out, decoded[:nul]...), forged, end + 1, kind, nil
 		}
 		if string(decoded) != body[i:next] {
 			for k, b := range decoded {
@@ -4018,7 +4024,7 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, bool, error) 
 		out = append(out, decoded...)
 		i = next
 	}
-	return out, forged, end + 1, false, nil
+	return out, forged, end + 1, kind, nil
 }
 
 // decodeAnsiCEscape resolves one ANSI-C escape whose leading backslash has
