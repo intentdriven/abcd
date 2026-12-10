@@ -341,12 +341,18 @@ var cpuTime = testtiming.CPU
 // for a read descheduled while other processes run, which on a shared runner
 // deflated the control's ratio three times (iss-2611281513114584); the wall
 // clock counts the whole sleep.
+//
+// The bound is half the sleep. The test only tells the two clocks apart: the
+// wall clock reads the whole 200ms, a CPU clock near none. But cpuTime is the
+// whole process's clock, so it also charges the race runtime and the
+// collector, and a tenth of the sleep was too tight for that: a preflight
+// under load 80 with -race read 33ms across the sleep (iss-2612100317191022).
 func TestAReadIsNotChargedTheTimeItIsNotRunning(t *testing.T) {
 	const sleep = 200 * time.Millisecond
 	start := cpuTime()
 	time.Sleep(sleep)
-	if took := cpuTime() - start; took > sleep/10 {
-		t.Fatalf("a sleep of %v was counted as %v, want under %v", sleep, took, sleep/10)
+	if took := cpuTime() - start; took >= sleep/2 {
+		t.Fatalf("a sleep of %v was counted as %v, want under %v", sleep, took, sleep/2)
 	}
 }
 

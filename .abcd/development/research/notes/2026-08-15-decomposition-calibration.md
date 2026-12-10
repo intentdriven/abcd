@@ -3193,3 +3193,38 @@ The proposal: the drain's builder and reviewers run on Gemini through a runner f
 Verdict: SPLIT. Typed links: builds on itd-2609201916056194; related to itd-2612081243126597 and itd-2611011230226453. No reversal is flagged: the ADR extends adr-2610222222326104 and dcn-2610161624025493 and changes none of their decisions; dcn-2612081326217796 replaces only the harness dcn-2612081252049465 named for this draft, not its ruling that the Vertex intent ships first.
 
 Grade: the draft was filed for a runner set up for Vertex; the person's direction moved it to the Antigravity CLI before planning (dcn-2612081326217796), and the plan's probes of 2026-12-08 moved the sign-in row from a shared keychain sign-in to one the person makes once on an abcd profile, in a drive or not (dcn-2612081327556565). The trust-rule and later-capability rows were added by the plan's read of agy's documentation; the trust rule's failure policy then moved from ask to strict on probes S1 and S2 (dcn-2612081418271920), and its name match to case-insensitive on probe P5 (dcn-2612090125546186); after the reviews of 7dbebd4 the trust rule's live run became a committed probe script on a home kept for it, before which no role launches (dcn-2612090159354705, dcn-2612081345251927), and its hook judges paths where they really land (dcn-2612090159369077); after the review of 985c937 the trust rule admits an agy version only with a committed passing log of that live run for it (dcn-2612090233571704), counts a negative probe only with the hook input for its call (dcn-2612090233400539), and keeps a failing log apart (dcn-2612090233577143); the security review of the same head moved the trust rule's tree search to the directories a launch adds (dcn-2612090246555449) and its hook to deny a walking tool where a link leads out (dcn-2612090246554117). No row was dropped. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
+## 2026-12-09: a person names their model vendor once, and code review never falls to the small class (planned with the technical facilitator on auto)
+
+The proposal: a person names the model vendor they use once, every class runs that vendor's current model through its alias, a code reviewer is never moved down to the small class, a repository may require that floor, and an optional lookup says when an alias has gone stale.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| reviews never fall to small; the bundled aliases; the repository floor; the vendor table and the lookup | capability | itd-2612092118041024, three ordered steps of spc-2612092144538198 |
+| a repository never picks which model, effort or route a class runs, and may only restrict | trust rule | the restriction class of adr-2611011332427073 (proposed), and brief invariant 31 |
+| the vendor table's shape, the state's floor field, the floor predicate | plumbing | the brief's configuration page, at the spec's steps |
+| OpenAI and Gemini rows; tier words in the model comparison | later capability | iss-2612092138550090 |
+
+Verdict: SPLIT. The four capability parts stay one intent because the person ruled them three ordered deliveries of one plan (dcn-2612092130585221). Typed links: builds on itd-2611101419006280 and revises its decision 9 (dcn-2612092117521242, the person's ruling, flagged as a partial reversal). No new ADR: the trust rule is the restriction class an existing proposed ADR already states.
+
+Grade: the filed draft promised one table per vendor; the plan's primary-source read of the vendors' model pages and of the comparison moved OpenAI and Gemini to a later-capability row (dcn-2612092139262664), so the person's ruling is delivered in part. The two plan reviews moved the denylist guard from a check after launch to a match before it (dcn-2612092139106219), admitted aliases on a drive whatever a provider block lists (dcn-2612092139092397), and joined the warning and the refusal into one predicate (dcn-2612092139255462); the trust-rule row survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
+## 2026-12-09: abcd vouches that every harness it supports does the same things (planned with the technical facilitator on auto)
+
+The proposal, from the product thinker's direction (dcn-2612090322126851): abcd's plugin reaches Antigravity and opencode first, then Codex and DeepSeek's own harness; the Antigravity plugin carries exactly the reference host's functionality by the end of the surge, and from then on a change to one host that the other lacks is a parity failure. itd-22, a draft since the rebuild, was planned to carry the shared machinery.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the parity manifest, the host profile seam, the ladder and host states, the parity check and gate, the conformance suite, the docs skeleton | capability | itd-22 |
+| abcd's plugin on Antigravity at full parity | capability | itd-2612090324119649, new draft |
+| abcd's plugin on opencode at parity | capability | itd-2612090324124914, new draft |
+| a Codex runner, then its plugin at parity | capability | itd-2612090324132384, new draft |
+| a runner for DeepSeek's harness, then its plugin at parity | capability | itd-2612090324148809, new draft |
+| every supported host carries every surface entry, checked on every change | trust rule | adr-2612090323109607, extending adr-39, and a brief invariant written by the step that lands the gate |
+| the manifest's ids, the profile interface, the report's shape | plumbing | the spec and the brief's internals chapter, at its steps |
+
+The product thinker's rulings that came with the proposal (runners first, dcn-2612090322585526; OpenRouter as the stand-in, dcn-2612090322581739) are recorded as decisions, not routed as parts.
+
+Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waited on iss-2612090324565967 while that intent was not yet on the default branch; it reached the default branch before this plan landed, and the edge is now recorded as `blocked_by`, which resolved the issue. No reversal is flagged.
+
+Grade: pending, the product thinker is away; the routing of the per-host parts follows adr-39 rule 6 and the product thinker's ordering. The lexical match at filing linked the opencode draft to the Antigravity draft and the DeepSeek draft to the Codex draft as duplicates; both links were wrong (distinct hosts sharing a template) and were removed. The two plan reviews moved the routing once: the first table typed the parity rule a trust rule with no invariant and carried the rulings as rows of a fifth type; the rule now takes its invariant when its gate lands.

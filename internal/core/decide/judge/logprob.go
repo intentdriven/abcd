@@ -32,7 +32,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 )
@@ -42,7 +42,7 @@ type LogprobAdapter struct {
 	Calls   Caller
 	Creds   credential.Source
 	Target  oracle.Target
-	Options []openaiapi.Option
+	Options []modelapi.Option
 }
 
 // logprobInstructions frame every question the second candidate is sent.
@@ -146,13 +146,13 @@ func (a LogprobAdapter) Judge(ctx context.Context, s State, q Question) (Answer,
 		return Answer{}, err
 	}
 	var (
-		top     []openaiapi.TokenLogprob
+		top     []modelapi.TokenLogprob
 		carried bool
 	)
-	opts := append(slices.Clone(a.Options), openaiapi.WithTopLogprobs(openaiapi.MaxTopLogprobs, func(t []openaiapi.TokenLogprob, ok bool) {
+	opts := append(slices.Clone(a.Options), modelapi.WithTopLogprobs(modelapi.MaxTopLogprobs, func(t []modelapi.TokenLogprob, ok bool) {
 		top, carried = t, ok
 	}))
-	brief := openaiapi.Brief{Instructions: logprobInstructions, Input: renderLabelled(s, q, ls)}
+	brief := modelapi.Brief{Instructions: logprobInstructions, Input: renderLabelled(s, q, ls)}
 	req := oracle.CallRequest{Target: a.Target, Brief: brief,
 		Settings: oracle.Settings{"max_tokens": json.RawMessage("1")},
 		Contract: func(content []byte) error {
@@ -183,7 +183,7 @@ func (a LogprobAdapter) Judge(ctx context.Context, s State, q Question) (Answer,
 // answer (the first in the question's order on a tie). No alternative naming
 // an option is no answer, and neither is an answer, answered (the model's own
 // first token), that is none of the labels, whatever its alternatives name.
-func fromLogprobs(q Question, ls []string, answered string, top []openaiapi.TokenLogprob) (Answer, error) {
+func fromLogprobs(q Question, ls []string, answered string, top []modelapi.TokenLogprob) (Answer, error) {
 	choices := q.Choices()
 	mass := make([]float64, len(ls))
 	total := 0.0

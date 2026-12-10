@@ -1042,6 +1042,16 @@ func renderLoadWait(w io.Writer, res implement.WaitResult) {
 	}
 }
 
+// The words a load or race gate's closing line opens with when it ends with
+// nothing run: a wait that timed out, and a preflight's wait that gave up its
+// place. The help text promises them, and a drive reads them in a preflight's
+// output to tell a gate that gave up inside the preflight's recipe from a
+// failing check (preflightRunError).
+const (
+	loadGateTimedOutMark = "LOAD GATE TIMED OUT"
+	loadGateGaveUpMark   = "LOAD GATE: GAVE UP"
+)
+
 // timedOutLine is a timed-out wait's closing line. A race gate whose clock
 // was paused says for how much of the wait.
 func timedOutLine(res implement.WaitResult) string {
@@ -1050,14 +1060,14 @@ func timedOutLine(res implement.WaitResult) string {
 	if res.PausedS > 0 {
 		paused = fmt.Sprintf(" (%s of it paused while the race queue ahead progressed)", seconds(res.PausedS).Round(time.Second))
 	}
-	return fmt.Sprintf("LOAD GATE TIMED OUT after %s%s: exit 1, nothing ran: %s", waited, paused, waitConditions(res))
+	return fmt.Sprintf(loadGateTimedOutMark+" after %s%s: exit 1, nothing ran: %s", waited, paused, waitConditions(res))
 }
 
 // gaveUpLine is the closing line of a preflight's wait that gave up its place
 // because its checkout changed since the run began.
 func gaveUpLine(res implement.WaitResult) string {
 	waited := seconds(res.WaitedS).Round(time.Second)
-	return fmt.Sprintf("LOAD GATE: GAVE UP after %s: %s, so this run could not mint a receipt; exit 1, nothing ran and its place in the queue is free", waited, res.GaveUp)
+	return fmt.Sprintf(loadGateGaveUpMark+" after %s: %s, so this run could not mint a receipt; exit 1, nothing ran and its place in the queue is free", waited, res.GaveUp)
 }
 
 // raceClockText says, on a race gate's waiting line, whether its timeout's

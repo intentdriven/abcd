@@ -631,7 +631,29 @@ receipt path, and a step that finds the ceiling reached hands out nothing and
 names every agent out. A landing waiting on the forge's merge, or on the
 preflight receipt its push needs, holds only its own lane, the latter shown as
 waiting for its full check since the time the wait began (ruling DR6d-2); any
-other refused stage the binary performs is the step's answer. The receipt verb looks the path up
+other refused stage the binary performs is the step's answer. A preflight that
+fails at the landing head, the landing's own records commit, is noted with its
+output (by the step, told of it with the output's file, or by the drive on its own
+preflight's failure), and the landing's next step opens a fix round on the lane
+(iss-2612090850190295): the output kept in the lane's directory, a fresh
+implementer handed a brief naming it and the landing head, the fix committed on
+top of the records commit, which is kept rather than re-cut so every sha the
+record cites stays reachable, and a round of its own judging the fix as a sync's
+round does, counting no fix round and taking no audit, since the audit was
+ingested at the close below it (its reviewers are told instead that a change
+on top which weakens delivered behaviour or its test is a finding); the push then asks for a receipt at the new
+head. The records commit stays below every later head: a receipt or a push
+over a branch that dropped it is refused, and a round past it that fails at the
+fix-round cap hands the lane back, the records being made. A drive notes only a
+preflight that ran and failed, never a changed tool, a module check, the outer
+load gate giving up, or a load or race gate inside the preflight whose closing
+line says it gave up; any other refusal inside the preflight's own recipes (a
+child killed for memory, a receipt check over a moved tree, a merge check, a
+missing target) still reads as a failure and opens a fix round. A records
+commit whose own round did not pass, or that went to a person, takes no note,
+as it takes no sync. The cap counts per lane: a lane's landing opens at most two
+such rounds, and a failure past them is refused for good, so a drive hands the
+lane back. The receipt verb looks the path up
 among every outstanding await of the run, and the stage completes only when a
 lane awaits that path and its verifier accepts it; a verified receipt frees its
 slot. After a hand-back the siblings finish and a lane whose round passes is
@@ -1229,6 +1251,7 @@ Sub-verbs: none.
 |---|---|
 | `--accept-config-change` | bool |
 | `--discard` | string |
+| `--preflight-failed` | string |
 | `--release` | string |
 | `--restart` | string |
 | `--route` | stringArray |

@@ -860,6 +860,25 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	if err != nil {
 		return StartResult{}, err
 	}
+	// A drive admitted its review set at its start, and each run reads the class
+	// map and the review set again: a run whose reviewer the drive's walled runners
+	// cannot launch is refused here, before the run writes or reserves anything of
+	// its own, rather than at its first review (CheckReviewersLaunch). The drain's
+	// move that opened the lane reserved the issue and judged it first; a
+	// review-stage refusal stops that move, its reservation released, so no other
+	// issue is reserved or judged on it (drain.go). Runners on no walled login are
+	// not the drive's launch, and admit nothing to ask.
+	if drivenBy(o) {
+		if err := reviewersLaunch(o, review, "the run wrote and reserved nothing of its own"); err != nil {
+			return StartResult{}, err
+		}
+	}
+	// A run a drive starts on a review set other than the one its question showed
+	// says so, in its record and its result (reviewDrift).
+	drift := reviewDrift(o, review)
+	if drift != "" {
+		reviewNotes = append(reviewNotes, drift)
+	}
 	var shared *implement.Run
 	if o.Session != "" && !o.Trial {
 		run, err := sharedRunFor(repoRoot, o.Session)
@@ -1044,6 +1063,9 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		st.Record = append(st.Record, Entry{At: now, Stage: StagePace,
 			Note: "pace " + pace.String() + "; the first window opens now"})
 		st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: "review set " + review.String()})
+		if drift != "" {
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: drift})
+		}
 		if review.Judge != nil {
 			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: review.Judge.note()})
 		}

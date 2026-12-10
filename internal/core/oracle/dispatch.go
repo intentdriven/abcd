@@ -16,7 +16,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -40,12 +40,12 @@ func (r Route) OnProvider() bool { return r.ConnectionUsed != "" && r.Connection
 // (ruling DR5 of 2026-09-29, admitAgent). Call then admits the target
 // against the allowlist and oracle.denylist again and resolves the key by
 // name. Every refusal is made before the provider is contacted and names the
-// setting to change. An error that is openaiapi.ErrNoAnswer means the chat
+// setting to change. An error that is modelapi.ErrNoAnswer means the chat
 // call never connected, so no answer was received (ErrUnreachable beside it:
 // nothing was sent at all), and FellBack gives the route that leaves the step
 // to the harness.
-func (c *APIConfig) Dispatch(ctx context.Context, creds credential.Source, r Route, brief openaiapi.Brief,
-	contract func([]byte) error, opts ...openaiapi.Option) ([]byte, ReceiptRoute, error) {
+func (c *APIConfig) Dispatch(ctx context.Context, creds credential.Source, r Route, brief modelapi.Brief,
+	contract func([]byte) error, opts ...modelapi.Option) ([]byte, ReceiptRoute, error) {
 	t, err := c.Admitted(r)
 	if err != nil {
 		return nil, ReceiptRoute{}, err
@@ -94,7 +94,7 @@ func (c *APIConfig) Admitted(r Route) (Target, error) {
 
 // FellBack returns r moved to the harness when err says no answer was
 // received because the chat call never connected to its provider
-// (openaiapi.ErrNoAnswer), and false for any other error, which refuses the
+// (modelapi.ErrNoAnswer), and false for any other error, which refuses the
 // step instead. No answer received is the trigger, not nothing sent (the
 // product thinker's ruling of 2026-10-09, iss-2610090701491123): a step whose
 // size count had already carried the brief to the provider still moves, and
@@ -104,14 +104,14 @@ func (c *APIConfig) Admitted(r Route) (Target, error) {
 // is the one line the front door prints on stderr before the step runs
 // (itd-2609170822093401, the fourth criterion, at dispatch).
 func (r Route) FellBack(err error) (Route, bool) {
-	if !r.OnProvider() || !errors.Is(err, openaiapi.ErrNoAnswer) {
+	if !r.OnProvider() || !errors.Is(err, modelapi.ErrNoAnswer) {
 		return r, false
 	}
 	var reached string
 	switch {
-	case errors.Is(err, openaiapi.ErrUnreachable):
+	case errors.Is(err, modelapi.ErrUnreachable):
 		reached = "could not be reached, so"
-	case errors.Is(err, openaiapi.ErrBriefCounted):
+	case errors.Is(err, modelapi.ErrBriefCounted):
 		reached = "could not be reached for the chat call after the brief had already reached it for the size count, " +
 			"so no answer was received and"
 	default:

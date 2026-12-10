@@ -935,7 +935,21 @@ run with the harness's own updates off. The launch runs in a repository of one e
 commit, the base the approver judges against, and a refusal from it says the harness's
 version. Before each stage and each preflight the settings, the files a stage's shell
 reads, the machine declarations, abcd's binary and the harness are compared with the
-start, and a difference stops the drive.
+start, and a difference stops the drive, naming everything that changed, up to five parts
+and then how many more, so one edit never hides another: each file, or in the machine's
+`config.json` each key that changed, the deepest whose value changed, in quotes. That file is
+compared member by member, every top-level member but two: `models` (the class map and the
+effort) and `review` (the review set) are read again as each run starts, so an edit of either
+is taken by the next run and stops nothing. An edit of any other member stops the drive, the
+runner settings, the provider blocks, the denylist, the facilitator's mode, the landing's
+switches and the drain's and pace settings among them, since a lane's own code runs as the
+person and could otherwise change what runs after it; a file that no longer reads as one JSON
+object is named by the file. The two exempt members are open to that same code, and the
+exception is accepted because the person ruled that class and review changes are taken at the
+next run: both review roles still run, only models the drive's separate login admits launch, the
+denylist holds, and a run that starts on a review set other than the one the drive's question
+showed says how in its record. A run whose reviewer the drive cannot launch is refused as it
+starts, and the drive ends on that refusal, no further issue reserved or judged.
 
 The harness is the one exception, and only where the file a run proved is gone or a release check finds its name now leads to another file the run's team admits. The start
 reads that file's code-signing team with the system's own tool and keeps it where the system
@@ -1300,7 +1314,33 @@ on origin's default branch backs off, with a tip or without one
    its worktree and branch until the person discards it through the step verb,
    which ends the run. The run ended so still reads as handed back, never as a
    run whose landing settles the issue, so once the record changes on origin
-   the issue is re-admitted as any hand-back is.
+   the issue is re-admitted as any hand-back is. A drive says a lane handed
+   back as stuck, or as closed, in its own words, since the hand-back's home
+   names the step verb's discard, a host session's command: its line names
+   what stopped the lane from the lane's own record (a preflight that failed
+   the bound's count of times in a row at land, the last exit status, the
+   head, and that each failure's output is in the drive's log; a preflight
+   that cannot pass, its fix rounds spent or its records commit failed or
+   left to a person, or another refusal that cannot change; a hold
+   waited on past the minutes
+   bound, with its minutes; refusals of changing kinds at one stage past the
+   minutes bound, with their minutes and the last refusal; a pull request
+   closed unmerged). The lane's last refusal is read only where the
+   hand-back was made from it, so a lane handed back for another cause, a
+   peer's reservation among them, is said by its own reason. Its ask, in one
+   of the drive's own wordings, says how the lane stopped and then the acts
+   the person has, since a handed-back lane is never resumed: finish its work
+   by hand in the worktree and branch its run keeps, change the issue's record
+   on origin's default branch so a drain judges it afresh and opens a new
+   lane (above), or discard the run. Where the issue is finished or with
+   someone else, those two acts are not the person's, and the ask offers the
+   discard alone: a hand-back whose home names no person (the peer who holds
+   the issue, no one once it has finished, another copy) and a refusal that
+   cannot change because the issue finished at the lane's base or on origin's
+   default branch, its reservation became another's, or another drive took
+   it up. The route whole, with its discard
+   command, stays in the run's record
+   (iss-2612092210544262; dcn-2612092250406197).
 5. It reads what that lane has come to: its pull request opened (armed, or left
    open while the merge gate does not arm it), the run complete, or the lane
    handed back, which it routes (below). A pull request the forge reports
@@ -2018,6 +2058,7 @@ Sub-verbs: none.
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
 | `--drive-counts` (hidden) | string |
+| `--drive-review-set` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--full` | bool |

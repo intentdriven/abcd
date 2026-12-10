@@ -217,7 +217,7 @@ record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement record [--run <run-id>] [--transcript <path>]... --json
@@ -361,7 +361,8 @@ implement load --wait` or `--race-gate` waiter queued at the load gate (read
 from the process table every thirty seconds), so a role queued behind other
 preflights is not killed for the machine's wait, up to the bound again: a run
 lasts at most twice its bound, and a kill says how long it waited there. The claude runner runs in print
-mode, with `--bare` when a session steps the run, and under `abcd drain --drive`
+mode, with `--bare` and the person's own settings alone
+(`--setting-sources=user`) when a session steps the run, and under `abcd drain --drive`
 on the drive's profile with that profile's own settings alone
 (`--setting-sources=user` and `--strict-mcp-config`, abcd's hooks there on), so
 in either case the repository's hooks, plugins and configured servers do
@@ -1115,7 +1116,34 @@ over each of the run's lanes' own diff.
    (`.abcd/.work.local/preflight-receipts/<head>`, in any worktree) names the
    lane's head. Without one, the lane waits for its full check (exit 3 when
    nothing else moves) and every other lane carries on: run `make preflight` in
-   the lane's worktree, then `step` again. Before the push it announces
+   the lane's worktree, then `step` again. A preflight that fails there, on the
+   landing's own records commit (a test that reads an intent in `planned/`
+   fails once the records moved it to `shipped/`), is not fixed by a commit
+   of your own, which the push refuses: run `step --preflight-failed <log>`
+   with the file its output went to, and the landing opens a fix round on the
+   lane. A fresh implementer is handed a brief naming that output and the
+   landing head, commits the fix on top of the records commit (which is kept,
+   never re-cut), a round of its own judges the fix as a sync's round does,
+   counting no fix round, and the landing then asks for a preflight receipt at
+   the new head. The step notes the failure for the run's current lane, the
+   first one not yet done, and refuses an empty output file, a branch moved off
+   the landing head, and a records commit still owed its own round. Every
+   commit past the records commit must keep it below: a receipt or a push over
+   a branch that dropped it is refused, and a round past it that fails at the
+   fix-round cap hands the lane back, since the records are already made.
+   `abcd drain --drive` notes its own preflight's failure the same way, but
+   only when the preflight ran and failed (make's failure exit); a changed
+   tool or pin, a module check, the outer load gate giving up, or a load or
+   race gate inside the preflight whose closing `LOAD GATE TIMED OUT` or
+   `LOAD GATE: GAVE UP` line is among the output's last goes to the stuck
+   check as before. Any other refusal inside the preflight's own recipes
+   still exits as a failure and opens a fix round: a recipe's child killed
+   for memory, a receipt check over a tree that moved, a merge check that
+   refuses, or a repository with no `preflight` target. A records commit
+   whose own round did not pass, or that went to a person, takes no note: the
+   lane is that person's. The cap counts per lane: a lane's landing opens at most
+   two such rounds, across a resync too, and a third failure is refused for
+   good and the lane goes to a person. Before the push it announces
    `merging <the lane's record>` on your status branch, through the code
    `/abcd:announce` runs, and pushes only once that is on `origin`, so a
    colleague's `/abcd:status` shows it before the branch exists there; an
@@ -2863,7 +2891,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd implement status`.
   - What usually follows:
     - `abcd implement step`, to perform a run's next stage.
-- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
   - An example call is `abcd implement step`.
   - What usually follows:
     - `abcd implement step`, to perform the stage after it.

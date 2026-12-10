@@ -1,0 +1,10 @@
+---
+id: dcn-2612090619190185
+slug: itd-22-on-the-fifth-security-review-of
+date: 2026-12-09
+door: two-way
+risk: low
+reverse: "a test abcd can run that proves every emitted shim calls one resolver, and a decision letting it stand for the per-event rows"
+on_auto: true
+---
+2026-12-09 — itd-22, on the fifth security review of the plan, the every-event case of shim-failure runs the shim of every event a host wires over every ground of the reference PATH rule, not only the in-tree one. With the plugin's binary missing, each event's shim is run once for every row of the reference PATH rule's own test tables: an abcd inside the working tree, one reached through a link into it, one in a directory or as a file writable by its group, by others or through an access-control entry, one not owned by the person, one found through a relative PATH entry, so that it does not resolve to an absolute path, and one that is not the binary the path-entry record names. Each planted binary writes a marker when run, and the marker must be absent. Chosen over the alternative the earlier decision names as its reverse, a test that every emitted shim calls one shared resolver. The every-event case already runs each event's shim with a planted binary, so the other grounds are more rows over fixtures the pre-tool and prompt cases already build, which costs little to build. A shared-resolver test, on a host whose shims are a code module in the host's own process as opencode's are, would have to read that module's language to see that every path calls the resolver before it runs a binary; abcd's tests cannot do that for every host, so the test would rest on the emitter's own claim and prove less than running the shim does. Grounds: the review found the case proving one ground of seven on ten of the twelve events, so an emitter that resolves the binary per event could run a binary committed where a relative PATH entry points, or one another account can write, with every required check passing. Reverse: a test abcd can run that proves every emitted shim calls one resolver, and a decision letting that test stand for the per-event rows.

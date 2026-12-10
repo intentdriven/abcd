@@ -225,7 +225,7 @@ func TestTrimGoCacheLimit(t *testing.T) {
 		config(t, "", 0)
 		dir := tempCache(t)
 		aged(t, dir, "01", 10, 24*time.Hour)
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped != "" || got.LimitBytes != 100<<30 || got.EntriesRemoved != 0 {
 			t.Fatalf("100 GiB by default: %+v", got)
 		}
@@ -234,7 +234,7 @@ func TestTrimGoCacheLimit(t *testing.T) {
 		config(t, `{"load":{"go_cache_limit_gib":7}}`, 0o600)
 		dir := tempCache(t)
 		aged(t, dir, "01", 10, 24*time.Hour)
-		if got := worktree.TrimGoCache(false, trimNow); got.Skipped != "" || got.LimitBytes != 7<<30 {
+		if got := worktree.TrimGoCache(nil, false, trimNow); got.Skipped != "" || got.LimitBytes != 7<<30 {
 			t.Fatalf("seven GiB: %+v", got)
 		}
 	})
@@ -254,7 +254,7 @@ func TestTrimGoCacheLimit(t *testing.T) {
 			config(t, c.body, c.mode)
 			dir := tempCache(t)
 			old := aged(t, dir, "01", 10, 24*time.Hour)
-			got := worktree.TrimGoCache(false, trimNow)
+			got := worktree.TrimGoCache(nil, false, trimNow)
 			if !strings.Contains(got.Skipped, c.says) || got.EntriesRemoved != 0 || !exists(old) {
 				t.Fatalf("skipped, naming the key: %+v", got)
 			}
@@ -271,7 +271,7 @@ func TestTrimGoCacheLimit(t *testing.T) {
 		}
 		t.Chdir(repo)
 		tempCache(t)
-		if got := worktree.TrimGoCache(false, trimNow); got.LimitBytes != 7<<30 {
+		if got := worktree.TrimGoCache(nil, false, trimNow); got.LimitBytes != 7<<30 {
 			t.Fatalf("the person's seven, never the repository's one: %+v", got)
 		}
 	})
@@ -361,7 +361,7 @@ func TestTrimGoCacheRefusesASymlinkedCache(t *testing.T) {
 	}
 	t.Setenv("GOCACHE", link)
 
-	got := worktree.TrimGoCache(false, trimNow)
+	got := worktree.TrimGoCache(nil, false, trimNow)
 
 	if got.Skipped == "" || got.EntriesRemoved != 0 || !exists(old) {
 		t.Fatalf("a linked cache is skipped: %+v", got)
@@ -391,7 +391,7 @@ func TestTrimGoCacheSkips(t *testing.T) {
 	t.Run("a missing path", func(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "nope")
 		t.Setenv("GOCACHE", missing)
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped == "" || got.EntriesRemoved != 0 {
 			t.Fatalf("skipped: %+v", got)
 		}
@@ -402,13 +402,13 @@ func TestTrimGoCacheSkips(t *testing.T) {
 	t.Run("a file", func(t *testing.T) {
 		p := cacheFile(t, t.TempDir(), "file", "x", oldTime)
 		t.Setenv("GOCACHE", p)
-		if got := worktree.TrimGoCache(false, trimNow); got.Skipped == "" || !exists(p) {
+		if got := worktree.TrimGoCache(nil, false, trimNow); got.Skipped == "" || !exists(p) {
 			t.Fatalf("skipped: %+v", got)
 		}
 	})
 	t.Run("caching off", func(t *testing.T) {
 		t.Setenv("GOCACHE", "off")
-		if got := worktree.TrimGoCache(false, trimNow); got.Skipped == "" {
+		if got := worktree.TrimGoCache(nil, false, trimNow); got.Skipped == "" {
 			t.Fatalf("skipped: %+v", got)
 		}
 	})
@@ -417,7 +417,7 @@ func TestTrimGoCacheSkips(t *testing.T) {
 		dir := tempCache(t)
 		old := cacheFile(t, dir, "ab/"+entryA, "x", oldTime)
 		t.Setenv("PATH", t.TempDir())
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped == "" || got.EntriesRemoved != 0 || !exists(old) {
 			t.Fatalf("skipped, with no guess at the path: %+v", got)
 		}
@@ -445,7 +445,7 @@ func TestTrimGoCacheDoesNotAskAGoFromTheWorkingTree(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	t.Chdir(sub)
-	got := worktree.TrimGoCache(false, trimNow)
+	got := worktree.TrimGoCache(nil, false, trimNow)
 	if !strings.Contains(got.Skipped, "never run") || got.EntriesRemoved != 0 || !exists(old) {
 		t.Fatalf("skipped, naming the go that was not run: %+v", got)
 	}
@@ -463,7 +463,7 @@ func TestTrimGoCacheSkipsWhatDoesNotLookLikeACache(t *testing.T) {
 		dir := t.TempDir()
 		mine := cacheFile(t, dir, "ab/cafe-d", "mine", oldTime)
 		t.Setenv("GOCACHE", dir)
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if !strings.Contains(got.Skipped, reason) || got.EntriesRemoved != 0 || !exists(mine) {
 			t.Fatalf("skipped, naming the shape: %+v", got)
 		}
@@ -476,7 +476,7 @@ func TestTrimGoCacheSkipsWhatDoesNotLookLikeACache(t *testing.T) {
 		// The go this asks for GOCACHE starts a telemetry process that writes
 		// under HOME; pinning the mode off keeps it from racing the cleanup.
 		gittest.Env(t)
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped == "" || got.EntriesRemoved != 0 || !exists(mine) {
 			t.Fatalf("skipped: %+v", got)
 		}
@@ -486,7 +486,7 @@ func TestTrimGoCacheSkipsWhatDoesNotLookLikeACache(t *testing.T) {
 		cacheFile(t, dir, "README", "my project\n", oldTime)
 		mine := cacheFile(t, dir, "ab/cafe-d", "mine", oldTime)
 		t.Setenv("GOCACHE", dir)
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if !strings.Contains(got.Skipped, reason) || !exists(mine) {
 			t.Fatalf("skipped, naming the shape: %+v", got)
 		}
@@ -530,7 +530,7 @@ func TestTrimGoCacheRefusesTheHomeOrAbove(t *testing.T) {
 		t.Setenv("HOME", dir)
 		gittest.Env(t)
 		t.Setenv("GOCACHE", dir)
-		if got := worktree.TrimGoCache(false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
+		if got := worktree.TrimGoCache(nil, false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
 			t.Fatalf("skipped, naming the home: %+v", got)
 		}
 	})
@@ -543,7 +543,7 @@ func TestTrimGoCacheRefusesTheHomeOrAbove(t *testing.T) {
 		t.Setenv("HOME", home)
 		gittest.Env(t)
 		t.Setenv("GOCACHE", dir)
-		if got := worktree.TrimGoCache(false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
+		if got := worktree.TrimGoCache(nil, false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
 			t.Fatalf("skipped, naming the home: %+v", got)
 		}
 	})
@@ -556,7 +556,7 @@ func TestTrimGoCacheRefusesTheHomeOrAbove(t *testing.T) {
 		t.Setenv("HOME", link)
 		gittest.Env(t)
 		t.Setenv("GOCACHE", dir)
-		if got := worktree.TrimGoCache(false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
+		if got := worktree.TrimGoCache(nil, false, trimNow); !strings.Contains(got.Skipped, reason) || !exists(mine) {
 			t.Fatalf("skipped, naming the home: %+v", got)
 		}
 	})
@@ -564,7 +564,7 @@ func TestTrimGoCacheRefusesTheHomeOrAbove(t *testing.T) {
 		dir, mine := shaped(t)
 		t.Setenv("HOME", "")
 		t.Setenv("GOCACHE", dir)
-		if got := worktree.TrimGoCache(false, trimNow); got.Skipped == "" || !exists(mine) {
+		if got := worktree.TrimGoCache(nil, false, trimNow); got.Skipped == "" || !exists(mine) {
 			t.Fatalf("skipped: %+v", got)
 		}
 	})
@@ -596,7 +596,7 @@ func TestTrimGoCacheChecksTheOpenedRoot(t *testing.T) {
 		opened := cacheFile(t, other, "ab/"+entryA, "x", oldTime)
 		restore := worktree.SwapOpenCacheRootForTest(func(string) (*os.Root, error) { return os.OpenRoot(other) })
 		defer restore()
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped == "" || got.EntriesRemoved != 0 || !exists(named) || !exists(opened) {
 			t.Fatalf("skipped, nothing deleted: %+v", got)
 		}
@@ -606,7 +606,7 @@ func TestTrimGoCacheChecksTheOpenedRoot(t *testing.T) {
 		old := cacheFile(t, dir, "ab/"+entryA, "x", oldTime)
 		restore := worktree.SwapRootOwnerForTest(func(os.FileInfo) (uint32, error) { return uint32(os.Getuid()) + 1, nil })
 		defer restore()
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if !strings.Contains(got.Skipped, "another account") || !exists(old) {
 			t.Fatalf("skipped, naming the owner: %+v", got)
 		}
@@ -616,7 +616,7 @@ func TestTrimGoCacheChecksTheOpenedRoot(t *testing.T) {
 		old := cacheFile(t, dir, "ab/"+entryA, "x", oldTime)
 		restore := worktree.SwapRootOwnerForTest(func(os.FileInfo) (uint32, error) { return 0, errors.New("no owner") })
 		defer restore()
-		got := worktree.TrimGoCache(false, trimNow)
+		got := worktree.TrimGoCache(nil, false, trimNow)
 		if got.Skipped == "" || !exists(old) {
 			t.Fatalf("skipped: %+v", got)
 		}
@@ -741,7 +741,7 @@ func TestPruneOneNeverTrims(t *testing.T) {
 func TestCacheTrimMasksThePath(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "evil\x1b[2Jname")
 	t.Setenv("GOCACHE", bad)
-	got := worktree.TrimGoCache(false, trimNow)
+	got := worktree.TrimGoCache(nil, false, trimNow)
 	if strings.ContainsRune(got.Skipped+got.Path, 0x1b) {
 		t.Fatalf("an escape reached the answer: %q %q", got.Skipped, got.Path)
 	}
