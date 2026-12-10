@@ -946,7 +946,7 @@ switches and the drain's and pace settings among them, since a lane's own code r
 person and could otherwise change what runs after it; a file that no longer reads as one JSON
 object is named by the file. The two exempt members are open to that same code, and the
 exception is accepted because the person ruled that class and review changes are taken at the
-next run: both review roles still run, only models the walled login admits launch, the
+next run: both review roles still run, only models the drive's separate login admits launch, the
 denylist holds, and a run that starts on a review set other than the one the drive's question
 showed says how in its record. A run whose reviewer the drive cannot launch is refused as it
 starts, and the drive ends on that refusal, no further issue reserved or judged.
