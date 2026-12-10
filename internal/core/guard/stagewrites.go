@@ -630,9 +630,9 @@ func firstOf(names []string, holds func(string) bool) string {
 // StageWriteRefusal says why a drive's stage's file tool may not write path, ""
 // when it may: such a stage writes only in dirs, its working tree and run
 // directories, and nothing there the approver protects, no gate file, and no
-// record its work does not declare. A path that is no absolute one, or whose last
-// part is a link, is refused. The path is judged collapsed, where that collapsed
-// form really lands, and walked as the kernel walks it, a `..` after a link stepping
+// record its work does not declare. A path that is no absolute one, that holds a
+// NUL byte, or whose last part is a link, is refused. The path is judged
+// collapsed, where that collapsed form really lands, and walked as the kernel walks it, a `..` after a link stepping
 // up from where the link leads (kernelWalk); either form outside the allowed
 // directories refuses it, and so do two forms that name different files, since
 // which one a host's file tool opens is the host's choice
@@ -644,6 +644,11 @@ func StageWriteRefusal(dirs, declared []string, path string) string {
 	}
 	if len(dirs) == 0 {
 		return "a drive's stage writes only in its working tree and its run directories"
+	}
+	// A host that cut the path short at a NUL byte would write another file
+	// than the one judged whole below (<tree>/.git/config\x00/../../ok.txt).
+	if strings.IndexByte(path, 0) >= 0 {
+		return "a drive's stage writes no path holding a NUL byte"
 	}
 	fold := approveFoldsCase()
 	clean := filepath.Clean(path)
