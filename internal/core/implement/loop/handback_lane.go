@@ -3,31 +3,49 @@ package loop
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // A lane handed back as stuck or closed is said in the drive's own words
-// (iss-2612092210544262; dcn-2612092250406197): its home names the host session's
-// discard command (stuck.go, drain_finish.go), which never reaches the person,
-// so the drive's line does not say the route; it says what stopped the lane,
-// composed from the lane's own record (its last refusal, its head), and asks
-// the act that is the person's: take the lane up again, or discard it. The
-// route whole stays the run's record and the event's Host detail.
+// (iss-2612092210544262; dcn-2612092250406197): its home names the host
+// session's discard command (stuck.go, drain_finish.go, terminal.dropRun),
+// which never reaches the person, so the drive's line does not say the route;
+// it says what stopped the lane, composed from the lane's own record (the
+// refusal its hand-back was composed from, its head), and asks the acts that
+// are the person's. A handed-back lane is never resumed (drain_readmit.go): its
+// work is finished by hand in the worktree and branch the run keeps, or the
+// issue's record is changed on origin's default branch so a drain judges it
+// afresh and opens a new lane on it, or the run is discarded. The route whole
+// stays the run's record and the event's Host detail.
+
+// laneActs are the acts open to a person on a lane handed back as stuck or
+// closed, the tail of every ask below.
+const laneActs = "finish its work by hand in the worktree and branch its run keeps, change the issue's record on origin's " +
+	"default branch so a drain judges it afresh and opens a new lane, or discard the run"
 
 // The asks a lane handed back as stuck or closed puts to a person, by how it
-// stopped: each names the person's act and, in the drive's words, why. They
+// stopped: each says why in the drive's words, then the person's acts. They
 // are drive asks (DriveAsk), word for word.
 const (
-	askStuckPreflight = "take its lane up again, or discard it: its preflight kept failing"
-	askStuckFinal     = "take its lane up again, or discard it: its step was refused in a way that cannot change"
-	askStuckHold      = "take its lane up again, or discard it: it waited too long on another holder's hold"
-	askStuckRefused   = "take its lane up again, or discard it: its step kept being refused"
-	askStuckOther     = "take its lane up again, or discard it: it could not go on"
-	askClosed         = "take its lane up again, or discard it: its pull request was closed unmerged"
+	askStuckPreflight      = "its preflight kept failing: " + laneActs
+	askStuckPreflightFinal = "its preflight failed in a way that cannot change: " + laneActs
+	askStuckFinal          = "its step was refused in a way that cannot change: " + laneActs
+	askStuckHold           = "it waited too long on another holder's hold: " + laneActs
+	askStuckMinutes        = "its step kept being refused past the time bound: " + laneActs
+	askStuckRefused        = "its step kept being refused the same way: " + laneActs
+	askStuckOther          = "it could not go on: " + laneActs
+	askClosed              = "its pull request was closed unmerged: " + laneActs
 )
 
 // preflightFailed begins the refusal a lane's own preflight failing logs
-// (terminal.stepRefused).
+// (terminal.stepRefused), and the reason a refusal that cannot change gives
+// for a preflight that cannot pass.
 const preflightFailed = "its preflight failed"
+
+// stuckForMinutes begins the reason stuckReason gives a lane stuck by the
+// minutes bound with refusals counted: the other forms say a count, a hold or
+// a refusal that cannot change.
+const stuckForMinutes = "its step has been refused at "
 
 // laneBackKind reports whether r is a lane's hand-back as stuck or closed,
 // the routes whose home is a host session's discard command.
@@ -65,9 +83,14 @@ func handedBackLane(st State, kind string) *Lane {
 }
 
 // laneBackWords is the ask and the reason for r, a lane's hand-back as stuck
-// or closed, from its lane (nil where it could not be read). Text the loop
-// read rather than wrote (a refusal's reason, the hand-back's) is said only
-// where it names no host session's command (hostWords).
+// or closed, from its lane (nil where it could not be read). The lane's last
+// refusal is read only where the hand-back's reason was composed from it
+// (stuckReason, whose every form ends with the refusal's reason): a lane
+// handed back for another cause (a peer's reservation, a writer withdrawn)
+// keeps a refusal that is not why it stopped, and is said by its hand-back's
+// reason. Text the loop read rather than wrote (a refusal's reason, the
+// hand-back's) is said only where it names no host session's command
+// (hostWords).
 func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	read := func(text string) string {
 		if said, _, host := hostWords(text); !host {
@@ -80,8 +103,15 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		reason = lane.HandBack.Reason
 	}
 	var ref *LaneRefused
-	if lane != nil {
+	if lane != nil && lane.Refused != nil && lane.Refused.Reason != "" && strings.HasSuffix(reason, lane.Refused.Reason) {
 		ref = lane.Refused
+	}
+	preflight := ref != nil && (strings.HasPrefix(ref.Reason, preflightFailed) || strings.HasPrefix(ref.Final, preflightFailed))
+	last := func() string {
+		if ref == nil {
+			return ""
+		}
+		return read(ref.Reason)
 	}
 	switch {
 	case r.Kind == HandBackClosed:
@@ -95,22 +125,32 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 			why = s
 		}
 	case ref.Final != "":
-		ask = askStuckFinal
-		why = "its step was refused at " + refusedAt(*ref) + " in a way that cannot change"
+		ask, why = askStuckFinal, "its step was refused at "+refusedAt(*ref)+" in a way that cannot change"
+		if preflight {
+			ask, why = askStuckPreflightFinal, "its preflight failed at "+refusedAt(*ref)+" in a way that cannot change"
+		}
 		if s := read(ref.Final); s != "" {
 			why += " (" + s + ")"
 		}
-		if s := read(ref.Reason); s != "" {
+		if s := last(); s != "" {
 			why += ": " + s
 		}
 	case ref.Count == 0:
 		ask = askStuckHold
 		why = fmt.Sprintf("it waited at %s for %d minutes on another holder's hold on a path its branch changes",
-			refusedAt(*ref), int(ref.Last.Sub(ref.Since).Minutes()))
-		if s := read(ref.Reason); s != "" {
+			refusedAt(*ref), refusedMinutes(*ref))
+		if s := last(); s != "" {
 			why += ": " + s
 		}
-	case strings.HasPrefix(ref.Reason, preflightFailed):
+	case strings.HasPrefix(reason, stuckForMinutes):
+		// Refusals at one stage for the minutes bound, not all of one kind:
+		// the last is said as the last, never as a count of it.
+		ask = askStuckMinutes
+		why = fmt.Sprintf("its step was refused at %s for %d minutes", refusedAt(*ref), refusedMinutes(*ref))
+		if s := last(); s != "" {
+			why += ", the last refusal: " + s
+		}
+	case preflight:
 		ask = askStuckPreflight
 		why = fmt.Sprintf("its preflight failed %s in a row at %s", times(ref.Count), refusedAt(*ref))
 		if s := read(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
@@ -118,8 +158,8 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 	default:
 		ask = askStuckRefused
-		why = fmt.Sprintf("its step was refused %s in a row at %s", times(ref.Count), refusedAt(*ref))
-		if s := read(ref.Reason); s != "" {
+		why = fmt.Sprintf("its step was refused the same way %s in a row at %s", times(ref.Count), refusedAt(*ref))
+		if s := last(); s != "" {
 			why += ": " + s
 		}
 	}
@@ -129,5 +169,11 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	if ask == askStuckPreflight {
 		why += "; each failure's output is in the drive's log"
 	}
-	return ask, why + "; the issue stays open, and its run keeps the lane's worktree and branch"
+	return ask, why + "; its run keeps the lane's worktree and branch"
+}
+
+// refusedMinutes is how long r's refusals ran, from the first to the last, in
+// whole minutes, as the stuck bounds count them (stuckReason).
+func refusedMinutes(r LaneRefused) int {
+	return int(r.Last.Sub(r.Since) / time.Minute)
 }

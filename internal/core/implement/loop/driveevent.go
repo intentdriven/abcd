@@ -510,7 +510,7 @@ const (
 func DriveAsk(ask string) bool {
 	switch ask {
 	case askPromoted, askDecisionRecord, askRule, askHome, askLook, askUnjudged, askPassedOver,
-		askStuckPreflight, askStuckFinal, askStuckHold, askStuckRefused, askStuckOther, askClosed:
+		askStuckPreflight, askStuckPreflightFinal, askStuckFinal, askStuckHold, askStuckMinutes, askStuckRefused, askStuckOther, askClosed:
 		return true
 	}
 	return false

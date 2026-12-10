@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/driveevent.go"
 remedy: "Give a stuck or closed hand-back an ask of its own that names the stopping stage and refusal in the drive's words (for example: the preflight failed 3 times at land; look at the run's log), keep the full summary as the event's Full so the log holds the reason and the discard command, and show the run's Command beside the ask in the opened run; a test drives a stuck hand-back whose home names a host verb and asserts the log line carries the reason."
-resolution: "a drive now says a lane handed back as stuck or closed in its own words, from the lane's record (for a failing preflight: the count, the stage, the last exit status, the head and that each failure's output is in the drive's log), and asks the person to take the lane up again or discard it, in one of a fixed set of drive asks naming how it stopped; the discard command stays the event's host detail and the run's record (dcn-2612092250406197)"
+resolution: "a drive now says a lane handed back as stuck or closed in its own words, from the lane's record (for a failing preflight: the count, the stage, the last exit status, the head and that each failure's output is in the drive's log), reading its last refusal only where the hand-back was made from it, and asks in one of a fixed set of drive asks how it stopped and the person's acts: finish its work by hand in the kept worktree and branch, change the issue's record so a drain opens a new lane, or discard the run; the discard command stays the event's host detail and the run's record (dcn-2612092250406197)"
 impact: fix
 ---
 

@@ -1304,12 +1304,20 @@ on origin's default branch backs off, with a tip or without one
    back as stuck, or as closed, in its own words, since the hand-back's home
    names the step verb's discard, a host session's command: its line names
    what stopped the lane from the lane's own record (a preflight that failed
-   three times in a row at land, the last exit status, the head, and that each
-   failure's output is in the drive's log; a refusal that cannot change; a
-   hold waited on past the bound; a pull request closed unmerged), and asks
-   the person to take the lane up again or discard it, in one of the drive's
-   own wordings that also says how the lane stopped. The route whole, with
-   its discard command, stays in the run's record
+   the bound's count of times in a row at land, the last exit status, the
+   head, and that each failure's output is in the drive's log; a preflight or
+   another refusal that cannot change; a hold waited on past the minutes
+   bound, with its minutes; refusals of changing kinds at one stage past the
+   minutes bound, with their minutes and the last refusal; a pull request
+   closed unmerged). The lane's last refusal is read only where the
+   hand-back was made from it, so a lane handed back for another cause, a
+   peer's reservation among them, is said by its own reason. Its ask, in one
+   of the drive's own wordings, says how the lane stopped and then the acts
+   the person has, since a handed-back lane is never resumed: finish its work
+   by hand in the worktree and branch its run keeps, change the issue's record
+   on origin's default branch so a drain judges it afresh and opens a new
+   lane (above), or discard the run. The route whole, with its discard
+   command, stays in the run's record
    (iss-2612092210544262; dcn-2612092250406197).
 5. It reads what that lane has come to: its pull request opened (armed, or left
    open while the merge gate does not arm it), the run complete, or the lane
