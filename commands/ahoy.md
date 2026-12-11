@@ -1617,7 +1617,12 @@ The confirmation is the fourth gate, not a formality: an unanswered run declines
 and changes nothing, so present the question and the repository it names to
 the technical facilitator, under a `Tech` chip, before answering it.
 `--yes` says yes in advance, and it is the technical facilitator's word to give —
-never pass it on their behalf. A run that changed nothing exits NON-ZERO
+never pass it on their behalf. That holds under `facilitator.mode` auto too:
+the person ruled that auto lets an agent make a committed setting or ruleset
+change in the stricter direction only (dcn-2612111730178396), but abcd cannot
+yet tell a ruleset change's direction, so the apply stays the person's in
+every mode. A change to the committed `.abcd/config.json` is judged by `abcd
+guard settings` instead. A run that changed nothing exits NON-ZERO
 (`refused` exits 2, as a refused install does; `aborted` exits 1), so a failed
 invocation is never mistaken for a write that landed. A run with nothing to
 change exits clean.

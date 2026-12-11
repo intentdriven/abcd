@@ -139,6 +139,19 @@ default branch holds it: where they refuse a landing, their reading stands, so
 queue the step. With the mode not on auto, you
 push and open, and the person arms it.
 
+Auto also grants an agent the judgement calls the person once kept
+(dcn-2612111730178396): the embargo triage verdict, recorded with `abcd
+embargo triage ... --by technical-facilitator` (refused, exit 3, off auto), and
+the drain's hand-back, a `decision-needed` or `waits-on-ruling` issue answered
+with `abcd decide`. A change to the committed `.abcd/config.json` is an agent's
+only when every change is stricter, which `abcd guard settings` judges (exit 3
+names any change that loosens something or whose direction cannot be told).
+Your machine's limits stay your own figures in `~/.abcd.noindex/config.json`,
+which no agent writes: an agent may move one at run time only the safer way,
+and back to your value, with `abcd implement load limit`. A ruleset, a
+GitHub setting and every choice (providers, keys, oracle routes, the
+facilitator's mode, dogfood and trusted roots) stay yours.
+
 ## The away mode — `autonomous`, `queue`, `back`
 
 The person's word that they are away and sessions should work on until they

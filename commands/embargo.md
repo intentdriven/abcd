@@ -154,8 +154,7 @@ lists each restore owed, as for publish below.
 "${CLAUDE_PLUGIN_ROOT}/abcd" embargo triage --json <iss-N|GHSA-id> <verdict> --by "<who decided>" [...]
 ```
 
-**The dry run comes first, every time**, once the person has given the
-verdict. `--dry-run` makes every check the triage makes, refusing as it would,
+**The dry run comes first, every time**, once the verdict is given. `--dry-run` makes every check the triage makes, refusing as it would,
 and names what recording the verdict would do — the private record's move to
 the store's `wontfix/` with each file whose links it repoints, the closing
 draft written or removed, and the state saved — under `would_write`, beside
@@ -164,9 +163,18 @@ abcd's home (`~/.abcd.noindex/dry-runs/`), since the store is no checkout. The
 triage itself plans again, then refuses with `dry-run/required` (exit 2,
 nothing written) unless a dry run of the same call ran within the last 30
 minutes over the same files; `--json` is not part of the call. The dry run
-decides nothing: the verdict stays the person's.
+decides nothing: the verdict stays whoever's it is, as below.
 
-The verdict is the person's decision, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
+**Under `facilitator.mode` auto the verdict is the technical facilitator's**
+(dcn-2612111730178396): judge the advisory yourself from its evidence, record
+the verdict with `--by technical-facilitator`, its dry run first, and say in
+`--reason` (or the two halves of `not-abcds`) why the record supports it. The
+store records it under that name, so it never reads as a person's. The mode is
+read as the default branch's committed `.abcd/config.json` and the machine's
+settings resolve it; while it is not auto, `--by technical-facilitator` is
+refused with exit 3 (`embargo/not-on-auto`), nothing written.
+
+**While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
 
 | Verdict | Needs | What happens |
 | --- | --- | --- |
@@ -423,7 +431,10 @@ see. The person then lands the record in a change of its own.
 - requesting a CVE for an advisory, on GitHub;
 - putting back any record details they redacted to land a fix, once the
   advisory is published;
-- every verdict, and every yes that lets abcd close or publish an advisory.
+- every verdict while the technical facilitator is not on auto (under auto
+  the triage verdict is an agent's, recorded with `--by
+  technical-facilitator`), and every yes that lets abcd close or publish an
+  advisory.
 
 abcd closes or publishes an advisory only on the person's own approval of what
 it showed them.

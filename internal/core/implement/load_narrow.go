@@ -194,7 +194,23 @@ func narrowLimit(set, cores int) int {
 // cores (narrowLimit). A value outside one to MaxNarrowRuns is refused naming the
 // key. A config.json it cannot read is read past: PreflightSlots, read at the same
 // look, names the file.
+//
+// The run's effective value lowers it, never raising it past the person's
+// value or, with none set, past the default the cores give.
 func narrowRuns(home string) (int, string, error) {
+	n, src, err := personNarrowRuns(home)
+	if err != nil {
+		return n, src, err
+	}
+	if eff, ok := runCeiling(home, NarrowRunsKey); ok && eff < narrowLimit(n, 0) {
+		return eff, SlotsRun, nil
+	}
+	return n, src, nil
+}
+
+// personNarrowRuns is the person's own narrow runs, zero for unset, before
+// the run's value.
+func personNarrowRuns(home string) (int, string, error) {
 	roots, _ := layered.MachineRoots(home)
 	if roots.HomeRefused {
 		return 0, SlotsDefault, nil

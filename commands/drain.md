@@ -1008,8 +1008,8 @@ decides its one disposition:
 | `handback` | `security` | category `security`, a person's unless the rule sets `drain_security: take` |
 | `handback` | `category` | a category the rule does not take |
 | `handback` | `severity` | a severity the rule does not take (`major` and `critical` under the baseline) |
-| `handback` | `decision-needed` | it carries `decision_needed:`, written by a drain's trust-rule hand-back: the decision record its question asks for is a person's to write; the reason quotes the question, and the issue stays handed back until a person writes the record and takes the field out |
-| `handback` | `waits-on-ruling` | its remedy opens "Waits on": the fix waits on a ruling a person has not given |
+| `handback` | `decision-needed` | it carries `decision_needed:`, written by a drain's trust-rule hand-back: the decision record its question asks for is a person's to write, or, under `facilitator.mode` auto, the technical facilitator's; the reason quotes the question, and the issue stays handed back until the record is written and the field taken out |
+| `handback` | `waits-on-ruling` | its remedy opens "Waits on": the fix waits on a ruling not yet given, a person's, or, under `facilitator.mode` auto, the technical facilitator's |
 | `handback` | `deferred` | its `deferred_after` names the current anchor tag: a person carried it past this release; or the checkout holds no release tag (a shallow clone fetches none), so whether any deferral is live is unknown and the reason names `git fetch --tags`; or it names a release tag newer than the checkout's own, which the checkout lacks, so the reason says `anchor stale` and names that tag and `git fetch --tags`; or it is not a release tag at all |
 | `ineligible` | `remedy` | no remedy (a record filed before the remedy was required), or `none (filed automatically)` from an automatic filer; ineligible until a person writes one with `abcd capture remedy`, which the reason names |
 | `unreadable` | `unreadable` | the ledger reader refuses the record; the reason names why |
@@ -1179,7 +1179,18 @@ ones an automatic filer wrote apart, since their reason says so. For a
 owes. For a
 `waits-on-ruling` or `deferred` hand-back, say which ruling or release it waits
 on, and for a `promoted` one, which intent it goes through; a person's own
-`abcd build <iss-N>` still takes a `promoted` issue no other rule would hand back, naming the intent. Do not act on the list: a hand-back is a person's decision.
+`abcd build <iss-N>` still takes a `promoted` issue no other rule would hand back, naming the intent. The dry run itself acts on nothing.
+
+**Who answers a hand-back follows the facilitator's mode** (dcn-2612111730178396).
+While the technical facilitator is not on auto, a hand-back is a person's
+decision: do not act on the list. Under `facilitator.mode` auto it is the
+technical facilitator's, and an agent takes it: answer a `decision-needed`
+question with `abcd decide "<text>"`, its grounds and how to reverse it, then
+take the `decision_needed:` field out of the issue; give a `waits-on-ruling`
+issue its ruling the same way and rewrite the remedy with `abcd capture remedy`.
+The rule's own floors, the `security`, `severity` and `category` hand-backs, are
+the repository's record, which an agent changes only stricter; a `deferred`
+hand-back waits on its release.
 
 ## The run
 

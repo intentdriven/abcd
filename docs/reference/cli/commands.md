@@ -2578,12 +2578,14 @@ unknown verdict, or one missing its reason, is refused with nothing written.
 A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the
 same call: the dry run makes every check the triage makes and names the record's move, the draft
 and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran
-within the last 30 minutes over the same files. The verdict stays yours.
+within the last 30 minutes over the same files. The verdict stays yours, unless
+facilitator.mode is auto: then an agent records it with --by technical-facilitator, a name
+refused (exit 3) while the mode is not auto.
 
 **Flags:**
 
 ```
-      --by string               who decided the verdict (required)
+      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
       --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd
@@ -3183,6 +3185,39 @@ finding.
 
 ```
 abcd guard question draft.json
+```
+
+#### `abcd guard settings`
+
+Say whether an agent may commit the change to .abcd/config.json: Writes nothing; refuses with exit 3 a change that loosens anything, or any change off auto.
+
+**Usage:** `abcd guard settings [--base <ref>] [flags]`
+
+Say whether an agent may commit the change to this checkout's .abcd/config.json.
+
+It compares the working tree's file with the one --base holds (by default
+origin's default branch as this checkout last fetched it) key by key. Under
+facilitator.mode auto an agent may commit a change in which every change is
+stricter: a check turned on (outbound.forge, outbound.hook,
+outbound.declare_mentions), a required reviewer added (review.reviewers), or a
+limit lowered (load.*, consistency.max_request_bytes). A change that loosens
+anything, touches a choice (facilitator, oracle, providers, keys, dogfood,
+trusted roots, github, repo, sessions) or whose direction cannot be told is the
+person's, and so is every change while the mode is not auto: exit 3
+(guard/settings-person), naming each change and why. No change, or one an
+agent may commit, exits 0. It writes nothing. Rulesets and GitHub's own
+settings are not judged here: they stay the person's.
+
+**Flags:**
+
+```
+      --base string   the commit to compare with (default: origin's default branch as last fetched)
+```
+
+**Example:**
+
+```
+abcd guard settings
 ```
 
 ### `abcd help`
@@ -4061,6 +4096,38 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
 abcd implement load --site preflight
+```
+
+##### `abcd implement load limit`
+
+List the load gate's limits, or move one at run time the safer way: Writes only the run state; refuses a value past the person's own and any choice.
+
+**Usage:** `abcd implement load limit [<key> <value> | <key> --reset] [flags]`
+
+List the load gate's limits, or move one at run time, only the safer way.
+
+A limit is your own machine setting in ~/.abcd.noindex/config.json, which no agent
+writes. Its effective value lives in abcd's run state, ~/.abcd.noindex/run/limits.json,
+owner-only and written whole, and the gate reads the safer of the two: a ceiling
+(load.preflights, load.race_runs, load.narrow_runs) the lower, a floor
+(load.memory_floor_macos, load.memory_floor_linux) the one that shuts sooner.
+So an agent may lower a ceiling or tighten a floor, and move it back up to your
+value, never past it: a value past yours, or not one the limit takes, is refused
+with exit 2 (implement/limit-past-person), writing nothing. A choice is never
+moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted
+roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).
+--reset takes the key out of the run state, so your value applies.
+
+**Flags:**
+
+```
+      --reset[=true|false]   take the key out of the run state, so your own value applies
+```
+
+**Example:**
+
+```
+abcd implement load limit load.race_runs 1
 ```
 
 #### `abcd implement log`

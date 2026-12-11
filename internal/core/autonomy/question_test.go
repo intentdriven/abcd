@@ -115,3 +115,29 @@ func TestJudgeQuestionReasonFollowsTheFacilitatorMode(t *testing.T) {
 		}
 	}
 }
+
+// TestAwayRouteUnderAutoGrantsTriageAndHandBack (iss-2612111730242945,
+// dcn-2612111730178396): with the technical facilitator on auto, the
+// person-only list drops the embargo triage verdict and the drain's
+// hand-back, and the route says auto grants both, recorded as the technical
+// facilitator's; with the mode not on auto, both stay the person's.
+func TestAwayRouteUnderAutoGrantsTriageAndHandBack(t *testing.T) {
+	auto, human := QuestionRoute(true), QuestionRoute(false)
+	for _, line := range []string{"the embargo triage verdict, which is the person's decision", "the drain's hand-back, which is a person's decision"} {
+		if strings.Contains(auto, line) {
+			t.Errorf("under auto the route still lists %q as the person's:\n%s", line, auto)
+		}
+		if !strings.Contains(human, line) {
+			t.Errorf("with the mode not auto the route drops %q:\n%s", line, human)
+		}
+	}
+	const grant = "auto grants the embargo triage verdict and the drain's hand-back"
+	for _, want := range []string{grant, "--by technical-facilitator", "abcd decide", "decision_needed:"} {
+		if !strings.Contains(auto, want) {
+			t.Errorf("under auto the route does not carry %q:\n%s", want, auto)
+		}
+	}
+	if strings.Contains(human, grant) {
+		t.Errorf("with the mode not auto the route carries the auto grant:\n%s", human)
+	}
+}

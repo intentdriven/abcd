@@ -88,8 +88,12 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   the store's `wontfix/`, the draft written or removed and the state saved,
   changing nothing, and leaves a receipt in abcd's home, since the store is no
   checkout; the triage refuses under `dry-run/required` unless that receipt is
-  from within the last 30 minutes and what it read is unchanged. The verdict
-  stays the person's: the dry run only shows what recording it would do.
+  from within the last 30 minutes and what it read is unchanged. The dry run
+  only shows what recording it would do. The verdict is the person's while the
+  technical facilitator is not on auto; under auto it is the technical
+  facilitator's, an agent recording it under the technical facilitator's
+  name, which the verb refuses with exit 3 (`embargo/not-on-auto`) off auto
+  (dcn-2612111730178396).
 - **fixed** records the commits that fix an advisory judged a vulnerability
   and neither closed nor published, in the store's state and nowhere else, so
   the link from a fix to its advisory never reaches the public ledger or the
@@ -176,7 +180,9 @@ account's alone. `abcd peers` skips the store, counting it without its path.
 
 ## What stays the person's
 
-Every verdict, every approval, fixing and landing the fixes, recording each
+Every verdict while the technical facilitator is not on auto (under auto an
+agent records the triage verdict under the technical facilitator's name,
+which the verb refuses off auto), every approval, fixing and landing the fixes, recording each
 fix or resolving each private record in the store with it, publishing an
 advisory the bare listing names ready, requesting a CVE, restoring each
 record into the public ledger after publication, and putting back any record

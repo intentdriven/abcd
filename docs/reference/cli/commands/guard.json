@@ -13,7 +13,8 @@
         "approve",
         "check",
         "hook",
-        "question"
+        "question",
+        "settings"
       ],
       "next": [
         {
@@ -119,6 +120,20 @@
       "inputs": [],
       "example": "abcd guard question draft.json",
       "no_next": "a clean draft is handed to the host's question tool; no abcd command follows it"
+    },
+    {
+      "path": "abcd guard settings",
+      "sentence": "Say whether an agent may commit the change to .abcd/config.json: Writes nothing; refuses with exit 3 a change that loosens anything, or any change off auto.",
+      "usage": "abcd guard settings [--base <ref>] [flags]",
+      "flags": [
+        {
+          "name": "base",
+          "type": "string"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd guard settings",
+      "no_next": "an agent commits the change only when the check exits 0; otherwise it is the person's, and no abcd command follows"
     }
   ]
 }

@@ -10,8 +10,17 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
+
+// TechnicalFacilitator is the --by an agent records a verdict under while
+// facilitator.mode resolves to auto (dcn-2612111730178396): under auto the
+// triage verdict is the technical facilitator's, and an agent takes it,
+// recorded under this name so the store says it was not a person's. Off auto
+// the name is refused, waiting on the person (embargo/not-on-auto): the
+// verdict stays theirs. A person's own name is taken in either mode.
+const TechnicalFacilitator = "technical-facilitator"
 
 // TriageRequest records one verdict on one advisory the store holds. Target
 // is the private record's iss-N or the advisory's GHSA id. By names who
@@ -29,7 +38,11 @@ type TriageRequest struct {
 	Reason        string
 	ExistsWithout string
 	CannotHelp    string
-	Now           func() time.Time
+	// FacilitatorAuto is whether facilitator.mode resolves to auto for the
+	// repository, as the front door reads it; only then is By taken as
+	// TechnicalFacilitator.
+	FacilitatorAuto bool
+	Now             func() time.Time
 }
 
 // TriageResult is the verdict recorded. Draft is the closing text drafted for
@@ -102,6 +115,10 @@ func triageFields(req TriageRequest) (reason string, err error) {
 	if by == "" {
 		return "", refuse("a verdict needs who decided it; nothing was written", `pass --by "<name>"`)
 	}
+	if strings.EqualFold(by, TechnicalFacilitator) && !req.FacilitatorAuto {
+		return "", refusal.Wrap(refusal.EmbargoNotOnAuto, refuse("a verdict recorded as the technical facilitator's is an agent's, and the technical facilitator is not on auto, so the verdict is the person's; nothing was written",
+			`ask the person for their verdict and pass --by "<their name>"`))
+	}
 	return why, nil
 }
 
@@ -149,13 +166,23 @@ func storeWrite(root string, w dryrun.Write) dryrun.Write {
 	return w
 }
 
+// triageBy is who decided as the store records it: the name given, trimmed,
+// and the technical facilitator's in its one spelling.
+func triageBy(by string) string {
+	by = strings.TrimSpace(by)
+	if strings.EqualFold(by, TechnicalFacilitator) {
+		return TechnicalFacilitator
+	}
+	return by
+}
+
 func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	reason, err := triageFields(req)
 	if err != nil {
 		return TriageResult{}, err
 	}
 	now := clock(req.Now)
-	by := strings.TrimSpace(req.By)
+	by := triageBy(req.By)
 
 	s, st, err := openExisting(req.Home, req.RepoRoot)
 	if err != nil {

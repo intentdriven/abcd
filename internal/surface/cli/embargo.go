@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -246,6 +247,10 @@ func embargoFailure(verb string, err error) error {
 		if ref == refusal.None {
 			ref = refusal.EmbargoInvalidRequest
 		}
+		if ref == refusal.EmbargoNotOnAuto {
+			// It waits on the person, as every exit 3 does.
+			return exitWith(3, ref, verb+": "+msg)
+		}
 		return exitWith(2, ref, verb+": "+msg)
 	}
 	var cf *embargo.CloseFailedError
@@ -338,7 +343,9 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			"A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the\n" +
 			"same call: the dry run makes every check the triage makes and names the record's move, the draft\n" +
 			"and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran\n" +
-			"within the last " + receipt.BoundText + " over the same files. The verdict stays yours.",
+			"within the last " + receipt.BoundText + " over the same files. The verdict stays yours, unless\n" +
+			"facilitator.mode is auto: then an agent records it with --by " + embargo.TechnicalFacilitator + ", a name\n" +
+			"refused (exit 3) while the mode is not auto.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo triage"
@@ -348,6 +355,13 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			}
 			req := embargo.TriageRequest{Home: home, RepoRoot: root, Target: args[0], Verdict: args[1],
 				By: by, Reason: reason, ExistsWithout: existsWithout, CannotHelp: cannotHelp}
+			// The mode is read only for the technical facilitator's name, the one
+			// --by it decides (dcn-2612111730178396).
+			if strings.EqualFold(strings.TrimSpace(by), embargo.TechnicalFacilitator) {
+				ctx, cancel := context.WithTimeout(owedContext(cmd), decideReadTimeout)
+				req.FacilitatorAuto = decideFacilitatorAuto(ctx, root)
+				cancel()
+			}
 			// The real run plans first, so it refuses exactly as its dry run
 			// did, then stands on the dry run's receipt, kept in abcd's home
 			// since the store is no checkout (iss-2611281623098395). The
@@ -383,7 +397,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderEmbargoTriage(w, res) })
 		},
 	}
-	cmd.Flags().StringVar(&by, "by", "", "who decided the verdict (required)")
+	cmd.Flags().StringVar(&by, "by", "", "who decided the verdict (required); "+embargo.TechnicalFacilitator+" for an agent's under facilitator.mode auto")
 	cmd.Flags().StringVar(&reason, "reason", "", "why: required for not-a-vulnerability and public-track")
 	cmd.Flags().StringVar(&existsWithout, "exists-without", "", "not-abcds: why the problem would exist without abcd")
 	cmd.Flags().StringVar(&cannotHelp, "cannot-help", "", "not-abcds: why abcd cannot help without changing how the repository works")

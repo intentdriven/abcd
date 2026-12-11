@@ -69,6 +69,9 @@ const (
 	SlotsDefault = "default"
 	SlotsMachine = "machine"
 	SlotsEnv     = "env"
+	// SlotsRun is the run's effective value, lower than the person's
+	// (load_limits.go).
+	SlotsRun = "run"
 )
 
 // slotsSetting is the setting a count from src was read from, as a message
@@ -98,7 +101,24 @@ const (
 // shortcut included, and cmd/test-parallelism calls it before it divides the
 // cores by the count (PreflightParallelism, machineload.GoTestParallelism), so
 // the gate and a stage's -p never judge by different values.
+//
+// The run's effective value (RunLimitsFileRel) lowers it and never raises it:
+// the count is the lower of the two, with SlotsRun as its source when the
+// run's is the lower (dcn-2612111730178396).
 func PreflightSlots(getenv func(string) string, home string) (int, string, string, error) {
+	n, src, note, err := personPreflightSlots(getenv, home)
+	if err != nil {
+		return n, src, note, err
+	}
+	if eff, ok := runCeiling(home, PreflightSlotsKey); ok && eff < n {
+		return eff, SlotsRun, note, nil
+	}
+	return n, src, note, nil
+}
+
+// personPreflightSlots is the person's own count, from the environment, the
+// machine's config.json or the default, before the run's effective value.
+func personPreflightSlots(getenv func(string) string, home string) (int, string, string, error) {
 	if v := strings.TrimSpace(getenv(PreflightSlotsEnv)); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -198,7 +218,20 @@ func raceRunsRangeError(n int) error {
 // config.json, and no repository file. WaitLoad reads it at every look beside
 // PreflightSlots, and cmd/test-parallelism -race and cmd/check-tests read it
 // for a race stage's -p (PreflightRaceParallelism).
+// The run's effective value lowers it as it lowers PreflightSlots.
 func RaceRuns(getenv func(string) string, home string) (int, string, error) {
+	n, src, err := personRaceRuns(getenv, home)
+	if err != nil {
+		return n, src, err
+	}
+	if eff, ok := runCeiling(home, RaceRunsKey); ok && eff < n {
+		return eff, SlotsRun, nil
+	}
+	return n, src, nil
+}
+
+// personRaceRuns is the person's own race runs, before the run's value.
+func personRaceRuns(getenv func(string) string, home string) (int, string, error) {
 	if v := strings.TrimSpace(getenv(RaceRunsEnv)); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {

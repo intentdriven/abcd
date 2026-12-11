@@ -147,7 +147,30 @@ func memoryShut(m machineload.Memory, f MemoryFloor) bool {
 // past it. repo is the checkout the waiter runs in, "" for none: a key for
 // the floor in its .abcd/config.json is never used, and the note says it is
 // ignored and where the floor is set.
+//
+// The run's effective value makes either half shut sooner, never later
+// (load_limits.go): the level warn under the person's critical, a lower
+// percentage under theirs.
 func memoryFloorAt(home, repo string) (MemoryFloor, string, error) {
+	floor, note, err := personMemoryFloor(home, repo)
+	if err != nil {
+		return floor, note, err
+	}
+	if home == "" {
+		home, _ = abcdhome.MachineHome()
+	}
+	if v, ok := runValue(home, MemoryFloorMacOSKey); ok && machineload.MemoryLevelRank(v) < machineload.MemoryLevelRank(floor.Level) &&
+		(v == machineload.MemoryWarn || v == machineload.MemoryCritical) {
+		floor.Level, floor.LevelSource = v, SlotsRun
+	}
+	if pct, ok := runCeiling(home, MemoryFloorLinuxKey); ok && pct < floor.StallPct {
+		floor.StallPct, floor.StallPctSource = pct, SlotsRun
+	}
+	return floor, note, nil
+}
+
+// personMemoryFloor is the person's own floor, before the run's value.
+func personMemoryFloor(home, repo string) (MemoryFloor, string, error) {
 	floor := defaultMemoryFloor()
 	var notes []string
 	if ignored := repoMemoryKeys(repo); len(ignored) > 0 {

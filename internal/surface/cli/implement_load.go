@@ -529,6 +529,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&preflightState, "preflight-state", "", "with --wait or --race-gate, the state `make preflight` recorded as it began (\"<HEAD> clean\"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it")
 	cmd.Flags().BoolVar(&narrowMark, "narrow", false, "with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs")
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
+	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
 }
 
