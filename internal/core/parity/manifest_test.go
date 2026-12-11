@@ -52,7 +52,7 @@ func writeFixturePlugin(t *testing.T, hooks string) string {
 
 func derive(t *testing.T, root string) Manifest {
 	t.Helper()
-	m, err := Derive(launch.NewDirTree(root))
+	m, err := deriveManifest(launch.NewDirTree(root))
 	if err != nil {
 		t.Fatalf("derive the parity manifest: %v", err)
 	}
@@ -254,9 +254,9 @@ func TestParityManifestControlOracles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	controls := Controls()
+	controls := shimControls()
 	if len(controls) != 4 {
-		t.Fatalf("Controls() = %d entries, want the reference shim's four", len(controls))
+		t.Fatalf("shimControls() = %d entries, want the reference shim's four", len(controls))
 	}
 	if missing := missingOracles(t, root, controls); len(missing) > 0 {
 		t.Errorf("hook-control oracles no longer in the source tree: %v", missing)

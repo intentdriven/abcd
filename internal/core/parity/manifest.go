@@ -84,8 +84,8 @@ type Control struct {
 	Oracle string
 }
 
-// Controls returns the reference shim's four controls.
-func Controls() []Control {
+// shimControls returns the reference shim's four controls.
+func shimControls() []Control {
 	return []Control{
 		// A guard killed by a signal holds the call (exit 2).
 		{Name: "killed-guard-holds", Oracle: "TestGuardShimHoldsWhenTheGuardIsKilled"},
@@ -105,14 +105,16 @@ type Manifest struct {
 	Entries []Entry `json:"entries"`
 }
 
-// Derive reads tree's plugin surface and returns its parity manifest: one
+// deriveManifest reads tree's plugin surface and returns its parity manifest: one
 // entry per command page, agent page, skill, wired hook event and matcher
 // token the reference host loads, the four hook-control entries and
 // health:guard. A page a manifest key declares that the tree does not carry is
 // loaded by no host and is not an entry; the files a hook command runs (origin
 // hook-command: the shims and the binary) are the reference host's wiring, not
-// entries.
-func Derive(tree launch.PayloadTree) (Manifest, error) {
+// entries. It stays unexported until a front door calls it
+// (spc-2612090343258694 step 4, abcd lint parity): an exported core function
+// no production code reaches is refused by internal/reachaudit.
+func deriveManifest(tree launch.PayloadTree) (Manifest, error) {
 	surface, err := launch.ResolveInstallSurface(tree)
 	if err != nil {
 		return Manifest{}, fmt.Errorf("read the plugin surface for the parity manifest: %w", err)
@@ -138,7 +140,7 @@ func Derive(tree launch.PayloadTree) (Manifest, error) {
 		}
 		add(Entry{ID: id, Kind: KindHook, Source: w.Config})
 	}
-	for _, c := range Controls() {
+	for _, c := range shimControls() {
 		add(Entry{ID: string(KindHookControl) + ":" + c.Name, Kind: KindHookControl, Oracle: c.Oracle})
 	}
 	add(Entry{ID: HealthGuard, Kind: KindHealth})
