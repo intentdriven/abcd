@@ -1131,8 +1131,9 @@ const (
 )
 
 // staleGuardHookHashes are the SHA-256 digests of every pre-commit template a
-// release scaffolded before the byte-order mark moved to printf, each named
-// by the first and last release that shipped it. A hook is replaced only
+// release scaffolded before the byte-order mark moved to printf, and of the
+// three of them an install later rewrote, each named by the releases that
+// shipped it. A hook is replaced only
 // when it is one of these byte for byte: any other is the maintainer's.
 var staleGuardHookHashes = map[string]string{
 	"84dffd536a7f7506b835f39da206f709f0ffb3bfba103012122c6445a8c8bc47": "v0.4.2–v0.6.6",
@@ -1144,6 +1145,11 @@ var staleGuardHookHashes = map[string]string{
 	"2cb8141550a834e9728dd3e89d00781a15062c197f33e6c7d5c28e088359f3a4": "v0.13.0–v0.13.3",
 	"910f4c768d9c58c7ab6c419444428941205a8e970e66e1294b8e37a48eb4cbda": "v0.13.4",
 	"fef9e49ff19c9ec81e13ff4e48d3bbf3224151023e484cfda4678bc37f76a2f2": "v0.14.0–v0.18.3",
+	// The templates of v0.11.1 to v0.13.4 as an install since v0.14.0
+	// rewrote them in place (rewriteRetiredVerb): every byte is abcd's.
+	"3c7ed1f5e0a8725cb61576bf09b209951b8d0d7a9d6872d20cbc33d28004dd54": "v0.11.1–v0.12.0, verb rewritten",
+	"0fdb2f928a6b869b48ed68aa591d0118f20b33c26c83fd4c3526ab2e07365b09": "v0.13.0–v0.13.3, verb rewritten",
+	"84b0182f3c5b310b47e7914bbf9dd438d4944598fc5224636d9c421ff0a81f9f": "v0.13.4, verb rewritten",
 }
 
 // isStaleGuardHook reports whether data is, byte for byte, a template on

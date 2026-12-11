@@ -129,3 +129,44 @@ func TestAhoyNamesAnEditedStaleGuardHookAndLeavesIt(t *testing.T) {
 		}
 	}
 }
+
+// TestAhoyReplacesAStaleGuardHookItRewroteItself: a hook a release before
+// v0.14.0 scaffolded, which an install since then rewrote in place to run
+// `library sync-banlist` (rewriteRetiredVerb), holds no byte of the
+// maintainer's, so it is reported as stale and replaced, never named as
+// edited (dcn-2612112130439811).
+func TestAhoyReplacesAStaleGuardHookItRewroteItself(t *testing.T) {
+	setupHermetic(t)
+	shipped, err := os.ReadFile(filepath.Join("testdata", "pre-commit-v0.13.4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritten := bytes.ReplaceAll(shipped, []byte(retiredRefreshVerb), []byte(refreshVerb))
+	if bytes.Equal(rewritten, shipped) {
+		t.Fatal("the v0.13.4 template names no retired verb to rewrite")
+	}
+	repo := gittest.NewRepo(t).Root()
+	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(repo, filepath.FromSlash(GuardHookRelPath))
+	if err := os.WriteFile(hook, rewritten, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	det, err := Detect(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := findGap(det.Gaps, hookStaleEditedGapID); g != nil {
+		t.Errorf("a hook abcd rewrote is named as the maintainer's edit: %+v", *g)
+	}
+	if g := findGap(det.Gaps, hookStaleGapID); g == nil {
+		t.Fatal("a hook abcd rewrote raises no banlist.hook_stale gap")
+	}
+	if _, err := Install(repo, installOpts(), RefusingPrompter{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(hook); err != nil || !bytes.Equal(got, guardHookTemplate) {
+		t.Errorf("install did not replace the rewritten hook with the current template (%v)", err)
+	}
+}
