@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
 // homeFile is the home file's place under a fixture home.
@@ -92,6 +93,10 @@ func TestGoWithNoGofmtBesideItIsRefused(t *testing.T) {
 	goBin := program(t, bin, "go")
 	_, err := Examine(Rule{}, "go", goBin)
 	refusedAs(t, err, Unresolved, "")
+	var r *Refusal
+	if errors.As(err, &r) && !strings.Contains(r.Said(goBin), "gofmt") {
+		t.Errorf("Said(%q) = %q; it does not name gofmt, the program refused", goBin, r.Said(goBin))
+	}
 }
 
 // TestAChangedFileIsNotRegistered: what is recorded is what the person was
@@ -319,5 +324,14 @@ func TestARefusalIsSaidWithoutAPathThePersonDidNotType(t *testing.T) {
 		if !strings.Contains(got, c.r.Kind.String()) {
 			t.Errorf("Said(%+v) = %q; it names no kind of refusal", c.r, got)
 		}
+	}
+}
+
+// TestTheGuardHoldsTheHomeFile: the guard refuses a file tool's write of the
+// file this package reads as the person's registrations and waivers, by name;
+// it cannot import this package, so this holds the two names together.
+func TestTheGuardHoldsTheHomeFile(t *testing.T) {
+	if p := homeFile("/home/x"); !guard.NeedsStorePath(p) {
+		t.Errorf("guard.NeedsStorePath(%q) = false; ReadHome reads that file", p)
 	}
 }

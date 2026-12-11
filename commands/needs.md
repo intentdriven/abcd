@@ -34,7 +34,9 @@ registered.
 them.** Each refuses, with exit 2 and nothing written, when standard input or
 output is not a terminal (a pipe, a routine, CI and an agent's shell have none),
 and the shell guard refuses each to an agent under any program name
-(`abcd-needs-add`, `abcd-needs-register`, `abcd-needs-waive`). Those checks catch a
+(`abcd-needs-add`, `abcd-needs-register`, `abcd-needs-waive`). A shell line or a
+host file tool that writes, moves or removes `~/.abcd.noindex/needs.json` is
+refused too (`needs-store-write`); reading it is not. Those checks catch a
 mistake; they are not a wall, and prove nothing about who typed the line. Tell
 the person which tool is missing and why, and give them the line to type:
 
@@ -52,9 +54,11 @@ the person which tool is missing and why, and give them the line to type:
   and its metadata last changed, all read from the file itself and none from the
   list, an issue or an agent, and asks; only a yes records it.
 - `abcd needs waive <tool>` passes a tool for this repository on this computer,
-  recorded against the repository's first commit, so a command needing it may
-  fail mid-run. No repository configuration and no flag can set a waiver, and a
-  shallow checkout, whose first commit is not known, gets none.
+  recorded against the repository's first commit as its commits store it, which
+  a replace ref or a graft cannot move, so a command needing it may fail mid-run.
+  No repository configuration and no flag can set a waiver. A shallow checkout,
+  whose first commit is not known, and a history that holds more than one first
+  commit get none, and the bare verb applies none there.
 
 ## What a registration refuses
 

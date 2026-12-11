@@ -102,10 +102,11 @@ func init() {
 		Entry{
 			Code:    NeedsMissingRootCommit,
 			Summary: "this repository's first commit is not known here, and a waiver is recorded against it",
-			Explanation: "A waiver names the repository by its first commit, and none could be read: the\n" +
-				"checkout is shallow, the repository has no commit yet, or git did not answer.\n" +
-				"A shallow checkout gets no waiver; fetch the whole history first. Nothing was\n" +
-				"written.",
+			Explanation: "A waiver names the repository by its one first commit, read as its commits\n" +
+				"store it, and none could be read: the checkout is shallow, the history holds more\n" +
+				"than one first commit (it merged an unrelated history), the repository has no\n" +
+				"commit yet, or git did not answer. A shallow checkout gets no waiver; fetch the\n" +
+				"whole history first. Nothing was written.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd needs waive"},
 		},

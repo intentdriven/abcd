@@ -78,6 +78,10 @@ func (k Kind) String() string {
 type Refusal struct {
 	Kind Kind
 	Path string
+	// Beside names the program refused when it is not the one the person
+	// typed but one judged beside it, as Go's gofmt is beside go; "" for the
+	// one typed.
+	Beside string
 }
 
 func (r *Refusal) Error() string {

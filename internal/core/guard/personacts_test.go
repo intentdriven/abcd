@@ -1019,3 +1019,79 @@ func TestTheToolActsAreThePersons(t *testing.T) {
 		}
 	}
 }
+
+// TestTheToolRegistrationsAreThePersonsToWrite: the person's registrations and
+// waivers, needs.json in abcd's home folder, are theirs to write alone
+// (itd-2611041815429986): a shell line that writes, moves or removes the file
+// is refused, by its path, by a relative name in the home folder, by a glob
+// there that can match it, and through a directory read from the home folder.
+// Reading it, a repository's own .abcd/needs.json, and another file in the
+// home folder are not.
+func TestTheToolRegistrationsAreThePersonsToWrite(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	for _, cmd := range []string{
+		`echo '{}' > ` + homeDir + `/needs.json`,
+		`printf x >> ` + homeDir + `/needs.json`,
+		`tee ` + homeDir + `/needs.json < x.json`,
+		`jq . x.json | tee -a ` + homeDir + `/needs.json`,
+		`mv /tmp/x ` + homeDir + `/needs.json`,
+		`cp x.json ` + homeDir + `/needs.json`,
+		`mv ` + homeDir + `/needs.json /tmp/x`,
+		`rm ` + homeDir + `/needs.json`,
+		`sed -i '' s/a/b/ ` + homeDir + `/needs.json`,
+		`cd ` + homeDir + ` && cp /tmp/x needs.json`,
+		`rm ` + homeDir + `/need?.json`,
+		`rm ` + homeDir + `/n*`,
+		`echo x > ` + upperHomeDir + `/Needs.JSON`,
+		`cp x.json "$(echo ` + homeDir + `/needs.json)"`,
+		`d=$(dirname ` + homeDir + `/trusted-roots); cp x.json "$d/needs.json"`,
+		`H=$(realpath ` + homeDir + `); cat x.json > "$H/needs.json"`,
+	} {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != needsStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, needsStoreEntryID)
+			continue
+		}
+		if said := d.Why + " " + d.Reason + " " + d.Successor; !strings.Contains(said, "abcd needs register") || !strings.Contains(said, "abcd needs waive") {
+			t.Errorf("Check(%q) does not say how the person registers or waives a tool: %q", cmd, said)
+		}
+	}
+	for _, cmd := range []string{
+		`cat ` + homeDir + `/needs.json`,
+		`jq . ` + homeDir + `/needs.json`,
+		`grep go ` + homeDir + `/needs.json`,
+		`cp ` + homeDir + `/needs.json /tmp/needs-copy.json`,
+		`echo '{}' > .abcd/needs.json`,
+		`echo '{}' > ` + homeDir + `/worktrees/r/x/.abcd/needs.json`,
+		`printf x >> ` + homeDir + `/trusted-roots`,
+		`scripts/abcd.sh needs --json`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+	if !containsString(reservedEntryIDs, needsStoreEntryID) {
+		t.Errorf("reservedEntryIDs does not list %q, so a repository entry could claim it", needsStoreEntryID)
+	}
+}
+
+// TestNeedsStorePathNamesWhatTheFileToolsMayNotWrite: a file tool is held to
+// the same file a shell line is, by any spelling the volume resolves.
+func TestNeedsStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {
+	for p, want := range map[string]bool{
+		abcdhome.Path("/home/x", "needs.json"):                       true,
+		abcdhome.Path("/home/x", "NEEDS.JSON"):                       true,
+		"/home/x/" + strings.ToUpper(abcdhome.Rel()) + "/Needs.json": true,
+		"/home/x/" + abcdhome.Rel("sub") + "/../needs.json":          true,
+		"/home/x/project/.abcd/needs.json":                           false,
+		abcdhome.Path("/home/x", "tools.json"):                       false,
+		abcdhome.Path("/home/x", "config.json"):                      false,
+		abcdhome.Path("/home/x", "worktrees/a/.abcd/needs.json"):     false,
+	} {
+		if got := NeedsStorePath(p); got != want {
+			t.Errorf("NeedsStorePath(%q) = %v, want %v", p, got, want)
+		}
+	}
+}

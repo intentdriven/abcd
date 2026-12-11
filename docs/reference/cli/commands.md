@@ -7136,8 +7136,9 @@ Pass a tool for this repository on this computer, recorded in ~/.abcd.noindex/ne
 the repository's first commit: the person's word that this computer does not need the tool
 for this repository, so a command needing it may fail mid-run. It is the answer for a tool
 this computer does not need, or a copy that cannot be registered. No repository configuration
-and no flag can set a waiver, and a shallow checkout, whose first commit is not known, gets
-none.
+and no flag can set a waiver. The first commit is read as the commits store it, which no
+replace ref or graft moves; a shallow checkout, whose first commit is not known, and a
+history with more than one first commit get none.
 
 It is the person's own act: it refuses a caller whose input or output is not a terminal,
 and the shell guard refuses it to an agent. That is a filter against mistakes, not a

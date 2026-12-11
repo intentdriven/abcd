@@ -286,14 +286,20 @@ func Examine(rule Rule, tool, p string) ([]Fact, error) {
 	var facts []Fact
 	for _, prog := range programsOf(tool, p) {
 		v, err := rule.Judge(prog[0], prog[1])
-		if err != nil {
-			return nil, err
+		if err == nil {
+			var f Fact
+			if f, err = readFact(prog[0], v); err == nil {
+				facts = append(facts, f)
+				continue
+			}
 		}
-		f, err := readFact(prog[0], v)
-		if err != nil {
-			return nil, err
+		// A refusal of a program judged beside the one typed (Go's gofmt)
+		// says which, since its path is not one the person typed.
+		var r *Refusal
+		if prog[0] != tool && errors.As(err, &r) {
+			r.Beside = prog[0]
 		}
-		facts = append(facts, f)
+		return nil, err
 	}
 	return facts, nil
 }
@@ -386,6 +392,43 @@ func Waive(home, tool, repository string, now time.Time) error {
 		}
 		return nil
 	})
+}
+
+// ErrManyRootCommits is RepositoryKey's answer for a history that holds more
+// than one root commit, as one that merged an unrelated history does: no one
+// of them names the repository alone.
+var ErrManyRootCommits = errors.New("the history holds more than one first commit")
+
+// ErrNoRootCommit is RepositoryKey's answer when the root commit cannot be
+// read: the repository has no commit yet, or git did not answer.
+var ErrNoRootCommit = errors.New("the first commit cannot be read")
+
+// RepositoryKey is the name a waiver records a repository under and is read
+// against: its one root commit as its stored commits record it
+// (gitutil.RootCommitAsStored), which no refs/replace entry, graft line or
+// commit-graph can move. A shallow checkout, whose first commit is not known
+// (gitutil.ErrShallowCheckout), a history with more than one root commit
+// (ErrManyRootCommits) and one whose root cannot be read (ErrNoRootCommit)
+// have none.
+func RepositoryKey(repo string) (string, error) {
+	if err := gitutil.RequireFullHistory(repo); err != nil {
+		if errors.Is(err, gitutil.ErrShallowCheckout) {
+			return "", err
+		}
+		return "", fmt.Errorf("%w: %w", ErrNoRootCommit, err)
+	}
+	roots, err := gitutil.RunCappedAsStored(repo, 4096, "rev-list", "-n", "2", "--max-parents=0", "HEAD", "--")
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNoRootCommit, err)
+	}
+	if len(strings.Fields(roots)) > 1 {
+		return "", ErrManyRootCommits
+	}
+	first, err := gitutil.RootCommitAsStored(repo)
+	if err != nil || !gitutil.IsFullSHA(first) {
+		return "", ErrNoRootCommit
+	}
+	return first, nil
 }
 
 // ReadListFile reads the tool list in the working tree at repo through the
@@ -552,6 +595,9 @@ func (r *Refusal) Said(typed string) string {
 	}
 	if r.Kind == Relative || r.Kind == WrongName {
 		what = "the path given"
+	}
+	if r.Beside != "" {
+		what = "the " + termsafe.Sanitize(r.Beside) + " judged beside the path typed: " + what
 	}
 	words, ok := kindWords[r.Kind]
 	if !ok {

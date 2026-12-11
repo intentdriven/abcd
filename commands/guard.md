@@ -1004,7 +1004,9 @@ removals of the stop's files are refused as `implement-stop-store-write`, since 
 **Nor `abcd needs add`, `register` or `waive`.** Adding a tool to a repository's list, registering where one lives on
 this computer and waiving one are the person's acts: refused as `abcd-needs-add`, `abcd-needs-register` and
 `abcd-needs-waive`, and under other program names as `abcd-needs-add-any-program`, `abcd-needs-register-any-program`
-and `abcd-needs-waive-any-program`. The bare `abcd needs` is not refused (`commands/needs.md`).
+and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, moves or removes the registrations
+file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
+not refused (`commands/needs.md`).
 
 **Nor setting the facilitator's mode.** It is the person's act, done by hand today, since no abcd verb sets it
 yet: a run of the verb itd-2611252049031692 plans, under abcd's name with `auto` or `human`, is refused as `abcd-facilitator-auto` and

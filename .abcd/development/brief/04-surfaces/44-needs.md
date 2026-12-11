@@ -45,6 +45,10 @@ through the registry's entries `abcd-needs-add`, `abcd-needs-register` and
 `abcd-needs-waive`, and under any other program name as the three
 `-any-program` ids. Neither check can prove who is typing: a pipe is refused and a
 pseudo-terminal is not. They filter mistakes under adr-42, and claim no boundary.
+The terminal test is a filter, not a wall: an agent that opens a pseudo-terminal
+passes it, so what holds an agent off the registrations is the guard's refusal of
+these spellings and of any write of the registrations file, itself a mistake
+filter under adr-42.
 
 **Adding** writes the list's three fields and nothing else. Go's version file is
 `go.mod` or `go.work` at the repository's root, `go.mod` by default when it is
@@ -73,8 +77,12 @@ the path typed, or a folder above it, and no other path, since a link's target o
 a folder on the way may be one a repository chose.
 
 **Waiving** records one tool for one repository, named by its first commit, on
-this computer. No repository configuration and no flag sets one, and a shallow
-checkout, whose first commit is not known, gets none.
+this computer. The first commit is read as the commits store it, so no
+`refs/replace` entry, graft line or commit-graph moves the name a waiver is
+written or read under. No repository configuration and no flag sets one. A
+shallow checkout, whose first commit is not known, and a history that holds more
+than one first commit, none of which names the repository alone, get none: waiving
+there is refused, and the bare verb applies no waiver there.
 
 ## The registrations file
 
@@ -82,7 +90,12 @@ checkout, whose first commit is not known, gets none.
 regular file this account owns that no one else can write, within 256 KiB, behind
 no symlinked folder. Any other file fails loudly, and no file in a repository can
 supply a location. It is written atomically through the same walk that judges its
-folder, at the account's own mode.
+folder, at the account's own mode. It is the person's to write, as the
+facilitator's setting beside it is: a shell line that writes, moves or removes it
+is refused as `needs-store-write`, by its path, by a relative name in the home
+folder, by a glob there that can match it or by removing the folder, and so is a
+host file tool's write of it, by any spelling the volume resolves
+([`17-guard.md`](17-guard.md)). Reading it is not refused.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
 

@@ -125,13 +125,16 @@ func runNeedsBare(cmd *cobra.Command, asJSON bool) error {
 	out := needsListing{Tools: []needsEntry{}}
 	repo := needsCheckout()
 	var first string
+	var keyErr error
 	if repo != "" {
 		l, ok, err := needs.ReadListFile(repo)
 		if err != nil {
 			return refused(2, refusal.NeedsListRefused, needsFailText(prefix, err, nothing))
 		}
 		out.Listed = ok
-		first, _ = gitutil.RootCommit(repo)
+		// A waiver applies only where one can be written: a full history
+		// with one root commit, read as stored.
+		first, keyErr = needs.RepositoryKey(repo)
 		for _, t := range l.Tools {
 			e := needsEntry{Name: t.Name, Reason: t.Reason, VersionFile: t.VersionFile, Waived: h.Waived(t.Name, first)}
 			if reg, ok := h.Registered(t.Name); ok {
@@ -152,6 +155,14 @@ func runNeedsBare(cmd *cobra.Command, asJSON bool) error {
 		case len(out.Tools) == 0:
 			fmt.Fprintln(w, "the tool list ("+needs.ListPath+") lists no tool")
 			return
+		}
+		switch {
+		case errors.Is(keyErr, gitutil.ErrShallowCheckout):
+			fmt.Fprintln(w, "no waiver applies here: this checkout is shallow, so its first commit is not known")
+		case errors.Is(keyErr, needs.ErrManyRootCommits):
+			fmt.Fprintln(w, "no waiver applies here: this repository's history holds more than one first commit")
+		case keyErr != nil:
+			fmt.Fprintln(w, "no waiver applies here: this repository's first commit cannot be read")
 		}
 		for _, e := range out.Tools {
 			// The reason is the repository's text, shown as data.
@@ -396,8 +407,9 @@ func newNeedsWaiveCommand(asJSON *bool) *cobra.Command {
 			"the repository's first commit: the person's word that this computer does not need the tool\n" +
 			"for this repository, so a command needing it may fail mid-run. It is the answer for a tool\n" +
 			"this computer does not need, or a copy that cannot be registered. No repository configuration\n" +
-			"and no flag can set a waiver, and a shallow checkout, whose first commit is not known, gets\n" +
-			"none.\n\n" +
+			"and no flag can set a waiver. The first commit is read as the commits store it, which no\n" +
+			"replace ref or graft moves; a shallow checkout, whose first commit is not known, and a\n" +
+			"history with more than one first commit get none.\n\n" +
 			"It is the person's own act: it refuses a caller whose input or output is not a terminal,\n" +
 			"and the shell guard refuses it to an agent. That is a filter against mistakes, not a\n" +
 			"boundary.\n\n" +
@@ -417,11 +429,13 @@ func newNeedsWaiveCommand(asJSON *bool) *cobra.Command {
 			if repo == "" {
 				return refused(2, refusal.NeedsOutsideCheckout, prefix+": not inside a git checkout, so there is no repository to waive it for; "+nothing)
 			}
-			if err := gitutil.RequireFullHistory(repo); err != nil {
-				return refused(2, refusal.NeedsMissingRootCommit, prefix+": a shallow checkout gets no waiver, since its first commit is not known; "+nothing)
-			}
-			first, err := gitutil.RootCommit(repo)
-			if err != nil || !gitutil.IsFullSHA(first) {
+			first, err := needs.RepositoryKey(repo)
+			switch {
+			case errors.Is(err, gitutil.ErrShallowCheckout):
+				return refused(2, refusal.NeedsMissingRootCommit, prefix+": a shallow checkout gets no waiver, since its first commit is not known; fetch the whole history first; "+nothing)
+			case errors.Is(err, needs.ErrManyRootCommits):
+				return refused(2, refusal.NeedsMissingRootCommit, prefix+": this repository's history holds more than one first commit, so none names it alone, and a waiver is recorded against one; "+nothing)
+			case err != nil:
 				return refused(2, refusal.NeedsMissingRootCommit, prefix+": this repository's first commit cannot be read, and a waiver is recorded against it; "+nothing)
 			}
 			home, err := needsHome(prefix, nothing)
@@ -433,7 +447,7 @@ func newNeedsWaiveCommand(asJSON *bool) *cobra.Command {
 			}
 			out := needsWaived{Tool: tool, Repository: first}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				fmt.Fprintf(w, "waived %s for this repository on this computer: abcd will not hold a run for it here, and a command needing it may fail mid-run\n", tool)
+				fmt.Fprintf(w, "waived %s for this repository on this computer, recorded for later steps to honour: once the test before a run is built it passes the tool here, and a command needing it may fail mid-run\n", tool)
 			})
 		},
 	}
