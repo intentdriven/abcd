@@ -456,7 +456,15 @@ func TestValidateBaseURLAdmitsTheTwoShapes(t *testing.T) {
 			t.Errorf("ValidateBaseURL(%q) = nil, want a refusal", bad)
 			continue
 		}
-		if strings.Contains(err.Error(), "leak-me") || strings.Contains(err.Error(), "googleapis") {
+		// A label outside ASCII is named in its xn-- form (modelapi's
+		// lookalike rule); nothing else of the URL is.
+		msg := err.Error()
+		for _, f := range strings.Fields(msg) {
+			if strings.HasPrefix(f, "xn--") {
+				msg = strings.Replace(msg, f, "", 1)
+			}
+		}
+		if strings.Contains(msg, "leak-me") || strings.Contains(msg, "googleapis") {
 			t.Errorf("ValidateBaseURL(%q) quotes the URL: %v", bad, err)
 		}
 	}
