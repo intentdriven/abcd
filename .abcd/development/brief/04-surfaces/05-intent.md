@@ -46,7 +46,7 @@ the command, when the checkout is a main working tree two or more live sessions
 started in, or a main working tree an agent's session runs the verb in (an
 agent host's session marker or a stage of a run set), whatever the count
 (iss-2612111035265445); the caller works from a worktree of its own in the
-machine-scoped store instead, made with `abcd ahoy worktree add <name>`. A
+machine-scoped store instead, made with the worktree command it names. A
 linked worktree, a person's own hand use in a checkout one session or none
 works in, and every read are never refused.
 
