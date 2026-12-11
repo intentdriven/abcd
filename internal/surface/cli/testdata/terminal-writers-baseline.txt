@@ -4,9 +4,7 @@
 # added or raise its count, and a line goes or drops as its writer's values
 # are written through wholeField. Keyed by function, not line, so an
 # unrelated edit leaves it as it is.
-ahoy_connect.go newAhoyConnectCommand 2
 ahoy_connect.go printConfigDiagnostics 1
-ahoy_connect.go readConnectKey 1
 ahoy_connect.go runAhoyProviders 1
 ahoy_connect_guide.go writeGuideText 2
 ahoy_connect_guide.go writeResume 1

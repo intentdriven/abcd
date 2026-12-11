@@ -323,7 +323,7 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 				r.wiz.errLine = msg
 				delete(r.wiz.vals, stepModel)
 			} else {
-				fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), termsafe.Sanitize(msg))
+				fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), wholeField(f, msg))
 			}
 			r.req.Models = nil
 			r.req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, r.pickAbove())
@@ -340,7 +340,7 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 				}
 				continue
 			}
-			fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), termsafe.Sanitize(msg))
+			fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), wholeField(f, msg))
 			if err := r.readKey(); err != nil {
 				return oracle.ConnectResult{}, err
 			}
