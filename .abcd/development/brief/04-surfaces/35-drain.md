@@ -529,9 +529,13 @@ clock, the newest twenty kept, and no copy is added to a folder holding more tha
 4096 entries (`drain_archive.go`). The drive's own cap ends it with
 `TerminalCap`; at that cap it opens no lane and its drain ends at its cap once nothing
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
-re-execution passes on the drive's cap and the pace flags it was given, and, in two
+re-execution passes on the drive's cap and the pace flags it was given, and, in four
 hidden flags a typed start refuses, its count of lanes opened and its drain's number,
-so neither begins again. A bounded drive waits on an empty ledger (spc-2611251810508418
+so neither begins again, the counts of the drains it went on past
+(`TerminalOptions.Carried`), and the review set its question showed
+(`loop.CarriedReviewSet`), so the process it becomes compares each run with that set
+rather than with the first one it reads after the move; a carried value that is not one
+a drive writes is refused whole. A bounded drive waits on an empty ledger (spc-2611251810508418
 step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
 (`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
 the next move begins a drain that reads origin afresh and takes the ended drain's skip list
@@ -744,7 +748,11 @@ kind, a stage and a check; judgement, rule and reservation hand-backs neither co
 it, and a lane that reaches its pull request clears it. The drive keeps opening lanes either
 way. One function composes the line every surface shows (`loop.DriveLine`):
 `<state> <elapsed> · on <what> · you: <act>`, reading `nothing to do` while working or waiting
-and `needs a look` while stalled or stopped where no act is named. The drive writes the value
+and `needs a look` while stalled or stopped where no act is named. While a stop after the
+lane in hand is set, the value carries it as `stop_after`, where it was set (at the keys, by
+an interrupt or by the app) and when, and the line gains a segment before the act:
+`· stops after this lane, set at the keys 09:17`, the time in the reader's zone; a stopped
+value carries none. The drive writes the value
 whole, by rename, mode 0600, to `.abcd/.work.local/logs/drive-state.json` each time a field
 changes and at each renewal tick while an agent is in its call, with a version of its own, the
 drive's process id and start time, when it was written and when it will have written again,
@@ -785,9 +793,11 @@ person's. `loop.DriveLine` does not read the block, so the state line is the sam
 set or unset; the implement verb's status render prints it on a line of its own under the
 state line ([`27-implement.md`](27-implement.md)), and the board's views do not draw it,
 though the board's machine-readable form carries it in the value under `drive`. The block
-raised the file's version to 2. The version rule: a field added raises the version by one,
+raised the file's version to 2, and the stop after the lane in hand raised it to 3,
+the version a drive writes. The version rule: a field added raises the version by one,
 and a reader takes a field only from a file of a version that writes it, so a file of
-version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
+version 1 reads as a drive with no block, and one of version 2 as a drive with no stop
+after the lane set, whatever it carries there. A block naming a kind
 outside this abcd's list costs the block alone: the rest of the value reads as stored and
 the status prints `checkout: not shown: <why>`, the kind masked, where the block's line
 would stand (iss-2612051000577109). That drop is a defence against a file edited by hand or

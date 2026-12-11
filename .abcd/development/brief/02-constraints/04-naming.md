@@ -110,11 +110,8 @@ held by review, save that a test in `internal/surface/cli` fails when a
 registered `show`, `stats` or `view` sub-verb accepts a bare invocation.
 
 **Conformance is partial, and the gap is the shipped surface's rather than the
-discipline's.** Several parents print usage with no state, several verbs
-refuse or act instead of rendering, and `history`
-breaks the rule from both ends at once: bare `abcd history` renders nothing
-while a plain `history list` exists, which is exactly the shape the
-rule forbids. The one enumeration of where the
+discipline's.** Several parents print usage with no state, and several verbs
+refuse or act instead of rendering. The one enumeration of where the
 convention holds and where it does not lives in
 [`../04-surfaces/README.md`](../04-surfaces/README.md#bare-invocation); the
 per-verb inventory of registered sub-verbs is the machine-checked `## Sub-verbs`

@@ -193,9 +193,11 @@ waiting prompt, the host's message is kept only in its known shape, `<name>
 needs your permission to use <tool>` with the tool one plain word, and the
 tool is recorded from it; a message of any other shape is not kept, leaving
 the summary empty and only a tool name the hook was given. The
-newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
-24 hours under the badge's state, newest first, one plain line each, and its
-JSON carries them under `prompts`. abcd does not see a waiting prompt being
+newest 50 within seven days are kept. Bare `abcd mode` counts those of the last
+24 hours under the badge's state, by whether they waited for an answer or were
+refused, and names its full listing as the next move; the full listing shows
+them newest first, one plain line each, and the JSON carries them under
+`prompts`. abcd does not see a waiting prompt being
 answered, so the line says it is still waiting unless someone answered it.
 Every waiting notification is recorded, so a prompt the hook refused may also
 be listed as waiting when the host announces it. The status line counts the

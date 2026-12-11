@@ -286,7 +286,9 @@ func TestReadmeFacilitatorSentenceMatchesTheBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	readme := string(raw)
-	const want = "`abcd --view facilitator` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest."
+	// At a terminal the facilitator view draws its summary, so the README
+	// names the form that draws the full board.
+	const want = "`abcd --view facilitator --format text` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest."
 	if !strings.Contains(readme, want) {
 		t.Errorf("README.md lacks the facilitator sentence %q", want)
 	}

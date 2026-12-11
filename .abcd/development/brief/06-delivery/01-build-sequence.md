@@ -32,7 +32,9 @@ A seam is stood up by the milestone that first consumes it, never on day one:
 "wired or it isn't done" forbids the stub-interface scaffold this milestone was
 first drawn around. The scanner is the one capability seam standing — the native
 secret and PII scan, with an external backend as its config-selected plug-in.
-Four further adapter packages stand outside the capability seams: `openaiapi`,
+Five further adapter packages stand outside the capability seams: `modelapi`,
+the neutral model-API interface the oracle's single-call steps reach a model
+through, whatever protocol carries the call; `openaiapi`,
 the opt-in OpenAI-compatible provider an agent's oracle role can be pointed at;
 `hosting`, the provider seam `abcd site setup` routes a rendered site through;
 `repoprompt`, the opt-in reviewer route that sends one review request to the
@@ -64,8 +66,9 @@ core and the packaging boundary holds.
   and bootstraps the user-scope history store. There is no `abcd init` and no
   config get/set pair:
   install is the write path a person reaches for, and the bare invocation,
-  its `--dry-run`, `--identity`, `--remote` and `--providers` modes, `doctor`,
-  and the listing forms of the sub-verbs are the read-only halves.
+  its `--list` and `--show <part>` listings of the detection, its `--dry-run`,
+  `--identity`, `--remote` and `--providers` modes, `doctor`, and the listing
+  forms of the sub-verbs are the read-only halves.
   Eight further forms write: `uninstall` takes abcd back
   out again, `remote apply` applies every differing setting of the GitHub
   settings baseline the ahoy chapter lists, with abcd's own rulesets and their
