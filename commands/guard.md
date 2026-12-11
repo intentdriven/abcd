@@ -1964,7 +1964,9 @@ receives the word cut there, so the two shells hand on different words. Write
 the word without the escape (`''` for an empty delimiter, as in `read -d ''`).
 One holding a control escape, `\cX` (`\c@` included), is a **block** too
 (`ansi-c-control-escape`): bash decodes it to a control byte, while zsh does not
-decode it and keeps the text `cX`. Write the byte with `printf` and an octal
+decode it and keeps the text `cX`. So is a `\c` that ends the string (bash keeps
+`\c`, zsh `c`) and zsh's key escapes `\C-x` and `\M-x`, which zsh decodes and
+bash keeps as text. Write the byte with `printf` and an octal
 escape instead (`printf '\001'` for `\cA`), which reads the same in both shells.
 
 So that such shapes can be counted, every approval prompt for a shell command

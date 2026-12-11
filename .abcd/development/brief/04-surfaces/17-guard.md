@@ -235,7 +235,10 @@ refused.
 A third, under `ansi-c-control-escape`, is an ANSI-C string holding a control
 escape, `\cX` (`\c@` included), in the same places: bash decodes it to a
 control byte, while zsh 5.9 does not decode it and keeps the text `cX`
-(dcn-2612100008022246). The refusal names `printf` with an octal escape in its
+(dcn-2612100008022246). The same id refuses a `\c` that ends the string,
+which bash keeps as `\c` and zsh as `c`, and zsh's key escapes, `\C-x` and
+`\M-x` (and `\Cx`, `\Mx`), which zsh decodes and bash keeps as text
+(dcn-2612100107381500). The refusal names `printf` with an octal escape in its
 place (`printf '\001'` for `\cA`), which reads the same in both shells.
 
 What still reaches a person is recorded so it can be counted. The plugin's
