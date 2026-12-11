@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -47,18 +46,19 @@ func localeValueReadsAlike(v string) bool {
 
 // localeDeclarers are the builtins whose bare operand names a variable
 // without giving it a value: `export LANG` hands on the value it has.
-var localeDeclarers = map[string]bool{"export": true, "readonly": true, "declare": true, "typeset": true, "local": true}
+var localeDeclarers = []string{"export", "readonly", "declare", "typeset", "local"}
 
 // localeOrder is localeNames in the order a refusal names them.
 var localeOrder = []string{"LC_ALL", "LC_CTYPE", "LANG"}
 
 // declaresOnly reports whether every command s can run, past the wrappers
-// the walk steps through, is a localeDeclarer the line fixes.
+// the walk steps through, is a localeDeclarer the line fixes: a word no
+// line fixes (isUnknown) can run any program, so its operands assign.
 func declaresOnly(s segment) bool {
 	sites := commandSites(s)
 	for _, a := range sites {
 		tok := s.tokens[a.idx]
-		if isUnknown(tok) || !localeDeclarers[filepath.Base(tok)] {
+		if isUnknown(tok) || !nameCouldBeAny(tok, localeDeclarers) {
 			return false
 		}
 	}
