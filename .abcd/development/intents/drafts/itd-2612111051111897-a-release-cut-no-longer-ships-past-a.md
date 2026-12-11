@@ -40,7 +40,7 @@ chose to carry it. Majors outside the security class keep moving on the
 facilitator's word, so a cut is not stalled waiting for the person over
 findings an agent is allowed to judge. The rule is
 [adr-2612111049468239](../../decisions/adrs/2612111049468239-only-the-person-may-let-a-critical.md)
-and brief invariant 33; this intent is the build that makes the binary hold it.
+and brief invariant 34; this intent is the build that makes the binary hold it.
 
 ## Mechanism
 

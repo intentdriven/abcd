@@ -183,7 +183,7 @@ already requires that nothing be waived because no one is present.
 - **A stalled cut is a weak signal.** A refusal that names nothing still tells
   an observer that something holds the cut. The refusal stays opaque, and no
   release-delay text says more than that a cut is held.
-- **New obligations:** brief invariant 33 states the who-may-clear rule. The
+- **New obligations:** brief invariant 34 states the who-may-clear rule. The
   build, itd-2612111051111897, makes the gate read the
   embargo store, drops the backlog exemption for critical security findings,
   makes `capture defer`, a `wontfix` and a downward re-grade of a security
@@ -193,5 +193,5 @@ already requires that nothing be waived because no one is present.
   enforces it. The principle page's Bounds and its stale Promotion paragraph,
   which still says no `capture defer` verb exists, are rewritten to match when
   the build lands.
-- **To reverse:** withdraw this record and invariant 33; deferral returns to
+- **To reverse:** withdraw this record and invariant 34; deferral returns to
   the principle's one-sentence rule for every grade.
