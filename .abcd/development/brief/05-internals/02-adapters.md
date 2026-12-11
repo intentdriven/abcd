@@ -315,8 +315,8 @@ or a 400 naming `API_KEY_INVALID`), no such model at this project and location
 
 A runner agent never takes a route to a block whose kind is not `openai`: it
 carries its own harness configuration, which cannot honour the block's key
-header and pinned address, so `internal/core/runner` refuses such a route when
-the configuration is read, naming the kind (dcn-2612081252049465). No test
+header and pinned address, so `internal/core/runner` refuses such a route
+before any runner is launched, naming the kind (dcn-2612081252049465). No test
 reaches Vertex: the adapter, the configuration read and the dispatch are
 exercised against a fake of its HTTP API on the loopback address. Whether
 Vertex takes an API key on the projectful path is not verified against Vertex;
