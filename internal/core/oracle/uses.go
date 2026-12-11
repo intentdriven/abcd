@@ -249,12 +249,15 @@ func KeyUsedBy(roots layered.Roots, keyName string) string {
 	return ""
 }
 
-// UndoConnect removes the provider block a setup in this run wrote, and every
-// route that points at it, so the person can go back past the verification
-// and change an answer: the next verification writes the block again. The
-// key the setup kept stays where it is, and the same value is no change the
-// next time. A provider that is not configured is no change.
-func UndoConnect(roots layered.Roots, provider string) error {
+// UndoConnect removes the provider block a setup in this run wrote, and the
+// routes this run's uses step wrote (routes, each "<key> = <value>" as
+// UsesResult.Routes gives them), so the person can go back past the
+// verification and change an answer: the next verification writes the
+// block again. A route the run did not write stays, even one that points
+// at the provider, and so does a route it wrote that now points elsewhere.
+// The key the setup kept stays where it is, and the same value is no change
+// the next time. A provider that is not configured is no change.
+func UndoConnect(roots layered.Roots, provider string, routes []string) error {
 	return editMachineOracle(roots.Home, func(origin string, oracleObj map[string]json.RawMessage) error {
 		api := map[string]json.RawMessage{}
 		if v, ok := oracleObj["api"]; ok {
@@ -274,9 +277,15 @@ func UndoConnect(roots layered.Roots, provider string) error {
 			if err != nil {
 				return err
 			}
-			for n, raw := range t {
+			prefix := "oracle." + k + "."
+			for _, r := range routes {
+				key, _, ok := strings.Cut(r, " = ")
+				if !ok || !strings.HasPrefix(key, prefix) {
+					continue
+				}
+				n := strings.TrimPrefix(key, prefix)
 				var v string
-				if json.Unmarshal(raw, &v) == nil && routesTo(v, provider) {
+				if json.Unmarshal(t[n], &v) == nil && routesTo(v, provider) {
 					delete(t, n)
 				}
 			}

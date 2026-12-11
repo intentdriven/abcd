@@ -556,7 +556,8 @@ func ValidEnvName(name string) bool { return envNameRe.MatchString(name) }
 // Saved is the value the keychain already holds for name, and true, when the
 // keychain is where name lives or nothing else holds it and the keychain has
 // an item for it (one a setup left when its configuration was removed). A
-// setup uses it rather than asking for the key again. Nothing else is read,
+// setup at a terminal offers it as a choice, naming the host it would be
+// sent to, and uses it only when the person picks it. Nothing else is read,
 // nothing is written, and a value is never shown.
 func Saved(home, name string) (string, bool) {
 	held, err := Where(home, name)
