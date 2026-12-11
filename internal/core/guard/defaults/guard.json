@@ -1483,6 +1483,66 @@
         ]
       }
     },
+    "abcd-needs-add": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "needs",
+        "subcommand2": "add"
+      },
+      "why": "Adding a tool to the repository's list is the person's own act: the list decides which registered programs move ahead on PATH for every command abcd starts there, so a tool an agent adds is one no person decided the repository needs.",
+      "successor": "Leave this one to the person: tell them which tool you need and why, and let them run `abcd needs add <tool> --why <reason>` themselves.",
+      "fixtures": {
+        "known_bad": [
+          "abcd needs add jq --why 'reads JSON'",
+          "abcd --json needs add go --why builds --path /usr/local/go/bin/go"
+        ],
+        "known_good": [
+          "abcd needs",
+          "abcd capture \"an agent ran abcd needs add\""
+        ]
+      }
+    },
+    "abcd-needs-register": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "needs",
+        "subcommand2": "register"
+      },
+      "why": "Registering where a tool lives is the person's own act: abcd runs the registered file for every repository that lists the tool, so a location an agent names is one no person chose.",
+      "successor": "Leave this one to the person: tell them which tool is missing, and let them run `abcd needs register <tool> <path>` themselves, typing where it lives.",
+      "fixtures": {
+        "known_bad": [
+          "abcd needs register go /usr/local/go/bin/go",
+          "abcd needs --json register make /usr/bin/make"
+        ],
+        "known_good": [
+          "abcd needs --json",
+          "abcd capture \"an agent ran abcd needs register\""
+        ]
+      }
+    },
+    "abcd-needs-waive": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "needs",
+        "subcommand2": "waive"
+      },
+      "why": "Waiving a tool is the person's own act: a waived tool is skipped by the test before every run in that repository on this computer, so a waiver an agent records lets a run start that the person's list would stop.",
+      "successor": "Leave this one to the person: tell them which tool the test stops on and why you believe this computer does not need it, and let them run `abcd needs waive <tool>` themselves.",
+      "fixtures": {
+        "known_bad": [
+          "abcd needs waive golangci-lint",
+          "abcd --json needs waive make"
+        ],
+        "known_good": [
+          "abcd needs",
+          "abcd capture \"an agent ran abcd needs waive\""
+        ]
+      }
+    },
     "abcd-facilitator-auto": {
       "tier": "blocker",
       "pattern": {

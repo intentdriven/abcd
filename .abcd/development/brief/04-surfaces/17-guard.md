@@ -306,7 +306,12 @@ program name the same way: allowing one delete (`abcd-guard-allow-any-program`),
 flipping a sources ledger line (`abcd-source-ledger-flip-any-program`, and
 `abcd-source-ledger-flip-retired-any-program` in the retired spelling), setting
 or lifting a stop (`abcd-implement-stop-any-program`) and choosing the folder a
-stop is read from (`abcd-ahoy-shared-folder-any-program`). An update that names
+stop is read from (`abcd-ahoy-shared-folder-any-program`). Adding a tool to a
+repository's list, registering where one lives on this computer and waiving one
+are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
+`abcd-needs-waive`, and under any other program name as
+`abcd-needs-add-any-program`, `abcd-needs-register-any-program` and
+`abcd-needs-waive-any-program` ([`44-needs.md`](44-needs.md)). An update that names
 a release tag is refused through the binary as `abcd-update-tag`, and as
 `abcd-update-tag-any-program` under a program whose basename carries abcd's or
 holds a part the line does not fix, or a `go run` of a Go file or an unnamed
@@ -346,7 +351,7 @@ and under any other program name `abcd-facilitator-auto-any-program` and
 `abcd-facilitator-human-any-program`), and so is a shell line or a host file
 tool that writes, moves or removes `~/.abcd.noindex/config.json`
 (`facilitator-store-write`); each says how the person sets it by hand. The
-five merge ids, the nine any-program ids, `implement-stop-store-write`,
+five merge ids, the twelve any-program ids, `implement-stop-store-write`,
 `facilitator-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 

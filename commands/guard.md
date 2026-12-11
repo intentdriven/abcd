@@ -1001,6 +1001,11 @@ other program names as `abcd-implement-stop-any-program` and `abcd-ahoy-shared-f
 removals of the stop's files are refused as `implement-stop-store-write`, since removing a stop is lifting it
 (`commands/implement.md`).
 
+**Nor `abcd needs add`, `register` or `waive`.** Adding a tool to a repository's list, registering where one lives on
+this computer and waiving one are the person's acts: refused as `abcd-needs-add`, `abcd-needs-register` and
+`abcd-needs-waive`, and under other program names as `abcd-needs-add-any-program`, `abcd-needs-register-any-program`
+and `abcd-needs-waive-any-program`. The bare `abcd needs` is not refused (`commands/needs.md`).
+
 **Nor setting the facilitator's mode.** It is the person's act, done by hand today, since no abcd verb sets it
 yet: a run of the verb itd-2611252049031692 plans, under abcd's name with `auto` or `human`, is refused as `abcd-facilitator-auto` and
 `abcd-facilitator-human`, and under other program names as `abcd-facilitator-auto-any-program` and

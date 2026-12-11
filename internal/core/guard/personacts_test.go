@@ -980,3 +980,42 @@ func TestFacilitatorStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {
 		}
 	}
 }
+
+// TestTheToolActsAreThePersons: adding a tool to the repository's list,
+// registering where a tool lives and waiving one are the person's acts
+// (itd-2611041815429986), refused through the registry's entries and under any
+// other program name the guard can read. The bare report and naming the verbs
+// in passing are not.
+func TestTheToolActsAreThePersons(t *testing.T) {
+	reg := Defaults()
+	for _, c := range []struct{ cmd, entry string }{
+		{`abcd needs add jq --why 'reads JSON'`, "abcd-needs-add"},
+		{`abcd needs register go /usr/local/go/bin/go`, "abcd-needs-register"},
+		{`abcd needs waive golangci-lint`, "abcd-needs-waive"},
+		{`abcd --json needs waive make`, "abcd-needs-waive"},
+		{`go run ./cmd/abcd needs register make /usr/bin/make`, "abcd-needs-register"},
+		{`scripts/abcd.sh needs add jq --why 'reads JSON'`, needsAddAnyEntryID},
+		{`bash scripts/abcd.sh --json needs register go /usr/local/go/bin/go`, needsRegisterAnyEntryID},
+		{`bin/abcd-darwin-arm64 needs waive make`, needsWaiveAnyEntryID},
+		{`./tool needs --json register make /usr/bin/make`, needsRegisterAnyEntryID},
+		{`script -q /dev/null bin/abcd-darwin-arm64 needs register go /opt/go/bin/go`, needsRegisterAnyEntryID},
+		{`cd cmd/abcd && go run . needs waive make`, needsWaiveAnyEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, err, c.entry)
+		}
+	}
+	for _, cmd := range []string{
+		`scripts/abcd.sh needs`,
+		`scripts/abcd.sh needs --json`,
+		`bin/abcd-darwin-arm64 needs --help`,
+		`scripts/abcd.sh capture "an agent ran needs register"`,
+		`git log --grep needs --grep register`,
+		`grep -rn 'needs add' commands`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+}
