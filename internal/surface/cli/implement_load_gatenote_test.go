@@ -13,7 +13,7 @@ import (
 )
 
 // The drive reads the load gate's own lines out of a lane's preflight to say
-// the preflight waits there (loop.GateNote). These are the lines the gate
+// the preflight waits there (loop.GateNoteForTest). These are the lines the gate
 // writes, from its own waitConditions and closing line, so a gate reworded
 // fails here rather than leave the drive's count silently gone.
 func TestTheDriveReadsTheLoadGatesOwnLines(t *testing.T) {
@@ -41,7 +41,7 @@ func TestTheDriveReadsTheLoadGatesOwnLines(t *testing.T) {
 			"waiting for the load gate"},
 	} {
 		line := waiting(c.res)
-		if got, ok := loop.GateNote(line); !ok || got != c.want {
+		if got, ok := loop.GateNoteForTest(line); !ok || got != c.want {
 			t.Errorf("%s: the gate's line %q reads %q (%v), want %q", c.name, line, got, ok, c.want)
 		}
 	}
@@ -53,7 +53,7 @@ func TestTheDriveReadsTheLoadGatesOwnLines(t *testing.T) {
 		var b bytes.Buffer
 		renderLoadWait(&b, res)
 		line := strings.TrimSpace(b.String())
-		if got, ok := loop.GateNote(line); !ok || got != loop.PreflightGateOpen {
+		if got, ok := loop.GateNoteForTest(line); !ok || got != loop.PreflightGateOpen {
 			t.Errorf("the gate's open line %q reads %q (%v), want the let-through", line, got, ok)
 		}
 	}

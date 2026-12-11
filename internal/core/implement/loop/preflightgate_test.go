@@ -46,7 +46,7 @@ func TestThePreflightCountsThePreflightsAheadAtTheFirstGate(t *testing.T) {
 		{"waiting for capacity: 3 waiters are ahead in the queue or running their commands (pids 1, 2, 3)", "waiting for the load gate, 3 ahead"},
 		{"load gate open after 4m: load 20.0 is below 32", PreflightGateOpen},
 	} {
-		if got, ok := GateNote(c.line); !ok || got != c.want {
+		if got, ok := gateNote(c.line); !ok || got != c.want {
 			t.Errorf("%q reads %q (%v), want %q", c.line, got, ok, c.want)
 		}
 	}

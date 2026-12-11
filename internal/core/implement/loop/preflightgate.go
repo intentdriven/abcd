@@ -18,7 +18,7 @@ import (
 // gateOpen names the lines it writes as it lets one through. gateAhead and
 // gateOne read how many runs stand ahead, in the words the gate's
 // waitConditions writes (a test in the cli package feeds this its real
-// lines, so a reworded gate fails it).
+// lines through GateNoteForTest, so a reworded gate fails it).
 const gateWaiting = "waiting for capacity:"
 
 var (
@@ -33,11 +33,11 @@ var (
 // (a long call's heartbeat), which leaves what the gate last said standing.
 const PreflightGateOpen = "let through the load gate"
 
-// GateNote is what one line of a preflight's output says of the load gate:
+// gateNote is what one line of a preflight's output says of the load gate:
 // ok with a short note while the gate holds the run back ("waiting for the
 // load gate, 5 ahead"), ok with PreflightGateOpen once it lets it through,
 // and not ok for any other line.
-func GateNote(line string) (note string, ok bool) {
+func gateNote(line string) (note string, ok bool) {
 	line = strings.TrimSpace(line)
 	if gateOpen.MatchString(line) {
 		return PreflightGateOpen, true
@@ -60,6 +60,10 @@ func GateNote(line string) (note string, ok bool) {
 	}
 	return note, true
 }
+
+// GateNoteForTest is gateNote, for the cli package's test that feeds it the
+// load gate's own lines.
+func GateNoteForTest(line string) (note string, ok bool) { return gateNote(line) }
 
 // gateWatch passes every byte on to w and hands say each change in what the
 // gate's lines say, a line at a time. It is safe for the preflight's two
@@ -101,7 +105,7 @@ func (g *gateWatch) Write(p []byte) (int, error) {
 		if long {
 			continue
 		}
-		if note, ok := GateNote(string(line)); ok && (g.last == nil || *g.last != note) {
+		if note, ok := gateNote(string(line)); ok && (g.last == nil || *g.last != note) {
 			g.last = &note
 			notes = append(notes, note)
 		}
