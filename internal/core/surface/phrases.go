@@ -18,6 +18,7 @@ var phrases = map[string]string{
 	"abcd completion": "Shell completion script",
 	"abcd dashboard":  "Where the dashboard runs",
 	"abcd help":       "Help for any verb",
+	"abcd needs":      "Tools this repository needs",
 	"abcd session":    "Live brief sessions",
 	"abcd start":      "Work on abcd in its own login",
 	"abcd sweep":      "Clear what is left lying around",

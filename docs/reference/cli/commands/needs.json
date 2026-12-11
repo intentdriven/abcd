@@ -1,0 +1,83 @@
+{
+  "format_version": 3,
+  "commands": [
+    {
+      "path": "abcd needs",
+      "sentence": "Read the repository's tool list and what this computer registered or waived for it: Writes nothing bare; refuses a list or registrations file it cannot read.",
+      "usage": "abcd needs [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd needs",
+      "subcommands": [
+        "add",
+        "register",
+        "waive"
+      ],
+      "next": [
+        {
+          "command": "abcd needs add <tool> --why <reason>",
+          "when": "only when the person says yes, and typed by them, to put a tool the repository needs on its list"
+        },
+        {
+          "command": "abcd needs register <tool> <path>",
+          "when": "only when the person says yes, and typed by them, to say where a listed tool lives on this computer"
+        }
+      ]
+    },
+    {
+      "path": "abcd needs add",
+      "sentence": "Put a tool on the repository's list, with why it is needed: Writes the list, and a typed path's registration; refuses no terminal or an entry off its grammar.",
+      "usage": "abcd needs add <tool> --why <reason> [--path <path>] [--version-file <file>] [flags]",
+      "flags": [
+        {
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "name": "version-file",
+          "type": "string"
+        },
+        {
+          "name": "why",
+          "type": "string"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd needs add jq --why 'reads the release manifests' --path /opt/homebrew/bin/jq",
+      "next": [
+        {
+          "command": "abcd needs",
+          "when": "to see the list and what this computer holds for each tool"
+        }
+      ]
+    },
+    {
+      "path": "abcd needs register",
+      "sentence": "Record where a tool lives on this computer, with its fingerprint: Writes the registrations file on a yes; refuses no terminal, and a copy the judge refuses.",
+      "usage": "abcd needs register <tool> <path> [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd needs register go /usr/local/go/bin/go",
+      "next": [
+        {
+          "command": "abcd needs",
+          "when": "to see the list and what this computer holds for each tool"
+        }
+      ]
+    },
+    {
+      "path": "abcd needs waive",
+      "sentence": "Pass a tool for this repository on this computer: Writes the registrations file; refuses no terminal or a shallow checkout.",
+      "usage": "abcd needs waive <tool> [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd needs waive golangci-lint",
+      "next": [
+        {
+          "command": "abcd needs",
+          "when": "to see the list and what this computer holds for each tool"
+        }
+      ]
+    }
+  ]
+}
