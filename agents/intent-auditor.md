@@ -9,7 +9,7 @@ description: >-
   file:line evidence pointer. Role 2 (cross-document): reads the assembled
   brief-and-intents corpus and emits one findings JSON naming each contradiction
   between two documents, both ends quoted verbatim.
-prompt_version: 0.7.0
+prompt_version: 0.7.1
 reads_untrusted_input: true
 capability_scope:
   task_classes: [intent_audit, intent_consistency]
@@ -87,8 +87,9 @@ meet as it is written — it contradicts another criterion, the intent's own
 record, or a fact outside the delivery — carries an `unmeetable` field stating
 that reason in one line. Leave it empty on every other criterion, and on a
 `NOT_MET` one a further change could meet: in the build loop a stated
-`unmeetable` ends the lane's fix rounds and hands the intent back to be
-replanned, so it is never a way to say "hard" or "not done yet". Judge it on
+`unmeetable` ends the lane's fix rounds and hands the lane back as
+unachievable, starting nothing further, so it is never a way to say "hard" or
+"not done yet". Judge it on
 the criterion, not on the delivery: never bend the evidence to read an
 impossible criterion as `MET`.
 

@@ -1,0 +1,210 @@
+{
+  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of the roll b273f39e06fe (on e9f629ffdb6b, main after the hand-back fix and the Go 1.27.5 and x/net security bumps merged) with the binary built from it; each checker read the manifest's pinned context and direction template from files filled for its items, manifest unchanged since v0.18.2. Direction A ran on the 27 pinned chapters changed since v0.18.2, in four groups of six or seven, by Opus 5.5 agents; the 23 unchanged pinned chapters stand on the v0.18.2 run (dcn-2612110448462605, as dcn-2612062051519365 did). Direction B ran once by a Sonnet 5.5 agent over the five surfaces and found nothing. The 20 findings were each re-verified against the code and fixed in c39b9a5ef before the roll was made again; a Sonnet 5.5 delta review confirmed every fix. Carried from b273f39e06fe to the content commit c413924dea98be8a7178957127fc48c1e6557dca: the paths that changed are those fixes, the scope decision record, the two replaced changelog lines and the release digest, each re-read.",
+  "carriedFrom": "b273f39e06feed785473a61baa24afc6eae273bb",
+  "categories": {
+    "false-claim": 8,
+    "undocumented-surface": 8,
+    "stale-count": 4
+  },
+  "failing": [
+    {
+      "id": "x-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/04-naming.md:114",
+      "summary": ".abcd/development/brief/02-constraints/04-naming.md:114 (raised by opus in A1): \"`history` breaks the rule from both ends at once: bare `abcd history` renders nothing while a plain `history list` exists\". Reality: bare `abcd history` renders the store's state: `historyModel` in internal/surface/cli/barestate.go:201-215 draws \"transcripts stored\", \"Not yet stored\" with \"Awaiting redaction\" and \"Quarantined\" counts, and lists its sub-verbs only when the store cannot be read (\"Store unreadable here\", barestate.go:204). TestBareGroupVerbsShowStateNotHelp (internal/surface/cli/barestate_test.go:122-131) requires bare `history` to show state and not its help. The enumeration this chapter defers to agrees with the code, not with this line: .abcd/development/brief/04-surfaces/README.md:302 says bare `history` shows \"the transcripts stored\". (The exception entry in internal/surface/cli/barerender.go:33-34 is stale in the same way, but that is a code comment, not a brief claim.)",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-002",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/03-embark.md:74",
+      "summary": ".abcd/development/brief/04-surfaces/03-embark.md:74 (raised by opus in A1): the host's scores come back \"in a scores file: one document, at most 128 KiB, read as every other untrusted input file is (a regular file, never through a link)\". Reality: `--scores -` also reads the scores from stdin. Help line: \"--scores string  rank by the host's scores in this file (a scores document answering every lesson's question; - reads stdin)\" (`abcd embark lessons --help`; internal/surface/cli/embark_lessons.go:132, refusal text at :141 \"give the scores file's path, or - for stdin\"). The chapter never mentions the stdin form.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/20-banlist.md:192",
+      "summary": ".abcd/development/brief/04-surfaces/20-banlist.md:192 (raised by opus in A2): \"`abcd banlist` renders it under an `inherited from the primary checkout` heading, entries by key as ever\". Reality: no such heading exists. Bare `abcd banlist` shows only a count fact, \"N inherited keys\" with the sub-line \"from the primary checkout\" (internal/surface/cli/banlist_summary.go:123). The entries by key appear only under `abcd banlist list`, with the lead \"Inherited\", the store path and the sub-line \"enforced here, edited in the primary checkout\" (internal/surface/cli/banlist_summary.go:178). A grep for \"inherited from the primary checkout\" finds nothing in internal/surface/cli or internal/core/banlist.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-004",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/21-update.md:90",
+      "summary": ".abcd/development/brief/04-surfaces/21-update.md:90 (raised by opus in A2): The News bullet describes the bare form, the full form and the two writing forms (answer, seen), then says \"Neither writes\". Reality: `abcd update news --help` has a third read form, `--change <record-id>`, which \"print[s] the whole text of the change citing this record id (itd-N or iss-N) in the releases since the last update; writes nothing\". It appears only in the generated appendix (line 369), which says what each flag means is left to the prose.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-005",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/24-decide.md:12",
+      "summary": ".abcd/development/brief/04-surfaces/24-decide.md:12 (raised by opus in A2): \"with its list flag it lists every one, newest first.\" Reality: `abcd decide --help`: \"--list  count the decisions and list the newest 20, one row each\"; \"--all  with --list, or alone, list every decision, newest first\". The prose never mentions `--all`; it appears only in the appendix (line 275).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-006",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/24-decide.md:121",
+      "summary": ".abcd/development/brief/04-surfaces/24-decide.md:121 (raised by opus in A2): \"With its list flag it prints every record newest first, one row per record\". Reality: same as above. `--list` caps the rows at the newest 20 and `--all` lists every one. The long help says \"abcd decide --list counts the decisions and lists the newest 20 ... --all lists every one\". Only --json carries every decision, with or without --list.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-007",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/26-mode.md:196",
+      "summary": ".abcd/development/brief/04-surfaces/26-mode.md:196 (raised by opus in A2): \"Bare `abcd mode` lists those of the last 24 hours under the badge's state, newest first, one plain line each\". Reality: bare `abcd mode` only counts the prompts (\"N prompts met nobody\", last 24 hours, grouped Waited / Refused), and its next-move line names `abcd mode --list` (internal/surface/cli/mode_summary.go:30-45). Only `--list` prints one line per prompt, newest first (mode.go:124, mode_summary.go:65-72; `abcd mode --help`: \"Below that, it counts the host's approval prompts ... --list shows the queued steps ... then the prompts one line each, newest first\"). The chapter's prose never names the `--list` flag (appendix line 310 only).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-008",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:992",
+      "summary": ".abcd/development/brief/04-surfaces/27-implement.md:992 (raised by opus in A2): \"The verb does the three deterministically and reports only what changed\" (renewals, pull requests, disk). Reality: `abcd implement heartbeat --help` lists four parts. The fourth, \"Forge listing\", lists the repository's open pull requests (drafts included) and the merge queue's entries with their checks' state, and keeps them with the forge's answer time. Only the counts are printed, in the summary and in --json's `forge_listing` (internal/surface/cli/implement_heartbeat.go:57,87; internal/core/autonomy/heartbeat.go:81). The chapter never mentions it.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-009",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:1127",
+      "summary": ".abcd/development/brief/04-surfaces/27-implement.md:1127 (raised by opus in A2): The load-check prose (lines 240-579) describes `--site`, `--wait`, `--race-gate`, `--narrow` and `--timeout` but never `--preflight-state`, which appears only in the appendix. Reality: `abcd implement load --help`: \"--preflight-state  make preflight with --wait or --race-gate, the state make preflight recorded as it began (\"<HEAD> clean\"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it\". Makefile:503 and Makefile:590 pass it on both gates.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-010",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:70",
+      "summary": ".abcd/development/brief/04-surfaces/27-implement.md:70 (raised by opus in A2): The prose says only \"Bare `abcd implement` and the report create nothing at all\". It never says what bare `abcd implement` renders, and never mentions its `--list` flag (appendix line 1071 only). Reality: `abcd implement --help`: \"Bare `abcd implement` is read-only: the window's division mode, the sessions that have joined by role, and the claims by whether each lease still holds; --list shows each claim's record, lane, session and lease, the window and each session.\"",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-011",
+      "category": "false-claim",
+      "severity": "major",
+      "where": ".abcd/development/brief/04-surfaces/30-inbox.md:24",
+      "summary": ".abcd/development/brief/04-surfaces/30-inbox.md:24 (raised by opus in A3): \"Bare `abcd inbox` lists the waiting reports newest first ... with each report's id, received time, sender repository named plainly, kind, severity and title.\" Reality: bare `abcd inbox` only counts the waiting reports by kind and the repositories that sent them, printing no word a report wrote; the per-report listing is behind `--list` (help: \"Bare `abcd inbox` counts the waiting reports by kind, and the repositories that sent them, printing no word a report wrote. --list lists them newest first\"; internal/surface/cli/report.go:284-286 and 315-319; internal/surface/cli/inbox_summary.go:16-48). The `--list` rows also do not show the received time, which is only in `--json`'s received_at (internal/surface/cli/inbox_summary.go:51-54). The prose never mentions `--list`, which is in the appendix only.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-012",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/34-build.md:553",
+      "summary": ".abcd/development/brief/04-surfaces/34-build.md:553 (raised by opus in A3): \"written back at the current version, 32, by its next mutation\" Reality: the run state's current schema version is 34 (internal/core/implement/loop/state.go:423 `const SchemaVersion = 34`), which the same chapter states at line 412 (\"The state is schema version 34\").",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-013",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/36-dashboard.md:129",
+      "summary": ".abcd/development/brief/04-surfaces/36-dashboard.md:129 (raised by opus in A3): \"Status reads whether the server runs, where and since when, and the devices that opened a page in this run, each by its Tailscale device name and person.\" Reality: `abcd dashboard status` (and bare `abcd dashboard`, which is status) reports only how many devices opened it; each device by name and person, and the listening addresses, are behind `--list` (help for `dashboard status`: \"Report whether the dashboard runs, where, since when, and how many devices opened it in this run. --list names each device by its Tailscale device name and person\"; internal/surface/cli/dashboard.go:42 and 49-58). The prose mentions neither `--list` nor the bare form.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-014",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/35-drain.md:532",
+      "summary": ".abcd/development/brief/04-surfaces/35-drain.md:532 (raised by opus in A4): \"a re-execution passes on the drive's cap and the pace flags it was given, and, in two hidden flags a typed start refuses, its count of lanes opened and its drain's number\". Reality: there are four hidden flags that a re-execution carries and that a typed start refuses. Besides --opened and --drain-number (internal/surface/cli/drain_drive_update.go:58-59), there are --drive-counts, which carries loop.TerminalOptions.Carried (drain_drive_update.go:62-66, refused at :809), and --drive-review-set, which carries the review set the drive's question showed (loop.CarriedReviewSet; drain_drive_update.go:68-73, refused at :815). The prose names the carried counts only as TerminalOptions.Carried/Folded (line 558) and never says the review set crosses a release move. Both flags appear only in the generated appendix (lines 2071-2072).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-015",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/35-drain.md:745",
+      "summary": ".abcd/development/brief/04-surfaces/35-drain.md:745 (raised by opus in A4): \"One function composes the line every surface shows (`loop.DriveLine`): `<state> <elapsed> \u00b7 on <what> \u00b7 you: <act>`\". Reality: when a stop after the lane in hand is set, DriveLine adds a fourth segment before `you:`. It is \" \u00b7 stops after this lane, set at the keys|by an interrupt|by the app HH:MM\" (internal/core/implement/loop/drivestate.go:227-229 and :244-246, pinned by drivestate_afterlane_test.go:61-71).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-016",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/35-drain.md:788",
+      "summary": ".abcd/development/brief/04-surfaces/35-drain.md:788 (raised by opus in A4): the drive-state file is described as \"The block raised the file's version to 2\", and the value's fields are listed at lines 733-758 without a stop-after field. Reality: DriveStateVersion is 3 (internal/core/implement/loop/drivestate.go:43). Version 3 adds StopAfter, the source and time of a stop after the lane in hand (driveStopAfterVersion, drivestate.go:36-47). The file `.abcd/.work.local/logs/drive-state.json` therefore carries a field the chapter never names.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-017",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/41-agents.md:21",
+      "summary": ".abcd/development/brief/04-surfaces/41-agents.md:21 (raised by opus in A4): \"Bare, the verb lists the launches of the session the command runs under; a flag names one run, another session or every launch instead\". That covers --run, --session and --all, and the prose describes no other form. Reality: `abcd agents --help` also offers --list, \"one row per launch: its id, how it ended, its work, route, model and figures\". It is the only per-launch row form and appears only in the generated appendix (line 76).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-018",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2661",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:2661 (raised by opus in A4): the plugin-shape tree lists internal/adapter/ as scanner, gitleaks, hosting, openaiapi, repoprompt and tailscale, with the comment \"hosting, openaiapi, repoprompt and tailscale are adapters outside the capability seams\". Reality: internal/adapter/ also holds modelapi (internal/adapter/modelapi/modelapi.go, the \"model-API seam (itd-2612081243126597, spc-2612081304326083)\" that \"follows internal/adapter/hosting's shape\"). The tree and its count omit it.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-019",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/06-delivery/01-build-sequence.md:35",
+      "summary": ".abcd/development/brief/06-delivery/01-build-sequence.md:35 (raised by opus in A4): \"Four further adapter packages stand outside the capability seams: `openaiapi`, ... `hosting`, ... `repoprompt`, ... and `tailscale`\". Reality: `ls internal/adapter` gives gitleaks, hosting, modelapi, openaiapi, repoprompt, scanner and tailscale. Leaving out scanner and its gitleaks plug-in, there are five such packages: internal/adapter/modelapi (the model-API seam the oracle's single-call steps reach a model through, modelapi.go package doc) is the one not counted.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "x-020",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/06-delivery/01-build-sequence.md:66",
+      "summary": ".abcd/development/brief/06-delivery/01-build-sequence.md:66 (raised by opus in A4): \"the bare invocation, its `--dry-run`, `--identity`, `--remote` and `--providers` modes, `doctor`, and the listing forms of the sub-verbs are the read-only halves\". Reality: `abcd ahoy --help` also offers two read-only listing modes on ahoy itself, which the sentence leaves out. They are --list (\"print the whole detection: plugin root, vintage, every gap, the guard and the banlist\") and --show <part> (\"list one part of the detection: gaps, banlist\").",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    }
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.18.3"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "c413924dea98be8a7178957127fc48c1e6557dca"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-11T05:24:40Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  }
+}

@@ -102,7 +102,9 @@ to it.
   cannot describe with where its notes are, and, where the update brings this
   repository setup it never answered, the offer to run setup again. Its full
   form prints every change, those needing action first, with the record each
-  cites, then what waits here. Neither writes. Two forms write, and only
+  cites, then what waits here. A third read form takes one record id, an
+  intent or an issue, and prints the whole text of the change that cites it
+  in the releases since the last update. None of the three writes. Two forms write, and only
   under `~/.abcd.noindex/after-update/`, never in the repository: one records
   the person's answer to the offer, yes or not now, once per repository and
   release, and one records that the news was read where no offer was made.

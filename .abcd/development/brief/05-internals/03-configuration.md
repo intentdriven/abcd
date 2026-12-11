@@ -2661,9 +2661,10 @@ abcd/
 │   ├── adapter/                        # the seam packages (adr-22): interface + native default
 │   │   ├── scanner/                    #   + optional plug-in. The scanner is the one capability
 │   │   ├── gitleaks/                   #   seam with a package today; gitleaks is its plug-in, and
-│   │   ├── hosting/                    #   hosting, openaiapi, repoprompt and tailscale are adapters
-│   │   ├── openaiapi/                  #   outside the capability seams; 02-adapters.md is the
-│   │   ├── repoprompt/                 #   catalogue
+│   │   ├── hosting/                    #   hosting, modelapi, openaiapi, repoprompt and tailscale
+│   │   ├── modelapi/                   #   are adapters outside the capability seams;
+│   │   ├── openaiapi/                  #   02-adapters.md is the catalogue
+│   │   ├── repoprompt/
 │   │   └── tailscale/
 │   └── surface/                        # front doors: cli/, and the two network listeners,
 │                                       #   dashboard/ and session/, the brief session relay

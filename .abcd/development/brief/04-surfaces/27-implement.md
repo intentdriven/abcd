@@ -67,7 +67,10 @@ that needs no commit. The load check, its wait included, is a machine check with
 no checkout precondition and runs anywhere; the report given a log file to read
 reads that file and nothing else; the stop, the person's own act on their
 account, runs anywhere; and the heartbeat needs a checkout but not a commit.
-Bare `abcd implement` and the report create
+Bare `abcd implement` is a read-only summary: the window's division mode, the
+sessions that have joined counted by role, and the claims counted by whether
+each lease still holds; its full listing shows each claim's record, lane,
+session and lease, then the window and each session. It and the report create
 nothing at all. Only joining brings a run into existence: every other writer acts
 for a session that has joined, and one invoked for a session no run holds is
 refused before anything is created — no directory, no lock, no log line.
@@ -578,6 +581,18 @@ builders' pipes hid the exit code that day and they read the gate as still runni
 under the JSON form, whose standard output stays one document, that line is the last
 on standard error.
 
+A preflight's waiter also gives up when the run it gates can no longer mint a
+receipt (iss-2612050806308979). `make preflight` hands both of its waiters, the
+first gate's and the race gate's, the state it recorded as it began, its HEAD
+and that the tree was clean, through a flag of the check's own. At every look
+the waiter reads its checkout's HEAD and status, read-only through git's
+isolated environment (no hook runs, no global or system config is read), and
+once HEAD has moved or the tree no longer matches, it gives up its place at
+once: it exits 1 with a line starting `LOAD GATE: GAVE UP` that names the old
+and new HEAD, or the first differing path, and says the run could not mint a
+receipt. A run that began dirty is not watched, and a narrow run or another
+command ignores the state.
+
 ## The implement loop
 
 Five sub-verbs drive the loop a build starts, the status, step, receipt, widen
@@ -989,7 +1004,8 @@ The heartbeat verb is an autonomous run's periodic check (iss-2611220942554289):
 before it, a run's prompt composed the check by hand every half hour, renewing
 reservations, reading each pull request and its place in the merge queue, and
 reading the free disk, and each part could drift or be skipped. The verb does
-the three deterministically and reports only what changed. It renews each of
+the three deterministically and reports only what changed, and as a fourth part
+keeps a listing of the forge. It renews each of
 the person's own live reservations of an issue or an intent held from any
 worktree of the checkout once half through its lease, with its own term,
 through the renewal from any worktree the reserve verb's renewal form uses
@@ -1005,7 +1021,14 @@ revived. It reports each tracked pull request through the land verb's state
 report (`landing.PRStates`): the account's open pull requests from the
 repository's branches and each one the last heartbeat read not yet merged or
 closed, or those named. It reads the disk against the load gate's own floor
-(`implement.DiskFloor`), and trims nothing. Its facts are kept in the local
+(`implement.DiskFloor`), and trims nothing. It lists the repository's open
+pull requests, drafts included and the person's own marked, and the merge
+queue's entries in order with their checks' state, and keeps that listing with
+the time the forge answered, under a key of its own beside the facts
+(`autonomy.ForgeListing`). A title is anyone's words, so each is cut to a fixed
+length and made safe before it is kept, and only the counts are printed, in the
+summary and in the JSON; a listing the forge does not answer is kept as not
+answered. Its facts are kept in the local
 tier (`autonomy.WriteHeartbeat`), and a change is a fact new, in another
 state, or gone (`autonomy.HeartbeatChanges`): a renewal that only moved a lease
 on is none, and a pull request reported merged or closed is not tracked again.

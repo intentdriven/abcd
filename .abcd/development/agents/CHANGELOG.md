@@ -12,6 +12,17 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-11 (the auditor's unmeetable sentence says what the loop does)
+
+### intent-auditor 0.7.1
+
+PATCH: the definition's sentence on a stated `unmeetable` said the build loop
+hands the intent back to be replanned. The loop hands the lane back as
+unachievable and starts nothing further; the replan hand-back moved to the
+draft itd-2612090409554137 when itd-50 was narrowed (dcn-2612090409472166).
+The sentence now says what the loop does. The field, the rubric, the verdicts
+and the classes are unchanged. Unmeasured, in the `0.x` band.
+
 ## 2026-12-09 (itd-50 — the auditor may judge a criterion unmeetable as written)
 
 ### intent-auditor 0.7.0
