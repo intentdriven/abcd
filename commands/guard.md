@@ -1982,11 +1982,16 @@ the string, which every shell reads alike.
 
 A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG` to a locale whose
 character set is not UTF-8, or to a value the line does not fix, is a
-**block** in every mode (`locale-not-utf8`), wherever the word stands: before
-a command, as a plain assignment, or after `export`, `declare`, `env`, `sudo`
-and the like. So is a line that sets one any other way, such as `read`,
-`printf -v`, `mapfile`, a `for` loop or `${LC_ALL:=…}`, whose value the guard
-cannot read. Under a character set such as Shift-JIS bash reads a byte of
+**block** in every mode (`locale-not-utf8`), wherever the shell takes the word
+as an assignment: before a command, as a plain assignment, or after `export`,
+`declare`, `env`, `sudo` and the like. A word that only looks like one, such
+as a `-c` string or `echo "LANG=$LANG"`, is an argument and is not read. So
+is a line that names one of them to `read`, `printf -v`, `mapfile`, a `for`
+loop or `${LC_ALL:=…}`, whose value the guard cannot read. A name the line
+reaches only through an expansion (`read "$n"`) or a nameref
+(`declare -n R=LC_ALL`) is not followed, as a script's text is not: the
+check is a filter for a mistake, not for a line built to pass it. Under a
+character set such as Shift-JIS bash reads a byte of
 0x80 or more and the backslash or quote after it as one character (zsh 5.9
 does not), so a string the guard read as quoted can end early. Leave the
 locale as it is, or set it with an assignment word to a UTF-8 locale

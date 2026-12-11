@@ -259,12 +259,17 @@ alike. A `$$` before any other byte is the pid and opens nothing.
 
 A line that sets `LC_ALL`, `LC_CTYPE` or `LANG` other than by an assignment
 word to a UTF-8 locale, `C`, `POSIX` or the empty value is refused under
-`locale-not-utf8`. The assignment words are read wherever they stand: before
-a command, or after `export`, `declare`, `typeset`, `local`, `readonly`,
-`env`, or a wrapper such as `sudo`. Any other way of setting one (`read`,
-`mapfile`, `printf -v`, a `for` or `select` name, `${NAME:=w}`, a command the
-line does not fix) is found by the guard's own list of what a line assigns,
-and refused, since the guard cannot read its value. Under a multibyte set
+`locale-not-utf8`. An assignment word is read wherever the shell takes one:
+before a command, or among the operands of `export`, `declare`, `typeset`,
+`local`, `readonly`, `let`, `env`, a wrapper such as `sudo`, or a command the
+line does not fix; a word elsewhere that only looks like one (a `-c` string,
+`echo "LANG=$LANG"`) is an argument. A name handed to `read`, `mapfile`,
+`printf -v`, a `for` or `select` loop, `${NAME:=w}` or a command the line does
+not fix is found by the guard's own list of what a line assigns, and refused,
+since the guard cannot read its value. A name reached only through an
+expansion (`read "$n"`) or a nameref (`declare -n R=LC_ALL`) is not followed,
+as a script's text is not: that is a line built to pass, outside the
+mistake-filter bound (adr-42). Under a multibyte set
 such as Shift-JIS bash reads a byte of 0x80 or more and the backslash or
 quote after it as one character (zsh 5.9 does not), so a string the guard
 reads as quoted, since it reads every line as UTF-8, can end early in bash.
