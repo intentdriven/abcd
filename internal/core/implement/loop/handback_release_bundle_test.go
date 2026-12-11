@@ -247,3 +247,36 @@ func TestARunWithoutMembersIsTombstonedAsToday(t *testing.T) {
 		t.Fatalf("a lane of one issue is tombstoned as unachievable: %q", kind)
 	}
 }
+
+// TestADiscardOfABundleHandedBackStuckReleasesPlainly: a run of three handed
+// back as stuck whose plain release of the lead did not reach origin is then
+// discarded; the discard releases the lead plainly, as the step would have,
+// with no tombstone, since the drain splits a bundle that fails as a whole.
+func TestADiscardOfABundleHandedBackStuckReleasesPlainly(t *testing.T) {
+	repo, bare := bundleRepo(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	runID := bundleRun(t, repo, now.Add(-10*time.Minute))
+	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[st.current()].Refused = &LaneRefused{Stage: string(StageImplement), Reason: "the issue finished", Count: 1, Since: now, Last: now, Final: "finished"}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	undo := refuseReservationPush(t, bare, bundleLead)
+	b := stuckBounds{refusals: PaceValue{Value: BundledStuckRefusals}, minutes: PaceValue{Value: BundledStuckMinutes}}
+	st, err := handBackStuck(repo.Root(), runID, b, now, Options{}.laneSave(true))
+	undo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := st.Lanes[0]; l.HandBack == nil || l.HandBack.Kind != HandBackStuck {
+		t.Fatalf("premise: the lane is handed back as stuck: %+v", l)
+	}
+	if r := tipOf(t, bare, bundleLead); r.released {
+		t.Fatalf("premise: the step's release of the lead did not reach origin: %+v", r)
+	}
+	if res, err := Discard(repo.Root(), runID, st.Lanes[0].ID, Options{}); err != nil || res.Stage != StageDiscarded {
+		t.Fatalf("the lane handed back stuck is discarded: %+v %v", res, err)
+	}
+	wantReleasedPlainly(t, bare, bundleIssues...)
+}

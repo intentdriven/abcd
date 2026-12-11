@@ -4,7 +4,9 @@ package loop
 
 import (
 	"bytes"
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -387,7 +389,7 @@ func TestADroppedRunWithoutMembersIsDroppedAsToday(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := dropRun(repo.Root(), start.RunID, "the record moved", "the person", bundleLead, time.Now(), Options{}); err != nil {
+	if err := dropRun(repo.Root(), start.RunID, "the record moved", "the person", bundleLead, nil, time.Now(), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	st, err := ReadState(repo.Root(), start.RunID)
@@ -400,4 +402,55 @@ func TestADroppedRunWithoutMembersIsDroppedAsToday(t *testing.T) {
 	if st.LeadHandBack != nil || st.hasMembers() {
 		t.Fatalf("a run without members records no issue's hand-back of its own: %+v", st.LeadHandBack)
 	}
+}
+
+// TestATakeUpHoldWhoseReleaseFailedIsReleasedWhenTheBundleIsSplit (step 5): a
+// bundle's take-up holds the lead again, backs off on a member another person
+// reserved, and its plain release of the lead does not reach origin. The drop
+// keeps that hold on the run, so the release the drain makes as it splits the
+// lane (releaseHandedBack) releases the lead plainly rather than leaving it to
+// lapse.
+func TestATakeUpHoldWhoseReleaseFailedIsReleasedWhenTheBundleIsSplit(t *testing.T) {
+	repo, bare, runID, c := bundleDrainLane(t)
+	tm := newTerminal(repo.Root(), TerminalOptions{Options: Options{Now: c.now}})
+	tm.letGoForLimit(runID)
+	q := otherCopy(t, bare, quinnEmail)
+	if _, err := claim.Reserve(q, claim.Request{Record: bundleThree, Footprint: []string{"docs/c.md"}}, as(t, q, clockAt(c.t))); err != nil {
+		t.Fatalf("Q reserves %s: %v", bundleThree, err)
+	}
+	c.t = c.t.Add(time.Minute)
+	// Origin takes the take-up's hold of the lead and refuses every later
+	// push to it: the hold's release.
+	hook := filepath.Join(bare, "hooks", "pre-receive")
+	seen := filepath.Join(t.TempDir(), "seen")
+	script := fmt.Sprintf("#!/bin/sh\nwhile read old new ref; do [ \"$ref\" = \"%s%s\" ] && { [ -f %q ] && { echo 'releases of the lead are closed' >&2; exit 1; }; touch %q; }; done\nexit 0\n",
+		claim.RefPrefix, bundleLead, seen, seen)
+	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := reserveResumed(repo.Root(), &StartResult{RunID: runID}, tm.takeUpOptions())
+	if rerr := os.Remove(hook); rerr != nil {
+		t.Fatal(rerr)
+	}
+	r, ok := AsRefusal(err)
+	if !ok || !r.Contention || r.takeUpIssue != bundleThree {
+		t.Fatalf("premise: the take-up backs off on %s: %v", bundleThree, err)
+	}
+	if tip := tipOf(t, bare, bundleLead); tip.released {
+		t.Fatalf("premise: the take-up's release of the lead did not reach origin: %+v", tip)
+	}
+	run, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm.dropLane(run, r)
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(st.recordedHolds(), bundleLead) {
+		t.Fatalf("the dropped run keeps the hold whose release failed: %v", st.recordedHolds())
+	}
+	releaseHandedBack(repo.Root(), st, *st.Lanes[0].HandBack, c.now())
+	wantReleasedPlainly(t, bare, bundleLead)
 }

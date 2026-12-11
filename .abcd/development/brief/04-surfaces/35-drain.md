@@ -300,7 +300,8 @@ sets the key.
 The lane carries its members on its run and records them on the drain's
 state as the lane's `bundle`. A member the receipt hands back alone is routed
 as a lane's hand-back of its kind while the others go on. A bundle that fails
-as a whole, its fix rounds spent or stuck, is split, not routed
+as a whole, its fix rounds spent, stuck, or its receipt standing past a late
+writer, is split, not routed
 (spc-2611201455051897 step 5): the step that hands it back releases every
 issue it still holds plainly, with no tombstone, and the drain marks the
 lane's `split`, keeps every judgement, so none is asked again for the same

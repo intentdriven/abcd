@@ -4166,7 +4166,7 @@ func dropMovedRun(repoRoot string, run State, why, issue string, now time.Time, 
 			return why, err
 		}
 	}
-	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, issue, now, o)
+	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, issue, nil, now, o)
 }
 
 // retryLetGoRelease is dropMovedRun's retry of id's own let-go release, its reason why
@@ -5194,7 +5194,7 @@ func (t *terminal) dropLane(run State, r *Refusal) {
 	if r.takeUpIssue != "" {
 		on = r.takeUpIssue
 	}
-	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(on), r.takeUpIssue, t.now(), t.o.Options))
+	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(on), r.takeUpIssue, r.takeUpLeft, t.now(), t.o.Options))
 }
 
 // sayDropped says what became of dropping run's lane for reason.
@@ -5241,11 +5241,14 @@ func (t *terminal) issueIsWith(key string) string {
 // In a run with members whose take-up stopped at issue, the drop is recorded on that issue
 // alone first, as the lead's or its member's own hand-back, with the kind, reason and home a
 // dropped lane carries, and a line naming it; every member's reservation is cleared with the
-// run's, since the take-up released what it had held again before it refused. The drain then
+// run's, since the take-up released what it had held again before it refused, but for each
+// hold in left, one the take-up made fresh whose release did not reach origin: that one is
+// kept on the run with its reservation line and its failed release's, so the release the
+// drain makes as it splits the lane (releaseMembersHandedBack) tries it again. The drain then
 // routes that issue alone, as a dropped lane of one issue, and splits the rest, taking each up
 // again on its own (spc-2611201455051897 step 5, dcn-2611201534051375). A run without
 // members, or an issue the run no longer carries, is dropped as before.
-func dropRun(repoRoot, runID, why, whose, issue string, now time.Time, o Options) error {
+func dropRun(repoRoot, runID, why, whose, issue string, left []takeUpHold, now time.Time, o Options) error {
 	reason := termsafe.Sanitize(fsutil.RedactHome(why))
 	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		i := st.current()
@@ -5275,6 +5278,18 @@ func dropRun(repoRoot, runID, why, whose, issue string, now time.Time, o Options
 		st.ReservedAt = nil
 		for m := range st.Bundle {
 			st.Bundle[m].ReservedAt = nil
+		}
+		for _, h := range left {
+			if h.at == nil || !st.hasMembers() || !st.covers(h.id) {
+				continue
+			}
+			if m := st.member(h.id); m >= 0 {
+				st.Bundle[m].ReservedAt = h.at
+			} else {
+				st.ReservedAt = h.at
+			}
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReservation, Note: h.held, Issue: h.id},
+				Entry{At: now, Stage: StageReservationReleaseFailed, Note: h.failed, Issue: h.id})
 		}
 		st.UpdatedAt = now
 		return true, nil

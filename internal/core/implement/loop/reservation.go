@@ -1169,6 +1169,13 @@ func tellHeldAgain(res *StartResult, st State, made []heldAgain) {
 	}
 }
 
+// takeUpHold is a hold a stopped take-up made fresh and could not release:
+// the issue, when it was made, its reservation line and its failed release's.
+type takeUpHold struct {
+	id, held, failed string
+	at               *time.Time
+}
+
 // heldAgain is one issue a take-up held again, and the act that held it.
 type heldAgain struct {
 	id string
@@ -1178,9 +1185,11 @@ type heldAgain struct {
 // stoppedTakeUp is a take-up of a run with members that met err holding id again:
 // every reservation made fresh in the call (made) is released plainly first, and the
 // refusal is then returned naming id, with every flag a caller routes it by kept. A
-// fresh hold whose release did not reach origin is named with when its lease lapses.
+// fresh hold whose release did not reach origin is named with when its lease lapses, and
+// carried on the refusal (takeUpLeft) for a drop to keep on the run.
 func stoppedTakeUp(repoRoot string, st State, id string, err error, made []heldAgain, now time.Time) error {
 	var released, left []string
+	var kept []takeUpHold
 	for _, h := range made {
 		if !h.r.fresh {
 			continue
@@ -1189,6 +1198,7 @@ func stoppedTakeUp(repoRoot string, st State, id string, err error, made []heldA
 		if failed {
 			tail, _, _ := lapseTail(repoRoot, st.forIssue(h.id), now)
 			left = append(left, clause+tail)
+			kept = append(kept, takeUpHold{id: h.id, at: h.r.at, held: h.r.note, failed: clause + tail})
 			continue
 		}
 		released = append(released, h.id)
@@ -1204,6 +1214,7 @@ func stoppedTakeUp(repoRoot string, st State, id string, err error, made []heldA
 	}
 	out.Reason = fmt.Sprintf("the take-up of %s's run stopped at %s, %s: %s", st.Key, id, what, rf.Reason)
 	out.takeUpIssue = id
+	out.takeUpLeft = kept
 	for _, l := range left {
 		out.Reason += "; " + l
 	}

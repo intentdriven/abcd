@@ -136,6 +136,12 @@ type Refusal struct {
 	// drain routes it alone and splits the rest (spc-2611201455051897 step 5);
 	// "" for a run without members and for every other refusal.
 	takeUpIssue string
+	// takeUpLeft is each hold a take-up of a run with members made fresh and
+	// whose plain release did not reach origin before it refused
+	// (stoppedTakeUp). A drive that drops the lane keeps each on the run
+	// (dropRun), so the release the drain makes as it splits the lane
+	// (releaseHandedBack) tries it again rather than leaving it to lapse.
+	takeUpLeft []takeUpHold
 	// recordAbsent marks runFootprint's refusal of an issue whose record is in no
 	// status folder of the checkout, nor of origin's default branch as last fetched,
 	// which the landing meets as it reserves the lane's whole found_at again
