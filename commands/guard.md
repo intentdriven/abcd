@@ -1980,14 +1980,19 @@ it, and bash 3.2 either by where it stands, so text one shell reads as quoted
 another runs as commands. Write `"$$"'…'`, the pid in double quotes and then
 the string, which every shell reads alike.
 
-A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG`, before a command, as
-a plain assignment, or through `export`, `declare`, `env` and the like, to a
-locale whose character set is not UTF-8, or to a value the line does not fix,
-is a **block** in every mode (`locale-not-utf8`): under a character set such
-as Shift-JIS a shell reads a byte of 0x80 or more and the backslash or quote
-after it as one character, so a string the guard read as quoted can end early.
-Leave the locale as it is, or set it to a UTF-8 locale (`C.UTF-8`,
-`en_US.UTF-8`), `C` or `POSIX`.
+A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG` to a locale whose
+character set is not UTF-8, or to a value the line does not fix, is a
+**block** in every mode (`locale-not-utf8`), wherever the word stands: before
+a command, as a plain assignment, or after `export`, `declare`, `env`, `sudo`
+and the like. So is a line that sets one any other way, such as `read`,
+`printf -v`, `mapfile`, a `for` loop or `${LC_ALL:=…}`, whose value the guard
+cannot read. Under a character set such as Shift-JIS bash reads a byte of
+0x80 or more and the backslash or quote after it as one character (zsh 5.9
+does not), so a string the guard read as quoted can end early. Leave the
+locale as it is, or set it with an assignment word to a UTF-8 locale
+(`C.UTF-8`, `en_US.UTF-8`), `C` or `POSIX`. A script that saves the locale
+and later restores it from a variable is refused when it runs, since the
+restored value is one the guard does not fix.
 
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,

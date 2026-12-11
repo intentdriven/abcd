@@ -257,14 +257,19 @@ and `${…}`, so no one reading is safe (dcn-2612112130439811, correcting
 dcn-2612111956572203). The refusal names `"$$"'…'`, which every shell reads
 alike. A `$$` before any other byte is the pid and opens nothing.
 
-A line that sets `LC_ALL`, `LC_CTYPE` or `LANG` (before a command, as a plain
-assignment, or as an operand of `export`, `declare`, `typeset`, `local`,
-`readonly` or `env`) to a locale whose character set is not UTF-8, or to a
-value the line does not fix, is refused under `locale-not-utf8`. Under a
-multibyte set such as Shift-JIS a byte of 0x80 or more and the backslash or
-quote after it read as one character, so a string the guard reads as quoted,
-since it reads every line as UTF-8, can end early in the shell. A UTF-8
-locale, `C`, `POSIX` and the empty value pass.
+A line that sets `LC_ALL`, `LC_CTYPE` or `LANG` other than by an assignment
+word to a UTF-8 locale, `C`, `POSIX` or the empty value is refused under
+`locale-not-utf8`. The assignment words are read wherever they stand: before
+a command, or after `export`, `declare`, `typeset`, `local`, `readonly`,
+`env`, or a wrapper such as `sudo`. Any other way of setting one (`read`,
+`mapfile`, `printf -v`, a `for` or `select` name, `${NAME:=w}`, a command the
+line does not fix) is found by the guard's own list of what a line assigns,
+and refused, since the guard cannot read its value. Under a multibyte set
+such as Shift-JIS bash reads a byte of 0x80 or more and the backslash or
+quote after it as one character (zsh 5.9 does not), so a string the guard
+reads as quoted, since it reads every line as UTF-8, can end early in bash.
+The stated cost: a script that saves the locale and restores it from a
+variable is refused when it runs (dcn-2612112130439811).
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
