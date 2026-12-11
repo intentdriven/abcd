@@ -261,9 +261,15 @@ line naming the provider, and an interrupt during the paste restores the
 terminal and writes nothing. White space at either end of the key, which a
 paste or a pipe carries, is trimmed and said in one grey line; white space
 inside it is still refused (iss-2612111650057157). With the keychain chosen
-and an item already saved there under the provider's name, a terminal setup
-asks for no key: it uses the saved one, says it is saved, and asks for a fresh
-paste only when the service refuses it. For the same reason the walkthrough is this
+and an item already saved there under the credential's name, a terminal setup
+offers a choice between that key, named with the host it would be sent to,
+and a new paste, opening on the paste: the saved key is used only when the
+person picks it, and one that another configured provider reads is never
+offered. Off a terminal, and in the JSON form, a saved key is never reused.
+A new key that would replace the saved one, and a saved key the service
+refuses, ask whether to replace it; only the person's yes at their own
+terminal lets the verified new key replace the item, and a no ends the setup
+naming the credential walkthrough. For the same reason the walkthrough is this
 sub-verb, which the person runs, rather than a question the install pass asks:
 declining is not running it, and changes nothing.
 
@@ -283,11 +289,17 @@ the key lives, the key, the model, and the uses. Each screen draws the answers
 so far as a grey tree above the question, a value given on the command line
 marked with where it came from, and the step being asked in blue; going back
 returns to the step asked before with the later answers kept, and going back
-from the first cancels with nothing written. Keys typed ahead are dropped as
+from the first cancels with nothing written. Going back works at the key
+paste too, where a lone escape means back and a paste that begins with one
+keeps every byte. An answer changed after going back clears what rested on
+it: a new kind of service asks again for where it is, where the key lives and
+the model; a new key home asks again for the key; a new address asks again
+for the model. Keys typed ahead are dropped as
 each question appears, and ENTER is ignored for its first 300 ms, so
 a burst of ENTERs answers one question. A verification refused for its model
-asks for another model, and one refused for its key asks for the key again,
-every other answer kept; off a terminal either refusal ends the setup naming
+asks for another model, and a key refused at the model list or at the
+verification asks for the key again, every other answer kept, the service's
+own reason shown beneath; off a terminal either refusal ends the setup naming
 the model and the address asked.
 
 After the verification the setup asks what the provider should do: cold
@@ -300,7 +312,12 @@ it take, so intent audits and release notes go to a keyless provider alone.
 The setup ends on a short screen (iss-2612111654587344): the provider ready,
 which model answered and how fast, one line per use, and the command that
 changes the uses later, which on a provider already configured changes its
-uses alone, with no key asked and no call made.
+uses alone, with no key asked and no call made. Going back from the uses takes
+back the block the setup wrote and returns to the model, the choices kept.
+Which work goes to a provider is the person's own choice, so the uses are
+taken only at a terminal: off one, naming them is refused and nothing is
+written. A use a provider holding a key cannot take is refused before the key
+is read.
 
 A setup of the `vertex` kind (Gemini on Vertex AI reached with a Vertex API
 key, itd-2612081243126597) takes the Google Cloud project and a

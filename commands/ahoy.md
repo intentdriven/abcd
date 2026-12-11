@@ -1795,10 +1795,18 @@ Enter. It is never shown.", and reads the key with echo off. White space a
 paste or a pipe carries at either end of the key is trimmed, and one grey line
 says so; white space inside the key is still refused. An empty paste is
 refused as an empty pipe is. At a terminal, with the keychain chosen and an
-item already saved there under the provider's name (a setup whose
-configuration was removed by hand leaves one), no key is asked for: the Key
-row reads `saved · in macOS keychain`, the saved key is the one listed with
-and verified, and a refusal of it asks for a fresh paste as below. It verifies the provider with a call to the first model listed,
+item already saved there under the credential's name (a setup whose
+configuration was removed by hand leaves one), the key step is a choice:
+"Use the key saved as <name> (sent to <host>)", naming the host the key will
+go to, or "Paste a new key", which the list opens on. The saved key is used
+only when the person picks it. A credential another configured provider's
+block reads is never offered. Off a terminal, and with `--json`, a saved key
+is never reused: the key comes on stdin. A new key that would replace the
+saved one asks "Replace the key saved as <name>? (y/N)" before anything is
+sent, and so does a saved key the service refuses (HTTP 401 or 403). Only a
+yes at the person's own terminal lets the verified new key replace the item;
+a no ends the run, naming `abcd ahoy credential <name>`, which says where
+the key lives and how to change it. It verifies the provider with a call to the first model listed,
 asked once more on the usage refusal below, and only when the verification succeeds keeps the key in that home and writes the
 provider block (the base URL, the key's name and the models, the allowlist)
 into `~/.abcd.noindex/config.json`. Nothing goes into the repository or the harness's
@@ -1884,7 +1892,13 @@ value a flag gave with the flag beside it, and the step being asked in blue. A
 choice is the arrow-key list (↑↓ to move, ENTER to choose, typing to narrow,
 and a row to type another value), a text a typed line, the key hidden. ESC
 goes back to the step asked before, the later answers kept; at the first step
-asked it cancels, and nothing is written. Keys typed ahead are dropped as
+asked it cancels, and nothing is written. ESC alone at the key paste goes
+back too; a paste that begins with an escape sequence stays part of the
+paste. An answer changed after going back clears the answers that rested on
+it: a new kind of service asks again for its address or its project and
+location, where the key lives, the variable, the key and the model; a new
+key home asks again for the variable and the key; a new address asks again
+for the model. Keys typed ahead are dropped as
 each question appears, and ENTER is ignored for its first 300 ms, so a burst
 of ENTERs answers one question, not several.
 
@@ -1907,9 +1921,10 @@ command in a terminal to pick there.
 At a terminal, a verification the service refuses for its model (HTTP 404)
 says the model is not available there and asks for another, the key and every
 other answer kept; one refused for its key (HTTP 401 or 403, or Vertex's 400
-`API_KEY_INVALID`) asks for the key again, the rest kept. Off a terminal either
-refusal ends the run, naming the model and the address asked, and nothing is
-written.
+`API_KEY_INVALID`), at the model list or at the verification, asks for the
+key again, the rest kept. Each such line has the service's own reason, if it
+gave one, in grey beneath it. Off a terminal either refusal ends the run,
+naming the model and the address asked, and nothing is written.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
@@ -1924,13 +1939,21 @@ self-contained agents, so intent audits and release notes are offered to a
 provider set up with `--home none` alone. The end screen says the provider is
 ready, which model answered and how fast, one line per use, and the
 `--use` command that changes them; ESC there goes back to the uses, the ticks
-kept, and the file always matches the screen the run ends on. `--use <list>`
-(`readings`, `audits`, `notes`, `drain`, comma-separated; `none` clears them)
-answers the step without asking, and on a provider already configured changes
-only its uses: no key is asked and no call is made.
+kept, and the file always matches the screen the run ends on. ESC at the uses
+step takes back the block this run wrote and returns to the model, or to the
+step asked before it, with the ticks kept for when the uses are asked again.
+`--use <list>` (`readings`, `audits`, `notes`, `drain`, comma-separated;
+`none` clears them) answers the step without asking, and on a provider already
+configured changes only its uses: no key is asked and no call is made. Which
+work goes to a provider is the person's own choice, so `--use` is taken only
+at a terminal: off one it is refused with exit 2 and nothing written. **Never
+run `--use` yourself**; give the person the command to run in their own
+terminal. A use a provider holding a key cannot take is refused before the key
+is read or any call made.
 
-The key is read from stdin and nowhere else: piped, or at a terminal on hidden
-input, never echoed. Ctrl-C during the paste exits 130, the terminal restored
+The key is read from stdin, or taken from the keychain when the person picks
+the saved key at their terminal, and nowhere else: piped, or at a terminal on
+hidden input, never echoed. Ctrl-C during the paste exits 130, the terminal restored
 and nothing written. **Never ask the person for the key and never pass it
 yourself**: it would enter this conversation. Give them the command to run in
 their own terminal, where they paste the key on hidden input or pipe it in from
