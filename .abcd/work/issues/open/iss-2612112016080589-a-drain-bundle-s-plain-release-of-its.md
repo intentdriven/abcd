@@ -4,7 +4,7 @@ id: "iss-2612112016080589"
 slug: "a-drain-bundle-s-plain-release-of-its"
 severity: "minor"
 category: "bug"
-source: "user-observation"
+source: "review-followup"
 found_during: "review of drain-bundle step 5 fix round"
 origin: researcher-authored
 production_mode: hand-written

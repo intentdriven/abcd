@@ -4,7 +4,7 @@ id: "iss-2612112157574002"
 slug: "the-shell-guard-does-not-see-a-glob-used"
 severity: "minor"
 category: "bug"
-source: "user-observation"
+source: "review-followup"
 found_during: "needs step 2 fix round (run-2612111509175903)"
 origin: researcher-authored
 production_mode: hand-written

@@ -4,7 +4,7 @@ id: "iss-2612112144233474"
 slug: "a-resumed-build-verifies-a-landed-line"
 severity: "minor"
 category: "tech-debt"
-source: "user-observation"
+source: "review-followup"
 found_during: "review of the resume-1211 fix round"
 origin: researcher-authored
 production_mode: hand-written
