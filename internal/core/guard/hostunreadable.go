@@ -98,6 +98,12 @@ const ansiCControlEntryID = "ansi-c-control-escape"
 
 const familyAnsiCControl = "ANSI-C string with an escape the shells decode apart"
 
+// pidQuoteEntryID is the reserved id a quote straight after `$$` is refused
+// under (pidQuoteAt). No registry entry may claim it.
+const pidQuoteEntryID = "pid-before-quote"
+
+const familyPidQuote = "quote straight after the shell's pid"
+
 // ansiCKind is what decodeAnsiCQuote found in an ANSI-C string that bash and
 // zsh read differently.
 type ansiCKind int
@@ -106,6 +112,9 @@ const (
 	ansiCPlain ansiCKind = iota
 	ansiCNul
 	ansiCControl
+	// ansiCPidQuote is a `'` straight after `$$` (pidQuoteAt), which the
+	// shells read as a plain string or as an ANSI-C one by shell and place.
+	ansiCPidQuote
 )
 
 // hostUnreadableShape is one shape the guard refuses where a shell expands it.
@@ -194,6 +203,14 @@ var hostUnreadableShapes = []hostUnreadableShape{
 			"an escaped backslash, quote or `?`, and an octal or `\\x` escape below 0x80, " +
 			"and any other (`\\cX`, an unknown one such as `\\-`, `\\x` with no digit, `\\u` and `\\U`, a byte of 0x80 or more) " +
 			"is decoded by one shell and kept, cut at a NUL or read by the locale in another, so the shells hand on different words."},
+	{decoded: ansiCPidQuote, form: "$$'…'", name: "quote straight after `$$`, the shell's pid,",
+		posix:   "`\"$$\"'…'`, the pid in double quotes and then the string, which every shell reads alike",
+		example: `/bin/echo $$'x'`,
+		id:      pidQuoteEntryID,
+		family:  familyPidQuote,
+		why: "is read differently by the shells: bash 5.3 reads the pid and then a plain single-quoted string, " +
+			"zsh 5.9 the pid and then an ANSI-C string, whose `\\'` does not end it, and bash 3.2 one or the other by where it stands, " +
+			"so text one shell reads as quoted another runs as commands."},
 }
 
 // ansiCShape is one more than the index in hostUnreadableShapes of the
@@ -223,6 +240,8 @@ func ansiCShapeIn(text string, inDouble bool) int {
 			i++
 		case c == '"':
 			dq = !dq
+		case c == '$' && (!dq || inDouble) && pidQuoteAt(text, i):
+			return ansiCShape(ansiCPidQuote)
 		case c == '$' && (!dq || inDouble) && dollarThen(text, i, '\'') >= 0:
 			_, _, next, kind, err := decodeAnsiCQuote(text, dollarThen(text, i, '\'')+1)
 			if err != nil {
@@ -338,14 +357,16 @@ func dollarThen(line string, i int, b byte) int {
 }
 
 // pidSecond reports whether the `$` at line[i] is the second of a `$$`, the
-// shell's pid, which bash and zsh read before whatever follows it: `$$'…'`
-// is the pid and a plain single-quoted string, never a `$` and an ANSI-C
-// string, so its `\'` does not carry the string on; `$${X}` is the pid and
-// the text `{X}` (dcn-2612111956572203). The `$`s before it, past the
-// backslash-newlines bash drops, pair from the first one no backslash
-// escapes: `\$$'…'` is a `$` and an ANSI-C string, `$$$'…'` the pid and one.
-// It is asked only where the byte after the `$` already matched, so a run of
-// `$`s is walked once for each byte that ends one.
+// shell's pid, which bash and zsh read before a `(`, `{`, `"`, `!` or `[`
+// after it: `$${X}` is the pid and the text `{X}` in every shell, so such a
+// `$` opens nothing there (dcn-2612111956572203). A `'` after it is not read
+// alike: zsh, and bash 3.2 inside `$(…)` and `${…}`, read the pid and an
+// ANSI-C string where bash 5.3 reads a plain one, so pidQuoteAt refuses it
+// (dcn-2612112130439811). The `$`s before it, past the backslash-newlines bash
+// drops, pair from the first one no backslash escapes: `\$$'…'` is a `$` and
+// an ANSI-C string, `$$$'…'` the pid and one. It is asked only where the
+// byte after the `$` already matched, so a run of `$`s is walked once for
+// each byte that ends one.
 func pidSecond(line string, i int) bool {
 	n := 0
 	for p := i - 1; ; p-- {
@@ -357,6 +378,18 @@ func pidSecond(line string, i int) bool {
 		}
 		n++
 	}
+}
+
+// pidQuoteAt reports whether the `$` at line[i] closes a `$$` and a `'`
+// follows it, past the backslash-newlines bash drops: a quote the shells
+// read apart (pidSecond), refused under pidQuoteEntryID wherever an ANSI-C
+// string would be read. `"$$"'…'` is the pid and a plain string in each.
+func pidQuoteAt(line string, i int) bool {
+	if i >= len(line) || line[i] != '$' {
+		return false
+	}
+	k := pastJoins(line, i+1)
+	return k < len(line) && line[k] == '\'' && pidSecond(line, i)
 }
 
 // dollarArithAt is the index of the first `(` of a `$((` whose `$` is
@@ -446,6 +479,9 @@ func hostUnreadableInWord(word string) int {
 		case c == '"':
 			inDouble = !inDouble
 		case c == '\'' && !inDouble:
+			if i > 0 && pidQuoteAt(word, i-1) {
+				return ansiCShape(ansiCPidQuote)
+			}
 			ansi := i > 0 && b[i-1] == '$'
 			j := i + 1
 			for ; j < len(b) && b[j] != '\''; j++ {

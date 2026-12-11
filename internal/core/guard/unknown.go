@@ -851,6 +851,11 @@ func readPattern(p string, replacement, quoted bool) patternShape {
 		case c == '$' && !dq && i+1 < len(p) && p[i+1] == '"':
 			i++
 		case c == '$' && !dq && i+1 < len(p) && p[i+1] == '\'':
+			if pidSecond(p, i) {
+				// A `'` straight after `$$`, read apart by the shells
+				// (pidQuoteAt).
+				return unread()
+			}
 			k := i + 2
 			for k < len(p) && p[k] != '\'' {
 				if p[k] == '\\' {
@@ -1091,6 +1096,11 @@ func spellWord(w string, depth int, split bool) []string {
 			i += 2
 		case c == '$' && i+1 < len(w) && strings.IndexByte("$?#", w[i+1]) >= 0:
 			// A number, never empty, which no path an entry names can be.
+			// A `'` straight after `$$` is read apart by the shells
+			// (pidQuoteAt): the word is past the bound, which refuses.
+			if w[i+1] == '$' && i+2 < len(w) && w[i+2] == '\'' {
+				return []string{spellCapped}
+			}
 			word = append(word, w[i:i+2]...)
 			i += 2
 		case c == '$':

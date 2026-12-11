@@ -1740,6 +1740,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					return at + 1
 				}
 				at += 2
+			case pidQuoteAt(line, at):
+				// A `'` straight after `$$` ends where the shell running it
+				// says (pidQuoteAt): the target is not read past it.
+				unread()
+				return len(line)
 			case dollarThen(line, at, '\'') >= 0:
 				j := dollarThen(line, at, '\'') + 1
 				for j < len(line) && line[j] != '\'' {
@@ -2277,6 +2282,15 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			noteTargetShape(opEnd, i)
 			addRedirect(-1, line[pos:opEnd], line[opEnd:i])
 			lastList = false
+		case pidQuoteAt(line, i):
+			// A `'` straight after `$$`: the shells read the pid and then a
+			// plain string or an ANSI-C one, by shell and place, so the line
+			// is refused (pidQuoteEntryID). The rest is read as bash 5.3 reads
+			// it, a `$` of the pid and then a single-quoted string.
+			noteAnsiCShape(ansiCShape(ansiCPidQuote))
+			addCur([]byte{c}, wordStruct)
+			lastList = false
+			i++
 		case dollarThen(line, i, '\'') >= 0:
 			// bash ANSI-C quoting: $'...' contributes its escape-decoded body to
 			// the SAME word, exactly as '...' contributes its raw body. Without
@@ -3091,6 +3105,10 @@ func closingParenMode(line string, i int, budget *int, arith bool) int {
 		case c == '\\':
 			i += 2
 			continue
+		case pidQuoteAt(line, i):
+			// A `'` straight after `$$` ends where the shell running it says
+			// (pidQuoteAt), so the span is not read.
+			return closeUnread
 		case dollarThen(line, i, '\'') >= 0:
 			// A `$'…'` string, `$\⏎'…'` too, ends at the first quote no
 			// backslash escapes.
@@ -3397,6 +3415,10 @@ func closingDolBrace(line string, i int, budget *int) int {
 			continue
 		case c == '}':
 			return i
+		case pidQuoteAt(line, i):
+			// A `'` straight after `$$` ends where the shell running it says
+			// (pidQuoteAt), so the span is not read.
+			return closeUnread
 		case c == '\'' || dollarThen(line, i, '\'') >= 0:
 			// `$\⏎'…'` is `$'…'`, `$\⏎(` is `$(` and `$\⏎{` is `${` as
 			// bash reads them.
