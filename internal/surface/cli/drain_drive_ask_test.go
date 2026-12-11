@@ -124,18 +124,37 @@ func TestAnInterruptOpensTheQuestionOverAnOpenedRun(t *testing.T) {
 }
 
 // TestAStopSetOffersStopNowAndKeepGoingOnTheBoard: while a stop after the run
-// in hand is set the board's key line offers k and n; k withdraws the stop and
-// n makes it now.
+// in hand is set the board offers n, which opens the stop question; there k
+// withdraws the stop and y makes it now. n twice, or k on the lanes list,
+// applies nothing.
 func TestAStopSetOffersStopNowAndKeepGoingOnTheBoard(t *testing.T) {
 	s, vt, st := askScreen(t)
-	s.state(loop.DriveState{State: "working", StopAfter: &loop.AfterLaneAsk{Source: loop.AfterLaneKeys, At: s.now()}})
-	if !screenHolds(vt, "k keep going   n stop now") {
-		t.Fatalf("a stop set offers no keep going and stop now:\n%s", strings.Join(vt.screen(), "\n"))
+	at := s.now()
+	s.mu.Lock()
+	s.now = func() time.Time { return at }
+	s.mu.Unlock()
+	step := func(key string) {
+		at = at.Add(time.Second)
+		s.typed([]byte(key))
 	}
-	s.typed([]byte("k"))
-	s.typed([]byte("n"))
+	s.state(loop.DriveState{State: "working", StopAfter: &loop.AfterLaneAsk{Source: loop.AfterLaneKeys, At: at}})
+	if !screenHolds(vt, "n stop now or keep going") {
+		t.Fatalf("a stop set offers no stop now or keep going:\n%s", strings.Join(vt.screen(), "\n"))
+	}
+	for _, key := range []string{"k", "n", "n", "n"} {
+		step(key)
+	}
+	if got := st.kinds(); len(got) != 0 {
+		t.Fatalf("k, then n three times, applied %v", driveKindWords(got))
+	}
+	if !screenHolds(vt, "ESC back   y stop all   k keep going") {
+		t.Fatalf("n did not open the stop question with k to keep going:\n%s", strings.Join(vt.screen(), "\n"))
+	}
+	step("k")
+	step("n")
+	step("y")
 	if got := strings.Join(driveKindWords(st.kinds()), ","); got != "keep-going,now" {
-		t.Fatalf("k then n applied %s", got)
+		t.Fatalf("k at the question, then n and y, applied %s", got)
 	}
 }
 
@@ -145,7 +164,7 @@ func TestAStopSetOffersStopNowAndKeepGoingOnTheBoard(t *testing.T) {
 // a move: the stop still holds, its keys are still offered, and the paste is
 // said to be ignored.
 func TestAPasteNeverWithdrawsOrMakesAStop(t *testing.T) {
-	for _, paste := range []string{"ok", "jk", "kj", "kn", "nk", "kk"} {
+	for _, paste := range []string{"on", "jn", "nj", "kn", "nk", "nn"} {
 		t.Run(paste, func(t *testing.T) {
 			s, vt, st := askScreen(t)
 			s.state(loop.DriveState{State: "working", StopAfter: &loop.AfterLaneAsk{Source: loop.AfterLaneKeys, At: s.now()}})
@@ -153,7 +172,7 @@ func TestAPasteNeverWithdrawsOrMakesAStop(t *testing.T) {
 			if got := st.kinds(); len(got) != 0 {
 				t.Fatalf("the paste %q applied %v", paste, driveKindWords(got))
 			}
-			if !screenHolds(vt, "k keep going   n stop now") {
+			if !screenHolds(vt, "n stop now or keep going") {
 				t.Fatalf("after the paste %q the stop is no longer offered:\n%s", paste, strings.Join(vt.screen(), "\n"))
 			}
 			if !screenHolds(vt, "keys came together and were ignored") && !screenHolds(vt, "keys ignored") {

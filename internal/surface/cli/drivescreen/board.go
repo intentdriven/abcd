@@ -305,10 +305,10 @@ func (f Frame) BoardLines(m *Model, h BoardHead, selected string, now time.Time,
 }
 
 // stopAfterNote is the line a stop after the lanes in hand sets over the
-// hints: k withdraws it, and n makes it now.
+// hints: n opens the stop question, where y makes it now and k withdraws it.
 func (f Frame) stopAfterNote() Line {
 	return Line{{boardIndent, Style{}}, {f.Glyph(MarkYours) + " ", roleYours}, {"stopping after the lanes in hand", Style{}},
-		{"   ", Style{}}, {"k", KeyStyle}, {" keep going", Grey}, {"   ", Style{}}, {"n", KeyStyle}, {" stop now", Grey}}
+		{"   ", Style{}}, {"n", KeyStyle}, {" stop now or keep going", Grey}}
 }
 
 // StartingLines is the start-up before the first lane opens, under the plan

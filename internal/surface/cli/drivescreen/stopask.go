@@ -8,10 +8,12 @@ package drivescreen
 // the view, whose own key hints drop to faint while it waits:
 //
 //	Stop all lanes? Each lane stops at its next safe point; its worktree is kept.
-//	y stop all   n keep going
+//	ESC keep going   y stop all
 //
-// y stops the drive now; n, k, ESC or C-g closes the question; a, which the
-// help lists, stops the drive after the lanes in hand. A stop's key that came
+// y stops the drive now; n, ESC or C-g closes the question; a, which the
+// help lists, stops the drive after the lanes in hand. While a stop after the
+// lanes in hand is set, the question offers k too, which withdraws it, and ESC
+// goes back with the stop still set; otherwise k closes it as ESC does. A stop's key that came
 // in a read of several keys, or too soon after the key before it, is not
 // taken, and one line asks for it again; a read of several keys says they
 // were ignored. The plain look reads no key, so it has no question. Every
@@ -32,10 +34,12 @@ func (f Frame) StopQuestion(m *Model) StopQuestion {
 	}
 	f.hush = false
 	note := "Each lane stops at its next safe point; its worktree is kept."
+	keys := [][2]string{{"ESC", "keep going"}, {"y", "stop all"}}
 	if m.State.StopAfter != nil {
 		note = "A stop after the lanes in hand is set; this stops them now, their worktrees kept."
+		keys = [][2]string{{"ESC", "back"}, {"y", "stop all"}, {"k", "keep going"}}
 	}
-	ls := f.promptLines("Stop all lanes?", note, [2]string{"ESC", "keep going"}, [2]string{"y", "stop all"})
+	ls := f.promptLines("Stop all lanes?", note, keys...)
 	return StopQuestion{Over: f.FitLine(ls[0], f.Room()), Keys: f.FitLine(ls[1], f.Room())}
 }
 
@@ -44,7 +48,7 @@ func (f Frame) StopQuestion(m *Model) StopQuestion {
 var againWhat = map[string]string{
 	"y":       "to stop all",
 	"a":       "to stop after the lanes in hand",
-	"n":       "to stop now",
+	"n":       "to ask whether to stop",
 	"k":       "to keep going",
 	"q":       "to ask whether to stop",
 	"C-x C-c": "to ask whether to stop",

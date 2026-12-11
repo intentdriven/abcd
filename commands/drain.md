@@ -911,10 +911,11 @@ changes nothing where that stop is already set. The second is a stop now, and sa
 to kill; the drive exits 130 once that stop is done. Any signal after that kills the
 running agent's process group and exits at once, with exit 130, naming when the
 reservation lapses. Where the drive reads keys, `q` on the board or an interrupt from
-any view asks whether to stop after the lane in hand (`a`), now (`n`), or not at all
-(`k`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there exits 0.
-While a stop after the lane is set, the board's `n` stops now and its `k` withdraws the
-stop. An answer that comes within a tenth of a second of the key before it, or in one
+any view asks whether to stop every lane now (`y`), after the lanes in hand (`a`), or not
+at all (`n`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there
+exits 0. While a stop after the lane is set, the board's `n` opens the same question,
+where only `y` stops now and `k` withdraws the stop; on the board `k` moves the selection,
+as everywhere. An answer that comes within a tenth of a second of the key before it, or in one
 read with other keys, as pasted text does, is not taken, and one line asks for it again. A second interrupt within two seconds of the one that asked is a
 stop now, with exit 130, and a later one asks again; once the drive is stopping now,
 any interrupt kills. A termination or a hang-up is a stop now in either case, with exit

@@ -118,7 +118,7 @@ func (b *Board) Ask(now time.Time) {
 func (b *Board) StopKey(m *Model, name string) bool {
 	switch {
 	case b.asking:
-		return name == "y" || name == "a"
+		return name == "y" || name == "a" || (name == "k" && m.State.StopAfter != nil)
 	case name == stopChord:
 		return true
 	case b.confirming || (b.view == ViewLog && b.log.searching):
@@ -128,7 +128,7 @@ func (b *Board) StopKey(m *Model, name string) bool {
 	case b.view != ViewBoard:
 		return false
 	}
-	return m.State.StopAfter != nil && (name == "n" || name == "k")
+	return m.State.StopAfter != nil && name == "n"
 }
 
 // soon reports whether a key at now came sooner than StopKeyGap after the
@@ -254,7 +254,19 @@ func (b *Board) key(m *Model, name string, now time.Time) BoardAction {
 				return BoardStopAfter
 			}
 			return BoardStopNow
-		case "n", "k", "ESC", "C-g":
+		case "k":
+			// With a stop after the lanes in hand set, k here withdraws it:
+			// the one place it is withdrawn, after the question.
+			if m.State.StopAfter == nil {
+				b.asking = false
+				return BoardDraw
+			}
+			if soon {
+				return BoardAgain
+			}
+			b.asking = false
+			return BoardKeepGoing
+		case "n", "ESC", "C-g":
 			b.asking = false
 			return BoardDraw
 		}
@@ -341,14 +353,13 @@ func (b *Board) key(m *Model, name string, now time.Time) BoardAction {
 			return BoardDraw
 		}
 	default:
-		set := m.State.StopAfter != nil
-		switch {
-		case set && (name == "n" || name == "k") && soon:
-			return BoardAgain
-		case set && name == "n":
-			return BoardStopNow
-		case set && name == "k":
-			return BoardKeepGoing
+		// With a stop after the lanes in hand set, n opens the stop
+		// question, where only y stops every lane now; k moves the
+		// selection here as everywhere, and withdraws the stop only at the
+		// question.
+		if m.State.StopAfter != nil && name == "n" {
+			b.asking = true
+			return BoardDraw
 		}
 		switch name {
 		case "y":

@@ -54,7 +54,9 @@ func TestStopQuestionBetweenLanesNamesNoIssue(t *testing.T) {
 	}
 }
 
-// With a stop after the lanes already set, the note says y makes it now.
+// With a stop after the lanes already set, the note says y makes it now, ESC
+// goes back with it still set, and k, the one key that withdraws it, keeps
+// going.
 func TestStopQuestionWithAStopSetSaysItStays(t *testing.T) {
 	_, models := stopModels()
 	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
@@ -62,7 +64,7 @@ func TestStopQuestionWithAStopSetSaysItStays(t *testing.T) {
 	if over := q.Over.text(); !strings.Contains(over, "A stop after the lanes in hand is set") {
 		t.Errorf("with a stop set the question reads %q", over)
 	}
-	if got := q.Keys.text(); got != "  ESC keep going   y stop all" {
+	if got := q.Keys.text(); got != "  ESC back   y stop all   k keep going" {
 		t.Errorf("with a stop set the question's keys read %q", got)
 	}
 }
@@ -78,7 +80,11 @@ func TestStopQuestionFitsAtEveryWidth(t *testing.T) {
 				q := f.StopQuestion(m)
 				checkLines(t, names[i], f, []Line{q.Over, q.Keys})
 				keys := q.Keys.text()
-				for _, k := range []string{"ESC", "y"} {
+				want := []string{"ESC", "y"}
+				if m.State.StopAfter != nil {
+					want = append(want, "k")
+				}
+				for _, k := range want {
 					if !strings.HasPrefix(keys, "  "+k) && !strings.Contains(keys, "   "+k) {
 						t.Fatalf("%s at %d: the key row lost %q: %q", names[i], cols, k, keys)
 					}

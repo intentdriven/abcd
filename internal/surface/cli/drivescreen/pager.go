@@ -218,7 +218,8 @@ func (f Frame) HelpLines(h BoardHead) []Line {
 		{"q", "stop all lanes, after a yes"},
 		{"C-c", "the same as q"},
 		{"C-c twice", "stop all now, with no question"},
-		{"n", "at the stop question: keep going, as ESC does"},
+		{"n", "at the stop question: keep going; with a stop after set: ask to stop now"},
+		{"k", "at the stop question, with a stop after set: withdraw it and keep going"},
 		{"a", "at the stop question: stop after the lanes in hand"},
 		{"?", "this help"},
 	}

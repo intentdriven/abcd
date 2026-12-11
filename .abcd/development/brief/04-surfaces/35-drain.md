@@ -1197,8 +1197,8 @@ the lane ends. The drive reads keys only where it draws the board, so never in t
 look. Where it reads no key, the first interrupt is that stop, the second a stop now
 (exit 130), and any signal after that a kill. Where it reads keys, `q` on the board or an
 interrupt from any view asks whether to stop after the lane, now, or not at all, and sets
-nothing (the drive key ruling of 8 Dec); while a stop after the lane is set, the board's `n` makes
-it now and its `k` withdraws it, and an answer that comes within a tenth of a second of
+nothing (the drive key ruling of 8 Dec); while a stop after the lane is set, the board's `n` opens
+that question, where only `y` makes it now and `k` withdraws it, and an answer that comes within a tenth of a second of
 the key before it, or in one read with other keys, is not taken and is asked for again;
 a stop chosen there exits 0, a second interrupt within two seconds of the one that asked is
 a stop now (exit 130), a later one asks again, and once the drive is stopping now any

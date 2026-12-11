@@ -189,7 +189,7 @@ func TestTheStartUpTicksOffItsSteps(t *testing.T) {
 func TestTheHelpListsEveryKey(t *testing.T) {
 	got := boardText(boardFrame(80).HelpLines(BoardHead{Resume: "abcd drain --drive --until 2026-12-14T15:50:27Z"}))
 	for _, want := range []string{"C-c        the same as q", "C-c twice  stop all now", "y          what is yours", "e          every lane that ended",
-		"a          at the stop question", "abcd drain --drive --until 2026-12-14T15:50:27Z", "  ESC back   q stop all"} {
+		"a          at the stop question", "k          at the stop question, with a stop after set: withdraw it", "abcd drain --drive --until 2026-12-14T15:50:27Z", "  ESC back   q stop all"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the help lacks %q:\n%s", want, got)
 		}
