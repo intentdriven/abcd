@@ -2171,13 +2171,17 @@ flagged as needing a decision record, with the question written onto the open is
 as its decision_needed: marker; a design finding or a second package is flagged with
 the home the lane names. Every issue the rule hands back is flagged naming the rule,
 less one this drain promoted or marked itself, which is counted once, as its
-promotion or decision record. Nothing but the promotion and the decision_needed:
-marker is written to the ledger, and every hand-back is in the summary. A drive in
-a checkout with a remote named origin writes neither in the checkout: it keeps each
+promotion or decision record. Nothing but the promotion, the decision_needed:
+marker and a drive's handed_back: line is written to the ledger, and every hand-back
+is in the summary. A drive in a checkout with a remote named origin writes nothing
+in the checkout: it keeps each user-visible, trust-rule, stuck and closed hand-back
 as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
 routes the hand-back home. A later `abcd drain` without --drive takes each note in,
-making the promotion or the marker, where this checkout holds the issue's record as
-origin's default branch does at the blob judged, and removes it;
+where this checkout holds the issue's record as origin's default branch does at the
+blob judged, and removes it: a trust rule's question as the marker; a user-visible
+change promoted, with what to look at as the issue's handed_back: line; a stuck or
+closed lane's stage, refusal and run's log command as handed_back:, which no rule
+of the drain reads;
 `abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a
 drive's included, removes a note whose issue is no longer open there, whose record
 changed, or which origin shows promoted or marked, in one line. A note that cannot

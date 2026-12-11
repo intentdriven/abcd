@@ -2,25 +2,31 @@ package loop
 
 // drain_notes.go keeps a drive's hand-back records outside the checkout
 // (spc-2611251808377435 step 3; itd-2611141610201875 decision 2). A drive's
-// drain, with its records kept outside, makes neither of the two writes a
-// hand-back makes in the checkout today: the promotion of a user moment to an
-// intent draft, and the decision_needed: marker of a trust rule. It writes one
-// note per hand-back instead, in the account's own abcd folder, keyed on the
-// repository's root commit as the worktree store is:
+// drain, with its records kept outside, writes nothing in the checkout for a
+// hand-back. It writes one note per hand-back instead, of every kind a drive
+// hands back and a person must act on (iss-2612100701545475;
+// dcn-2612100722567241): a trust rule's, carrying its question; a user
+// moment's, carrying what the person must look at; and a stuck or closed
+// lane's, carrying the stage it stopped at, its refusal in the drive's own
+// words (laneBackWords) and its run. The notes live in the account's own abcd
+// folder, keyed on the repository's root commit as the worktree store is:
 // ~/.abcd.noindex/handbacks/<root-sha>/<issue>.json.
 //
 // A later `abcd drain` a person runs outside a drive takes each note in: where
 // this checkout holds the issue's record as origin's default branch does, at
-// the blob the judgement read, it makes the write the hand-back would have
-// made, and removes the note. Every move that plans clears a note the ledger
-// no longer needs.
+// the blob the judgement read, it folds the note into the issue's record and
+// removes the note. A trust rule's question is written as decision_needed:; a
+// user moment is promoted to an intent draft, as a hand-back outside a drive
+// is, and what to look at written as handed_back:; a stopped lane's stage,
+// refusal and the run's log command are written as handed_back:. Every move
+// that plans clears a note the ledger no longer needs.
 //
 // A note is read as untrusted. Any process of the account can write in the
 // account's home, and a note's text ends in a tracked record, so the reader
 // takes a note only through directories that are real directories of this
 // account and no other's to write (fsutil.OpenHomeDeclarationScope), from a
 // regular file of this account within maxHandBackNoteBytes, named for its
-// issue's id, of an issue id's shape, of one of the two kinds a drive writes.
+// issue's id, of an issue id's shape, of one of the kinds a drive writes.
 // The reason and the question are masked and bounded when written and again
 // when read. No field of a note chooses a path: the store's path is built from
 // the root commit, a full object name, and the file's from the issue id,
@@ -54,9 +60,15 @@ import (
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
-// handBackNoteVersion is the version of the note this abcd writes and reads.
-// A note of a later version is a newer abcd's, left as it is.
-const handBackNoteVersion = 1
+// handBackNoteVersion is the version of the note this abcd writes, and the
+// latest it reads; it reads every version from handBackNoteFirstVersion. A
+// note of a later version is a newer abcd's, left as it is. Version 2 adds the
+// stuck and closed kinds, with their stage and run.
+const handBackNoteVersion = 2
+
+// handBackNoteFirstVersion is the earliest version of a note this abcd reads:
+// a version 1 note is a trust rule's or a user moment's, read as it was.
+const handBackNoteFirstVersion = 1
 
 // maxHandBackNoteBytes bounds one note. A note this abcd writes holds two
 // texts of at most maxResolutionText bytes each and a few short fields, so it
@@ -89,16 +101,19 @@ const (
 )
 
 // handBackNote is one hand-back a drive kept outside the checkout: the issue,
-// the hand-back's kind, its reason and, for a trust rule, its question,
-// whether it came from a lane or the judgement, the blob of the issue's record
-// on origin's default branch the judgement read, the commit of origin the move
-// planned from, and when it was routed.
+// the hand-back's kind, its reason and, for a trust rule, its question; for a
+// stuck or closed lane, the stage it stopped at ("" where none is known) and
+// its run; whether it came from a lane or the judgement, the blob of the
+// issue's record on origin's default branch the judgement read, the commit of
+// origin the move planned from, and when it was routed.
 type handBackNote struct {
 	Version  int       `json:"version"`
 	Issue    string    `json:"issue"`
 	Kind     string    `json:"kind"`
 	Reason   string    `json:"reason"`
 	Question string    `json:"question,omitempty"`
+	Stage    string    `json:"stage,omitempty"`
+	Run      string    `json:"run,omitempty"`
 	From     string    `json:"from"`
 	Blob     string    `json:"judged_blob"`
 	Origin   string    `json:"origin_commit"`
@@ -109,9 +124,17 @@ type handBackNote struct {
 	raw []byte
 }
 
-// handBackNoteKinds are the kinds a drive writes a note for: the two whose
-// route writes in the checkout.
-var handBackNoteKinds = []string{HandBackUserVisible, HandBackTrustRule}
+// handBackNoteKinds are the kinds a drive writes a note for: every kind it
+// hands back that a person must act on (dcn-2612100722567241). A design
+// finding or a second package names its own home, and the lane's last
+// findings stay on its run.
+var handBackNoteKinds = []string{HandBackUserVisible, HandBackTrustRule, HandBackStuck, HandBackClosed}
+
+// laneStopKind reports whether kind is a stopped lane's, stuck or closed,
+// whose note carries its stage and run.
+func laneStopKind(kind string) bool {
+	return kind == HandBackStuck || kind == HandBackClosed
+}
 
 // handBackNoteFroms are where a noted hand-back may come from.
 var handBackNoteFroms = []string{"lane", DrainFromJudgement}
@@ -184,24 +207,32 @@ func noteTextClean(s string) bool {
 }
 
 // noteHandBack is routeHandBack's route for a drive that keeps its records
-// outside the checkout: a hand-back of one of the two kinds whose route writes
-// in the checkout is written as one note in the account's store, replacing any
-// earlier note of the issue by rename, and routed home naming the way in.
-// Nothing in the checkout is written. Any other kind is not a note's.
-func noteHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
+// outside the checkout: a hand-back of a kind a drive keeps as a note is
+// written as one note in the account's store, replacing any earlier note of
+// the issue by rename, and routed home naming the way in. A stuck or closed
+// lane's note is composed from run, the run its lane was handed back in, and
+// needs it. Nothing in the checkout is written. Any other kind is not a note's.
+func noteHandBack(repoRoot, issue, from string, hb HandBack, run *State, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
 	if !validIssueKey(issue) {
 		return DrainRoute{}, fmt.Errorf("a hand-back note names an issue by its id, and %s is not one", termsafe.DescribeRefused(issue))
 	}
 	if !slices.Contains(handBackNoteKinds, hb.Kind) {
-		return DrainRoute{}, fmt.Errorf("a hand-back of kind %s writes nothing in the checkout, so it is not kept as a note", termsafe.Sanitize(hb.Kind))
+		return DrainRoute{}, fmt.Errorf("a hand-back of kind %s names its own home, so it is not kept as a note", termsafe.Sanitize(hb.Kind))
 	}
 	n := handBackNote{Version: handBackNoteVersion, Issue: issue, Kind: hb.Kind, Reason: maskNoteText(hb.Reason), From: from,
 		Blob: judgedBlob(repoRoot, issue, origin), At: now.UTC()}
 	if origin != nil {
 		n.Origin = origin.Commit
 	}
-	if hb.Kind == HandBackTrustRule {
+	switch {
+	case hb.Kind == HandBackTrustRule:
 		n.Question = n.Reason
+	case laneStopKind(hb.Kind):
+		if run == nil {
+			return DrainRoute{}, fmt.Errorf("a lane's hand-back as %s is kept as a note only with the run it was handed back in", hb.Kind)
+		}
+		stage, why := laneStopWords(hb, *run)
+		n.Stage, n.Reason, n.Run = maskNoteText(stage), maskNoteText(why), run.RunID
 	}
 	if why := n.invalid(issue + handBackNoteSuffix); why != "" {
 		return DrainRoute{}, fmt.Errorf("the hand-back note of %s would not be read back: %s", issue, why)
@@ -213,6 +244,10 @@ func noteHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin
 	at := now
 	r := DrainRoute{Issue: issue, From: from, Kind: hb.Kind, Reason: n.Reason, Route: RouteHome, Wrote: handBackNoteWrote, At: &at}
 	switch hb.Kind {
+	case HandBackStuck, HandBackClosed:
+		// Routed as routeHandBack routes it, its reason and home the lane's,
+		// which the drive's own words are composed from (laneBackWords).
+		r.Reason, r.Home = hb.Reason, hb.Home
 	case HandBackUserVisible:
 		r.Home = "`abcd capture promote " + issue + "`, or the next `abcd drain` a person runs outside a drive, which takes the note in"
 	case HandBackTrustRule:
@@ -259,6 +294,12 @@ func (n handBackNote) invalid(name string) string {
 		return "its kind is not one a drive keeps as a note"
 	case !slices.Contains(handBackNoteFroms, n.From):
 		return "it names no lane or judgement it came from"
+	case laneStopKind(n.Kind) && (n.From != "lane" || !ValidRunID(n.Run)):
+		return "it names no run its lane was handed back in"
+	case laneStopKind(n.Kind) && n.Stage != "" && !noteTextClean(n.Stage):
+		return fmt.Sprintf("its stage is not one plain line of at most %d bytes", maxResolutionText)
+	case !laneStopKind(n.Kind) && (n.Run != "" || n.Stage != ""):
+		return "it names a run or a stage, which only a stuck or closed lane's note names"
 	case n.Blob != "" && !gitutil.IsFullSHA(n.Blob):
 		return "its judged blob is not an object name"
 	case n.Origin != "" && !gitutil.IsFullSHA(n.Origin):
@@ -424,8 +465,8 @@ func readHandBackNote(root *os.Root, s handBackStore, name string) (handBackNote
 	if peek.Version > handBackNoteVersion {
 		return handBackNote{}, fmt.Sprintf("it is version %d, which a newer abcd wrote; this abcd reads version %d", peek.Version, handBackNoteVersion)
 	}
-	if peek.Version != handBackNoteVersion {
-		return handBackNote{}, fmt.Sprintf("it is not version %d, the one this abcd reads", handBackNoteVersion)
+	if peek.Version < handBackNoteFirstVersion {
+		return handBackNote{}, fmt.Sprintf("it is not a version from %d to %d, the ones this abcd reads", handBackNoteFirstVersion, handBackNoteVersion)
 	}
 	var n handBackNote
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -620,8 +661,8 @@ func putBackNoteClaim(root *os.Root, claimed, name string) (put bool, err error)
 // takeInHandBackNotes takes notes in, for a move of `abcd drain` made outside
 // a drive, before it plans from origin: for each note whose issue this
 // checkout holds as origin's default branch does, at the blob the note names,
-// it makes the write routeHandBack makes (the promotion, or the marker holding
-// the note's question) and removes the note, and returns the routes it made,
+// it folds the note into the issue's record (foldHandBackNote) and removes the
+// note, and returns the routes it made,
 // for the move to name among its own, and the notes it kept. A note whose
 // record this checkout does not hold as origin does, or whose blob there is
 // not the one judged, is kept and nothing is written for it; with no origin
@@ -641,15 +682,11 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 			kept = append(kept, n)
 			continue
 		}
-		hb := HandBack{Kind: n.Kind, Reason: maskNoteText(n.Reason)}
-		if n.Kind == HandBackTrustRule {
-			hb.Reason = maskNoteText(n.Question)
-		}
-		r, err := routeHandBack(repoRoot, n.Issue, n.From, hb, origin, now)
+		r, err := foldHandBackNote(repoRoot, n, origin, now)
 		if err != nil {
 			return taken, append(kept, notes[i:]...), err
 		}
-		if !noteWritten(repoRoot, n, hb, r) {
+		if !noteWritten(repoRoot, n, r) {
 			kept = append(kept, n)
 			continue
 		}
@@ -663,18 +700,132 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 	return taken, kept, nil
 }
 
-// noteWritten reports whether r, routed for n's hand-back hb, stands in the
-// checkout: the issue promoted into a draft, or the marker holding the
-// question written.
-func noteWritten(repoRoot string, n handBackNote, hb HandBack, r DrainRoute) bool {
-	switch n.Kind {
-	case HandBackUserVisible:
-		return r.Route == RoutePromoted && r.Draft != ""
-	case HandBackTrustRule:
-		held, err := capture.DecisionNeededHolds(repoRoot, n.Issue, hb.Reason)
+// foldHandBackNote makes the write n's hand-back needs in the checkout and
+// returns its route: for a trust rule, the write routeHandBack makes, the
+// marker holding the note's question; for a user moment, routeHandBack's
+// promotion, then what to look at as the issue's handed_back:, never a
+// marker; for a stuck or closed lane, its stage, refusal and the run's log
+// command as the issue's handed_back:, routed home.
+func foldHandBackNote(repoRoot string, n handBackNote, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
+	if laneStopKind(n.Kind) {
+		at := now
+		r := DrainRoute{Issue: n.Issue, From: n.From, Kind: n.Kind, Reason: maskNoteText(n.Reason), Route: RouteHome,
+			Home: "a person: what the lane's stop needs is on " + n.Issue + "'s open record as its handed_back:", At: &at}
+		wrote, err := markHandedBack(repoRoot, n.Issue, n.From, handedBackNeed(n))
+		if err != nil {
+			return DrainRoute{}, err
+		}
+		r.Wrote = wrote
+		return r, nil
+	}
+	hb := HandBack{Kind: n.Kind, Reason: maskNoteText(n.Reason)}
+	if n.Kind == HandBackTrustRule {
+		hb.Reason = maskNoteText(n.Question)
+	}
+	r, err := routeHandBack(repoRoot, n.Issue, n.From, hb, origin, now)
+	if err != nil || n.Kind != HandBackUserVisible || r.Route != RoutePromoted || r.Draft == "" {
+		return r, err
+	}
+	wrote, err := markHandedBack(repoRoot, n.Issue, n.From, handedBackNeed(n))
+	if err != nil {
+		return DrainRoute{}, err
+	}
+	r.Wrote += "; " + wrote
+	return r, nil
+}
+
+// handedBackNeed is the line a note's fold writes as its issue's
+// handed_back:: what a user moment's person must look at, or the kind a lane
+// was handed back as, the stage it stopped at where the note knows it, the
+// refusal in the drive's words and the command that shows the run's log.
+func handedBackNeed(n handBackNote) string {
+	reason := maskNoteText(n.Reason)
+	if !laneStopKind(n.Kind) {
+		return "a user-visible change for a person to look at: " + reason
+	}
+	at := ""
+	if n.Stage != "" {
+		at = " at " + maskNoteText(n.Stage)
+	}
+	return "a drive handed its lane back as " + n.Kind + at + ": " + reason + "; the run's log: abcd implement status --run " + n.Run
+}
+
+// markHandedBack writes need onto issue's open record as its handed_back:
+// (capture.MarkHandedBack) and returns the route's Wrote. A line a killed
+// call already wrote is found, not written twice. The fold reaches it only
+// for a record this checkout holds as origin does, so it asks nothing of
+// origin itself: a user moment's promotion has changed the record since.
+func markHandedBack(repoRoot, issue, from, need string) (string, error) {
+	written := "handed_back: on " + issue + "'s open record, holding what the hand-back needs"
+	if held, err := capture.HandedBackHolds(repoRoot, issue, need); err == nil && held {
+		return written, nil
+	}
+	_, err := capture.MarkHandedBack(capture.HandedBackRequest{RepoRoot: repoRoot, ID: issue, Need: need})
+	switch {
+	case errors.Is(err, capture.ErrUnknownIssueID) || errors.Is(err, capture.ErrTransitionConflict):
+		return "nothing: " + issue + " is no longer open in this checkout, so handed_back: is not written", nil
+	case err != nil:
+		return "", refuse(StageDrain, "", "", "writing handed_back: onto "+issue+" refused taking in its "+from+"'s hand-back note: "+fsutil.RedactHome(err.Error()),
+			"settle what the capture store names, then run `abcd drain` again; the note is taken in then")
+	}
+	return written, nil
+}
+
+// noteWritten reports whether r, routed for n, stands in the checkout: the
+// marker holding the question written; the issue promoted into a draft with
+// what to look at written; or the stopped lane's need written.
+func noteWritten(repoRoot string, n handBackNote, r DrainRoute) bool {
+	holds := func() bool {
+		held, err := capture.HandedBackHolds(repoRoot, n.Issue, handedBackNeed(n))
+		return err == nil && held
+	}
+	switch {
+	case n.Kind == HandBackUserVisible:
+		return r.Route == RoutePromoted && r.Draft != "" && holds()
+	case n.Kind == HandBackTrustRule:
+		held, err := capture.DecisionNeededHolds(repoRoot, n.Issue, maskNoteText(n.Question))
 		return r.Route == RouteDecisionRecord && err == nil && held
+	case laneStopKind(n.Kind):
+		return holds()
 	}
 	return false
+}
+
+// laneStopWords are the stage a lane handed back as hb's kind in run stopped
+// at, "" where run does not say, and why, in the words the drive's own end
+// summary says it in (laneBackWords; iss-2612092210544262), so the need has
+// one source.
+func laneStopWords(hb HandBack, run State) (stage, why string) {
+	lane := handedBackLane(run, hb.Kind)
+	_, why = laneBackWords(DrainRoute{From: "lane", Kind: hb.Kind, Reason: hb.Reason, Home: hb.Home}, lane)
+	return stoppedStage(run, lane, hb), why
+}
+
+// stoppedStage is the stage lane, handed back as hb in run, stopped at: the
+// stage of the refusal its hand-back was composed from (refusedAt), as
+// laneBackWords reads it; for a closed lane, the landing its pull request was
+// parked at; else the last lane stage run's record shows for it; "" for none.
+func stoppedStage(run State, lane *Lane, hb HandBack) string {
+	if lane == nil {
+		return ""
+	}
+	reason := hb.Reason
+	if lane.HandBack != nil {
+		reason = lane.HandBack.Reason
+	}
+	if ref := lane.Refused; ref != nil && ref.Reason != "" && strings.HasSuffix(reason, ref.Reason) {
+		return refusedAt(*ref)
+	}
+	if hb.Kind == HandBackClosed {
+		return string(StageLand)
+	}
+	for i := len(run.Record) - 1; i >= 0; i-- {
+		e := run.Record[i]
+		if e.Lane == lane.ID && (slices.Contains(Sequence, Stage(e.Stage)) || slices.Contains(PlanSequence, Stage(e.Stage))) {
+			return e.Stage
+		}
+	}
+	return ""
 }
 
 // clearHandBackNotes removes, for every move that plans, a drive's included,
@@ -756,23 +907,25 @@ func notesNoun(n int) string {
 }
 
 // handBackRouter routes a move's hand-backs (DrainOptions.RecordsOutside):
-// with outside set, the two kinds whose route writes in the checkout are kept
-// as notes outside it (noteHandBack); every other kind, and every hand-back
-// without it, is routed as routeHandBack routes it.
+// with outside set, every kind a drive keeps as a note is kept outside the
+// checkout (noteHandBack), a stopped lane's with the run it was handed back
+// in; every other kind, and every hand-back without it, is routed as
+// routeHandBack routes it.
 type handBackRouter struct {
 	outside bool
 }
 
-// route is routeHandBack's route for the move hr routes for.
+// route is routeHandBack's route for the move hr routes for; run is the run a
+// lane's hand-back came from, nil for the judgement's.
 //
 // A move with no view of origin's default branch (nil), which past a wait is
 // a checkout with no remote named origin, routes as routeHandBack does even
 // for a drive: a note has nothing there to be judged by, so no move could take
 // it in or clear it, and the record write would never be made. Such a checkout
 // has no origin a fast-forward could come from either.
-func (hr handBackRouter) route(repoRoot, issue, from string, hb HandBack, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
-	if hr.outside && origin != nil && slices.Contains(handBackNoteKinds, hb.Kind) {
-		return noteHandBack(repoRoot, issue, from, hb, origin, now)
+func (hr handBackRouter) route(repoRoot, issue, from string, hb HandBack, run *State, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
+	if hr.outside && origin != nil && slices.Contains(handBackNoteKinds, hb.Kind) && (!laneStopKind(hb.Kind) || run != nil) {
+		return noteHandBack(repoRoot, issue, from, hb, run, origin, now)
 	}
 	return routeHandBack(repoRoot, issue, from, hb, origin, now)
 }
@@ -876,7 +1029,7 @@ func takenInWrote(r *Refusal, taken []DrainRoute) {
 		ids = append(ids, t.Issue)
 	}
 	w := fmt.Sprintf("took in the hand-back %s of %s a drive kept outside this checkout: %s in this checkout, written by the take-in where %s not already there",
-		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion or marker stands", "their promotions or markers stand"), plural(len(taken), "it was", "they were"))
+		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion, marker or handed_back: line stands", "their promotions, markers or handed_back: lines stand"), plural(len(taken), "it was", "they were"))
 	if r.Wrote != "" {
 		w = r.Wrote + "; " + w
 	}

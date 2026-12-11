@@ -1787,22 +1787,33 @@ issue until then. The drain
 that wrote it counts it once, as its own decision-record hand-back, not again
 as the rule's flag, as a drain counts an issue it promoted once, as its promotion.
 
-A drive keeps both writes out of the checkout (spc-2611251808377435 step 3;
+A drive keeps every write out of the checkout (spc-2611251808377435 step 3;
 itd-2611141610201875 decision 2), where the checkout has a remote named
 origin; with none, no later move could judge a note, so it writes them as
 above. Its front door sets the drain's
-`RecordsOutside`, and each user-moment or trust-rule hand-back is written as
-one note under `~/.abcd.noindex/handbacks/<root-sha>/`, the account's alone,
-carrying the issue, the kind, the reason and question, where it came from, the
-record's judged blob and origin's commit, and routed home. A move of `abcd
-drain` made without a drive reads the store once it has its plan and before it
-judges or opens anything, and takes in each note whose record the checkout
-holds as origin's default branch does at the judged blob, making the write
-above and removing the note. Every move that plans clears a note the ledger no
-longer needs, in one line. A note is read as untrusted: a real directory of
-this account, a regular file within a bound, named for an issue id of the
-right shape, of a kind a drive writes, its texts masked; any other is left
-and named on stderr. No note ever stops a move.
+`RecordsOutside`, and each user-moment, trust-rule, stuck or closed hand-back
+is written as one note under `~/.abcd.noindex/handbacks/<root-sha>/`, the
+account's alone, carrying the issue, the kind, the reason and question, where
+it came from, the record's judged blob and origin's commit, and routed home
+(dcn-2612100722567241). A stuck or closed lane's note also carries the stage
+the lane stopped at and its run, and its reason is the drive's own words for
+the stop, the ones its end summary says (iss-2612092210544262). A move of
+`abcd drain` made without a drive reads the store once it has its plan and
+before it judges or opens anything, and takes in each note whose record the
+checkout holds as origin's default branch does at the judged blob, folding it
+into the issue's record and removing the note: a trust rule's question as the
+marker above; a user moment promoted as above, with what to look at written as
+the issue's `handed_back:` line and never a marker; a stuck or closed lane's
+stage, refusal and the command that shows its run's log written as
+`handed_back:`. That line is a record of what is needed, one line added to the
+open issue with every other line kept, and no rule of the drain reads it
+(iss-2612100701545475). The records commit a lane makes files a lane's own
+findings and never takes a note in, so a person's drain is the one fold. Every
+move that plans clears a note the ledger no longer needs, in one line. A note
+is read as untrusted: a real directory of this account, a regular file within
+a bound, named for an issue id of the right shape, of a kind a drive writes, a
+stopped lane's naming its run, its texts masked; any other is left and named on
+stderr. No note ever stops a move.
 
 Every issue the rule itself hands back (by an intent it names, category,
 severity, security, a decision-record marker, a ruling or a deferral) is flagged in the summary naming the rule. Every route is
