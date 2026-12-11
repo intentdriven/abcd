@@ -392,7 +392,7 @@ func (w *connectWizard) put(step string, a question.Ask) (string, error) {
 	in, _ := cmd.InOrStdin().(*os.File)
 	got, err := connectPut(ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
 		Mode: summaryFrame(cmd.ErrOrStderr(), false).Mode, ASCII: !term.UTF8Locale(os.Getenv), Roots: w.r.req.Roots,
-		Above: w.above(step), Back: true, Erase: true}, a)
+		Above: w.above(step), Back: true, Erase: true, Fresh: true}, a)
 	switch {
 	case err != nil:
 		return "", err

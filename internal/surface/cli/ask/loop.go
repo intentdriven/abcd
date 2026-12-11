@@ -62,6 +62,10 @@ type Terminal struct {
 	// Above are lines drawn above the question, already painted and safe
 	// (a setup's answers so far), redrawn with it each time.
 	Above []string
+	// Fresh drops the keys typed ahead of the list and ignores ENTER for
+	// term.EnterDebounce after it is drawn: for a setup whose screens follow
+	// one another, where a burst of ENTERs must answer one question.
+	Fresh bool
 	// Back lets ESC with nothing typed go back a step: Put returns ErrBack.
 	Back bool
 	// Erase clears the question from the screen once it is answered,
@@ -217,10 +221,12 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 		return nil, &rawRefused{err: err}
 	}
 	defer s.Guard()
-	// Keys typed ahead (during a wait, or left from the last answer) never
-	// answer this question, and ENTER is held back a moment after it appears,
-	// so one burst of ENTERs answers one question.
-	_ = term.DiscardInput(t.In)
+	// With Fresh, keys typed ahead (during a wait, or left from the last
+	// answer) never answer this question, and ENTER is held back a moment
+	// after it appears, so one burst of ENTERs answers one question.
+	if t.Fresh {
+		_ = term.DiscardInput(t.In)
+	}
 	var gate term.EnterGate
 
 	l.mu.Lock()
@@ -248,7 +254,7 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 			if keyHook != nil {
 				keyHook(k)
 			}
-			if k.Kind == KeyEnter && !gate.Admits() {
+			if t.Fresh && k.Kind == KeyEnter && !gate.Admits() {
 				continue
 			}
 			switch l.p.Apply(k) {
