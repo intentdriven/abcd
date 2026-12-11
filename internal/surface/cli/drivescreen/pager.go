@@ -155,10 +155,10 @@ func logStamp(line string) (string, string) {
 }
 
 // lines are the log view drawn in f.
-func (p *pager) lines(f Frame) []Line {
-	title := f.treeLines("abcd drain", []string{strings.Join(append(append([]string(nil), p.path...), "log"), " > ")})
-	hs := []hint{{key: "↑↓ j k", does: "scroll"}, {key: "space", does: "page"}, {key: "g G", does: "top, bottom"},
-		{key: "/", does: "search"}, {key: "f", does: "follow"}, {key: "ESC", does: "back"}}
+func (p *pager) lines(f Frame, version string) []Line {
+	title := f.treeLines("abcd drain", version, []string{strings.Join(append(append([]string(nil), p.path...), "log"), " > ")})
+	hs := []hint{{key: "ESC", does: "back"}, {key: "↑↓ j k", does: "scroll"}, {key: "space", does: "page"}, {key: "g G", does: "top, bottom"},
+		{key: "/", does: "search"}, {key: "f", does: "follow"}}
 	// The fixed lines: the title, a blank, a blank, the position and the hints.
 	fixed := len(title) + 4
 	rows := len(p.all)
@@ -196,7 +196,7 @@ func (p *pager) lines(f Frame) []Line {
 	out = append(out, Line{{boardIndent, Style{}}, {f.rule(pos), Grey}})
 	if p.searching {
 		out = append(out, Line{{boardIndent, Style{}}, {"/", KeyStyle}, {f.Mask(p.typed), Style{}}, {"   ", Style{}},
-			{"ENTER", KeyStyle}, {" find", Grey}, {"   ", Style{}}, {"ESC", KeyStyle}, {" cancel", Grey}})
+			{"ESC", KeyStyle}, {" cancel", Grey}, {"   ", Style{}}, {"ENTER", KeyStyle}, {" find", Grey}})
 	} else {
 		out = append(out, f.hintLine(hs...))
 	}
@@ -206,7 +206,7 @@ func (p *pager) lines(f Frame) []Line {
 // HelpLines is the help ? opens: every key, the ones the footers leave out
 // among them, and the command that carries the drive on.
 func (f Frame) HelpLines(h BoardHead) []Line {
-	out := append(f.treeLines("abcd drain", []string{"help"}), Line{})
+	out := append(f.treeLines("abcd drain", h.Version, []string{"help"}), Line{})
 	rows := [][2]string{
 		{"↑↓ j k", "choose a lane"},
 		{"ENTER", "open it"},
@@ -218,6 +218,7 @@ func (f Frame) HelpLines(h BoardHead) []Line {
 		{"q", "stop all lanes, after a yes"},
 		{"C-c", "the same as q"},
 		{"C-c twice", "stop all now, with no question"},
+		{"n", "at the stop question: keep going, as ESC does"},
 		{"a", "at the stop question: stop after the lanes in hand"},
 		{"?", "this help"},
 	}

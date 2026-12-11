@@ -374,7 +374,7 @@ func (f Frame) Sep() string {
 	return " · "
 }
 
-// spinner is the running stage's spinner, drawn at five frames a second.
+// spinner is the running stage's spinner, drawn at ten frames a second (SpinnerEvery).
 var spinner = [...]string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 // Spinner is the running mark at frame n: a turning glyph where f animates,

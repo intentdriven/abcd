@@ -14,15 +14,23 @@ import (
 	"unicode/utf8"
 )
 
-// Question is the start's question where no screen is drawn: one line, and
-// the answer typed after it. At a terminal the question is QuestionLines.
-// `?` is answered with the full plan and the question again; y or yes
-// starts, and anything else is a no.
-const Question = "Start? y start, n cancel, ? full plan"
+// Question is the start's question where its keys cannot be read one at a
+// time: one line, and the answer typed after it, since an ESC cannot be read
+// there. y or yes starts, and anything else is a no; `?` is still answered
+// with the full plan and the question again. Where keys can be read the
+// question is LaunchKeys.
+const Question = "Start? y start, anything else cancels"
 
 // planHeading is the full plan's first line: the start's heading as it read
-// before the start was six lines.
-const planHeading = "abcd drain --drive works through this repository's issues with no further input:"
+// before the start was six lines, with the abcd that runs after the command
+// where it is known (iss-2612111525367881).
+func (f Frame) planHeading(version string) string {
+	const does = "works through this repository's issues with no further input:"
+	if version == "" {
+		return "abcd drain --drive " + does
+	}
+	return "abcd drain --drive  " + f.Mask(version) + f.Sep() + does
+}
 
 // planLabelWidth is the columns of the full plan's label column, the colon
 // and at least one space after it included: the longest label the drive
@@ -50,6 +58,8 @@ type Plan struct {
 	Runner, Profile string
 	// Reviewers are the review roles a lane's review runs, by name.
 	Reviewers []string
+	// Version is the abcd that runs, as BoardHead.Version says it.
+	Version string
 	// Rows are the full plan's labelled lines.
 	Rows []Row
 }
@@ -99,7 +109,7 @@ func StartLines(p Plan, f Frame) []Line {
 		{"Review", reviewers, reviewersWords(p.Reviewers)},
 		{"First", "login check", "one short live check of the login"},
 	}
-	out := []Line{{{"  ", Style{}}, {"abcd drain --drive", Bold}}}
+	out := []Line{titleLine("abcd drain --drive", f.Mask(p.Version))}
 	for i, r := range rows {
 		l := Line{{"  ", Style{}}, {f.treeBranch(i == len(rows)-1), Grey}, {f.Pad(r[0], planTreeLabelWidth), Grey},
 			{"  " + f.Pad(f.Mask(r[1]), planTreeValueWidth) + " ", Style{}}, {f.Mask(r[2]), Grey}}
@@ -111,13 +121,12 @@ func StartLines(p Plan, f Frame) []Line {
 	return out
 }
 
-// QuestionLines is the start's question at a terminal: a bold `Start?` and
-// its keys under it.
-func QuestionLines(f Frame) []Line {
-	return []Line{
-		{{"  ", Style{}}, {"Start?", Bold}},
-		f.hintLine(hint{key: "y", does: "start"}, hint{key: "n", does: "cancel"}, hint{key: "?", does: "full plan"}),
-	}
+// LaunchKeys is the start's question where its keys are read one at a time:
+// one line of keys under the plan, ESC first, as on every key line that has
+// it. ESC or n cancels, y starts, ? shows the
+// full plan, and any other key does nothing; n is left off the line.
+func LaunchKeys(f Frame) Line {
+	return f.hintLine(hint{key: "ESC", does: "cancel"}, hint{key: "y", does: "start"}, hint{key: "?", does: "plan"})
 }
 
 // Print is l as f writes it outside the region: painted where f has a
@@ -223,14 +232,14 @@ func joinAnd(words []string) string {
 // keeps, each row is one line and nothing is cut.
 func PlanLines(p Plan, f Frame) []string {
 	if f.Plain() {
-		lines := []string{planHeading}
+		lines := []string{f.planHeading(p.Version)}
 		for _, r := range p.Rows {
 			label := f.Mask(r.Label) + ":"
 			lines = append(lines, "  "+label+strings.Repeat(" ", max(1, planLabelWidth-f.Columns(label)))+f.Mask(r.Text))
 		}
 		return lines
 	}
-	lines := f.Fold(planHeading, f.Room())
+	lines := f.Fold(f.planHeading(p.Version), f.Room())
 	for _, r := range p.Rows {
 		label := "  " + f.Pad(f.Cut(r.Label+":", planLabelWidth-1), planLabelWidth)
 		indent := strings.Repeat(" ", f.Columns(label))
@@ -273,11 +282,16 @@ func (f Frame) Fold(s string, width int) []string {
 // start could not read, leaves the count out. At a terminal the clock is the
 // hour and minute here, and the line is cut to the window; in plain output it
 // is the instant in UTC with its zone.
-func HeaderLine(f Frame, issues int, started time.Time) string {
+func HeaderLine(f Frame, version string, issues int, started time.Time) string {
 	if f.Plain() {
 		f = plainFrame(f)
 	}
 	parts := []string{"abcd drain --drive"}
+	if version != "" {
+		// The abcd that runs, as text where the line is plain
+		// (iss-2612111525367881).
+		parts[0] += "  " + f.Mask(version)
+	}
 	// The count is of the eligible issues, never the ledger's open ones, and says
 	// so in a word that leaves the clock room at 50 columns (iss-2612071554256792).
 	switch {

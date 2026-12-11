@@ -7,32 +7,31 @@ import (
 
 // When the live region is drawn again on its own (region.go).
 
-// The spinner turns through its ten frames at five a second, so the region is
-// drawn again every 200 ms while a stage runs and the look animates, and once
-// a minute otherwise.
-func TestRegionRedrawsFiveTimesASecondWhileAStageRuns(t *testing.T) {
+// The spinner turns through its ten frames at ten a second on the board's
+// own clock, so the region is drawn again every 100 ms while a row works and
+// the look animates, and once a minute otherwise.
+func TestRegionRedrawsTenTimesASecondWhileARowWorks(t *testing.T) {
 	start := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
 	seen := map[string]bool{}
 	for i := 0; i < 10; i++ {
-		n := SpinnerFrame(start, start.Add(time.Duration(i)*200*time.Millisecond))
-		seen[Frame{Cols: 80, UTF8: true}.Spinner(n)] = true
+		seen[Frame{Cols: 80, UTF8: true}.Spinner(SpinnerAt(start.Add(time.Duration(i)*100*time.Millisecond)))] = true
 	}
 	if len(seen) != 10 {
-		t.Errorf("two seconds of the spinner show %d frames, want ten", len(seen))
+		t.Errorf("a second of the spinner shows %d frames, want ten", len(seen))
 	}
-	if a, b := SpinnerFrame(start, start.Add(199*time.Millisecond)), SpinnerFrame(start, start); a != b {
-		t.Errorf("the spinner turned within 200 ms: %d, %d", a, b)
-	}
-	if n := SpinnerFrame(start, start.Add(-time.Second)); n != 0 {
-		t.Errorf("a time before the stage's start gives frame %d", n)
+	if a, b := SpinnerAt(start.Add(99*time.Millisecond)), SpinnerAt(start); a != b {
+		t.Errorf("the spinner turned within 100 ms: %d, %d", a, b)
 	}
 
 	running := &Model{}
 	running.Apply(Event{At: start, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
 	running.Apply(Event{At: start, Kind: KindStageStarted, Issue: "iss-1", Stage: "implement", Round: 1})
 	anim := Frame{Cols: 80, Rows: 24, UTF8: true}
-	if got := anim.RedrawEvery(running); got != 200*time.Millisecond {
+	if got := anim.RedrawEvery(running); got != 100*time.Millisecond {
 		t.Errorf("while a stage runs the region is drawn every %v", got)
+	}
+	if got := anim.RedrawEvery(&Model{}); got != 100*time.Millisecond {
+		t.Errorf("while the start-up works the region is drawn every %v", got)
 	}
 	for _, f := range []Frame{{Cols: 80, Rows: 24}, {Cols: 80, Rows: 24, UTF8: true, AmbiguousWide: true}} {
 		if got := f.RedrawEvery(running); got != time.Minute {
@@ -43,7 +42,12 @@ func TestRegionRedrawsFiveTimesASecondWhileAStageRuns(t *testing.T) {
 	waiting.Apply(Event{At: start, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
 	waiting.Apply(Event{At: start, Kind: KindStageStarted, Issue: "iss-1", Stage: "implement", Round: 1})
 	waiting.Apply(Event{At: start, Kind: KindWait, Issue: "iss-1", Stage: "implement", Wait: time.Hour})
-	for name, m := range map[string]*Model{"a wait": waiting, "between lanes": {}} {
+	ended := &Model{}
+	ended.Apply(Event{At: start, Kind: KindOpened, Issue: "iss-1", Run: "run-1", Lane: "lane-1"})
+	ended.Apply(Event{At: start, Kind: KindLanded, Issue: "iss-1", PR: 7})
+	idle := &Model{}
+	idle.Set(State{Word: "waiting", Since: start, Written: start})
+	for name, m := range map[string]*Model{"a wait": waiting, "between lanes": ended, "a start-up that waits": idle} {
 		if got := anim.RedrawEvery(m); got != time.Minute {
 			t.Errorf("in %s the region is drawn every %v", name, got)
 		}
@@ -56,6 +60,7 @@ func TestRegionRedrawsFiveTimesASecondWhileAStageRuns(t *testing.T) {
 func TestNextRedrawEndsOnTheMinute(t *testing.T) {
 	f := Frame{Cols: 80, Rows: 24, UTF8: true}
 	m := &Model{}
+	m.Set(State{Word: "waiting", Since: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), Written: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)})
 	for _, c := range []struct {
 		now  time.Time
 		want time.Duration

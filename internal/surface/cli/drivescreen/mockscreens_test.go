@@ -27,12 +27,16 @@ func mockClock(h, m, s int) time.Time { return time.Date(2026, 12, 11, h, m, s, 
 // mockHead is the drive the mock's title names.
 func mockHead(prior int) BoardHead {
 	return BoardHead{Start: mockClock(10, 29, 0), Lanes: prior, Since: time.Date(2026, 12, 7, 22, 7, 0, 0, time.UTC),
-		Resume:  "abcd drain --drive --until 2026-12-14T15:50:27Z --profile drive",
-		Login:   Step{Done: true, Took: 3 * time.Second, Note: "claude answered on login drive"},
-		History: Step{Done: true, Took: time.Second, Note: "26 lanes since 7 Dec"}}
+		Resume:    "abcd drain --drive --until 2026-12-14T15:50:27Z --profile drive",
+		Login:     Step{Done: true, Took: 3 * time.Second, Note: "claude answered on login drive"},
+		History:   Step{Done: true, Took: time.Second, Note: "26 lanes since 7 Dec"},
+		Reviewers: []string{"ruthless-reviewer", "security-reviewer"}, Version: mockVersion}
 }
 
 const mockIssue = "iss-2610262032111048"
+
+// mockVersion is the abcd the mock names on its title lines.
+const mockVersion = "v0.18.3"
 
 // mockLane is the mock's lane 1, at its implement's second round, or failed
 // at its third validate where failed is set.
@@ -65,6 +69,52 @@ func mockLane(m *Model, failed bool) {
 	ev(mockClock(10, 41, 30), Event{Kind: KindStageStarted, Stage: "validate", Round: 3})
 	ev(mockClock(10, 52, 0), Event{Kind: KindRoundFailed, Stage: "validate", Round: 3})
 	ev(mockClock(10, 52, 0), Event{Kind: KindSetAside, Cause: "validate failed three rounds; handed back for a person"})
+}
+
+// mockLandFail is the mock's lane whose pull request opened and whose merge
+// queue failed: implement in two rounds, validate, the landing's review, the
+// pull request, then the queue dropping it at 14:02. Where reviewFail is set
+// the landing's review is the mock's instead: the ruthless reviewer ships and
+// the security reviewer asks for two fixes at 13:58.
+func mockLandFail(reviewFail bool) *Model {
+	m := &Model{}
+	m.Apply(Event{At: mockClock(10, 29, 30), Kind: KindJudged, Eligible: 984})
+	ev := func(h, mi, s int, e Event) {
+		e.At, e.Issue, e.Run, e.Lane = mockClock(h, mi, s), mockIssue, "run-2612111031001048", "lane-1"
+		m.Apply(e)
+	}
+	ev(10, 31, 0, Event{Kind: KindOpened, Title: "The mental model says a standalone intent ships as one spec; itd-2609 says otherwise"})
+	ev(10, 31, 2, Event{Kind: KindStageStarted, Stage: "worktree", Round: 1})
+	ev(10, 31, 14, Event{Kind: KindStageDone, Stage: "worktree", Round: 1})
+	ev(10, 31, 14, Event{Kind: KindStageStarted, Stage: "brief", Round: 1})
+	ev(10, 32, 2, Event{Kind: KindStageDone, Stage: "brief", Round: 1})
+	ev(10, 32, 2, Event{Kind: KindStageStarted, Stage: "implement", Round: 1})
+	ev(11, 20, 2, Event{Kind: KindStageDone, Stage: "implement", Round: 1})
+	ev(11, 20, 2, Event{Kind: KindStageStarted, Stage: "validate", Round: 1})
+	ev(11, 20, 2, Event{Kind: KindRoundFailed, Stage: "validate", Round: 1})
+	ev(11, 20, 2, Event{Kind: KindStageStarted, Stage: "implement", Round: 2})
+	ev(12, 10, 2, Event{Kind: KindStageDone, Stage: "implement", Round: 2})
+	ev(12, 10, 2, Event{Kind: KindStageStarted, Stage: "validate", Round: 2})
+	ev(12, 18, 2, Event{Kind: KindStageDone, Stage: "validate", Round: 2})
+	ev(12, 18, 2, Event{Kind: KindNote, Stage: "land", Landing: LandingReview})
+	if reviewFail {
+		ev(13, 40, 0, Event{Kind: KindStageStarted, Stage: "validate", Round: 3, Role: "ruthless-reviewer", Landing: LandingReview})
+		ev(13, 40, 0, Event{Kind: KindStageStarted, Stage: "validate", Round: 3, Role: "security-reviewer", Landing: LandingReview})
+		ev(13, 52, 0, Event{Kind: KindVerdict, Stage: "validate", Round: 3, Role: "ruthless-reviewer", Landing: LandingReview, Cause: "SHIP", Passed: true})
+		ev(13, 58, 0, Event{Kind: KindVerdict, Stage: "validate", Round: 3, Role: "security-reviewer", Landing: LandingReview, Cause: "FIX FIRST",
+			Findings: []string{"security-reviewer: a.go:3", "security-reviewer: b.go:9"}})
+		ev(13, 58, 0, Event{Kind: KindRoundFailed, Stage: "validate", Round: 3, Role: "security-reviewer", Landing: LandingReview})
+		return m
+	}
+	ev(12, 18, 2, Event{Kind: KindStageStarted, Stage: "validate", Round: 3, Role: "ruthless-reviewer", Landing: LandingReview})
+	ev(12, 18, 2, Event{Kind: KindStageStarted, Stage: "validate", Round: 3, Role: "security-reviewer", Landing: LandingReview})
+	ev(12, 30, 2, Event{Kind: KindVerdict, Stage: "validate", Round: 3, Role: "ruthless-reviewer", Landing: LandingReview, Cause: "SHIP", Passed: true})
+	ev(12, 32, 2, Event{Kind: KindVerdict, Stage: "validate", Round: 3, Role: "security-reviewer", Landing: LandingReview, Cause: "APPROVE", Passed: true})
+	ev(12, 32, 2, Event{Kind: KindStageDone, Stage: "validate", Round: 3, Landing: LandingReview})
+	ev(12, 33, 2, Event{Kind: KindNote, Stage: "land", Landing: LandingOpen, PR: 2081})
+	ev(12, 33, 30, Event{Kind: KindNote, Stage: "land", Landing: LandingQueued, PR: 2081})
+	ev(14, 2, 0, Event{Kind: KindNote, Landing: LandingDropped, PR: 2081, Cause: "ubuntu suite"})
+	return m
 }
 
 // mockModel is the mock's drive: 984 eligible and lane 1, and where three is
@@ -107,7 +157,7 @@ func mockLog() []string {
 // names for them.
 func mockScreens() map[string][]Line {
 	plan := Plan{Runs: 5, End: time.Date(2026, 12, 14, 15, 50, 27, 0, time.UTC), EndSource: "--until", Runner: "claude", Profile: "drive",
-		Reviewers: []string{"ruthless-reviewer", "security-reviewer"}}
+		Reviewers: []string{"ruthless-reviewer", "security-reviewer"}, Version: mockVersion}
 	f := mockFrame
 	blank := []Line{{}}
 	cat := func(parts ...[]Line) []Line {
@@ -118,7 +168,7 @@ func mockScreens() map[string][]Line {
 		return out
 	}
 	out := map[string][]Line{}
-	out["launch"] = cat(blank, StartLines(plan, f), blank, QuestionLines(f), blank)
+	out["launch"] = cat(blank, StartLines(plan, f), blank, []Line{LaunchKeys(f)}, blank)
 	starting := &Model{Candidates: 984}
 	starting.Set(State{Word: "working", Since: mockAt, Written: mockAt})
 	out["starting"] = cat(blank, StartLines(plan, f), blank, f.StartingLines(starting, mockHead(26), mockAt, 8), blank)
@@ -140,6 +190,14 @@ func mockScreens() map[string][]Line {
 	mf := mockModel(false, true)
 	bf.Key(mf, "RET", mockClock(10, 53, 0))
 	out["fail"] = cat(blank, bf.Lines(f, mf, mockHead(25), mockClock(10, 53, 0), 8), blank)
+	var bl Board
+	ml := mockLandFail(false)
+	bl.Key(ml, "RET", mockClock(14, 3, 0))
+	out["landfail"] = cat(blank, bl.Lines(f, ml, mockHead(25), mockClock(14, 3, 0), 8), blank)
+	var br Board
+	mr := mockLandFail(true)
+	br.Key(mr, "RET", mockClock(13, 59, 0))
+	out["reviewfail"] = cat(blank, br.Lines(f, mr, mockHead(25), mockClock(13, 59, 0), 8), blank)
 	return out
 }
 

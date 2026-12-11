@@ -195,7 +195,7 @@ func (b *Board) viewLines(f Frame, m *Model, head BoardHead, now time.Time, spin
 	case ViewHelp:
 		return f.HelpLines(head)
 	case ViewLog:
-		return b.log.lines(f)
+		return b.log.lines(f, head.Version)
 	}
 	return f.BoardLines(m, head, b.Selected(m, now), now, spin)
 }

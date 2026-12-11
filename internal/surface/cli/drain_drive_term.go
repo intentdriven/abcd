@@ -425,10 +425,18 @@ func (t *driveTerm) restore() {
 // restoring exit path, called on the drive's return, on a panic, before the
 // kill's exit and before a re-execution.
 func driveRestoreTerminal() {
+	if l := driveLiveNow.Load(); l != nil {
+		// The cursor a frame of the board hid is shown again.
+		l.ShowCursor()
+	}
 	if t := driveTermNow.Load(); t != nil {
 		t.restore()
 	}
 }
+
+// driveLiveNow is the board's live writer standing in this process, nil for
+// none, whose hidden cursor the restoring exit path shows again.
+var driveLiveNow atomic.Pointer[drivescreen.Live]
 
 // driveRecoverRestoring is deferred on every goroutine the drive starts and
 // every callback the loop calls into the drive: a panic there restores the

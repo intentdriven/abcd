@@ -220,7 +220,7 @@ func TestTheBoardsKeysSelectOpenAndStopOneRun(t *testing.T) {
 func TestAnOpenedRunCountsItsAgentCallsAndListsItsLastThreeActions(t *testing.T) {
 	m := boardModel()
 	got := boardText(boardFrame(90).RunLines(m, boardHead, "iss-2610262038041", boardAt, RunView{Spin: 9}))
-	for _, want := range []string{"⠏ implement   1m         5 agent calls", "✓ worktree    0s", "· land", "iss-2610262038041  lane 1 · 2m", "Last",
+	for _, want := range []string{"⠏ implement     1m         5 agent calls", "✓ worktree      0s", "· review", "iss-2610262038041  lane 1 · 2m", "Last",
 		"08:39  ran a command (×2)", "08:39  edited a file"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the opened run lacks %q:\n%s", want, got)
@@ -240,7 +240,7 @@ func TestThePlainFeedPutsTheTitleUnderTheOutcome(t *testing.T) {
 	if len(ls) != 2 || ls[0].text() != "08:09 ✓ landed  iss-…3059 > #2030" || ls[1].text() != "      Out-of-scope list holds itd-85" {
 		t.Fatalf("the feed reads %q", boardText(ls))
 	}
-	if ls[1][1].Style != Dim {
+	if ls[1][1].Style != Grey {
 		t.Fatalf("the title is not grey: %+v", ls[1])
 	}
 	if got := (Frame{}).FeedLines(r)[0].text(); got != "08:09 ok landed  iss-...3059 > #2030" {

@@ -91,6 +91,7 @@ var driveKinds = map[string]drivescreen.Kind{
 	loop.EventStopping:     drivescreen.KindStopping,
 	loop.EventNote:         drivescreen.KindNote,
 	loop.EventAgentCall:    drivescreen.KindAgentCall,
+	loop.EventVerdict:      drivescreen.KindVerdict,
 }
 
 // driveID is id where it has the shape check gives ids of its kind, and ""
@@ -131,6 +132,15 @@ func driveCutBytes(s string, n int) string {
 	return s[:cut] + "…"
 }
 
+// driveLandings maps where the loop says a lane's landing stands onto the
+// drawing's words; any other word is none.
+var driveLandings = map[string]string{
+	loop.LandingReview:  drivescreen.LandingReview,
+	loop.LandingOpen:    drivescreen.LandingOpen,
+	loop.LandingQueued:  drivescreen.LandingQueued,
+	loop.LandingDropped: drivescreen.LandingDropped,
+}
+
 // driveScreenEvent is e as the drawing takes it: field for field, its kind
 // mapped, every id held to its shape, the command held to the loop's forms,
 // what is asked bounded, and a fix implementer's round, which the loop names
@@ -147,7 +157,7 @@ func driveScreenEvent(e loop.DriveEvent) drivescreen.Event {
 	return drivescreen.Event{
 		At: e.At, Kind: kind,
 		Issue: driveID(e.Issue, driveIssueRe.MatchString), Run: driveID(e.Run, loop.ValidRunID), Lane: driveID(e.Lane, loop.ValidLaneID),
-		Stage: stage, Round: round, Role: e.Role, Title: e.Title, Over: e.Over, PR: e.PR, Wait: e.Wait, Until: e.Until,
+		Stage: stage, Round: round, Role: e.Role, Title: e.Title, Over: e.Over, PR: e.PR, Landing: driveLandings[e.Landing], Passed: e.Passed, Wait: e.Wait, Until: e.Until,
 		Cause: e.Cause, Findings: e.Findings, Ask: driveCutBytes(e.Ask, driveAskMax), Command: driveCommand(e.Command),
 		Activity: e.Activity, Eligible: e.Eligible, Opened: e.Opened, Detail: e.Detail, Host: e.Host,
 		Acts: e.Acts, Quiet: e.Quiet, Sentence: e.Sentence,
@@ -304,6 +314,7 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	s.region = true
 	s.frame.Cols, s.frame.Rows = cols, rows
 	s.live = drivescreen.NewLive(c.out)
+	driveLiveNow.Store(s.live)
 	s.sameErr = driveSameStream(c.out, c.err)
 	// The key session's hooks take the screen's lock as soon as key mode
 	// stands, so what they read is set under it.
@@ -386,11 +397,11 @@ func (s *driveScreen) event(e loop.DriveEvent) {
 		// the person asked of it is taken.
 		s.board.StopTaken(ch.Run.Issue)
 	}
-	if (ev.Kind == drivescreen.KindNote || ev.Kind == drivescreen.KindStopping) && !ev.Quiet && ev.Sentence != "" {
-		// A note is folded whole at the row's word breaks, never cut, as a
+	if ev.Kind == drivescreen.KindStopping && !ev.Quiet && ev.Sentence != "" {
+		// A stop is folded whole at the row's word breaks, never cut, as a
 		// standard-error line is (printLongLocked): what it names the person
-		// to type (a reservation's release, a run taken up again) must be
-		// read to its end. The log has it already.
+		// to type must be read to its end. The log has it already. A note is
+		// the log's alone where the board is drawn: `l` opens it there.
 		for _, l := range s.frame.Fold(ev.Sentence, s.frame.Room()) {
 			s.printed = append(s.printed, drivescreen.Line{{Text: l}})
 		}
@@ -425,7 +436,8 @@ func (s *driveScreen) state(st loop.DriveState) {
 }
 
 // say writes one of the drive's own lines: to the log, stamped, and as it is
-// in plain output, or above the region at a terminal. The line is masked
+// in plain output; at a terminal the board is drawn instead, and `l` opens
+// the log that holds the line. The line is masked
 // here, whoever composed it: not every caller's words are the loop's masked
 // sentence (a harness's re-proof line among them), and plain output writes
 // the line as it is.
@@ -439,7 +451,6 @@ func (s *driveScreen) say(line string) {
 		fmt.Fprintln(s.out, line)
 		return
 	}
-	s.printed = append(s.printed, drivescreen.Line{{Text: line}})
 	s.drawLocked()
 }
 
@@ -502,16 +513,8 @@ func (s *driveScreen) printLongLocked(line string) {
 // regionLines are the region at now: the view of the board the person has
 // open, shed to the window.
 func (s *driveScreen) regionLines(now time.Time) []drivescreen.Line {
-	spin := 0
-	r := s.model.Find(s.board.Opened())
-	if r == nil {
-		r = s.model.Current()
-	}
-	if r != nil {
-		if _, rd := r.Running(); rd != nil {
-			spin = drivescreen.SpinnerFrame(rd.Start, now)
-		}
-	}
+	// Every working row turns on the board's own clock, event or none.
+	spin := drivescreen.SpinnerAt(now)
 	s.refreshLogLocked()
 	head := s.head
 	head.Start, head.Until = s.begun, s.until
@@ -779,6 +782,9 @@ func (s *driveScreen) abandon() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closeLocked()
+	if s.live != nil {
+		s.live.ShowCursor()
+	}
 }
 
 // closeLocked closes the screen and stops the next draw on its own, so no

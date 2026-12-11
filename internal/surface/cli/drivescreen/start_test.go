@@ -102,9 +102,38 @@ func TestStartLinesAreThePlanAsATree(t *testing.T) {
 	if got := startStrings(p, f)[1]; got != planRow("├─", "Lanes", "no cap", "about 1 agent run a lane") {
 		t.Errorf("with no cap the lanes line reads a lane's runs: %q", got)
 	}
-	q := QuestionLines(f)
-	if q[0].text() != "  Start?" || q[0][1].Style != Bold || q[1].text() != "  y start   n cancel   ? full plan" {
-		t.Errorf("the question reads %q / %q", q[0].text(), q[1].text())
+	q := LaunchKeys(f)
+	if q.text() != "  ESC cancel   y start   ? plan" || q[1].Style != KeyStyle || q[3].Style != Grey {
+		t.Errorf("the question reads %q", q.text())
+	}
+}
+
+// Each header a drive draws names the abcd that runs, grey after the command
+// at a terminal and as text in plain output (iss-2612111525367881).
+func TestTheDrivesHeadersNameTheAbcdThatRuns(t *testing.T) {
+	f := Frame{Cols: 80, UTF8: true}
+	p := shortPlan()
+	p.Version = "main@3296db9 dogfood"
+	head := StartLines(p, f)[0]
+	if head.text() != "  abcd drain --drive  main@3296db9 dogfood" || head[1].Style != Bold || head[len(head)-1].Style != Grey {
+		t.Errorf("the start's title reads %q, %+v", head.text(), head)
+	}
+	if got := PlanLines(p, Frame{})[0]; got != "abcd drain --drive  main@3296db9 dogfood - works through this repository's issues with no further input:" {
+		t.Errorf("the plain plan's heading reads %q", got)
+	}
+	if got := PlanLines(p, f)[0]; !strings.HasPrefix(got, "abcd drain --drive main@3296db9 dogfood · works through") {
+		t.Errorf("the plan's heading reads %q", got)
+	}
+	at := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	if got := HeaderLine(Frame{}, "v0.18.3", 9, at); !strings.HasPrefix(got, "abcd drain --drive  v0.18.3 - 9 eligible") {
+		t.Errorf("the plain header reads %q", got)
+	}
+	h := BoardHead{Version: "v0.18.3"}
+	if got := f.headLines(mockModel(false, false), h, "")[0]; got.text() != "  abcd drain  v0.18.3" || got[len(got)-1].Style != Grey {
+		t.Errorf("the board's title reads %q", got.text())
+	}
+	if got := f.HelpLines(h)[0].text(); got != "  abcd drain  v0.18.3" {
+		t.Errorf("the help's title reads %q", got)
 	}
 }
 
@@ -131,7 +160,7 @@ func TestInANarrowTerminalTheStartsEndAndTheHeaderReadOneClock(t *testing.T) {
 		if got := startStrings(shortPlan(), f)[2]; !strings.Contains(got, "Wed 9 Dec 15:30") {
 			t.Errorf("at %d columns the end reads %q", cols, got)
 		}
-		if got := HeaderLine(f, 3, endAt); cols == 49 && !strings.HasSuffix(got, "started 15:30") {
+		if got := HeaderLine(f, "", 3, endAt); cols == 49 && !strings.HasSuffix(got, "started 15:30") {
 			t.Errorf("at %d columns the header reads %q", cols, got)
 		}
 		if got := f.Clock(endAt); got != "15:30" {
@@ -270,7 +299,7 @@ func TestAnASCIIFrameStartWritesNoByteAboveASCII(t *testing.T) {
 	p.Rows = append(p.Rows, Row{"route", foreign}, Row{foreign, "a label past ASCII"})
 	for _, f := range []Frame{{Cols: 80}, {Cols: 50}, {Cols: 30}, {}} {
 		lines := append(startStrings(p, f), PlanLines(p, f)...)
-		lines = append(lines, HeaderLine(f, 9, endAt))
+		lines = append(lines, HeaderLine(f, "", 9, endAt))
 		lines = append(lines, LogLines(f, ".abcd/.work.local/logs/"+foreign+".log")...)
 		for _, l := range lines {
 			for i := 0; i < len(l); i++ {
@@ -296,12 +325,12 @@ func TestTheStartHeaderNamesTheEligibleIssuesAndTheClock(t *testing.T) {
 		{Frame{Cols: 80, UTF8: true}, 0, "abcd drain --drive · 0 eligible · started 09:00"},
 		{Frame{Cols: 80, UTF8: true}, -1, "abcd drain --drive · started 09:00"},
 	} {
-		if got := HeaderLine(c.f, c.issues, at); got != c.want {
+		if got := HeaderLine(c.f, "", c.issues, at); got != c.want {
 			t.Errorf("frame %+v, %d issues: the header reads %q, want %q", c.f, c.issues, got, c.want)
 		}
 	}
 	f := Frame{Cols: 30, UTF8: true}
-	if got := HeaderLine(f, 99999, at); f.Columns(got) >= 30 {
+	if got := HeaderLine(f, "", 99999, at); f.Columns(got) >= 30 {
 		t.Errorf("at 30 columns the header is %d columns: %q", f.Columns(got), got)
 	}
 }
@@ -336,7 +365,7 @@ func TestLogLinesAreTwoAtFiftyColumnsAndOneAtEighty(t *testing.T) {
 // (iss-2612071554256792).
 func TestTheHeaderSaysTheCountIsOfTheEligible(t *testing.T) {
 	at := time.Date(2026, 12, 7, 15, 50, 0, 0, time.UTC).In(time.FixedZone("here", 0))
-	got := HeaderLine(Frame{Cols: 80, UTF8: true}, 988, at)
+	got := HeaderLine(Frame{Cols: 80, UTF8: true}, "", 988, at)
 	if want := "abcd drain --drive · 988 eligible · started 15:50"; got != want {
 		t.Errorf("the header reads %q, want %q", got, want)
 	}

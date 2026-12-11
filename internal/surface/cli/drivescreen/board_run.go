@@ -31,15 +31,16 @@ package drivescreen
 // its prompt waits under the view.
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// stageAbout is what a stage still to come does, said beside it.
+// stageAbout is what a stage does, said beside it while it is to come and
+// once it passed.
 var stageAbout = map[string]string{
 	"validate": "precheck, two reviewers",
-	"land":     "pull request, merge queue",
 }
 
 // RunView is how an opened run is drawn: the spinner's frame, and whether a
@@ -78,9 +79,16 @@ func (f Frame) RunLines(m *Model, h BoardHead, issue string, now time.Time, v Ru
 		out = append(out, Line{{boardIndent, Style{}}, {f.cutTo(r.Title), Style{}}})
 	}
 	out = append(out, Line{})
-	out = append(out, f.stageLines(r, now, v.Spin)...)
+	out = append(out, f.stageLines(r, h.Reviewers, now, v.Spin)...)
 	if !r.InHand() {
 		out = append(out, Line{}, f.endLine(r))
+	} else if l := f.fixesLine(r); l != nil {
+		out = append(out, Line{}, l)
+	} else if r.Dropped() != nil {
+		// The loop arms a dropped pull request again only at a person's
+		// word or its next read of the queue (dcn-2612111433499409).
+		out = append(out, Line{}, Line{{boardIndent, Style{}}, {f.Glyph(MarkYours) + " ", roleYours},
+			{"the queue dropped the pull request; it waits to be armed again", Style{}}})
 	}
 	if last := f.lastLines(r); last != nil {
 		out = append(out, Line{})
@@ -102,7 +110,7 @@ func (f Frame) RunLines(m *Model, h BoardHead, issue string, now time.Time, v Ru
 // runStopPrompt is the prompt s opens under a lane: y stops it, n keeps it.
 func (f Frame) runStopPrompt() []Line {
 	return f.promptLines("Stop this lane?", "It stops at its next step; its branch is kept and its reservation released.",
-		[2]string{"y", "stop it"}, [2]string{"n", "keep it"})
+		[2]string{"ESC", "keep it"}, [2]string{"y", "stop it"})
 }
 
 // roundsNote is what a stage's row says of its rounds: `round N` past the
@@ -118,9 +126,12 @@ func roundsNote(name string, n int) string {
 }
 
 // stageLines are r's lane stages, one row each.
-func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
+func (f Frame) stageLines(r *Run, reviewers []string, now time.Time, spin int) []Line {
 	var out []Line
 	for _, name := range laneStages {
+		if name == StagePullRequest {
+			out = append(out, f.reviewerLines(r, reviewers, now, spin)...)
+		}
 		s := r.findStage(name)
 		var last *Round
 		if s != nil {
@@ -128,11 +139,18 @@ func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
 		}
 		switch {
 		case last != nil && last.State == RoundPassed:
-			note := ""
-			if n := len(s.Rounds); n > 1 {
+			// A stage passed before this drive saw it has no time.
+			value, note := "", ""
+			if !last.Start.IsZero() {
+				value = Elapsed(s.Took())
+			}
+			if n := len(s.Rounds); n > 1 && !landingStage(name) {
 				note = strconv.Itoa(n) + " rounds"
 			}
-			out = append(out, f.stageRow(f.Glyph(MarkDone), roleDone, name, Elapsed(s.Took()), note))
+			if name == StagePullRequest && r.PR > 0 {
+				note = "#" + strconv.Itoa(r.PR)
+			}
+			out = append(out, f.stageRow(f.Glyph(MarkDone), roleDone, name, value, note))
 		case last != nil && last.State == RoundRunning && r.Wait != nil:
 			out = append(out, f.stageRow(f.Glyph(MarkWaiting), roleYours, name, boardAge(now.Sub(r.Wait.At)), "waiting"))
 		case last != nil && last.State == RoundRunning:
@@ -144,6 +162,12 @@ func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
 					note = strconv.Itoa(n) + " agent calls"
 				}
 			}
+			if name == StagePullRequest && last.Note != "" {
+				note = last.Note
+			}
+			if note == "" && name == StageQueue && r.PR > 0 {
+				note = "#" + strconv.Itoa(r.PR)
+			}
 			out = append(out, f.stageRow(f.Spinner(spin), roleRunning, name, boardAge(now.Sub(last.Start)), note))
 		case last != nil && (last.State == RoundFailed || last.State == RoundStopped || last.State == RoundNotRun):
 			at := last.End
@@ -154,14 +178,142 @@ func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
 			if !at.IsZero() {
 				value = f.Clock(at)
 			}
-			out = append(out, f.stageRow(f.Glyph(MarkFailed), roleStopped, name, value, "round "+strconv.Itoa(max(1, last.N))))
+			note := "round " + strconv.Itoa(max(1, last.N))
+			if name == StageQueue && last.Reason != "" {
+				note = last.Reason
+			}
+			out = append(out, f.stageRow(f.Glyph(MarkFailed), roleStopped, name, value, note))
 		case r.InHand():
-			out = append(out, f.stageRow(f.pendingDot(), Grey, name, stageAbout[name], ""))
+			out = append(out, f.stageRow(f.pendingDot(), Grey, name, "", stageAbout[name]))
 		default:
-			out = append(out, f.stageRow(f.pendingDot(), Grey, name, "not reached", ""))
+			out = append(out, f.stageRow(f.pendingDot(), Grey, name, "", "not reached"))
 		}
 	}
 	return out
+}
+
+// reviewerName is a review role as its row names it: the ruthless reviewer
+// is ruthless.
+func reviewerName(role string) string {
+	if n, ok := strings.CutSuffix(role, "-reviewer"); ok {
+		return n
+	}
+	if n, ok := strings.CutPrefix(role, "intent-"); ok {
+		return n
+	}
+	return role
+}
+
+// reviewerWidth is a reviewer row's name column: the mark and the name end
+// where a stage's name does, so the times line up.
+const reviewerWidth = 8
+
+// reviewers are the review's reviewers to draw for r: the roles the drive's
+// review runs, in its order, then any other a round of it named; none for a
+// review that passed before this drive saw a reviewer of it.
+func (r *Run) reviewers(roles []string) (*Round, []string) {
+	var last *Round
+	if s := r.findStage(StageReview); s != nil {
+		last = s.last()
+	}
+	if last != nil && len(last.Reviewers) == 0 && last.State == RoundPassed {
+		return last, nil
+	}
+	out := slices.Clone(roles)
+	if last != nil {
+		for _, v := range last.Reviewers {
+			if !slices.Contains(out, v.Role) {
+				out = append(out, v.Role)
+			}
+		}
+	}
+	return last, out
+}
+
+// reviewerLines are a row for each reviewer of r's review, under it: its
+// mark and name in its state's colour, the time it took or the clock it
+// asked for fixes at, and its verdict.
+func (f Frame) reviewerLines(r *Run, roles []string, now time.Time, spin int) []Line {
+	last, names := r.reviewers(roles)
+	var out []Line
+	for i, role := range names {
+		var v *Reviewer
+		if last != nil {
+			for _, x := range last.Reviewers {
+				if x.Role == role {
+					v = x
+				}
+			}
+		}
+		mark, style, value, note := f.pendingDot(), Grey, "", ""
+		switch {
+		case v == nil:
+		case v.State == RoundPassed:
+			mark, style, note = f.Glyph(MarkDone), roleDone, verdictWords(v.Verdict)
+			if !v.Start.IsZero() && !v.End.IsZero() {
+				value = Elapsed(v.End.Sub(v.Start))
+			}
+		case v.State == RoundFailed:
+			mark, style, value = f.Glyph(MarkFailed), roleStopped, f.Clock(v.End)
+			note = verdictWords(v.Verdict)
+			switch v.Findings {
+			case 0:
+			case 1:
+				note += ": 1 finding"
+			default:
+				note += ": " + strconv.Itoa(v.Findings) + " findings"
+			}
+		case v.State == RoundRunning && r.InHand():
+			mark, style, value = f.Spinner(spin), roleRunning, boardAge(now.Sub(v.Start))
+		}
+		l := Line{{boardIndent + "  ", Style{}}, {f.treeBranch(i == len(names)-1), Grey}, {mark + " " + f.Pad(reviewerName(role), reviewerWidth), style}}
+		if value != "" || note != "" {
+			l = append(l, Span{" ", Style{}}, Span{f.Pad(value, stageValueWidth), Grey})
+			if note != "" {
+				l = append(l, Span{" ", Style{}}, Span{note, Grey})
+			}
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// verdictWords is a verdict as a row says it: SHIP is ship, FIX FIRST fix
+// first.
+func verdictWords(v string) string {
+	return strings.ToLower(strings.ReplaceAll(v, "_", " "))
+}
+
+// fixesLine says, under an opened run in hand whose latest review round a
+// reviewer did not pass, who asked for fixes and what comes next; nil
+// otherwise.
+func (f Frame) fixesLine(r *Run) Line {
+	s := r.findStage(StageReview)
+	if s == nil || !r.InHand() {
+		return nil
+	}
+	last := s.last()
+	if last == nil || last.State != RoundFailed {
+		return nil
+	}
+	var asked []string
+	for _, v := range last.Reviewers {
+		if v.State == RoundFailed {
+			asked = append(asked, reviewerName(v.Role))
+		}
+	}
+	if len(asked) == 0 {
+		return nil
+	}
+	again := "every reviewer reads again"
+	switch len(last.Reviewers) {
+	case 1:
+		again = "the reviewer reads again"
+	case 2:
+		again = "both reviewers read again"
+	}
+	return Line{{boardIndent, Style{}}, {f.Glyph(MarkYours) + " ", roleYours},
+		{strings.Join(asked, " and ") + " asked for fixes; implement takes them, then " + again, Style{}}}
 }
 
 // endLine says how r ended: landed with its pull request, or stopped with
@@ -188,11 +340,6 @@ func (f Frame) endLine(r *Run) Line {
 	}
 	return l
 }
-
-// laneStages are the stages a lane passes through, in the order the loop runs
-// them: an opened run lists each. The package imports nothing of the loop, so
-// a test holds this list to the loop's stages.
-var laneStages = []string{"worktree", "brief", "implement", "validate", "land"}
 
 // findStage is r's stage named name, nil for none. Unlike stage it adds
 // nothing: drawing never changes the model.

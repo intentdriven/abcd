@@ -185,6 +185,35 @@ func listRoot(r *os.Root) ([]os.DirEntry, error) {
 	return d.ReadDir(-1)
 }
 
+// BuildOf names the store's build bin is, where it is one: the commit it was
+// built at, and the branch the store's verified-tip records name for that
+// commit, "" where none does or two disagree. It reads the store alone, never
+// the remote, so a header can say which build runs (iss-2612111525367881).
+func BuildOf(home, bin string) (branch, commit string, ok bool) {
+	root, commit, ok := storeBuild(home, bin)
+	if !ok {
+		return "", "", false
+	}
+	if !storeAlone(home, root) {
+		return "", commit, true
+	}
+	storeAbs := filepath.Join(home, filepath.FromSlash(path.Join(StoreRelPath, root)))
+	entries, err := os.ReadDir(storeAbs)
+	if err != nil {
+		return "", commit, true
+	}
+	for _, rec := range tipRecords(storeAbs, entries) {
+		if rec.Commit != commit {
+			continue
+		}
+		if branch != "" && branch != rec.Branch {
+			return "", commit, true
+		}
+		branch = rec.Branch
+	}
+	return branch, commit, true
+}
+
 // storeBuild reports whether bin is the binary of a build in home's dogfood
 // store, <store>/<root-sha>/<commit>/abcd, and names the two. Either spelling
 // of each path counts, as given and with its links resolved, since the system

@@ -1,0 +1,98 @@
+package loop
+
+// preflightgate.go reads the load gate's own lines out of a lane's preflight
+// as they are written, so a screen can say the preflight waits at the gate
+// rather than leave the lane looking idle (iss-2612111525367881's run: a
+// landing preflight queued 15 minutes behind other runs drew nothing).
+
+import (
+	"bytes"
+	"io"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// gateWaiting begins each line the gate writes while it holds a run back;
+// gateOpen names the lines it writes as it lets one through.
+const gateWaiting = "waiting for capacity:"
+
+var (
+	gateOpen  = regexp.MustCompile(`^(load|narrow|race) gate open\b`)
+	gateAhead = regexp.MustCompile(`(\d+) (?:narrow runs are running or queued ahead|waiters are ahead|preflights are ahead)`)
+	gateOne   = regexp.MustCompile(`a narrow run is running or queued ahead|another waiter is ahead|another waiter holds the gate`)
+)
+
+// gateWaitNote is what one line of the preflight's output says of the gate:
+// ok with a short note while the gate holds the run back ("waiting for the
+// load gate, 5 ahead"), ok with "" once it lets it through, and not ok for
+// any other line.
+func gateWaitNote(line string) (note string, ok bool) {
+	line = strings.TrimSpace(line)
+	if gateOpen.MatchString(line) {
+		return "", true
+	}
+	if !strings.HasPrefix(line, gateWaiting) {
+		return "", false
+	}
+	note = "waiting for the load gate"
+	ahead := 0
+	for _, m := range gateAhead.FindAllStringSubmatch(line, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			ahead = max(ahead, n)
+		}
+	}
+	if ahead == 0 && gateOne.MatchString(line) {
+		ahead = 1
+	}
+	if ahead > 0 {
+		note += ", " + strconv.Itoa(ahead) + " ahead"
+	}
+	return note, true
+}
+
+// gateWatch passes every byte on to w and hands say each change in what the
+// gate's lines say, a line at a time. It is safe for the preflight's two
+// streams to write at once.
+type gateWatch struct {
+	w    io.Writer
+	say  func(note string)
+	mu   sync.Mutex
+	part []byte
+	last *string
+}
+
+// gateLineBound is the most of one line gateWatch holds while it waits for
+// the line's end; a longer line is no line of the gate's.
+const gateLineBound = 4096
+
+func (g *gateWatch) Write(p []byte) (int, error) {
+	n, err := g.w.Write(p)
+	g.mu.Lock()
+	var notes []string
+	rest := p[:n]
+	for len(rest) > 0 {
+		i := bytes.IndexByte(rest, '\n')
+		if i < 0 {
+			if len(g.part)+len(rest) <= gateLineBound {
+				g.part = append(g.part, rest...)
+			} else {
+				g.part = g.part[:0]
+			}
+			break
+		}
+		line := append(g.part, rest[:i]...)
+		g.part = g.part[:0]
+		rest = rest[i+1:]
+		if note, ok := gateWaitNote(string(line)); ok && (g.last == nil || *g.last != note) {
+			g.last = &note
+			notes = append(notes, note)
+		}
+	}
+	g.mu.Unlock()
+	for _, note := range notes {
+		g.say(note)
+	}
+	return n, err
+}

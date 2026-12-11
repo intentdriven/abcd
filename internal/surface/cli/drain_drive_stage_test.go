@@ -1033,7 +1033,7 @@ func TestADrivesJSONIsJSON(t *testing.T) {
 	if !json.Valid([]byte(out.String())) {
 		t.Fatalf("standard output is not JSON:\n%s", out.String())
 	}
-	if !strings.Contains(errb.String(), "  abcd drain --drive\n") || !strings.Contains(errb.String(), "Lanes") {
+	if !strings.Contains(errb.String(), "  abcd drain --drive  ") || !strings.Contains(errb.String(), "Lanes") {
 		t.Fatalf("the start is on standard error:\n%s", errb.String())
 	}
 }

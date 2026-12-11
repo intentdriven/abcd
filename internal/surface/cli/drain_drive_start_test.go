@@ -31,8 +31,10 @@ func driveCols(s string) int { return drivescreen.Frame{}.Columns(s) }
 // terminal the test runs under.
 func pinDriveWindow(t *testing.T, cols int) {
 	t.Helper()
-	was, wasKeys := driveWindow, driveStartKeys
-	t.Cleanup(func() { driveWindow, driveStartKeys = was, wasKeys })
+	was, wasKeys, wasVersion := driveWindow, driveStartKeys, driveVersion
+	t.Cleanup(func() { driveWindow, driveStartKeys, driveVersion = was, wasKeys, wasVersion })
+	// The headers name the abcd that runs; a test binary is none a person runs.
+	driveVersion = func() string { return "v0.18.3" }
 	driveWindow = func(_ io.Writer, _ io.Reader, look string, _ func(string) string) (int, int, bool, bool) {
 		return cols, 24, true, look != drivescreen.LookPlain.String()
 	}
@@ -93,7 +95,7 @@ func startShown(t *testing.T, out string) []string {
 
 // planLabels are the labels of the full plan every typed start has.
 var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route",
-	"profile", "gates", "first", "settings", "updates", "releases", "stop"}
+	"profile", "gates", "first", "settings", "updates", "releases", "stop", "keys"}
 
 func TestDriveStartIsAtMostEightLinesAndNoneWraps(t *testing.T) {
 	for _, cols := range []int{50, 80} {
@@ -111,11 +113,13 @@ func TestDriveStartIsAtMostEightLinesAndNoneWraps(t *testing.T) {
 				t.Fatalf("the start is %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
 			}
 			for _, l := range lines {
-				if driveCols(l) >= 50 {
-					t.Errorf("a line of %d columns: %q", driveCols(l), l)
+				// The plan's tree is measured as the window draws it, its
+				// lines and the ellipsis one column each.
+				if n := (drivescreen.Frame{UTF8: true}).Columns(l); n >= cols {
+					t.Errorf("a line of %d columns in %d: %q", n, cols, l)
 				}
 			}
-			if lines[0] != "  abcd drain --drive" || lines[len(lines)-1] != "  Start?" {
+			if lines[0] != "  abcd drain --drive  v0.18.3" || lines[len(lines)-1] != "  Start?" {
 				t.Errorf("the start's heading: %q", lines[0])
 			}
 			if strings.Contains(string(out), "  cap:") {
@@ -144,8 +148,10 @@ func TestDriveStartQuestionMarkShowsTheFullPlanAndAsksAgain(t *testing.T) {
 			if got := strings.Count(text, "Start?"); got != 2 {
 				t.Fatalf("the question is asked %d times, want twice:\n%s", got, text)
 			}
-			_, rest, _ := strings.Cut(text, "Start?")
-			plan, _, _ := strings.Cut(rest, "Start?")
+			// The answer a pipe types is not echoed, so the plan runs on from
+			// the question's line.
+			_, rest, _ := strings.Cut(text, drivescreen.Question)
+			plan, _, _ := strings.Cut(strings.TrimPrefix(rest, " "), "Start?")
 			for _, label := range planLabels {
 				if !strings.Contains(plan, "\n  "+label+":") {
 					t.Errorf("the full plan has no %q line:\n%s", label, plan)
@@ -203,7 +209,7 @@ func TestDriveLogHoldsTheFullPlanWhicheverWayTheDriveStarted(t *testing.T) {
 				t.Fatalf("drive: %v, %d calls\n%s", err, w.terminalCalls, out)
 			}
 			logged := driveLogLines(t, w.repo)
-			if logged[0] != "abcd drain --drive works through this repository's issues with no further input:" {
+			if logged[0] != "abcd drain --drive  v0.18.3 - works through this repository's issues with no further input:" {
 				t.Fatalf("the log does not open on the full plan:\n%s", strings.Join(logged, "\n"))
 			}
 			text := strings.Join(logged, "\n")
@@ -262,7 +268,7 @@ func TestDriveLogIsOneWhenTheProofWaitedOutALimit(t *testing.T) {
 		t.Fatalf("the proof waits and the loop starts: %d proofs, %d calls", *proofs, w.terminalCalls)
 	}
 	logged := strings.Join(driveLogLines(t, w.repo), "\n")
-	if strings.Count(logged, "abcd drain --drive works through this repository's issues") != 1 {
+	if strings.Count(logged, "works through this repository's issues") != 1 {
 		t.Errorf("the one log holds the plan once:\n%s", logged)
 	}
 	if !strings.Contains(logged, "rate limit") {
@@ -312,11 +318,14 @@ func TestDriveStartHeaderNamesTheEligibleIssuesAndTheClock(t *testing.T) {
 	}{
 		// Where the board is drawn its title names these facts, so no header
 		// line is printed; the log holds it whichever way.
-		{"terminal", 80, 9, "", "abcd drain --drive - 9 eligible - started 2026-11-12T09:00:00Z"},
-		{"pipe", 0, 1, "abcd drain --drive - 1 eligible - started 2026-11-12T09:00:00Z", "abcd drain --drive - 1 eligible - started 2026-11-12T09:00:00Z"},
-		{"unread", 80, -1, "", "abcd drain --drive - started 2026-11-12T09:00:00Z"},
+		{"terminal", 80, 9, "", "abcd drain --drive  v0.18.3 - 9 eligible - started 2026-11-12T09:00:00Z"},
+		{"pipe", 0, 1, "abcd drain --drive  v0.18.3 - 1 eligible - started 2026-11-12T09:00:00Z", "abcd drain --drive  v0.18.3 - 1 eligible - started 2026-11-12T09:00:00Z"},
+		{"unread", 80, -1, "", "abcd drain --drive  v0.18.3 - started 2026-11-12T09:00:00Z"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			wasVersion := driveVersion
+			t.Cleanup(func() { driveVersion = wasVersion })
+			driveVersion = func() string { return "v0.18.3" }
 			w := newDriveWorld(t)
 			w.passWalls(t)
 			driveTerminalEnv(t, false)
@@ -328,7 +337,7 @@ func TestDriveStartHeaderNamesTheEligibleIssuesAndTheClock(t *testing.T) {
 			if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 				t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 			}
-			if c.want == "" && strings.Contains(out.String(), "abcd drain --drive · ") {
+			if c.want == "" && strings.Contains(out.String(), "abcd drain --drive  v0.18.3 · ") {
 				t.Errorf("a header line is printed where the board is drawn:\n%s", out.String())
 			}
 			if got := strings.Count("\n"+out.String(), "\n"+c.want+"\n"); c.want != "" && got != 1 {
@@ -472,7 +481,7 @@ func TestDriveLogLinkAtItsNameIsNotWrittenThrough(t *testing.T) {
 				t.Fatalf("the link's target was written: %q (%v)", raw, err)
 			}
 			raw, err = os.ReadFile(filepath.Join(logs, "drain-drive-20261112T090000Z-001.log"))
-			if err != nil || !strings.Contains(string(raw), "abcd drain --drive works through this repository's issues") {
+			if err != nil || !strings.Contains(string(raw), "works through this repository's issues") {
 				t.Fatalf("the log did not take the next free name: %q (%v)", raw, err)
 			}
 			if !strings.Contains(out.String(), "drain-drive-20261112T090000Z-001.log") {

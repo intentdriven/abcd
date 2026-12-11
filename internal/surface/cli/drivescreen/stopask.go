@@ -35,7 +35,7 @@ func (f Frame) StopQuestion(m *Model) StopQuestion {
 	if m.State.StopAfter != nil {
 		note = "A stop after the lanes in hand is set; this stops them now, their worktrees kept."
 	}
-	ls := f.promptLines("Stop all lanes?", note, [2]string{"y", "stop all"}, [2]string{"n", "keep going"})
+	ls := f.promptLines("Stop all lanes?", note, [2]string{"ESC", "keep going"}, [2]string{"y", "stop all"})
 	return StopQuestion{Over: f.FitLine(ls[0], f.Room()), Keys: f.FitLine(ls[1], f.Room())}
 }
 

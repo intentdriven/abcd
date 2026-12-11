@@ -80,8 +80,8 @@ func TestAFailedStageShowsWhenItFailed(t *testing.T) {
 	ls := f.RunLines(m, boardHead, id, boardAt, RunView{Spin: 8})
 	got := boardText(ls)
 	for _, want := range []string{
-		fmt.Sprintf("  ⠇ %-11s %-10s %s", "implement", "16m", "fix round 2"),
-		fmt.Sprintf("  ✗ %-11s %-10s %s", "validate", "08:24", "round 1"),
+		fmt.Sprintf("  ⠇ %-13s %-10s %s", "implement", "16m", "fix round 2"),
+		fmt.Sprintf("  ✗ %-13s %-10s %s", "validate", "08:24", "round 1"),
 		"    08:38  ran a command (×3)\n    08:35  edited a file\n",
 		"  ESC back   l log   s stop this run   ? help   q stop all",
 	} {
@@ -109,7 +109,7 @@ func TestTheStopQuestionHushesTheOtherKeys(t *testing.T) {
 	if q := ls[n-2].text(); q != "  Stop all lanes? Each lane stops at its next safe point; its worktree is kept." {
 		t.Fatalf("the question reads %q", q)
 	}
-	if k := ls[n-1].text(); k != "  y stop all   n keep going" || ls[n-1][1].Style != KeyStyle || ls[n-1][3].Style != Grey {
+	if k := ls[n-1].text(); k != "  ESC keep going   y stop all" || ls[n-1][1].Style != KeyStyle || ls[n-1][3].Style != Grey {
 		t.Fatalf("the question's keys read %q %+v", k, ls[n-1])
 	}
 	if ls[n-2][1].Style != Bold.And(Yellow) {
@@ -161,10 +161,10 @@ func TestTheStartUpTicksOffItsSteps(t *testing.T) {
 	ls := f.BoardLines(m, h, "", boardAt, 8)
 	got := boardText(ls)
 	want := strings.Join([]string{
-		fmt.Sprintf("  ✓ %-11s %-10s %s", "login", "3s", "claude answered on login drive"),
-		fmt.Sprintf("  ✓ %-11s %-10s %s", "history", "1s", "26 lanes since 7 Dec"),
-		fmt.Sprintf("  ⠇ %-11s %-10s %s", "issues", "", "judging 984 issues"),
-		fmt.Sprintf("  · %-11s %-10s %s", "lanes", "", "open when the issues are read"),
+		fmt.Sprintf("  ✓ %-13s %-10s %s", "login", "3s", "claude answered on login drive"),
+		fmt.Sprintf("  ✓ %-13s %-10s %s", "history", "1s", "26 lanes since 7 Dec"),
+		fmt.Sprintf("  ⠇ %-13s %-10s %s", "issues", "", "judging 984 issues"),
+		fmt.Sprintf("  · %-13s %-10s %s", "lanes", "", "open when the issues are read"),
 		"",
 		"  After a reboot, a logout or a crash:",
 		"  abcd drain --drive --until 2026-12-14T15:50:27Z --profile drive",
@@ -213,7 +213,7 @@ func TestTheLogScrollsSearchesAndFollows(t *testing.T) {
 	text := func() string { return boardText(b.Lines(f, m, boardHead, boardAt, 0)) }
 	got := text()
 	for _, want := range []string{"  └─ run 1048 > lane 1 > iss-2610262032111048 > log", "line 1\n", "── 12 of 214 lines · 6% ──",
-		"  ↑↓ j k scroll   space page   g G top, bottom   / search   f follow   ESC back"} {
+		"  ESC back   ↑↓ j k scroll   space page   g G top, bottom   / search   f follow"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the log lacks %q:\n%s", want, got)
 		}

@@ -72,12 +72,43 @@ const (
 	// EventAgentCall: an agent of a lane's stage ran once. Quiet where a drive
 	// hands its events on: the run's screen counts it and the log says it.
 	EventAgentCall = "agent-call"
+	// EventVerdict: one reviewer of a review round returned its verdict,
+	// quietly: a screen draws each reviewer on a row of its own.
+	EventVerdict = "verdict"
 )
+
+// Where a lane's landing stands, as DriveEvent.Landing names it.
+const (
+	// LandingReview: the lane is at its landing with nothing pushed: its
+	// records prepared, committed and reviewed.
+	LandingReview = "review"
+	// LandingOpen: its pull request is open and not armed to merge.
+	LandingOpen = "open"
+	// LandingQueued: its pull request is armed to merge, in the merge queue
+	// or waiting on its checks.
+	LandingQueued = "queued"
+	// LandingDropped: the merge queue dropped its pull request and the watch
+	// did not arm it again (ParkedDropped).
+	LandingDropped = "dropped"
+)
+
+// landingOf is where lane l's landing stands, "" for a lane with no landing.
+func landingOf(l Lane) string {
+	switch {
+	case l.Landing == nil:
+		return ""
+	case l.Landing.Armed:
+		return LandingQueued
+	case l.PR != 0:
+		return LandingOpen
+	}
+	return LandingReview
+}
 
 // DriveEventKinds is every kind a DriveEvent carries.
 var DriveEventKinds = []string{EventJudged, EventOpened, EventTook, EventStageStarted, EventStageDone, EventRoundFailed,
 	EventRoundNotRun, EventActivity, EventStillRunning, EventWait, EventResumed, EventLanded, EventMerged, EventHandedBack,
-	EventHeldBack, EventPassedOver, EventSetAside, EventStopping, EventNote, EventAgentCall}
+	EventHeldBack, EventPassedOver, EventSetAside, EventStopping, EventNote, EventAgentCall, EventVerdict}
 
 // DriveStagePreflight is the Stage of a lane's preflight, which runs in the
 // drive's own checkout before its landing and is no stage of the run.
@@ -107,8 +138,16 @@ type DriveEvent struct {
 	// Over is true on a take-over of a run a stop halted, false on a take-up
 	// of a lane a drive let go.
 	Over bool
-	// PR is the pull request's number, on a landing and a merge.
+	// PR is the pull request's number, on a landing and a merge, and on any
+	// event of a lane whose pull request is open.
 	PR int
+	// Landing is where the lane's landing stands, on an event of a lane at
+	// its landing (landingOf), the landing's own review rounds included, and
+	// LandingDropped on the note of one the merge queue dropped; "" for a
+	// lane not at its landing.
+	Landing string
+	// Passed is true on a verdict that lets the lane advance.
+	Passed bool
 	// Wait is how long a wait will last, Until its named end where it has one.
 	Wait  time.Duration
 	Until time.Time
@@ -165,6 +204,8 @@ type driveEvents struct {
 	pending *DriveEvent
 	waited  bool
 	failed  map[string]bool
+	// verdicts names each reviewer's verdict said (sayVerdicts).
+	verdicts map[string]bool
 }
 
 // emit hands e on: to Event where it is set, else its Sentence to Say unless
@@ -621,6 +662,36 @@ func failedRound(l Lane) (round int, roles, findings []string, ok bool) {
 	return r.Round, roles, findings, len(roles) > 0
 }
 
+// sayVerdicts says, once each and quietly, every verdict a reviewer of lane
+// l's latest review round has returned: its role, the round, whether it
+// passed and its located findings.
+func (t *terminal) sayVerdicts(runID string, l Lane) {
+	if len(l.Validation) == 0 {
+		return
+	}
+	r := l.Validation[len(l.Validation)-1]
+	for _, v := range r.Validators {
+		if v.Verdict == "" {
+			continue
+		}
+		key := fmt.Sprintf("%s %s %d %s %d", runID, l.ID, r.Round, v.Role, v.Reviewer)
+		if t.ev.verdicts[key] {
+			continue
+		}
+		if t.ev.verdicts == nil {
+			t.ev.verdicts = map[string]bool{}
+		}
+		t.ev.verdicts[key] = true
+		var findings []string
+		for _, f := range v.Findings {
+			findings = append(findings, fmt.Sprintf("%s: %s:%d", v.Role, f.File, f.Line))
+		}
+		t.emit(DriveEvent{Kind: EventVerdict, Issue: l.Key, Run: runID, Lane: l.ID, Stage: string(StageValidate), Round: r.Round, Role: v.Role,
+			Landing: landingOf(l), Cause: v.Verdict, Passed: v.Pass, Findings: findings, Quiet: true,
+			Sentence: fmt.Sprintf("%s %s: the %s returned %s on validate round %d", runID, l.ID, v.Role, v.Verdict, r.Round)})
+	}
+}
+
 // sayRoundFailed says, once and quietly, that lane l of runID's latest review
 // round did not pass.
 func (t *terminal) sayRoundFailed(runID string, l Lane) {
@@ -637,7 +708,7 @@ func (t *terminal) sayRoundFailed(runID string, l Lane) {
 	}
 	t.ev.failed[key] = true
 	cause := fmt.Sprintf("the %s did not pass", strings.Join(roles, " and the "))
-	t.emit(DriveEvent{Kind: EventRoundFailed, Issue: l.Key, Run: runID, Lane: l.ID, Stage: string(StageValidate), Round: round,
+	t.emit(DriveEvent{Kind: EventRoundFailed, Issue: l.Key, Run: runID, Lane: l.ID, Stage: string(StageValidate), Round: round, Landing: landingOf(l),
 		Role: roles[0], Cause: cause, Findings: findings, Quiet: true,
 		Sentence: fmt.Sprintf("%s %s: validate round %d failed: %s", runID, l.ID, round, cause)})
 }
@@ -653,7 +724,7 @@ func (t *terminal) sayTook(run State, over bool) {
 		Sentence: fmt.Sprintf("%s %s, run %s: its reservation is held again", verb, run.Key, run.RunID)}
 	if i := run.current(); i >= 0 {
 		l := run.Lanes[i]
-		e.Lane, e.Stage, e.Title = l.ID, string(l.Stage), titleOf(l.StepTitle, run.Key)
+		e.Lane, e.Stage, e.Title, e.Landing, e.PR = l.ID, string(l.Stage), titleOf(l.StepTitle, run.Key), landingOf(l), l.PR
 	}
 	t.emit(e)
 }

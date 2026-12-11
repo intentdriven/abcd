@@ -83,7 +83,7 @@ func TestQOnTheBoardAsksAndEachAnswerAppliesItsStop(t *testing.T) {
 	} {
 		s, vt, st := askScreen(t)
 		s.typed([]byte("q"))
-		if !screenHolds(vt, "Stop all lanes?") || !screenHolds(vt, "y stop all   n keep going") {
+		if !screenHolds(vt, "Stop all lanes?") || !screenHolds(vt, "ESC keep going   y stop all") {
 			t.Fatalf("q did not open the stop question:\n%s", strings.Join(vt.screen(), "\n"))
 		}
 		if got := st.kinds(); len(got) != 0 {

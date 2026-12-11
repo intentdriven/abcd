@@ -42,9 +42,20 @@ func (f Frame) treeBranch(last bool) string {
 	return "├─ "
 }
 
+// titleLine is a command's title line: the command in bold and, two spaces
+// on, the abcd that runs in grey, so a screen says which build drew it
+// (iss-2612111525367881). With no version it is the command alone.
+func titleLine(command, version string) Line {
+	l := Line{{boardIndent, Style{}}, {command, Bold}}
+	if version != "" {
+		l = append(l, Span{"  ", Style{}}, Span{version, Grey})
+	}
+	return l
+}
+
 // treeLines are title in bold and each fact on its own grey line under it.
-func (f Frame) treeLines(title string, facts []string) []Line {
-	out := []Line{{{boardIndent, Style{}}, {title, Bold}}}
+func (f Frame) treeLines(title, version string, facts []string) []Line {
+	out := []Line{titleLine(title, version)}
 	for i, fact := range facts {
 		out = append(out, Line{{boardIndent, Style{}}, {f.treeBranch(i == len(facts)-1) + fact, Grey}})
 	}
@@ -54,7 +65,7 @@ func (f Frame) treeLines(title string, facts []string) []Line {
 // The stage row's columns: the mark and the name, and the value (a time, or
 // what a stage to come does).
 const (
-	stageNameWidth  = 11
+	stageNameWidth  = 13
 	stageValueWidth = 10
 )
 
@@ -113,9 +124,14 @@ func (f Frame) keyName(k string) string {
 // hintLine is the hints as one line: each key strong and what it does grey,
 // or the whole hint faint where it is faint or f is hushed by a prompt. A
 // window too narrow for every hint sheds them from the one before the last,
-// so the last (stop all, or back) is always shown whole.
+// so the last (stop all, or back) is always shown whole, and so is an ESC
+// that leads the line.
 func (f Frame) hintLine(hs ...hint) Line {
-	for len(hs) > 1 && !f.Plain() && f.Width(f.hintSpans(hs)) > f.Room() {
+	keep := 1
+	if len(hs) > 0 && hs[0].key == "ESC" {
+		keep = 2
+	}
+	for len(hs) > keep && !f.Plain() && f.Width(f.hintSpans(hs)) > f.Room() {
 		hs = append(hs[:len(hs)-2:len(hs)-2], hs[len(hs)-1])
 	}
 	return f.hintSpans(hs)
@@ -156,7 +172,19 @@ func (f Frame) promptLines(question, note string, keys ...[2]string) []Line {
 	if note != "" {
 		q = append(q, Span{" ", Style{}}, Span{note, Grey})
 	}
-	return []Line{q, f.keysLine(keys...)}
+	// A prompt never sheds a key: where its words do not fit, its keys stand
+	// alone.
+	hs := make([]hint, 0, len(keys))
+	bare := make([]hint, 0, len(keys))
+	for _, k := range keys {
+		hs = append(hs, hint{key: k[0], does: k[1]})
+		bare = append(bare, hint{key: k[0]})
+	}
+	l := f.hintSpans(hs)
+	if !f.Plain() && f.Width(l) > f.Room() {
+		l = f.hintSpans(bare)
+	}
+	return []Line{q, l}
 }
 
 // headFacts are the facts under the title of the drive's views: the run in
@@ -197,7 +225,7 @@ func lanesOpened(m *Model) int {
 
 // headLines are the title `abcd drain` and its facts, for the run in view.
 func (f Frame) headLines(m *Model, h BoardHead, run string) []Line {
-	return f.treeLines("abcd drain", f.headFacts(m, h, run))
+	return f.treeLines("abcd drain", h.Version, f.headFacts(m, h, run))
 }
 
 // Step is one step of the drive's start-up as the surface ran it before the

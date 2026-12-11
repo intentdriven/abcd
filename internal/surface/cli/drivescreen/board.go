@@ -35,6 +35,7 @@ package drivescreen
 import (
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -77,6 +78,12 @@ type BoardHead struct {
 	Resume       string
 	Login        Step
 	History      Step
+	// Reviewers are the review roles a lane's review runs, by name: the run's
+	// screen draws a row for each under its review before any has started.
+	Reviewers []string
+	// Version is the abcd that runs, as the title line names it in grey: a
+	// release's tag, or a build's commit and kind (iss-2612111525367881).
+	Version string
 }
 
 // boardIndent is the left margin every line of the board takes.
@@ -156,22 +163,53 @@ type boardRow struct {
 // has run, and its stage, waiting, or its pull request at its landing.
 func (f Frame) runningRow(r *Run, now time.Time, spin int) boardRow {
 	row := boardRow{run: r, id: r.Issue, mark: f.Spinner(spin), style: roleRunning, age: boardAge(now.Sub(r.Opened))}
-	stage, _ := r.Running()
+	stage, rd := r.Running()
 	switch {
 	case r.Wait != nil:
 		row.mark, row.style, row.stage = f.Glyph(MarkWaiting), roleYours, "waiting"
+	case r.Dropped() != nil:
+		row.mark, row.style, row.stage = f.Glyph(MarkFailed), roleStopped, f.Clock(r.Dropped().End)
+	case stage != nil && strings.HasPrefix(rd.Note, stagePreflight):
+		row.stage = stagePreflight
 	case stage != nil:
-		row.stage = stage.Name
-		if stage.Name == "land" {
-			row.stage = "landing"
-			if r.PR > 0 {
-				row.stage = "#" + strconv.Itoa(r.PR)
-			}
-		}
+		row.stage = r.rowStage(stage.Name)
 	default:
-		row.stage = "starting"
+		// A lane between two rounds is at the stage its latest event named,
+		// or past the furthest it ran: it reads "starting" only before any.
+		row.stage = r.rowStage(r.reached())
 	}
 	return row
+}
+
+// rowStage is the stage name as a row of the lanes list says it: the pull
+// request and the merge queue are the landing, by its number once it has
+// one, and no stage at all is the lane starting.
+func (r *Run) rowStage(name string) string {
+	switch name {
+	case "":
+		return "starting"
+	case StagePullRequest, StageQueue:
+		if r.PR > 0 {
+			return "#" + strconv.Itoa(r.PR)
+		}
+		return "landing"
+	}
+	return name
+}
+
+// reached is the stage r is at with no round running: the one its latest
+// event named, else the furthest stage it ran, "" for none.
+func (r *Run) reached() string {
+	if r.At != "" {
+		return r.At
+	}
+	at := ""
+	for _, name := range laneStages {
+		if s := r.findStage(name); s != nil && s.last() != nil {
+			at = name
+		}
+	}
+	return at
 }
 
 // endedRow is r's row once it ended: landed in green, or stopped in red with
@@ -355,7 +393,7 @@ func (f Frame) EndedLines(m *Model, selected string, now time.Time) []Line {
 		drawn = drawn[:min(len(drawn), max(0, f.Rows-1-5))]
 	}
 	out = append(out, drawn...)
-	out = append(out, Line{}, f.hintLine(hint{key: "↑↓", does: "choose", faint: len(rows) < 2}, hint{key: "ENTER", does: "open"}, hint{key: "ESC", does: "back"}))
+	out = append(out, Line{}, f.hintLine(hint{key: "ESC", does: "back"}, hint{key: "↑↓", does: "choose", faint: len(rows) < 2}, hint{key: "ENTER", does: "open"}))
 	return f.fitAll(out)
 }
 
