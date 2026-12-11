@@ -132,8 +132,8 @@ type RunLimitError struct{ Reason, Remedy string }
 
 func (e *RunLimitError) Error() string { return e.Reason + "; " + e.Remedy }
 
-func runLimitRefusal(c refcode.Code, reason, remedy string) error {
-	return refcode.Wrap(c, &RunLimitError{Reason: reason, Remedy: remedy})
+func runLimitRefusal(reason, remedy string) error {
+	return &RunLimitError{Reason: reason, Remedy: remedy}
 }
 
 // RunLimitRequest moves one limit's effective value: Value, or back to the
@@ -284,16 +284,14 @@ func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 	spec, ok := specFor(key)
 	switch {
 	case isChoice(key):
-		return RunLimitResult{}, runLimitRefusal(refcode.ImplementLimitNotMovable,
-			key+" is a choice, not a limit, and a choice is the person's: no agent moves it at run time; nothing was written",
-			"say which value you believe fits and why, and leave it to the person")
+		return RunLimitResult{}, refcode.Wrap(refcode.ImplementLimitNotMovable, runLimitRefusal(key+" is a choice, not a limit, and a choice is the person's: no agent moves it at run time; nothing was written",
+			"say which value you believe fits and why, and leave it to the person"))
 	case runDeferredKeys[key] != "":
-		return RunLimitResult{}, runLimitRefusal(refcode.ImplementLimitNotMovable, runDeferredKeys[key]+"; nothing was written",
-			"leave it to the person")
+		return RunLimitResult{}, refcode.Wrap(refcode.ImplementLimitNotMovable, runLimitRefusal(runDeferredKeys[key]+"; nothing was written",
+			"leave it to the person"))
 	case !ok:
-		return RunLimitResult{}, runLimitRefusal(refcode.ImplementLimitNotMovable,
-			fmt.Sprintf("%q is not a limit abcd moves at run time; nothing was written", key),
-			"name one of "+strings.Join(runLimitKeys(), ", "))
+		return RunLimitResult{}, refcode.Wrap(refcode.ImplementLimitNotMovable, runLimitRefusal(fmt.Sprintf("%q is not a limit abcd moves at run time; nothing was written", key),
+			"name one of "+strings.Join(runLimitKeys(), ", ")))
 	}
 	limits, err := readRunLimits(req.Home)
 	if err != nil {
@@ -305,18 +303,16 @@ func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 		value := strings.TrimSpace(req.Value)
 		r, err := spec.rank(value)
 		if err != nil {
-			return RunLimitResult{}, runLimitRefusal(refcode.ImplementLimitPastPerson,
-				fmt.Sprintf("%s takes no %q: %v; nothing was written", key, value, err), "name a value in the safer direction ("+spec.what+")")
+			return RunLimitResult{}, refcode.Wrap(refcode.ImplementLimitPastPerson, runLimitRefusal(fmt.Sprintf("%s takes no %q: %v; nothing was written", key, value, err), "name a value in the safer direction ("+spec.what+")"))
 		}
 		pv, pr, err := spec.person(getenv, req.Home)
 		if err != nil {
 			return RunLimitResult{}, err
 		}
 		if r > pr {
-			return RunLimitResult{}, runLimitRefusal(refcode.ImplementLimitPastPerson,
-				fmt.Sprintf("%s %s is past the person's own %s (%s): an agent moves a limit only the safer way and back to the person's value, never past it; nothing was written",
-					key, value, pv, spec.what),
-				fmt.Sprintf("name %s or a safer value; only the person raises their own, in %s", pv, abcdhome.Display("config.json")))
+			return RunLimitResult{}, refcode.Wrap(refcode.ImplementLimitPastPerson, runLimitRefusal(fmt.Sprintf("%s %s is past the person's own %s (%s): an agent moves a limit only the safer way and back to the person's value, never past it; nothing was written",
+				key, value, pv, spec.what),
+				fmt.Sprintf("name %s or a safer value; only the person raises their own, in %s", pv, abcdhome.Display("config.json"))))
 		}
 		limits[key] = value
 	}
