@@ -3,11 +3,25 @@
 package term
 
 import (
+	"runtime"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 )
+
+// inputPending is how many bytes fd's terminal holds unread: FIONREAD
+// (_IOR('f', 127, int)) on macOS, TIOCINQ on Linux.
+func inputPending(fd int) (int, error) {
+	req := uintptr(0x541b)
+	if runtime.GOOS == "darwin" {
+		req = 0x4004667f
+	}
+	var n int32
+	err := termIoctl(fd, req, unsafe.Pointer(&n))
+	return int(n), err
+}
 
 // FlushInput discards what the terminal holds unread, so a key typed before a
 // question appeared is never read as its answer; what is typed after it is
