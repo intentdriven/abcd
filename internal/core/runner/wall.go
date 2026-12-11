@@ -1194,7 +1194,8 @@ func checkWallSettings(p Profile, bin string, harnessToo bool) error {
 }
 
 // SelfBinary is the absolute path of the running abcd, "" when the system
-// cannot name it: the binary a drive's hooks name.
+// cannot name it: the binary a drive's hooks name, which is the drive's own
+// private copy once it has made one (RunFromCopy).
 func SelfBinary() string { return selfBinary() }
 
 // selfNamer reads the name once, at a drive's start before any swap: on Linux what a process

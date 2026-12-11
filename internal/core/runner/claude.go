@@ -98,11 +98,6 @@ func newClaude(model string) *ClaudeCLI {
 	return &ClaudeCLI{model: model, launch: defaultLauncher(), approver: selfBinary()}
 }
 
-// selfBinary is the absolute path of the running abcd, "" when the system
-// cannot name it. The approver is the binary already running, so starting it
-// trusts nothing new.
-var selfBinary = selfNamer(os.Executable)
-
 // grantsShell reports whether a contract grants the whole shell, the one
 // grant the guard answers prompts for. A scoped grant (Bash(git log:*)) is
 // the harness's own rule and stays one.

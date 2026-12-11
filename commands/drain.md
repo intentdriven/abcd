@@ -440,7 +440,13 @@ A change you made yourself, such as a `go install` during the drive, refuses eve
 lane in the same way: check it, then start the drive again, which takes a new reading. The
 drive's own binary, which each preflight starts first, is held to the digest the drive
 pinned directly before the preflight starts, and a preflight that passed is compared once
-more as it ends, so a change made while it ran and left in place refuses it. It
+more as it ends, so a change made while it ran and left in place refuses it; the drive
+says that the preflight passed and names the check that stopped the lane, never that the
+preflight failed. That binary is a private, read-only copy the drive makes of the file it
+started from as it starts, under `.abcd/.work.local/run/drive-bin/`, and removes as it
+ends: every stage, hook and abcd call the drive makes runs from the copy and the drive
+pins the copy, so a relink of a source checkout's own build (any `scripts/abcd.sh` call
+there) or an update of the installed file changes nothing the drive runs. It
 is a check, not a fence: a change made between the check and the start of a program and put
 back before the preflight ends is not seen, a program started by name that the reading does not hold by content (one the
 preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile
@@ -1576,7 +1582,9 @@ what it did in `next`:
   drive's summary; a stop of the drive also ends a sweep under way and starts
   no other. The move that ends a drive's drain leaves it to that. The
   line joins `next`: what it removed and what it left, counted, the first few
-  rows, then `abcd sweep` for the full list. A refusal or fault of that sweep
+  rows, then `abcd sweep` for the full list; at a drive's end it is the counts
+  and `abcd sweep` alone, and on a machine too busy for the sweep's reads to
+  prove anything the drive's end does not sweep and says so in one line. A refusal or fault of that sweep
   is reported there and the move stands. `"sweep": {"automatic": false}` in
   `.abcd/config.json`, or in `~/.abcd.noindex/config.json` for every
   repository on the machine, turns it off (`commands/sweep.md`).

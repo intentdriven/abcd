@@ -232,6 +232,37 @@ func (a Auto) Text() string {
 	return strings.Join(parts, " ")
 }
 
+// Summary is the automatic sweep's report at a drive's end
+// (iss-2612111459412366): one short line of what it removed and what it left,
+// counted, and the command that lists the rows, with no row in it; a refusal
+// or fault is said in a few words, not quoted. A sweep that did not run says
+// why only when the setting is to be named, as Text does.
+func (a Auto) Summary() string {
+	if !a.Ran {
+		return a.Text()
+	}
+	const list = "`abcd sweep` lists every row"
+	if a.unjudged {
+		return "abcd's own sweep was refused before it judged anything, so nothing was removed; " + list
+	}
+	removed, saved, left := 0, 0, 0
+	for _, r := range a.Result.Rows {
+		switch r.Outcome {
+		case OutcomeRemoved, OutcomeDeleted:
+			removed++
+		case OutcomeSaved:
+			saved++
+		default:
+			left++
+		}
+	}
+	line := fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were; %s", removed, saved, left, list)
+	if a.Fault != "" {
+		line += "; part of it was refused, and `abcd sweep` says why"
+	}
+	return line
+}
+
 // rowLine is one row in the sweep's wording: what apply would do (applied,
 // what it did), the kind, the name, the path where there is one, the state
 // read, and the reason. Every field is display-ready already (Row).

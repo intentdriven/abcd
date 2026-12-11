@@ -3801,7 +3801,13 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 				return true, "", nil
 			}
 		}
-		if why == "" {
+		var after *PreflightPassedCheckFailed
+		switch {
+		case why != "":
+		case errors.As(perr, &after):
+			// The preflight passed: the check after it is the reason, in its own words.
+			why = after.Error()
+		default:
 			why = "its preflight failed: " + perr.Error()
 		}
 		return t.laneRefused(ctx, runID, lane.ID, why, final)
@@ -5712,10 +5718,11 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	}
 	// A drive that ends, other than killed, halted on a check or stopped by
 	// a person, sweeps on its own once, after it has let its lanes go
-	// (autosweep.go); the line is the drive's end's to print (Swept). A
-	// stop that comes while it sweeps ends it between removals.
+	// (autosweep.go); the line is the drive's end's to print (Swept), one
+	// line of counts (AtDriveEnd). A stop that comes while it sweeps ends it
+	// between removals.
 	if why != TerminalKilled && why != TerminalHalted && why != TerminalStopped {
-		res.Swept = autoSweep(t.ctx, t.o.Stop, t.repoRoot)
+		res.Swept = autoSweep(atDriveEnd(t.ctx), t.o.Stop, t.repoRoot)
 	}
 	if why == TerminalWall || why == TerminalHalted {
 		res.Why = t.why

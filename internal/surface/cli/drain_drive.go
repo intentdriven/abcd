@@ -717,6 +717,26 @@ var driveClock = time.Now
 // tests watch.
 var drivePinBuild = dogfood.Pin
 
+// driveCopyRel is the folder of the drive's own state that holds the private
+// copy of the binary it runs.
+const driveCopyRel = ".abcd/.work.local/run/drive-bin"
+
+// driveRunFromCopy makes the folder the drive's copy of its binary goes in,
+// private to this account, and runs the drive from a copy there
+// (runner.RunFromCopy), answering what removes it as the drive ends. A seam: the
+// tests stand a no-op in, so each drive a test starts does not copy the test
+// binary, and the test of the copy itself puts it back.
+var driveRunFromCopy = func(repoRoot string) (release func(), err error) {
+	if err := fsutil.EnsureRealDirAll(repoRoot, driveCopyRel, 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(filepath.Join(repoRoot, filepath.FromSlash(driveCopyRel)), 0o700); err != nil {
+		return nil, err
+	}
+	_, release, err = runner.RunFromCopy(filepath.Join(repoRoot, filepath.FromSlash(driveCopyRel)))
+	return release, err
+}
+
 // writeDrivePlan writes the plan the consent showed at the head of a log the start
 // opens, each line stamped, so a drive nobody watched start says what its yes covered.
 func writeDrivePlan(log io.Writer, plan *drivescreen.Plan) {
@@ -747,6 +767,17 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 	if pinNote != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), wholeField(summaryFrame(cmd.ErrOrStderr(), false), fsutil.RedactHome(pinNote)))
 	}
+	// Every stage, hook and abcd call the drive makes runs from a private,
+	// read-only copy of the binary it started from, which is the one the drive
+	// pins, so a relink of a source checkout's shared build or an update of the
+	// installed file changes nothing the drive runs (iss-2612111459330396). It is
+	// made before anything names the running binary: the runner's approver is
+	// named as the configuration is read.
+	releaseCopy, copyErr := driveRunFromCopy(repoRoot)
+	if copyErr != nil {
+		return driveRefusal("%s", copyErr.Error())
+	}
+	defer releaseCopy()
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
 	f.lanes = &atomic.Bool{}
@@ -1646,12 +1677,29 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			return preflightRunError(ctx, err, kept)
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
-		// a change made while it ran, and left in place, refuses it.
+		// a change made while it ran, and left in place, refuses it. What refuses
+		// it then is the check, not the preflight, and is said as such
+		// (iss-2612111459402750).
 		if err := tools.check(env); err != nil {
-			return err
+			return passedCheckFailed("the check of the programs the preflight runs", err)
 		}
-		return runner.CheckPinnedBinaries(p)
+		if err := runner.CheckPinnedBinaries(p); err != nil {
+			return passedCheckFailed("the check of the drive's pinned binaries", err)
+		}
+		return nil
 	}
+}
+
+// passedCheckFailed is err, from the check a drive makes after a lane's
+// preflight passed, as the loop says it: the preflight passed, and the check
+// named stopped the lane. A wall's own name and detail are the check's.
+func passedCheckFailed(check string, err error) error {
+	detail := err.Error()
+	var we *runner.WallError
+	if errors.As(err, &we) {
+		check, detail = fmt.Sprintf("the check %q", we.Wall), we.Detail
+	}
+	return &loop.PreflightPassedCheckFailed{Check: check, Detail: detail, Err: err}
 }
 
 // preflightMakeFailed is the exit status make gives when a recipe of its target
