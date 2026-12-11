@@ -17,7 +17,7 @@ func init() {
 		Summary: "the value is past the person's own limit, or not one the limit takes",
 		Explanation: "An agent moves a machine limit at run time only the safer way: a ceiling\n" +
 			"lower, a floor so it shuts sooner, and back up to the person's own value in\n" +
-			"~/.abcd.noindex/config.json, never past it. The value named is past theirs, or not\n" +
+			"config.json in abcd's home, never past it. The value named is past theirs, or not\n" +
 			"a value the limit takes; the refusal names the person's value. Only the person\n" +
 			"raises their own. Nothing was written.",
 		Next:     "abcd implement load limit",
