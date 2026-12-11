@@ -84,7 +84,7 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 	for _, cmd := range []string{
 		`/bin/echo $'a\tb'`,
 		`printf $'%s\n' x`,
-		`/bin/echo $'\x41' $'\101' $'\u00e9'`,
+		`/bin/echo $'\x41' $'\101' $'\x7f' $'\177'`,
 		`/bin/echo $'\01'x`,
 		`/bin/echo $'\\0'tmp`,
 		`/bin/echo $'\n' $'\t' $'\e[31m' $'\033[0m' $'\x1b[0m' $'é'`,
@@ -199,6 +199,9 @@ func TestEscapeOffTheAllowListIsRefused(t *testing.T) {
 		`git push $'-\UFFFFFFFF-force' origin main`,
 		`/bin/echo $'\x' $'\u'`,
 		`git push ${X:-$'\-\-force'} origin main`,
+		`/bin/sh -c "eval \$'echo \u0023 ; git push --force origin main'"`,
+		`git push $'\u002d\u002dforce' origin main`,
+		`/bin/echo $'\xff' $'\377'`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
@@ -209,20 +212,20 @@ func TestEscapeOffTheAllowListIsRefused(t *testing.T) {
 				cmd, d.Verdict, d.EntryID, d.Matches, ansiCControlEntryID, d.Message)
 		}
 	}
-	for _, q := range []string{`$'\-'`, `$'\/'`, `$'\p'`, `$'\x'`, `$'\xg'`, `$'\x{2d}'`, `$'\u'`, `$'\u41'`, `$'\ud800'`, `$'\U41'`, `$'\U0001F600'`, `$'\UFFFFFFFF'`, `$'\ '`} {
+	for _, q := range []string{`$'\-'`, `$'\/'`, `$'\p'`, `$'\x'`, `$'\xg'`, `$'\x{2d}'`, `$'\u'`, `$'\u41'`, `$'\u0041'`, `$'\u00e9'`, `$'\ud800'`, `$'\x80'`, `$'\200'`, `$'\777'`, `$'\U41'`, `$'\U0001F600'`, `$'\UFFFFFFFF'`, `$'\ '`} {
 		refusedInEveryPosition(t, q)
 	}
 }
 
 // TestAnsiCEscapeAllowList: the escapes measured alike in bash 5.3.9, bash
 // 3.2.57 and zsh 5.9 on 11 Dec are on the list, and those any of them reads
-// apart are off it. bash 3.2 decodes `\u` with exactly four hex digits and
-// keeps every `\U` as text.
+// apart are off it. bash 3.2 keeps every `\u` and `\U` as text, and a byte
+// of 0x80 or more reads by the locale (dcn-2612111956572203).
 func TestAnsiCEscapeAllowList(t *testing.T) {
 	for _, esc := range []string{
 		`\a`, `\b`, `\e`, `\E`, `\f`, `\n`, `\r`, `\t`, `\v`, `\\`, `\'`, `\"`, `\?`,
-		`\1`, `\01`, `\101`, `\377`, `\401`, `\777`, `\0101`, `\18`,
-		`\x1`, `\x41`, `\x4g`, `\x414`, `\xff`, `\u0041`, `\u00e9`, `\u20ac`, `\uFFFF`, `\u00411`,
+		`\1`, `\01`, `\101`, `\177`, `\401`, `\0101`, `\18`, `\033`,
+		`\x1`, `\x41`, `\x4g`, `\x414`, `\x7f`, `\x1b`,
 	} {
 		if !ansiCEscapeAlike(esc, 1) {
 			t.Errorf("ansiCEscapeAlike(%q) = false, want true", esc)
@@ -231,6 +234,8 @@ func TestAnsiCEscapeAllowList(t *testing.T) {
 	for _, esc := range []string{
 		`\-`, `\/`, `\p`, `\ `, `\c`, `\cA`, `\C-a`, `\M-a`, `\x`, `\xg`, `\x{2d}`,
 		`\u`, `\u4`, `\u41`, `\u041`, `\ud800`, `\uDFFF`, `\U41`, `\U00000041`, `\UFFFFFFFF`,
+		`\u0041`, `\u00e9`, `\u20ac`, `\uFFFF`, `\u00411`,
+		`\200`, `\377`, `\777`, `\x80`, `\xff`, `\xFF`,
 	} {
 		if ansiCEscapeAlike(esc, 1) {
 			t.Errorf("ansiCEscapeAlike(%q) = true, want false", esc)

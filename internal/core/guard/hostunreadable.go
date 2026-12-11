@@ -55,17 +55,18 @@ import "strings"
 // The guard reads a parameter's value from the line, so it would judge the
 // bash word, and the two shells do not agree.
 //
-// A third is an ANSI-C string holding any escape off the list bash 5, bash
-// 3.2 and zsh 5.9 all decode alike (ansiCEscapeAlike): `\a \b \e \E \f \n
-// \r \t \v`, an escaped backslash, quote or `?`, an octal escape, `\x` with a
-// hex digit and `\u` with four. The guard accepts only what it can show the
-// shells read alike, rather than listing what they read apart
-// (dcn-2612111827590586, widening dcn-2612100107381500 and
-// dcn-2612100008022246): bash decodes `\cX` to a control byte where zsh keeps
-// `cX`, zsh decodes an unknown escape such as `\-` to its character where
-// bash keeps the backslash, zsh reads `\x` with no digit as a NUL, bash alone
-// reads `\x{2d}`, and bash 3.2 keeps every `\U` as text. It is told the same
-// way, and refused under an id of its own rather than the NUL's: the two
+// A third is an ANSI-C string holding any escape off the list bash 5.3, bash
+// 3.2 and zsh 5.9 all decode alike in every locale (ansiCEscapeAlike):
+// `\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, and an
+// octal or `\x` escape whose value is below 0x80. The guard accepts only what
+// it can show the shells read alike, rather than listing what they read apart
+// (dcn-2612111827590586, corrected by dcn-2612111956572203, widening
+// dcn-2612100107381500 and dcn-2612100008022246): bash decodes `\cX` to a
+// control byte where zsh keeps `cX`, zsh decodes an unknown escape such as
+// `\-` to its character where bash keeps the backslash, zsh reads `\x` with no
+// digit as a NUL, bash alone reads `\x{2d}`, bash 3.2 keeps every `\u` and
+// `\U` as text, and a byte of 0x80 or more reads by the locale. It is told the
+// same way, and refused under an id of its own rather than the NUL's: the two
 // differ in the form to write instead (the character itself or printf's
 // octal escape here, the word without the escape there), and one id would
 // name a single rewrite for both. A `\c@` is refused under this id, since
@@ -183,16 +184,16 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		family:  familyAnsiCNul,
 		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
 			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
-	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with an escape off the list bash and zsh decode alike (such as `\\cX`, `\\-` or `\\U…`)",
-		posix: "the character itself where the escape stands for one (`-` for `\\-`), or `printf` with an octal escape for a control byte " +
-			"(`printf '\\001'` for `\\cA`), which reads the same in both shells",
+	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with an escape off the list bash and zsh decode alike (such as `\\cX`, `\\-` or `\\u…`)",
+		posix: "the character itself where the escape stands for one (`-` for `\\-`, a non-ASCII character as itself), or `printf` with an octal escape " +
+			"for a control byte (`printf '\\001'` for `\\cA`), which reads the same in both shells",
 		example: `/bin/echo /$'\cA'tmp`,
 		id:      ansiCControlEntryID,
 		family:  familyAnsiCControl,
-		why: "may be read differently by bash and zsh: the escapes both decode alike are `\\a \\b \\e \\E \\f \\n \\r \\t \\v`, " +
-			"an escaped backslash, quote or `?`, an octal escape, `\\x` with a hex digit and `\\u` with four, " +
-			"and any other (`\\cX`, an unknown one such as `\\-`, `\\x` with no digit, `\\U`) is decoded by one shell and kept, " +
-			"or cut at a NUL, by the other, so the two shells hand on different words."},
+		why: "may be read differently by bash and zsh: the escapes both decode alike in every locale are `\\a \\b \\e \\E \\f \\n \\r \\t \\v`, " +
+			"an escaped backslash, quote or `?`, and an octal or `\\x` escape below 0x80, " +
+			"and any other (`\\cX`, an unknown one such as `\\-`, `\\x` with no digit, `\\u` and `\\U`, a byte of 0x80 or more) " +
+			"is decoded by one shell and kept, cut at a NUL or read by the locale in another, so the shells hand on different words."},
 }
 
 // ansiCShape is one more than the index in hostUnreadableShapes of the

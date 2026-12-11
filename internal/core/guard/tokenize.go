@@ -4041,37 +4041,30 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, er
 }
 
 // ansiCEscapeAlike reports whether the escape in body whose backslash is at
-// p-1 is one bash 5, bash 3.2 and zsh 5.9 all decode to the same bytes, as
-// measured on 11 Dec (dcn-2612111827590586): `\a \b \e \E \f \n \r \t \v`,
-// `\\`, `\'`, `\"` and `\?`; an octal escape; `\x` and one or two hex
-// digits; and `\u` and four hex digits naming a valid code point, never a
-// surrogate. Whether the value is a NUL is the caller's to tell from the
-// decoded bytes. Every other escape is off the list: an unknown letter or
-// mark (`\-`, `\/`), which zsh decodes to the character and bash keeps with
-// its backslash; `\x` or `\u` without a hex digit (`\x{2d}`), which zsh
-// decodes to a NUL and bash keeps or reads in braces; `\u` with fewer than
-// four digits and every `\U`, which bash 3.2 keeps as text; and `\c`, `\C`
-// and `\M`, which bash and zsh decode apart.
+// p-1 is one bash 5.3, bash 3.2 and zsh 5.9 all decode to the same bytes in
+// every locale (dcn-2612111827590586, corrected by dcn-2612111956572203):
+// `\a \b \e \E \f \n \r \t \v`, `\\`, `\'`, `\"` and `\?`; and an octal
+// escape, or `\x` and one or two hex digits, whose value is below 0x80.
+// Whether the value is a NUL is the caller's to tell from the decoded bytes.
+// Every other escape is off the list: an unknown letter or mark (`\-`,
+// `\/`), which zsh decodes to the character and bash keeps with its
+// backslash; `\x` without a hex digit (`\x{2d}`), which zsh decodes to a NUL
+// and bash keeps or reads in braces; every `\u` and `\U`, which bash 3.2
+// keeps as text; a value of 0x80 or more, a raw byte whose reading depends
+// on the locale; and `\c`, `\C` and `\M`, which bash and zsh decode apart.
 func ansiCEscapeAlike(body string, p int) bool {
 	switch c := body[p]; c {
 	case 'a', 'b', 'e', 'E', 'f', 'n', 'r', 't', 'v', '\\', '\'', '"', '?':
 		return true
 	case '0', '1', '2', '3', '4', '5', '6', '7':
-		return true
+		decoded, _ := decodeAnsiCEscape(body, p)
+		return decoded[0] < 0x80
 	case 'x':
-		return p+1 < len(body) && isHexDigit(body[p+1])
-	case 'u':
-		if p+5 > len(body) {
+		if p+1 >= len(body) || !isHexDigit(body[p+1]) {
 			return false
 		}
-		val := 0
-		for _, h := range []byte(body[p+1 : p+5]) {
-			if !isHexDigit(h) {
-				return false
-			}
-			val = val*16 + hexValue(h)
-		}
-		return utf8.ValidRune(rune(val))
+		decoded, _ := decodeAnsiCEscape(body, p)
+		return decoded[0] < 0x80
 	default:
 		return false
 	}
