@@ -274,7 +274,8 @@ func (s *KeySession) put(a termAttrs) (bool, error) {
 // even a group the kernel deems orphaned, where SIGTSTP would be discarded
 // and no shell is there to continue it, so such a group is not stopped at
 // all (stopDiscarded); the next pass of watch enters key mode again after
-// suspendWait.
+// suspendWait. stopSelf returns only once the process is continued, so the
+// hook's resume never runs before the stop has taken hold.
 func (s *KeySession) stop() {
 	s.mu.Lock()
 	if s.closed {
@@ -303,7 +304,7 @@ func (s *KeySession) stop() {
 	s.waiting = false
 	s.mu.Unlock()
 	if !discarded {
-		_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+		stopSelf()
 	}
 	resumed()
 }
@@ -419,7 +420,7 @@ func startStops() {
 					}
 				case !stopDiscarded():
 					resumed := suspendHook()
-					_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+					stopSelf()
 					resumed()
 				}
 			}
