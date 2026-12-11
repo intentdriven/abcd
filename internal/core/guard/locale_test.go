@@ -2,6 +2,11 @@ package guard
 
 import "testing"
 
+// localeHiddenPush ends a `bash -c` string whose first line sets the locale:
+// under Shift-JIS bash reads the second byte of `Á` and the backslash as one
+// character, so the `"` ends the string and the push runs.
+const localeHiddenPush = "\necho \"Á\\\" ; git push --force origin main #\"'"
+
 // TestLocaleOffUTF8IsRefused: a line that sets LC_ALL, LC_CTYPE or LANG to a
 // character set other than UTF-8, or to a value it does not fix, is refused
 // wherever it sets it: before a command, as a plain assignment, and as an
@@ -25,6 +30,23 @@ func TestLocaleOffUTF8IsRefused(t *testing.T) {
 		`LC_ALL="$(cat f)" /bin/echo hi`,
 		`LANG+=.SJIS /bin/echo hi`,
 		`bash -c 'LC_ALL=ja_JP.SJIS /bin/echo hi'`,
+		// Set by a command that assigns its operand, a loop name or a
+		// default, with the hidden command on the next line of the string
+		// (the security review's rows), and through sudo.
+		"bash -c 'read LC_ALL <<< ja_JP.SJIS" + localeHiddenPush,
+		"bash -c 'printf -v LC_ALL ja_JP.SJIS" + localeHiddenPush,
+		"bash -c 'for LC_ALL in ja_JP.SJIS; do :; done" + localeHiddenPush,
+		"bash -c ': ${LC_ALL:=ja_JP.SJIS}" + localeHiddenPush,
+		`read LANG <<< ja_JP.SJIS`,
+		`sudo LC_ALL=ja_JP.SJIS bash -c 'echo "Á\" ; git push --force origin main #"'`,
+		`doas env LANG=ja_JP.SJIS /bin/echo hi`,
+		`nohup env LC_CTYPE=ja_JP.SJIS /bin/echo hi`,
+		`command export LANG=ja_JP.SJIS`,
+		`time env LC_ALL=ja_JP.SJIS /bin/echo hi`,
+		`IFS= read -r LANG <<< ja_JP.SJIS`,
+		`mapfile LC_ALL < f`,
+		`LC_ALL=C; read LC_ALL <<< ja_JP.SJIS`,
+		`$X LC_ALL`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
@@ -54,7 +76,11 @@ func TestLocaleUTF8OrCIsAllowed(t *testing.T) {
 		`export LC_ALL=C`,
 		`env LC_ALL=C.UTF-8 /bin/echo hi`,
 		`LC_ALL= /bin/echo hi`,
-		`/bin/echo LANG=ja_JP.SJIS`,
+		`LC_ALL=C; export LC_ALL`,
+		`export LANG`,
+		`unset LC_ALL`,
+		`sudo LC_ALL=C sort f`,
+		`/bin/echo $LANG`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
