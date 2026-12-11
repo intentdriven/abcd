@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/procgroup"
@@ -228,9 +229,9 @@ func (s *driveScreen) stopRunLocked(now time.Time) {
 
 // driveLogMost is the most of the log's tail the screen reads into its pager
 // at once; driveLogKeep and driveLogBytes the most lines, and bytes, it keeps
-// of it; driveLogHostLine the longest line it judges for words written for a
-// host session (loop.HostFree), a longer one shown as it stands, masked as
-// every line of the view is.
+// of it; driveLogHostLine the most of one line it shows, a longer one cut to
+// its first driveLogHostLine bytes before it is judged for words written for
+// a host session (loop.HostFree), so no line is judged or shown longer.
 const (
 	driveLogMost     = 1 << 20
 	driveLogKeep     = 20000
@@ -293,9 +294,11 @@ func driveOpenLog(root, rel string) (*os.File, int64, bool) {
 // end within the log and less than driveLogMost behind its end; otherwise
 // (from < 0 among them) its tail, at most driveLogMost bytes, the first line
 // dropped where the read began part-way through it, and whole is set. Only
-// the lines that name run are kept where run is not "", at most
-// driveLogKeep, each with the words written for a host session left out
-// (loop.HostFree), as every line the drive says leaves them out. next is the
+// the lines that name run are kept where run is not "", the newest at most
+// driveLogKeep lines and driveLogBytes bytes (driveKeepLog), each cut to its
+// first driveLogHostLine bytes and with the words written for a host session
+// left out (driveHostFreeLogLine), as every line the drive says leaves them
+// out. next is the
 // end of the last whole line read; a log that cannot be read gives no lines
 // and next as from.
 func driveReadLog(root, rel, run string, from int64) (lines []string, next int64, whole bool) {
@@ -349,10 +352,15 @@ func driveKeepLog(lines []string) []string {
 }
 
 // driveHostFreeLogLine is one line of the drive's log as its view shows it:
-// its stamp as written, and its words through loop.HostFree.
+// cut to its first driveLogHostLine bytes, at a character's start, then its
+// stamp as written and its words through loop.HostFree.
 func driveHostFreeLogLine(l string) string {
 	if len(l) > driveLogHostLine {
-		return l
+		cut := driveLogHostLine
+		for cut > 0 && !utf8.RuneStart(l[cut]) {
+			cut--
+		}
+		l = l[:cut]
 	}
 	if head, rest, ok := strings.Cut(l, " "); ok {
 		if _, err := time.Parse(time.RFC3339, head); err == nil {

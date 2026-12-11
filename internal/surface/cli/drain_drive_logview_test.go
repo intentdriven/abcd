@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // The log view on the drive's screen: what it reads of the drive's log, and
@@ -142,16 +143,25 @@ func TestTheLogViewKeepsAtMostItsBytes(t *testing.T) {
 	}
 }
 
-// A line longer than driveLogHostLine is shown as it stands, never judged
-// word by word under the screen's lock.
-func TestTheLogViewTakesALongLineAsItStands(t *testing.T) {
+// A line longer than driveLogHostLine is cut to its first driveLogHostLine
+// bytes, at a character's start, and that is judged for words written for a
+// host session like any other line: the view never shows them, nor more of
+// the line.
+func TestTheLogViewCutsALongLineBeforeItJudgesIt(t *testing.T) {
 	long := "2026-12-08T08:40:00Z run-2612030000000001 is left as it stands; `abcd implement step --run run-2612030000000001` claims it" +
-		strings.Repeat(", a", driveLogHostLine/3)
+		strings.Repeat(", é", driveLogHostLine/3)
 	s, _, _ := logViewScreen(t, long+"\n")
 	s.typed([]byte("l"))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.logLines) != 1 || s.logLines[0] != long {
-		t.Fatalf("a long line was judged: %d lines, the first %.120q", len(s.logLines), s.logLines)
+	if len(s.logLines) != 1 {
+		t.Fatalf("the long line read as %d lines", len(s.logLines))
+	}
+	got := s.logLines[0]
+	if strings.Contains(got, "implement step") {
+		t.Fatalf("the long line shows words written for a host session: %.160q", got)
+	}
+	if len(got) > driveLogHostLine || !utf8.ValidString(got) || !strings.HasPrefix(got, "2026-12-08T08:40:00Z run-2612030000000001 is left as it stands") {
+		t.Fatalf("the long line is shown as %d bytes, valid %v: %.160q", len(got), utf8.ValidString(got), got)
 	}
 }
