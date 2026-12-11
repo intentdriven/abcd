@@ -266,3 +266,32 @@ func TestGuardSettingsSaysWhyThereIsNoBase(t *testing.T) {
 		t.Errorf("unrelated history: exit %d (%v), want 3 saying it shares no commit\n%s", exitCode(err), err, se)
 	}
 }
+
+// TestGuardSettingsRefusesAShallowCheckout (the 4a4a186 review round): a
+// .git/shallow naming a commit cuts history there and moves the merge-base,
+// so a change in a shallow checkout is the person's.
+func TestGuardSettingsRefusesAShallowCheckout(t *testing.T) {
+	root := originCheckout(t, autoSettings)
+	head := strings.TrimSpace(gitOut(t, root, "rev-parse", "HEAD"))
+	if err := os.WriteFile(filepath.Join(root, ".git", "shallow"), []byte(head+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	so, se, err := runSplit(t, "", "guard", "settings")
+	if exitCode(err) != 3 || !strings.Contains(se+fmt.Sprint(err), "shallow") {
+		t.Errorf("a shallow checkout: exit %d (%v), want 3 saying it is shallow\n%s%s", exitCode(err), err, so, se)
+	}
+}
+
+// TestGuardSettingsJudgesTheCopyTheBranchCommitted: a looser copy committed
+// on the branch, the working file then put back to the base's, is still
+// judged, as HEAD's copy, and its loosening reported.
+func TestGuardSettingsJudgesTheCopyTheBranchCommitted(t *testing.T) {
+	root := originCheckout(t, autoSettings)
+	writeSettings(t, root, `{"facilitator": {"mode": "auto"}, "outbound": {"forge": false, "hook": false}}`)
+	mergingGit(t, root, "commit", "-q", "-am", "hook off")
+	writeSettings(t, root, autoSettings)
+	so, se, err := runSplit(t, "", "guard", "settings")
+	if exitCode(err) != 3 || !strings.Contains(so, "(HEAD)") || !strings.Contains(so, "outbound.hook") {
+		t.Errorf("a committed loosening: exit %d (%v), want 3 reporting HEAD's outbound.hook\n%s%s", exitCode(err), err, so, se)
+	}
+}

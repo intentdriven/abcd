@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -56,6 +57,11 @@ type guardSettingsResult struct {
 const (
 	judgedStaged  = "staged"
 	judgedWorking = "working tree"
+	// judgedHead is the copy the branch already committed, judged when it
+	// differs from the base and from every copy about to be committed: a
+	// loosening committed earlier, the working file then put back, is still
+	// on the branch.
+	judgedHead = "HEAD"
 )
 
 // newGuardSettingsCommand builds `abcd guard settings` (iss-2612111730242945,
@@ -81,10 +87,12 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			"whose direction cannot be told is the person's, and so is every change while\n" +
 			"the mode is not auto: exit 3 (guard/settings-person), naming each change and\n" +
 			"why. No change, or one an agent may commit, exits 0. When the staged file and\n" +
-			"the working tree's differ, it judges both and reports the less strict. It\n" +
+			"the working tree's differ, it judges both, and HEAD's copy too where the\n" +
+			"branch committed one that differs, and reports the less strict. It\n" +
 			"changes no file, though the fetch moves origin's remote-tracking ref as any\n" +
 			"fetch does. History is read as stored, never through a replace ref or a\n" +
-			"graft, and a file past " + strconv.Itoa(maxSettingsBytes>>10) + " KiB or naming a key twice is the person's.\n\n" +
+			"graft, and a file past " + strconv.Itoa(maxSettingsBytes>>10) + " KiB or naming a key twice is the person's, as\n" +
+			"is any change in a shallow checkout, whose cut history moves the base.\n\n" +
 			"It advises an agent that asks; nothing at land runs it, so it does not\n" +
 			"enforce. Rulesets and GitHub's own settings are not judged here: they stay\n" +
 			"the person's.",
@@ -98,6 +106,13 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			root, err := gitutil.Toplevel(cwd)
 			if err != nil {
 				return fmt.Errorf("%s: not inside a git checkout", verb)
+			}
+			// A shallow checkout's .git/shallow cuts history where it names,
+			// which moves the merge-base and is no replace ref or graft the
+			// as-stored reads leave out; its base cannot be trusted.
+			if err := gitutil.RequireFullHistory(root); err != nil {
+				return refused(3, refusal.GuardSettingsPerson, verb+": "+termsafe.Sanitize(scrubPaths(err))+
+					"; in a shallow checkout the base cannot be told, so a settings change is the person's")
 			}
 			d, err := landing.ReadFetchedDefault(root)
 			if err != nil {
@@ -121,6 +136,13 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			sides, err := pendingSettings(ctx, root)
 			if err != nil {
 				return person(settingsRel+" about to be committed", err)
+			}
+			head, err := committedSettings(ctx, root, "HEAD")
+			if err != nil {
+				return person(settingsRel+" at HEAD", err)
+			}
+			if !bytes.Equal(head, before) && !slices.ContainsFunc(sides, func(p pendingSide) bool { return bytes.Equal(p.data, head) }) {
+				sides = append(sides, pendingSide{judgedHead, head})
 			}
 			res := guardSettingsResult{Branch: d.Branch, Base: base, Auto: d.Facilitator.Mode == landing.ModeAuto}
 			rank := 3
@@ -278,7 +300,7 @@ func renderGuardSettings(w io.Writer, res guardSettingsResult) {
 	fmt.Fprintf(w, "abcd guard settings — %s (%s) against where this branch left origin's %s (%s), the technical facilitator %s\n",
 		settingsRel, res.Judged, wholeField(wf, res.Branch), base, mode)
 	if len(res.Sides) > 1 {
-		fmt.Fprintf(w, "  the staged file and the working tree's differ: both judged, the less strict (%s) shown\n", res.Judged)
+		fmt.Fprintf(w, "  the copies differ (%s): each judged, the less strict (%s) shown\n", strings.Join(res.Sides, ", "), res.Judged)
 	}
 	if len(res.Changes) == 0 {
 		fmt.Fprintln(w, "  no change")

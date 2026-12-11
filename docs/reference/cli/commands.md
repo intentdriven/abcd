@@ -3209,10 +3209,12 @@ providers, keys, review, dogfood, trusted roots, github, repo, sessions) or
 whose direction cannot be told is the person's, and so is every change while
 the mode is not auto: exit 3 (guard/settings-person), naming each change and
 why. No change, or one an agent may commit, exits 0. When the staged file and
-the working tree's differ, it judges both and reports the less strict. It
+the working tree's differ, it judges both, and HEAD's copy too where the
+branch committed one that differs, and reports the less strict. It
 changes no file, though the fetch moves origin's remote-tracking ref as any
 fetch does. History is read as stored, never through a replace ref or a
-graft, and a file past 256 KiB or naming a key twice is the person's.
+graft, and a file past 256 KiB or naming a key twice is the person's, as
+is any change in a shallow checkout, whose cut history moves the base.
 
 It advises an agent that asks; nothing at land runs it, so it does not
 enforce. Rulesets and GitHub's own settings are not judged here: they stay
