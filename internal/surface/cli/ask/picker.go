@@ -25,6 +25,9 @@ const (
 	// explanation (AllowExplain). Nothing is recorded; the front door shows
 	// the explanation and asks again.
 	Explain
+	// Back: ESC with nothing typed, on a list that allows it (AllowBack).
+	// Nothing is recorded; the front door goes back a step.
+	Back
 )
 
 func (o Outcome) String() string {
@@ -39,6 +42,8 @@ func (o Outcome) String() string {
 		return "Suspended"
 	case Explain:
 		return "Explain"
+	case Back:
+		return "Back"
 	}
 	return fmt.Sprintf("Outcome(%d)", int(o))
 }
@@ -87,11 +92,16 @@ type Picker struct {
 	window int
 	// explain is AllowExplain: ? as the first key asks for the explanation.
 	explain bool
+	back    bool
 }
 
 // AllowExplain makes ? typed as the first key of a part ask for the full
 // explanation (Explain), rather than narrow the list by it.
 func (p *Picker) AllowExplain() { p.explain = true }
+
+// AllowBack lets ESC with nothing typed answer Back; with text typed it
+// clears the text as before.
+func (p *Picker) AllowBack() { p.back = true }
 
 // part is one question's list state.
 type part struct {
@@ -218,6 +228,9 @@ func (p *Picker) Apply(k Key) Outcome {
 			pt.refilter(false)
 		}
 	case KeyEscape:
+		if p.back && pt.typed == "" {
+			return Back
+		}
 		pt.typed = ""
 		pt.refilter(false)
 	case KeyEnter:

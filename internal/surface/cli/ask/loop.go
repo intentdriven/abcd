@@ -26,6 +26,10 @@ var ErrInterrupted = errors.New("interrupted")
 // asks it again (itd-2610240823055889, criterion 6).
 var ErrExplain = errors.New("the full explanation was asked for")
 
+// ErrBack is ESC on a list with nothing typed, on a Terminal that allows it
+// (Back): the person goes back one step, and nothing is recorded.
+var ErrBack = errors.New("went back a step")
+
 // ExitInterrupted is the exit code a front door ends with on ErrInterrupted:
 // 128 plus SIGINT, as a shell reports an interrupted command.
 const ExitInterrupted = 130
@@ -55,6 +59,15 @@ type Terminal struct {
 	// full explanation, never an answer. In the numbered reader it is a line
 	// holding ? alone; in the arrow-key list, ? as the first key typed.
 	Explain bool
+	// Above are lines drawn above the question, already painted and safe
+	// (a setup's answers so far), redrawn with it each time.
+	Above []string
+	// Back lets ESC with nothing typed go back a step: Put returns ErrBack.
+	Back bool
+	// Erase clears the question from the screen once it is answered,
+	// instead of leaving its one-line record: the caller draws the next
+	// step where it stood.
+	Erase bool
 	// Roots are where Put reads the interview.list setting from
 	// (layered.InterviewList): the machine's ~/.abcd.noindex/config.json under
 	// Roots.Home, a repository's under Roots.Repo refused.
@@ -196,11 +209,19 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 	if t.Explain {
 		l.p.AllowExplain()
 	}
+	if t.Back {
+		l.p.AllowBack()
+	}
 	s, err := term.StartRaw(t.In, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh})
 	if err != nil {
 		return nil, &rawRefused{err: err}
 	}
 	defer s.Guard()
+	// Keys typed ahead (during a wait, or left from the last answer) never
+	// answer this question, and ENTER is held back a moment after it appears,
+	// so one burst of ENTERs answers one question.
+	_ = term.DiscardInput(t.In)
+	var gate term.EnterGate
 
 	l.mu.Lock()
 	err = l.draw(false)
@@ -208,6 +229,7 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 	if err != nil {
 		return nil, err
 	}
+	gate.Open()
 	buf := make([]byte, 256)
 	var pending []byte
 	for {
@@ -226,6 +248,9 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 			if keyHook != nil {
 				keyHook(k)
 			}
+			if k.Kind == KeyEnter && !gate.Admits() {
+				continue
+			}
 			switch l.p.Apply(k) {
 			case Interrupted:
 				l.finished = true
@@ -241,6 +266,14 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 					return nil, err
 				}
 				return nil, ErrExplain
+			case Back:
+				l.finished = true
+				err := l.collapseExplain()
+				l.mu.Unlock()
+				if err != nil {
+					return nil, err
+				}
+				return nil, ErrBack
 			case Suspended:
 				if err := s.Suspend(); err != nil {
 					l.mu.Unlock()
@@ -250,7 +283,11 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 				l.headLines, l.liveLines, l.headTab = 0, 0, -1
 			case Done:
 				l.finished = true
-				err := l.collapse()
+				collapse := l.collapse
+				if l.t.Erase {
+					collapse = l.collapseExplain
+				}
+				err := collapse()
 				l.mu.Unlock()
 				if err != nil {
 					return nil, err
@@ -308,8 +345,11 @@ func (l *loop) draw(full bool) error {
 	}
 	// The window is the rows left beneath the head, less the filter, note,
 	// more-above, more-below and Later lines, and at least five.
-	l.p.SetWindow(rows - 1 - len(head) - 5 - stateLines)
+	l.p.SetWindow(rows - 1 - len(l.t.Above) - len(head) - 5 - stateLines)
 	head, live := l.p.Lines(f)
+	if len(l.t.Above) > 0 {
+		head = append(append([]string(nil), l.t.Above...), head...)
+	}
 
 	full = full || l.headTab != l.p.Tab() || l.width != cols
 	lines, onScreen := live, l.liveLines
