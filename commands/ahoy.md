@@ -1416,8 +1416,9 @@ render says a repo is healthy and the user's experience says otherwise.
 ```
 
 Audits the repository this checkout's own origin remote names against abcd's
-settings baseline, and says what an apply would change. It writes nothing, on
-the remote or in the tree. The baseline follows GitHub's own hardening guidance
+settings baseline, and says what an apply would change. It writes nothing on
+the remote and nothing committed; its one write is the CI limits' reading kept
+in the gitignored local tier (below). The baseline follows GitHub's own hardening guidance
 and the OpenSSF Scorecard checks:
 
 - security: secret scanning, push protection, Dependabot alerts and Dependabot security updates on;
@@ -1525,6 +1526,42 @@ abcd does not know refuses the whole run and names the key, so a typo can never
 quietly keep nothing. A repo that sets `scan.native_secret_scanning` to `false`
 has its two secret-scanning toggles kept. The rest of the baseline is still
 audited.
+
+### The CI time limits
+
+The same read measures the repository's test jobs against their time limits
+(iss-2612060929398072). It reads the workflow `.abcd/config.json` names as
+`status.scheduled_workflow`, and takes each job with a `timeout-minutes` above
+ten minutes as a test job. A job that runs under the job clock's watchdog meets
+the watchdog first, at its cap less the workflow's
+`ABCD_CI_WATCHDOG_MARGIN_MINUTES`; any other job meets its cap. It asks the
+forge for the passed runs of the last 28 days that the merge queue, the
+schedule or a dispatch on the default branch started, and reads each job's
+start and end. A failed or cancelled run, and a pull-request run, never count.
+
+Each test job prints one `ci limit:` line: its first limit's setting, the runs
+counted, the slowest and the margin left above it, and, from five runs on, the
+trend a week and the date the trend reaches the setting. The warning holds when
+that date falls within 14 days, or when the slowest run already stands above
+nine tenths of the setting. Under a warning a `next:` line names the move:
+speed work first (a shard, or a job of its own), then the raise the envelope
+allows, or that only speed work remains.
+
+The envelope is `.abcd/work/rulesets/ci-limits-envelope.json`, a file the person
+sets beside the ruleset mirror. It names a ceiling for the merge queue's check
+timeout, at most 120 minutes, ceilings for the job caps under it, and the margin
+rule (`queue_over_job_minutes`, `room_minutes`). With no envelope the warning
+still shows and no raise is proposed. A raise restores the room at the
+horizon's end, is rounded up to five minutes, is cut at the ceiling, and is only
+printed: nothing here applies it, and abcd never writes the envelope. With no
+forge, no sign-in or no passed runs, one `ci limits:` line says so. `--json`
+carries the reading under `ci_limits`. A `ci rule:` line prints the window,
+horizon, fraction and queue ceiling in force and whether they come from the
+defaults or the envelope, and a line says when the forge held more passed runs
+than one reading pages through, so the oldest of the window went unread. A
+matrix job's legs in one run count as one run, measured by the slowest leg. The
+reading is kept in the local tier, readable by its owner alone, and the bare
+board shows one `ci limits:` line from it while a warning holds.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" ahoy remote apply --json

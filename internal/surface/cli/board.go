@@ -8,6 +8,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/board"
+	"github.com/intentdriven/abcd/internal/core/cilimits"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/findings"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -78,6 +79,11 @@ type boardOutput struct {
 	// (itd-2611251831138387, criterion 10), omitted while it holds none. It
 	// carries counts alone, never an entry's text.
 	Findings *boardFindingsLine `json:"findings,omitempty"`
+	// CILimits is the CI time limits' kept reading (iss-2612060929398072),
+	// the one `abcd ahoy --remote` last took, present only while a warning
+	// holds in it: each limit's setting, margin, warning and predicted date.
+	// Read from disk alone (adr-38).
+	CILimits *cilimits.Report `json:"ci_limits,omitempty"`
 	// Drive is the drive's state in this checkout, as stored and judged
 	// (spc-2611141617199772 step 5), with the whole line the facilitator view
 	// draws and `abcd implement status` prints; omitted in a checkout abcd does

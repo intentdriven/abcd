@@ -137,6 +137,19 @@ flags.
   different facts (iss-2608270512210664). A policy read that fails otherwise
   than GitHub's 404 is said in a note, and an apply keeps the policy the
   mirror already records.
+  The same read measures the test jobs of the workflow named as
+  `status.scheduled_workflow` against the first time limit each would meet,
+  the job clock's watchdog or its cap (iss-2612060929398072,
+  dcn-2612070904215756). It counts only the passed runs of the last 28 days
+  that the merge queue, the schedule or a dispatch on the default branch
+  started (dcn-2612070904135095). It warns when the straight line through them
+  reaches the limit within 14 days, or when the slowest run stands above nine
+  tenths of it. Each limit's setting, margin, warning and predicted date is
+  printed, and kept in the local tier for the bare board's one line. A raise
+  inside the envelope beside the ruleset mirror (dcn-2612070904170284) is
+  printed and never applied, and the merge queue's check timeout is never
+  proposed past 120 minutes, the person's ruling of 8 December. With no
+  envelope the warning stands and no raise is proposed.
 - **The remote apply** is **the one abcd verb that mutates state outside this
   machine.** See below.
 - **The identity check** exits non-zero when the author or the committer a
