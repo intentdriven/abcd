@@ -61,14 +61,14 @@ Surveyed on 2026-12-08 from Google's Vertex AI documentation (the express-mode A
 
 - resolved: Which of abcd's steps a Vertex key serves. Settled on 2026-12-08 by dcn-2612081252049465: the single-call steps only, behind a shared adapter seam; a runner route to a Vertex provider is refused, and the builder and reviewers on Gemini are the separate draft itd-2612081252093459.
 - resolved: What a Vertex call's receipt says about cost. Settled on 2026-12-08 by dcn-2612081302100738: not reported, with no price table.
-- resolved: Whether a Vertex block's address may be hand-edited to a non-Google https gateway. Settled on 2026-12-08 by dcn-2612081302171306: yes, on the same terms as an OpenAI-compatible block; connect writes only Google's address.
+- resolved: Whether a Vertex block's address may be hand-edited to a non-Google https gateway. Settled on 2026-12-08 by dcn-2612081302171306: yes, on the same terms as an OpenAI-compatible block; connect writes only Google's address. Note of 2026-12-11: the shipped connect also takes a gateway's base URL of the Vertex shape in place of the project and location (adr-2612081302311943).
 
 ## Decisions
 
 - dcn-2612081252049465: single-call steps only, behind a shared adapter seam; runner routes to a Vertex provider are refused.
 - dcn-2612081302100738: cost recorded as not reported; no price table.
 - dcn-2612081302171306: a hand-edited https gateway address is allowed, as for OpenAI-compatible blocks.
-- adr-2612081302311943 (proposed): a provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header; brief invariant 29 states it.
+- adr-2612081302311943 (accepted): a provider block names its API kind, and every kind is held to the allowlist, the machine layer and the pinned address, sending the key only in its own header; brief invariant 29 states it.
 
 ## What's Out of Scope
 
@@ -96,4 +96,6 @@ Verdict: SPLIT. Graded in the decomposition-calibration note.
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-dd29c5c4ba74 -->
+Fidelity review OWED (receipt rcp-dd29c5c4ba74).
+<!-- abcd-review-end receipt=rcp-dd29c5c4ba74 -->

@@ -261,6 +261,73 @@ func TestConnectHoldsTheSetupToTheMachinesDenylist(t *testing.T) {
 	}
 }
 
+// TestCheckConnectRefusesADeniedModelBeforeTheKey: a model the machine's
+// denylist refuses needs no key to refuse, so CheckConnect, which a front
+// door runs before it asks for the key, refuses it for every kind, naming
+// the entry, with no key given and nothing written.
+func TestCheckConnectRefusesADeniedModelBeforeTheKey(t *testing.T) {
+	const denying = `{"oracle":{"denylist":["anthropic/*","gemini-2.5-flash"]}}`
+	for name, build := range map[string]func(*fx) ConnectRequest{
+		"openai": func(f *fx) ConnectRequest {
+			req := connectReq(f, "https://api.example.com/v1")
+			req.Models = []string{"anthropic/claude-opus-4"}
+			return req
+		},
+		"vertex": func(f *fx) ConnectRequest { return vertexConnectReq(f, "") },
+	} {
+		f := newFx(t)
+		f.machineConfig(denying)
+		req := build(f)
+		req.Key = ""
+		err := CheckConnect(req)
+		if err == nil || !strings.Contains(err.Error(), "from "+abcdhome.Display("config.json")+")") {
+			t.Errorf("%s: CheckConnect = %v, want the machine's denylist entry named", name, err)
+		}
+		if raw, _ := os.ReadFile(machineFile(f, "config.json")); string(raw) != denying {
+			t.Errorf("%s: config.json changed: %s", name, raw)
+		}
+		if _, statErr := os.Lstat(machineFile(f, credential.StoreFileName)); !errors.Is(statErr, os.ErrNotExist) {
+			t.Errorf("%s: a key store was written", name)
+		}
+	}
+}
+
+// TestConnectOfAPIOpenAIWritesNoAPIMember: a setup that names --api openai
+// writes the block every OpenAI-compatible setup writes, naming no kind, as
+// before kinds existed; the result names none either.
+func TestConnectOfAPIOpenAIWritesNoAPIMember(t *testing.T) {
+	p := newProvFake(t, 200, chat("typesafe/jev-1.13-20260915", "ok"))
+	f := newFx(t)
+	req := connectReq(f, p.base())
+	req.API = KindOpenAI
+	res, err := Connect(context.Background(), req)
+	if err != nil {
+		t.Fatalf("Connect --api openai: %v", err)
+	}
+	if res.API != "" {
+		t.Fatalf("result names api %q, want none", res.API)
+	}
+	raw, err := os.ReadFile(machineFile(f, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Oracle struct {
+			API map[string]map[string]any `json:"api"`
+		} `json:"oracle"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	block, ok := doc.Oracle.API["openrouter"]
+	if !ok {
+		t.Fatalf("no block written:\n%s", raw)
+	}
+	if v, named := block["api"]; named {
+		t.Fatalf("the block names api %v, want no api member:\n%s", v, raw)
+	}
+}
+
 // TestConnectRefusesAProviderAlreadyConfigured: a block is never replaced
 // unasked; the person edits ~/.abcd.noindex/config.json to change one.
 func TestConnectRefusesAProviderAlreadyConfigured(t *testing.T) {

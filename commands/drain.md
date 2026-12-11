@@ -179,8 +179,9 @@ the drive's start, and hold until the drive ends. The review set (`review.*` and
 reviewer per review role, at the `research` class; `review.reviewers` runs two
 (`commands/build.md`). A review set with a reviewer no route on this machine can launch
 refuses the start, before anything is reserved, naming the role, the model and what to set:
-the denylist entry or `models.classes` for a model an entry refuses, `oracle.api.<provider>`
-otherwise; a run the drive starts after the class map or the review set changed asks the
+the denylist entry or `models.classes` for a model an entry refuses, `models.classes` set to
+a model an `openai`-kind provider lists for a model of a provider of another kind,
+`oracle.api.<provider>` otherwise; a run the drive starts after the class map or the review set changed asks the
 same again. One whose reviewer cannot launch is refused as it starts, before the run writes
 or reserves anything of its own, and the drive ends on that refusal: the issue the lane was
 for was reserved and judged first, and that reservation is released, but no other issue is
@@ -205,6 +206,16 @@ branch kept, and the next start takes it up, reading the edit. The two members t
 stay open to an edit by anything running as you, a lane's own tests included: both review
 roles still run, only models the separate login admits launch and the denylist holds, and a
 run started on another review set says so in its record.
+
+A Vertex block (`"api": "vertex"`, Gemini on Vertex AI with a Vertex API key, set up with
+`abcd ahoy connect --api vertex`, `commands/ahoy.md`) serves the drain's judgements, not its
+builder or its reviewers. The person's own `~/.abcd.noindex/config.json` may route the
+eligibility judgement to it (`oracle.judgements.eligibility-residual`), and the answer is
+taken as any provider's is, its receipt naming the model Vertex reports and its tokens with
+cost not reported. The builder and the reviewers run as runner agents, which carry their own
+harness configuration and cannot honour a Vertex block's key header and pinned address, so a
+runner's model route or a review class whose model is a Vertex provider's is refused before
+any runner is launched, naming the provider's kind.
 
 **Two subscriptions, two directories.** With one directory there the drive runs on it.
 With several it refuses, naming them, until `--profile <name>` names the one to run on:

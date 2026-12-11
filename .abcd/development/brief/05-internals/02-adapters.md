@@ -19,7 +19,7 @@ Each dropped hard dependency maps to exactly one seam under `internal/adapter/`:
 
 | Seam (`internal/adapter/<seam>`) | Interface (what the core consumes) | Native default | Optional external plug-in(s) |
 |---|---|---|---|
-| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), a runner (`claude` or `opencode`: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
+| **oracle** | hand a prompt to a model, receive a structured verdict/result | host-delegated LLM — abcd emits the prompt, the host's subagent dispatch runs it (adr-25) | `api` (an OpenAI-compatible provider, a local one at a loopback address included: `internal/adapter/openaiapi`, which speaks the protocol-neutral request, result and usage types of `internal/adapter/modelapi` that the oracle's single calls are made through), `vertex` (Gemini on Vertex AI with a Vertex API key: `internal/adapter/vertexai`), a runner (`claude` or `opencode`: `internal/core/runner`), `mcp` (RepoPrompt, for a build lane's reviews: `internal/adapter/repoprompt`) |
 | **history** | capture and read session transcripts | native local redacted transcript store — root-SHA-keyed, gitignored, redacted on capture (adr-29) | specstory capture source (imported over the same store) |
 | **spec** | store and query specs/tasks + their dependency graph | native minimal store — directory-as-truth (adr-3) + dependency graph (adr-26) | the companion harness `ccpm`, read/written at the convention level (adr-24) |
 | **run** | iterate ready work, gate each step on a receipt, enforce a safety guard | thin native Go loop (adr-27) | Claude Workflows, the companion harness's agent loop |
@@ -37,7 +37,7 @@ the host with a fallback receipt, but a configured gitleaks that is not
 installed fails launch closed, while capture, history and memory record the gap
 and go on. Adding a backend = implement the interface and register it in a
 registry (the design target `internal/registry`, which does not exist yet);
-consumers are untouched. Of the five, only `scanner` is a directory under `internal/adapter/` in the tree; `oracle`, `history`, `spec` and `run` are design targets, each introduced by the first intent that consumes it, and today their native paths live in `internal/core` (`oracle`, `history`, `spec`, `implement`). `internal/adapter/` also holds adapters that are not capability seams: `gitleaks`, `hosting`, `openaiapi`, `repoprompt` and `tailscale`. [`internal/README.md`](../../../../internal/README.md) § Planned seams is the gated list. See
+consumers are untouched. Of the five, only `scanner` is a directory under `internal/adapter/` in the tree; `oracle`, `history`, `spec` and `run` are design targets, each introduced by the first intent that consumes it, and today their native paths live in `internal/core` (`oracle`, `history`, `spec`, `implement`). `internal/adapter/` also holds adapters that are not capability seams: `gitleaks`, `hosting`, `modelapi`, `openaiapi`, `repoprompt`, `tailscale` and `vertexai`. [`internal/README.md`](../../../../internal/README.md) § Planned seams is the gated list. See
 [`03-configuration.md`](03-configuration.md) for the config schema.
 
 **Oracle consumers.** `lifeboat-reviewer`, `press-release-composer`, and
@@ -64,8 +64,8 @@ answer. The configuration is in
 The client's own guarantees are the network path's. The base URL is pinned per
 provider block, plain HTTP is admitted only to this machine, and a redirect is
 never followed, so a provider cannot move the key or the brief elsewhere. Every
-response is bounded in size and every call in time. The key travels only as the
-bearer header of a request to the pinned address. A provider's own text, its
+response is bounded in size and every call in time. The key travels only in its
+kind's own header, here the bearer header, of a request to the pinned address. A provider's own text, its
 error, the model it reports and the answer itself, is decoded (JSON escapes
 undone, HTML character references resolved) and scrubbed of the key in every form
 an encoder gives it (literal, JSON-, HTML- and URL-escaped, quoted) before it
@@ -252,6 +252,79 @@ agents read the packed lifeboat and no verb builds a request carrying it, so non
 is sent to a provider. No test reaches a real provider: the client and every
 dispatching verb are exercised end to end against a fake on the loopback
 address, and the key is built at run time.
+
+### The model-API seam and its kinds — one interface, the trust rules in the reader
+
+A single-call step reaches a model through `internal/adapter/modelapi`
+(itd-2612081243126597, adr-2612081302311943), on the pattern of
+`internal/adapter/hosting`: the core consumes one interface, `modelapi.Client`,
+whose one method `Complete` sends a brief and returns the answer the output
+contract admits, and a protocol is one implementation of it. The seam holds the
+neutral types (the brief, the request, the result and usage, the call limits,
+the sentinels `ErrNoAnswer` and `ErrUnreachable`) and what every protocol's
+network path shares, so no adapter keeps a copy that can drift: the key scrub,
+the redirect-refusing client, the call limits and the wording of a call that
+ended without an answer, and the pinned base URL (https, or plain http to this
+machine alone). It is not the planned `adapter/oracle/` seam, which stays
+absent.
+
+A provider block names its kind in an `api` member; a block that names none is
+`openai`. The kind registry is `internal/core/oracle/kinds.go`: a kind declares
+the settings its adapter takes, the block members it reads, how its base URL
+and model ids are checked, how it opens a client, the request fields the
+adapter adds on its own, and whether an address is on this machine. The trust
+rules stay in the configuration reader, which every kind passes through: the
+allowlist, the denylist, the machine layer, the skip of a repository route to a
+keyed block, and DR5. What only one protocol offers (model listing, the local
+probe, OpenRouter's generation readback and provider pins, usage in the stream,
+log probabilities) is reached by a type assertion on the client, never through
+the interface, and only the `openai` kind has any of it.
+
+The `vertex` kind is `internal/adapter/vertexai`, for a person whose
+organisation hands out Vertex API keys. Its block's base URL is Vertex's own
+address in one of two shapes, `/v1` (express mode's global address) or
+`/v1/projects/<project>/locations/<location>`, and on a Google regional host
+(`<region>-aiplatform.googleapis.com`) or multi-region host
+(`aiplatform.<location>.rep.googleapis.com`) the host's location must be the
+path's, since Vertex processes a call in the host's location whatever the path
+names; the host is plain ASCII and ends in at most one
+dot, so the check reads the host the call reaches. A model id is one path segment (letters,
+digits, `.`, `_` and `-`). One call is one streamed
+`<base>/publishers/google/models/<model>:streamGenerateContent?alt=sse`, the
+key in `x-goog-api-key` alone, never an `Authorization` header and never a
+`key` query parameter, and a redirect refused. The brief's instructions are the
+system instruction and its input one user turn; `max_tokens`, `temperature`,
+`top_p`, `seed`, `stop` (at most five), `presence_penalty` and
+`frequency_penalty` map to their `generationConfig` fields, and any other
+setting is refused before the call. A log-probability ask is refused when the
+client is built, never emulated. The stream's events are joined with thought
+parts skipped, a JSON array answering in their place is read as the stream; an
+answer is complete only with a `finishReason`, a blocked prompt
+(`promptFeedback.blockReason`) is refused naming the reason, and an answer with
+no `modelVersion`, or two, is refused. Empty text under `MAX_TOKENS` is admitted
+for a verification call alone. The record reads `modelVersion` as the model
+reported, `responseId` as the generation id and the finish reason as given; the
+served provider is not reported. Usage maps prompt from `promptTokenCount`,
+completion from candidates plus thoughts, reasoning from `thoughtsTokenCount`
+and cache read from `cachedContentTokenCount`; cache write and cost are not
+reported (dcn-2612081302100738), and the record names the kind in its `api`
+member, which a block without one leaves out. A failed status quotes Google's
+`error.message`, scrubbed, with a hint for the status: a refused key (401, 403,
+or a 400 naming `API_KEY_INVALID`), no such model at this project and location
+(404), a spent quota (429), or a failure on Vertex's side (5xx).
+
+A runner agent never takes a route to a block whose kind is not `openai`: it
+carries its own harness configuration, which cannot honour the block's key
+header and pinned address, so `internal/core/runner` refuses such a route
+before any runner is launched, naming the kind (dcn-2612081252049465). No test
+reaches Vertex: the adapter, the configuration read and the dispatch are
+exercised against a fake of its HTTP API on the loopback address. Whether
+Vertex takes an API key on the projectful path is not verified against Vertex;
+the base address is shaped in one function (`vertexai.BaseURL`), so a live
+check that finds otherwise changes it alone (dcn-2612100802393508). Its caller is
+`ahoy connect --api vertex`, which derives a block's address from the project
+and location the person names, holding both to the strict rules of a project id
+and a location before the one verification call.
 
 ### The decision adapter — typed judgements, measured in a lab first
 

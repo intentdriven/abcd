@@ -25,7 +25,9 @@ package runner
 //     so abcd bundles no vendor denylist and the allowlist alone decides, and
 //     an oracle.denylist entry the configuration writes still refuses a model
 //     it matches), so a route off the list is refused before any runner can
-//     be launched. The claude runner's route of the harness's own vendor,
+//     be launched. A route to a provider whose api kind is not openai is
+//     refused the same way, since a runner agent carries its own harness
+//     configuration (dcn-2612081252049465). The claude runner's route of the harness's own vendor,
 //     where the machine configures no block for that vendor, is kept when
 //     read and admitted at each launch instead (admitRunnerModel,
 //     iss-2612081002083867). A model a request asks for (a review set's class) is
@@ -340,11 +342,16 @@ func (c *Config) modelled(rc RunnerConfig, model string) RunnerConfig {
 
 // providerConfigured reports whether the machine configures provider.
 func (c *Config) providerConfigured(provider string) bool {
-	if c.api == nil {
-		return false
-	}
-	_, ok := c.api.Provider(provider)
+	_, ok := c.providerOf(provider)
 	return ok
+}
+
+// providerOf returns the machine's block for provider, if it configures one.
+func (c *Config) providerOf(provider string) (oracle.Provider, bool) {
+	if c.api == nil {
+		return oracle.Provider{}, false
+	}
+	return c.api.Provider(provider)
 }
 
 // admitModel is the allowlist check a model route passes when it is read
@@ -358,6 +365,14 @@ func (c *Config) admitModel(route string) error {
 	}
 	if err := c.api.Admit(provider, model); err != nil {
 		return fmt.Errorf("which is refused before any runner is launched: %w", err)
+	}
+	// A runner agent carries its own harness configuration, which knows only
+	// the OpenAI-compatible protocol's bearer key: it cannot honour another
+	// kind's key header or its pinned address (dcn-2612081252049465).
+	if p, ok := c.api.Provider(provider); ok && p.Kind() != oracle.KindOpenAI {
+		return fmt.Errorf("which is refused before any runner is launched: provider %s is of api kind %s, and a runner agent "+
+			"carries its own harness configuration, which cannot honour this block's key header and pinned address (adr-2612081302311943)",
+			provider, p.Kind())
 	}
 	return nil
 }
@@ -516,7 +531,9 @@ func (c *Config) target(route Route, hostSession bool) string {
 // when it can, else a refusal naming the role, the model and what would let
 // it run, by why it was refused: for a model a denylist entry refuses, that
 // entry or models.classes, since a provider block does not lift it; for a
-// provider not configured or a model off its list, oracle.api.<provider>; and
+// provider not configured or a model off its list, oracle.api.<provider>; for
+// a provider whose api kind is not openai, models.classes set to a model an
+// openai provider lists, since no runner and not the host can take it; and
 // outside a drive's walled launch, where every role runs on the claude
 // harness whatever its route, a runner route too. It names configuration keys
 // and the machine's file as abcd displays it, never a secret or an absolute
@@ -550,6 +567,14 @@ func (c *Config) CanLaunch(role, model string, hostSession bool) error {
 		// The request's own rules refused it (holdRequestModel), in words that
 		// say what to do.
 		return errors.New(text)
+	}
+	if p, ok := c.providerOf(provider); ok && p.Kind() != oracle.KindOpenAI {
+		// The block already lists the model, and admitModel refuses its kind
+		// on every target, the host included: only a model of another kind's
+		// provider lets the role run.
+		return fmt.Errorf("%s; set models.classes to a model a provider of api kind %s lists, in %s, since a runner agent "+
+			"carries its own harness configuration and no edit to a block of api kind %s lifts this", text, oracle.KindOpenAI,
+			layered.Config.MachineOrigin(), p.Kind())
 	}
 	remedy := fmt.Sprintf("set oracle.api.%s listing %s in %s", layered.BoundKey(provider), layered.BoundKey(id), layered.Config.MachineOrigin())
 	if c.profile == nil {

@@ -449,3 +449,38 @@ func TestLoadSaysARouteToATypeNoStepAsksYetRunsNothing(t *testing.T) {
 		t.Fatalf("diagnostics = %q, want the one route that runs nothing named", rt.Diagnostics)
 	}
 }
+
+// A judgement route to a vertex block loads with its mode, and is judged as
+// a typed decision: a vertex block cannot mark a model for log-probability
+// scoring, since Vertex serves no log probabilities (spc-2612081304326083
+// step 4).
+func TestLoadAdmitsAVertexJudgementRoute(t *testing.T) {
+	roots := layered.Roots{Repo: t.TempDir(), Home: t.TempDir()}
+	p := abcdhome.Path(roots.Home, "config.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(`{"oracle":{"api":{"work-gemini":{"api":"vertex",
+		"base_url":"https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global","key":"work-gemini",
+		"models":["gemini-2.5-flash"]}},"judgements":{"remedy-read":"work-gemini/gemini-2.5-flash"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rt, err := Load(roots, roots.Repo)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if rt.Mode(RemedyRead) != oracle.JudgementOn || rt.Target(RemedyRead) != "work-gemini/gemini-2.5-flash" {
+		t.Fatalf("remedy-read = %s %q", rt.Mode(RemedyRead), rt.Target(RemedyRead))
+	}
+	cfg, err := oracle.LoadAPI(roots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tgt := oracle.Target{Provider: "work-gemini", Model: "gemini-2.5-flash"}
+	if cfg.ScoresByLogprob(tgt) {
+		t.Fatal("a vertex route is scored by log-probability")
+	}
+	if _, ok := candidate(cfg, nil, tgt).(Adapter); !ok {
+		t.Fatalf("a vertex route is judged by %T, want the typed-decision Adapter", candidate(cfg, nil, tgt))
+	}
+}

@@ -30,7 +30,7 @@ type fenceWriter struct {
 // the new reason. The default for a file this test names is to route it
 // through Read.
 var fenceWriters = map[string]fenceWriter{
-	"internal/adapter/openaiapi/client.go":          {3, "judges one model answer whole: unfence strips a single fence wrapping the entire answer, and refuses to when another delimiter sits inside; it reads no document and tracks no lines"},
+	"internal/adapter/modelapi/base.go":             {3, "judges one model answer whole: Unfence strips a single fence wrapping the entire answer, and refuses to when another delimiter sits inside; it reads no document and tracks no lines"},
 	"internal/adapter/scanner/scanner.go":           {1, "a comment quoting a regexp quantifier (`{36,}`); no delimiter is written or read"},
 	"internal/core/findings/read.go":                {2, "judges an agent's closing text, not a record: fenceRe's two quantifiers find the findings block that ends the text and the fenced lines its words reading skips; it reads no document and writes no delimiter"},
 	"internal/core/glossary/index.go":               {2, "a WRITER: renderLayout wraps the generated layout tree in one fence; it reads no fences"},

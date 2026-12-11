@@ -1,7 +1,9 @@
 ---
 id: adr-2612081302311943
 slug: a-provider-block-names-its-api-kind-and
-status: proposed
+status: accepted
+accepted_by: "REPPL"
+accepted_at: 2026-12-10T11:06:00Z
 date: 2026-12-08
 supersedes: null
 superseded_by: null
@@ -114,6 +116,7 @@ trust rules.
   per-kind header, and the brief's invariants gain the rule (invariant 29),
   binding abcd as it builds itd-2612081243126597; until that intent ships,
   nothing in the binary reads the member.
-- abcd's setup verb for a provider writes only the vendor's own address for the
-  kind it sets up; a hand-edited address to another https gateway is the
-  person's own choice in their machine layer, on the same terms for every kind.
+- abcd's setup verb for a provider derives the vendor's own address from the
+  project and location, or takes a gateway's base URL of the kind's shape in
+  their place; either way the address is the person's own choice in their
+  machine layer, on the same terms for every kind.

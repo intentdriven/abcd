@@ -11,6 +11,14 @@ package oracle
 // (itd-2609221017023290): in one of its three homes, the external setup, the
 // abcd-only file or the platform keychain, verified first with this adapter's
 // own call. A fourth answer, none, is a local server that takes no key.
+//
+// A setup names its block's API kind (kinds.go): none, or openai, is an
+// OpenAI-compatible provider at the base URL given; vertex is Gemini on Vertex
+// AI (spc-2612081304326083 step 5), whose address is derived from a project
+// and a location by the adapter's one function (vertexai.BaseURL), or given
+// as a gateway's base URL, and is held to the vertex kind's own address
+// check. A vertex setup names its model, keeps its key in a home (never
+// none), and sets no stream_usage; its block is written with api vertex.
 
 import (
 	"context"
@@ -24,6 +32,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/vertexai"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -54,7 +63,15 @@ type ConnectRequest struct {
 	// writes land under Roots.Home alone.
 	Roots    layered.Roots
 	Provider string
-	BaseURL  string
+	// API is the block's kind: "" or KindOpenAI for an OpenAI-compatible
+	// provider, KindVertex for Gemini on Vertex AI.
+	API     string
+	BaseURL string
+	// Project and Location derive a vertex block's address
+	// (vertexai.BaseURL) in place of BaseURL; Location "" is global. Neither
+	// is taken by another kind.
+	Project  string
+	Location string
 	// Models is the first allowlist; the verification call asks for the first.
 	Models []string
 	// Home is where the key lives: one of KeyHomes.
@@ -80,11 +97,14 @@ type ConnectRequest struct {
 
 // ConnectResult is what the setup did. It never carries the key.
 type ConnectResult struct {
-	Provider string   `json:"provider"`
-	BaseURL  string   `json:"base_url"`
-	Models   []string `json:"models"`
-	KeyHome  string   `json:"key_home"`
-	KeyName  string   `json:"key_name,omitempty"`
+	Provider string `json:"provider"`
+	// API is the block's kind when it names one (vertex); "" for an
+	// OpenAI-compatible block, which names none.
+	API     string   `json:"api,omitempty"`
+	BaseURL string   `json:"base_url"`
+	Models  []string `json:"models"`
+	KeyHome string   `json:"key_home"`
+	KeyName string   `json:"key_name,omitempty"`
 	// Verified is the verification call's record.
 	Verified CallRecord `json:"verified"`
 	// StreamUsage is the stream_usage written into the block, nil when none
@@ -147,19 +167,22 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 		}
 		req.Models = []string{m}
 	}
-	for _, m := range req.Models {
-		if e, denied := Denied(cfg.denylist, m); denied {
-			return ConnectResult{}, fmt.Errorf("oracle adapter: provider %s %s", req.Provider, deniedError(m, e))
-		}
+	// A model picked was offered from the denylist's survivors; the check
+	// stands here too, for a caller that did not run CheckConnect first.
+	if err := checkConnectDenied(req, cfg.denylist); err != nil {
+		return ConnectResult{}, err
 	}
-	res := ConnectResult{Provider: req.Provider, BaseURL: req.BaseURL, Models: append([]string(nil), req.Models...),
+	res := ConnectResult{Provider: req.Provider, API: req.API, BaseURL: req.BaseURL, Models: append([]string(nil), req.Models...),
 		KeyHome: req.Home, Diagnostics: append([]string(nil), cfg.Diagnostics...)}
 	// fellBack is set when the server refused the verification's usage
 	// request and answered it asked again without (providerService).
 	var fellBack bool
-	svc := providerService(Provider{Name: req.Provider, BaseURL: req.BaseURL, Key: req.KeyName, Models: req.Models, StreamUsage: req.StreamUsage},
+	svc := providerService(Provider{Name: req.Provider, API: req.API, BaseURL: req.BaseURL, Key: req.KeyName, Models: req.Models, StreamUsage: req.StreamUsage},
 		cfg.denylist, &res.Verified, &fellBack, opts...)
 	block := map[string]any{"base_url": req.BaseURL, "models": req.Models}
+	if req.API != "" {
+		block["api"] = req.API
+	}
 	if req.Home == KeyHomeNone {
 		if err := svc.Verify(ctx, ""); err != nil {
 			return ConnectResult{}, fmt.Errorf("%w; the verification call failed, so nothing was written", err)
@@ -206,16 +229,34 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 
 // CheckConnect refuses, before the key is asked for, a request Connect would
 // refuse on what needs no key: the provider's name, the base URL, the models
-// named, the home and the key's name, the configuration in force, and a
-// provider already configured there. A front door that reads the key from
-// the person runs it first, so nobody pastes a key for a setup that cannot
-// finish. The key itself, absent here, is Connect's to check.
+// named, the home and the key's name, the configuration in force, a
+// provider already configured there, and a model named that its denylist
+// refuses, for every kind. A front door that reads the key from the person
+// runs it first, so nobody pastes a key for a setup that cannot finish. The
+// key itself, absent here, is Connect's to check. For a vertex setup it
+// derives the address first, so the refusals of a project or a location come
+// before the key too.
 func CheckConnect(req ConnectRequest) error {
 	if err := checkConnect(&req, len(req.Models) == 0 && req.Pick != nil); err != nil {
 		return err
 	}
-	_, err := loadForConnect(req)
-	return err
+	cfg, err := loadForConnect(req)
+	if err != nil {
+		return err
+	}
+	return checkConnectDenied(req, cfg.denylist)
+}
+
+// checkConnectDenied refuses a model named that an oracle.denylist entry in
+// force matches, naming the entry. It needs no key, so CheckConnect runs it
+// before the key is asked for; Connect runs it again on what it will verify.
+func checkConnectDenied(req ConnectRequest, denylist []DenyEntry) error {
+	for _, m := range req.Models {
+		if e, denied := Denied(denylist, m); denied {
+			return fmt.Errorf("oracle adapter: provider %s %s", req.Provider, deniedError(m, e))
+		}
+	}
+	return nil
 }
 
 // loadForConnect reads the configuration in force for a setup and refuses a
@@ -242,7 +283,14 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	case req.Provider == Harness:
 		return fmt.Errorf("oracle adapter: %q names the host's own leg and is reserved", Harness)
 	}
-	if err := openaiapi.ValidateBaseURL(req.BaseURL); err != nil {
+	k, err := connectKind(req)
+	if err != nil {
+		return err
+	}
+	// The address is held to the block's own kind's check, the one the
+	// configuration read applies, so a setup never writes a block the read
+	// refuses.
+	if err := k.ValidateBase(req.BaseURL); err != nil {
 		return fmt.Errorf("oracle adapter: %w", err)
 	}
 	if len(req.Models) == 0 && !picking {
@@ -253,7 +301,7 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	}
 	seen := map[string]bool{}
 	for _, m := range req.Models {
-		if !validModel(m) {
+		if !k.ValidModel(m) {
 			return fmt.Errorf("oracle adapter: model %q is not a model identifier", layered.BoundKey(m))
 		}
 		if seen[m] {
@@ -289,6 +337,52 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 		return fmt.Errorf("oracle adapter: key name %q is not a plain credential name", layered.BoundKey(req.KeyName))
 	}
 	return nil
+}
+
+// connectKind resolves the kind a setup names and settles what that kind
+// takes. An OpenAI-compatible setup takes no project or location, and its
+// API is left "" so its block names no kind, as before kinds existed. A
+// vertex setup derives its address from its project and location
+// (vertexai.BaseURL, which holds both to the strict rules, a location of ""
+// read as global) unless it gives a gateway's base URL instead, never both;
+// it names its model, since the kind lists none; it keeps its key in a home,
+// since Vertex is reached with an API key; and it sets no stream_usage.
+func connectKind(req *ConnectRequest) (kind, error) {
+	k, err := kindNamed(req.API)
+	if err != nil {
+		return kind{}, fmt.Errorf("oracle adapter: %w", err)
+	}
+	if k.Name != KindVertex {
+		if req.Project != "" || req.Location != "" {
+			return kind{}, fmt.Errorf("oracle adapter: a project and a location derive a vertex block's address; a block of api %s takes its base URL alone", k.Name)
+		}
+		req.API = ""
+		return k, nil
+	}
+	switch {
+	case req.BaseURL != "" && (req.Project != "" || req.Location != ""):
+		return kind{}, errors.New("oracle adapter: a vertex block's address is derived from its project and location or given as a gateway's base URL, never both")
+	case req.BaseURL == "" && req.Project == "":
+		return kind{}, errors.New("oracle adapter: a vertex block needs its project, from which (with its location, global unless named) its address is derived, or a gateway's base URL")
+	case req.BaseURL == "":
+		if req.Location == "" {
+			req.Location = "global"
+		}
+		base, err := vertexai.BaseURL(req.Project, req.Location)
+		if err != nil {
+			return kind{}, fmt.Errorf("oracle adapter: %w", err)
+		}
+		req.BaseURL = base
+	}
+	switch {
+	case len(req.Models) == 0:
+		return kind{}, fmt.Errorf("oracle adapter: a block of api %s cannot list its service's models, so name a model with --model; the first is the one the verification asks", k.Name)
+	case req.Home == KeyHomeNone:
+		return kind{}, fmt.Errorf("oracle adapter: a block of api %s is reached with an API key, so the key's home is external, abcd or keychain, never none", k.Name)
+	case req.StreamUsage != nil:
+		return kind{}, fmt.Errorf("oracle adapter: %s is refused on a block of api %s: %s", streamUsageKey, k.Name, k.Refuses[streamUsageKey])
+	}
+	return k, nil
 }
 
 // checkConnectKey refuses a request whose home stores a key and that carries
