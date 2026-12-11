@@ -86,12 +86,13 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 
 // renderRunLimits is the bare listing, one limit a line.
 func renderRunLimits(w io.Writer, views []implement.RunLimitView) {
+	wf := summaryFrame(w, false)
 	fmt.Fprintln(w, "abcd implement load limit — each limit, yours and the one the gate reads")
 	for _, v := range views {
 		run := "not moved"
 		if v.Effective != "" {
-			run = "run " + termsafe.Sanitize(v.Effective)
+			run = "run " + v.Effective
 		}
-		fmt.Fprintf(w, "  %s: yours %s, %s, the gate reads %s (%s)\n", v.Key, v.Person, run, termsafe.Sanitize(v.Applies), v.What)
+		fmt.Fprintf(w, "  %s\n", wholeField(wf, fmt.Sprintf("%s: yours %s, %s, the gate reads %s (%s)", v.Key, v.Person, run, v.Applies, v.What)))
 	}
 }

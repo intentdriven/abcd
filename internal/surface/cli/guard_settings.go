@@ -131,7 +131,8 @@ func renderGuardSettings(w io.Writer, res guardSettingsResult) {
 	if res.Auto {
 		mode = "on auto"
 	}
-	fmt.Fprintf(w, "abcd guard settings — %s against %s, the technical facilitator %s\n", settingsRel, termsafe.Sanitize(res.Base), mode)
+	wf := summaryFrame(w, false)
+	fmt.Fprintf(w, "abcd guard settings — %s against %s, the technical facilitator %s\n", settingsRel, wholeField(wf, res.Base), mode)
 	if len(res.Changes) == 0 {
 		fmt.Fprintln(w, "  no change")
 	}
@@ -140,7 +141,7 @@ func renderGuardSettings(w io.Writer, res guardSettingsResult) {
 		if c.Why != "" {
 			line += " (" + c.Why + ")"
 		}
-		fmt.Fprintln(w, termsafe.Sanitize(line))
+		fmt.Fprintln(w, "  "+wholeField(wf, strings.TrimPrefix(line, "  ")))
 	}
 	if res.Agent {
 		fmt.Fprintln(w, "an agent may commit it")
