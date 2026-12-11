@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/shellpath"
 	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -78,43 +79,75 @@ func approvalGaps(cwd string, det DetectionResult, opts InstallOptions, target s
 	return slices.DeleteFunc(slices.Clone(det.Gaps), func(g Gap) bool { return g.ID == StatusLineOfferGapID })
 }
 
+// personAsks is the questions only a person answers that a run puts, each
+// group the plan's lines for one question, in the order the run asks them.
+type personAsks struct {
+	sessions, download, shell, hooks, statusLine, machineIdentity, repoIdentity, tools []string
+	// identityAsked is whether the machine identity question is put: the
+	// record offer only where there is an identity to propose
+	// (stepIdentityRecord), the move of a stored pin whenever it is listed.
+	identityAsked bool
+}
+
+// accountAsked reports whether the run asks a question about the person's own
+// account rather than the repository: the abcd download, the shell settings,
+// the status line, or who they commit as on this machine. A run that asks one
+// is setting abcd up for the person, the run criterion 5 of
+// itd-2610240823055889 holds to six questions plus one per tool
+// (dcn-2612111428163372).
+func (q personAsks) accountAsked() bool {
+	return len(q.download)+len(q.shell)+len(q.statusLine) > 0 || q.identityAsked
+}
+
+// list is every line, in the order the run asks.
+func (q personAsks) list() []string {
+	var out []string
+	for _, g := range [][]string{q.sessions, q.download, q.shell, q.hooks, q.statusLine, q.machineIdentity, q.repoIdentity, q.tools} {
+		out = append(out, g...)
+	}
+	return out
+}
+
 // personOnlyAsks is the plan's list of the questions that follow whatever the
 // answer to it, in the order the run asks them: the live brief session
 // question, the abcd download, the shell settings, the commit checks, the status line, the commit identity, and one
 // question for each tool abcd offers to install. Each is listed only where
 // the run will put it.
 func personOnlyAsks(cwd string, det DetectionResult, opts InstallOptions, target string) []string {
-	var out []string
+	return personOnlyQuestions(cwd, det, opts, target).list()
+}
+
+// personOnlyQuestions is personOnlyAsks by question.
+func personOnlyQuestions(cwd string, det DetectionResult, opts InstallOptions, target string) personAsks {
+	var q personAsks
 	present := gapIDSet(det.Gaps)
-	// The live brief session question runs after the README pair and before
-	// the download (stepSessions); --live-sessions answers it unasked.
-	if present[SessionsOfferGapID] && opts.LiveSessions == "" {
-		out = append(out, "the live brief session question: whether the team edits its brief live, and where sessions may run, kept in .abcd/config.json")
-	}
 	tag, dl := downloadOffer(cwd, det, opts, target)
 	if dl {
-		out = append(out, "the abcd download: abcd "+tag+" to "+displayPath(target))
+		q.download = append(q.download, "the abcd download: abcd "+tag+" to "+displayPath(target))
 	}
 	// The shell question judges the entry the run leaves, so it is listed
 	// only where there will be one.
 	if entryWillExist(cwd, det, target, dl) {
-		out = append(out, shellSettingsAsks(cwd, det, target)...)
+		q.shell = append(q.shell, shellSettingsAsks(cwd, det, target)...)
 	}
 	if armOffered(cwd, det) {
-		out = append(out, "the commit checks: core.hooksPath set to "+guardHooksDirRelPath+" in this clone's .git/config")
+		q.hooks = append(q.hooks, "the commit checks: core.hooksPath set to "+guardHooksDirRelPath+" in this clone's .git/config")
 	}
 	if present[StatusLineOfferGapID] && statusLineReachable(cwd, det, dl) {
-		out = append(out, "the status line: one entry in your assistant's settings, "+displayPath(harnessSettingsPath()))
+		q.statusLine = append(q.statusLine, "the status line: one entry in your assistant's settings, "+displayPath(harnessSettingsPath()))
 	}
 	switch {
 	case present[LegacyPinGapID]:
-		out = append(out, "the commit identity: move the identity this repository names to its owner's own record on this machine")
+		q.machineIdentity = append(q.machineIdentity, "the commit identity: move the identity this repository names to its owner's own record on this machine")
+		q.identityAsked = true
 	case present[UnrecordedGapID]:
-		out = append(out, "the commit identity: record who you commit as, on this machine")
+		q.machineIdentity = append(q.machineIdentity, "the commit identity: record who you commit as, on this machine")
+		_, ok, err := identity.ProposeRecord(cwd)
+		q.identityAsked = err == nil && ok
 	}
 	for _, id := range establishGapIDs {
 		if present[id] {
-			out = append(out, "the commit identity: who commits here, in this repository's .git/config")
+			q.repoIdentity = append(q.repoIdentity, "the commit identity: who commits here, in this repository's .git/config")
 			break
 		}
 	}
@@ -122,10 +155,28 @@ func personOnlyAsks(cwd string, det DetectionResult, opts InstallOptions, target
 	// will use, or a tool it cannot install here, asks nothing.
 	for _, g := range det.Gaps {
 		if g.Category == Dependency && g.Tool != nil && g.Resolvable && g.Tool.Plan != nil && g.Tool.Plan.Action == tools.InstallOwn {
-			out = append(out, "installing "+g.Tool.Tool+", a tool abcd uses")
+			q.tools = append(q.tools, "installing "+g.Tool.Tool+", a tool abcd uses")
 		}
 	}
-	return out
+	// The live brief session question runs after the README pair and before
+	// the download (stepSessions); --live-sessions answers it unasked. It
+	// waits while the run sets abcd up for the person (sessionsWait).
+	if present[SessionsOfferGapID] && opts.LiveSessions == "" && !q.accountAsked() {
+		q.sessions = append(q.sessions, "the live brief session question: whether the team edits its brief live, and where sessions may run, kept in .abcd/config.json")
+	}
+	return q
+}
+
+// sessionsWait reports whether the live brief session question waits for a
+// later run: this run asks a question about the person's own account
+// (personAsks.accountAsked). The question is the team's, not the account's,
+// and is none of the six a fresh account's setup asks (dcn-2612111428163372);
+// asking it there would make seven. It is asked on the next setup run, once
+// the account is set up, and by abcd session start, and the run's report
+// lists it under optional_skipped with --live-sessions, which answers it in
+// any run.
+func sessionsWait(cwd string, det DetectionResult, opts InstallOptions, target string) bool {
+	return personOnlyQuestions(cwd, det, opts, target).accountAsked()
 }
 
 // entryWillExist reports whether the run leaves abcd's PATH entry on disk:
