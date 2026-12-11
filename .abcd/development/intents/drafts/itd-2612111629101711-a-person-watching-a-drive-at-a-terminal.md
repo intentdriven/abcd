@@ -21,7 +21,7 @@ production_mode: hand-written
 
 ## Why This Matters
 
-The board of runs (dcn-2612080855587672) is the drive's live screen: it shows the runs in hand and those that ended in the last hour, opens one run's detail and lists what is the person's. It shows a run's state, not its history, so a person who wants to know why a run took three rounds, or to find the run that touched one file, leaves the drive for the run's log. The keys and full screen intent, itd-2611150636498012, asked for that view, for the terminal's own features and for a key to change the look; they were built in pull request 2043 and deleted before it landed, when the board replaced the views they belonged to (dcn-2612111606591165). This draft asks for them again on top of the board, each to be weighed against the board as it now stands, and none to be built because it once was.
+The board of runs (dcn-2612080855587672) is the drive's live screen: it shows the runs in hand and those that ended in the last hour, opens one run's detail and lists what is the person's. It shows a run's state, not its history, so a person who wants to know why a run took three rounds, or to find the run that touched one file, leaves the drive for the run's log. The keys and full screen intent, itd-2611150636498012, asked for that view, for the terminal's own features and for a key to change the look; they were built in pull request 2043 and deleted in a later commit of the same pull request, when the board replaced the views they belonged to, so they existed only in that pull request's branch commits and never reached a merge result on the default branch (dcn-2612111606591165). This draft asks for them again on top of the board, each to be weighed against the board as it now stands, and none to be built because it once was.
 
 ## Mechanism
 
@@ -29,6 +29,9 @@ We expect a person to leave the drive's terminal for a run's log less often once
 
 ## Scope Conditions
 
+- The board of runs (dcn-2612080855587672), its key line, its yours view and the state's words stay those of itd-2611150636498012, itd-2611141610192096 and itd-2611141610197753. This draft adds the full view, its panes, the `?` window, search, filter and copy, the look key and the terminal's features on top of them.
+- The full view needs a window of 40 columns and 10 rows; two panes need 90 columns. Ghostty is the first target, and iTerm2 and Terminal.app are checked.
+- A terminal feature beyond the redraw (frames written as one, a keyboard protocol, focus, links, a progress report, a notification, the window's title, a copy to the clipboard) is used only where the terminal answered: a feature with a question of its own waits for that answer, the link, the progress report and the window's title wait for an answer to any question, and the copy waits for the answer to the keyboard question. The drive works without each.
 - A drive started from a plain terminal that draws the board and reads keys; a pipe, a dumb terminal and a headless drive are out of it.
 - Terminals that answer a feature question within a fifth of a second; one that answers late is treated as one that does not answer.
 
@@ -48,7 +51,7 @@ We expect a person to leave the drive's terminal for a run's log less often once
 
 ## Typed Links
 
-- related: itd-2611150636498012 (the drive's keys and full screen). Its criteria 7, 8, 9 and 12, the look key of its criterion 10, the `?` window of its criterion 1 and the copy key of its criterion 6 moved here on 2026-12-11 (dcn-2612111606591165).
+- related: itd-2611150636498012 (the drive's keys and full screen). Its criteria 7, 8, 9 and 12, the look key of its criterion 10, the `?` window of its criterion 1 and the copy key of its criterion 6 moved here on 2026-12-11 (dcn-2612111606591165). The first three scope conditions above carry the parts of its conditions cond-2611251808088680, cond-2612021752259387 and cond-2612021752252460 that spoke of these views and features; they are unmarked here until this draft's planning stamps them.
 - related: dcn-2612080855587672 (the board of runs replaces the list and quick views). The full view asked for here is built on top of the board and does not replace it.
 
 ## Audit Notes
