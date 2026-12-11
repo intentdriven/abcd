@@ -184,6 +184,7 @@ _All resolved in the intent: decisions 1 to 6 by the product thinker on 2026-11-
    - acceptance: with this repository's file setting none, two accounts of one person each read ten; with a test repository setting 4, both read 4 and the fifth reservation is refused on either; no test reads a config from a working tree.
    - security review: required. A repository file now sets a limit that was the machine's alone, by the product thinker's ruling of 2026-11-25 (the intent's decision 3, which refines dcn-2611222342270127). The reviewer checks that the read is at origin's default branch as stored and never a working tree, that the repository layer cannot name a person's username, that every misreading leans to the lower number or a refusal, and that the machine can still lower.
    - does not resolve iss-2610231127555243; step 2 does.
+   - landed: 7508d27f7
 2. A drain holds its lanes in work to a limit
    - criteria: 3, 4, 5, 6
    - needs: 1
@@ -192,6 +193,7 @@ _All resolved in the intent: decisions 1 to 6 by the product thinker on 2026-11-
    - acceptance: a drive on the default limit reserves its next issue in the move after its lane's pull request is queued, and never while the lane is at `implement` or `validate`; `abcd peers` shows both counts.
    - security review: required. A repository figure raises how many lanes one drain works at once on the person's subscription. The reviewer checks the range, the read at origin's default branch, that the figure is fixed when the drain begins, and that the count cannot be made to read low by a lane's own state file.
    - resolves: iss-2610231127555243, in the same pull request, with a `Resolves:` trailer; the ruling is decisions 2 and 3 of the intent.
+   - landed: 011e2ff53
 3. Every drive has an end time, and its start says how it ends
    - criteria: 10, 11, 12, 14
    - needs: 2
@@ -201,6 +203,7 @@ _All resolved in the intent: decisions 1 to 6 by the product thinker on 2026-11-
    - acceptance: `abcd drain --drive` typed with nothing else shows an end seven days on in its `ends` line before its question, keeps its seven lines, shows the restart command on `?` and prints it once after the yes; no path from the command reaches the loop without a bound.
    - security review: required. The yes now covers seven days by default and a repository file can lengthen the default to 31. The reviewer checks that the end is shown before the yes, is fixed for the run and across re-execution, and that the printed command quotes nothing a repository chose.
    - resolves: iss-2611050840353717, in the same pull request, with a `Resolves:` trailer and a note that the opt-in restart its remedy offers was ruled out on 2026-11-25 (decision 6).
+   - landed: 1192a20d1
 4. The drive begins the next drain itself
    - criteria: 7, 8, 11, 13
    - needs: 3
@@ -208,6 +211,7 @@ _All resolved in the intent: decisions 1 to 6 by the product thinker on 2026-11-
    - tests: internal/core/implement/loop/terminal_series_test.go: a drive whose drain in progress carries a cap of two opens two lanes, says it began drain 2, carries the ended drain's skip list into drain 2 as its state left it, a skip given at the start, a skip added mid-drive and a mid-drive unskip of a start skip included, opens a third lane in the new drain and asks nothing; with `MaxLanes` of three it ends with `TerminalCap` after the third lane across two drains, and with none it does not end on a count; the pace, in-work and fix-round flags given at the start reach the second drain; pending hand-backs are carried; the ended drain's state is copied under `run/drains/` and the folder keeps at most twenty; a drain that ended on an outage or on origin is followed by a wait and a new drain; an interrupt between two drains leaves nothing reserved and the next start carries on. internal/surface/cli/drain_drive_test.go: `--max` is the drive's and no longer the drain's; a differing `--max` over a drain in progress is no longer refused; the full plan and the line after the yes name a drain in progress with its start, its last move and its lanes, and an ended one as ended, with the start still seven lines; the estimate reads per lane with no cap; the end's words for `TerminalCap`. internal/surface/cli/drain_drive_update_test.go: a re-execution passes `--opened <n>`, the count goes on from it, and `--opened` on a typed start is refused.
    - acceptance: a drive with seven days left and a drain at its cap opens the next issue's lane with nothing typed; a drive with `--max 3` opens three lanes in all and ends.
    - security review: required. One yes now covers many drains. The reviewer checks that no drain the drive begins can raise the drive's cap or end time, that `--opened` cannot be used to reset the count from outside a re-execution, and that the archived state is written inside the local tier by a name no state field chooses.
+   - landed: 8901be27d
 5. A drive waits on an empty ledger
    - criteria: 9
    - needs: 4
@@ -215,6 +219,7 @@ _All resolved in the intent: decisions 1 to 6 by the product thinker on 2026-11-
    - tests: internal/core/implement/loop/terminal_empty_test.go: a drive on an empty ledger does not end, says it once per wait, and looks again fifteen minutes on by the fixture clock; a path skipped at the drive's start, and a path skipped mid-drive from another terminal, are still skipped after an empty look has ended a drain and the drive has begun the next, a path unskipped mid-drive stays unskipped in the next drain, and the next drive's start holds no skip it was not given; an issue made eligible on origin between two looks is taken at the next; a run of empty looks reserves and pushes nothing and adds no file under `run/drains/`; the state reads `waiting` with its `Until` at the next look and still reads `waiting` after two stuck bounds; the wait ends at the end time, at a stop and at the lane cap; a drain a session steps still stops as empty.
    - acceptance: a drive started on an empty ledger is still running an hour later, reads `waiting`, and opens a lane within fifteen minutes of an issue reaching origin's default branch.
    - security review: not required. No new input is read and nothing new is written outside the drive's own state.
+   - landed: b7b690b9a
 6. A drive publishes its state line
    - criteria: 15, 16, 17
    - needs: 5
