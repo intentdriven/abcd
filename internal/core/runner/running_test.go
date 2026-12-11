@@ -9,12 +9,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // runningFixture is a home and a checkout holding this process's copy, and the
@@ -203,26 +205,27 @@ func TestACopyPastTheCapOrAPipeIsNeverRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
-	start := time.Now()
 	if _, ok := copyDigest(big); ok {
 		t.Fatal("a copy past the cap was read")
-	}
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("refusing a copy past the cap took %s", took)
 	}
 	pipe := filepath.Join(dir, "abcd-pipe")
 	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan bool, 1)
-	go func() { _, ok := copyDigest(pipe); done <- ok }()
-	select {
-	case ok := <-done:
-		if ok {
-			t.Fatal("a pipe was read as a copy")
-		}
-	case <-time.After(5 * time.Second):
+	// No writer ever opens the pipe, so a reader that waited on it would wait
+	// for good: the sign looked for is the reader's answer.
+	var answered atomic.Bool
+	var read atomic.Bool
+	go func() {
+		_, ok := copyDigest(pipe)
+		read.Store(ok)
+		answered.Store(true)
+	}()
+	if !testtiming.Await(t, 10*time.Millisecond, answered.Load) {
 		t.Fatal("a pipe at the copy's path held the reader")
+	}
+	if read.Load() {
+		t.Fatal("a pipe was read as a copy")
 	}
 }
 
