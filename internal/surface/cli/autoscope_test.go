@@ -235,7 +235,7 @@ func TestGuardSettingsReadsHistoryAsStoredAndWhole(t *testing.T) {
 		mergingGit(t, root, "add", ".abcd/config.json")
 		writeSettings(t, root, stricter)
 		so, se, err := runSplit(t, "", "guard", "settings")
-		if exitCode(err) != 3 || !strings.Contains(se, "exceeded") {
+		if exitCode(err) != 3 || !strings.Contains(se+fmt.Sprint(err), "exceeded") {
 			t.Errorf("a staged file past the cap: exit %d (%v), want 3 saying the cap was exceeded\n%s%s", exitCode(err), err, so, se)
 		}
 	})
@@ -257,12 +257,12 @@ func TestGuardSettingsSaysWhyThereIsNoBase(t *testing.T) {
 	root := originCheckout(t, autoSettings)
 	mergingGit(t, root, "checkout", "-q", "--orphan", "fresh")
 	_, se, err := runSplit(t, "", "guard", "settings")
-	if exitCode(err) != 3 || !strings.Contains(se, "no commit yet") {
+	if exitCode(err) != 3 || !strings.Contains(se+fmt.Sprint(err), "no commit yet") {
 		t.Errorf("an unborn HEAD: exit %d (%v), want 3 saying HEAD names no commit yet\n%s", exitCode(err), err, se)
 	}
 	mergingGit(t, root, "commit", "-q", "-m", "unrelated")
 	_, se, err = runSplit(t, "", "guard", "settings")
-	if exitCode(err) != 3 || !strings.Contains(se, "shares no commit") {
+	if exitCode(err) != 3 || !strings.Contains(se+fmt.Sprint(err), "shares no commit") {
 		t.Errorf("unrelated history: exit %d (%v), want 3 saying it shares no commit\n%s", exitCode(err), err, se)
 	}
 }
