@@ -530,3 +530,24 @@ var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 // ValidEnvName reports whether name is an environment variable's name as an
 // external pointer takes it.
 func ValidEnvName(name string) bool { return envNameRe.MatchString(name) }
+
+// Saved is the value the keychain already holds for name, and true, when the
+// keychain is where name lives or nothing else holds it and the keychain has
+// an item for it (one a setup left when its configuration was removed). A
+// setup uses it rather than asking for the key again. Nothing else is read,
+// nothing is written, and a value is never shown.
+func Saved(home, name string) (string, bool) {
+	held, err := Where(home, name)
+	if err != nil {
+		return "", false
+	}
+	switch held {
+	case HomeKeychain:
+		v, err := Store(home).Resolve(name)
+		return v, err == nil && v != ""
+	case "":
+		v, err := keychainLookup(name)
+		return v, err == nil && v != ""
+	}
+	return "", false
+}
