@@ -235,18 +235,21 @@ refused.
 A third, under `ansi-c-control-escape`, is an ANSI-C string holding any
 escape off the list bash and zsh decode alike, in the same places. The guard
 accepts only an escape it has measured as read alike by bash 5.3, bash 3.2 and
-zsh 5.9: `\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, an
-octal escape, `\x` with one or two hex digits, and `\u` with four naming a code
-point that is not a surrogate. Every other escape is refused rather than
-listed, since the shells part on many (dcn-2612111827590586, widening
-dcn-2612100107381500 and dcn-2612100008022246): bash decodes `\cX` where zsh
-keeps `cX`, zsh decodes an unknown escape such as `\-` where bash keeps the
-backslash, zsh reads `\x` with no digit as a NUL, and bash 3.2 keeps every
-`\U` as text. An escape off the list that decodes a NUL in bash (`\u0`) is
+zsh 5.9 in every locale: `\a \b \e \E \f \n \r \t \v`, an escaped backslash,
+quote or `?`, and an octal escape or `\x` with one or two hex digits whose
+value is below 0x80. Every other escape is refused rather than listed, since
+the shells part on many (dcn-2612111827590586, corrected by
+dcn-2612111956572203, widening dcn-2612100107381500 and dcn-2612100008022246):
+bash decodes `\cX` where zsh keeps `cX`, zsh decodes an unknown escape such as
+`\-` where bash keeps the backslash, zsh reads `\x` with no digit as a NUL,
+bash 3.2 keeps every `\u` and `\U` as text, and a byte of 0x80 or more reads
+by the locale. An escape off the list that decodes a NUL in bash (`\u0`) is
 refused as a NUL, except `\c@`, refused here. The refusal names the character
-itself where the escape stands for one (`-` for `\-`), or `printf` with an
-octal escape for a control byte (`printf '\001'` for `\cA`), which reads the
-same in both shells.
+itself where the escape stands for one (`-` for `\-`, a non-ASCII character
+as itself), or `printf` with an octal escape for a control byte
+(`printf '\001'` for `\cA`), which reads the same in both shells. A `$` that
+closes a `$$` opens no ANSI-C string: every shell reads `$$` as the pid first,
+so `$$'…'` is the pid and a plain single-quoted string.
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell

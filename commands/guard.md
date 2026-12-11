@@ -1964,13 +1964,14 @@ receives the word cut there, so the two shells hand on different words. Write
 the word without the escape (`''` for an empty delimiter, as in `read -d ''`).
 One holding any other escape off the list both shells decode alike is a
 **block** too (`ansi-c-control-escape`). The guard accepts only
-`\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, an octal
-escape, `\x` with one or two hex digits, and `\u` with four, which bash 5.3,
-bash 3.2 and zsh read alike; every other escape, such as `\cX`, `\-`, `\x`
-with no digit or any `\U`, is decoded by one shell and kept as text, or cut at
-a NUL, by another. Write the character itself in its place (`-` for `\-`), or
-the byte with `printf` and an octal escape (`printf '\001'` for `\cA`), which
-reads the same in both shells.
+`\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, and an octal
+or `\x` escape whose value is below 0x80, which bash 5.3, bash 3.2 and zsh read
+alike in every locale; every other escape, such as `\cX`, `\-`, `\x` with no
+digit, any `\u` or `\U`, or a byte of 0x80 or more, is decoded by one shell
+and kept as text, cut at a NUL or read by the locale in another. Write the
+character itself in its place (`-` for `\-`, a non-ASCII character as itself),
+or the byte with `printf` and an octal escape (`printf '\001'` for `\cA`),
+which reads the same in both shells.
 
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
