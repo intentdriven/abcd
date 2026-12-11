@@ -8476,7 +8476,9 @@ PATH-installed copy atomically. A binary whose provenance cannot be
 verified, offline included, is refused with the way to install it by hand;
 nothing is swapped unverified. The verb is the only ask, but for a drive whose
 yes named the check (abcd drain --drive): abcd otherwise never checks for or
-applies updates on its own (adr-38). A plugin-root
+applies updates on its own (adr-38). A drive runs from its own copy, so a
+swap never stops one: after a swap the receipt names each drive still on the
+version it replaced, with the command that starts it again. A plugin-root
 binary, the dev shim, and package-manager installs are refused with the
 command that owns them. The file being replaced must be provably abcd's:
 the binary running the command, an install ~/.abcd.noindex/path-entry records, or
