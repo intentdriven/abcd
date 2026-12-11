@@ -94,7 +94,9 @@ State of the art (2026-10-24; sources: clig.dev, rustup, uv, Homebrew's installe
 
 ## Audit Notes
 
-_Empty. Populated by intent-auditor when intent moves to shipped/._
+<!-- abcd-review: OWED receipt=rcp-45eded59a073 -->
+Fidelity review OWED (receipt rcp-45eded59a073).
+<!-- abcd-review-end receipt=rcp-45eded59a073 -->
 
 ## Grounds
 
