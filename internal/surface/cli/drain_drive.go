@@ -1272,6 +1272,14 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Carried:          f.carried,
 		Folded:           updates.folded,
 	}
+	// A drive runs on the version it started on, from its copy, and says once
+	// in grey when a newer abcd stands where it would start now.
+	newer := newDriveNewer(dogfoodHome(), repoRoot, runner.SelfStarted(), runner.SelfBinary(), driveRunningRelease(f),
+		loop.DriveResumeCommand(f.until, f.profile, f.maxLanes), scr.sayGrey)
+	terminal.Moved = func() {
+		f.moved()
+		newer.check()
+	}
 	// A run that takes no release has no check to hold, and nothing to say waits for one.
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary

@@ -446,7 +446,12 @@ preflight failed. That binary is a private, read-only copy the drive makes of th
 started from as it starts, under `.abcd/.work.local/run/drive-bin/`, and removes as it
 ends: every stage, hook and abcd call the drive makes runs from the copy and the drive
 pins the copy, so a relink of a source checkout's own build (any `scripts/abcd.sh` call
-there) or an update of the installed file changes nothing the drive runs. It
+there) or an update of the installed file changes nothing the drive runs. The drive
+carries on with the version it started on, and once in about an hour, after a move, it
+compares the abcd it would start on now (the file it started from, or for a dogfood build
+the build of the reviewed tip the store now names) with its copy: a newer one is said once,
+in a grey line on the screen and in the log, naming the version the drive runs, the newer
+one and the command that starts the drive again on it. It
 is a check, not a fence: a change made between the check and the start of a program and put
 back before the preflight ends is not seen, a program started by name that the reading does not hold by content (one the
 preflight's tests start, such as `jq`, `node` or `gh`, or one a repository's own Makefile

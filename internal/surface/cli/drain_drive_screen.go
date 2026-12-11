@@ -433,6 +433,23 @@ func (s *driveScreen) say(line string) {
 	s.drawLocked()
 }
 
+// sayGrey writes one of the drive's own lines as say does, drawn grey above the
+// region: a line for the person to read when they look, which asks nothing of
+// them now (a newer abcd is ready, drain_drive_newer.go).
+func (s *driveScreen) sayGrey(line string) {
+	defer driveRecoverRestoring()
+	line = termsafe.SanitizeLine(line)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.logLine(s.now(), line)
+	if !s.region || s.closed {
+		fmt.Fprintln(s.out, line)
+		return
+	}
+	s.printed = append(s.printed, drivescreen.Line{{Text: line, Style: drivescreen.Dim}})
+	s.drawLocked()
+}
+
 // logLine writes line to the log stamped with at in UTC.
 func (s *driveScreen) logLine(at time.Time, line string) {
 	if at.IsZero() {
