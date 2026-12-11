@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,7 +14,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/oracle"
-	"github.com/intentdriven/abcd/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -31,6 +32,9 @@ type modelVertex struct {
 	asked   []string
 	missing map[string]bool
 	key     string
+	// sent is each call's key, kept in memory only, so a test can say
+	// which key went without printing one.
+	sent []string
 }
 
 func newModelVertex(t *testing.T, key string, missing ...string) *modelVertex {
@@ -47,6 +51,7 @@ func newModelVertex(t *testing.T, key string, missing ...string) *modelVertex {
 		model, _, _ = strings.Cut(model, ":")
 		m.mu.Lock()
 		m.asked = append(m.asked, model)
+		m.sent = append(m.sent, r.Header.Get("x-goog-api-key"))
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -66,6 +71,13 @@ func newModelVertex(t *testing.T, key string, missing ...string) *modelVertex {
 }
 
 func (m *modelVertex) base() string { return m.srv.URL + "/v1/projects/my-proj-1/locations/global" }
+
+// sentKeys is each call's key, in order.
+func (m *modelVertex) sentKeys() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.sent...)
+}
 
 func (m *modelVertex) models() []string {
 	m.mu.Lock()
@@ -270,8 +282,18 @@ func TestConnectEndsShortAndWritesItsUses(t *testing.T) {
 		t.Errorf("audits on a provider that holds a key was not refused: %v", err)
 	}
 	stdout, _, err, _ = runConnect(t, "", "work-gemini", "--use", "readings", "--json")
-	if err != nil || !strings.Contains(stdout, `"intent-auditor"`) && !strings.Contains(stdout, `"routes"`) {
-		t.Errorf("--use --json: %v\n%s", err, stdout)
+	var set oracle.UsesResult
+	if err != nil || json.Unmarshal([]byte(stdout), &set) != nil {
+		t.Fatalf("--use --json: %v\n%s", err, stdout)
+	}
+	if strings.Join(set.Uses, ",") != "readings" || len(set.Routes) != 4 ||
+		!slices.Contains(set.Routes, "oracle.roles.cold-reading-detection = work-gemini/gemini-3-flash-preview") {
+		t.Errorf("--use readings --json: uses %v, routes %v; want the four cold-reading routes to work-gemini", set.Uses, set.Routes)
+	}
+	for _, r := range set.Routes {
+		if !strings.HasPrefix(r, "oracle.roles.cold-reading-") || !strings.HasSuffix(r, " = work-gemini/gemini-3-flash-preview") {
+			t.Errorf("--use readings wrote a route that is not a cold reading's: %s", r)
+		}
 	}
 }
 
@@ -286,40 +308,5 @@ func TestNewestFirstOrdersTheModelList(t *testing.T) {
 	choices := a.Questions[0].List.Choices
 	if len(choices) != 6 || choices[5].Value != allModelsValue || choices[5].Label != "All models (7)…" {
 		t.Errorf("the short list: %+v", choices)
-	}
-}
-
-// TestConnectUsesTheKeyTheKeychainSaved: at a terminal, with the keychain
-// chosen and an item already saved there for the provider's name, no paste
-// is asked: the Key row says the key is saved, and the saved key is the one
-// sent. When the service refuses it, a fresh paste is asked, as for any
-// refused key. (The keychain is the fake seam; nothing reaches the real
-// one, and the run ends at the paste, before anything is stored.)
-func TestConnectUsesTheKeyTheKeychainSaved(t *testing.T) {
-	hermeticEnv(t)
-	t.Chdir(t.TempDir())
-	f := atTerminal(t, "", nil)
-	connectSavedKey = func(_, name string) (string, bool) { return "vk-saved-" + vertexConnectKey[3:], name == "work-gemini" }
-	connectReadHidden = func(io.Reader, io.Writer) (string, error) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		f.reads++
-		return "", term.ErrInterrupted
-	}
-	fakeConnectSeams(t, nil)
-	v := newModelVertex(t, vertexConnectKey)
-	_, stderr, err, _ := runConnect(t, "", "work-gemini", "--api", "vertex", "--base-url", v.base(),
-		"--model", "gemini-3-flash-preview", "--home", "keychain")
-	if v.calls.Load() != 1 {
-		t.Fatalf("the saved key was not the one sent first: %d call(s)\n%s", v.calls.Load(), stderr)
-	}
-	if !strings.Contains(stderr, "saved · in") {
-		t.Errorf("the Key row does not say the key is saved:\n%s", stderr)
-	}
-	if !strings.Contains(stderr, "refused the key (HTTP 403)") || f.reads != 1 {
-		t.Errorf("a refused saved key did not ask for a fresh paste (%d read(s)):\n%s", f.reads, stderr)
-	}
-	if err == nil || machineConfig(t) != "" {
-		t.Errorf("an interrupted paste: err %v, config %q; want an interruption and nothing written", err, machineConfig(t))
 	}
 }

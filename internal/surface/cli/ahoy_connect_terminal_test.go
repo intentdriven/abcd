@@ -92,6 +92,8 @@ type listingService struct {
 	srv      *httptest.Server
 	ids      []string
 	chatCode int
+	// refuse is a key whose listing is answered 403.
+	refuse string
 
 	mu        sync.Mutex
 	listAuth  []string
@@ -118,6 +120,10 @@ func newListingService(t *testing.T, ids []string, chatCode int) *listingService
 			s.listAuth = append(s.listAuth, auth)
 			if auth == "" {
 				echo(http.StatusUnauthorized)
+				return
+			}
+			if s.refuse != "" && auth == "Bearer "+s.refuse {
+				echo(http.StatusForbidden)
 				return
 			}
 			data := make([]map[string]string, len(s.ids))

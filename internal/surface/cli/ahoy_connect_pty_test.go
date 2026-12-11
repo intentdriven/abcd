@@ -36,6 +36,17 @@ type ptyConnect struct {
 
 const ptyWait = 20 * time.Second
 
+// enterReadyMarker is what the child writes once a question admits ENTER
+// (term.EnterReadyHook): an OSC title sequence, which draws nothing.
+const enterReadyMarker = "\x1b]2;abcd-enter-ready\x07"
+
+// waitEnterReady waits, from offset, for the question drawn there to admit
+// ENTER, and returns the offset past that.
+func (c *ptyConnect) waitEnterReady(t *testing.T, offset int) int {
+	t.Helper()
+	return c.pty.WaitFor(t, offset, enterReadyMarker, ptyWait)
+}
+
 // ptySettle is how long the terminal must stay quiet before a check that the
 // key never reached it reads the output (ptytest.Settled).
 const ptySettle = 200 * time.Millisecond
@@ -127,10 +138,10 @@ func (c *ptyConnect) restored(t *testing.T, when string) {
 func (c *ptyConnect) finish(t *testing.T, provider string) {
 	t.Helper()
 	mark := c.pty.WaitFor(t, 0, "What should "+provider+" do?", ptyWait)
-	time.Sleep(500 * time.Millisecond)
+	c.waitEnterReady(t, mark)
 	c.pty.Type(t, "\r")
-	c.pty.WaitFor(t, mark, provider+" is ready", ptyWait)
-	time.Sleep(500 * time.Millisecond)
+	mark = c.pty.WaitFor(t, mark, provider+" is ready", ptyWait)
+	c.waitEnterReady(t, mark)
 	c.pty.Type(t, "\r")
 }
 
@@ -236,10 +247,11 @@ func TestConnectPicksAtARealTerminal(t *testing.T) {
 		c.waitHidden(t)
 		c.pty.Type(t, connectKey+"\r")
 		mark := c.pty.WaitFor(t, 0, "lists 2 models", ptyWait)
+		// The list admits ENTER (term.EnterDebounce) before the filter is
+		// typed, so the ENTER after it picks.
+		c.waitEnterReady(t, mark)
 		c.pty.Type(t, "small")
 		c.pty.WaitFor(t, mark, "filter: small", ptyWait)
-		// Past the list's ENTER debounce (term.EnterDebounce).
-		time.Sleep(500 * time.Millisecond)
 		c.pty.Type(t, "\r")
 		c.finish(t, "example")
 		ws := c.exit(t)
@@ -323,7 +335,7 @@ func TestABurstOfEntersAnswersOneQuestion(t *testing.T) {
 	c.pty.Type(t, connectKey+"\r")
 	mark := c.pty.WaitFor(t, 0, "lists 2 models", ptyWait)
 	// Past the list's own ENTER debounce, so the first ENTER picks.
-	time.Sleep(500 * time.Millisecond)
+	mark = c.waitEnterReady(t, mark)
 	c.pty.Type(t, strings.Repeat("\r", 10))
 	c.pty.WaitFor(t, mark, "What should example do?", ptyWait)
 	out := c.pty.Settled(t, 600*time.Millisecond)

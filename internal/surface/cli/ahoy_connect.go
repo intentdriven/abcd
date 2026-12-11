@@ -7,13 +7,23 @@ package cli
 // call and then stores its block and its key. Its --guide form
 // (ahoy_connect_guide.go) writes nothing and ends by printing that command.
 //
-// The key arrives on stdin and nowhere else: never as a flag (a process
-// listing and a shell history keep argv), and never at a prompt that echoes
-// (the install prompter echoes every answer into its transcript, and a host's
-// question tool would put it in an agent's context). Piped, it is read whole;
-// at a terminal it is read on hidden input (term.ReadHidden), echo off, after
-// one line on stderr (spc-2610031241482088, step 2). It is not printed, not
-// logged and not part of any error.
+// The key arrives on stdin, or from the keychain at the person's own
+// choice, and nowhere else: never as a flag (a process listing and a shell
+// history keep argv), and never at a prompt that echoes (the install
+// prompter echoes every answer into its transcript, and a host's question
+// tool would put it in an agent's context). Piped, it is read whole; at a
+// terminal it is read on hidden input (term.ReadHiddenBack), echo off, after
+// one line on stderr (spc-2610031241482088, step 2). A key the keychain
+// already holds under the name is used only when the person picks it at
+// their terminal, from a list that names the host it will be sent to; off a
+// terminal, and with --json, it is never reused, and one that another
+// configured provider's block reads is never offered. A saved key is
+// replaced only on the person's yes at their terminal. The key is not
+// printed, not logged and not part of any error.
+//
+// --use, which work the provider takes, is the person's choice: routes are
+// never set by an agent, so off a terminal it is
+// refused, writing nothing.
 //
 // With no --model, at a terminal (stdin, stdout and stderr all terminals, the
 // letter adr-49 sets for drawing), the setup lists the service's models with
@@ -265,7 +275,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
 		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
-		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone")
+		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so taken only at a terminal")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
 		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")
@@ -276,20 +286,33 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	return cmd
 }
 
-// readKey reads a piped key from stdin, trimmed of the white space at either
-// end (readKeyTrimmed).
+// readKey reads a piped key from stdin for ahoy credential, as it always
+// has: one trailing line ending is the pipe's own and is dropped, and
+// nothing else is trimmed or refused here, so the store's own value check
+// judges the rest. ahoy connect reads through readKeyTrimmed instead.
 func readKey(in io.Reader) (string, error) {
-	key, _, err := readKeyTrimmed(in)
-	return key, err
+	if f, ok := in.(*os.File); ok && term.IsTerminal(f) {
+		return "", errors.New("the key is read only when it is piped in on stdin, and stdin is a terminal; " +
+			"pipe it in from a file or a variable instead (" + setupExample + ")")
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, credential.MaxValueBytes+3))
+	if err != nil {
+		return "", errors.New("the key could not be read from stdin")
+	}
+	key := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	if key == "" {
+		return "", errors.New("the chosen home stores a key, and none arrived on stdin; pipe it in (" + setupExample + ")")
+	}
+	return key, nil
 }
 
 // readKeyTrimmed reads a piped key from stdin. One trailing line ending is
 // the pipe's own; past it, white space at either end is trimmed, since a
 // key never carries it and a paste often does (iss-2612111650057157), and
-// trimmed says so. White space inside the key is left for the store's own
-// check to refuse. It reads no terminal: ahoy connect reads the key hidden
-// there (readConnectKey) and calls this only off one, and ahoy credential
-// takes a piped key alone, so a terminal is refused naming the pipe it needs.
+// trimmed says so. White space inside the key is refused (errInnerSpace).
+// It reads no terminal: ahoy connect reads the key hidden there
+// (readConnectKey) and calls this only off one, so a terminal is refused
+// naming the pipe it needs.
 func readKeyTrimmed(in io.Reader) (key string, trimmed bool, err error) {
 	if f, ok := in.(*os.File); ok && term.IsTerminal(f) {
 		return "", false, errors.New("the key is read only when it is piped in on stdin, and stdin is a terminal; " +
@@ -381,7 +404,9 @@ var (
 		if !ok {
 			return "", errors.New("hidden input needs a terminal, and stdin is not one")
 		}
-		return term.ReadHidden(f, out)
+		// ESC alone goes back a step (term.ErrBack); a paste keeps every
+		// byte it carries.
+		return term.ReadHiddenBack(f, out)
 	}
 	connectPick = terminalPick
 )

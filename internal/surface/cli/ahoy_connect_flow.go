@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -68,6 +69,13 @@ func (r *connectRun) run() error {
 	errOut := r.cmd.ErrOrStderr()
 	var uses []string
 	if r.useGiven {
+		// Which work goes to a provider is the person's choice: routes are
+		// never set by an agent, so --use is taken
+		// at the person's own terminal alone.
+		if !r.atTerminal {
+			return &exitError{Code: 2, Msg: "abcd ahoy connect: --use chooses which work goes to a provider, and that is the person's own choice; " +
+				"run the command in your own terminal. Nothing was written"}
+		}
 		var err error
 		if uses, err = oracle.ParseUses(r.use); err != nil {
 			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(err.Error())}
@@ -84,21 +92,34 @@ func (r *connectRun) run() error {
 		return &exitError{Code: 2, Msg: "abcd ahoy connect: name the provider to set up; `abcd ahoy --providers` explains the adapter and where its key can live"}
 	}
 	models := r.req.Models
-	if r.wiz != nil {
-		r.wiz.beforeKey = func() error {
-			req := r.req
-			req.Models = models
-			if len(models) == 0 {
-				req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
-			}
-			if err := oracle.CheckConnect(req); err != nil {
-				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
-			}
-			return nil
+	// checkFirst refuses, before the key is read or any call made, what the
+	// setup could not finish whatever the key: the request's own faults,
+	// and a --use that ruling DR5 keeps off a provider holding a key.
+	checkFirst := func() error {
+		req := r.req
+		req.Models = models
+		if len(models) == 0 && r.atTerminal {
+			req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
 		}
+		if err := oracle.CheckConnect(req); err != nil {
+			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+		}
+		if r.useGiven && req.Home != "" {
+			offered := oracle.UsesFor(req.Home != oracle.KeyHomeNone)
+			for _, u := range uses {
+				if !slices.ContainsFunc(offered, func(o oracle.Use) bool { return o.Name == u }) {
+					return &exitError{Code: 2, Msg: fmt.Sprintf("abcd ahoy connect: --use %s: a provider that holds a key takes only %s, "+
+						"since ruling DR5 keeps the agents that read files off it; nothing was read, sent or written", u, usesFlag(useNamesOf(offered)))}
+				}
+			}
+		}
+		return nil
+	}
+	if r.wiz != nil {
+		r.wiz.beforeKey = checkFirst
 	}
 	start, back := 0, false
-	var res oracle.ConnectResult
+	ticked := []string{}
 	for {
 		if w := r.wiz; w != nil {
 			err := w.askBefore(start, back)
@@ -114,10 +135,8 @@ func (r *connectRun) run() error {
 		if len(models) == 0 && r.atTerminal {
 			r.req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, r.pickAbove())
 		}
-		// What needs no key is refused before the key is asked for, so
-		// nobody pastes a key for a setup that cannot finish.
-		if err := oracle.CheckConnect(r.req); err != nil {
-			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+		if err := checkFirst(); err != nil {
+			return err
 		}
 		if r.atTerminal {
 			r.req.Progress = connectSpinner(errOut)
@@ -125,15 +144,14 @@ func (r *connectRun) run() error {
 				r.req.Progress = r.wiz.spinnerUnder(stepModel)
 			}
 		}
+		// Off the setup's own steps (--json, or off a terminal) the key is
+		// always read: a saved key is reused only where the person chose it.
 		if r.storesKey() && r.wiz == nil && r.req.Key == "" {
-			if !r.savedKey() {
-				if err := r.readKey(); err != nil {
-					return err
-				}
+			if err := r.readKey(); err != nil {
+				return err
 			}
 		}
-		var err error
-		res, err = r.connect()
+		res, err := r.connect()
 		if r.wiz != nil && errors.Is(err, ask.ErrBack) {
 			// ESC at the model list goes back to the step asked before it.
 			j := r.wiz.lastAskedBefore(stepModel)
@@ -147,13 +165,56 @@ func (r *connectRun) run() error {
 		if err != nil {
 			return err
 		}
-		break
-	}
-	if r.wiz != nil {
-		r.wiz.vals[stepModel] = wizardAnswer{res.Models[0], r.wiz.vals[stepModel].from}
-		if r.wiz.vals[stepModel].from == "" || len(models) == 0 {
-			r.wiz.vals[stepModel] = wizardAnswer{res.Models[0], fromAsked}
+		// With the model given and nothing asked before it, ESC at the uses
+		// step has nowhere to go: the step is asked again.
+		canBack := r.wiz != nil && (len(models) == 0 || r.wiz.lastAskedBefore(stepModel) >= 0)
+		done, err := r.finish(res, uses, &ticked)
+		for errors.Is(err, ask.ErrBack) && !canBack {
+			done, err = r.finish(res, uses, &ticked)
 		}
+		if errors.Is(err, ask.ErrBack) {
+			// ESC at the uses step: the block this run wrote is taken back
+			// (oracle.UndoConnect), and the setup returns to the model, or
+			// to the step asked before it, with the ticks kept.
+			if err := oracle.UndoConnect(r.req.Roots, res.Provider); err != nil {
+				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+			}
+			delete(r.wiz.vals, stepUse)
+			if len(models) == 0 {
+				delete(r.wiz.vals, stepModel)
+				start, back = len(r.wiz.steps()), false
+			} else {
+				j := r.wiz.lastAskedBefore(stepModel)
+				start, back = j, true
+			}
+			continue
+		}
+		if err != nil || done {
+			return err
+		}
+	}
+}
+
+// useNamesOf is the --use words of uses.
+func useNamesOf(uses []oracle.Use) []string {
+	out := make([]string, len(uses))
+	for i, u := range uses {
+		out[i] = u.Name
+	}
+	return out
+}
+
+// finish is the setup after its verification: the uses (asked, or --use),
+// the end screen, and the render. ESC at the uses step returns ask.ErrBack
+// with ticked holding the ticks on screen; done is true when the run ends.
+func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]string) (done bool, err error) {
+	errOut := r.cmd.ErrOrStderr()
+	if r.wiz != nil {
+		from := r.wiz.vals[stepModel].from
+		if !strings.HasPrefix(from, "--") {
+			from = fromAsked
+		}
+		r.wiz.vals[stepModel] = wizardAnswer{res.Models[0], from}
 	}
 	// A route the configuration read skipped (ruling CD2) is said on
 	// stderr, in the text and the JSON form alike, and the setup stands.
@@ -163,9 +224,12 @@ func (r *connectRun) run() error {
 	if r.trimmed {
 		answered = append(answered, trimmedNote)
 	}
-	if res.StreamUsageNote != "" {
+	switch {
+	case res.StreamUsageNote != "":
 		// The block differs from what was asked: say so, in one line.
 		answered = append(answered, res.StreamUsageNote)
+	case res.StreamUsage != nil && !*res.StreamUsage:
+		answered = append(answered, "stream_usage: false, as given")
 	}
 	keyed := res.KeyHome != oracle.KeyHomeNone
 	setUses := func(uses []string) error {
@@ -182,23 +246,26 @@ func (r *connectRun) run() error {
 	}
 	if !r.useGiven && r.wiz != nil {
 		// "What should <name> do?", then the end screen, ESC there going
-		// back with the ticks kept and nothing asked or called again. The
-		// uses are written each time the step is answered, so the file
-		// matches the screen the run ends on.
+		// back to the uses with the ticks kept and nothing asked or called
+		// again. The uses are written each time the step is answered, so
+		// the file matches the screen the run ends on.
 		offered := oracle.UsesFor(keyed)
-		ticked := []string{}
 		for {
-			picked, err := connectChooseUses(r.cmd, r.wiz.tree(stepUse), res.Provider, offered, ticked)
+			picked, err := connectChooseUses(r.cmd, r.wiz.tree(stepUse), res.Provider, offered, *ticked)
+			if errors.Is(err, ask.ErrBack) {
+				*ticked = picked
+				return false, ask.ErrBack
+			}
 			if err != nil {
 				if errors.Is(err, ask.ErrInterrupted) {
 					break
 				}
-				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + res.Provider + " is set up, and its uses were not asked: " + termsafe.Sanitize(err.Error())}
+				return true, &exitError{Code: 2, Msg: "abcd ahoy connect: " + res.Provider + " is set up, and its uses were not asked: " + termsafe.Sanitize(err.Error())}
 			}
-			ticked = picked
-			r.wiz.vals[stepUse] = wizardAnswer{usesFlag(ticked), fromAsked}
-			if err := setUses(ticked); err != nil {
-				return err
+			*ticked = picked
+			r.wiz.vals[stepUse] = wizardAnswer{usesFlag(picked), fromAsked}
+			if err := setUses(picked); err != nil {
+				return true, err
 			}
 			var b strings.Builder
 			writeConnectEnd(&b, summaryFrame(errOut, false), r.wiz.tree(""), res.Provider, keyed, answered, out.UsesSet)
@@ -212,33 +279,16 @@ func (r *connectRun) run() error {
 		}
 	} else if r.useGiven {
 		if err := setUses(uses); err != nil {
-			return err
+			return true, err
 		}
 	}
 	var tree []string
 	if r.wiz != nil {
 		tree = r.wiz.tree("")
 	}
-	return render(r.cmd.OutOrStdout(), r.asJSON, out, func(w io.Writer) {
+	return true, render(r.cmd.OutOrStdout(), r.asJSON, out, func(w io.Writer) {
 		writeConnectEnd(w, summaryFrame(w, false), tree, res.Provider, keyed, answered, out.UsesSet)
 	})
-}
-
-// savedKey takes, at a terminal, the key the keychain already holds for
-// this provider when the keychain is the home chosen, so none is asked for.
-func (r *connectRun) savedKey() bool {
-	if !r.atTerminal || r.req.Home != oracle.KeyHomeKeychain {
-		return false
-	}
-	name := r.req.KeyName
-	if name == "" {
-		name = r.req.Provider
-	}
-	key, ok := connectSavedKey(r.req.Roots.Home, name)
-	if ok {
-		r.req.Key = key
-	}
-	return ok
 }
 
 // usesFlag is uses as --use spells them: comma-separated, or none.
@@ -283,6 +333,10 @@ func (r *connectRun) storesKey() bool {
 // space around it was trimmed.
 func (r *connectRun) readKey() error {
 	key, trimmed, err := readConnectKey(r.cmd, r.req.Provider)
+	if errors.Is(err, term.ErrBack) {
+		// Off the setup's own steps there is no step to go back to.
+		return &exitError{Code: 2, Msg: "abcd ahoy connect: the key was not pasted; nothing was written"}
+	}
 	if errors.Is(err, term.ErrInterrupted) {
 		return &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted while the key was pasted; nothing was written"}
 	}
@@ -319,28 +373,42 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 		switch {
 		case retry && ve.ModelNotFound():
 			msg := fmt.Sprintf("%s isn't available to %s. Pick another; the key is kept.", ve.Model, r.where(ve.BaseURL))
+			said := r.said(ve)
 			if r.wiz != nil {
-				r.wiz.errLine = msg
+				r.wiz.errLine, r.wiz.errDetail = msg, said
 				delete(r.wiz.vals, stepModel)
 			} else {
-				fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), wholeField(f, msg))
+				r.printRetry(f, msg, said)
 			}
 			r.req.Models = nil
 			r.req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, r.pickAbove())
 			continue
 		case retry && ve.KeyRefused && r.storesKey():
 			msg := fmt.Sprintf("%s refused the key (HTTP %d). The other answers are kept.", r.req.Provider, ve.Status)
+			said := r.said(ve)
 			// The model asked is kept with the rest: only the key is asked.
-			r.req.Models = []string{ve.Model}
+			// A refusal at the model list names no model, and the list is
+			// drawn again.
+			if ve.Model != "" {
+				r.req.Models = []string{ve.Model}
+			}
 			if r.wiz != nil {
-				r.wiz.errLine = msg
-				r.wiz.noSaved = true
-				if _, err := r.wiz.askKey(); err != nil {
+				r.wiz.errLine, r.wiz.errDetail = msg, said
+				var err error
+				if r.wiz.usingSaved {
+					// The saved key was refused: only the person's yes
+					// lets a new one replace it.
+					err = r.wiz.refusedSaved()
+				} else {
+					_, err = r.wiz.askKey()
+				}
+				if err != nil {
+					// ESC at the key goes back as ESC at the model does.
 					return oracle.ConnectResult{}, err
 				}
 				continue
 			}
-			fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), wholeField(f, msg))
+			r.printRetry(f, msg, said)
 			if err := r.readKey(); err != nil {
 				return oracle.ConnectResult{}, err
 			}
@@ -357,6 +425,25 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 			code = ask.ExitInterrupted
 		}
 		return oracle.ConnectResult{}, &exitError{Code: code, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(msg))}
+	}
+}
+
+// said is the service's own reason for a refusal, scrubbed of the key in
+// every form, the home redacted and made one terminal-safe line; "" when it
+// gave none.
+func (r *connectRun) said(ve *oracle.VerifyError) string {
+	if ve.Said == "" {
+		return ""
+	}
+	return termsafe.SanitizeLine(fsutil.RedactHome(modelapi.Scrub(ve.Said, r.req.Key)))
+}
+
+// printRetry prints a retry's line, with the service's reason grey under it.
+func (r *connectRun) printRetry(f summary.Frame, msg, said string) {
+	errOut := r.cmd.ErrOrStderr()
+	fmt.Fprintf(errOut, "  %s %s\n", f.Mode.Paint(term.RoleDanger, "✗"), wholeField(f, msg))
+	if said != "" {
+		fmt.Fprintf(errOut, "    %s\n", f.Mode.Paint(term.RoleHint, wholeField(f, "the service said: "+said)))
 	}
 }
 

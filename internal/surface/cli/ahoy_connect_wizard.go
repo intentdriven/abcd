@@ -14,6 +14,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
+	"github.com/spf13/cobra"
 )
 
 // The setup's steps, in the order they are asked.
@@ -70,9 +72,16 @@ type connectWizard struct {
 	// errLine is a refusal of the last answer, drawn above the question
 	// asked again.
 	errLine string
+	// errDetail is the service's own words for the last refusal, drawn
+	// grey under errLine.
+	errDetail string
 	// noSaved asks for a fresh paste even where the keychain holds a key:
 	// the saved one was refused.
 	noSaved bool
+	// usingSaved is set while the key sent is the one the keychain held.
+	usingSaved bool
+	// replaceOK is the person's yes to replacing the saved key, asked once.
+	replaceOK bool
 	// beforeKey refuses, before the key is asked, a setup that could not
 	// finish whatever the key.
 	beforeKey func() error
@@ -274,9 +283,13 @@ func paintBlue(m term.ColorMode, s string) string {
 func (w *connectWizard) above(cur string) []string {
 	lines := w.tree(cur)
 	if w.errLine != "" {
-		m := summaryFrame(w.r.cmd.ErrOrStderr(), false).Mode
-		lines = append(lines, "  "+m.Paint(term.RoleDanger, "✗ "+termsafe.Sanitize(w.errLine)), "")
-		w.errLine = ""
+		f := summaryFrame(w.r.cmd.ErrOrStderr(), false)
+		lines = append(lines, "  "+f.Mode.Paint(term.RoleDanger, "✗ "+termsafe.Sanitize(w.errLine)))
+		if w.errDetail != "" {
+			lines = append(lines, "    "+f.Mode.Paint(term.RoleHint, wholeField(f, "the service said: "+w.errDetail)))
+		}
+		lines = append(lines, "")
+		w.errLine, w.errDetail = "", ""
 	}
 	return lines
 }
@@ -341,22 +354,24 @@ func (w *connectWizard) lastAskedBefore(step string) int {
 	return -1
 }
 
-// apply writes the answers into the request.
+// apply writes the answers into the request, every field on every pass, so
+// an answer changed or cleared since the last pass leaves nothing of itself
+// behind.
 func (w *connectWizard) apply() error {
 	q := &w.r.req
 	q.Provider = w.vals[stepName].value
+	q.API = ""
 	if k := w.kind(); k == oracle.KindVertex {
 		q.API = k
-		if w.vals[stepAddress].value == "" {
-			q.Project, q.Location = w.vals[stepProject].value, w.vals[stepLocation].value
-		}
-	} else {
-		q.API = ""
 	}
+	q.Project, q.Location = w.vals[stepProject].value, w.vals[stepLocation].value
 	q.BaseURL = w.vals[stepAddress].value
 	q.Home = w.vals[stepHome].value
-	if q.Home == oracle.KeyHomeExternal && q.Pointer.File == "" {
-		q.Pointer.Env = w.vals[stepEnv].value
+	if env := w.vals[stepEnv]; env.from != "--file" {
+		q.Pointer.Env = env.value
+	}
+	if _, ok := w.vals[stepKey]; !ok {
+		q.Key, q.ReplaceKey = "", false
 	}
 	return nil
 }
@@ -366,12 +381,21 @@ type choice struct{ value, label, note string }
 
 // choose asks one step as a list, with a typed row when typed is set.
 func (w *connectWizard) choose(step, title string, choices []choice, typed string) (string, error) {
+	return w.chooseDefault(step, title, choices, w.vals[step].value, typed)
+}
+
+// chooseDefault is choose opening on the row def.
+func (w *connectWizard) chooseDefault(step, title string, choices []choice, def string, typed ...string) (string, error) {
+	t := ""
+	if len(typed) > 0 {
+		t = typed[0]
+	}
 	opts := make([]question.Option, len(choices))
 	for i, c := range choices {
 		opts[i] = question.Option{Value: c.value, Label: c.label, Meaning: c.note}
 	}
-	q := question.Question{ID: step, Chip: "Setup", Ask: title, Options: opts, Typed: typed,
-		Default: w.vals[step].value,
+	q := question.Question{ID: step, Chip: "Setup", Ask: title, Options: opts, Typed: t,
+		Default: def,
 		Later:   backRow}
 	return w.put(step, question.Ask{Questions: []question.Question{q}})
 }
@@ -423,8 +447,44 @@ func (w *connectWizard) ask(step string) error {
 			w.errLine = msg
 			continue
 		}
+		if prev, ok := w.vals[step]; ok && prev.value != v {
+			w.forget(step)
+		}
 		w.vals[step] = wizardAnswer{v, fromAsked}
 		return nil
+	}
+}
+
+// dependents are the steps whose answers rest on a step's: a changed kind
+// changes where the service is, where its key lives, and the model; a
+// changed home changes the variable and the key; a changed address changes
+// the model.
+var dependents = map[string][]string{
+	stepKind:     {stepAddress, stepProject, stepLocation, stepHome, stepEnv, stepKey, stepModel},
+	stepHome:     {stepEnv, stepKey},
+	stepAddress:  {stepModel},
+	stepProject:  {stepModel},
+	stepLocation: {stepModel},
+}
+
+// forget clears the answers that rested on step's old answer, so a step
+// gone back to and changed asks again what it decides; an answer a flag
+// gave stays. A saved key was chosen for one name and one host, so a
+// changed name or address asks for the key again too.
+func (w *connectWizard) forget(step string) {
+	deps := dependents[step]
+	if w.usingSaved && step != stepHome && step != stepKind {
+		deps = append(deps, stepKey)
+	}
+	for _, d := range deps {
+		if a, ok := w.vals[d]; ok && (a.from == fromAsked || a.from == fromDefault) {
+			delete(w.vals, d)
+		}
+	}
+	if _, ok := w.vals[stepKey]; !ok {
+		q := &w.r.req
+		q.Key, q.ReplaceKey = "", false
+		w.keyShown, w.usingSaved, w.noSaved, w.replaceOK, w.r.trimmed = "", false, false, false, false
 	}
 }
 
@@ -477,38 +537,173 @@ func (w *connectWizard) askOnce(step string) (string, error) {
 	return "", fmt.Errorf("no question for %s", step)
 }
 
-// askKey is the key step: a key already saved in the chosen keychain for
-// this name is used, and none is asked; otherwise the key is pasted on
-// hidden input under the tree.
+// keyName is the credential's name: --key, or the provider's name.
+func (w *connectWizard) keyName() string {
+	if n := w.r.req.KeyName; n != "" {
+		return n
+	}
+	return w.vals[stepName].value
+}
+
+// host is where the key will be sent: the address's host, or the address
+// a vertex block's project and location derive.
+func (w *connectWizard) host() string {
+	q := w.r.req
+	base := q.BaseURL
+	if base == "" && q.API == oracle.KindVertex {
+		base, _ = vertexai.BaseURL(q.Project, q.Location)
+	}
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return base
+}
+
+// The key step's two rows when the keychain already holds a key for the
+// name.
+const (
+	keySaved = "#saved"
+	keyPaste = "#paste"
+)
+
+// askKey is the key step. When the keychain is chosen and already holds a
+// key under the name, and no other configured provider's block reads that
+// credential, the step is a choice between that key, naming the host it
+// will be sent to, and a new paste; the list opens on the paste, so the
+// saved key is used only when the person picks it. Otherwise, or on the
+// paste, the key is pasted on hidden input under the tree, and ESC there
+// goes back. A paste that would replace a saved item asks first.
 func (w *connectWizard) askKey() (string, error) {
 	q := &w.r.req
-	name := q.KeyName
-	if name == "" {
-		name = w.vals[stepName].value
+	q.Key, q.ReplaceKey, w.usingSaved = "", false, false
+	name := w.keyName()
+	saved, hasSaved := "", false
+	if w.vals[stepHome].value == oracle.KeyHomeKeychain && oracle.KeyUsedBy(q.Roots, name) == "" {
+		saved, hasSaved = connectSavedKey(q.Roots.Home, name)
 	}
-	if w.vals[stepHome].value == oracle.KeyHomeKeychain && !w.noSaved {
-		if key, ok := connectSavedKey(q.Roots.Home, name); ok {
-			q.Key = key
+	if hasSaved && !w.noSaved {
+		v, err := w.chooseDefault(stepKey, "Which key?", []choice{
+			{keySaved, "Use the key saved as " + name + " (sent to " + w.host() + ")", "kept in " + keychainLabel()},
+			{keyPaste, "Paste a new key", "it replaces the saved one only if you say so"},
+		}, keyPaste)
+		if err != nil {
+			return "", err
+		}
+		if v == keySaved {
+			q.Key, w.usingSaved = saved, true
 			w.keyShown = "saved · in " + keychainLabel()
 			return "saved", nil
 		}
 	}
+	key, err := w.pasteKey()
+	if err != nil {
+		return "", err
+	}
+	if hasSaved && key != saved {
+		// A different key under a saved name replaces the item, and only
+		// the person's yes at their terminal may do that.
+		if !w.replaceOK {
+			yes, err := connectConfirm(w.r.cmd, "Replace the key saved as "+name+"?")
+			if err != nil {
+				return "", err
+			}
+			if !yes {
+				return "", keptSavedRefusal(name)
+			}
+			w.replaceOK = true
+		}
+		q.ReplaceKey = true
+	}
+	q.Key = key
+	return "pasted", nil
+}
+
+// pasteKey reads the key on hidden input under the tree. ESC goes back.
+func (w *connectWizard) pasteKey() (string, error) {
 	errOut := w.r.cmd.ErrOrStderr()
 	m := summaryFrame(errOut, false).Mode
 	lines := append(w.above(stepKey), "  "+m.Paint(term.RoleTitle, "Paste the key for "+termsafe.Sanitize(w.vals[stepName].value)))
 	fmt.Fprint(errOut, strings.Join(lines, "\n")+"\n")
-	key, trimmed, err := readConnectKeyAfter(w.r.cmd, "  "+m.Paint(term.RoleHint, "Paste the key, then Enter. It is never shown."))
-	fmt.Fprintf(errOut, "\x1b[%dA\r\x1b[J", len(lines)+2)
-	if errors.Is(err, term.ErrInterrupted) {
+	key, trimmed, err := readConnectKeyAfter(w.r.cmd, "  "+m.Paint(term.RoleHint, "Paste the key, then Enter. It is never shown.")+
+		"\n\n"+ask.KeyLine(m, "ESC", "back", "ENTER", "done"))
+	fmt.Fprintf(errOut, "\x1b[%dA\r\x1b[J", len(lines)+4)
+	switch {
+	case errors.Is(err, term.ErrBack):
+		return "", ask.ErrBack
+	case errors.Is(err, term.ErrInterrupted):
 		return "", &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted while the key was pasted; nothing was written"}
-	}
-	if err != nil {
+	case err != nil:
 		return "", &exitError{Code: 2, Msg: "abcd ahoy connect: " + err.Error()}
 	}
 	w.r.trimmed = trimmed
-	q.Key = key
 	w.keyShown = fmt.Sprintf("pasted · %d characters", len([]rune(key)))
-	return "pasted", nil
+	return key, nil
+}
+
+// refusedSaved is the key step after the saved key was refused (401, 403):
+// the person is asked whether a new key may replace the saved one, and only
+// a yes asks for the paste; a no ends the run, naming the walkthrough that
+// manages the credential.
+func (w *connectWizard) refusedSaved() error {
+	name := w.keyName()
+	// The refusal, and the service's reason, stand above the question.
+	errOut := w.r.cmd.ErrOrStderr()
+	lines := w.above(stepKey)
+	fmt.Fprint(errOut, strings.Join(lines, "\n")+"\n")
+	yes, err := connectConfirm(w.r.cmd, "Replace the key saved as "+name+"?")
+	fmt.Fprintf(errOut, "\x1b[%dA\r\x1b[J", len(lines)+1)
+	if err != nil {
+		return err
+	}
+	if !yes {
+		return keptSavedRefusal(name)
+	}
+	w.noSaved, w.usingSaved, w.replaceOK = true, false, true
+	key, err := w.pasteKey()
+	if err != nil {
+		return err
+	}
+	w.r.req.Key, w.r.req.ReplaceKey = key, true
+	return nil
+}
+
+// keptSavedRefusal ends a run whose saved key the person chose to keep.
+func keptSavedRefusal(name string) error {
+	return &exitError{Code: 2, Msg: "abcd ahoy connect: the key saved as " + name + " was kept, so nothing was set up and nothing was written; " +
+		"`abcd ahoy credential " + name + "` says where it lives and how to change it"}
+}
+
+// connectConfirm asks a yes-or-no question at the terminal, no unless the
+// person types y; tests replace it.
+var connectConfirm = terminalConfirm
+
+// terminalConfirm draws "<question> (y/N)" on stderr and reads one key in
+// raw mode: y answers yes, Ctrl-C interrupts, and every other key is no.
+// Keys typed ahead are dropped first.
+func terminalConfirm(cmd *cobra.Command, question string) (bool, error) {
+	in, ok := cmd.InOrStdin().(*os.File)
+	if !ok {
+		return false, nil
+	}
+	errOut := cmd.ErrOrStderr()
+	fmt.Fprintf(errOut, "  %s (y/N) ", termsafe.Sanitize(question))
+	s, err := term.StartRaw(in, term.Hooks{})
+	if err != nil {
+		return false, err
+	}
+	defer s.Guard()
+	_ = term.DiscardInput(in)
+	buf := make([]byte, 16)
+	n, _ := in.Read(buf)
+	_ = s.Restore()
+	fmt.Fprint(errOut, "\r\n")
+	switch {
+	case n > 0 && buf[0] == 0x03:
+		return false, &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted; nothing was written"}
+	case n > 0 && (buf[0] == 'y' || buf[0] == 'Y'):
+		return true, nil
+	}
+	return false, nil
 }
 
 // connectSavedKey is the key the keychain already holds for name

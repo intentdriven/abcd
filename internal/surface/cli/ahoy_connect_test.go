@@ -373,9 +373,14 @@ func TestAhoyConnectSaysItTurnedStreamUsageOff(t *testing.T) {
 	var v struct {
 		StreamUsage *bool  `json:"stream_usage"`
 		Note        string `json:"stream_usage_note"`
+		Dispatch    string `json:"dispatch"`
 	}
 	if err := json.Unmarshal(jout, &v); err != nil || v.StreamUsage == nil || *v.StreamUsage || v.Note == "" {
 		t.Fatalf("--json = %s (%v)", jout, err)
+	}
+	// The JSON keeps the routing note the short end screen leaves out.
+	if v.Dispatch != dispatchNote {
+		t.Errorf("--json dispatch = %q, want the routing note", v.Dispatch)
 	}
 }
 
@@ -389,8 +394,8 @@ func TestAhoyConnectTakesStreamUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ahoy connect: %v\n%s", err, out)
 	}
-	if calls.Load() != 1 {
-		t.Fatalf("ahoy connect (%d call(s)):\n%s", calls.Load(), out)
+	if calls.Load() != 1 || !strings.Contains(string(out), "stream_usage: false, as given") {
+		t.Fatalf("ahoy connect (%d call(s)), want the end screen to say stream_usage is false as given:\n%s", calls.Load(), out)
 	}
 	raw, _ := os.ReadFile(abcdhome.Path(os.Getenv("HOME"), "config.json"))
 	if !strings.Contains(string(raw), `"stream_usage": false`) {

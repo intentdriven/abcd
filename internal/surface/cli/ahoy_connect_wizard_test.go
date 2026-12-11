@@ -22,6 +22,7 @@ type scriptedSteps struct {
 	answers []string
 	asked   []string
 	above   []string
+	qs      []question.Question
 }
 
 func scriptSteps(t *testing.T, answers ...string) *scriptedSteps {
@@ -34,6 +35,7 @@ func scriptSteps(t *testing.T, answers ...string) *scriptedSteps {
 		defer s.mu.Unlock()
 		id := a.Questions[0].ID
 		s.asked = append(s.asked, id)
+		s.qs = append(s.qs, a.Questions[0])
 		s.above = append(s.above, strings.Join(tm.Above, "\n"))
 		if len(s.answers) == 0 {
 			t.Fatalf("step %s asked with no answer left; asked %v", id, s.asked)
