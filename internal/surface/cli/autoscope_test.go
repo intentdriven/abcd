@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // What the technical facilitator's auto covers (iss-2612111730242945,
@@ -28,7 +29,7 @@ func originCheckout(t *testing.T, body string) string {
 	mergingGit(t, root, "add", ".abcd/config.json")
 	mergingGit(t, root, "commit", "-q", "-m", "settings")
 	bare := filepath.Join(t.TempDir(), "origin.git")
-	mergingGit(t, root, "init", "-q", "--bare", "--initial-branch=main", bare)
+	gittest.InitBare(t, bare)
 	mergingGit(t, root, "remote", "add", "origin", bare)
 	mergingGit(t, root, "push", "-q", "origin", "main")
 	mergingGit(t, root, "fetch", "-q", "origin")
