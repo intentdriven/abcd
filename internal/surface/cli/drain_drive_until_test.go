@@ -229,11 +229,15 @@ func driveLogLines(t *testing.T, repo string) []string {
 func TestWithYesTheFullPlanIsTheLogsFirstLines(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
+	// The headers name the abcd that runs; a test binary is none a person runs.
+	wasVersion := driveVersion
+	t.Cleanup(func() { driveVersion = wasVersion })
+	driveVersion = func() string { return "v0.18.3" }
 	var out, errb strings.Builder
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if shown := strings.Split(out.String(), "\n"); shown[0] != "  abcd drain --drive" || strings.Contains(out.String(), "  restart:  ") {
+	if shown := strings.Split(out.String(), "\n"); shown[0] != "  abcd drain --drive  v0.18.3" || strings.Contains(out.String(), "  restart:  ") {
 		t.Fatalf("the output shows the start, and not the full plan:\n%s", out.String())
 	}
 	logged := driveLogLines(t, w.repo)
@@ -242,7 +246,7 @@ func TestWithYesTheFullPlanIsTheLogsFirstLines(t *testing.T) {
 		n++
 	}
 	plan := logged[:n]
-	if !slices.Equal(plan[:1], []string{"abcd drain --drive works through this repository's issues with no further input:"}) || !strings.Contains(strings.Join(plan, "\n"), "  restart:  ") {
+	if !slices.Equal(plan[:1], []string{"abcd drain --drive  v0.18.3 - works through this repository's issues with no further input:"}) || !strings.Contains(strings.Join(plan, "\n"), "  restart:  ") {
 		t.Fatalf("the log's first lines are the full plan:\n%s", strings.Join(logged, "\n"))
 	}
 	if !strings.Contains(strings.Join(plan, "\n"), "no repository figure for drive.until_days was read") {
