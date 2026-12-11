@@ -44,7 +44,7 @@ func RecordRunningDrive(home string, d RunningDrive) (remove func(), err error) 
 	if home == "" {
 		return func() {}, nil
 	}
-	if err := fsutil.EnsureRealDirAll(home, abcdhome.Rel(runningDrivesLeaf...), 0o700); err != nil {
+	if err := fsutil.EnsureRealDirAll(home, abcdhome.Rel(runningDrivesLeaf...), abcdhome.DirMode); err != nil {
 		return nil, err
 	}
 	raw, err := json.Marshal(d)
