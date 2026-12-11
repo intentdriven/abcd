@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "kind": "drain-judgement",
+  "at": "2026-12-11T18:23:57Z",
+  "holder": "h_810bec8941cfe18a5233657401b69138",
+  "issue": "iss-2612092055087995",
+  "answer": "yes",
+  "answer_kind": "trust-rule",
+  "model": "claude-fable-5-2",
+  "rule": "adr-2609291342092738"
+}
