@@ -380,10 +380,12 @@ person sees what code will run; there is no confirmation prompt.
    - criteria: C12, C2 (the list)
    - packages: scripts/cloud/connector.sh, scripts/cloud/cloud.conf, scripts/cloud/connectors/claude/connector.conf, scripts/cloud/connectors/claude/is-remote.sh, scripts/gate-tools.tsv, internal/core/lint, internal/cloudscripts
    - tests: TestConnectorDeclarationLoads; TestConnectorRefusesBadPrefix (table: `main`, `claude/`, `abcd-wip`, `a/b/abcd-wip/`, empty, a trailing segment after `abcd-wip/`); TestConnectorRefusesUnknownKeyAndEscapingPath; TestConnectorRefusesDuplicatePrefix; TestIsRemoteOnlyWhenMarkerSet; TestGateToolsNamesOnlyRealPreflightGates; TestNoHostMarkerOutsideConnector (searches every file this spec adds or changes outside the connector directory and `.claude/settings.json` for the host's name, its command-line tool, `CLAUDE_CODE_REMOTE` and `claude/abcd-wip`, and finds none)
+   - landed: 98db6887f
 3. The place check and the environment check (**build-alone**)
    - criteria: C2, C3
    - packages: scripts/cloud/begin.sh, scripts/cloud/env-check.sh, internal/cloudscripts
    - tests: TestBeginRefusesOutsideCloud (exit 1, the message, nothing else run); TestBeginRefusesRoot (a fake `id -u` of 0); TestBeginStopsOnVendorOrUnsetIdentity (and the output never contains the identity it refused); TestEnvCheckNamesMissingToolSetupAndGates; TestEnvCheckStopsForAGateTool; TestEnvCheckWarnsForANonGateTool; TestEnvCheckWritesNothing
+   - landed: 98db6887f
 4. The setup step and the settings file (**build-alone**; proved live in step 12)
    - criteria: C1, C11
    - needs: 2
@@ -391,43 +393,51 @@ person sees what code will run; there is no confirmation prompt.
    - packages: scripts/cloud/connectors/claude/setup.sh, .claude/settings.json, internal/cloudscripts, internal/core/lint
    - waits on: the token-identity verb from spc-2610150728396006's step 2 reaching the default branch, for the identity half only
    - tests: TestSetupDoesNothingOffCloud; TestSetupSetsIdentityFromToken (a fake verb returning login and id; `user.name` and `user.email` set locally); TestSetupLookupFailureSetsNothingAndSaysSoOnce (the container's identity appears in no output, commit, ref or trailer); TestSetupReadsGitleaksPinFromCI (the version it would install equals ci.yml's); TestSetupRefusesWhenUserCannotBeCreated (a fake `useradd` failing); TestSetupIsIdempotent (fakes for `useradd`, `chown`, the download and `su`, run twice); TestSettingsFileShape (plugin enabled from this repository's marketplace, the three attribution keys off, one SessionStart hook naming setup.sh, nothing else); TestSetupTrustsTheCheckoutForRoot (one safe.directory entry, the checkout, however often it runs); TestSetupBuildsAbcdForLaterShells (built as `abcd` into the local tier, both exports written once, a failed build exported nowhere)
+   - landed: 98db6887f
 5. The brief (**build-alone**)
    - criteria: C4, C13
    - packages: scripts/cloud/brief.sh, scripts/cloud/brief.md.tmpl, internal/cloudscripts
    - tests: TestBriefNamesEveryPart (item, author, first step, the no-skip and go-run rules, branch from the connector's prefix, hand-back and fallback); TestBriefCarriesNoSessionLinkHomePathOrSecret; TestBriefRefusesUnreadyIntent; TestBriefAcceptsOpenIssueAndReadyIntent; TestBriefRefusesItemNotOnRemoteDefault (a draft never pushed; a record only on a local branch); TestBriefRefusesEmbargoedItem (a fixture embargo store and a fake `abcd embargo check` exiting 2); TestBriefFailsClosedWhenEmbargoCheckCannotRun (store present, verb unknown); TestBriefWithoutStoreSkipsEmbargoCheck; TestBriefReadsNoAuthorFromThisComputer; TestBriefReadsAbcdsRealExitCodes (`go run` collapses an exit 2 to 1; the brief builds abcd once, or uses `ABCD_BIN`, and reads 2 as 2); TestBriefChecksTheRecordAgainstTheEmbargo (the real abcd, a real store from `abcd embargo intake` over a fake `gh`, a record naming an embargoed title refused); TestBriefRefusesRecordWithUnpushedEdits; TestBriefRefusesUnpushedSpecEdits (an intent with any path under `.abcd/development/` differing from origin's); TestAbcdBinIgnoresAForeignABCDBIN
+   - landed: 98db6887f
 6. The push hook's work-in-progress entry (**build-alone**, after `feat/reserve-on-remote` has landed its declared list on the default branch; until then this step waits)
    - criteria: C7 (the hook half), C12
    - needs: 2
    - waits on: the reservation build's declared list of receipt-less prefixes reaching the default branch (`feat/reserve-on-remote`; landed by pull request #1004, so this step is free); the session-announcement build (spc-2610150728396006) adds a row to the same table, so the two rows are coordinated with that build
    - packages: .githooks/pre-push, internal/surface/cli/githook_prepush_test.go; internal/core/guard/defaults if the guard registry refuses the session's push (add it as a `known_good`, as the reservation step did)
    - tests: TestPrePushAdmitsWIPWithoutReceipt (create and update); TestPrePushRefusesOtherHostBranchWithoutReceipt (`claude/fix-x`); TestPrePushRefusesWIPWithBadRecordID (none, two ids, a trailing path); TestPrePushRefusesWIPFailingAttribution (an AI co-author trailer; no `Assisted-by:`); TestPrePushRefusesOnBadDeclaration; TestPrePushWIPStillRefusesForcePush; TestPrePushWIPAttributionRefusalNamesNoIdentity (the hook prints a fixed sentence, never the gate's findings); TestPrePushDefaultBranchStillRefused; the reservation entry's tests pass unchanged
+   - landed: 98db6887f
 7. The required check and the ruleset (**build-alone** for the job and the mirror; **needs the person** to apply the ruleset)
    - criteria: C7 (the boundary half)
    - packages: scripts/check-wip-source.sh, scripts/check-wip-source-cases.sh, .github/workflows/ci.yml, .abcd/work/rulesets/main-protection.json, internal/core/lint
    - tests: the cases file (a source holding `abcd-wip` at either depth refused; `abcd-wipe/` and `wip/` passed; a diff adding `.abcd/work/cloud-reports/x.md` refused; a clean diff passed); TestWIPGuardJobRunsOnPullRequestAndMergeGroup; TestWIPGuardNeverStoodDown; TestMainProtectionRequiresWIPGuard; zizmor clean
    - the person's act, after the job is on the default branch: apply the ruleset to GitHub, then open a throwaway pull request from `test/abcd-wip/iss-0000000000000000` and see `wip-guard` refuse it; close it unmerged
+   - landed: 98db6887f
 8. The hand-back and the report (**build-alone**)
    - criteria: C6
    - needs: 2
    - packages: scripts/cloud/hand-back.sh, scripts/cloud/cloud.conf (the tracking issue number from step 1), internal/cloudscripts
    - until the person has created the tracking issue, `cloud.conf` carries `tracking_issue=` empty and the fallback refuses by name ("no tracking issue configured") and prints the report; it never posts anywhere else
    - tests: TestHandBackCommitsReportAloneAsLastCommit; TestHandBackPushesToWIPBranchThroughTheHook (no `--no-verify` in any argv); TestHandBackFallsBackToIssueCommentWhenPushFails (fake `gh` records the REST call and body); TestHandBackRefusesReportFailingOutbound; TestHandBackReportNamesItsChannel; TestHandBackPrintsReportWhenBothFail; TestHandBackReadsTheOutboundChecksOwnExitCode; TestHandBackBuildsAbcdOnceWithoutABCDBIN; TestHandBackScrubLeavesNoDomain (addresses before names, longest first); TestHandBackPrintsReportWhenConnectorCannotBeResolved; TestHandBackFallbackRefersToNothingDropped
+   - landed: 98db6887f
 9. Starting a session through the connector (**build-alone**; proved live in step 12)
    - criteria: C10, C5
    - needs: 2, 5
    - packages: scripts/cloud/send.sh, scripts/cloud/connectors/claude/launch.sh, internal/cloudscripts
    - the environment id is read from the local tier (`.abcd/.work.local/cloud/environment`), never committed; the session's link is printed to the person and never written to a tracked file
    - tests (fake `claude` on PATH): TestSendStartsOneSessionWithTheBrief; TestSendPrintsIdAndLink; TestSendRefusesWhenHostToolMissing; TestSendRefusesWithoutLogin; TestSendExpiredLoginSaysRenewByHand; TestSendRefusesUnknownEnvironment; TestSendHostRefusalStartsNothingLocal (no worktree, no process, no file beyond the brief preview); TestSendRefusesPrivateOrUnreadyItem (through step 5)
+   - landed: 98db6887f
 10. The list (**build-alone**)
     - criteria: C8
     - needs: 2, 8
     - packages: scripts/cloud/list.sh, internal/cloudscripts
     - tests (bare origin fixture, fake `gh`): TestListShowsHandedBackStoppedAndWorking (the working one from a reservation branch); TestListShowsFallbackCommentReport; TestListReadsNoTranscript (no path under any transcript store is opened); TestListWritesOnlyRemoteTrackingRefs; TestListReadsPeersOwnExitCode (peers' exit 2 is a source not read, never the last fetched reservations)
+   - landed: 98db6887f
 11. The collect (**build-alone**)
     - criteria: C9
     - needs: 8
     - packages: scripts/cloud/collect.sh, internal/cloudscripts
     - tests (fake `make`): TestCollectLeavesReportCommitOut; TestCollectRefusesBranchWithoutReportTip; TestCollectRefusesAttributionFailure; TestCollectRunsPreflightInMachineStoreWorktree; TestCollectPassPrintsBranchAndPushesNothing; TestCollectFailurePushesNothingAndKeepsWorktree; TestCollectIgnoresAnyCloudReceipt; TestCollectRefusesToolingChangesByDefault; TestCollectRefusesCaseVariantToolingPath; TestCollectRefusesCaseCollidingAddedPath; TestCollectMatchesNonASCIIPaths; TestCollectShowsWhatWillRunBeforePreflight
+   - landed: 98db6887f
 12. The live run end to end, and the close (**needs the person**)
     - criteria: C1, C10, C11 proved in a real hosted session; C6, C8, C9 seen working
     - needs: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
