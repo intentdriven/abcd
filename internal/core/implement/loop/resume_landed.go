@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -28,6 +29,30 @@ type DroppedLane struct {
 	// Kept says why the lane's worktree or branch was left where it stands;
 	// "" when they were removed or the lane had made neither.
 	Kept string `json:"kept,omitempty"`
+	// Left names what of the lane's worktree and branch still stands when Kept
+	// is set: LeftBoth, LeftBranch or LeftWorktree.
+	Left string `json:"left,omitempty"`
+}
+
+// What a dropped lane's retiring left standing (DroppedLane.Left).
+const (
+	LeftBoth     = "worktree and branch"
+	LeftBranch   = "branch"
+	LeftWorktree = "worktree"
+)
+
+// LeftClause is the clause naming what of a dropped lane's worktree and
+// branch was left where it stands, for its note and its text line.
+func LeftClause(left string) string {
+	switch left {
+	case LeftBranch:
+		return "its worktree is gone and its branch was left where it stands"
+	case LeftWorktree:
+		return "its branch is gone and its worktree was left where it stands"
+	case LeftBoth:
+		return "its worktree and branch were left where they stand"
+	}
+	return "its worktree and branch were not removed as the build meant to"
 }
 
 // SkippedStep is a pending step a resumed build took off the run's list
@@ -39,21 +64,25 @@ type SkippedStep struct {
 
 // dropLandedOnResume re-reads the spec of the intent's run a build resumes
 // (iss-2612111527169883): a step marked landed since the run planned it is
-// built no further by the run. A lane open on such a step that holds no work is
-// dropped: done, its implementer no longer awaited, the worktree and branch the
-// run made for it removed when the worktree is clean, and left, with the reason
-// named, otherwise. A pending step marked landed is skipped. The run then opens
-// the next unlanded step whose needs are met, as a fresh build plans it, and a
-// run left with no step to build is finished, its reservation released, and
-// says so (Finished, Next).
+// built no further by the run. A step's `- landed:` line counts only when it
+// is verified (verifyLanded): every commit it names is on origin's default
+// branch as last fetched. A step whose line cannot be verified is left as the
+// run holds it, its lane kept and its pending step pending, and a line on
+// stderr names the step and why. A lane open on a verified landed step that
+// holds no work is dropped: done, its implementer no longer awaited, the
+// worktree and branch the run made for it removed when the worktree is clean,
+// and left, with the reason named, otherwise. A pending step verified landed is
+// skipped. The run then opens the next unlanded step whose needs are met, as a
+// fresh build plans it, and a run left with no step to build is finished, the
+// reservation this copy holds released, and says so (Finished, Next).
 //
 // A lane holds work when it has moved past its implement stage, holds a receipt
 // the run took, a review, a pull request, a hand-back, a hold, a sync, a pick
 // commit or a resolution, awaits any role but its implementer, has an
 // implementer's receipt standing that names a commit (or cannot be read), has a
 // branch whose tip is past its base, or has a worktree whose HEAD moved or that
-// holds an uncommitted or untracked file. Such a lane is kept, and a line on
-// stderr says so.
+// holds an uncommitted, untracked or ignored file outside its own local tier
+// and abcd's artefacts. Such a lane is kept, and a line on stderr says so.
 //
 // It runs only for an intent's run with a spec, after the merged lanes are
 // closed (closeOnResume), never for a drain's start or a trial, and leaves the
@@ -74,20 +103,39 @@ func dropLandedOnResume(repoRoot string, res StartResult, o Options) (StartResul
 	if st.Spec == "" || st.Issue() != "" || st.autoPlanning() || st.Trial {
 		return res, nil
 	}
-	landed, err := landedSteps(repoRoot, st.Spec)
+	marked, err := landedSteps(repoRoot, st.Spec)
 	if err != nil {
 		res.Diagnostics = append(res.Diagnostics, unchecked+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		return res, nil
 	}
-	if !touchesLanded(st, landed) {
+	touched := touchedSteps(st, marked)
+	if len(touched) == 0 {
+		return res, nil
+	}
+	ctx, cancel := closingContext()
+	defer cancel()
+	specID := termsafe.Sanitize(st.Spec)
+	landed := map[int]string{}
+	for _, n := range touched {
+		value := marked[n]
+		why, err := verifyLanded(ctx, repoRoot, value)
+		if err != nil {
+			why = "it cannot be checked: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		}
+		if why != "" {
+			res.Diagnostics = append(res.Diagnostics, fmt.Sprintf("build: spec step %d of %s is marked landed (landed: %s), but the build does not take it as landed: %s; the run keeps the step as it stands",
+				n, specID, termsafe.Sanitize(value), why))
+			continue
+		}
+		landed[n] = value
+	}
+	if len(landed) == 0 {
 		return res, nil
 	}
 	if why := leftAloneAt(repoRoot, res.RunID, o); why != "" {
 		res.Diagnostics = append(res.Diagnostics, "build: the run's lanes on steps the spec marks landed are left as they stand: "+why)
 		return res, nil
 	}
-	ctx, cancel := closingContext()
-	defer cancel()
 	now := o.now()
 	var (
 		dropped []DroppedLane
@@ -107,28 +155,29 @@ func dropLandedOnResume(repoRoot string, res StartResult, o Options) (StartResul
 			if !ok || l.Stage == StageDone || l.Stage == StageDiscarded {
 				continue
 			}
+			laneID := termsafe.Sanitize(l.ID)
 			why, err := laneHeldWork(ctx, repoRoot, root, l)
 			if err != nil {
 				why = "whether it holds work cannot be told: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 			}
 			if why != "" {
 				notes = append(notes, fmt.Sprintf("build: %s's spec step %d is marked landed (landed: %s), and the lane is kept: %s",
-					l.ID, l.SpecStep, termsafe.Sanitize(value), why))
+					laneID, l.SpecStep, termsafe.Sanitize(value), why))
 				continue
 			}
 			d := DroppedLane{Lane: l.ID, Step: l.SpecStep, Landed: value}
-			d.Removed, d.Kept = retireDropped(ctx, repoRoot, *st, l, again)
+			d.Removed, d.Kept, d.Left = retireDropped(ctx, repoRoot, *st, l, again)
 			l.Stage = StageDone
 			l.Awaits = nil
 			st.Lanes[i] = l
 			st.Waiting = slices.DeleteFunc(st.Waiting, func(w Waiting) bool { return w.Lane == l.ID })
 			note := fmt.Sprintf("spec step %d of %s is marked landed (landed: %s) and %s held no work (no commit past its base, no receipt the run took, no change in its worktree): the build dropped the lane",
-				l.SpecStep, st.Spec, termsafe.Sanitize(value), l.ID)
+				l.SpecStep, specID, termsafe.Sanitize(value), laneID)
 			switch {
 			case d.Removed:
-				note += ", removing its worktree and branch " + l.Branch
+				note += ", removing its worktree and branch " + termsafe.Sanitize(l.Branch)
 			case d.Kept != "":
-				note += "; its worktree and branch were left where they stand: " + d.Kept
+				note += "; " + LeftClause(d.Left) + ": " + d.Kept
 			}
 			st.Record = append(st.Record, Entry{At: now, Lane: l.ID, Stage: StageResume, Note: note})
 			dropped = append(dropped, d)
@@ -144,7 +193,7 @@ func dropLandedOnResume(repoRoot string, res StartResult, o Options) (StartResul
 			st.Waiting = slices.DeleteFunc(st.Waiting, func(w Waiting) bool { return w.Lane == stepKey(p.Number) })
 			st.Record = append(st.Record, Entry{At: now, Stage: StageResume,
 				Note: fmt.Sprintf("spec step %d of %s is marked landed (landed: %s): the build took it off the pending steps, and no lane opens for it",
-					p.Number, st.Spec, termsafe.Sanitize(value))})
+					p.Number, specID, termsafe.Sanitize(value))})
 		}
 		if len(dropped) == 0 && len(skipped) == 0 {
 			return false, nil
@@ -176,7 +225,7 @@ func dropLandedOnResume(repoRoot string, res StartResult, o Options) (StartResul
 	out.Dropped, out.Skipped = dropped, skipped
 	if !state.Complete() {
 		if out.Next == "" {
-			out.Next = "the build dropped what the spec marks landed, and no lane of " + state.RunID + " can move yet: `abcd implement status` names what each waits on"
+			out.Next = "the build dropped what the spec marks landed, and no lane of " + termsafe.Sanitize(state.RunID) + " can move yet: `abcd implement status` names what each waits on"
 		}
 		return out, nil
 	}
@@ -199,7 +248,7 @@ func dropLandedOnResume(repoRoot string, res StartResult, o Options) (StartResul
 		}
 	}
 	out.Next = fmt.Sprintf("every step of %s is marked landed, and %s is finished: no step is left to build, and nothing more was started; close the spec with `abcd spec close %s` once its intent is delivered",
-		state.Spec, state.RunID, state.Spec)
+		specID, termsafe.Sanitize(state.RunID), specID)
 	return out, nil
 }
 
@@ -223,20 +272,77 @@ func landedSteps(repoRoot, specID string) (map[int]string, error) {
 	return out, nil
 }
 
-// touchesLanded reports whether a lane still open, or a pending step, of st is
-// on a step landed names.
-func touchesLanded(st State, landed map[int]string) bool {
+// touchedSteps is each step landed names that a lane still open, or a pending
+// step, of st is on, in ascending order.
+func touchedSteps(st State, landed map[int]string) []int {
+	var out []int
+	add := func(n int) {
+		if _, ok := landed[n]; ok && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
 	for _, l := range st.Lanes {
-		if _, ok := landed[l.SpecStep]; ok && l.Stage != StageDone && l.Stage != StageDiscarded {
-			return true
+		if l.Stage != StageDone && l.Stage != StageDiscarded {
+			add(l.SpecStep)
 		}
 	}
 	for _, p := range st.Pending {
-		if _, ok := landed[p.Number]; ok {
-			return true
+		add(p.Number)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// landedIDRe is one commit id a `- landed:` value can name: 7 to 64 hex
+// digits, so no ref name, revision expression or option reaches git.
+var landedIDRe = regexp.MustCompile(`^[0-9a-fA-F]{7,64}$`)
+
+// maxLandedIDs bounds how many commits one `- landed:` value is checked for.
+const maxLandedIDs = 16
+
+// verifyLanded says why a step's `- landed:` value cannot be taken as landed,
+// or "" when it can: the value names one or more commits by id, separated by
+// commas or spaces, and each resolves, as stored, to a commit whose full id
+// it begins, held by origin's default branch as this checkout last fetched it.
+// Nothing is fetched. A value naming a pull request, a branch or anything else
+// is not verified, nor is one in a checkout with no fetched default branch of
+// origin.
+func verifyLanded(ctx context.Context, repoRoot, value string) (string, error) {
+	ids := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(ids) == 0 || len(ids) > maxLandedIDs {
+		return fmt.Sprintf("the value names no commit id, or more than %d", maxLandedIDs), nil
+	}
+	for _, id := range ids {
+		if !landedIDRe.MatchString(id) {
+			return "it names " + termsafe.Sanitize(id) + ", which is not a commit id the build can check (7 to 64 hex digits)", nil
 		}
 	}
-	return false
+	tracking := gitutil.TrackedDefaultBranchContext(ctx, repoRoot, Remote)
+	if tracking == "" {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return "this checkout holds no fetched default branch of " + Remote + " to check it against (fetch " + Remote + ", then run the build again)", nil
+	}
+	on := gitutil.ShortRef(tracking)
+	for _, id := range ids {
+		out, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, 4096, "rev-parse", "--verify", "--quiet", id+"^{commit}", "--")
+		if err != nil {
+			return "", fmt.Errorf("resolving %s: %w", id, err)
+		}
+		full := strings.TrimSpace(string(out))
+		if missing || !gitutil.IsFullSHA(full) || !strings.HasPrefix(full, strings.ToLower(id)) {
+			return id + " names no single commit in this checkout", nil
+		}
+		_, notOn, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, 4096, "merge-base", "--is-ancestor", full, tracking)
+		if err != nil {
+			return "", fmt.Errorf("reading whether %s is on %s: %w", id, on, err)
+		}
+		if notOn {
+			return id + " is not on " + termsafe.Sanitize(on) + " as last fetched", nil
+		}
+	}
+	return "", nil
 }
 
 // laneHeldWork says what work the lane holds, or "" when it holds none
@@ -266,7 +372,7 @@ func laneHeldWork(ctx context.Context, repoRoot string, root *os.Root, l Lane) (
 	}
 	for _, a := range l.Awaits {
 		if a.Role != RoleImplementer {
-			return "it awaits its " + a.Role, nil
+			return "it awaits its " + termsafe.Sanitize(a.Role), nil
 		}
 		why, err := standingCommits(root, a.Receipt)
 		if why != "" || err != nil {
@@ -279,7 +385,7 @@ func laneHeldWork(ctx context.Context, repoRoot string, root *os.Root, l Lane) (
 		}
 		out, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, 4096, "rev-parse", "--verify", "--quiet", "refs/heads/"+l.Branch+"^{commit}", "--")
 		if err != nil {
-			return "", fmt.Errorf("reading the lane's branch %s: %w", l.Branch, err)
+			return "", fmt.Errorf("reading the lane's branch %s: %w", termsafe.Sanitize(l.Branch), err)
 		}
 		if tip := strings.TrimSpace(string(out)); !missing && tip != l.BaseSHA {
 			return "its branch " + termsafe.Sanitize(l.Branch) + " carries " + shortSHA(tip) + ", past its base " + shortSHA(l.BaseSHA), nil
@@ -302,6 +408,23 @@ func laneHeldWork(ctx context.Context, repoRoot string, root *os.Root, l Lane) (
 	}
 	if len(changed) > 0 {
 		return fmt.Sprintf("its worktree %s holds %d uncommitted or untracked file(s)", at, len(changed)), nil
+	}
+	listed, err := worktreeRead(ctx, l.Worktree, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return "", err
+	}
+	var ignored []string
+	for _, p := range listed {
+		if !abcdArtefact(p) {
+			ignored = append(ignored, termsafe.Sanitize(p))
+		}
+	}
+	if len(ignored) > 0 {
+		if len(ignored) > maxNamedUnsaved {
+			ignored = append(ignored[:maxNamedUnsaved:maxNamedUnsaved], "…")
+		}
+		return fmt.Sprintf("its worktree %s holds ignored file(s) outside its local tier and abcd's own artefacts, which removing it would lose (%s)",
+			at, strings.Join(ignored, ", ")), nil
 	}
 	return "", nil
 }
@@ -352,57 +475,57 @@ func worktreeRead(ctx context.Context, dir string, args ...string) ([]string, er
 
 // retireDropped removes the worktree and branch the run made for a dropped
 // lane, as the land stage retires a lane (retireLanded), against the lane's
-// base: the branch's tip must be on it, the worktree must be the one the run
-// derived for the lane and as its dry run showed it, and nothing checked out
-// elsewhere is touched. A worktree holding an ignored file outside its own
-// local tier and abcd's artefacts, which its removal would lose, is left. It
-// reports whether anything was removed, or why the worktree and branch were
-// left; neither when the lane made none or both are already gone.
-func retireDropped(ctx context.Context, repoRoot string, st State, l Lane, again string) (bool, string) {
+// base: the branch must be the one the run names for the lane (laneName), its
+// tip must be on the base, the worktree must be the one the run derived for
+// the lane and as its dry run showed it, and nothing checked out elsewhere is
+// touched. laneHeldWork has already kept a lane whose worktree holds an
+// ignored file. It reports whether anything was removed, or why the worktree
+// and branch were left and what of them still stands (DroppedLane.Left);
+// neither when the lane made none or both are already gone.
+func retireDropped(ctx context.Context, repoRoot string, st State, l Lane, again string) (removed bool, kept, left string) {
 	wt := l.Worktree != "" && fsutil.IsRealDir(l.Worktree)
 	branch := false
 	if l.Branch != "" {
 		_, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, repoRoot, 4096, "rev-parse", "--verify", "--quiet", "refs/heads/"+l.Branch+"^{commit}", "--")
 		if err != nil {
-			return false, "git could not read its branch: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+			return false, "git could not read its branch: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())), standing(wt, true)
 		}
 		branch = !missing
 	}
 	if !wt && !branch {
-		return false, ""
+		return false, "", ""
 	}
-	if !strings.HasPrefix(l.Branch, BranchPrefix) {
-		return false, "its branch is not one the loop names, and the loop removes only what it made"
-	}
-	if wt {
-		listed, err := worktreeRead(ctx, l.Worktree, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
-		if err != nil {
-			return false, termsafe.Sanitize(err.Error())
-		}
-		var ignored []string
-		for _, p := range listed {
-			if !abcdArtefact(p) {
-				ignored = append(ignored, termsafe.Sanitize(p))
-			}
-		}
-		if len(ignored) > 0 {
-			if len(ignored) > maxNamedUnsaved {
-				ignored = append(ignored[:maxNamedUnsaved:maxNamedUnsaved], "…")
-			}
-			return false, fmt.Sprintf("its worktree %s holds ignored file(s) outside its local tier and abcd's own artefacts, which removing it would lose (%s)",
-				termsafe.Sanitize(fsutil.RedactHome(l.Worktree)), strings.Join(ignored, ", "))
-		}
+	if name, err := laneName(st.RunID, l.ID); err != nil || l.Branch != BranchPrefix+name {
+		return false, "its branch " + termsafe.Sanitize(l.Branch) + " is not the one the run names for the lane, and the loop removes only what it made", standing(wt, branch)
 	}
 	cx := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: st}
 	retired, err := retireLanded(ctx, cx, l, l.BaseSHA, StageResume, again)
-	if err != nil {
-		if r, ok := AsRefusal(err); ok {
-			return false, termsafe.Sanitize(r.Reason)
-		}
-		return false, termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+	if err == nil && retired.Kept == "" {
+		return true, "", ""
 	}
-	if retired.Kept != "" {
-		return false, termsafe.Sanitize(retired.Kept)
+	switch r, ok := AsRefusal(err); {
+	case err == nil:
+		kept = termsafe.Sanitize(retired.Kept)
+	case ok:
+		kept = termsafe.Sanitize(r.Reason)
+	default:
+		kept = termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 	}
-	return true, ""
+	wt = l.Worktree != "" && fsutil.IsRealDir(l.Worktree)
+	_, missing, berr := gitutil.RunCappedExitOneAsStoredContext(context.WithoutCancel(ctx), repoRoot, 4096, "rev-parse", "--verify", "--quiet", "refs/heads/"+l.Branch+"^{commit}", "--")
+	return false, kept, standing(wt, berr != nil || !missing)
+}
+
+// standing is DroppedLane.Left for a worktree and a branch that do or do not
+// still stand.
+func standing(wt, branch bool) string {
+	switch {
+	case wt && branch:
+		return LeftBoth
+	case branch:
+		return LeftBranch
+	case wt:
+		return LeftWorktree
+	}
+	return ""
 }

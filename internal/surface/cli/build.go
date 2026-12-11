@@ -160,12 +160,17 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"never created: only a repository abcd manages has one. Starting again while the run is\n" +
 			"in progress creates nothing and names the run without judging the checks again (the\n" +
 			"run's own lanes change what they read), so a killed process resumes where it stopped.\n" +
-			"A resumed run of an intent reads its spec again: a lane on a step since marked landed that\n" +
-			"holds no work (no commit past its base, no receipt the run took, no review or pull request,\n" +
-			"a clean worktree) is dropped, the worktree and branch the run made for it removed when clean\n" +
-			"and left, with the reason, otherwise; a pending step marked landed is skipped; and the next\n" +
-			"unlanded step whose needs are met opens. The result names each in `dropped` and `skipped`,\n" +
-			"and a run left with no step to build is finished. A lane with work on it is never dropped.\n\n" +
+			"A resumed run of an intent reads its spec again. A step's landed line counts only when every\n" +
+			"commit id it names is on origin's default branch as last fetched (nothing is fetched); any\n" +
+			"other line keeps the step as the run holds it, and a line says why. A lane on a step since\n" +
+			"verified landed that holds no work (no commit past its base, no receipt the run took, no\n" +
+			"review or pull request, no uncommitted, untracked or ignored file in its worktree) is\n" +
+			"dropped, the worktree and branch the run made for it removed when clean and left, with the\n" +
+			"reason, otherwise; a pending step verified landed is skipped; and the next unlanded step\n" +
+			"whose needs are met opens. A drop does not stop an implementer still running for the lane.\n" +
+			"The result names each in `dropped` and `skipped`, and a run left with no step to build is\n" +
+			"finished, releasing the reservation only while this copy holds it. A lane holding any of\n" +
+			"that work is kept, with a line naming it.\n\n" +
 			"--session names the host session's id in the shared run state (`abcd implement join`):\n" +
 			"a new run then claims the intent there for that session, the run id as its lane, so a\n" +
 			"build of the same intent from any other checkout of the repository is refused as held\n" +
@@ -654,7 +659,7 @@ func renderDropped(w io.Writer, dropped []loop.DroppedLane, skipped []loop.Skipp
 		case d.Removed:
 			fmt.Fprint(w, "; its worktree and branch were removed")
 		case d.Kept != "":
-			fmt.Fprintf(w, "; its worktree and branch were left where they stand: %s", wholeField(wf, fsutil.RedactHome(d.Kept)))
+			fmt.Fprintf(w, "; %s: %s", loop.LeftClause(d.Left), wholeField(wf, fsutil.RedactHome(d.Kept)))
 		}
 		fmt.Fprintln(w)
 	}
