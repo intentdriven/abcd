@@ -102,8 +102,9 @@ func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
 	case errors.As(err, &shared):
 		return &exitError{Code: 3, Msg: verb + ": " + shared.Error()}
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "%s: could not count the sessions working in this checkout (%s), so a shared main checkout is not refused this time\n",
-		verb, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	w := cmd.ErrOrStderr()
+	fmt.Fprintln(w, wholeField(summaryFrame(w, false), verb+": could not count the sessions working in this checkout ("+
+		fsutil.RedactHome(err.Error())+"), so a shared main checkout is not refused this time"))
 	return nil
 }
 

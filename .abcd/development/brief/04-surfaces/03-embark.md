@@ -134,7 +134,7 @@ loudly, never replaced.
 
 **Embark is exempt from the record writers' agent rule.** Every other record
 writer refuses an agent's session in a repository's main checkout
-(iss-2612111035265445); `from` does not, because unpacking a lifeboat into a
+(iss-2612111035265445); the write does not, because unpacking a lifeboat into a
 target repository is the adoption act the person asks for, often through an
 agent, and the target is by its nature that repository's main checkout
 (dcn-2612111810228277). The conflict refusal above still holds the whole
