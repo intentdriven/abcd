@@ -19,11 +19,11 @@ import (
 // one sentence naming what it does, what it writes and when it refuses. The
 // sentence is declared once, in the surface manifest (internal/core/surface,
 // sentences.go), and this front door renders it in every place a reader meets
-// the verb: as the command's Short it is the line the parent's command list,
-// and the root's groups and agents block under `abcd --help --agent`, print
-// (the plain `abcd --help` lists a short phrase, surface.PhraseFor, instead);
-// the help template puts it first
-// in the verb's own --help; and the generator writes it as the `description:`
+// the verb: as the command's Short it is the line the root's groups and
+// agents block under `abcd --help --agent` print (the plain `abcd --help`
+// lists a short phrase, surface.PhraseFor, instead, and a verb's own --help
+// its sub-commands by the sentence's words before the colon, verbhelp.go);
+// `abcd explain` opens with it; and the generator writes it as the `description:`
 // of the verb's plugin page (SentencePages). No constructor declares a Short
 // for a visible command, so there is no second copy to drift.
 //
@@ -36,7 +36,9 @@ import (
 // command and fails naming the verb and the defect when a sentence is missing,
 // is not of the form, runs past the cap, or differs between those places.
 
-// verbHelpTemplate is cobra's help template with two changes: the sentence
+// verbHelpTemplate is the help of a tree whose help function is cobra's own
+// (abcd's root sets renderPlainVerbHelp instead): cobra's template with two
+// changes: the sentence
 // opens the help and the long help follows it, where cobra prints the long help
 // INSTEAD of the short line whenever there is one; and every part is folded
 // within helpWidth columns, the sentence and the long help reflowed as prose

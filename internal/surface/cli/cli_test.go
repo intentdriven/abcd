@@ -739,13 +739,13 @@ func TestCaptureLinkWiredEndToEnd(t *testing.T) {
 	}
 
 	// The flag help on both verbs points at the same documentation.
-	for _, args := range [][]string{{"capture", "--help"}, {"capture", "link", "--help"}} {
+	for _, args := range [][]string{{"explain", "capture"}, {"explain", "capture", "link"}} {
 		help := string(runCLI(t, args...))
 		if !strings.Contains(help, ".abcd/work/issues/README.md") || !strings.Contains(help, "commands/capture.md") {
 			t.Errorf("%v: --blocked-by help does not name the docs:\n%s", args, help)
 		}
 	}
-	if help := string(runCLI(t, "capture", "link", "--help")); !strings.Contains(help, "unblock") || !strings.Contains(strings.ToLower(help), "then") {
+	if help := string(runCLI(t, "explain", "capture", "link")); !strings.Contains(help, "unblock") || !strings.Contains(strings.ToLower(help), "then") {
 		t.Errorf("link help must say both flags are applied unblock-then-block:\n%s", help)
 	}
 

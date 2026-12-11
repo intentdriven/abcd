@@ -10,7 +10,7 @@ import (
 // them), and says the time and number rule holds only on the events whose
 // rules name those fields (iss-2610252211483734).
 func TestImplementLogHelpNamesTheVerbOwnedEventsAndScopesTheFieldRule(t *testing.T) {
-	_, out, _ := implementCLI(t, "implement", "log", "--help")
+	_, out, _ := implementCLI(t, "explain", "implement", "log")
 	help := strings.Join(strings.Fields(out), " ")
 	for _, want := range []string{
 		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",

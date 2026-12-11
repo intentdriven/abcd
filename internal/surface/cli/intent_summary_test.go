@@ -122,7 +122,7 @@ func TestIntentAndSpecFront(t *testing.T) {
 	if strings.Contains(text, "which ledger?") || strings.Contains(text, "link:") {
 		t.Errorf("bare intent carries prose or links:\n%s", text)
 	}
-	if help := string(runCLI(t, "intent", "--help")); !strings.Contains(help, "which ledger?") || !strings.Contains(help, "abcd ideate") {
+	if help := string(runCLI(t, "explain", "intent")); !strings.Contains(help, "which ledger?") || !strings.Contains(help, "abcd ideate") {
 		t.Errorf("intent --help lost the routing lines:\n%s", help)
 	}
 	if text := string(runCLI(t, "spec")); !strings.HasPrefix(text, "\n  abcd spec\n\n  0 open specs\n  0 closed\n") {

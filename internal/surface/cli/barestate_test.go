@@ -130,12 +130,12 @@ func TestBareGroupVerbsShowStateNotHelp(t *testing.T) {
 		if !strings.HasPrefix(stdout, "\n  abcd "+verb+"\n") && !strings.HasPrefix(stdout, "\n  abcd "+verb+" ") {
 			t.Errorf("bare %s does not open with its title block:\n%s", verb, stdout)
 		}
-		if strings.Contains(stdout, "Usage:") || strings.Contains(stdout, "Available Commands:") {
+		if strings.Contains(stdout, "Usage:") || strings.Contains(stdout, "Available Commands:") || strings.Contains(stdout, "\n  Usage\n") {
 			t.Errorf("bare %s still prints its help:\n%s", verb, stdout)
 		}
 		for _, args := range [][]string{{verb, "--help"}, {verb, "--json"}} {
 			out, _, code := runFrontDoor(args...)
-			if code != 0 || !strings.Contains(out, "Available Commands:") {
+			if code != 0 || !strings.Contains(out, "\n  Commands\n") {
 				t.Errorf("%v exit = %d, want 0 and the help:\n%s", args, code, out)
 			}
 		}

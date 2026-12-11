@@ -159,8 +159,12 @@ flag's whole help. The two forms list the same verbs in the same groups; each
 block sizes its own name column, and asking for the expanded list any other
 way, on the bare call or through the help verb, is refused naming the one
 spelling that works.
-Every other command's help is the framework's own, except that it opens with
-the command's sentence (the section below).
+Every other command's own `--help` (and `abcd help <verb>`) is drawn in the
+same style within 80 columns: the title block, one short phrase, the usage, its
+sub-commands and flags with a short phrase each (a flag's phrase is the first
+clause of its help), and one Run line naming `abcd explain <path>`, which
+carries the command's sentence, each flag's whole help and, under About:, its
+long help (iss-2612081045144420).
 
 The table below has one row for each entry the help lists, in order of name, so
 placing a new verb adds one line where its name sorts. An entry of more than one
@@ -265,7 +269,7 @@ characters, under the [writing-style guide](../../../../docs/reference/writing-s
 (itd-2609212113220149). The sentence is declared once, in the surface manifest
 (`internal/core/surface/sentences.go`), and rendered from there byte for byte:
 it is the line every command list prints (a parent's list, and the root's
-groups and agents block under `abcd --help --agent`), the first line of the verb's own `--help`, and, for a
+groups and agents block under `abcd --help --agent`), the first line of `abcd explain <path>`, and, for a
 top-level verb with a plugin page, that page's `description:`. The committed
 command-tree snapshot records it, `go generate ./internal/surface/cli` writes
 the pages' descriptions from it, and the generated CLI reference carries it,

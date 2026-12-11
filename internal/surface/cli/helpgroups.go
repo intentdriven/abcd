@@ -214,14 +214,14 @@ func applyHelpPlacement(root *cobra.Command, agent *bool) {
 		}
 	}
 
-	// Every other command keeps cobra's help: the grouping is the root's list.
-	defaultHelp := root.HelpFunc()
+	// Every other command draws its own help in the same style
+	// (verbhelp.go); its long text is behind `abcd explain <path>`.
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		w := cmd.OutOrStdout()
 		if cmd != root {
-			defaultHelp(cmd, args)
+			renderPlainVerbHelp(w, cmd, summaryFrame(w, false))
 			return
 		}
-		w := cmd.OutOrStdout()
 		if *agent {
 			renderRootHelp(w, root)
 			return

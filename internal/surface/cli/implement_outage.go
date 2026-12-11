@@ -58,8 +58,10 @@ func newImplementOutageCommand(asJSON *bool) *cobra.Command {
 			"by a canary agent the lead runs and reports with `probe --model ok|fail` — the\n" +
 			"lead's own turn running is not proof. The outage ends when every service down is\n" +
 			"proven back, and `report` lists each outage with its minutes and what was retried.\n\n" +
-			"Bare `abcd implement outage` is read-only: the outage in force, the services down,\n" +
-			"when the next probe is due and who holds it. It creates nothing.",
+			"Bare `abcd implement outage` is read-only: the outage in force, the services down\n" +
+			"and since when, the probes, when the next one is due and the moves waiting on the\n" +
+			"connection; --json carries who holds the probe, what noticed the outage and each\n" +
+			"probe. It creates nothing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			run, err := implementRun(runPeek, "")
@@ -71,7 +73,11 @@ func newImplementOutageCommand(asJSON *bool) *cobra.Command {
 				return implementRefusal("outage", err)
 			}
 			st := implementOutageOutput{Dir: fsutil.RedactHome(run.Dir), Outage: cur}
-			return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) { renderOutage(w, cur) })
+			now := time.Now()
+			if outageNow != nil {
+				now = outageNow()
+			}
+			return render(cmd.OutOrStdout(), *asJSON, st, func(w io.Writer) { writeSummary(w, outageSummary(cur, now), false) })
 		},
 	}
 	cmd.AddCommand(

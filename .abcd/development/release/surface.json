@@ -3222,6 +3222,13 @@
           "hidden": false
         },
         {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "preflight-failed",
           "shorthand": "",
           "type": "string",
