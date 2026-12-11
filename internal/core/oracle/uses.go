@@ -227,3 +227,65 @@ func (c *APIConfig) UsesOf(provider string) []string {
 	}
 	return out
 }
+
+// KeyUsedBy names a configured provider whose block reads the credential
+// keyName, "" when none does (or the configuration cannot be read). A setup
+// never reuses a saved key another provider's block relies on.
+func KeyUsedBy(roots layered.Roots, keyName string) string {
+	cfg, err := LoadAPI(roots)
+	if err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(cfg.providers))
+	for n := range cfg.providers {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		if cfg.providers[n].Key == keyName {
+			return n
+		}
+	}
+	return ""
+}
+
+// UndoConnect removes the provider block a setup in this run wrote, and every
+// route that points at it, so the person can go back past the verification
+// and change an answer: the next verification writes the block again. The
+// key the setup kept stays where it is, and the same value is no change the
+// next time. A provider that is not configured is no change.
+func UndoConnect(roots layered.Roots, provider string) error {
+	return editMachineOracle(roots.Home, func(origin string, oracleObj map[string]json.RawMessage) error {
+		api := map[string]json.RawMessage{}
+		if v, ok := oracleObj["api"]; ok {
+			if err := json.Unmarshal(v, &api); err != nil || api == nil {
+				return fmt.Errorf("oracle adapter: %s: oracle.api is not an object, so the provider block was not removed", origin)
+			}
+		}
+		delete(api, provider)
+		var err error
+		if len(api) == 0 {
+			delete(oracleObj, "api")
+		} else if oracleObj["api"], err = json.Marshal(api); err != nil {
+			return err
+		}
+		for _, k := range []string{"roles", "judgements"} {
+			t, err := routeTable(oracleObj, k, origin)
+			if err != nil {
+				return err
+			}
+			for n, raw := range t {
+				var v string
+				if json.Unmarshal(raw, &v) == nil && routesTo(v, provider) {
+					delete(t, n)
+				}
+			}
+			if len(t) == 0 {
+				delete(oracleObj, k)
+			} else if oracleObj[k], err = json.Marshal(t); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

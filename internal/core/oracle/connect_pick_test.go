@@ -226,6 +226,14 @@ func TestConnectWritesNothingWhenTheListingOrThePickFails(t *testing.T) {
 			if strings.Contains(err.Error(), callKey) {
 				t.Fatal("the refusal carries the key")
 			}
+			if tc.name == "the keyed listing is refused" {
+				// The refusal is the key's, as a verification's 401 is, so a
+				// terminal asks for the key again with the rest kept.
+				var ve *VerifyError
+				if !errors.As(err, &ve) || !ve.KeyRefused || ve.Status != http.StatusUnauthorized || ve.Model != "" {
+					t.Errorf("a refused listing is %#v; want a VerifyError for a refused key, its status kept and no model named", err)
+				}
+			}
 			if tc.pick != nil && tc.name == "the pick is cancelled" && !errors.Is(err, cancelled) {
 				t.Errorf("the picker's own error is not kept: %v", err)
 			}

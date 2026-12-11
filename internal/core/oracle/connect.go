@@ -83,6 +83,10 @@ type ConnectRequest struct {
 	KeyName string
 	// Key is the value, for the abcd and keychain homes. It is never echoed.
 	Key string
+	// ReplaceKey lets the verified Key replace the keychain's item for
+	// KeyName (credential.Choice.Replace): set only on the person's yes at
+	// their own terminal, after the item's value was refused.
+	ReplaceKey bool
 	// Pointer is where the key is, for the external home.
 	Pointer credential.Pointer
 	// Timeout bounds the verification call; 0 keeps its own short bound.
@@ -116,7 +120,10 @@ type VerifyError struct {
 	// KeyRefused is a refusal of the key (401, 403, or Google's 400 naming
 	// the key invalid).
 	KeyRefused bool
-	err        error
+	// Said is the service's own reason for the refusal, scrubbed, "" when
+	// it gave none that could be quoted.
+	Said string
+	err  error
 }
 
 func (e *VerifyError) Error() string { return e.err.Error() }
@@ -134,7 +141,7 @@ func verifyError(err error, req ConnectRequest) error {
 		return err
 	}
 	keyRefused := st.KeyRefused || st.Code == 401 || st.Code == 403
-	return &VerifyError{Model: req.Models[0], BaseURL: req.BaseURL, Status: st.Code, KeyRefused: keyRefused, err: err}
+	return &VerifyError{Model: req.Models[0], BaseURL: req.BaseURL, Status: st.Code, KeyRefused: keyRefused, Said: st.Said, err: err}
 }
 
 // progress starts the wait what on req's Progress, and returns its end.
@@ -254,7 +261,7 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	} else {
 		// The store's walkthrough refuses a key it cannot keep before the
 		// call, so a setup that cannot store its key is never billed for.
-		walked, err := credential.Walk(ctx, req.Roots.Home, svc, credential.Choice{Home: req.Home, Value: req.Key, Pointer: req.Pointer})
+		walked, err := credential.Walk(ctx, req.Roots.Home, svc, credential.Choice{Home: req.Home, Value: req.Key, Pointer: req.Pointer, Replace: req.ReplaceKey})
 		if err != nil {
 			return ConnectResult{}, verifyError(fmt.Errorf("oracle adapter: %w", err), req)
 		}
@@ -527,6 +534,13 @@ func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, op
 		return validModel(id) && !denied
 	})
 	done()
+	var le *openaiapi.ListError
+	if errors.As(err, &le) && le.NeedsKey && key != "" {
+		// The key it holds was refused (401 or 403): the same refusal as
+		// the verification's, so a terminal asks for the key again.
+		return "", &VerifyError{BaseURL: req.BaseURL, Status: le.Status, KeyRefused: true,
+			err: fmt.Errorf("oracle adapter: provider %s: the model list could not be read, since it refused the key: %w; nothing was written", req.Provider, err)}
+	}
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: the model list could not be read: %w; name a model with --model, and nothing was written",
 			req.Provider, err)

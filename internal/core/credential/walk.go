@@ -102,7 +102,7 @@ func Walk(ctx context.Context, home string, s Service, c Choice) (WalkResult, er
 		if err := samePointer(home, nil, s.Name, c.Pointer); err != nil {
 			return WalkResult{}, err
 		}
-	} else if held == c.Home {
+	} else if held == c.Home && !(c.Replace && c.Home == HomeKeychain) {
 		stored, err := Store(home).Resolve(s.Name)
 		if err != nil {
 			return WalkResult{}, err
