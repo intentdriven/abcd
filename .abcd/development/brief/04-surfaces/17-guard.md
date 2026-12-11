@@ -247,9 +247,24 @@ by the locale. An escape off the list that decodes a NUL in bash (`\u0`) is
 refused as a NUL, except `\c@`, refused here. The refusal names the character
 itself where the escape stands for one (`-` for `\-`, a non-ASCII character
 as itself), or `printf` with an octal escape for a control byte
-(`printf '\001'` for `\cA`), which reads the same in both shells. A `$` that
-closes a `$$` opens no ANSI-C string: every shell reads `$$` as the pid first,
-so `$$'…'` is the pid and a plain single-quoted string.
+(`printf '\001'` for `\cA`), which reads the same in both shells.
+A fourth, under `pid-before-quote`, is a `'` straight after a `$$` (the
+`$`s paired from the first unescaped one, past backslash-newline joins), in
+the same places. The shells read it apart: bash 5.3 reads the pid and a plain
+single-quoted string, zsh 5.9 the pid and an ANSI-C string whose `\'` does not
+end it, and bash 3.2 the first at the top level and the second inside `$(…)`
+and `${…}`, so no one reading is safe (dcn-2612112130439811, correcting
+dcn-2612111956572203). The refusal names `"$$"'…'`, which every shell reads
+alike. A `$$` before any other byte is the pid and opens nothing.
+
+A line that sets `LC_ALL`, `LC_CTYPE` or `LANG` (before a command, as a plain
+assignment, or as an operand of `export`, `declare`, `typeset`, `local`,
+`readonly` or `env`) to a locale whose character set is not UTF-8, or to a
+value the line does not fix, is refused under `locale-not-utf8`. Under a
+multibyte set such as Shift-JIS a byte of 0x80 or more and the backslash or
+quote after it read as one character, so a string the guard reads as quoted,
+since it reads every line as UTF-8, can end early in the shell. A UTF-8
+locale, `C`, `POSIX` and the empty value pass.
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell

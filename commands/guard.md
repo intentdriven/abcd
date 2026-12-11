@@ -1973,6 +1973,22 @@ character itself in its place (`-` for `\-`, a non-ASCII character as itself),
 or the byte with `printf` and an octal escape (`printf '\001'` for `\cA`),
 which reads the same in both shells.
 
+A `'` straight after `$$`, the shell's pid, is a **block** in every mode
+(`pid-before-quote`), in the same places: bash 5.3 reads the pid and a plain
+single-quoted string, zsh the pid and an ANSI-C string whose `\'` does not end
+it, and bash 3.2 either by where it stands, so text one shell reads as quoted
+another runs as commands. Write `"$$"'…'`, the pid in double quotes and then
+the string, which every shell reads alike.
+
+A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG`, before a command, as
+a plain assignment, or through `export`, `declare`, `env` and the like, to a
+locale whose character set is not UTF-8, or to a value the line does not fix,
+is a **block** in every mode (`locale-not-utf8`): under a character set such
+as Shift-JIS a shell reads a byte of 0x80 or more and the backslash or quote
+after it as one character, so a string the guard read as quoted can end early.
+Leave the locale as it is, or set it to a UTF-8 locale (`C.UTF-8`,
+`en_US.UTF-8`), `C` or `POSIX`.
+
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
 is appended as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in
