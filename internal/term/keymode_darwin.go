@@ -56,3 +56,10 @@ func termIoctl(fd int, req uintptr, arg unsafe.Pointer) error {
 
 // sessionOf is the session pid belongs to (0: this process), as getsid(2).
 func sessionOf(pid int) (int, error) { return syscall.Getsid(pid) }
+
+// flushInput discards what fd's terminal holds that nothing has read yet, as
+// tcflush(3) with TCIFLUSH does (TIOCFLUSH with FREAD, 1 in <sys/fcntl.h>).
+func flushInput(fd int) error {
+	which := int32(1)
+	return termIoctl(fd, syscall.TIOCFLUSH, unsafe.Pointer(&which))
+}

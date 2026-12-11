@@ -17,3 +17,4 @@ func setAttrs(int, termAttrs) error          { return errNoKeyMode }
 func foregroundGroup(int) (int, error)       { return 0, errNoKeyMode }
 func keyAttrs(a termAttrs, _ bool) termAttrs { return a }
 func sessionOf(int) (int, error)             { return 0, errNoKeyMode }
+func flushInput(int) error                   { return errNoKeyMode }

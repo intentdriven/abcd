@@ -63,3 +63,16 @@ func sessionOf(pid int) (int, error) {
 	}
 	return int(sid), nil
 }
+
+// tcflsh is the TCFLSH request on the release targets (amd64 and arm64);
+// the syscall package names it for arm64 alone.
+const tcflsh = 0x540B
+
+// flushInput discards what fd's terminal holds that nothing has read yet, as
+// tcflush(3) with TCIFLUSH does (TCFLSH, whose argument is the queue itself).
+func flushInput(fd int) error {
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), tcflsh, uintptr(syscall.TCIFLUSH)); errno != 0 {
+		return errno
+	}
+	return nil
+}

@@ -201,6 +201,17 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 	return s, nil
 }
 
+// FlushInput discards what f's terminal holds that nothing has read yet: keys
+// typed before a question appeared, which must never answer it. It refuses a
+// descriptor that is not a terminal and a platform without the terminal's
+// attributes. Bytes a reader has already taken from the terminal are past it.
+func FlushInput(f *os.File) error {
+	if f == nil {
+		return errors.New("no terminal to flush")
+	}
+	return withFd(f, flushInput)
+}
+
 // Restore puts the terminal back as StartKeys found it and ends the session:
 // its signal registration is stopped, SIGTSTP goes back to the default stop,
 // and the signal goroutine is told to end. The write comes first, so a
