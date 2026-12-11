@@ -123,7 +123,7 @@
     },
     {
       "path": "abcd guard settings",
-      "sentence": "Say whether an agent may commit the change to .abcd/config.json: Writes no file, only what its fetch of origin moves; refuses with exit 3 a change that loosens anything, or any change off auto.",
+      "sentence": "Say whether an agent may commit the change to .abcd/config.json: Writes no file, only a fetch; refuses with exit 3 a loosening, or any change off auto.",
       "usage": "abcd guard settings [flags]",
       "flags": [],
       "inputs": [],

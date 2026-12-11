@@ -74,10 +74,10 @@ func TestCompareTellsStricterFromLooser(t *testing.T) {
 		`{"outbound": {"forge": true, "forge": false}}`,
 	} {
 		if _, err := Compare([]byte(base), []byte(body)); err == nil {
-			t.Errorf("%s after: a dotted or empty key is not refused", body)
+			t.Errorf("%s after: a dotted, empty or doubled key is not refused", body)
 		}
 		if _, err := Compare([]byte(body), []byte(base)); err == nil {
-			t.Errorf("%s before: a dotted or empty key is not refused", body)
+			t.Errorf("%s before: a dotted, empty or doubled key is not refused", body)
 		}
 	}
 	// A file that does not exist on one side is an empty object.

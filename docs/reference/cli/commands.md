@@ -3191,7 +3191,7 @@ abcd guard question draft.json
 
 #### `abcd guard settings`
 
-Say whether an agent may commit the change to .abcd/config.json: Writes no file, only what its fetch of origin moves; refuses with exit 3 a change that loosens anything, or any change off auto.
+Say whether an agent may commit the change to .abcd/config.json: Writes no file, only a fetch; refuses with exit 3 a loosening, or any change off auto.
 
 **Usage:** `abcd guard settings`
 
