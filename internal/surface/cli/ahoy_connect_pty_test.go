@@ -348,3 +348,45 @@ func TestABurstOfEntersAnswersOneQuestion(t *testing.T) {
 	}
 	c.restored(t, "after the uses step")
 }
+
+// TestConnectTakesEscapeAtTheKeyOnARealTerminal: on a real terminal, ESC
+// alone at the paste goes back (here, with nothing asked before the key, it
+// cancels: no call, nothing written, the terminal as it was found), and a
+// paste a terminal wraps in bracketed-paste markers is read as the key
+// alone, the markers dropped.
+func TestConnectTakesEscapeAtTheKeyOnARealTerminal(t *testing.T) {
+	t.Run("ESC then nothing", func(t *testing.T) {
+		base, calls, _ := fakeProvider(t, 200, completionReply("m"))
+		c := startPtyConnect(t, "openrouter", "--base-url", base, "--model", "m", "--home", "abcd")
+		c.waitHidden(t)
+		c.pty.Type(t, "\x1b")
+		ws := c.exit(t)
+		if !ws.Exited() || ws.ExitStatus() != 0 || calls.Load() != 0 {
+			t.Fatalf("ESC at the paste: wait status %v, %d call(s)\n%q", ws, calls.Load(), c.pty.Output())
+		}
+		if !strings.Contains(c.pty.Output(), "nothing was written") {
+			t.Errorf("the cancel does not say nothing was written:\n%q", c.pty.Output())
+		}
+		if _, err := os.Lstat(abcdhome.Path(c.home)); err == nil {
+			t.Errorf("a cancelled setup wrote under %s", abcdhome.Display())
+		}
+		c.restored(t, "after ESC at the paste")
+	})
+	t.Run("ESC then a bracketed paste", func(t *testing.T) {
+		base, calls, auth := fakeProvider(t, 200, completionReply("typesafe/jev-1.13"))
+		c := startPtyConnect(t, "openrouter", "--base-url", base, "--model", "typesafe/jev-1.13", "--home", "abcd")
+		c.waitHidden(t)
+		c.pty.Type(t, "\x1b[200~"+connectKey+"\x1b[201~\r")
+		c.finish(t, "openrouter")
+		if ws := c.exit(t); !ws.Exited() || ws.ExitStatus() != 0 {
+			t.Fatalf("wait status %v\n%q", ws, c.pty.Output())
+		}
+		if calls.Load() != 1 || auth.Load() != "Bearer "+connectKey {
+			t.Fatalf("%d call(s); want one, carrying the key without the paste markers", calls.Load())
+		}
+		if out := c.pty.Settled(t, ptySettle); strings.Contains(out, connectKey) {
+			t.Fatal("the key was drawn on the terminal")
+		}
+		c.restored(t, "after the paste")
+	})
+}

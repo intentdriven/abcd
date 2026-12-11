@@ -14,6 +14,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"net/url"
 	"os"
 	"runtime"
@@ -322,6 +323,11 @@ func (w *connectWizard) askBefore(start int, back bool) error {
 		}
 		err := w.ask(s)
 		if errors.Is(err, ask.ErrBack) {
+			if s == stepKey {
+				// ESC at the key leaves it unanswered: going forward asks
+				// it again rather than sending no key.
+				w.dropKey()
+			}
 			j := w.lastAskedBefore(s)
 			if j < 0 {
 				return errCancelled
@@ -457,35 +463,42 @@ func (w *connectWizard) ask(step string) error {
 
 // dependents are the steps whose answers rest on a step's: a changed kind
 // changes where the service is, where its key lives, and the model; a
-// changed home changes the variable and the key; a changed address changes
-// the model.
+// changed home changes the variable and the key; a changed name changes the
+// credential the key is kept under; a changed address, project or location
+// changes the host the key goes to, and the model.
 var dependents = map[string][]string{
 	stepKind:     {stepAddress, stepProject, stepLocation, stepHome, stepEnv, stepKey, stepModel},
 	stepHome:     {stepEnv, stepKey},
-	stepAddress:  {stepModel},
-	stepProject:  {stepModel},
-	stepLocation: {stepModel},
+	stepName:     {stepKey},
+	stepAddress:  {stepKey, stepModel},
+	stepProject:  {stepKey, stepModel},
+	stepLocation: {stepKey, stepModel},
 }
 
 // forget clears the answers that rested on step's old answer, so a step
 // gone back to and changed asks again what it decides; an answer a flag
-// gave stays. A saved key was chosen for one name and one host, so a
-// changed name or address asks for the key again too.
+// gave stays. The key is always asked again, whatever its source, so a
+// yes to replacing one credential never reaches another, and consent to a
+// saved key never reaches another host.
 func (w *connectWizard) forget(step string) {
-	deps := dependents[step]
-	if w.usingSaved && step != stepHome && step != stepKind {
-		deps = append(deps, stepKey)
-	}
-	for _, d := range deps {
+	for _, d := range dependents[step] {
 		if a, ok := w.vals[d]; ok && (a.from == fromAsked || a.from == fromDefault) {
 			delete(w.vals, d)
 		}
 	}
 	if _, ok := w.vals[stepKey]; !ok {
-		q := &w.r.req
-		q.Key, q.ReplaceKey = "", false
-		w.keyShown, w.usingSaved, w.noSaved, w.replaceOK, w.r.trimmed = "", false, false, false, false
+		w.dropKey()
+		w.noSaved, w.replaceOK = false, false
 	}
+}
+
+// dropKey leaves the key step unanswered, so it is asked on the way
+// forward: the key, its row and whether it is the saved one are cleared.
+func (w *connectWizard) dropKey() {
+	delete(w.vals, stepKey)
+	q := &w.r.req
+	q.Key, q.ReplaceKey = "", false
+	w.keyShown, w.usingSaved, w.r.trimmed = "", false, false
 }
 
 func (w *connectWizard) askOnce(step string) (string, error) {
@@ -729,6 +742,11 @@ func checkAnswer(step, v string, w *connectWizard) string {
 	case stepAddress:
 		if !strings.HasPrefix(v, "https://") && !strings.HasPrefix(v, "http://localhost") && !strings.HasPrefix(v, "http://127.0.0.1") {
 			return "an address starts with https://, or http:// for a server on this machine"
+		}
+		// The address is held to the rule every block is (a host outside
+		// ASCII is refused, so the host the key goes to reads as itself).
+		if err := modelapi.ValidateBaseURL(v); err != nil {
+			return "the address" + strings.TrimPrefix(err.Error(), "base_url")
 		}
 	case stepEnv:
 		if v == "" || strings.ContainsAny(v, " =") {

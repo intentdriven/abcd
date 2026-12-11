@@ -21,9 +21,11 @@ package cli
 // replaced only on the person's yes at their terminal. The key is not
 // printed, not logged and not part of any error.
 //
-// --use, which work the provider takes, is the person's choice: routes are
-// never set by an agent, so off a terminal it is
-// refused, writing nothing.
+// --use, which work the provider takes, is the person's choice, and it is
+// refused off a terminal, writing nothing. That is a mistake filter in
+// adr-42's sense, not a wall: a process with a pseudo-terminal passes it,
+// and one that can run the platform's keychain tool or edit the
+// configuration needs no abcd verb at all.
 //
 // With no --model, at a terminal (stdin, stdout and stderr all terminals, the
 // letter adr-49 sets for drawing), the setup lists the service's models with
@@ -275,7 +277,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
 		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
-		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so taken only at a terminal")
+		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
 		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")

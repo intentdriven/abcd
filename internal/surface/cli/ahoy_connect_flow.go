@@ -59,19 +59,52 @@ type connectRun struct {
 	apiGiven bool
 	// wiz asks what the flags leave out, in a terminal; nil elsewhere.
 	wiz *connectWizard
+	// keptKey is the credential a verification in this run stored, and
+	// undone is set while the block that verification wrote is taken
+	// back (ESC at the uses step), so a cancel says what still stands.
+	keptKey string
+	undone  bool
+	// usesSet is what the uses step last wrote, nil before it is answered.
+	usesSet *oracle.UsesResult
 }
 
-// run is the setup after its flags: --use alone on a configured provider,
-// or the whole setup. In a terminal with a human render, the steps no flag
+// errKeyBack is ESC at a key step the setup asked again after a refusal:
+// it goes back past the key, as ESC at the key step does.
+var errKeyBack = errors.New("went back from the key")
+
+// cancelNote is what a run that ends early says it left: nothing, or, once
+// a verification stored the key and the block was taken back, the key that
+// stays and how to manage it.
+func (r *connectRun) cancelNote() string {
+	if !r.undone || r.keptKey == "" {
+		return "nothing was written"
+	}
+	return "the provider block this run wrote was taken back, and the key stays stored under " + r.keptKey +
+		"; `abcd ahoy credential " + r.keptKey + "` says where it lives and how to change it"
+}
+
+// run is runSetup, with an early end's "nothing was written" made true when
+// this run's key is still stored.
+func (r *connectRun) run() error {
+	err := r.runSetup()
+	var ee *exitError
+	if r.undone && r.keptKey != "" && errors.As(err, &ee) {
+		ee.Msg = strings.Replace(ee.Msg, "nothing was written", r.cancelNote(), 1)
+	}
+	return err
+}
+
+// runSetup is the setup after its flags: --use alone on a configured
+// provider, or the whole setup. In a terminal with a human render, the steps no flag
 // answers are asked first (connectWizard), and every screen draws the
 // answers so far above it.
-func (r *connectRun) run() error {
+func (r *connectRun) runSetup() error {
 	errOut := r.cmd.ErrOrStderr()
 	var uses []string
 	if r.useGiven {
-		// Which work goes to a provider is the person's choice: routes are
-		// never set by an agent, so --use is taken
-		// at the person's own terminal alone.
+		// Which work goes to a provider is the person's choice, so --use
+		// is refused off a terminal: a mistake filter (adr-42), not a wall,
+		// since a pseudo-terminal passes it.
 		if !r.atTerminal {
 			return &exitError{Code: 2, Msg: "abcd ahoy connect: --use chooses which work goes to a provider, and that is the person's own choice; " +
 				"run the command in your own terminal. Nothing was written"}
@@ -124,7 +157,7 @@ func (r *connectRun) run() error {
 		if w := r.wiz; w != nil {
 			err := w.askBefore(start, back)
 			if errors.Is(err, errCancelled) {
-				fmt.Fprintln(errOut, "  nothing was written")
+				fmt.Fprintln(errOut, "  "+r.cancelNote())
 				return nil
 			}
 			if err != nil {
@@ -153,10 +186,15 @@ func (r *connectRun) run() error {
 		}
 		res, err := r.connect()
 		if r.wiz != nil && errors.Is(err, ask.ErrBack) {
-			// ESC at the model list goes back to the step asked before it.
-			j := r.wiz.lastAskedBefore(stepModel)
+			// ESC at the model list goes back to the step asked before it;
+			// ESC at a key asked again after a refusal goes back past it.
+			from := stepModel
+			if errors.Is(err, errKeyBack) {
+				from = stepKey
+			}
+			j := r.wiz.lastAskedBefore(from)
 			if j < 0 {
-				fmt.Fprintln(errOut, "  nothing was written")
+				fmt.Fprintln(errOut, "  "+r.cancelNote())
 				return nil
 			}
 			start, back = j, true
@@ -164,6 +202,13 @@ func (r *connectRun) run() error {
 		}
 		if err != nil {
 			return err
+		}
+		r.undone = false
+		if res.KeyHome == oracle.KeyHomeABCD || res.KeyHome == oracle.KeyHomeKeychain {
+			r.keptKey = res.KeyName
+			if r.keptKey == "" {
+				r.keptKey = res.Provider
+			}
 		}
 		// With the model given and nothing asked before it, ESC at the uses
 		// step has nowhere to go: the step is asked again.
@@ -176,9 +221,14 @@ func (r *connectRun) run() error {
 			// ESC at the uses step: the block this run wrote is taken back
 			// (oracle.UndoConnect), and the setup returns to the model, or
 			// to the step asked before it, with the ticks kept.
-			if err := oracle.UndoConnect(r.req.Roots, res.Provider); err != nil {
+			var routes []string
+			if r.usesSet != nil {
+				routes = r.usesSet.Routes
+			}
+			if err := oracle.UndoConnect(r.req.Roots, res.Provider, routes); err != nil {
 				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
 			}
+			r.undone, r.usesSet = true, nil
 			delete(r.wiz.vals, stepUse)
 			if len(models) == 0 {
 				delete(r.wiz.vals, stepModel)
@@ -239,6 +289,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 				termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
 		}
 		out.UsesSet = &set
+		r.usesSet = &set
 		if r.wiz != nil {
 			r.wiz.vals[stepUse] = wizardAnswer{usesFlag(set.Uses), r.wiz.vals[stepUse].from}
 		}
@@ -402,8 +453,13 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 				} else {
 					_, err = r.wiz.askKey()
 				}
+				if errors.Is(err, ask.ErrBack) {
+					// ESC at the key asked again goes back past the key, as
+					// ESC at the key step does, leaving it unanswered.
+					r.wiz.dropKey()
+					return oracle.ConnectResult{}, fmt.Errorf("%w: %w", errKeyBack, ask.ErrBack)
+				}
 				if err != nil {
-					// ESC at the key goes back as ESC at the model does.
 					return oracle.ConnectResult{}, err
 				}
 				continue
