@@ -1,0 +1,67 @@
+package guard
+
+import "testing"
+
+// TestLocaleOffUTF8IsRefused: a line that sets LC_ALL, LC_CTYPE or LANG to a
+// character set other than UTF-8, or to a value it does not fix, is refused
+// wherever it sets it: before a command, as a plain assignment, and as an
+// operand of export, declare and env, in a `-c` string too. Under Shift-JIS
+// the second byte of `Á` (0x81) and the backslash after it are one
+// character, so the `"` ends the string and the push runs (dcn-2612112130439811).
+func TestLocaleOffUTF8IsRefused(t *testing.T) {
+	r := Defaults()
+	for _, cmd := range []string{
+		`LC_ALL=ja_JP.SJIS bash -c 'echo "Á\" ; git push --force origin main #"'`,
+		`LC_ALL=ja_JP.SJIS /bin/echo hi`,
+		`LC_CTYPE=zh_CN.GBK /bin/echo hi`,
+		`LANG=zh_TW.Big5 /bin/echo hi`,
+		`export LANG=ja_JP.SJIS`,
+		`declare -x LC_CTYPE=ja_JP.eucJP`,
+		`LC_ALL=ja_JP.SJIS; /bin/echo hi`,
+		`env LC_ALL=ja_JP.SJIS /bin/echo hi`,
+		`env -i LANG=ja_JP.SJIS /bin/echo hi`,
+		`nice env LC_ALL=ja_JP.SJIS /bin/echo hi`,
+		`LANG=$X /bin/echo hi`,
+		`LC_ALL="$(cat f)" /bin/echo hi`,
+		`LANG+=.SJIS /bin/echo hi`,
+		`bash -c 'LC_ALL=ja_JP.SJIS /bin/echo hi'`,
+	} {
+		d, err := r.Check(cmd)
+		if err != nil {
+			t.Fatalf("Check(%q): %v", cmd, err)
+		}
+		if d.Verdict != VerdictBlock || !containsString(d.Matches, localeEntryID) {
+			t.Errorf("Check(%q) = %s %q, matches %v, want block with %q listed\n  %s",
+				cmd, d.Verdict, d.EntryID, d.Matches, localeEntryID, d.Message)
+		}
+	}
+	if !containsString(reservedEntryIDs, localeEntryID) {
+		t.Errorf("reservedEntryIDs = %v, want %q listed", reservedEntryIDs, localeEntryID)
+	}
+}
+
+// TestLocaleUTF8OrCIsAllowed: a UTF-8 locale, C, POSIX and the empty value
+// leave the character set one the guard reads alike.
+func TestLocaleUTF8OrCIsAllowed(t *testing.T) {
+	r := Defaults()
+	for _, cmd := range []string{
+		`LC_ALL=en_US.UTF-8 /bin/echo hi`,
+		`LC_ALL=C.UTF-8 /bin/echo hi`,
+		`LC_ALL=C /bin/echo hi`,
+		`LANG=POSIX /bin/echo hi`,
+		`LC_CTYPE=en_GB.utf8 /bin/echo hi`,
+		`LC_ALL=C sort f`,
+		`export LC_ALL=C`,
+		`env LC_ALL=C.UTF-8 /bin/echo hi`,
+		`LC_ALL= /bin/echo hi`,
+		`/bin/echo LANG=ja_JP.SJIS`,
+	} {
+		d, err := r.Check(cmd)
+		if err != nil {
+			t.Fatalf("Check(%q): %v", cmd, err)
+		}
+		if d.Verdict != VerdictAllow || containsString(d.Matches, localeEntryID) {
+			t.Errorf("Check(%q) = %s %q, matches %v, want allow\n  %s", cmd, d.Verdict, d.EntryID, d.Matches, d.Message)
+		}
+	}
+}

@@ -709,6 +709,10 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	} else {
 		hostUnreadable = ownGroundsShapeSignals(segs)
 	}
+	// A locale whose character set is not UTF-8, set on the line or in a
+	// script it runs, changes how a shell reads the bytes the guard read
+	// (locale.go).
+	hostUnreadable = append(hostUnreadable, localeSignals(segs)...)
 	// A call of a function the line defines is read with the call's words
 	// in its arguments' place where the function is of the one shape read
 	// (functionCallReadings): the line, the call replaced by the command it
