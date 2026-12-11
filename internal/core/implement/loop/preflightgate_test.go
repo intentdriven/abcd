@@ -29,8 +29,53 @@ func TestThePreflightSaysItWaitsAtTheLoadGate(t *testing.T) {
 	if log.String() != in {
 		t.Fatalf("the log lost bytes:\n%s", log.String())
 	}
-	want := []string{"waiting for the load gate, 5 ahead", "waiting for the load gate, 1 ahead", ""}
+	want := []string{"waiting for the load gate, 5 ahead", "waiting for the load gate, 1 ahead", PreflightGateOpen}
 	if !slices.Equal(said, want) {
 		t.Fatalf("said %q, want %q", said, want)
+	}
+}
+
+// A whole run's preflight waits at the first gate behind other preflights,
+// which the gate counts as `N make preflights are running`, and behind other
+// waiters; the note counts them. The gate's let-through has a cause of its
+// own, never an empty one.
+func TestThePreflightCountsThePreflightsAheadAtTheFirstGate(t *testing.T) {
+	for _, c := range []struct{ line, want string }{
+		{"waiting for capacity: load 40.0 is not below 32 (2 x 16 online cores); 2 make preflights are running (pids 11, 12)", "waiting for the load gate, 2 ahead"},
+		{"waiting for capacity: another make preflight is running (pid 11)", "waiting for the load gate, 1 ahead"},
+		{"waiting for capacity: 3 waiters are ahead in the queue or running their commands (pids 1, 2, 3)", "waiting for the load gate, 3 ahead"},
+		{"load gate open after 4m: load 20.0 is below 32", PreflightGateOpen},
+	} {
+		if got, ok := GateNote(c.line); !ok || got != c.want {
+			t.Errorf("%q reads %q (%v), want %q", c.line, got, ok, c.want)
+		}
+	}
+	if PreflightGateOpen == "" {
+		t.Error("the gate's let-through has an empty cause")
+	}
+}
+
+// A line longer than gateLineBound is no line of the gate's to its end: what
+// follows the overflow in a later write is never read as a fresh line, and
+// the next whole line is.
+func TestALineLongerThanTheBoundIsSkippedToItsEnd(t *testing.T) {
+	var log strings.Builder
+	var said []string
+	g := &gateWatch{w: &log, say: func(note string) { said = append(said, note) }}
+	writes := []string{
+		strings.Repeat("x", gateLineBound+10),
+		"waiting for capacity: 5 narrow runs are running or queued ahead (pids 1, 2, 3, 4, 5)\n",
+		"waiting for capacity: 2 make preflights are running (pids 1, 2)\n",
+	}
+	for _, w := range writes {
+		if _, err := g.Write([]byte(w)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"waiting for the load gate, 2 ahead"}; !slices.Equal(said, want) {
+		t.Fatalf("said %q, want %q", said, want)
+	}
+	if log.String() != strings.Join(writes, "") {
+		t.Fatal("the log lost bytes")
 	}
 }

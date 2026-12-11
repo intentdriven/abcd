@@ -15,23 +15,32 @@ import (
 )
 
 // gateWaiting begins each line the gate writes while it holds a run back;
-// gateOpen names the lines it writes as it lets one through.
+// gateOpen names the lines it writes as it lets one through. gateAhead and
+// gateOne read how many runs stand ahead, in the words the gate's
+// waitConditions writes (a test in the cli package feeds this its real
+// lines, so a reworded gate fails it).
 const gateWaiting = "waiting for capacity:"
 
 var (
 	gateOpen  = regexp.MustCompile(`^(load|narrow|race) gate open\b`)
-	gateAhead = regexp.MustCompile(`(\d+) (?:narrow runs are running or queued ahead|waiters are ahead|preflights are ahead)`)
-	gateOne   = regexp.MustCompile(`a narrow run is running or queued ahead|another waiter is ahead|another waiter holds the gate`)
+	gateAhead = regexp.MustCompile(`(\d+) (?:narrow runs are running or queued ahead|waiters are ahead|make preflights are running)`)
+	gateOne   = regexp.MustCompile(`a narrow run is running or queued ahead|another waiter is ahead|another waiter holds the gate|another make preflight is running`)
 )
 
-// gateWaitNote is what one line of the preflight's output says of the gate:
+// PreflightGateOpen is the cause of the still-running event a lane's
+// preflight emits as the load gate lets it through: never empty, so the
+// screen tells it from a still-running event that says nothing of the gate
+// (a long call's heartbeat), which leaves what the gate last said standing.
+const PreflightGateOpen = "let through the load gate"
+
+// GateNote is what one line of a preflight's output says of the load gate:
 // ok with a short note while the gate holds the run back ("waiting for the
-// load gate, 5 ahead"), ok with "" once it lets it through, and not ok for
-// any other line.
-func gateWaitNote(line string) (note string, ok bool) {
+// load gate, 5 ahead"), ok with PreflightGateOpen once it lets it through,
+// and not ok for any other line.
+func GateNote(line string) (note string, ok bool) {
 	line = strings.TrimSpace(line)
 	if gateOpen.MatchString(line) {
-		return "", true
+		return PreflightGateOpen, true
 	}
 	if !strings.HasPrefix(line, gateWaiting) {
 		return "", false
@@ -60,11 +69,14 @@ type gateWatch struct {
 	say  func(note string)
 	mu   sync.Mutex
 	part []byte
+	// long is set from a line's passing gateLineBound to its end: the rest
+	// of that line is no line of the gate's either.
+	long bool
 	last *string
 }
 
 // gateLineBound is the most of one line gateWatch holds while it waits for
-// the line's end; a longer line is no line of the gate's.
+// the line's end; a longer line is no line of the gate's, to its end.
 const gateLineBound = 4096
 
 func (g *gateWatch) Write(p []byte) (int, error) {
@@ -75,17 +87,21 @@ func (g *gateWatch) Write(p []byte) (int, error) {
 	for len(rest) > 0 {
 		i := bytes.IndexByte(rest, '\n')
 		if i < 0 {
-			if len(g.part)+len(rest) <= gateLineBound {
+			if !g.long && len(g.part)+len(rest) <= gateLineBound {
 				g.part = append(g.part, rest...)
 			} else {
-				g.part = g.part[:0]
+				g.part, g.long = g.part[:0], true
 			}
 			break
 		}
 		line := append(g.part, rest[:i]...)
-		g.part = g.part[:0]
+		long := g.long || len(line) > gateLineBound
+		g.part, g.long = g.part[:0], false
 		rest = rest[i+1:]
-		if note, ok := gateWaitNote(string(line)); ok && (g.last == nil || *g.last != note) {
+		if long {
+			continue
+		}
+		if note, ok := GateNote(string(line)); ok && (g.last == nil || *g.last != note) {
 			g.last = &note
 			notes = append(notes, note)
 		}

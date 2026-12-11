@@ -456,9 +456,9 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 	// While the preflight waits at the load gate its row says so, from the
 	// gate's own lines, so a lane held back never looks idle.
 	gate := &gateWatch{w: log, say: func(note string) {
-		said := "the preflight's load gate let it through"
-		if note != "" {
-			said = "the preflight is " + note
+		said := "the preflight is " + note
+		if note == PreflightGateOpen {
+			said = "the preflight's load gate let it through"
 		}
 		t.emit(DriveEvent{Kind: EventStillRunning, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
 			Cause: note, Quiet: true, Sentence: fmt.Sprintf("%s %s: %s", runID, lane.ID, said)})

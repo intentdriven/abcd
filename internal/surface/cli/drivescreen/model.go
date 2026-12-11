@@ -847,6 +847,11 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	return false
 }
 
+// GateLetThrough is the cause of a preflight's still-running event as the
+// load gate lets it through: the loop's PreflightGateOpen, in the drive's
+// screen's own words (a cli test holds the two the same).
+const GateLetThrough = "let through the load gate"
+
 // preflight takes an event of the lane's preflight onto its pull request: the
 // round runs from the preflight's start, noted while the preflight runs, and
 // goes on after it passed, through the push, until the pull request opens; a
@@ -864,14 +869,18 @@ func (r *Run) preflight(e Event) {
 		r.Wait = nil
 	case KindStillRunning:
 		// The preflight's wait at the load gate, from the gate's own lines:
-		// a lane held back there never looks idle. An empty cause is the
-		// gate letting it through.
+		// a lane held back there never looks idle. GateLetThrough is the
+		// gate letting it through; an empty cause says nothing of the gate
+		// (a long call's heartbeat), so what the gate last said stands.
+		if e.Cause == "" {
+			break
+		}
 		if x == nil || x.State != RoundRunning {
 			x = s.round(0, true)
 			x.Start, x.State = e.At, RoundRunning
 		}
 		x.Note = stagePreflight
-		if e.Cause != "" {
+		if e.Cause != GateLetThrough {
 			x.Note += " · " + e.Cause
 		}
 	case KindStageDone:

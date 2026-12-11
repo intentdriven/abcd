@@ -230,7 +230,13 @@ func TestAPreflightWaitingAtTheLoadGateSaysSo(t *testing.T) {
 	if _, rows := landingRows(t, evs...); !strings.HasSuffix(rows[StagePullRequest], "2 ahead") {
 		t.Errorf("the wait does not move with the queue: %q", rows[StagePullRequest])
 	}
-	evs = append(evs, Event{At: at(37), Kind: KindStillRunning, Stage: "preflight"})
+	// A still-running event with no cause (the preflight call's 30-minute
+	// heartbeat) says nothing of the gate: the wait still stands.
+	evs = append(evs, Event{At: at(51), Kind: KindStillRunning, Stage: "preflight"})
+	if _, rows := landingRows(t, evs...); !strings.HasSuffix(rows[StagePullRequest], "preflight · waiting for the load gate, 2 ahead") {
+		t.Errorf("a heartbeat cleared the wait at the gate: %q", rows[StagePullRequest])
+	}
+	evs = append(evs, Event{At: at(52), Kind: KindStillRunning, Stage: "preflight", Cause: GateLetThrough})
 	if _, rows := landingRows(t, evs...); !strings.HasSuffix(rows[StagePullRequest], " preflight") {
 		t.Errorf("the gate let it through, but the row reads %q", rows[StagePullRequest])
 	}
