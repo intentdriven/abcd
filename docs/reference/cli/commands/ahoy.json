@@ -125,6 +125,10 @@
           "name": "stream-usage",
           "type": "bool",
           "default": "true"
+        },
+        {
+          "name": "use",
+          "type": "string"
         }
       ],
       "inputs": [],
