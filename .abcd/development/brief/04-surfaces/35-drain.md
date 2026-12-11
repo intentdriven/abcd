@@ -1066,8 +1066,12 @@ While it runs the drive is on the account's record of running drives,
 copy's digest, its end, its profile and its lane cap, and never a command
 (`runner.RecordRunningDrive`). The folder is held as a home declaration's is: a linked level,
 or one another account could write, names nothing. `abcd update`, after a swap, names each
-drive that started from the file it replaced whose process lives and whose copy stands in its
-checkout with the recorded digest, so a pid another process took is never named; it composes
+drive that started from the file it replaced whose pid is held by a process that started when
+the record says (the record carries the drive's start as the process table read it) and whose
+copy stands in its checkout with the recorded digest, read without following a link or waiting
+on a pipe and never past 512 MiB. A drive killed with no chance to remove its record is not
+named once another process holds its pid, and no drive is named while the process table
+cannot be read. It composes
 the command that starts each again itself, from the end, the profile (a plain name only) and
 the lane cap, and refuses nothing. About hourly, after a move, the drive compares the abcd it would start on now
 (the file it started from, or for a dogfood build the store's verified reviewed tip) with its
