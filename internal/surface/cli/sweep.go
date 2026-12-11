@@ -63,16 +63,11 @@ var autoSweepInstalled func()
 // outside a repository abcd manages, it removes nothing.
 //
 // At a drive's end (loop.AtDriveEnd) it answers one line of counts and the
-// command that lists the rows, and on a machine too busy for its reads to
-// prove anything it does not run, and says so in one line
-// (iss-2612111459412366).
+// command that lists the rows, and where the setting would run it on a
+// machine too busy for its reads to prove anything it does not run, and says
+// so in one line (iss-2612111459412366).
 func sweepOnOwn(ctx context.Context, repoRoot string) string {
 	end := loop.AtDriveEnd(ctx)
-	if end {
-		if why := sweepTooBusy(ctx); why != "" {
-			return "abcd did not sweep at the drive's end: " + why + "; `abcd sweep` judges every row once it is quieter"
-		}
-	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = repoRoot
@@ -81,24 +76,39 @@ func sweepOnOwn(ctx context.Context, repoRoot string) string {
 	if sweepOptions != nil {
 		sweepOptions(&o)
 	}
-	a := sweep.Automatic(ctx, repoRoot, sweep.AutoOptions{Options: o})
+	ao := sweep.AutoOptions{Options: o}
 	if end {
+		// The load is judged only for a sweep the setting would run, so a
+		// repository that sweeps nothing on its own hears nothing of the load.
+		ao.Hold = sweepTooBusy
+	}
+	a := sweep.Automatic(ctx, repoRoot, ao)
+	if end {
+		if a.Held != "" {
+			return "abcd did not sweep at the drive's end: " + a.Held + "; `abcd sweep` judges every row once it is quieter"
+		}
 		return a.Summary()
 	}
 	return a.Text()
 }
 
 // sweepTooBusy says why the machine is too busy for a sweep's process and
-// worktree reads to prove anything, "" when it is not or its load cannot be
-// read: a one-minute load average at or over the one the load gate's waiter
-// opens below (implement.WaitLoadLimit). A seam the tests stand a reading in.
+// worktree reads to prove anything, "" when it is not or no load was read: a
+// one-minute load average at or over the one the load gate's waiter opens
+// below (implement.WaitLoadLimit). A seam the tests stand a reading in.
 var sweepTooBusy = func(ctx context.Context) string {
-	snap, err := machineload.ReadContext(ctx)
-	if err != nil || !snap.HasLoad || snap.Cores <= 0 {
+	// A load that was read stands whatever the rest of the reading did: a
+	// process table that could not be read is likelier on the busy machine
+	// this skip is for.
+	snap, _ := sweepLoadRead(ctx)
+	if !snap.HasLoad || snap.Cores <= 0 {
 		return ""
 	}
 	return tooBusyToSweep(snap, implement.WaitLoadLimit(snap.Cores))
 }
+
+// sweepLoadRead reads the machine's load for sweepTooBusy, a seam.
+var sweepLoadRead = machineload.ReadContext
 
 // tooBusyToSweep is sweepTooBusy's judgement of one reading against limit.
 func tooBusyToSweep(snap machineload.Snapshot, limit float64) string {

@@ -65,7 +65,10 @@ func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 	}
 	var held, startedHeld bool
 	var pinErr, changedErr error
+	var trimmer string
 	driveTerminal = func(context.Context, string, loop.TerminalOptions) (loop.TerminalResult, error) {
+		// A lane's opening starts the cache trim in the drive's own process.
+		trimmer, _ = cacheTrimBinary()
 		_, held = runner.PinnedBinary(p, self)
 		_, startedHeld = runner.PinnedBinary(p, started)
 		pinErr = runner.CheckPinnedBinaries(p)
@@ -95,6 +98,9 @@ func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 	}
 	if self == "" || self == started || ranIn != dir {
 		t.Fatalf("the drive ran from %q; want a copy in %s, not the file it started from (%s)", self, dir, started)
+	}
+	if trimmer != self {
+		t.Fatalf("a lane's cache trim starts %q, not the drive's copy %q", trimmer, self)
 	}
 	if !held || startedHeld {
 		t.Fatalf("the drive pins the copy %v and the file it started from %v; want the copy alone", held, startedHeld)

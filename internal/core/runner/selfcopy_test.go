@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // TestADriveRunsFromAPrivateReadOnlyCopyOfTheBinaryItStartedFrom
@@ -51,8 +52,42 @@ func TestADriveRunsFromAPrivateReadOnlyCopyOfTheBinaryItStartedFrom(t *testing.T
 	if fileSum(path) != fileSum(started) {
 		t.Fatal("the copy does not hold the bytes of the file the drive started from")
 	}
-	if _, err := os.Stat(dead); err == nil {
-		t.Fatal("the copy of a drive no longer running was left")
+	// A drive gone may have left a stage running whose hooks name its copy:
+	// the copy is marked and kept, and goes once the mark is a day old.
+	if _, err := os.Stat(dead); err != nil {
+		t.Fatalf("the copy of a drive just found gone was removed at once: %v", err)
+	}
+	if _, err := os.Stat(dead + selfCopyGoneSuffix); err != nil {
+		t.Fatalf("the copy of a drive found gone was not marked: %v", err)
+	}
+	if _, err := os.Stat(live); err != nil {
+		t.Fatalf("the copy of a running process was removed: %v", err)
+	}
+	if binaryName(path) != "abcd" {
+		t.Fatalf("a refusal names the copy as %q, not the file the drive started from", binaryName(path))
+	}
+	dayOld := time.Now().Add(-25 * time.Hour)
+	stale := filepath.Join(dir, atomicTmpPrefix+"left")
+	fresh := filepath.Join(dir, atomicTmpPrefix+"writing")
+	for _, f := range []string{stale, fresh} {
+		if err := os.WriteFile(f, []byte("part of a copy"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chtimes(stale, dayOld, dayOld); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(dead+selfCopyGoneSuffix, dayOld, dayOld); err != nil {
+		t.Fatal(err)
+	}
+	removeDeadCopies(dir)
+	for _, f := range []string{dead, dead + selfCopyGoneSuffix, stale} {
+		if _, err := os.Stat(f); err == nil {
+			t.Fatalf("%s was left a day after its drive was found gone", filepath.Base(f))
+		}
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Fatalf("a copy being written now was removed: %v", err)
 	}
 	if _, err := os.Stat(live); err != nil {
 		t.Fatalf("the copy of a running process was removed: %v", err)

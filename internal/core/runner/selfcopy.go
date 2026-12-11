@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -56,6 +57,18 @@ func selfBinary() string {
 		return *p
 	}
 	return selfStarted()
+}
+
+// binaryName is how a refusal names the binary at path: the name of the file
+// the process started from where path is its private copy, whose own name
+// (abcd-<pid>) the person never typed, and the file's own name otherwise.
+func binaryName(path string) string {
+	if p := selfCopy.Load(); p != nil && *p == path {
+		if started := selfStarted(); started != "" {
+			return filepath.Base(started)
+		}
+	}
+	return filepath.Base(path)
 }
 
 // RunFromCopy copies the file this process started from into dir, a folder of
@@ -105,21 +118,70 @@ func copyReadOnly(src, dst string) error {
 	return nil
 }
 
-// removeDeadCopies removes the copies in dir whose drive is no longer running:
-// a drive that crashed or was killed could not remove its own. A process that
-// exists, whoever's, keeps its copy.
+// selfCopyGoneSuffix marks a copy whose drive was first found gone; the mark's
+// age is how long it has been known gone.
+const selfCopyGoneSuffix = ".gone"
+
+// selfCopyKeep is how long a copy outlives its drive: a driver killed outright
+// can leave a stage's harness running, whose hooks name the copy, and nothing
+// cheap tells such a stage apart, so the copy stays a day after its drive is
+// first found gone, longer than any stage runs.
+const selfCopyKeep = 24 * time.Hour
+
+// atomicTmpPrefix opens the temporary name fsutil.WriteFileAtomic writes a
+// copy under before its rename.
+const atomicTmpPrefix = ".abcd-tmp-"
+
+// selfCopyTmpKeep is how old a temporary file a start killed part way through
+// its copy left must be before a later start removes it: a start copying now
+// has written its own within moments.
+const selfCopyTmpKeep = time.Hour
+
+// removeDeadCopies reclaims the copies in dir whose drive is no longer running:
+// a drive that crashed or was killed could not remove its own. A copy whose
+// drive is first found gone is marked, and removed with its mark once the mark
+// is selfCopyKeep old; a process that exists, whoever's, keeps its copy, and a
+// mark whose copy is gone goes. A temporary file a killed copy left goes once
+// it is selfCopyTmpKeep old.
 func removeDeadCopies(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
+	now := time.Now()
+	names := map[string]bool{}
 	for _, e := range entries {
-		pid, err := strconv.Atoi(strings.TrimPrefix(e.Name(), selfCopyPrefix))
-		if !strings.HasPrefix(e.Name(), selfCopyPrefix) || err != nil || pid <= 0 || pid == os.Getpid() || !e.Type().IsRegular() {
+		names[e.Name()] = true
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() {
 			continue
 		}
-		if processGone(pid) {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+		if strings.HasPrefix(name, atomicTmpPrefix) {
+			if fi, err := e.Info(); err == nil && now.Sub(fi.ModTime()) > selfCopyTmpKeep {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+			continue
+		}
+		if copyName, marked := strings.CutSuffix(name, selfCopyGoneSuffix); marked {
+			if !names[copyName] {
+				_ = os.Remove(filepath.Join(dir, name))
+			}
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimPrefix(name, selfCopyPrefix))
+		if !strings.HasPrefix(name, selfCopyPrefix) || err != nil || pid <= 0 || pid == os.Getpid() || !processGone(pid) {
+			continue
+		}
+		mark := filepath.Join(dir, name+selfCopyGoneSuffix)
+		fi, err := os.Lstat(mark)
+		switch {
+		case err != nil:
+			_ = fsutil.WriteFileAtomic(mark, nil, 0o600)
+		case fi.Mode().IsRegular() && now.Sub(fi.ModTime()) > selfCopyKeep:
+			_ = os.Remove(filepath.Join(dir, name))
+			_ = os.Remove(mark)
 		}
 	}
 }

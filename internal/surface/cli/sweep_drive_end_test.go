@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -11,6 +12,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 )
+
+// shippedSweepTooBusy is sweepTooBusy as the binary ships it, kept before
+// TestMain stands a machine that is never busy in.
+var shippedSweepTooBusy func(context.Context) string
 
 // TestADrivesEndSweepIsOneLineOfCounts: on 11 Dec the sweep at a drive's end
 // printed one line of thousands of characters. At a drive's end the sweep this
@@ -65,5 +70,35 @@ func TestTheSweepIsTooBusyAtTheLoadGatesWaitLimit(t *testing.T) {
 		if got := tooBusyToSweep(snap, 16); got != "" {
 			t.Fatalf("%+v reads as too busy: %q", snap, got)
 		}
+	}
+}
+
+// TestADrivesEndSweepTheSettingTurnsOffSaysNothingOfTheLoad: where the
+// automatic sweep would run nothing at any load (a repository abcd does not
+// manage), a busy drive's end does not say the load held a sweep back.
+func TestADrivesEndSweepTheSettingTurnsOffSaysNothingOfTheLoad(t *testing.T) {
+	t.Cleanup(installAutoSweep())
+	was := sweepTooBusy
+	t.Cleanup(func() { sweepTooBusy = was })
+	sweepTooBusy = func(context.Context) string {
+		return "the machine is too busy to prove anything (load 40.0 on 8 cores)"
+	}
+	repo, _ := sweepFixture(t)
+	if line := loop.AutoSweepAtDriveEndForTest(context.Background(), repo.Root()); strings.Contains(line, "too busy") {
+		t.Fatalf("a drive's end whose sweep is off blamed the load: %q", line)
+	}
+}
+
+// TestALoadReadBesideAFailedProcessReadStillHoldsTheSweep: the load reading
+// fails its process-table half, as it is likeliest to on a busy machine, and
+// the load it did read still holds the drive's end sweep.
+func TestALoadReadBesideAFailedProcessReadStillHoldsTheSweep(t *testing.T) {
+	was := sweepLoadRead
+	t.Cleanup(func() { sweepLoadRead = was })
+	sweepLoadRead = func(context.Context) (machineload.Snapshot, error) {
+		return machineload.Snapshot{Load1: 85, HasLoad: true, Cores: 10}, errors.New("ps timed out")
+	}
+	if why := shippedSweepTooBusy(context.Background()); !strings.Contains(why, "load 85.0 on 10 cores") {
+		t.Fatalf("a load of 85 on 10 cores read beside a failed process read is not too busy: %q", why)
 	}
 }

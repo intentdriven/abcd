@@ -1046,8 +1046,30 @@ and a difference in the binary or the settings ends the run before the next chec
 one in. The client leaves the process's environment alone, since
 the person's proxy still serves git, the forge and the agents. A source build, a plugin root's
 binary, a package manager's and the track-latest shim never self-update, and the plugin root
-and its pages are never touched. Two drives sharing a binary end each other at a swap, at the
-next comparison.
+and its pages are never touched.
+
+**The drive's own copy of abcd.** A drive does not run the file it started from. As it starts,
+before the runner's configuration names an approver, it copies that file, by digest, into a
+read-only file of its own under `.abcd/.work.local/run/drive-bin/` (`runner.RunFromCopy`), and
+from then on `runner.SelfBinary` names the copy: the walled hooks, the approver, each lane's
+preflight, the lane opening's cache trim and the binaries the comparison pins are all the
+copy's. A relink of a source checkout's build, a newer dogfood build or an update of the
+installed file changes nothing the drive runs, so two drives that started from one installed
+binary no longer end each other at a swap: the one that took the release re-executes onto it,
+and the other carries on with its copy. A change to the copy itself still ends the run at the
+next comparison, which names the file the drive started from. The copy is removed as the
+drive ends; a copy whose drive was killed is marked when a later start finds its process gone
+and removed a day after, since a stage it left may still run hooks that name it.
+
+While it runs the drive is on the account's record of running drives,
+`~/.abcd.noindex/run/drives/<pid>.json`, naming its checkout, the file it started from, its
+copy's digest and the command that starts it again (`runner.RecordRunningDrive`); `abcd
+update`, after a swap, names each live drive that started from the file it replaced, and
+refuses nothing. About hourly, after a move, the drive compares the abcd it would start on now
+(the file it started from, or for a dogfood build the store's verified reviewed tip) with its
+copy and says a difference once, in a grey line on its screen and in its log. It calls that
+build newer only where the store verified it or the release its file claims is later than the
+drive's; otherwise it says the file has changed.
 
 **Which profile.** `runner.DriveProfile` is the one function that answers it. With one
 directory under `~/.abcd.noindex/profiles/` a drive runs on it. With several it refuses,

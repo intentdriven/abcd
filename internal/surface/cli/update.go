@@ -15,6 +15,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/term"
@@ -72,7 +73,9 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"verified, offline included, is refused with the way to install it by hand;\n" +
 			"nothing is swapped unverified. The verb is the only ask, but for a drive whose\n" +
 			"yes named the check (abcd drain --drive): abcd otherwise never checks for or\n" +
-			"applies updates on its own (adr-38). A plugin-root\n" +
+			"applies updates on its own (adr-38). A drive runs from its own copy, so a\n" +
+			"swap never stops one: after a swap the receipt names each drive still on the\n" +
+			"version it replaced, with the command that starts it again. A plugin-root\n" +
 			"binary, the dev shim, and package-manager installs are refused with the\n" +
 			"command that owns them. The file being replaced must be provably abcd's:\n" +
 			"the binary running the command, an install " + abcdhome.Display("path-entry") + " records, or\n" +
@@ -215,6 +218,9 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				}
 			}
 			res.Report = rep
+			if rep.Action == update.ActionSwapped {
+				res.Drives = drivesOnReplaced(tgt.Path)
+			}
 			if rep.Refusal != nil {
 				return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
 			}
@@ -328,6 +334,9 @@ type updateResult struct {
 	// head is the opening this run wrote (title, Current, checking line); nil
 	// when none was written, and renderUpdateResult then writes the title.
 	head *updateHead
+	// Drives are the drives still running on the version a swap replaced
+	// (iss-2612111527027414): each runs from its own copy and carries on.
+	Drives []runner.RunningDrive
 }
 
 // updateDocument is update's --json receipt: the report's fields, unchanged,
@@ -335,6 +344,8 @@ type updateResult struct {
 type updateDocument struct {
 	update.Report
 	Copies *updateCopies `json:"copies,omitempty"`
+	// Drives are the drives still on the version the swap replaced.
+	Drives []runner.RunningDrive `json:"drives_on_replaced,omitempty"`
 }
 
 // installedRelease is the release the file being updated holds, when that is
@@ -377,7 +388,7 @@ func installedVersion(rep update.Report) string {
 // termsafe on the text render: the tag is read off HTTP responses.
 func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 	rep := res.Report
-	doc := updateDocument{Report: rep, Copies: res.Copies}
+	doc := updateDocument{Report: rep, Copies: res.Copies, Drives: res.Drives}
 	_ = render(w, asJSON, doc, func(w io.Writer) {
 		st := updateStyleFor(w)
 		wf := summaryFrame(w, false)
@@ -426,12 +437,30 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 			}
 		}
 		drawUpdateCopies(w, st, res.Copies)
+		drawUpdateDrives(w, st, rep.NewVersion, res.Drives)
 		if rep.Action == update.ActionRefused && rep.Refusal != nil {
 			fmt.Fprintln(w)
 			updatePlain(w, termsafe.SanitizeLine(rep.Refusal.Remedy))
 		}
 		fmt.Fprintln(w)
 	})
+}
+
+// drivesOnReplaced is every drive still running that started from the file at
+// path, which a swap has just replaced (runner.RunningDrivesFrom). A seam.
+var drivesOnReplaced = func(path string) []runner.RunningDrive {
+	return runner.RunningDrivesFrom(dogfoodHome(), path)
+}
+
+// drawUpdateDrives names each drive still on the version a swap replaced, the
+// checkout it works in and the command that starts it again on the release
+// now installed, in grey: each carries on from its own copy, so nothing is
+// refused and nothing needs doing now.
+func drawUpdateDrives(w io.Writer, st updateStyle, release string, drives []runner.RunningDrive) {
+	for _, d := range drives {
+		updateSub(w, st, fmt.Sprintf("a drive in %s (process %d) still runs the version this replaced and carries on with it; to move it onto %s, stop it and type %s there",
+			termsafe.SanitizeLine(fsutil.RedactHome(d.Checkout)), d.PID, termsafe.SanitizeLine(release), termsafe.SanitizeLine(d.Resume)))
+	}
 }
 
 // runUpdateCheck is `abcd update --check`. Under --json it is the version

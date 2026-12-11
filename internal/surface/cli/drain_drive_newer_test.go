@@ -53,7 +53,11 @@ func TestADriveSaysOnceInGreyThatANewerAbcdStandsWhereItStarted(t *testing.T) {
 	if len(said) != 1 {
 		t.Fatalf("a newer build where the drive started was said %d times, want once: %q", len(said), said)
 	}
-	for _, want := range []string{"v0.18.2", "the build ", resume, "carries on"} {
+	// The file claims no release, so nothing says it is newer: it has changed.
+	if strings.Contains(said[0], "newer") {
+		t.Fatalf("a changed file of no checked release is called newer: %q", said[0])
+	}
+	for _, want := range []string{"the abcd at " + started + " has changed", "v0.18.2", resume, "carries on"} {
 		if !strings.Contains(said[0], want) {
 			t.Fatalf("the line does not name %q: %q", want, said[0])
 		}
@@ -73,11 +77,11 @@ func TestADriveStartedFromADogfoodBuildLooksAtTheStoresTipNotItsOwnBuild(t *test
 	home := t.TempDir()
 	sha := strings.Repeat("a", 40)
 	build := filepath.Join(home, filepath.FromSlash(dogfood.StoreRelPath), sha, sha, "abcd")
-	if got := driveNewerCandidate(home, t.TempDir(), build); got != "" {
+	if got, tip := driveNewerCandidate(home, t.TempDir(), build); got != "" || tip {
 		t.Fatalf("a drive started from a dogfood build in a checkout listed nowhere compares %q", got)
 	}
 	other := filepath.Join(home, "bin", "abcd")
-	if got := driveNewerCandidate(home, t.TempDir(), other); got != other {
+	if got, tip := driveNewerCandidate(home, t.TempDir(), other); got != other || tip {
 		t.Fatalf("a drive started from %q compares %q", other, got)
 	}
 	if got := driveBuildName(build, strings.Repeat("b", 64)); got != "the build of "+sha[:12] {
@@ -102,5 +106,31 @@ func TestADrivesGreyLineIsLoggedAndDrawnGrey(t *testing.T) {
 	s.sayGrey("abcd drain --drive: a newer abcd is ready")
 	if n := len(s.printed); n != 1 || len(s.printed[0]) != 1 || s.printed[0][0].Style != drivescreen.Dim {
 		t.Fatalf("the line is not drawn grey above the region: %+v", s.printed)
+	}
+}
+
+// TestADriveCallsAChangedBuildNewerOnlyWhereThatIsKnown: the dogfood store's
+// verified tip is said to be newer; a changed file is not, whatever it is.
+func TestADriveCallsAChangedBuildNewerOnlyWhereThatIsKnown(t *testing.T) {
+	dir := t.TempDir()
+	running, there := filepath.Join(dir, "abcd-copy"), filepath.Join(dir, "abcd")
+	if err := os.WriteFile(running, []byte("the build it runs"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(there, []byte("another build"), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	for _, tip := range []bool{true, false} {
+		var said []string
+		clock := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+		n := newDriveNewer("", dir, there, running, "v0.18.2", "abcd drain --drive", func(l string) { said = append(said, l) })
+		n.candidate = func() (string, bool) { return there, tip }
+		n.now = func() time.Time { return clock }
+		n.last = clock
+		clock = clock.Add(2 * time.Hour)
+		n.check()
+		if len(said) != 1 || strings.Contains(said[0], "a newer abcd is ready") != tip {
+			t.Fatalf("verified tip %v said %q", tip, said)
+		}
 	}
 }

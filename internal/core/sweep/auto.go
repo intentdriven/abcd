@@ -115,6 +115,10 @@ type AutoOptions struct {
 	// Managed says whether the repository is one abcd manages; nil asks
 	// ahoy.ManagedContext. An error reads as not managed.
 	Managed func(ctx context.Context, repoRoot string) (bool, error)
+	// Hold, when set, is asked once the setting is read and on, before
+	// anything is fetched or judged: a reason it answers holds the sweep, which
+	// then runs nothing and keeps the reason as Held.
+	Hold func(ctx context.Context) string
 }
 
 // Auto is what an automatic sweep came to.
@@ -125,6 +129,8 @@ type Auto struct {
 	Result Result
 	// Fault is the run's refusal or fault, "" when it completed.
 	Fault string
+	// Held is why AutoOptions.Hold held a sweep the setting would have run.
+	Held string
 	// unjudged says the run was refused before any half judged anything:
 	// its fetch, or the reads before it, failed.
 	unjudged bool
@@ -161,6 +167,11 @@ func Automatic(ctx context.Context, repoRoot string, a AutoOptions) (out Auto) {
 	out.Setting = readAutomatic(*roots, m)
 	if !out.Setting.On {
 		return out
+	}
+	if a.Hold != nil {
+		if out.Held = a.Hold(ctx); out.Held != "" {
+			return out
+		}
 	}
 	out.Ran = true
 	opts := a.Options

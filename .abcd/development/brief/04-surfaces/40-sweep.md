@@ -163,7 +163,10 @@ the read of the ignored files a worktree holds, are short and run with no deadli
 with the same proofs, by the next landing's sweep or the drain's end. The act
 it follows reports it on one line, bounded: what it removed and what it left,
 counted, the first few rows in the sweep's row wording, then where the full
-list is. A refusal before anything is judged says so; a refusal or fault of
+list is. At a drive's end the line carries the counts alone and the command
+that lists every row; there, where the setting would run the sweep, a
+one-minute load at or over the one the load gate's waiter opens below holds it
+back, said in one line, since reads on a machine that busy prove nothing. A refusal before anything is judged says so; a refusal or fault of
 that sweep is reported there and never fails the act it follows.
 
 One setting turns it off: `sweep.automatic`, a boolean read through the
