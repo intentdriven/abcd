@@ -763,12 +763,12 @@ step alone, over every configured route, asking for the model after `@` in place
 of the runner's own `runner.<name>.model`, which every other role keeps. The
 runner must be one the machine enables and the model one its provider's
 allowlist admits (adr-2609221009491186), or the step is refused at exit 2 before
-anything is written, naming the fix. A runner or class route to a provider
-whose kind is not `openai` is refused before any runner launches, naming the
-provider and its kind, since a runner agent carries its own harness
-configuration and cannot honour that block's key header and pinned address
-(adr-2612081302311943); a tier route there is refused too, as a
-runner route is on a verb that sends its agent to the harness or a provider. The
+anything is written, naming the fix. A tier route in the step verb's override
+is refused too, as a runner route is on a verb that sends its agent to the
+harness or a provider. A runner or class route to a provider whose kind is not
+`openai` is refused before any runner launches, naming the provider and its
+kind, since a runner agent carries its own harness configuration and cannot
+honour that block's key header and pinned address (adr-2612081302311943). The
 model is held to the pins the machine sets for it, as the machine's own model
 is: opencode is held to its provider pin or, after a probe, its local pin. The
 claude runner holds neither, so the route override naming it for a model the machine

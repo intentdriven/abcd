@@ -319,7 +319,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 		"; omitted, openai, an OpenAI-compatible service at --base-url; vertex is Gemini on Vertex AI with a Vertex API key, its address derived from --project and --location")
 	cmd.Flags().StringVar(&baseURL, "base-url", "", "the provider's base URL: https, or http to a server on this machine; "+
 		"for --api vertex, a gateway's address of a Vertex shape, in place of --project and --location")
-	cmd.Flags().StringVar(&project, "project", "", "with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first) the address is derived from")
+	cmd.Flags().StringVar(&project, "project", "", "with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from")
 	cmd.Flags().StringVar(&location, "location", "", "with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4")
 	cmd.Flags().StringArrayVar(&models, "model", nil, "a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); "+
 		"omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models")
@@ -328,7 +328,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
-		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false")
+		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")
 	pointerFlags(cmd, &ptr)
 	cmd.Flags().BoolVar(&guide, "guide", false, "work the values out one question a turn and print the command to paste into a terminal; writes nothing, and the provider name is optional")
 	cmd.Flags().StringVar(&resume, "resume", "", "with --guide: the last turn's resume object, or - to read it from stdin")

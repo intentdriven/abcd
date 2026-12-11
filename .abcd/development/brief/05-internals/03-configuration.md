@@ -460,9 +460,11 @@ rather than skipped:
   admitted on the same terms as one in front of an OpenAI-compatible service
   (dcn-2612081302171306). A runner's model route (`runner.<name>.model`, a
   request's model, `runner.local_servers`) to a block whose kind is not
-  `openai` is refused when the configuration is read, naming the kind: a runner
-  agent carries its own harness configuration, which cannot honour the block's
-  key header and pinned address (dcn-2612081252049465).
+  `openai` is refused before any runner is launched, naming the kind: a
+  runner's own model and a local server's when the configuration is read, and a
+  request's model when its dispatch begins and again at the launch
+  (`admitModelFor`). A runner agent carries its own harness configuration, which
+  cannot honour the block's key header and pinned address (dcn-2612081252049465).
 
   `abcd ahoy connect <provider> --api vertex --project <project> [--location
   <location>] --model <model> --home <home>` writes such a block. The address

@@ -140,9 +140,9 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --key string                  the credential's name (default: the provider's name)
       --location string             with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4
       --model stringArray           a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models
-      --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first) the address is derived from
+      --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
-      --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false (default true)
+      --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value (default true)
 ```
 
 **Example:**

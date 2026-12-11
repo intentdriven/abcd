@@ -61,7 +61,7 @@ Surveyed on 2026-12-08 from Google's Vertex AI documentation (the express-mode A
 
 - resolved: Which of abcd's steps a Vertex key serves. Settled on 2026-12-08 by dcn-2612081252049465: the single-call steps only, behind a shared adapter seam; a runner route to a Vertex provider is refused, and the builder and reviewers on Gemini are the separate draft itd-2612081252093459.
 - resolved: What a Vertex call's receipt says about cost. Settled on 2026-12-08 by dcn-2612081302100738: not reported, with no price table.
-- resolved: Whether a Vertex block's address may be hand-edited to a non-Google https gateway. Settled on 2026-12-08 by dcn-2612081302171306: yes, on the same terms as an OpenAI-compatible block; connect writes only Google's address.
+- resolved: Whether a Vertex block's address may be hand-edited to a non-Google https gateway. Settled on 2026-12-08 by dcn-2612081302171306: yes, on the same terms as an OpenAI-compatible block; connect writes only Google's address. Note of 2026-12-11: the shipped connect also takes a gateway's base URL of the Vertex shape in place of the project and location (adr-2612081302311943).
 
 ## Decisions
 

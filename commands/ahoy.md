@@ -1811,7 +1811,7 @@ elsewhere, say); `--env` stays open.
 <location>] --model <model> --home <home>`. The address is derived from the
 project and the location, `global` unless named: Vertex's global address for
 `global`, and the location's regional address otherwise. The project id is 6
-to 30 lower case letters, digits and `-`, a letter first; a multi-region
+to 30 lower case letters, digits and `-`, a letter first and no `-` last; a multi-region
 location (`us`, `eu`) is refused: set it up with `--api vertex --base-url
 https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`
 in place of `--project` and `--location`, which keeps the verification call. A
@@ -1825,7 +1825,8 @@ and the block is written with `"api": "vertex"` only when it succeeds. Relay
 the `api` and the derived `base_url` beside the rest of the result. The
 verification proves only that the address and the key answered; whether a key
 works for every model and location the person means to use is theirs to
-check.
+check. The `--providers` board shows such a block with `(api vertex)` after its
+name; an OpenAI-compatible block carries no mark.
 
 Run in a terminal (stdin, stdout and stderr all terminals) with no `--model`,
 the command lists the service's models with the key it holds: the pasted key,
