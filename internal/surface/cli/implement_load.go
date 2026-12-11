@@ -1098,6 +1098,15 @@ func raceClockText(res implement.WaitResult, timeout time.Duration) string {
 	return text
 }
 
+// runSlotsText is ", and the gate admits N at once (lowered for this run;
+// ...)" when this run lowered the preflights' count, "" otherwise.
+func runSlotsText(res implement.WaitResult) string {
+	if res.SlotsSource != implement.SlotsRun {
+		return ""
+	}
+	return ", and the gate admits " + slotsText(res)
+}
+
 // waitConditions names what holds the gate shut.
 func waitConditions(res implement.WaitResult) string {
 	var parts []string
@@ -1128,15 +1137,19 @@ func waitConditions(res implement.WaitResult) string {
 			}
 			parts = append(parts, part)
 		case implement.WaitOnPreflight:
-			parts = append(parts, pidsText(res.Preflights, "another make preflight is running", "make preflights are running"))
+			parts = append(parts, pidsText(res.Preflights, "another make preflight is running", "make preflights are running")+runSlotsText(res))
 		case implement.WaitOnWaiter:
 			if res.Gate == implement.GateNarrow {
-				parts = append(parts, fmt.Sprintf("the narrow runs' limit of %d is taken: %s", res.NarrowRuns,
+				limit := strconv.Itoa(res.NarrowRuns)
+				if res.NarrowSource == implement.SlotsRun {
+					limit += " (" + runLoweredText(implement.NarrowRunsKey) + ")"
+				}
+				parts = append(parts, fmt.Sprintf("the narrow runs' limit of %s is taken: %s", limit,
 					pidsText(res.Waiters, "a narrow run is running or queued ahead", "narrow runs are running or queued ahead")))
 				break
 			}
 			parts = append(parts, pidsText(res.Waiters, "another waiter is ahead in the queue or running its command",
-				"waiters are ahead in the queue or running their commands"))
+				"waiters are ahead in the queue or running their commands")+runSlotsText(res))
 		case implement.WaitOnWholeRun:
 			parts = append(parts, pidsText(res.Overdue, "a whole run has waited past its turn with a slot free", "whole runs have waited past their turn with a slot free")+
 				fmt.Sprintf(", so this narrow run stands aside, at most %s", implement.WaitNarrowYieldCap))
@@ -1208,6 +1221,8 @@ func pidsText(pids []int, one, many string) string {
 // where that was set.
 func slotsText(res implement.WaitResult) string {
 	switch res.SlotsSource {
+	case implement.SlotsRun:
+		return fmt.Sprintf("%d at once (%s)", res.Slots, runLoweredText(implement.PreflightSlotsKey))
 	case implement.SlotsEnv:
 		return fmt.Sprintf("%d at once, set by %s", res.Slots, implement.PreflightSlotsEnv)
 	case implement.SlotsMachine:
@@ -1216,8 +1231,18 @@ func slotsText(res implement.WaitResult) string {
 	return fmt.Sprintf("%d at once", res.Slots)
 }
 
+// runLoweredText is the note a limit lowered for this run carries (abcd
+// implement load limit), naming the command that puts the person's own value
+// back, so a value a session left behind is found from the waiting line.
+func runLoweredText(key string) string {
+	return "lowered for this run; abcd implement load limit " + key + " --reset"
+}
+
 // raceRunsSettingText says where the race runs' count was set.
 func raceRunsSettingText(res implement.WaitResult) string {
+	if res.RaceRunsSource == implement.SlotsRun {
+		return "(" + runLoweredText(implement.RaceRunsKey) + ")"
+	}
 	if res.RaceRunsSource == implement.SlotsEnv {
 		return "set by " + implement.RaceRunsEnv
 	}

@@ -13,7 +13,8 @@ import (
 // refused, waiting on the person (embargo/not-on-auto), and nothing is
 // written.
 func TestTriageRefusesTheTechnicalFacilitatorOffAuto(t *testing.T) {
-	for _, by := range []string{"technical-facilitator", " Technical-Facilitator "} {
+	for _, by := range []string{"technical-facilitator", " Technical-Facilitator ", "technical facilitator",
+		"technical_facilitator", "TF", "t.f.", "the technical facilitator", "TECHNICAL.FACILITATOR"} {
 		sd := seedStore(t)
 		before := sd.snapshot(t)
 		_, err := sd.triage(TriageRequest{Target: sd.issID, Verdict: VerdictVulnerability, By: by})
@@ -48,5 +49,20 @@ func TestTriageTakesTheTechnicalFacilitatorOnAuto(t *testing.T) {
 	sd2 := seedStore(t)
 	if _, err := sd2.triage(TriageRequest{Target: sd2.issID, Verdict: VerdictVulnerability, By: "Alice"}); err != nil {
 		t.Errorf("a person's verdict off auto: %v", err)
+	}
+}
+
+// TestFacilitatorNameCatchesTheObviousSpellingsOnly: the off-auto refusal is
+// a mistake filter (dcn-2612111730178396's fix round), so it catches the
+// name's obvious spellings and leaves a person's name alone.
+func TestFacilitatorNameCatchesTheObviousSpellingsOnly(t *testing.T) {
+	for by, want := range map[string]bool{
+		"technical-facilitator": true, "Technical Facilitator": true, "technical_facilitator": true,
+		"tf": true, "T F": true, "The Technical-Facilitator": true,
+		"Alice": false, "Tiffany": false, "Theodore": false, "facilitator": false, "": false,
+	} {
+		if got := IsFacilitatorName(by); got != want {
+			t.Errorf("IsFacilitatorName(%q) = %v, want %v", by, got, want)
+		}
 	}
 }

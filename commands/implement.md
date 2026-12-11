@@ -2690,6 +2690,15 @@ written whole, never in the person's file, and every reader of a limit (both
 gates, the narrow gate, the memory floor and a stage's `-p`) takes the safer of
 the two, so a value written past the person's by any means is never read past
 it, and a run state that cannot be read leaves the person's value in force.
+Each value carries when it was set (`set_at`) and lapses a day later, when the
+gate reads the person's value again, so one a session left behind does not
+hold the gate low for good; a value stamped in the future is ignored too. The
+waiting line names a count lowered for the run, as `N at once (lowered for this
+run; abcd implement load limit <key> --reset)` (dcn-2612112016475223).
+
+The verb is open in every `facilitator.mode`, auto or not: it moves a limit
+only the safer way, so the worst it does is slow the gate until the value
+lapses or is reset.
 
 Bare, it lists each limit: the person's value, the run's when one is set, and
 the one the gate reads. With a key and a value it moves that limit; a value

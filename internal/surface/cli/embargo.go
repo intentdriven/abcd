@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -344,8 +343,10 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			"same call: the dry run makes every check the triage makes and names the record's move, the draft\n" +
 			"and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran\n" +
 			"within the last " + receipt.BoundText + " over the same files. The verdict stays yours, unless\n" +
-			"facilitator.mode is auto: then an agent records it with --by " + embargo.TechnicalFacilitator + ", a name\n" +
-			"refused (exit 3) while the mode is not auto.",
+			"facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records\n" +
+			"it with --by " + embargo.TechnicalFacilitator + ", a name refused (exit 3) while the mode is not auto.\n" +
+			"That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious\n" +
+			"spellings (any case, spaces or underscores for the hyphen, tf) are caught.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo triage"
@@ -356,11 +357,12 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			req := embargo.TriageRequest{Home: home, RepoRoot: root, Target: args[0], Verdict: args[1],
 				By: by, Reason: reason, ExistsWithout: existsWithout, CannotHelp: cannotHelp}
 			// The mode is read only for the technical facilitator's name, the one
-			// --by it decides (dcn-2612111730178396).
-			if strings.EqualFold(strings.TrimSpace(by), embargo.TechnicalFacilitator) {
-				ctx, cancel := context.WithTimeout(owedContext(cmd), decideReadTimeout)
-				req.FacilitatorAuto = decideFacilitatorAuto(ctx, root)
-				cancel()
+			// --by it decides (dcn-2612111730178396), and as the merge gate
+			// reads it: origin's default branch just fetched, never a ref this
+			// checkout holds, a failed read counting as human. The dry run and
+			// the real run both come through here, so they read it alike.
+			if embargo.IsFacilitatorName(by) {
+				req.FacilitatorAuto = fetchedAuto(root)
 			}
 			// The real run plans first, so it refuses exactly as its dry run
 			// did, then stands on the dry run's receipt, kept in abcd's home

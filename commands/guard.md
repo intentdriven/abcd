@@ -1,7 +1,7 @@
 ---
 name: guard
 description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | settings [--base <ref>] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
+argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -201,25 +201,33 @@ question.
 ## `settings` — may an agent commit this settings change
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" guard settings --json [--base <ref>]
+"${CLAUDE_PLUGIN_ROOT}/abcd" guard settings --json
 ```
 
 Run it before committing any change to the repository's `.abcd/config.json`.
-It compares the working tree's file with the one `--base` holds (by default
-origin's default branch as this checkout last fetched it), key by key, and
-writes nothing. Under `facilitator.mode` auto an agent may commit the change
-when every change in it is stricter (dcn-2612111730178396): a check turned on
-(`outbound.forge`, `outbound.hook`, `outbound.declare_mentions`), a required
-reviewer added (`review.reviewers`), or a limit lowered (`load.*`,
-`consistency.max_request_bytes`). A change that loosens anything, touches a
-choice (`facilitator`, `oracle`, providers, keys, dogfood, trusted roots,
-`github`, `repo`, `sessions`) or whose direction abcd cannot tell, a key it
-does not know or a limit set or taken out, is the person's, and so is every
-change while the mode is not auto: it exits 3 (`guard/settings-person`), and
-`changes` names each with its `direction` and `why`. No change, or one an agent
-may commit (`agent_may_commit`), exits 0. Take the person's changes out of the
-commit, or queue them for the person. A ruleset and GitHub's own settings are
-not judged here: `ahoy remote apply` stays the person's.
+It judges the staged file, or the working tree's when nothing is staged,
+against the one the default branch held where this branch left it: the
+merge-base of `HEAD` with origin's default branch, fetched at the time as the
+merge gate fetches it. It reads `facilitator.mode` there too, never from a ref
+this checkout holds, and origin that cannot be asked leaves the change the
+person's. It writes nothing. Under `facilitator.mode` auto an agent may commit
+the change when every change in it is stricter (dcn-2612111730178396,
+dcn-2612112016461400): a check turned on (`outbound.forge`, `outbound.hook`,
+`outbound.declare_mentions`) or a load limit lowered (`load.*`). A change that
+loosens anything, touches a choice (`facilitator`, `oracle`, providers, keys,
+`review`, whose reviewers are model classes, dogfood, trusted roots, `github`,
+`repo`, `sessions`) or whose direction abcd cannot tell (a key it does not
+know, such as `consistency.max_request_bytes`, whose lowering narrows what the
+audit reads; a limit set or taken out; a key holding a dot) is the person's,
+and so is every change while the mode is not auto: it exits 3
+(`guard/settings-person`), and `changes` names each with its `direction` and
+`why`. No change, or one an agent may commit (`agent_may_commit`), exits 0.
+Take the person's changes out of the commit, or queue them for the person.
+
+The check advises; it does not enforce. Nothing at land runs it, so an agent
+that skips it is not stopped there (iss-2612112016576942). A ruleset and
+GitHub's own settings are not judged here: `ahoy remote apply` stays the
+person's.
 
 ## `hook` — the host adapter
 
@@ -2121,7 +2129,7 @@ quoted-delimiter heredoc shown above.
 - `abcd guard question [<file>|-] [flags]`
   - An example call is `abcd guard question draft.json`.
   - Nothing usually follows: a clean draft is handed to the host's question tool; no abcd command follows it.
-- `abcd guard settings [--base <ref>] [flags]`
+- `abcd guard settings [flags]`
   - An example call is `abcd guard settings`.
   - Nothing usually follows: an agent commits the change only when the check exits 0; otherwise it is the person's, and no abcd command follows.
 <!-- /generated -->

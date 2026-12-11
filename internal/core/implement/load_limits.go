@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/machineload"
@@ -31,6 +32,12 @@ import (
 // tool's included, is never read past it, and a run state that cannot be read
 // is read past as absent: the person's value applies, which is never looser.
 //
+// Each value carries when it was set, and one set more than RunLimitTTL ago,
+// or stamped in the future, is ignored, so a value a session left behind does
+// not hold the gate below the person's figure for good. This verb is open in
+// every facilitator mode: it moves only the safer way, so the worst it does
+// is slow the gate until the value lapses or is reset.
+//
 // A choice, as opposed to a limit, is never movable: providers, keys, oracle
 // routes, facilitator.mode, dogfood and trusted roots (runChoiceKeys).
 
@@ -43,11 +50,33 @@ const maxRunLimitsBytes = 4 << 10
 // runLimitsSchema is the run state's schema_version.
 const runLimitsSchema = 1
 
+// RunLimitTTL is how long a run's value holds after it was set: past it the
+// value is ignored and the person's applies.
+const RunLimitTTL = 24 * time.Hour
+
+// runLimitSkew is how far in the future a value's set_at may stand, for a
+// clock stepped back, before the value is read as malformed and ignored.
+const runLimitSkew = 5 * time.Minute
+
+// runLimitNow is the clock the run state is stamped and judged by.
+var runLimitNow = time.Now
+
 // runLimitsDoc is the run state on disk: each limit's effective value as
-// text, keyed by the configuration key it moves.
+// text, and when it was set, keyed by the configuration key it moves.
 type runLimitsDoc struct {
-	SchemaVersion int               `json:"schema_version"`
-	Limits        map[string]string `json:"limits"`
+	SchemaVersion int                      `json:"schema_version"`
+	Limits        map[string]runLimitEntry `json:"limits"`
+}
+
+// runLimitEntry is one limit's run value and when it was set.
+type runLimitEntry struct {
+	Value string    `json:"value"`
+	SetAt time.Time `json:"set_at"`
+}
+
+// live reports whether the entry still holds at now.
+func (e runLimitEntry) live(now time.Time) bool {
+	return !e.SetAt.IsZero() && !e.SetAt.After(now.Add(runLimitSkew)) && now.Sub(e.SetAt) < RunLimitTTL
 }
 
 // runLimitSpec is one movable limit: rank orders its values, the lower the
@@ -154,7 +183,9 @@ type RunLimitView struct {
 	What      string `json:"what"`
 	Person    string `json:"person"`
 	Effective string `json:"effective,omitempty"`
-	Applies   string `json:"applies"`
+	// Until is when the run's value lapses, set with Effective.
+	Until   *time.Time `json:"until,omitempty"`
+	Applies string     `json:"applies"`
 }
 
 // RunLimitResult is a move made: the limit as it now reads, and the file.
@@ -179,16 +210,17 @@ func isChoice(key string) bool {
 	return slices.Contains(runChoiceKeys, key) || slices.Contains(runChoiceKeys, head)
 }
 
-// readRunLimits reads the run state under home: absent is empty; one that is
-// not a regular file this account owns that no one else can write, within
-// its cap, or that does not parse, is an error.
-func readRunLimits(home string) (map[string]string, error) {
+// readRunLimits reads the run state under home, keeping only the values that
+// still hold (runLimitEntry.live): absent is empty; one that is not a regular
+// file this account owns that no one else can write, within its cap, or that
+// does not parse, is an error.
+func readRunLimits(home string) (map[string]runLimitEntry, error) {
 	raw, why, err := fsutil.ReadHomeDeclaration(home, abcdhome.Rel(RunLimitsFileRel), maxRunLimitsBytes)
 	switch why {
 	case fsutil.DeclarationOK:
 	case fsutil.DeclarationAbsent:
 		if err == nil || errors.Is(err, fs.ErrNotExist) {
-			return map[string]string{}, nil
+			return map[string]runLimitEntry{}, nil
 		}
 		return nil, fmt.Errorf("%s cannot be read: %v", abcdhome.Display(RunLimitsFileRel), err)
 	default:
@@ -199,10 +231,15 @@ func readRunLimits(home string) (map[string]string, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, fmt.Errorf("%s does not parse: %v", abcdhome.Display(RunLimitsFileRel), err)
 	}
-	if doc.Limits == nil {
-		doc.Limits = map[string]string{}
+	now := runLimitNow()
+	live := map[string]runLimitEntry{}
+	for k, e := range doc.Limits {
+		if e.live(now) {
+			e.Value = strings.TrimSpace(e.Value)
+			live[k] = e
+		}
 	}
-	return doc.Limits, nil
+	return live, nil
 }
 
 // runValue is the run's effective value of key under home, if one is set and
@@ -216,8 +253,8 @@ func runValue(home, key string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	v, ok := limits[key]
-	return strings.TrimSpace(v), ok
+	e, ok := limits[key]
+	return e.Value, ok
 }
 
 // runCeiling is the run's effective value of key as a whole number of one or
@@ -235,16 +272,17 @@ func runCeiling(home, key string) (int, bool) {
 }
 
 // view is spec's limit as it reads under home.
-func (s runLimitSpec) view(getenv func(string) string, home string, limits map[string]string) (RunLimitView, error) {
+func (s runLimitSpec) view(getenv func(string) string, home string, limits map[string]runLimitEntry) (RunLimitView, error) {
 	pv, pr, err := s.person(getenv, home)
 	if err != nil {
 		return RunLimitView{}, err
 	}
 	v := RunLimitView{Key: s.key, What: s.what, Person: pv, Applies: pv}
-	if eff, ok := limits[s.key]; ok {
-		v.Effective = eff
-		if r, err := s.rank(eff); err == nil && r < pr {
-			v.Applies = eff
+	if e, ok := limits[s.key]; ok {
+		until := e.SetAt.Add(RunLimitTTL)
+		v.Effective, v.Until = e.Value, &until
+		if r, err := s.rank(e.Value); err == nil && r < pr {
+			v.Applies = e.Value
 		}
 	}
 	return v, nil
@@ -314,7 +352,7 @@ func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 				key, value, pv, spec.what),
 				fmt.Sprintf("name %s or a safer value; only the person raises their own, in %s", pv, abcdhome.Display("config.json"))))
 		}
-		limits[key] = value
+		limits[key] = runLimitEntry{Value: value, SetAt: runLimitNow().UTC()}
 	}
 	if err := writeRunLimits(req.Home, limits); err != nil {
 		return RunLimitResult{}, err
@@ -338,7 +376,7 @@ func runLimitKeys() []string {
 // writeRunLimits replaces the run state atomically, owner-only, creating its
 // folder owner-only. Two moves at once can lose one of them, which leaves
 // that limit at the person's value: never looser than they set.
-func writeRunLimits(home string, limits map[string]string) error {
+func writeRunLimits(home string, limits map[string]runLimitEntry) error {
 	data, err := json.MarshalIndent(runLimitsDoc{SchemaVersion: runLimitsSchema, Limits: limits}, "", "  ")
 	if err != nil {
 		return err

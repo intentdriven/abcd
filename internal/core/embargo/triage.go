@@ -20,7 +20,25 @@ import (
 // recorded under this name so the store says it was not a person's. Off auto
 // the name is refused, waiting on the person (embargo/not-on-auto): the
 // verdict stays theirs. A person's own name is taken in either mode.
+//
+// The refusal is a mistake filter, not a boundary: --by is free text, so an
+// agent that writes a person's name is not stopped by it. It catches the
+// obvious spellings of the name (IsFacilitatorName), never every one.
 const TechnicalFacilitator = "technical-facilitator"
+
+// IsFacilitatorName reports whether by is an obvious spelling of
+// TechnicalFacilitator: any case, with spaces, hyphens, underscores or dots
+// between the words, a leading "the", or the initials "tf".
+func IsFacilitatorName(by string) bool {
+	var b strings.Builder
+	for _, r := range strings.ToLower(by) {
+		if r >= 'a' && r <= 'z' {
+			b.WriteRune(r)
+		}
+	}
+	key := strings.TrimPrefix(b.String(), "the")
+	return key == "technicalfacilitator" || key == "tf"
+}
 
 // TriageRequest records one verdict on one advisory the store holds. Target
 // is the private record's iss-N or the advisory's GHSA id. By names who
@@ -115,7 +133,7 @@ func triageFields(req TriageRequest) (reason string, err error) {
 	if by == "" {
 		return "", refuse("a verdict needs who decided it; nothing was written", `pass --by "<name>"`)
 	}
-	if strings.EqualFold(by, TechnicalFacilitator) && !req.FacilitatorAuto {
+	if IsFacilitatorName(by) && !req.FacilitatorAuto {
 		return "", refusal.Wrap(refusal.EmbargoNotOnAuto, refuse("a verdict recorded as the technical facilitator's is an agent's, and the technical facilitator is not on auto, so the verdict is the person's; nothing was written",
 			`ask the person for their verdict and pass --by "<their name>"`))
 	}
@@ -170,7 +188,7 @@ func storeWrite(root string, w dryrun.Write) dryrun.Write {
 // and the technical facilitator's in its one spelling.
 func triageBy(by string) string {
 	by = strings.TrimSpace(by)
-	if strings.EqualFold(by, TechnicalFacilitator) {
+	if IsFacilitatorName(by) {
 		return TechnicalFacilitator
 	}
 	return by

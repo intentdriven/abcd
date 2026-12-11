@@ -606,7 +606,11 @@ exits 2 (`implement/limit-not-movable`). The value lives in abcd's run state,
 person's `config.json`, and every reader of a limit takes the safer of the two,
 so the gate reads min(the person's ceiling, the run's) and the floor that shuts
 sooner. A value written past the person's by any means is never read past it,
-and a run state that cannot be read leaves the person's value in force.
+and a run state that cannot be read leaves the person's value in force. Each
+value carries when it was set and lapses a day later, and the waiting line
+names a value lowered for the run with the command that resets it
+(dcn-2612112016475223). The sub-verb is open in every facilitator mode, since
+it moves a limit only the safer way.
 
 ## The implement loop
 

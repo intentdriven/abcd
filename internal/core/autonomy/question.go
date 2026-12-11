@@ -24,6 +24,8 @@ var personOnlyActs = []string{
 	"an embargo close's `--approve <digest>`, passed only after the person has read the text and said yes in their own session: never supply it on your own",
 	triageAct,
 	handBackAct,
+	settingsAct,
+	choicesAct,
 	"the confirmed apply verb for remote configuration",
 	"a release sign-off: a cut, or a step of one, that asks for the person by name, or that no standing instruction of theirs allows (a standing permission for automatic cuts stands, and the away mode adds none)",
 	"publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work as this route allows",
@@ -36,6 +38,17 @@ var personOnlyActs = []string{
 	"any other act a command page or a brief invariant names as the person's",
 }
 
+// settingsAct and choicesAct say whose a settings change is, in either mode
+// (dcn-2612111730178396's fix round): off auto a committed change to the
+// settings file is the person's, and under auto the stricter-only allowance
+// in autoJudgementLine replaces that line; every choice stays the person's in
+// both modes. Lowering a machine limit for a run is open in both, since it
+// only ever moves the safer way.
+const (
+	settingsAct = "a committed change to .abcd/config.json, which is the person's while the technical facilitator is not on auto (lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way)"
+	choicesAct  = "every choice, in either mode: a provider, a key, a route or a reviewer's model class, facilitator.mode itself, the dogfood opt-in, the trusted roots, and the person's own settings file"
+)
+
 // triageAct and handBackAct are the two judgement calls the person-only list
 // carries only while the technical facilitator is not on auto: under auto an
 // agent takes both, recorded as the technical facilitator's
@@ -45,7 +58,7 @@ const (
 	triageAct          = "the embargo triage verdict, which is the person's decision while the technical facilitator is not on auto"
 	handBackAct        = "the drain's hand-back, which is a person's decision while the technical facilitator is not on auto"
 	autoJudgementGrant = "The technical facilitator is on auto, and auto grants the embargo triage verdict and the drain's hand-back"
-	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter, and move a machine limit only the safer way with `abcd implement load limit`; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
+	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
 )
 
 // humanLandingAct is the person-only list's landing line while the technical
@@ -78,7 +91,7 @@ func QuestionRoute(auto bool) string {
 	b.WriteString("Route the question by the act it asks about, not by its chip.\n")
 	b.WriteString("Queue it with `abcd mode queue \"<step>\"` for the person's return, and carry on with other work, when it asks about an act only the person may approve:\n")
 	for _, a := range personOnlyActs {
-		if auto && (a == triageAct || a == handBackAct) {
+		if auto && (a == triageAct || a == handBackAct || a == settingsAct) {
 			continue
 		}
 		b.WriteString("- " + a + ";\n")

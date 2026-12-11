@@ -33,7 +33,12 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 			"with exit 2 (implement/limit-past-person), writing nothing. A choice is never\n" +
 			"moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted\n" +
 			"roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).\n" +
-			"--reset takes the key out of the run state, so your value applies.",
+			"--reset takes the key out of the run state, so your value applies.\n\n" +
+			"A run value lapses a day after it was set, and the gate then reads yours again,\n" +
+			"so one a session left behind does not hold the gate low for good; the waiting\n" +
+			"line names a value lowered for the run. The verb is open in every\n" +
+			"facilitator.mode: it moves only the safer way, so the worst it does is slow\n" +
+			"the gate until the value lapses or is reset.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case reset && len(args) != 1:
@@ -93,6 +98,10 @@ func renderRunLimits(w io.Writer, views []implement.RunLimitView) {
 		if v.Effective != "" {
 			run = "run " + v.Effective
 		}
-		fmt.Fprintf(w, "  %s\n", wholeField(wf, fmt.Sprintf("%s: yours %s, %s, the gate reads %s (%s)", v.Key, v.Person, run, v.Applies, v.What)))
+		what := v.What
+		if v.Until != nil {
+			what += "; the run's value lapses " + v.Until.Local().Format("2 Jan 15:04")
+		}
+		fmt.Fprintf(w, "  %s\n", wholeField(wf, fmt.Sprintf("%s: yours %s, %s, the gate reads %s (%s)", v.Key, v.Person, run, v.Applies, what)))
 	}
 }

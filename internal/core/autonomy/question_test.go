@@ -141,3 +141,34 @@ func TestAwayRouteUnderAutoGrantsTriageAndHandBack(t *testing.T) {
 		t.Errorf("with the mode not auto the route carries the auto grant:\n%s", human)
 	}
 }
+
+// TestAwayRouteNamesSettingsAndChoicesInEitherMode (dcn-2612111730178396's
+// fix round): off auto the person-only list names a committed settings change
+// as the person's, and under auto the stricter-only allowance replaces that
+// line; every choice is listed in both modes, and lowering a machine limit for
+// a run is said to be open in both.
+func TestAwayRouteNamesSettingsAndChoicesInEitherMode(t *testing.T) {
+	auto, human := QuestionRoute(true), QuestionRoute(false)
+	const settings = "a committed change to .abcd/config.json, which is the person's"
+	if !strings.Contains(human, settings) {
+		t.Errorf("with the mode not auto the route does not name a settings change as the person's:\n%s", human)
+	}
+	if strings.Contains(auto, settings) {
+		t.Errorf("under auto the route still lists every settings change as the person's:\n%s", auto)
+	}
+	if !strings.Contains(auto, "only when `abcd guard settings` passes it as stricter") {
+		t.Errorf("under auto the route does not carry the stricter-only allowance:\n%s", auto)
+	}
+	for _, route := range []string{auto, human} {
+		for _, want := range []string{"every choice, in either mode", "a reviewer's model class", "facilitator.mode itself", "the dogfood opt-in", "the trusted roots"} {
+			if !strings.Contains(route, want) {
+				t.Errorf("the route does not say %q:\n%s", want, route)
+			}
+		}
+	}
+	for _, route := range []string{auto, human} {
+		if !strings.Contains(route, "`abcd implement load limit` is open in either mode") {
+			t.Errorf("the route does not say a run's limit may be lowered in either mode:\n%s", route)
+		}
+	}
+}

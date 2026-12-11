@@ -2389,15 +2389,7 @@
       "path": "abcd guard settings",
       "hidden": false,
       "sentence": "Say whether an agent may commit the change to .abcd/config.json: Writes nothing; refuses with exit 3 a change that loosens anything, or any change off auto.",
-      "flags": [
-        {
-          "name": "base",
-          "shorthand": "",
-          "type": "string",
-          "required": false,
-          "hidden": false
-        }
-      ]
+      "flags": []
     },
     {
       "path": "abcd history",

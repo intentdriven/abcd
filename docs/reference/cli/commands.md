@@ -2579,8 +2579,10 @@ A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> 
 same call: the dry run makes every check the triage makes and names the record's move, the draft
 and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran
 within the last 30 minutes over the same files. The verdict stays yours, unless
-facilitator.mode is auto: then an agent records it with --by technical-facilitator, a name
-refused (exit 3) while the mode is not auto.
+facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records
+it with --by technical-facilitator, a name refused (exit 3) while the mode is not auto.
+That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious
+spellings (any case, spaces or underscores for the hyphen, tf) are caught.
 
 **Flags:**
 
@@ -3191,28 +3193,26 @@ abcd guard question draft.json
 
 Say whether an agent may commit the change to .abcd/config.json: Writes nothing; refuses with exit 3 a change that loosens anything, or any change off auto.
 
-**Usage:** `abcd guard settings [--base <ref>] [flags]`
+**Usage:** `abcd guard settings`
 
 Say whether an agent may commit the change to this checkout's .abcd/config.json.
 
-It compares the working tree's file with the one --base holds (by default
-origin's default branch as this checkout last fetched it) key by key. Under
-facilitator.mode auto an agent may commit a change in which every change is
-stricter: a check turned on (outbound.forge, outbound.hook,
-outbound.declare_mentions), a required reviewer added (review.reviewers), or a
-limit lowered (load.*, consistency.max_request_bytes). A change that loosens
-anything, touches a choice (facilitator, oracle, providers, keys, dogfood,
-trusted roots, github, repo, sessions) or whose direction cannot be told is the
-person's, and so is every change while the mode is not auto: exit 3
-(guard/settings-person), naming each change and why. No change, or one an
-agent may commit, exits 0. It writes nothing. Rulesets and GitHub's own
-settings are not judged here: they stay the person's.
+It judges the staged file, or the working tree's when nothing is staged, against
+the one the default branch held where this branch left it: the merge-base of
+HEAD with origin's default branch, fetched now as the merge gate fetches it,
+and it reads facilitator.mode there too. Origin that cannot be asked leaves
+the change the person's. Under facilitator.mode auto an agent may commit a
+change in which every change is stricter: a check turned on (outbound.forge,
+outbound.hook, outbound.declare_mentions) or a load limit lowered (load.*). A
+change that loosens anything, touches a choice (facilitator, oracle,
+providers, keys, review, dogfood, trusted roots, github, repo, sessions) or
+whose direction cannot be told is the person's, and so is every change while
+the mode is not auto: exit 3 (guard/settings-person), naming each change and
+why. No change, or one an agent may commit, exits 0. It writes nothing.
 
-**Flags:**
-
-```
-      --base string   the commit to compare with (default: origin's default branch as last fetched)
-```
+It advises an agent that asks; nothing at land runs it, so it does not
+enforce. Rulesets and GitHub's own settings are not judged here: they stay
+the person's.
 
 **Example:**
 
@@ -4117,6 +4117,12 @@ with exit 2 (implement/limit-past-person), writing nothing. A choice is never
 moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted
 roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).
 --reset takes the key out of the run state, so your value applies.
+
+A run value lapses a day after it was set, and the gate then reads yours again,
+so one a session left behind does not hold the gate low for good; the waiting
+line names a value lowered for the run. The verb is open in every
+facilitator.mode: it moves only the safer way, so the worst it does is slow
+the gate until the value lapses or is reset.
 
 **Flags:**
 

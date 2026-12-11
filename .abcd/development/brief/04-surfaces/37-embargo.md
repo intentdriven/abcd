@@ -93,7 +93,10 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   technical facilitator is not on auto; under auto it is the technical
   facilitator's, an agent recording it under the technical facilitator's
   name, which the verb refuses with exit 3 (`embargo/not-on-auto`) off auto
-  (dcn-2612111730178396).
+  (dcn-2612111730178396). The mode is read as the merge gate reads it, from
+  origin's default branch fetched at the time, and the refusal is a mistake
+  filter, catching the name's obvious spellings, since who decided is free
+  text (dcn-2612112016378189).
 - **fixed** records the commits that fix an advisory judged a vulnerability
   and neither closed nor published, in the store's state and nowhere else, so
   the link from a fix to its advisory never reaches the public ledger or the

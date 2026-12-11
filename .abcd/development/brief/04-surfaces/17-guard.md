@@ -48,16 +48,22 @@ prevent. It takes no positional argument. The hook adapter reads a host hook
 payload and maps the same decision onto the host's block/allow protocol; it is
 wired from `hooks/hooks.json` rather than typed.
 
-The settings check judges a change to the committed `.abcd/config.json` against a base
-commit (origin's default branch as last fetched, by default), key by key, and
-writes nothing (dcn-2612111730178396). Under `facilitator.mode` auto an agent
-may commit the change when every change is stricter: a check turned on, a
-required reviewer added, a limit lowered. A change that loosens anything,
-touches a choice or whose direction cannot be told is the person's, and so is
-every change off auto: exit 3 (`guard/settings-person`), naming each change and
-why. The direction table (`internal/core/settingsdir`) can only hand a change
-back, never wave an unknown key through. Rulesets and GitHub's own settings
-are not judged: they stay the person's.
+The settings check judges the `.abcd/config.json` about to be committed (the
+staged file, or the working tree's when nothing is staged) against the one the
+default branch held where the branch left it, the merge-base with origin's
+default branch fetched at the time, key by key, and writes nothing
+(dcn-2612111730178396, dcn-2612112016461400). It reads the facilitator's mode
+as the merge gate does, from that fetch, never from a ref the checkout holds,
+and the caller cannot name another base. Under `facilitator.mode` auto an agent
+may commit the change when every change is stricter: a check turned on or a
+load limit lowered. A change that loosens anything, touches a choice (the
+reviewers' model classes among them) or whose direction cannot be told is the
+person's, and so is every change off auto: exit 3 (`guard/settings-person`),
+naming each change and why. The direction table (`internal/core/settingsdir`)
+can only hand a change back, never wave an unknown key through, and a key
+holding a dot is refused as unreadable. The check advises and does not
+enforce: nothing at land runs it (iss-2612112016576942). Rulesets and GitHub's
+own settings are not judged: they stay the person's.
 
 Bare `abcd guard` renders the registry in force: how many hazards it refuses
 and how many it warns about, a warning when the guard is switched off or the
@@ -1733,8 +1739,6 @@ Sub-verbs: none.
 
 Sub-verbs: none.
 
-| Flag | Type |
-|---|---|
-| `--base` | string |
+Flags: none.
 
 <!-- surface-appendix:end -->
