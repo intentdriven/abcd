@@ -226,11 +226,16 @@ func (s *driveScreen) stopRunLocked(now time.Time) {
 	s.logLine(now, driveLine+"the person asked "+run.Run+" ("+issue+") to stop from the drive's screen; it stops at its next step")
 }
 
-// driveLogMost is the most of the log's tail the screen reads into its pager,
-// and driveLogKeep the most lines it keeps of it.
+// driveLogMost is the most of the log's tail the screen reads into its pager
+// at once; driveLogKeep and driveLogBytes the most lines, and bytes, it keeps
+// of it; driveLogHostLine the longest line it judges for words written for a
+// host session (loop.HostFree), a longer one shown as it stands, masked as
+// every line of the view is.
 const (
-	driveLogMost = 1 << 20
-	driveLogKeep = 20000
+	driveLogMost     = 1 << 20
+	driveLogKeep     = 20000
+	driveLogBytes    = 4 << 20
+	driveLogHostLine = 4096
 )
 
 // openLogLocked opens the log view on the drive's log, its path parts the
@@ -261,10 +266,7 @@ func (s *driveScreen) refreshLogLocked() {
 	if whole {
 		s.logLines = lines
 	} else {
-		s.logLines = append(s.logLines, lines...)
-	}
-	if len(s.logLines) > driveLogKeep {
-		s.logLines = append([]string(nil), s.logLines[len(s.logLines)-driveLogKeep:]...)
+		s.logLines = driveKeepLog(append(s.logLines, lines...))
 	}
 	s.logSize = next
 	s.board.LogLines(s.logLines)
@@ -329,15 +331,29 @@ func driveReadLog(root, rel, run string, from int64) (lines []string, next int64
 		}
 		lines = append(lines, driveHostFreeLogLine(l))
 	}
-	if len(lines) > driveLogKeep {
-		lines = lines[len(lines)-driveLogKeep:]
+	return driveKeepLog(lines), next, whole
+}
+
+// driveKeepLog is the last of lines the log view keeps: at most driveLogKeep
+// lines and driveLogBytes bytes, in a slice of its own where it drops any.
+func driveKeepLog(lines []string) []string {
+	from, size := len(lines), 0
+	for from > 0 && len(lines)-from < driveLogKeep && size+len(lines[from-1]) <= driveLogBytes {
+		from--
+		size += len(lines[from])
 	}
-	return lines, next, whole
+	if from == 0 {
+		return lines
+	}
+	return append([]string(nil), lines[from:]...)
 }
 
 // driveHostFreeLogLine is one line of the drive's log as its view shows it:
 // its stamp as written, and its words through loop.HostFree.
 func driveHostFreeLogLine(l string) string {
+	if len(l) > driveLogHostLine {
+		return l
+	}
 	if head, rest, ok := strings.Cut(l, " "); ok {
 		if _, err := time.Parse(time.RFC3339, head); err == nil {
 			return head + " " + loop.HostFree(rest)

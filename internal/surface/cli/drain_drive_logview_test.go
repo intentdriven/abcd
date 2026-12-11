@@ -108,3 +108,50 @@ func TestTheLogViewNeverWaitsOnAFIFO(t *testing.T) {
 		t.Fatalf("the log view over a FIFO:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 }
+
+// However long the log view stays open on a growing log, it keeps at most
+// driveLogBytes of it, the newest lines.
+func TestTheLogViewKeepsAtMostItsBytes(t *testing.T) {
+	line := "2026-12-08T08:40:00Z " + strings.Repeat("x", 900) + "\n"
+	chunk := strings.Repeat(line, 1000)
+	s, _, path := logViewScreen(t, chunk)
+	s.typed([]byte("l"))
+	for i := range 5 {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.WriteString(chunk + "2026-12-08T08:41:00Z last of round " + string(rune('a'+i)) + "\n")
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		logViewRefresh(s)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	size := 0
+	for _, l := range s.logLines {
+		size += len(l)
+	}
+	if size > driveLogBytes {
+		t.Fatalf("the log view holds %d bytes, more than %d", size, driveLogBytes)
+	}
+	if n := len(s.logLines); n == 0 || !strings.HasSuffix(s.logLines[n-1], "last of round e") {
+		t.Fatal("the log view dropped the newest lines")
+	}
+}
+
+// A line longer than driveLogHostLine is shown as it stands, never judged
+// word by word under the screen's lock.
+func TestTheLogViewTakesALongLineAsItStands(t *testing.T) {
+	long := "2026-12-08T08:40:00Z run-2612030000000001 is left as it stands; `abcd implement step --run run-2612030000000001` claims it" +
+		strings.Repeat(", a", driveLogHostLine/3)
+	s, _, _ := logViewScreen(t, long+"\n")
+	s.typed([]byte("l"))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.logLines) != 1 || s.logLines[0] != long {
+		t.Fatalf("a long line was judged: %d lines, the first %.120q", len(s.logLines), s.logLines)
+	}
+}
