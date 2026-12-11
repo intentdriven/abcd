@@ -14,7 +14,7 @@
 
   Flags
     -h, --help  This help
-    --list      List the approval prompts that met nobody in the last 24 hours…
+    --list      List the steps queued for the person's return, oldest first…
     --json      Machine-readable JSON
 
   Run abcd explain mode
