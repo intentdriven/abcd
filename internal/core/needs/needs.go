@@ -20,8 +20,10 @@
 // This is a filter against mistakes, not a boundary (adr-42). It refuses what
 // it reads, and nothing in it can stop a program running on the person's own
 // account from editing a PATH, a home file or anything else that account can
-// write. The package reads bytes it is handed and the file system's metadata;
-// it never runs a program, never writes, and never reaches a network.
+// write. The package reads bytes it is handed, the file system's metadata and
+// the files it fingerprints; it never runs a program and never reaches a
+// network, and it writes only what the person's acts record (register.go): a
+// list entry and this computer's registrations and waivers.
 package needs
 
 import (
@@ -65,7 +67,7 @@ type Tool struct {
 	VersionFile string `json:"version_file,omitempty"`
 }
 
-// ListError is parseList's refusal of a document the strict decode would not
+// ListError is ParseList's refusal of a document the strict decode would not
 // read: one that is not one JSON document, holds a repeated key or a field the
 // grammar does not name, or a value of the wrong type. Its text is fixed,
 // because the decoder's names the key the repository wrote; Unwrap hands the
@@ -83,10 +85,10 @@ func (e *ListError) Error() string {
 // Unwrap is the decoder's own error, whose text may repeat the repository's.
 func (e *ListError) Unwrap() error { return e.err }
 
-// parseList reads a tool list from its bytes, refusing anything outside the
+// ParseList reads a tool list from its bytes, refusing anything outside the
 // grammar. The error names where the list is wrong and never repeats a value
 // it refused, since that value is a repository's text.
-func parseList(data []byte) (List, error) {
+func ParseList(data []byte) (List, error) {
 	var l List
 	if len(data) > MaxListBytes {
 		return List{}, fmt.Errorf("%s is %d bytes, over the %d a tool list may hold", ListPath, len(data), MaxListBytes)
@@ -101,17 +103,17 @@ func parseList(data []byte) (List, error) {
 	seen := map[string]bool{}
 	for i, tool := range l.Tools {
 		at := fmt.Sprintf("%s: tools[%d]", ListPath, i)
-		if err := checkName(tool.Name); err != nil {
+		if err := CheckName(tool.Name); err != nil {
 			return List{}, fmt.Errorf("%s: %w", at, err)
 		}
 		if seen[tool.Name] {
 			return List{}, fmt.Errorf("%s: %s is listed twice", at, tool.Name)
 		}
 		seen[tool.Name] = true
-		if err := checkReason(tool.Reason); err != nil {
+		if err := CheckReason(tool.Reason); err != nil {
 			return List{}, fmt.Errorf("%s (%s): %w", at, tool.Name, err)
 		}
-		if err := checkVersionFile(tool.Name, tool.VersionFile); err != nil {
+		if err := CheckVersionFile(tool.Name, tool.VersionFile); err != nil {
 			return List{}, fmt.Errorf("%s (%s): %w", at, tool.Name, err)
 		}
 	}
@@ -153,12 +155,12 @@ func isReserved(name string) bool {
 // production code never asks which names are reserved.
 func ReservedForTest(name string) bool { return isReserved(name) }
 
-// ErrReserved is checkName's answer for a name in the reserved set.
+// ErrReserved is CheckName's answer for a name in the reserved set.
 var ErrReserved = errors.New("reserved")
 
-// checkName refuses a name outside the grammar or in the reserved set. The
+// CheckName refuses a name outside the grammar or in the reserved set. The
 // error repeats the name only once it has passed the grammar.
-func checkName(name string) error {
+func CheckName(name string) error {
 	switch {
 	case name == "":
 		return errors.New("a tool needs a name")
@@ -190,10 +192,10 @@ func versionFiles(name string) []string {
 // gate's disk floor tells a repository's toolchain by (worktree.TrimForFloor).
 func VersionFiles(name string) []string { return versionFiles(name) }
 
-// checkVersionFile refuses a version file outside name's closed set. A tool
+// CheckVersionFile refuses a version file outside name's closed set. A tool
 // with a set must name one, since its version is what abcd checks it by; a
 // tool without one must name none.
-func checkVersionFile(name, file string) error {
+func CheckVersionFile(name, file string) error {
 	set := versionFileSets[name]
 	switch {
 	case len(set) == 0 && file == "":
@@ -211,14 +213,14 @@ func checkVersionFile(name, file string) error {
 // backtick or quote.
 const reasonPunct = ".,;:!?()[]-_+=%&#@*"
 
-// checkReason refuses a reason that is empty, over MaxReasonRunes, or holds a
+// CheckReason refuses a reason that is empty, over MaxReasonRunes, or holds a
 // character outside its allowlist: letters (unicode.IsLetter), decimal digits,
 // the space and reasonPunct, with no combining marks, so a decomposed accent
 // and a script written with vowel signs, as Devanagari is, are refused, and so
 // is a combining overlay that would draw a slash over a letter. So a reason
 // can describe a place in words but never carry a path to type, and it is
 // shown as data. The error never repeats it.
-func checkReason(reason string) error {
+func CheckReason(reason string) error {
 	if reason == "" {
 		return errors.New("a tool needs a reason: why the repository needs it")
 	}
