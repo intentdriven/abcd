@@ -344,10 +344,11 @@ func (w Wire) FailedStatus(l *Limits, resp *http.Response) (string, error) {
 	if err != nil || len(raw) > MaxErrorBodyBytes {
 		return "", w.Fail(msg + " (its body was cut off, so it is not quoted)")
 	}
-	if said := w.Scrubber.ProviderSaid(raw); said != "" {
+	said := w.Scrubber.ProviderSaid(raw)
+	if said != "" {
 		msg += ": " + said
 	}
-	return w.Scrubber.Scrub(string(raw)), &StatusError{Code: resp.StatusCode, err: w.Fail(msg)}
+	return w.Scrubber.Scrub(string(raw)), &StatusError{Code: resp.StatusCode, Said: said, err: w.Fail(msg)}
 }
 
 // StatusError is a call the service answered with a status other than 200:
@@ -358,7 +359,10 @@ func (w Wire) FailedStatus(l *Limits, resp *http.Response) (string, error) {
 type StatusError struct {
 	Code       int
 	KeyRefused bool
-	err        error
+	// Said is what the service's answer gave as its reason, scrubbed, ""
+	// when it gave none that could be quoted.
+	Said string
+	err  error
 }
 
 func (e *StatusError) Error() string { return e.err.Error() }

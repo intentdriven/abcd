@@ -353,10 +353,16 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	body, err := c.wire().FailedStatus(l, resp)
 	keyRefused := keyRefusal(resp.StatusCode, body)
+	msg := err
 	if h := hint(resp.StatusCode, body); h != "" {
-		return modelapi.WithStatus(resp.StatusCode, keyRefused, errors.New(err.Error()+"; "+h))
+		msg = errors.New(err.Error() + "; " + h)
 	}
-	return modelapi.WithStatus(resp.StatusCode, keyRefused, err)
+	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
+	// The service's own reason, as the wire read it, stays with the status.
+	if st, ok := modelapi.Status(err); ok {
+		out.(*modelapi.StatusError).Said = st.Said
+	}
+	return out
 }
 
 // keyRefusal reports whether a refusal at status is the key's: 401, 403, or

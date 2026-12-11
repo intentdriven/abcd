@@ -58,6 +58,7 @@ type Listing struct {
 // ListError says why there is no list, in words a question can carry.
 type ListError struct {
 	NeedsKey bool   // the service answered 401 or 403
+	Status   int    // the HTTP status, 0 when the list got none
 	Reason   string // "answered not found", "answered with a redirect, which abcd never follows", ...
 	msg      string
 }
@@ -117,10 +118,10 @@ func (c *Client) fetchList(ctx context.Context) ([]byte, error) {
 			// The key went as the bearer token, so the service refused that
 			// key; telling the person it wants a key sends them away from
 			// the cause (iss-2612081237070593).
-			return nil, c.listFail(true, fmt.Sprintf("answered HTTP %d: it refused the key given, which is not valid for this "+
+			return nil, c.listFailStatus(resp.StatusCode, fmt.Sprintf("answered HTTP %d: it refused the key given, which is not valid for this "+
 				"service or not enabled for this API, or is restricted to other APIs or other callers", resp.StatusCode))
 		}
-		return nil, c.listFail(true, fmt.Sprintf("answered HTTP %d: it lists its models only for a key", resp.StatusCode))
+		return nil, c.listFailStatus(resp.StatusCode, fmt.Sprintf("answered HTTP %d: it lists its models only for a key", resp.StatusCode))
 	case http.StatusNotFound:
 		return nil, c.listFail(false, "answered not found")
 	default:
@@ -155,9 +156,7 @@ func (c *Client) decodeListing(raw []byte, keep func(string) bool) (Listing, err
 		var m struct {
 			ID      *string         `json:"id"`
 			Created json.RawMessage `json:"created"`
-			Arch    struct {
-				Output []string `json:"output_modalities"`
-			} `json:"architecture"`
+			Arch    json.RawMessage `json:"architecture"`
 		}
 		if json.Unmarshal(entry, &m) != nil || m.ID == nil || !c.usableID(*m.ID) || (keep != nil && !keep(*m.ID)) {
 			l.Dropped++
@@ -165,8 +164,15 @@ func (c *Client) decodeListing(raw []byte, keep func(string) bool) (Listing, err
 		}
 		// Only a model that puts out text can answer a step; a list that
 		// says what a model puts out is taken at its word, and one that
-		// says nothing keeps the model.
-		if m.Arch.Output != nil && !slices.Contains(m.Arch.Output, "text") {
+		// says nothing, or says it in a shape abcd does not read, keeps
+		// the model.
+		var arch struct {
+			Output []string `json:"output_modalities"`
+		}
+		if json.Unmarshal(m.Arch, &arch) != nil {
+			arch.Output = nil
+		}
+		if arch.Output != nil && !slices.Contains(arch.Output, "text") {
 			l.NotText++
 			continue
 		}
@@ -237,6 +243,14 @@ func (c *Client) listCallError(parent, lctx context.Context, err error) error {
 		return c.listFail(false, "could not be reached")
 	}
 	return c.listFail(false, "could not be reached: the connection failed before the list arrived")
+}
+
+// listFailStatus is listFail for a 401 or 403: the key, or the want of one,
+// with the status kept.
+func (c *Client) listFailStatus(status int, reason string) error {
+	err := c.listFail(true, reason)
+	err.(*ListError).Status = status
+	return err
 }
 
 // listFail is every listing failure: the reason scrubbed, and the error's
