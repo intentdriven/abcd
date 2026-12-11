@@ -641,6 +641,13 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	return yes, full, nil
 }
 
+// driveTypeAhead is how long after the start's key line appears a read is
+// taken as typed before it: what the terminal held when key mode began
+// reaches the reader at once, well inside it, and no person answers a
+// question that fast. An ENTER answers nothing here, so FreshFor needs no
+// second guard.
+const driveTypeAhead = 2 * drivekeys.EscWait
+
 // driveKeysLineGone, written with the cursor under the start's key line,
 // goes back up to it and deletes it, so the plan stays and the keys go.
 const driveKeysLineGone = "\x1b[1A\r\x1b[1M"
@@ -670,6 +677,9 @@ func driveAskKeys(w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen
 	defer a.onKeys(nil)
 	keys := drivekeys.NewReader(ask.NewKeyStream())
 	fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
+	// shown is when the key line last appeared: what was typed before it,
+	// which reaches the reader at once, is dropped (driveTypeAhead).
+	shown := time.Now()
 	// answer is what one read of keys came to: a decision, or none.
 	answer := func(r drivekeys.Read) (decided, start bool) {
 		if r.Unclean || r.Several {
@@ -688,6 +698,8 @@ func driveAskKeys(w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen
 				}
 				fmt.Fprintln(w)
 				fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
+				shown = time.Now()
+				return false, false
 			}
 		}
 		return false, false
@@ -702,6 +714,10 @@ func driveAskKeys(w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen
 		var got []drivekeys.Read
 		select {
 		case b := <-reads:
+			if time.Since(shown) < driveTypeAhead {
+				// Typed before the question appeared: never its answer.
+				continue
+			}
 			r := keys.Feed(b, time.Now())
 			if r.Overdue != nil {
 				got = append(got, *r.Overdue)

@@ -83,12 +83,32 @@ type Board struct {
 	// last key came, or the interrupt that opened the question.
 	asking bool
 	last   time.Time
+	// shown is when the screen drawn now appeared: a view opened or a
+	// question put over it, for FreshFor.
+	shown time.Time
+}
+
+// FreshFor is how long a screen just shown takes no ENTER: an ENTER
+// hammered at the screen before lands on the new one, and ten fast ENTERs
+// answer one prompt, not ten.
+const FreshFor = 300 * time.Millisecond
+
+// boardScreen is the screen the board draws, as far as a key can change it:
+// the view, the lane open, and any question or search over it.
+type boardScreen struct {
+	view                          View
+	open                          string
+	asking, confirming, searching bool
+}
+
+func (b *Board) screen() boardScreen {
+	return boardScreen{view: b.view, open: b.open, asking: b.asking, confirming: b.confirming, searching: b.log.searching}
 }
 
 // Ask opens the stop question at now, over whatever view is drawn: the
 // interrupt's way in, where the drive reads keys. It sets nothing.
 func (b *Board) Ask(now time.Time) {
-	b.asking, b.confirming, b.last = true, false, now
+	b.asking, b.confirming, b.last, b.shown = true, false, now, now
 }
 
 // StopKey reports whether name is a key that may set, make or withdraw a stop
@@ -200,8 +220,28 @@ func (b *Board) viewLines(f Frame, m *Model, head BoardHead, now time.Time, spin
 	return f.BoardLines(m, head, b.Selected(m, now), now, spin)
 }
 
-// Key takes one key's name for m at now and says what the drive must do.
+// Key takes one key's name for m at now and says what the drive must do. An
+// ENTER within FreshFor of a screen appearing is taken as typed at the
+// screen before, and does nothing.
 func (b *Board) Key(m *Model, name string, now time.Time) BoardAction {
+	if name == "RET" && !b.shown.IsZero() && !now.Before(b.shown) && now.Sub(b.shown) < FreshFor {
+		return BoardNone
+	}
+	before := b.screen()
+	a := b.key(m, name, now)
+	switch {
+	case b.screen() != before || a == BoardLog || a == BoardRunLog:
+		b.shown = now
+	case name != "RET":
+		// A key the screen took is the person at this screen: an ENTER
+		// after it is theirs too (a search typed, then found).
+		b.shown = time.Time{}
+	}
+	return a
+}
+
+// key is Key's work for every key it takes.
+func (b *Board) key(m *Model, name string, now time.Time) BoardAction {
 	soon := b.soon(now)
 	if b.asking {
 		switch name {

@@ -18,6 +18,9 @@ type keysApart struct {
 	keys [][]byte
 	mu   sync.Mutex
 	end  chan struct{}
+	// ahead is set where the first key was typed ahead of the question: it
+	// is read at once.
+	ahead bool
 }
 
 func newKeysApart(t *testing.T, keys ...string) *keysApart {
@@ -38,7 +41,12 @@ func (k *keysApart) Read(p []byte) (int, error) {
 	}
 	key := k.keys[0]
 	k.keys = k.keys[1:]
+	ahead := k.ahead
+	k.ahead = false
 	k.mu.Unlock()
+	if ahead {
+		return copy(p, key), nil
+	}
 	select {
 	case <-time.After(3 * drivekeys.EscWait):
 	case <-k.end:
@@ -61,6 +69,8 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 		{"ESC cancels", []string{"x", "?", "\x1b"}, 0, 1},
 		{"y starts", []string{"j", "y"}, 1, 0},
 		{"n cancels", []string{"n"}, 0, 0},
+		// A y typed before the question appeared is no answer to it.
+		{"typed ahead", []string{"y", "\x1b"}, 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newDriveWorld(t)
@@ -70,6 +80,7 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 			pinDriveWindow(t, 80)
 			keys := recordKeyMode(t)
 			input := newKeysApart(t, c.keys...)
+			input.ahead = c.name == "typed ahead"
 			wasInput := driveAnswerInput
 			t.Cleanup(func() { driveAnswerInput = wasInput })
 			driveAnswerInput = func(io.Reader) io.Reader { return input }
