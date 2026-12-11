@@ -234,10 +234,12 @@ type driveScreen struct {
 	// the start-up name (drivescreen.BoardHead).
 	until time.Time
 	head  drivescreen.BoardHead
-	// logRun is the run the open log view is of ("" for the drive's), and
-	// logSize the size of the log when it was last read.
-	logRun  string
-	logSize int64
+	// logRun is the run the open log view is of ("" for the drive's),
+	// logSize how far into the log it has read whole lines, and logLines
+	// the lines it holds of it.
+	logRun   string
+	logSize  int64
+	logLines []string
 	// laneStop takes the person's stop of one run, from its detail.
 	laneStop *loop.LaneStop
 	// stops is the drive's stops the keys apply (takeStops), nil where no

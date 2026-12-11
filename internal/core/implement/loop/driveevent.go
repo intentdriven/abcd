@@ -313,6 +313,15 @@ func hostFreeErr(err error) (said, detail string, host bool) {
 	return hostWords(err.Error())
 }
 
+// HostFree is a line of the drive's log as a screen may show it: the parts
+// naming a host session's command left out, as hostFreeNote leaves them out
+// of every line the drive says. The log keeps the whole note (Full); a view
+// of the log on the drive's own screen reads it through this.
+func HostFree(line string) string {
+	said, _, _ := hostFreeNote(line)
+	return said
+}
+
 // hostFreeNote is a note, clauses joined by "; " and their parts by ", ", as
 // a line may say it: each part naming a host session's command
 // (hostOnlyVerbs) is left out, with the parts after it that hang on it, and

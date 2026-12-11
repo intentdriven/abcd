@@ -237,69 +237,113 @@ const (
 // lanes it is of, its lines those that name run where run is not "". The
 // caller holds mu.
 func (s *driveScreen) openLogLocked(path []string, run string) {
-	s.logRun, s.logSize = run, -1
-	lines, size := driveReadLog(s.repoRoot, s.logPath, run)
-	s.logSize = size
+	s.logRun = run
+	lines, next, _ := driveReadLog(s.repoRoot, s.logPath, run, -1)
+	s.logSize, s.logLines = next, lines
 	s.board.ShowLog(path, lines)
 }
 
-// refreshLogLocked reads the log again while the log view is open and the
-// file has grown since it was last read. The caller holds mu.
+// refreshLogLocked reads what the log gained while the log view is open: only
+// the bytes after the last whole line read, or the tail again where the log
+// shrank or gained more than driveLogMost. The caller holds mu.
 func (s *driveScreen) refreshLogLocked() {
 	if _, open := s.board.LogOpen(); !open || s.logPath == "" {
 		return
 	}
-	info, err := os.Stat(filepath.Join(s.repoRoot, filepath.FromSlash(s.logPath)))
-	if err != nil || info.Size() == s.logSize {
+	info, err := os.Lstat(filepath.Join(s.repoRoot, filepath.FromSlash(s.logPath)))
+	if err != nil || !info.Mode().IsRegular() || info.Size() == s.logSize {
 		return
 	}
-	lines, size := driveReadLog(s.repoRoot, s.logPath, s.logRun)
-	s.logSize = size
-	s.board.LogLines(lines)
+	lines, next, whole := driveReadLog(s.repoRoot, s.logPath, s.logRun, s.logSize)
+	if next == s.logSize && !whole {
+		return
+	}
+	if whole {
+		s.logLines = lines
+	} else {
+		s.logLines = append(s.logLines, lines...)
+	}
+	if len(s.logLines) > driveLogKeep {
+		s.logLines = append([]string(nil), s.logLines[len(s.logLines)-driveLogKeep:]...)
+	}
+	s.logSize = next
+	s.board.LogLines(s.logLines)
 }
 
-// driveReadLog reads the tail of the drive's log, rel in the checkout at
-// root: at most driveLogMost bytes and driveLogKeep lines, the first line
-// dropped where the read began part-way through it, and only the lines that
-// name run where run is not "". It returns the size it read up to, and no
-// lines where the log cannot be read.
-func driveReadLog(root, rel, run string) ([]string, int64) {
-	if rel == "" {
-		return nil, -1
-	}
-	f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+// driveOpenLog opens the drive's log, rel in the checkout at root, for
+// reading: never through a symbolic link, never waiting on a FIFO or a
+// device, and only where it is a regular file.
+func driveOpenLog(root, rel string) (*os.File, int64, bool) {
+	f, err := os.OpenFile(filepath.Join(root, filepath.FromSlash(rel)), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, -1
+		return nil, 0, false
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, 0, false
+	}
+	return f, info.Size(), true
+}
+
+// driveReadLog reads the drive's log, rel in the checkout at root, from the
+// offset from: the whole lines written since, where from is a whole line's
+// end within the log and less than driveLogMost behind its end; otherwise
+// (from < 0 among them) its tail, at most driveLogMost bytes, the first line
+// dropped where the read began part-way through it, and whole is set. Only
+// the lines that name run are kept where run is not "", at most
+// driveLogKeep, each with the words written for a host session left out
+// (loop.HostFree), as every line the drive says leaves them out. next is the
+// end of the last whole line read; a log that cannot be read gives no lines
+// and next as from.
+func driveReadLog(root, rel, run string, from int64) (lines []string, next int64, whole bool) {
+	if rel == "" {
+		return nil, from, false
+	}
+	f, size, ok := driveOpenLog(root, rel)
+	if !ok {
+		return nil, from, false
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, -1
+	start := from
+	if from < 0 || from > size || size-from > driveLogMost {
+		start, whole = max(0, size-driveLogMost), true
 	}
-	size := info.Size()
-	from := max(0, size-driveLogMost)
-	buf := make([]byte, size-from)
-	n, _ := f.ReadAt(buf, from)
-	lines := strings.Split(strings.TrimRight(string(buf[:n]), "\n"), "\n")
-	if from > 0 && len(lines) > 0 {
-		lines = lines[1:]
+	buf := make([]byte, size-start)
+	n, _ := f.ReadAt(buf, start)
+	buf = buf[:n]
+	// Only whole lines are taken; a line still being written is read once
+	// its end is.
+	end := strings.LastIndexByte(string(buf), '\n') + 1
+	next = start + int64(end)
+	if end == 0 {
+		return nil, start, whole
 	}
-	if run != "" {
-		keep := lines[:0]
-		for _, l := range lines {
-			if strings.Contains(l, run) {
-				keep = append(keep, l)
-			}
+	all := strings.Split(string(buf[:end-1]), "\n")
+	if whole && start > 0 {
+		all = all[1:]
+	}
+	for _, l := range all {
+		if run != "" && !strings.Contains(l, run) {
+			continue
 		}
-		lines = keep
-	}
-	if len(lines) == 1 && lines[0] == "" {
-		lines = nil
+		lines = append(lines, driveHostFreeLogLine(l))
 	}
 	if len(lines) > driveLogKeep {
 		lines = lines[len(lines)-driveLogKeep:]
 	}
-	return lines, from + int64(n)
+	return lines, next, whole
+}
+
+// driveHostFreeLogLine is one line of the drive's log as its view shows it:
+// its stamp as written, and its words through loop.HostFree.
+func driveHostFreeLogLine(l string) string {
+	if head, rest, ok := strings.Cut(l, " "); ok {
+		if _, err := time.Parse(time.RFC3339, head); err == nil {
+			return head + " " + loop.HostFree(rest)
+		}
+	}
+	return loop.HostFree(l)
 }
 
 // feedLocked is the plain feed's part of an event, where no region stands
