@@ -882,7 +882,12 @@ stepping up from where the link leads, and denied too where the two forms name
 different files or the path holds a NUL byte (`StageWriteRefusal`;
 iss-2612090408201257), though the guard reads the tree once, before the host's
 tool runs, so a directory swapped for a link after that judgement is not caught;
-a file whose path the guard cannot read to its end is denied; in a main checkout two or more live sessions started in, outside
+a file whose path the guard cannot read to its end is denied; a record, under a
+record family's folder (`recordid.FamilyRootDirs`), new or tracked, in a main
+checkout is denied whatever the count of live sessions there, since only an
+agent writes through these tools and an agent writes records only in a linked
+worktree, the deny naming the worktree command (`occupancy.CheckRecordPath`;
+iss-2612111035265445); in a main checkout two or more live sessions started in, outside
 that checkout's own local tier (`.abcd/.work.local/`, which git ignores), it is
 denied with the record verbs' refusal (`occupancy.CheckPath`, which walks up to
 the file's `.git` with no git subprocess; iss-2610280051498465), and anywhere

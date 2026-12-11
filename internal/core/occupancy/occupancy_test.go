@@ -629,3 +629,79 @@ func TestLiveNamesRunningSessionsAndWritesNothing(t *testing.T) {
 		t.Fatal("a table that cannot be read must be an error, never read as no live session")
 	}
 }
+
+// TestCheckAgentRefusesOnlyAnAgentInAMainWorkingTree (iss-2612111035265445):
+// an agent's session is refused a main working tree with no session counted at
+// all, a person's own use (no marker) is not, and a linked worktree is never
+// refused; the refusal names the worktree command, abcd's own script in a
+// source checkout of abcd.
+func TestCheckAgentRefusesOnlyAnAgentInAMainWorkingTree(t *testing.T) {
+	main, linked := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(main, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var agent *AgentError
+	if err := CheckAgent(main, "CLAUDECODE"); !errors.As(err, &agent) ||
+		!strings.Contains(err.Error(), "CLAUDECODE is set") || !strings.Contains(err.Error(), "`abcd ahoy worktree add <name>`") {
+		t.Errorf("an agent in a main working tree: want the refusal naming the marker and the command, got %v", err)
+	}
+	if err := CheckAgent(main, ""); err != nil {
+		t.Errorf("a person's own use must not be refused: %v", err)
+	}
+	if err := CheckAgent(linked, "CLAUDECODE"); err != nil {
+		t.Errorf("a linked worktree must not be refused: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(main, "cmd", "abcd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(main, "cmd", "abcd", "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckAgent(main, "AI_AGENT"); err == nil || !strings.Contains(err.Error(), "`scripts/abcd.sh ahoy worktree add <name>`") {
+		t.Errorf("in a source checkout of abcd the refusal must name its script: %v", err)
+	}
+}
+
+// TestCheckRecordPathJudgesTheRecordFamiliesInAMainWorkingTree: a path under a
+// record family's folder in a main working tree is refused, spelt in any case
+// and through a "..", while another file there, the local tier and a record
+// in a linked worktree are not.
+func TestCheckRecordPathJudgesTheRecordFamiliesInAMainWorkingTree(t *testing.T) {
+	main, linked := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(main, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{
+		filepath.Join(main, ".abcd", "work", "issues", "open", "iss-1-x.md"),
+		filepath.Join(main, ".abcd", "work", "decisions", "dcn-1-x.md"),
+		filepath.Join(main, ".abcd", "development", "intents", "drafts", "itd-1-x.md"),
+		filepath.Join(main, ".abcd", "development", "specs", "open", "spc-1-x.md"),
+		filepath.Join(main, ".abcd", "development", "decisions", "adrs", "1-x.md"),
+		filepath.Join(main, ".ABCD", "Work", "Issues", "open", "iss-2-x.md"),
+		filepath.Join(main, "docs", "..", ".abcd", "work", "issues", "iss-3-x.md"),
+	} {
+		var agent *AgentError
+		if err := CheckRecordPath(p); !errors.As(err, &agent) || agent.Record == "" {
+			t.Errorf("%s: want the record refusal, got %v", p, err)
+		}
+	}
+	for _, p := range []string{
+		filepath.Join(main, "README.md"),
+		filepath.Join(main, ".abcd", "work", "CONTEXT.md"),
+		filepath.Join(main, ".abcd", ".work.local", "scratch", "iss-1.md"),
+		filepath.Join(main, ".abcd", "work", "issues-old", "x.md"),
+		filepath.Join(linked, ".abcd", "work", "issues", "open", "iss-1-x.md"),
+		filepath.Join(t.TempDir(), ".abcd", "work", "issues", "open", "iss-1-x.md"),
+		filepath.Join(".abcd", "work", "issues", "open", "iss-1-x.md"),
+	} {
+		if err := CheckRecordPath(p); err != nil {
+			t.Errorf("%s: want no refusal, got %v", p, err)
+		}
+	}
+}

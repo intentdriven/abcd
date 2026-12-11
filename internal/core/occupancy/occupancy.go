@@ -37,6 +37,8 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/abcdrepo"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/localtier"
@@ -586,4 +588,96 @@ func CheckPath(home, path string, readTable func() (sessionname.Table, error)) e
 		}
 	}
 	return failed
+}
+
+// MainWorkingTree reports whether root, a working-tree top, is a repository's
+// main working tree rather than a linked worktree.
+func MainWorkingTree(root string) bool { return mainWorkingTree(root) }
+
+// WorktreeCommand is the command that makes a worktree of one's own for the
+// repository whose working tree root is: abcd's own script in a source
+// checkout of abcd, whose plugin binary is stale by construction, and the
+// installed abcd anywhere else.
+func WorktreeCommand(root string) string {
+	if abcdrepo.LooksLikeSourceTree(root) {
+		return "scripts/abcd.sh ahoy worktree add <name>"
+	}
+	return "abcd ahoy worktree add <name>"
+}
+
+// AgentError is the refusal of an agent session's record write into a main
+// working tree, whatever the count of live sessions there
+// (iss-2612111035265445, dcn-2612111200395493): agents and drains do all
+// record writing in a linked worktree. Marker names the variable that says an
+// agent's session runs the writer, "" for a write through the host's own file
+// tools, which only an agent makes; Record is the record's path under the
+// working tree, "" for a verb, which names no one file before it writes.
+type AgentError struct {
+	Marker  string
+	Record  string
+	Command string
+}
+
+func (e *AgentError) Error() string {
+	who := "an agent's session makes this write"
+	if e.Marker != "" {
+		who = "an agent's session runs this (" + e.Marker + " is set)"
+	}
+	what := ""
+	if e.Record != "" {
+		what = ", and " + e.Record + " is a record in one"
+	}
+	then := "run this from the path it prints"
+	if e.Record != "" {
+		then = "write the record there"
+	}
+	return who + ", and an agent writes records only in a linked worktree, never in a repository's main checkout" + what +
+		" (dcn-2612111200395493). Make a worktree of your own with `" + e.Command +
+		"` and " + then + ". Nothing was written."
+}
+
+// CheckAgent is the judgement every record writer makes for an agent's
+// session before it writes into root: an *AgentError when root is a main
+// working tree, nil when it is a linked worktree or no checkout. marker is the
+// variable that says an agent runs the writer; "" is a person's own hand use,
+// which is never refused here, so a person working alone is never held up.
+func CheckAgent(root, marker string) error {
+	if marker == "" || !mainWorkingTree(root) {
+		return nil
+	}
+	return &AgentError{Marker: marker, Command: WorktreeCommand(root)}
+}
+
+// CheckRecordPath is the judgement of a file the host's own tools are about
+// to write, which only an agent writes: an *AgentError when, on either
+// reading CheckPath takes of the path, it lands under a record family's
+// folder (recordid.FamilyRootDirs) in a main working tree, new or tracked,
+// whatever the count of live sessions there. The folders are matched without
+// regard to case, as a case-insensitive volume reaches them. A relative path
+// and one in no checkout are nil.
+func CheckRecordPath(path string) error {
+	if !filepath.IsAbs(path) {
+		return nil
+	}
+	readings := []string{landing(filepath.Clean(path))}
+	if raw := landing(path); raw != readings[0] {
+		readings = append(readings, raw)
+	}
+	for _, at := range readings {
+		root, ok := treeAt(at)
+		if !ok || !mainWorkingTree(root) {
+			continue
+		}
+		rel, err := filepath.Rel(root, at)
+		if err != nil {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
+		for _, dir := range recordid.FamilyRootDirs() {
+			if strings.EqualFold(rel, dir) || (len(rel) > len(dir) && strings.EqualFold(rel[:len(dir)+1], dir+"/")) {
+				return &AgentError{Record: rel, Command: WorktreeCommand(root)}
+			}
+		}
+	}
+	return nil
 }

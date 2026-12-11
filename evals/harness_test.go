@@ -68,6 +68,22 @@ func TestMain(m *testing.M) {
 	cancel()
 	closeOut()
 
+	// No verb here runs as an agent's session: the record writers refuse an
+	// agent's write in a main working tree (iss-2612111035265445), and every
+	// scratch repository here is one, so a run from an agent host's shell
+	// would otherwise be refused where CI's is not. These are the agent hosts'
+	// session markers the binary reads (owedSessionMarkers in
+	// internal/surface/cli) and every stage variable a run sets.
+	for _, name := range []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT",
+		"AI_AGENT", "OPENCODE", "GEMINI_CLI", "CODEX_SANDBOX", "CURSOR_AGENT"} {
+		os.Unsetenv(name)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ABCD_STAGE_") {
+			os.Unsetenv(k)
+		}
+	}
+
 	os.Exit(m.Run())
 }
 

@@ -473,8 +473,9 @@ returns are written there, as they are for the build's validators.
    person's plan does (the spec stub minted, the intent moved to `planned/`),
    telling it the digest so it refuses, under its own lock, a draft that
    changed after the loop's check.
-   A main checkout two or more live sessions started in is refused at that
-   second step, under the run's lock, exit 3, as every record writer is. A
+   A main checkout an agent's session runs the step in, or two or more live
+   sessions started in, is refused at that second step, under the run's lock,
+   exit 3, as every record writer is. A
    draft that changed or moved since the start, at either stage, hands the
    lane back as `not-planned` and plans nothing. A record the plan stage finds
    already in `planned/` is handed back too, citing no verdict, since the
