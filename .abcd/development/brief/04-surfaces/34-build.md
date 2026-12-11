@@ -655,6 +655,30 @@ the text says the lane was closed and the run finished, no late admission is
 recorded, and the invocation starts nothing more. A drain's start and a trial's
 close nothing here: the drain finishes its merged lanes on its own move.
 
+A resumed run of an intent then reads its spec again (iss-2612111527169883): a
+step marked landed since the run planned it is built no further by the run. A
+lane open on such a step is dropped when it holds no work: it is still at its
+worktree, brief or implement stage, holds no receipt the run took, no review, no
+pull request or landing, no hand-back, hold, sync, pick commit or resolution,
+awaits no role but its implementer, has no implementer's receipt standing that
+names a commit (one naming none, from an implementer that found the step
+already built, is no work), and its branch's tip and its worktree's HEAD are its
+base with no uncommitted or untracked file in the worktree. The dropped lane is
+done and its implementer no longer awaited, and the worktree and branch the run
+made for it go as the land stage retires a lane, against the lane's base: only
+the worktree the run derived for the lane, only as its dry run showed it, and
+never one holding an ignored file outside its local tier and abcd's artefacts;
+a worktree or branch that cannot go is left where it stands and the result says
+why. A pending step marked landed is taken off the run's list. The run then
+opens the next unlanded step whose needs are met, as a fresh build plans it; the
+result names each lane dropped, with its step and its landed line, and each step
+taken off. A run left with no step to build is finished, its reservation
+released, and its next move says every step is marked landed rather than
+opening nothing. A lane on a landed step that holds work is kept, with a line
+naming the work. Under the run's lock the checks are made again immediately
+before anything is removed, and a run another driver or a stop has the say over
+is left as it stands.
+
 ## The step interface
 
 A spec's steps and a lane's stages are two words for two things (BU1,

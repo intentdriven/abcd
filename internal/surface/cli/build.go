@@ -159,7 +159,13 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"the other unlanded steps pending, and the run record's first line. The tier itself is\n" +
 			"never created: only a repository abcd manages has one. Starting again while the run is\n" +
 			"in progress creates nothing and names the run without judging the checks again (the\n" +
-			"run's own lanes change what they read), so a killed process resumes where it stopped.\n\n" +
+			"run's own lanes change what they read), so a killed process resumes where it stopped.\n" +
+			"A resumed run of an intent reads its spec again: a lane on a step since marked landed that\n" +
+			"holds no work (no commit past its base, no receipt the run took, no review or pull request,\n" +
+			"a clean worktree) is dropped, the worktree and branch the run made for it removed when clean\n" +
+			"and left, with the reason, otherwise; a pending step marked landed is skipped; and the next\n" +
+			"unlanded step whose needs are met opens. The result names each in `dropped` and `skipped`,\n" +
+			"and a run left with no step to build is finished. A lane with work on it is never dropped.\n\n" +
 			"--session names the host session's id in the shared run state (`abcd implement join`):\n" +
 			"a new run then claims the intent there for that session, the run id as its lane, so a\n" +
 			"build of the same intent from any other checkout of the repository is refused as held\n" +
@@ -633,6 +639,28 @@ func renderStartHead(w io.Writer, key string, res loop.StartResult) {
 	fmt.Fprintf(w, "build %s: %s run %s\n", termsafe.Sanitize(key), verb, res.RunID)
 	fmt.Fprintf(w, "  state:   %s\n", res.State)
 	renderClosed(w, res.Closed)
+	renderDropped(w, res.Dropped, res.Skipped)
+}
+
+// renderDropped renders each lane a resumed build dropped because the spec
+// now marks its step landed and the lane held no work, and each pending step
+// it took off the run's list for the same reason (iss-2612111527169883).
+func renderDropped(w io.Writer, dropped []loop.DroppedLane, skipped []loop.SkippedStep) {
+	wf := summaryFrame(w, false)
+	for _, d := range dropped {
+		fmt.Fprintf(w, "  dropped: %s, spec step %d is marked landed (landed: %s) and the lane held no work",
+			wholeField(wf, d.Lane), d.Step, wholeField(wf, d.Landed))
+		switch {
+		case d.Removed:
+			fmt.Fprint(w, "; its worktree and branch were removed")
+		case d.Kept != "":
+			fmt.Fprintf(w, "; its worktree and branch were left where they stand: %s", wholeField(wf, fsutil.RedactHome(d.Kept)))
+		}
+		fmt.Fprintln(w)
+	}
+	for _, s := range skipped {
+		fmt.Fprintf(w, "  skipped: spec step %d, marked landed (landed: %s)\n", s.Step, wholeField(wf, s.Landed))
+	}
 }
 
 // renderClosed renders each lane a resumed build closed because its pull
