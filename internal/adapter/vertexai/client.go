@@ -352,17 +352,24 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 // passed through the prefix a second time.
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	body, err := c.wire().FailedStatus(l, resp)
+	keyRefused := keyRefusal(resp.StatusCode, body)
 	if h := hint(resp.StatusCode, body); h != "" {
-		return errors.New(err.Error() + "; " + h)
+		return modelapi.WithStatus(resp.StatusCode, keyRefused, errors.New(err.Error()+"; "+h))
 	}
-	return err
+	return modelapi.WithStatus(resp.StatusCode, keyRefused, err)
+}
+
+// keyRefusal reports whether a refusal at status is the key's: 401, 403, or
+// a 400 whose body names the key invalid.
+func keyRefusal(status int, body string) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || (status == http.StatusBadRequest && keyInvalid(body))
 }
 
 // hint is what a refusal at status adds, so the person knows where to look;
 // body is the error body, scrubbed, "" when it was cut off.
 func hint(status int, body string) string {
 	switch {
-	case status == http.StatusUnauthorized || status == http.StatusForbidden || (status == http.StatusBadRequest && keyInvalid(body)):
+	case keyRefusal(status, body):
 		return "the key was refused: a Vertex API key works only on Vertex's own address, for the project and location its organisation enabled it for"
 	case status == http.StatusNotFound:
 		return "there is no such model at this project and location"
