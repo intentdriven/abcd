@@ -125,11 +125,12 @@ func withHandBack(t *testing.T, state []byte, hb map[string]any, field, bad stri
 }
 
 // TestARunStateRefusesHandBackTextItNeverWrites: a hand-back a lane's
-// receipt wrote, one shaped as the fix-round cap writes it, and one naming a
-// criterion an audit judged unmeetable (at the current version alone), read back at
+// receipt wrote and one shaped as the fix-round cap writes it, each read back at
 // three versions: the current one, the one just before it (schemaVersionPrevious)
 // and the last that names the classes the old way (schemaVersionUnrenamed), which
-// the read migrates; each with one text
+// the read migrates; and one naming a criterion an audit judged unmeetable, read
+// back at two: the current one and the first that carries it
+// (schemaVersionUnmeetable + 1). Each with one text
 // forged with U+202E or U+009B is refused as the run's state by the read, the record and the
 // drain's call that routes the lane's hand-back, none echoing the rune.
 func TestARunStateRefusesHandBackTextItNeverWrites(t *testing.T) {
