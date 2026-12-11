@@ -87,7 +87,7 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 		`/bin/echo $'\x41' $'\101' $'\u00e9'`,
 		`/bin/echo $'\01'x`,
 		`/bin/echo $'\\0'tmp`,
-		`/bin/echo $'\c' $'\x' $'\u'`,
+		`/bin/echo $'\x' $'\u'`,
 		`git commit -m $'subject\n\nbody'`,
 		`printf '\0' | od -c`,
 		`/bin/echo '$'"'"'\0'"'"'tmp'`,
@@ -112,42 +112,68 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 // is refused under its own id wherever a shell decodes the string, and the
 // refusal names the shape and printf's octal escape in its place.
 func TestControlEscapeInAnsiCStringIsRefused(t *testing.T) {
-	r := Defaults()
 	for _, esc := range []string{`\cA`, `\c@`, `\c/`, `\c?`} {
-		q := "$'" + esc + "'"
-		for _, cmd := range []string{
-			"/bin/echo /" + q + "tmp",
-			"/bin/echo " + q,
-			"v=" + q + "x; /bin/echo \"$v\"",
-			"/bin/echo \"$(/bin/echo " + q + "x)\"",
-			"bash -c \"/bin/echo /" + q + "tmp\"",
-			"/bin/echo hi > out" + q + "x",
-			"/bin/cat <<< " + q + "x",
-			"[[ " + q + "x == x ]] && /bin/echo y",
-			"/bin/echo ${X:-" + q + "tmp}",
-			"/bin/echo \"${X:-" + q + "tmp}\"",
-		} {
-			d, err := r.Check(cmd)
-			if err != nil {
-				t.Fatalf("Check(%q): %v", cmd, err)
-			}
-			if d.Verdict != VerdictBlock || d.EntryID != ansiCControlEntryID {
-				t.Errorf("Check(%q) = %s %q, matches %v, want block %q\n  %s",
-					cmd, d.Verdict, d.EntryID, d.Matches, ansiCControlEntryID, d.Message)
-				continue
-			}
-			for _, want := range []string{"`$'…'`", "`\\cX`", "bash", "zsh", "`printf '\\001'`"} {
-				if !strings.Contains(d.Message, want) {
-					t.Errorf("Check(%q) refusal does not carry %q:\n  %s", cmd, want, d.Message)
-				}
-			}
-		}
-	}
-	// A `\c` with nothing after it in the string is no control escape.
-	if d, err := r.Check(`/bin/echo $'a\c'`); err != nil || containsString(d.Matches, ansiCControlEntryID) {
-		t.Errorf("Check of a trailing `\\c` = %+v, %v; want no %q", d, err, ansiCControlEntryID)
+		refusedInEveryPosition(t, "$'"+esc+"'")
 	}
 	if !containsString(reservedEntryIDs, ansiCControlEntryID) {
 		t.Errorf("reservedEntryIDs = %v, want %q listed", reservedEntryIDs, ansiCControlEntryID)
+	}
+}
+
+// bash keeps a `\c` that ends the string as the text `\c`, where zsh keeps
+// `c`; zsh decodes its key escapes, `\C-x` and `\M-x` (and `\Cx`, `\Mx`
+// without the dash), where bash keeps the text (dcn-2612100107381500).
+
+// TestTrailingCAndKeyEscapesInAnsiCStringAreRefused: each is refused under
+// the control escape's id in the same positions, with the same rewrite.
+func TestTrailingCAndKeyEscapesInAnsiCStringAreRefused(t *testing.T) {
+	for _, q := range []string{`$'a\c'`, `$'\c'`, `$'\C-a'`, `$'\M-a'`, `$'\M-\C-a'`, `$'\Cx'`, `$'\Mx'`, `$'\C-@'`, `$'\C-'`} {
+		refusedInEveryPosition(t, q)
+	}
+}
+
+// TestTrailingCDecodesAsBashReadsIt: bash 5.3 keeps a `\c` that ends an
+// ANSI-C string as the two bytes `\c`.
+func TestTrailingCDecodesAsBashReadsIt(t *testing.T) {
+	for line, want := range map[string]string{`$'a\c'`: `a\c`, `$'\c'`: `\c`} {
+		segs, err := tokenize(line)
+		if err != nil || len(segs) != 1 || len(segs[0].tokens) != 1 || segs[0].tokens[0] != want {
+			t.Errorf("tokenize(%q) = %+v, %v; want the one word %q", line, segs, err, want)
+		}
+	}
+}
+
+// refusedInEveryPosition checks that the ANSI-C string q is refused under
+// ansiCControlEntryID wherever a shell decodes it, naming printf's octal
+// escape.
+func refusedInEveryPosition(t *testing.T, q string) {
+	t.Helper()
+	r := Defaults()
+	for _, cmd := range []string{
+		"/bin/echo /" + q + "tmp",
+		"/bin/echo " + q,
+		"v=" + q + "x; /bin/echo \"$v\"",
+		"/bin/echo \"$(/bin/echo " + q + "x)\"",
+		"bash -c \"/bin/echo /" + q + "tmp\"",
+		"/bin/echo hi > out" + q + "x",
+		"/bin/cat <<< " + q + "x",
+		"[[ " + q + "x == x ]] && /bin/echo y",
+		"/bin/echo ${X:-" + q + "tmp}",
+		"/bin/echo \"${X:-" + q + "tmp}\"",
+	} {
+		d, err := r.Check(cmd)
+		if err != nil {
+			t.Fatalf("Check(%q): %v", cmd, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != ansiCControlEntryID {
+			t.Errorf("Check(%q) = %s %q, matches %v, want block %q\n  %s",
+				cmd, d.Verdict, d.EntryID, d.Matches, ansiCControlEntryID, d.Message)
+			continue
+		}
+		for _, want := range []string{"`$'…'`", "`\\cX`", "bash", "zsh", "`printf '\\001'`"} {
+			if !strings.Contains(d.Message, want) {
+				t.Errorf("Check(%q) refusal does not carry %q:\n  %s", cmd, want, d.Message)
+			}
+		}
 	}
 }

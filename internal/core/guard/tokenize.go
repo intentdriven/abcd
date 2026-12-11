@@ -3961,8 +3961,9 @@ func handOnDocs(segs []segment, list *segList, docs []docRun) {
 // is also what keeps unknownMark unforgeable (unknown.go): no decoded byte is
 // ever a NUL. zsh keeps the NUL in the word instead, so the two shells hand on
 // different words: decodeAnsiCQuote reports the NUL, and the tokenizer refuses
-// the string under ansiCNulEntryID (hostunreadable.go). It reports a `\cX`
-// control escape as well, which zsh does not decode (ansiCControlEntryID).
+// the string under ansiCNulEntryID (hostunreadable.go). It reports a control
+// or key escape as well, which the two shells read differently
+// (ansiCControlEntryID).
 //
 // forged lists the offsets in the decoded bytes of each varMark an escape
 // decoded (`$'\x01'`, `\001`, `\cA`, `\u0001`): the byte bash hands on, which
@@ -3975,10 +3976,12 @@ func readAnsiCQuote(line string, start int) ([]byte, []int, int, error) {
 }
 
 // decodeAnsiCQuote is readAnsiCQuote, also reporting what bash and zsh read
-// differently in the body: a `\cX` control escape bash read before it ended
+// differently in the body: a control or key escape bash read before it ended
 // the string (ansiCControl), else an escape that decoded a NUL, where bash
-// ended it (ansiCNul), else ansiCPlain. A `\c` the body ends with has no X
-// and is no control escape.
+// ended it (ansiCNul), else ansiCPlain. A control or key escape is `\cX`,
+// which zsh keeps as `cX`; a `\c` the body ends with, which bash keeps as
+// `\c` and zsh as `c`; and zsh's `\C` and `\M` (`\C-x`, `\M-x`, `\Cx`),
+// which zsh decodes and bash keeps as text.
 func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, error) {
 	end := -1
 	for i := start; i < len(line); i++ {
@@ -4004,7 +4007,7 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, er
 			i++
 			continue
 		}
-		if body[i+1] == 'c' && i+2 < len(body) {
+		if c := body[i+1]; c == 'c' || c == 'C' || c == 'M' {
 			kind = ansiCControl
 		}
 		decoded, next := decodeAnsiCEscape(body, i+1)
@@ -4095,11 +4098,12 @@ func decodeAnsiCEscape(line string, p int) ([]byte, int) {
 		// bash \cX: the control character for X (X uppercased with bit 6
 		// cleared; `?` is DEL). line is the string's body, which the caller
 		// found before decoding it, so a `\c` at its end is left literal and
-		// can never take the closing quote. A backslash after `\c` is X, and
-		// takes the backslash after it too when there is one: `\c\\` is
-		// control-backslash, as bash decodes it.
+		// can never take the closing quote: bash 5.3 keeps it as the two
+		// bytes `\c`. A backslash after `\c` is X, and takes the backslash
+		// after it too when there is one: `\c\\` is control-backslash, as
+		// bash decodes it.
 		if p+1 >= len(line) {
-			return []byte{c}, p + 1
+			return []byte{'\\', c}, p + 1
 		}
 		x, next := line[p+1], p+2
 		if x == '\\' && next < len(line) && line[next] == '\\' {

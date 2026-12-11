@@ -63,6 +63,14 @@ import "strings"
 // octal escape here, the word without the escape there), and one id would
 // name a single rewrite for both. A `\c@` is refused as a control escape,
 // since zsh never decodes it to a NUL.
+//
+// The same id refuses a `\c` that ends the string, which bash 5.3 keeps as
+// `\c` and zsh as `c`, and zsh's key escapes, `\C-x` and `\M-x` (and
+// `\Cx`, `\Mx` without the dash), which zsh decodes to a control or meta
+// byte and bash keeps as text (dcn-2612100107381500). They share the id
+// because they share the rewrite: whoever writes one means a control or meta
+// byte, and printf's octal escape writes that byte the same in both shells
+// (`printf '\341'` for `\M-a`).
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -83,10 +91,10 @@ const ansiCNulEntryID = "ansi-c-decoded-nul"
 const familyAnsiCNul = "ANSI-C string decoding a NUL"
 
 // ansiCControlEntryID is the reserved id an ANSI-C string holding a control
-// escape is refused under. No registry entry may claim it.
+// or key escape is refused under. No registry entry may claim it.
 const ansiCControlEntryID = "ansi-c-control-escape"
 
-const familyAnsiCControl = "ANSI-C string with a control escape"
+const familyAnsiCControl = "ANSI-C string with a control or key escape"
 
 // ansiCKind is what decodeAnsiCQuote found in an ANSI-C string that bash and
 // zsh read differently.
@@ -174,13 +182,14 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		family:  familyAnsiCNul,
 		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
 			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
-	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with a control escape (`\\cX`, such as `\\cA` or `\\c@`)",
+	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with a control or key escape (`\\cX`, a `\\c` that ends it, or zsh's `\\C-x` or `\\M-x`)",
 		posix:   "`printf` with an octal escape (`printf '\\001'` for `\\cA`), which reads the same in both shells",
 		example: `/bin/echo /$'\cA'tmp`,
 		id:      ansiCControlEntryID,
 		family:  familyAnsiCControl,
-		why: "is read differently by bash, which decodes the escape to a control byte, " +
-			"and by zsh, which does not decode it and keeps the text `cX`, so the two shells hand on different words."},
+		why: "is read differently by bash and zsh: bash decodes `\\cX` to a control byte where zsh keeps the text `cX`, " +
+			"bash keeps a final `\\c` as `\\c` where zsh keeps `c`, and zsh decodes `\\C-x` and `\\M-x` where bash keeps the text, " +
+			"so the two shells hand on different words."},
 }
 
 // ansiCShape is one more than the index in hostUnreadableShapes of the
