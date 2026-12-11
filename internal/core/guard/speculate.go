@@ -114,8 +114,8 @@ var reservedEntryIDs = []string{
 	protectedPathEntryID, criticalRemovalEntryID, sandboxEntryID, unfixedPathEntryID, gitConfigWriteEntryID, outsideRemovalEntryID,
 	gitDirEntryID, groupBrokenEntryID, nulByteEntryID, arithmeticEntryID, deleteEntryID, treeDeleteEntryID, allowStoreEntryID, stopStoreEntryID, implementStopAnyEntryID, sharedFolderAnyEntryID,
 	mergeAutoEntryID, mergeNowEntryID, mergeEnqueueEntryID, mergeRESTEntryID, mergeUnreadEntryID, approveAnyEntryID, approveForgeEntryID,
-	guardAllowAnyEntryID, ledgerFlipAnyEntryID, ledgerFlipRetiredAnyEntryID, updateTagAnyEntryID, functionFormEntryID,
-	facilitatorAutoAnyEntryID, facilitatorHumanAnyEntryID, facilitatorStoreEntryID, hostUnreadableEntryID,
+	guardAllowAnyEntryID, ledgerFlipAnyEntryID, ledgerFlipRetiredAnyEntryID, updateTagAnyEntryID, labMatrixApproveAnyEntryID, runnerXDGAnyEntryID, functionFormEntryID,
+	facilitatorAutoAnyEntryID, facilitatorHumanAnyEntryID, facilitatorStoreEntryID, labMatrixStoreEntryID, hostUnreadableEntryID,
 	braceSubstitutionEntryID,
 }
 

@@ -1274,9 +1274,12 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"--route <role>=runner:<name>[@<provider>/<model>] routes one role this step hands out\n" +
 			"(implementer, ruthless-reviewer, security-reviewer or intent-auditor) to a runner for this\n" +
 			"step alone, over every configured route, asking for the model named after @ in place of\n" +
-			"the runner's own runner.<name>.model, which every other role keeps; one per role. The\n" +
-			"runner must be one the machine enables and the model one its provider lists, or the step\n" +
-			"is refused before anything is written, naming the fix; a tier route, and a --route with\n" +
+			"the runner's own runner.<name>.model, which every other role keeps; one per role. It\n" +
+			"chooses only among what " + abcdhome.Display("config.json") + " assigns: the runner must be\n" +
+			"the one its roles.<role>.runner assigns that role, enabled there, and the model one its\n" +
+			"provider lists, or the step is refused before anything is written, naming the fix (for\n" +
+			"a runner the file does not assign the role, setting roles.<role>.runner there); a tier\n" +
+			"route, and a --route with\n" +
 			"--release, --discard or --accept-config-change (which, on a plain step, writes its acceptance before the\n" +
 			"step is judged), are refused too. The model is held to the pins the machine\n" +
 			"sets for it, as the runner's own model is: opencode holds them, and a --route naming\n" +

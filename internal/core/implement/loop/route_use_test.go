@@ -25,7 +25,7 @@ func TestAStepsRouteForARoleItDoesNotHandOutIsRefused(t *testing.T) {
 	newDriveEnv(t, "ok", "claude")
 	routed := func(t *testing.T, text, role string) *runner.Config {
 		t.Helper()
-		cfg := runnerConfig(t, `{"runner":{"claude":{}}}`, "")
+		cfg := runnerConfig(t, `{"roles":{"implementer":{"runner":"claude"},"security-reviewer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 		routes, err := oracle.ParseRunnerRoutes([]string{text}, []string{role})
 		if err != nil {
 			t.Fatal(err)

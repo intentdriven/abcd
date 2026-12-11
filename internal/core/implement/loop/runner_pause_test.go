@@ -304,7 +304,7 @@ func TestARestartWithARouteInForceStartsTheRunner(t *testing.T) {
 func TestARestartsRouteForARoleItDoesNotReTellIsRefused(t *testing.T) {
 	repo, runID, _, dir, _ := deadLane(t)
 	newDriveEnv(t, "ok", "claude")
-	cfg := runnerConfig(t, `{"runner":{"claude":{}}}`, "")
+	cfg := runnerConfig(t, `{"roles":{"security-reviewer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 	routes, err := oracle.ParseRunnerRoutes([]string{"security-reviewer=runner:claude"}, []string{RoleSecurity})
 	if err != nil {
 		t.Fatal(err)

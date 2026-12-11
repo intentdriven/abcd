@@ -195,27 +195,50 @@ func TestAPinnedRunRefusesThePersonsOwnOpenCodeConfiguration(t *testing.T) {
 	}
 }
 
-// TestAnUnpinnedRunKeepsThePersonsOpenCodeConfiguration: without a pin the
-// person's own OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT and
-// OPENCODE_CONFIG_DIR reach opencode as they are.
-func TestAnUnpinnedRunKeepsThePersonsOpenCodeConfiguration(t *testing.T) {
-	f := newFake(t, "ok", OpenCode)
-	t.Setenv("OPENCODE_CONFIG", "/home/someone/opencode-work.json") // abcd-lint:allow
-	t.Setenv("OPENCODE_CONFIG_CONTENT", `{"permission":{"bash":"deny"}}`)
-	t.Setenv("OPENCODE_CONFIG_DIR", "/home/someone/opencode-dir") // abcd-lint:allow
-	if _, _, err := newOpenCode("openrouter/"+orModel).Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
-		t.Fatal(err)
+// TestAnUnpinnedOpenCodeLaunchCarriesNoConfigurationVariable: an unpinned
+// run is held as a pinned one is. A parent naming a configuration for opencode
+// through OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT or OPENCODE_CONFIG_DIR is
+// refused before anything is launched, naming the variable and never its
+// value; and with each set empty the launch's environment carries none of
+// the three.
+func TestAnUnpinnedOpenCodeLaunchCarriesNoConfigurationVariable(t *testing.T) {
+	for _, name := range personsConfigVars {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t, "ok", OpenCode)
+			t.Setenv(name, "/home/someone/opencode-work.json") // abcd-lint:allow
+			_, _, err := newOpenCode("openrouter/"+orModel).Run(context.Background(), f.request("ruthless-reviewer"))
+			var fl *Failure
+			if !errors.As(err, &fl) || fl.Reason != ReasonFailed {
+				t.Fatalf("err = %v, want a failure", err)
+			}
+			for _, want := range []string{name, "unset"} {
+				if !strings.Contains(fl.Detail, want) {
+					t.Errorf("the refusal does not say %q: %s", want, fl.Detail)
+				}
+			}
+			if strings.Contains(fl.Detail, "opencode-work.json") {
+				t.Errorf("the refusal quotes the variable's value: %s", fl.Detail)
+			}
+			if f.launched(OpenCode) {
+				t.Fatal("opencode was launched")
+			}
+		})
 	}
-	env := envOf(t, f, OpenCode+".env")
-	if v, _ := envValue(env, "OPENCODE_CONFIG"); v != "/home/someone/opencode-work.json" { // abcd-lint:allow
-		t.Errorf("OPENCODE_CONFIG = %q", v)
-	}
-	if v, _ := envValue(env, "OPENCODE_CONFIG_CONTENT"); v != `{"permission":{"bash":"deny"}}` {
-		t.Errorf("OPENCODE_CONFIG_CONTENT = %q", v)
-	}
-	if v, _ := envValue(env, "OPENCODE_CONFIG_DIR"); v != "/home/someone/opencode-dir" { // abcd-lint:allow
-		t.Errorf("OPENCODE_CONFIG_DIR = %q", v)
-	}
+	t.Run("set empty", func(t *testing.T) {
+		f := newFake(t, "ok", OpenCode)
+		for _, name := range personsConfigVars {
+			t.Setenv(name, "")
+		}
+		if _, _, err := newOpenCode("openrouter/"+orModel).Run(context.Background(), f.request("ruthless-reviewer")); err != nil {
+			t.Fatal(err)
+		}
+		env := envOf(t, f, OpenCode+".env")
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "OPENCODE_CONFIG") {
+				t.Errorf("the launch's environment carries %q", kv)
+			}
+		}
+	})
 }
 
 // TestAnUnpinnedOpenCodeRunWritesNoConfiguration: without a pin the launch

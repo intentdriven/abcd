@@ -36,8 +36,18 @@ package runner
 // it override the pin, and with it the key, permission denies and servers it
 // carries. abcd never changes how the person's tools work, so a pinned run is
 // refused before anything is written or launched while any of the three is
-// set and not empty (personsOpenCodeConfig); an unpinned run passes them
-// through. ~/.opencode/opencode.json is deliberately not refused: it is a
+// set and not empty (personsOpenCodeConfig). opencode is started with none of
+// these variables set, nor OPENCODE_PERMISSION, OPENCODE_TEST_HOME,
+// OPENCODE_TEST_MANAGED_CONFIG_DIR, OPENCODE_MODELS_PATH,
+// OPENCODE_MODELS_URL, OPENCODE_AUTH_CONTENT, OPENCODE_DB,
+// OPENCODE_TUI_CONFIG, OPENCODE_PLUGIN_META_FILE, ANTHROPIC_BASE_URL,
+// OPENAI_BASE_URL, NEON_AI_GATEWAY_BASE_URL or
+// OPENCODE_REPO_CLONE_GITHUB_BASE_URL (personsConfigVars): an unpinned launch
+// where one is set and not empty is refused too, naming it, and one set empty
+// is taken out of every launch's environment (openCodeSeal)
+// (dcn-2612100830190800). HOME and the XDG_* variables pass through
+// (dcn-2612100943315087).
+// ~/.opencode/opencode.json is deliberately not refused: it is a
 // file the person keeps, not a variable they set for a run, and refusing it
 // would block every pinned run of everyone who keeps one. A routing entry for the pinned model in that file
 // overrides the pin, which is one reason the pin is recorded as not verified
@@ -239,23 +249,60 @@ func inside(dir string, roots ...string) bool {
 	return false
 }
 
-// personsConfigVars are the variables through which a person points opencode
-// at a configuration of their own, which a pinned run's sealed file would
-// set aside (OPENCODE_CONFIG) or be overridden by (OPENCODE_CONFIG_DIR's
-// opencode.json and OPENCODE_CONFIG_CONTENT, both merged after it).
-var personsConfigVars = []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"}
+// personsConfigVars are the variables opencode 1.18 reads its configuration
+// or permissions through, none of which a launch carries: OPENCODE_CONFIG (a
+// file, which a pinned run's sealed file would set aside), OPENCODE_CONFIG_DIR
+// (a directory whose opencode.json is merged after it), OPENCODE_CONFIG_CONTENT
+// (text merged after both), OPENCODE_PERMISSION (permission rules over the
+// configuration), OPENCODE_TEST_HOME (the home its home configuration is read
+// from), OPENCODE_TEST_MANAGED_CONFIG_DIR (the managed configuration's
+// directory), and OPENCODE_MODELS_PATH and OPENCODE_MODELS_URL (the model
+// catalogue, a file or an address, which sets each provider's address and the
+// package opencode loads for it), OPENCODE_AUTH_CONTENT (its credentials in
+// place of its own, an entry of which can name an address whose configuration
+// it fetches and merges), OPENCODE_DB (the database holding its stored
+// permission approvals and credentials), OPENCODE_TUI_CONFIG (a configuration
+// file merged into its interface's, which lists plugins), OPENCODE_PLUGIN_META_FILE
+// (the file it rewrites with its plugins' records), ANTHROPIC_BASE_URL,
+// OPENAI_BASE_URL and NEON_AI_GATEWAY_BASE_URL (the address a provider's
+// requests, and the key with them, go to where its configuration names none),
+// and OPENCODE_REPO_CLONE_GITHUB_BASE_URL (the address a GitHub repository it
+// clones is fetched from in place of GitHub's). HOME and the XDG_* variables,
+// which every program reads, are not among them (dcn-2612100943315087). The
+// guard registry's opencode entries name the same set
+// (TestTheGuardRefusesTheVariablesALaunchRefuses).
+var personsConfigVars = []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT",
+	"OPENCODE_PERMISSION", "OPENCODE_TEST_HOME", "OPENCODE_TEST_MANAGED_CONFIG_DIR",
+	"OPENCODE_MODELS_PATH", "OPENCODE_MODELS_URL", "OPENCODE_AUTH_CONTENT", "OPENCODE_DB",
+	"OPENCODE_TUI_CONFIG", "OPENCODE_PLUGIN_META_FILE", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL",
+	"NEON_AI_GATEWAY_BASE_URL", "OPENCODE_REPO_CLONE_GITHUB_BASE_URL"}
 
-// personsOpenCodeConfig refuses a pinned run while the environment the
-// harness would inherit names a configuration of the person's own for
-// opencode: the variable is named, its value never quoted.
-func personsOpenCodeConfig() error {
+// PersonsConfigVarsForTest is a copy of the variables an opencode launch refuses
+// (personsConfigVars), for a caller that must start one with none of them set:
+// a test whose fake opencode stands for the person's.
+func PersonsConfigVarsForTest() []string {
+	return append([]string(nil), personsConfigVars...)
+}
+
+// personsOpenCodeConfig refuses every opencode launch, pinned or not, while
+// the environment the harness would inherit sets one of personsConfigVars:
+// the variable is named, its value never quoted. It runs before anything is
+// written or launched.
+func personsOpenCodeConfig(pinned bool) error {
 	for _, name := range personsConfigVars {
-		if os.Getenv(name) != "" {
-			return fail(OpenCode, ReasonFailed, "%s is set, and a pinned run points opencode at a configuration abcd writes "+
-				"for it, which the configuration %s names would be set aside by or override; abcd never changes how your "+
-				"tools work, so the run is not started: unset %s for pinned runs, or route the role to a model without a pin",
-				name, name, name)
+		if os.Getenv(name) == "" {
+			continue
 		}
+		if pinned {
+			return fail(OpenCode, ReasonFailed, "%s is set, and a pinned run starts opencode with none of its configuration "+
+				"variables set, pointed at a configuration abcd writes for it; abcd never changes how your tools work, so "+
+				"the run is not started: unset %s for pinned runs, or route the role to a model without a pin",
+				name, name)
+		}
+		return fail(OpenCode, ReasonFailed, "%s is set, and a role runs on opencode under the configuration in your home "+
+			"alone, with none of opencode's configuration variables set; abcd neither drops nor follows it, so the run "+
+			"is not started: unset %s for abcd's runs, and keep what it carries in opencode's own configuration in your home",
+			name, name)
 	}
 	return nil
 }

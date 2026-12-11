@@ -4655,9 +4655,12 @@ warning naming both routes.
 --route <role>=runner:<name>[@<provider>/<model>] routes one role this step hands out
 (implementer, ruthless-reviewer, security-reviewer or intent-auditor) to a runner for this
 step alone, over every configured route, asking for the model named after @ in place of
-the runner's own runner.<name>.model, which every other role keeps; one per role. The
-runner must be one the machine enables and the model one its provider lists, or the step
-is refused before anything is written, naming the fix; a tier route, and a --route with
+the runner's own runner.<name>.model, which every other role keeps; one per role. It
+chooses only among what ~/.abcd.noindex/config.json assigns: the runner must be
+the one its roles.<role>.runner assigns that role, enabled there, and the model one its
+provider lists, or the step is refused before anything is written, naming the fix (for
+a runner the file does not assign the role, setting roles.<role>.runner there); a tier
+route, and a --route with
 --release, --discard or --accept-config-change (which, on a plain step, writes its acceptance before the
 step is judged), are refused too. The model is held to the pins the machine
 sets for it, as the runner's own model is: opencode holds them, and a --route naming
@@ -4760,7 +4763,7 @@ refusal, exit 3 on a pause or a locked run state.
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside
-      --route stringArray                   route one role this step hands to an agent to a runner, for this invocation alone: <role>=runner:<name>[@<provider>/<model>], the runner one this machine enables and the model one its provider lists (else the runner's own model); one per role (implementer, ruthless-reviewer, security-reviewer, intent-auditor); wins over every configured route for this step alone, and the role's receipt records it verbatim
+      --route stringArray                   route one role this step hands to an agent to a runner, for this invocation alone: <role>=runner:<name>[@<provider>/<model>], the runner the one the machine's file assigns that role (roles.<role>.runner) and the model one its provider lists (else the runner's own model); one per role (implementer, ruthless-reviewer, security-reviewer, intent-auditor); wins over every configured route for this step alone, and the role's receipt records it verbatim
       --run string                          the run to step (run-<16 digits>); the one run in progress when omitted
       --yielded string                      with --restart: the line the agent yielded with, NETWORK: <cmd>, when a network failure stopped it rather than it dying
 ```
@@ -5309,12 +5312,13 @@ nothing else: no network call, no price fetched, nothing written. Its digest
 names exactly that plan.
 
 --approve <digest> records the run, once the person has seen the plan and said
-yes to it: the plan is built again and must carry that digest. A host passes
---approve only after the person, in that session, has seen the plan and said
-yes to it. The run then hands off every pilot copy, each in its own clone of the
-frozen commit made under a random alias in the clone store outside every
-checkout; a clone bound for a provider passes the launch bundle's secret scan
-first, and a hit refuses the cell. A host cell's copy is the host's to make in
+yes to it: the plan is built again and must carry that digest. Recording the
+run is the person's own act, which the shell guard refuses to an agent; a host
+shows the person the plan and the line that approves it. The run then hands
+off every pilot copy, each in its own clone of the frozen commit made under a
+random alias in the clone store outside every checkout; a clone bound for a
+provider passes the launch bundle's secret scan first, and a hit refuses the
+cell. A host cell's copy is the host's to make in
 its clone and hand back with `abcd lab matrix copy`; a runner cell's copy waits
 for `abcd lab matrix launch`, which starts the cell's runner in its clone, and
 nothing stands in for the runner. A code task that names its hidden tests has
@@ -5334,7 +5338,7 @@ is not the plan's digest. A halted lab exits 1.
 **Flags:**
 
 ```
-      --approve string   the digest of the plan the person saw and said yes to; records the run
+      --approve string   the digest of the plan the person saw and said yes to; records the run, a person's act the shell guard refuses to an agent
 ```
 
 **Example:**
@@ -5581,7 +5585,8 @@ run's own declaration, as `abcd lab matrix` builds one, and writes nothing.
 said yes to it, and copies the first run's records beside it, so the re-run's
 report shows field by field where it drifted. A model run is re-runnable, not
 reproducible: the drift is the finding. The re-run then hands off its pilot
-copies as `abcd lab matrix --approve` does.
+copies as `abcd lab matrix --approve` does. Recording the re-run is the
+person's own act, which the shell guard refuses to an agent.
 
 Refused, exit 2, with nothing written: a run the lab never recorded, a folder
 that holds no run's records, a run whose frozen commit is not the lab's pin,
@@ -5591,7 +5596,7 @@ gives, and an approval that is not the plan's digest. A halted lab exits 1.
 **Flags:**
 
 ```
-      --approve string   the digest of the plan the person saw and said yes to; records the re-run
+      --approve string   the digest of the plan the person saw and said yes to; records the re-run, a person's act the shell guard refuses to an agent
 ```
 
 **Example:**

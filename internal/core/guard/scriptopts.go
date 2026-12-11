@@ -433,10 +433,11 @@ const (
 // extracts, whether it hands every member to standard output or a program
 // instead of writing it (toProgram, under both readings), whether it keeps a
 // member's absolute or parent path (absolute, under either), and where each
-// -C or --directory value stands.
+// -C or --directory value stands. gluedDir records a --directory value glued
+// to its option in a word the line does not fix, which also reads as absolute.
 type tarRead struct {
-	extract, toProgram, absolute bool
-	dirs                         []optVal
+	extract, toProgram, absolute, gluedDir bool
+	dirs                                   []optVal
 }
 
 // readTar reads s's words from index from: a first word without a dash holds
@@ -479,6 +480,14 @@ func readTar(s segment, from int) tarRead {
 			case isUnknown(t) || strings.ContainsRune(t, varMark):
 				// a word no line fixes may be -P
 				r.absolute = true
+				// A directory glued to its long option names it as -C does,
+				// whatever its value holds.
+				if name, _, glued := strings.Cut(t, "="); reading == 0 && glued && strings.HasPrefix(name, "--") &&
+					!isUnknown(name) && !strings.ContainsRune(name, varMark) &&
+					(len(name) >= len("--di") && strings.HasPrefix("--directory", name) || name == "--cd") {
+					r.dirs = append(r.dirs, optVal{idx: i, skip: len(name) + 1, ok: true})
+					r.gluedDir = true
+				}
 			case t == "--":
 				i = len(toks)
 			case i == from && !strings.HasPrefix(t, "-"):
@@ -553,6 +562,8 @@ func (w writerArgs) tarTargets() []writeTarget {
 	switch {
 	case !r.extract:
 		return nil
+	case r.absolute && r.gluedDir && len(r.dirs) == 1:
+		return []writeTarget{anywhere(), asTreeIn(w.valueOf(r.dirs[0]))}
 	case r.absolute:
 		return []writeTarget{anywhere()}
 	case r.toProgram:

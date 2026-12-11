@@ -47,12 +47,16 @@ import (
 )
 
 // openCodeSeal is the environment every opencode launch is sealed with, set
-// over whatever the parent's environment holds for the same names.
-var openCodeSeal = []string{
+// over whatever the parent's environment holds for the same names. Its bare
+// names take the configuration and permission variables (personsConfigVars)
+// out of the launch: one set and not empty has already refused the run
+// (personsOpenCodeConfig), and one set empty is removed, so none reaches
+// opencode; a pinned run then sets OPENCODE_CONFIG to its own file.
+var openCodeSeal = append([]string{
 	"OPENCODE_DISABLE_PROJECT_CONFIG=1",
 	"OPENCODE_DISABLE_CLAUDE_CODE=1",
 	"OPENCODE_DISABLE_EXTERNAL_SKILLS=1",
-}
+}, personsConfigVars...)
 
 // OpenCodeCLI is the opencode runner.
 type OpenCodeCLI struct {
@@ -95,6 +99,12 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
 	}
+	// A parent that names a configuration for opencode is refused before
+	// anything is written or launched, pinned or not (pin.go).
+	pinned := o.pin != nil || o.localPin != nil
+	if err := personsOpenCodeConfig(pinned); err != nil {
+		return Answer{}, nil, err
+	}
 	bin, err := o.launch.admit(OpenCode, "opencode", req.Dir, req.Checkout)
 	if err != nil {
 		return Answer{}, nil, err
@@ -102,15 +112,10 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 	seal, version := openCodeSeal, ""
 	var sealed sealedPin
 	var served *oracle.LocalServed
-	if o.pin != nil || o.localPin != nil {
+	if pinned {
 		// A pinned run reads the pin from a configuration made for it alone
-		// (pin.go), and its opencode's version is recorded beside it; one
-		// whose parent names a configuration of the person's own is refused
-		// first, since the sealed file would set it aside. A local pin's
-		// server is probed before anything is written or launched.
-		if err := personsOpenCodeConfig(); err != nil {
-			return Answer{}, nil, err
-		}
+		// (pin.go), and its opencode's version is recorded beside it. A local
+		// pin's server is probed before anything is written or launched.
 		if o.localPin != nil {
 			if served, err = o.probeLocal(ctx); err != nil {
 				return Answer{}, nil, err

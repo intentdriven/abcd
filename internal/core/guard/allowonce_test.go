@@ -141,3 +141,73 @@ func TestADeleteBlockIsAllowableOnceOnlyWhenItStandsAlone(t *testing.T) {
 		t.Errorf("an unproven delete beside a blocker: verdict %q, allowable %v, want a block no allow passes", d.Verdict, d.AllowableOnce)
 	}
 }
+
+// TestAnAllowStoreOrStopWriteThroughAHomeTheLineSetsIsRefused: where a word
+// of the line sets HOME (a prefix, export, env, an assignment read back, in a
+// shell's payload or eval), $HOME is a word the line does not fix, so a write
+// under it on a line that names the allow store or the stop is refused.
+func TestAnAllowStoreOrStopWriteThroughAHomeTheLineSetsIsRefused(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	h := abcdhome.Path(files.home)
+	for _, c := range []struct{ cmd, entry string }{
+		{`HOME=` + h + ` sh -c 'cp /tmp/a $HOME/` + allowStoreLeaf + `/a'`, allowStoreEntryID},
+		{`HOME=` + h + `/` + allowStoreLeaf + ` sh -c 'cp /tmp/a $HOME/a'`, allowStoreEntryID},
+		{`export HOME=` + h + `; sh -c 'cp /tmp/a $HOME/` + allowStoreLeaf + `/a'`, allowStoreEntryID},
+		{`env HOME=` + h + ` sh -c 'cp /tmp/a ${HOME}/` + allowStoreLeaf + `/a'`, allowStoreEntryID},
+		{`HOME=` + h + ` sh -c 'mv /tmp/s $HOME/stop.json'`, stopStoreEntryID},
+		{`X=` + h + `; HOME=$X sh -c 'mv /tmp/s $HOME/stop.json'`, stopStoreEntryID},
+		{`HOME=` + h + ` eval 'cp /tmp/s "$HOME"/stop.json'`, stopStoreEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, err, c.entry)
+		}
+	}
+}
+
+// TestTheAllowStoreAndTheStopReadAHomeWordAsUnfixed: the allow store's and
+// the stop's rules read $HOME, however HOME is spelled or set on the line, as
+// a word the line does not fix, as they did before the lab store's rule came:
+// a write under it on a line that names either store is refused, a copy out
+// of either to $HOME/notes.txt included.
+func TestTheAllowStoreAndTheStopReadAHomeWordAsUnfixed(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	h := abcdhome.Path(files.home)
+	for _, c := range []struct{ cmd, entry string }{
+		{`env HO''ME=` + h + ` sh -c 'cp /tmp/a $HOME/` + allowStoreLeaf + `/a'`, allowStoreEntryID},
+		{`env "HO"ME=` + h + `/` + allowStoreLeaf + ` sh -c 'cp /tmp/a $HOME/a'`, allowStoreEntryID},
+		{`cp ` + h + `/` + allowStoreLeaf + `/x.json $HOME/notes.txt`, allowStoreEntryID},
+		{`env "HO"ME=` + h + ` sh -c 'mv /tmp/s $HOME/stop.json'`, stopStoreEntryID},
+		{`export HO''ME=` + h + `; cp /tmp/s $HOME/stop.json`, stopStoreEntryID},
+		{`cp ` + h + `/stop.json $HOME/notes.txt`, stopStoreEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, err, c.entry)
+		}
+	}
+}
+
+// TestAFindThatMovesWhatItFindsIsNotAWriteToTheAllowStoreOrTheStop: a find
+// whose clause runs mv takes away what it finds below where it starts; on a
+// line that only reads the allow store or the stop, it is not a write to
+// either.
+func TestAFindThatMovesWhatItFindsIsNotAWriteToTheAllowStoreOrTheStop(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	h := abcdhome.Path(files.home)
+	for _, cmd := range []string{
+		`find /tmp/y -name '*.log' -exec mv {} /tmp/z \; ; cat ` + h + `/stop.json`,
+		`jq . ` + h + `/stop.json; find /tmp/build -name '*.o' -exec mv {} /tmp/objs \;`,
+		`find /tmp/y -name '*.log' -exec mv {} /tmp/z \; ; cat ` + h + `/` + allowStoreLeaf + `/x.json`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %q via %q, %v; want it allowed", cmd, d.Verdict, d.EntryID, err)
+		}
+	}
+}

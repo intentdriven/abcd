@@ -213,8 +213,11 @@ type pathUse struct {
 	remove  bool
 	written string
 	// rel marks a relative name after a change of directory the line leaves
-	// unknown: the name is spelled out, the directory it is in is not.
-	rel bool
+	// unknown: the name is spelled out, the directory it is in is not. name
+	// is that name as a name in the directory (cwdName), "" where a `..` in
+	// it leaves the file to where the directories lead.
+	rel  bool
+	name string
 	// glob, on a removal the line names by a glob, is the pattern after the
 	// directory it lists (path), the part of the word the line does fix.
 	glob string
@@ -231,6 +234,19 @@ type pathUse struct {
 	// dirLoose marks, beside a written name the line does not place, that
 	// the component before it is not fixed either.
 	dirLoose bool
+	// word is the text of a path the line does not fix (writeTarget.word),
+	// spelled the texts it can print as the line wrote it
+	// (segment.spelled), and tmpl the word with varMark where each
+	// variable's value goes (writeTarget.tmpl).
+	word    string
+	spelled []string
+	tmpl    string
+	// gitRead is the write's (writeTarget.gitRead).
+	gitRead bool
+	// anywhere marks a relative name written where the walk may have the
+	// shell in any directory (dirPlace.anywhere): after a cd with two
+	// operands.
+	anywhere bool
 }
 
 // unplaced is the shell state of a segment the reading did not place (a
@@ -244,19 +260,63 @@ func unplaced() *shellState {
 // approver does not know.
 func placedLine(line []placedSeg, segs []segment) []placedSeg {
 	out := append([]placedSeg(nil), line...)
+	read := make([]segment, len(line))
+	for i, p := range line {
+		read[i] = p.seg
+	}
+	index := newSegmentIndex(read)
 	for _, s := range segs {
-		found := false
-		for _, p := range line {
-			if sameSegment(p.seg, s) {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if index.find(s) < 0 {
 			out = append(out, placedSeg{seg: s, states: []*shellState{unplaced()}})
 		}
 	}
 	return out
+}
+
+// segmentIndex finds a segment among segs by sameSegment, through the
+// address of its first word or redirection, so a line's segments are matched
+// in a time that grows with their number, not with its square.
+type segmentIndex struct {
+	segs    []segment
+	byWord  map[*string][]int
+	byRedir map[*redirect][]int
+	bare    []int
+}
+
+// newSegmentIndex indexes segs.
+func newSegmentIndex(segs []segment) segmentIndex {
+	x := segmentIndex{segs: segs, byWord: map[*string][]int{}, byRedir: map[*redirect][]int{}}
+	for i := range segs {
+		switch s := segs[i]; {
+		case len(s.tokens) > 0:
+			x.byWord[&s.tokens[0]] = append(x.byWord[&s.tokens[0]], i)
+		case len(s.redirects) > 0:
+			x.byRedir[&s.redirects[0]] = append(x.byRedir[&s.redirects[0]], i)
+		default:
+			x.bare = append(x.bare, i)
+		}
+	}
+	return x
+}
+
+// find is the index of the first of the indexed segments that is s
+// (sameSegment), -1 where none is.
+func (x segmentIndex) find(s segment) int {
+	var at []int
+	switch {
+	case len(s.tokens) > 0:
+		at = x.byWord[&s.tokens[0]]
+	case len(s.redirects) > 0:
+		at = x.byRedir[&s.redirects[0]]
+	default:
+		at = x.bare
+	}
+	for _, i := range at {
+		if sameSegment(x.segs[i], s) {
+			return i
+		}
+	}
+	return -1
 }
 
 // sameSegment reports whether a and b are one segment of the line: the same
@@ -274,25 +334,49 @@ func sameSegment(a, b segment) bool {
 	return true
 }
 
+// operandUse is word i of s as a path in state st, written to or removed: the
+// path it names where the line fixes the word, and the word itself where not.
+func operandUse(rc *readCtx, s segment, st *shellState, i int, remove bool) pathUse {
+	tok, ok := fixedToken(s, i)
+	if !ok {
+		return pathUse{remove: remove, written: tokenBase(s.tokens[i]), dirLoose: tokenDirLoose(s.tokens[i]), word: s.tokens[i], spelled: s.spelled[i], tmpl: valueTemplate(s, i)}
+	}
+	p, ok := st.resolve(rc, tok, strings.HasPrefix(tok, "~"))
+	u := pathUse{path: p, ok: ok, remove: remove, written: tok, rel: !ok && st.relativeUnknown(tok)}
+	if !ok {
+		u.word = tok
+	}
+	if u.rel {
+		u.name = cwdName(tok)
+	}
+	return u
+}
+
 // pathUses is every path s writes, removes or links to in state st: the
 // guard's write model, and the operands of the commands that change, remove
 // or link a path.
 func pathUses(rc *readCtx, s segment, st *shellState) []pathUse {
+	return readPathUses(rc, s, st, false)
+}
+
+// readPathUses is pathUses, with globMoves reading a source mv moves by a
+// glob as rm's is read (globRemoval): the folder it lists and the pattern,
+// where pathUses reads it as a path the line does not fix.
+func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []pathUse {
 	var out []pathUse
 	for _, w := range writesOf(rc, s, st) {
 		written := w.path
 		if !w.ok {
 			written = w.base
 		}
-		out = append(out, pathUse{path: w.path, ok: w.ok, written: written, rel: !w.ok && w.rel, tree: w.tree, in: w.in, top: w.top, why: w.why, dirLoose: !w.ok && w.dirLoose})
+		u := pathUse{path: w.path, ok: w.ok, written: written, rel: !w.ok && w.rel, tree: w.tree, in: w.in, top: w.top, why: w.why, dirLoose: !w.ok && w.dirLoose, word: w.word, spelled: w.spelled, tmpl: w.tmpl, gitRead: w.gitRead}
+		if u.rel {
+			u.name = w.name
+		}
+		out = append(out, u)
 	}
 	at := func(i int, remove bool) pathUse {
-		tok, ok := fixedToken(s, i)
-		if !ok {
-			return pathUse{remove: remove, written: tokenBase(s.tokens[i]), dirLoose: tokenDirLoose(s.tokens[i])}
-		}
-		p, ok := st.resolve(rc, tok, strings.HasPrefix(tok, "~"))
-		return pathUse{path: p, ok: ok, remove: remove, written: tok, rel: !ok && st.relativeUnknown(tok)}
+		return operandUse(rc, s, st, i, remove)
 	}
 	for _, a := range commandSites(s) {
 		tok := s.tokens[a.idx]
@@ -374,6 +458,12 @@ func pathUses(rc *readCtx, s segment, st *shellState) []pathUse {
 				if i >= len(s.tokens) {
 					out = append(out, pathUse{remove: true})
 					continue
+				}
+				if globMoves && view.tokens[i] == s.tokens[i] {
+					if u, ok := globRemoval(rc, s, st, i); ok {
+						out = append(out, u)
+						continue
+					}
 				}
 				u := at(i, true)
 				if view.tokens[i] != s.tokens[i] {

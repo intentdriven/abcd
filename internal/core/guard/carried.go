@@ -52,6 +52,9 @@ type carriedValue struct {
 	// does not read (maxCarriedValues, maxCarriedReadings), and dash that one of
 	// them can open with a dash, so stand as a flag (leadsDash).
 	folded, dash bool
+	// glob records a value an unquoted pattern gave (a for list's `*/`): the
+	// names the shell matched, which the pattern stands for.
+	glob bool
 }
 
 // maxCarriedValues bounds the values one name is read with, so the line keeps
@@ -358,7 +361,7 @@ func recordAssignments(s segment, vals map[string][]carriedValue, loopIn []feed)
 		vals[name] = addValue(vals[name], v)
 	}
 	word := func(i, from int) carriedValue {
-		v := carriedValue{tok: s.tokens[i][from:], feeds: s.feeds[i]}
+		v := carriedValue{tok: s.tokens[i][from:], feeds: s.feeds[i], glob: s.globAt(i)}
 		if tmpl, ok := s.variable[i]; ok && len(tmpl) >= from {
 			v.tmpl = tmpl[from:]
 		}
@@ -442,9 +445,17 @@ func recordAssignments(s segment, vals map[string][]carriedValue, loopIn []feed)
 			v.feeds = append(v.feeds, s.carries...)
 			v.feeds = append(v.feeds, loopIn...)
 			args := s.tokens[a.idx+1:]
+			// A here-string's fixed text read into one name is that name's
+			// value, as a plain assignment gives it.
+			if name, text, ok := readHereString(args); ok {
+				add(name, carriedValue{tok: text})
+				break
+			}
 			for i := 0; i < len(args); i++ {
 				w := args[i]
 				switch {
+				case w == "<<<" || strings.HasPrefix(w, "<<<"):
+					i = len(args)
 				case w == "-a" && i+1 < len(args):
 					i++
 					if isName(args[i]) {
@@ -462,6 +473,44 @@ func recordAssignments(s segment, vals map[string][]carriedValue, loopIn []feed)
 	return vals
 }
 
+// readHereString is, for read's words args, the one name it reads into and
+// the fixed text a here-string gives it (`read c <<< 'text'`): the text's
+// first line, the blanks around it trimmed, as read assigns a line to one
+// name. ok is false where read fills an array, more than one name, or reads
+// a text the line does not fix or carrying a backslash, which read without
+// -r takes as an escape.
+func readHereString(args []string) (name, text string, ok bool) {
+	var names []string
+	here, found := "", false
+	for i := 0; i < len(args); i++ {
+		w := args[i]
+		switch {
+		case w == "<<<":
+			if i+1 >= len(args) {
+				return "", "", false
+			}
+			here, found = args[i+1], true
+			i++
+		case strings.HasPrefix(w, "<<<"):
+			here, found = strings.TrimPrefix(w, "<<<"), true
+		case w == "-a":
+			return "", "", false
+		case readValueFlags[w]:
+			i++
+		case strings.HasPrefix(w, "-"):
+		case isName(w):
+			names = append(names, w)
+		default:
+			return "", "", false
+		}
+	}
+	if !found || len(names) != 1 || isUnknown(here) || strings.ContainsRune(here, varMark) || strings.ContainsRune(here, '\\') {
+		return "", "", false
+	}
+	line, _, _ := strings.Cut(here, "\n")
+	return names[0], strings.Trim(line, blanks), true
+}
+
 // addValue appends v to a name's values, folding every value past the bound
 // into one that stands for output the guard did not read. A value spelled as
 // one the name already holds is that value, fed by the commands of both: the
@@ -470,7 +519,7 @@ func recordAssignments(s segment, vals map[string][]carriedValue, loopIn []feed)
 func addValue(vs []carriedValue, v carriedValue) []carriedValue {
 	for k, have := range vs {
 		if have.tok == v.tok && have.tmpl == v.tmpl && have.spell == v.spell && have.output == v.output &&
-			have.folded == v.folded && have.dash == v.dash {
+			have.folded == v.folded && have.dash == v.dash && have.glob == v.glob {
 			vs[k].feeds = joinFeeds(have.feeds, v.feeds)
 			return vs
 		}
@@ -1109,6 +1158,17 @@ func splitWord(d *segment, i int, fields []string) {
 	d.varLead = shiftWords(d.varLead, i, n)
 	d.leadFrom = shiftWords(d.leadFrom, i, n)
 	d.literal = shiftWords(d.literal, i, n)
+	if vg := d.valueGlob[i]; vg || d.valueGlob != nil {
+		d.valueGlob = shiftWords(d.valueGlob, i, n)
+		for k := i; vg && k < i+n; k++ {
+			if strings.ContainsAny(d.tokens[k], "*?[") {
+				if d.valueGlob == nil {
+					d.valueGlob = map[int]bool{}
+				}
+				d.valueGlob[k] = true
+			}
+		}
+	}
 	fed := d.feeds[i]
 	d.feeds = shiftWords(d.feeds, i, n)
 	if len(fed) > 0 {
@@ -1173,6 +1233,7 @@ func copyMap[V any](m map[int]V) map[int]V {
 func placeValues(d *segment, i int, tmpl string, names []string, vs []carriedValue) {
 	var tok, vt, sp strings.Builder
 	j := 0
+	glob := false
 	for k := 0; k < len(tmpl); k++ {
 		c := tmpl[k]
 		if c != varMark {
@@ -1183,6 +1244,9 @@ func placeValues(d *segment, i int, tmpl string, names []string, vs []carriedVal
 		}
 		v := vs[j]
 		tok.WriteString(v.tok)
+		// A pattern the value holds is matched where the shell matched it
+		// for the list, or where the word stands unquoted.
+		glob = glob || !isUnknown(v.tok) && strings.ContainsAny(v.tok, "*?[") && (v.glob || d.fieldSplit[i])
 		switch {
 		case v.tmpl != "":
 			vt.WriteString(v.tmpl)
@@ -1206,6 +1270,13 @@ func placeValues(d *segment, i int, tmpl string, names []string, vs []carriedVal
 		}
 	}
 	d.tokens[i] = tok.String()
+	if glob {
+		d.valueGlob = copyMap(d.valueGlob)
+		if d.valueGlob == nil {
+			d.valueGlob = map[int]bool{}
+		}
+		d.valueGlob[i] = true
+	}
 	delete(d.ifsSplit, i)
 	delete(d.fieldSplit, i)
 	delete(d.varLead, i)

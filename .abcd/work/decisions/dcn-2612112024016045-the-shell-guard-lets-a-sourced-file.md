@@ -1,0 +1,7 @@
+---
+id: dcn-2612112024016045
+slug: the-shell-guard-lets-a-sourced-file
+date: 2026-12-11
+on_auto: true
+---
+2026-12-11 — The shell guard lets a sourced file assign, export or unset only names on an allow-list measured from the files a line sources in practice, and any other name means the file can change the shell's directory. Measured on python 3.14's venv activate script: VIRTUAL_ENV, VIRTUAL_ENV_PROMPT, PYTHONHOME, PS1, _OLD_VIRTUAL_PATH, _OLD_VIRTUAL_PYTHONHOME, _OLD_VIRTUAL_PS1, PATH, and unset -f of the deactivate function the file defines. Measured on conda's activate.d and deactivate.d hooks (libglib, libxml2-split): GSETTINGS_SCHEMA_DIR, GSETTINGS_SCHEMA_DIR_CONDA_BACKUP, XML_CATALOG_FILES and CONDA_PREFIX read. The list is those names, the _OLD_VIRTUAL_, CONDA_ and _CONDA_BACKUP families, and PATH or path, which as before make a later source on the line lead anywhere; the libxml2-split hook stays refused for its loops and IFS. The rule covers a plain assignment, a prefix assignment and the operands of export, unset, typeset, declare, local and readonly, whose option letters no longer take -i. Grounds: the deny-list of names the round before missed histchars, NULLCMD and READNULLCMD, each of which turns a plain assignment into a change of directory, so a list of what may be set fails closed where a list of what may not fails open. Reverse by adding a measured name to sourcedNames in internal/core/guard/sourced.go, with a test that the script it came from is allowed.

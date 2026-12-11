@@ -129,6 +129,10 @@ type varSite struct {
 	// transform records a trim, a replacement, a substring or a case
 	// change (transformsValue in varpath.go).
 	transform bool
+	// name marks an unquoted `$NAME` or `${NAME}`: a name the shell reads
+	// whole, with no flag, modifier, subscript or operator after it, which
+	// prints its value, one word in zsh, or nothing (segment.nameSplit).
+	name bool
 }
 
 // emptyable reports whether the parameter named name — the text after its

@@ -107,12 +107,13 @@ func newLabMatrixCommand(asJSON *bool) *cobra.Command {
 			"nothing else: no network call, no price fetched, nothing written. Its digest\n" +
 			"names exactly that plan.\n\n" +
 			"--approve <digest> records the run, once the person has seen the plan and said\n" +
-			"yes to it: the plan is built again and must carry that digest. A host passes\n" +
-			"--approve only after the person, in that session, has seen the plan and said\n" +
-			"yes to it. The run then hands off every pilot copy, each in its own clone of the\n" +
-			"frozen commit made under a random alias in the clone store outside every\n" +
-			"checkout; a clone bound for a provider passes the launch bundle's secret scan\n" +
-			"first, and a hit refuses the cell. A host cell's copy is the host's to make in\n" +
+			"yes to it: the plan is built again and must carry that digest. Recording the\n" +
+			"run is the person's own act, which the shell guard refuses to an agent; a host\n" +
+			"shows the person the plan and the line that approves it. The run then hands\n" +
+			"off every pilot copy, each in its own clone of the frozen commit made under a\n" +
+			"random alias in the clone store outside every checkout; a clone bound for a\n" +
+			"provider passes the launch bundle's secret scan first, and a hit refuses the\n" +
+			"cell. A host cell's copy is the host's to make in\n" +
 			"its clone and hand back with `abcd lab matrix copy`; a runner cell's copy waits\n" +
 			"for `abcd lab matrix launch`, which starts the cell's runner in its clone, and\n" +
 			"nothing stands in for the runner. A code task that names its hidden tests has\n" +
@@ -166,7 +167,7 @@ func newLabMatrixCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderStarted(w, "abcd lab matrix", out) })
 		},
 	}
-	cmd.Flags().StringVar(&approve, "approve", "", "the digest of the plan the person saw and said yes to; records the run")
+	cmd.Flags().StringVar(&approve, "approve", "", "the digest of the plan the person saw and said yes to; records the run, a person's act the shell guard refuses to an agent")
 	cmd.AddCommand(newLabMatrixReportCommand(asJSON), newLabMatrixRerunCommand(asJSON), newLabMatrixCopyCommand(asJSON),
 		newLabMatrixReviewCommand(asJSON), newLabMatrixJudgeCommand(asJSON), newLabMatrixLaunchCommand(asJSON))
 	return cmd

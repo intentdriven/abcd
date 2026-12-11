@@ -79,7 +79,9 @@ func TestARunInAnUnknownDirectoryAfterAPlacedWrite(t *testing.T) {
 		{`cd "$X" && printf hi > n.sh && cd "$Y" && bash n.sh`, VerdictWarn, scriptWrittenEntryID},
 		{`cd "$X" && printf hi > n.sh && popd && bash n.sh`, VerdictWarn, scriptWrittenEntryID},
 		{`cd "$X" && printf hi > ../n.sh && bash ../n.sh`, VerdictWarn, scriptWrittenEntryID},
-		{`cd "$X" && bash -c 'cd $Q; printf hi > n.sh' && source ./n.sh`, VerdictWarn, scriptWrittenEntryID},
+		// The unquoted cd in the string leaves its directory unknown, so
+		// the write after it is refused before the run is judged.
+		{`cd "$X" && bash -c 'cd $Q; printf hi > n.sh' && source ./n.sh`, VerdictBlock, labMatrixStoreEntryID},
 		{`cd "$X" && printf hi > ./n.sh && bash {d}/w/keep && source ./m.sh`, VerdictWarn, scriptWrittenEntryID},
 
 		// A write of the same relative name in the same unknown directory is

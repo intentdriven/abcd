@@ -34,7 +34,9 @@ func writesOf(rc *readCtx, s segment, st *shellState) []writeTarget {
 			}
 		}
 		if !r.target.ok {
-			out = append(out, unplacedWriteIn(r.target.base, r.target.dirLoose))
+			t := unplacedWriteIn(r.target.base, r.target.dirLoose)
+			t.word = r.target.raw
+			out = append(out, t)
 			continue
 		}
 		out = append(out, writeAt(rc, st, r.target.text, r.target.tilde))
@@ -62,6 +64,9 @@ func unplacedWriteIn(base string, dirLoose bool) writeTarget {
 func writeAt(rc *readCtx, st *shellState, word string, tilde bool) writeTarget {
 	p, ok := st.resolve(rc, word, tilde)
 	w := writeTarget{path: p, ok: ok, wrote: true}
+	if !ok {
+		w.word = word
+	}
 	if !ok && !tilde && st.relativeUnknown(word) {
 		w.rel, w.base = true, filepath.Base(word)
 		w.name, w.gen = cwdName(word), st.dirGen
@@ -308,10 +313,15 @@ type writerArgs struct {
 func (w writerArgs) at(i int) writeTarget {
 	tok, ok := fixedToken(w.s, i)
 	if !ok {
-		if i >= 0 && i < len(w.s.tokens) && !w.s.globAt(i) {
-			return unplacedWriteIn(tokenBase(w.s.tokens[i]), tokenDirLoose(w.s.tokens[i]))
+		if i < 0 || i >= len(w.s.tokens) {
+			return unplacedWrite("")
 		}
-		return unplacedWrite("")
+		t := unplacedWrite("")
+		if !w.s.globAt(i) {
+			t = unplacedWriteIn(tokenBase(w.s.tokens[i]), tokenDirLoose(w.s.tokens[i]))
+		}
+		t.word, t.spelled, t.tmpl = w.s.tokens[i], w.s.spelled[i], valueTemplate(w.s, i)
+		return t
 	}
 	return writeAt(w.rc, w.st, tok, strings.HasPrefix(tok, "~"))
 }
@@ -320,7 +330,9 @@ func (w writerArgs) at(i int) writeTarget {
 func (w writerArgs) valueAt(i, skip int) writeTarget {
 	tok := w.s.tokens[i]
 	if isUnknown(tok) || w.s.globAt(i) || strings.ContainsRune(tok, varMark) {
-		return unplacedWrite("")
+		t := unplacedWrite("")
+		t.word = tok[min(skip, len(tok)):]
+		return t
 	}
 	v := tok[skip:]
 	return writeAt(w.rc, w.st, v, strings.HasPrefix(v, "~"))

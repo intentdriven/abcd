@@ -27,6 +27,12 @@ func overridePinMachine(base, model string) (string, string) {
 		`"runner":{"claude":{},"opencode":{"model":"` + name + `/` + model + `"}}}`, name
 }
 
+// assignedTo is machine with the implementer assigned to runner, the runner a
+// --route for it may then name.
+func assignedTo(machine, runner string) string {
+	return `{"roles":{"implementer":{"runner":"` + runner + `"}},` + strings.TrimPrefix(machine, "{")
+}
+
 // TestARouteToAPinnedLocalModelIsProbedAndHeld: opencode's machine model is
 // unpinned, and a --route asks it for the pinned one: the run is probed and
 // pointed at the probed server through a sealed configuration, and the record
@@ -36,7 +42,7 @@ func TestARouteToAPinnedLocalModelIsProbedAndHeld(t *testing.T) {
 	o := newOllamaRunFake(t, true)
 	base := o.srv.URL + "/v1"
 	machine, name := overridePinMachine(base, "devstral")
-	c := mustLoad(t, machine, "")
+	c := mustLoad(t, assignedTo(machine, OpenCode), "")
 	text := "implementer=runner:opencode@" + name + "/" + localRunModel
 	if err := c.Override(flagRoutes(t, text)); err != nil {
 		t.Fatal(err)
@@ -76,7 +82,7 @@ func TestARouteToAPinnedLocalModelIsProbedAndHeld(t *testing.T) {
 func TestARouteToAnUnpinnedModelCarriesNoMachinePin(t *testing.T) {
 	o := newOllamaRunFake(t, true)
 	machine, name := overridePinMachine(o.srv.URL+"/v1", localRunModel)
-	c := mustLoad(t, machine, "")
+	c := mustLoad(t, assignedTo(machine, OpenCode), "")
 	if err := c.Override(flagRoutes(t, "implementer=runner:opencode@"+name+"/devstral")); err != nil {
 		t.Fatal(err)
 	}
@@ -109,14 +115,14 @@ func TestClaudeRefusesARouteToAPinnedModel(t *testing.T) {
 	// The person's --route names claude for a model the machine pins: the
 	// configuration already shows claude cannot hold it, so the route is
 	// refused before anything is written, naming the runner that can.
-	viaFlag := mustLoad(t, machine, "")
+	viaFlag := mustLoad(t, assignedTo(machine, Claude), "")
 	err := viaFlag.Override(flagRoutes(t, "implementer=runner:claude@"+pinned))
 	if err == nil || !strings.Contains(err.Error(), "runner.opencode.model") || !strings.Contains(err.Error(), "pins") {
 		t.Fatalf("a --route to claude for a pinned model: err = %v, want a refusal naming opencode", err)
 	}
 	// So is one naming claude with no model when claude's own model is pinned.
 	claudePinned := strings.Replace(machine, `"claude":{}`, `"claude":{"model":"`+pinned+`"}`, 1)
-	if err := mustLoad(t, claudePinned, "").Override(flagRoutes(t, "implementer=runner:claude")); err == nil ||
+	if err := mustLoad(t, assignedTo(claudePinned, Claude), "").Override(flagRoutes(t, "implementer=runner:claude")); err == nil ||
 		!strings.Contains(err.Error(), "runner.opencode.model") {
 		t.Fatalf("a --route to claude whose own model is pinned: err = %v, want a refusal naming opencode", err)
 	}

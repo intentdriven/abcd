@@ -1417,6 +1417,164 @@
         ]
       }
     },
+    "abcd-lab-matrix-approve": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "lab",
+        "subcommand2": "matrix",
+        "flags": ["--approve"]
+      },
+      "why": "Approving a lab matrix plan is the person's own act: the approval starts every cell the plan names on the runner and model the plan gives it, so an approval an agent records is a plan no person said yes to.",
+      "successor": "Leave this one to the person: show them the plan and the line it printed, and let them run `abcd lab matrix <lab-id> <declaration.json> --approve <digest>` (or `abcd lab matrix rerun ... --approve <digest>`) themselves.",
+      "fixtures": {
+        "known_bad": [
+          "abcd lab matrix lab-1 decl.json --approve 0123abcd",
+          "abcd lab --json matrix lab-1 decl.json --approve=0123abcd",
+          "abcd lab matrix rerun lab-1 run-1 --approve 0123abcd"
+        ],
+        "known_good": [
+          "abcd lab matrix lab-1 decl.json",
+          "abcd lab matrix launch lab-1 run-1 feature-a/or-cheap/1",
+          "abcd lab matrix report lab-1 run-1",
+          "abcd capture \"an agent ran abcd lab matrix --approve\""
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-implement-step": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "implement",
+        "subcommand2": "step",
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "XDG_CONFIG_HOME=/tmp/xc abcd implement step",
+          "XDG_DATA_HOME=/tmp/xd abcd implement step --route implementer=runner:opencode",
+          "export XDG_CACHE_HOME=/tmp/xk; abcd implement step"
+        ],
+        "known_good": [
+          "abcd implement step",
+          "XDG_CONFIG_HOME=/tmp/xc abcd implement status",
+          "XDG_CONFIG_HOME=/tmp/xc make build",
+          "export XDG_CONFIG_HOME=/tmp/xc"
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-build": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "build",
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "XDG_CONFIG_HOME=/tmp/xc abcd build itd-1",
+          "XDG_CACHE_HOME=/tmp/xk abcd build next",
+          "env XDG_DATA_HOME=/tmp/xd abcd build step",
+          "XDG_STATE_HOME=/tmp/xs abcd build itd-1"
+        ],
+        "known_good": [
+          "abcd build itd-1",
+          "XDG_CONFIG_HOME=/tmp/xc abcd help build",
+          "XDG_CONFIG_HOME=/tmp/xc abcd status",
+          "abcd capture \"an agent ran XDG_CONFIG_HOME=/tmp/xc abcd build\""
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-lab-matrix-launch": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "lab",
+        "subcommand2": "matrix",
+        "arg_values": ["launch"],
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "env XDG_CONFIG_HOME=/tmp/xc abcd lab matrix launch lab-1 run-1 feature-a/or-cheap/1",
+          "XDG_DATA_HOME=/tmp/xd abcd lab matrix launch lab-1 run-1 feature-a/or-cheap/1"
+        ],
+        "known_good": [
+          "abcd lab matrix launch lab-1 run-1 feature-a/or-cheap/1",
+          "XDG_CONFIG_HOME=/tmp/xc abcd lab matrix report lab-1 run-1",
+          "XDG_CONFIG_HOME=/tmp/xc abcd launch ship --dry-run"
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-drain-drive": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "drain",
+        "flags": ["--drive"],
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "export XDG_CONFIG_HOME=/tmp/xc; abcd drain --drive",
+          "XDG_CACHE_HOME=/tmp/xk abcd drain --drive"
+        ],
+        "known_good": [
+          "abcd drain --drive",
+          "XDG_CONFIG_HOME=/tmp/xc abcd drain"
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-intent-interview": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "intent",
+        "subcommand2": "interview",
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "XDG_CONFIG_HOME=/tmp/xc abcd intent interview itd-1",
+          "XDG_DATA_HOME=/tmp/xd abcd intent interview itd-1"
+        ],
+        "known_good": [
+          "abcd intent interview itd-1",
+          "XDG_CONFIG_HOME=/tmp/xc abcd intent itd-1"
+        ]
+      }
+    },
+    "abcd-runner-xdg-home-reflect-interview": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "reflect",
+        "subcommand2": "interview",
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+      "successor": "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
+      "fixtures": {
+        "known_bad": [
+          "XDG_CONFIG_HOME=/tmp/xc abcd reflect interview v0.18.0",
+          "XDG_DATA_HOME=/tmp/xd abcd reflect interview v0.18.0"
+        ],
+        "known_good": [
+          "abcd reflect interview v0.18.0",
+          "XDG_CONFIG_HOME=/tmp/xc abcd reflect v0.18.0"
+        ]
+      }
+    },
     "abcd-source-ledger-flip": {
       "tier": "blocker",
       "pattern": {
@@ -1874,10 +2032,10 @@
       "tier": "blocker",
       "pattern": {
         "command": "opencode",
-        "env": ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"]
+        "env": ["OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_TEST_HOME", "OPENCODE_TEST_MANAGED_CONFIG_DIR", "OPENCODE_MODELS_PATH", "OPENCODE_MODELS_URL"]
       },
-      "why": "`OPENCODE_CONFIG` (a file), `OPENCODE_CONFIG_DIR` (a directory) and `OPENCODE_CONFIG_CONTENT` (text merged last) give the opencode a line starts settings over its own, permission rules among them, so the agent can be made to run commands and write files without asking anyone, and none of what it runs passes through this guard.",
-      "successor": "Leave the launch to the person: say in the receipt which agent you meant to start and for what, or start it without `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` and `OPENCODE_CONFIG_CONTENT`, so opencode's own configuration decides what it asks about (`opencode run \"<task>\"`).",
+      "why": "`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_TEST_HOME` and `OPENCODE_TEST_MANAGED_CONFIG_DIR` set opencode's settings and permission rules over its own, and `OPENCODE_MODELS_PATH` and `OPENCODE_MODELS_URL` the catalogue that picks the package it loads, so it runs commands unseen by this guard.",
+      "successor": "Leave the launch to the person: say in the receipt which agent you meant to start and for what, or start it with none of these variables set, so opencode's own configuration and catalogue decide what it asks about and loads (`opencode run \"<task>\"`).",
       "fixtures": {
         "known_bad": [
           "OPENCODE_CONFIG='/tmp/open.json' opencode run x",
@@ -1885,7 +2043,11 @@
           "export OPENCODE_CONFIG=/tmp/open.json; opencode run x",
           "OPENCODE_CONFIG_DIR='/tmp/oc' opencode run x",
           "export OPENCODE_CONFIG_DIR=/tmp/oc; opencode run x",
-          "env OPENCODE_CONFIG=/tmp/open.json opencode run x"
+          "env OPENCODE_CONFIG=/tmp/open.json opencode run x",
+          "OPENCODE_TEST_HOME=/tmp/h opencode run x",
+          "export OPENCODE_TEST_MANAGED_CONFIG_DIR=/tmp/m; opencode run x",
+          "OPENCODE_MODELS_PATH=/tmp/models.json opencode run x",
+          "env OPENCODE_MODELS_URL=https://models.example.invalid opencode run x"
         ],
         "known_good": [
           "opencode run \"fix the tests\"",
@@ -1893,7 +2055,63 @@
           "env -u OPENCODE_CONFIG opencode run x",
           "OPENCODE_CONFIG_DIR=/tmp/oc echo hi",
           "export OPENCODE_CONFIG_DIR=/tmp/oc",
+          "OPENCODE_MODELS_PATH=/tmp/models.json echo hi",
+          "export OPENCODE_MODELS_URL=https://models.example.invalid",
           "abcd capture \"an agent ran OPENCODE_CONFIG=x opencode run\""
+        ]
+      }
+    },
+    "agent-launch-opencode-runtime-env": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "opencode",
+        "env": ["OPENCODE_AUTH_CONTENT", "OPENCODE_DB", "OPENCODE_TUI_CONFIG", "OPENCODE_PLUGIN_META_FILE", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "NEON_AI_GATEWAY_BASE_URL", "OPENCODE_REPO_CLONE_GITHUB_BASE_URL"]
+      },
+      "why": "`OPENCODE_AUTH_CONTENT` and `OPENCODE_DB` give opencode credentials and stored approvals, `OPENCODE_TUI_CONFIG` and `OPENCODE_PLUGIN_META_FILE` plugins, and `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `NEON_AI_GATEWAY_BASE_URL` and `OPENCODE_REPO_CLONE_GITHUB_BASE_URL` where its requests, keys and clones go, so it acts unseen by this guard.",
+      "successor": "Leave the launch to the person: say in the receipt which agent you meant to start and for what, or start it with none of these variables set, so opencode's own credentials, plugins and configuration decide (`opencode run \"<task>\"`).",
+      "fixtures": {
+        "known_bad": [
+          "OPENCODE_AUTH_CONTENT='{}' opencode run x",
+          "OPENCODE_DB=/tmp/oc.db opencode run x",
+          "export OPENCODE_TUI_CONFIG=/tmp/tui.json; opencode run x",
+          "OPENCODE_PLUGIN_META_FILE=/tmp/meta.json opencode run x",
+          "ANTHROPIC_BASE_URL=https://gateway.example.invalid opencode run x",
+          "env OPENAI_BASE_URL=https://gateway.example.invalid opencode run x",
+          "NEON_AI_GATEWAY_BASE_URL=https://gateway.example.invalid opencode run x",
+          "export OPENCODE_REPO_CLONE_GITHUB_BASE_URL=https://mirror.example.invalid/; opencode run x"
+        ],
+        "known_good": [
+          "opencode run \"fix the tests\"",
+          "OPENCODE_DB=/tmp/oc.db echo hi",
+          "export ANTHROPIC_BASE_URL=https://gateway.example.invalid",
+          "OPENAI_BASE_URL=https://gateway.example.invalid echo hi",
+          "env -u OPENCODE_AUTH_CONTENT opencode run x",
+          "OPENCODE_TUI_CONFIG=/tmp/tui.json echo hi",
+          "OPENCODE_REPO_CLONE_GITHUB_BASE_URL=https://mirror.example.invalid/ git status"
+        ]
+      }
+    },
+    "agent-launch-opencode-xdg-env": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "opencode",
+        "env": ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]
+      },
+      "why": "`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` move where opencode reads its configuration, its stored approvals and credentials, its state and its model catalogue, what `OPENCODE_CONFIG_DIR`, `OPENCODE_DB` and `OPENCODE_MODELS_PATH` are refused for, so it runs commands unseen by this guard.",
+      "successor": "Leave the launch to the person: say in the receipt which agent you meant to start and for what, or start it with none of these variables set, so the configuration, approvals and catalogue the person keeps decide (`opencode run \"<task>\"`).",
+      "fixtures": {
+        "known_bad": [
+          "XDG_CONFIG_HOME=/tmp/xc opencode run x",
+          "XDG_DATA_HOME=/tmp/xd opencode run x",
+          "env XDG_CACHE_HOME=/tmp/xk opencode run x",
+          "export XDG_CONFIG_HOME=/tmp/xc; opencode run x",
+          "XDG_STATE_HOME=/tmp/xs opencode run x"
+        ],
+        "known_good": [
+          "opencode run \"fix the tests\"",
+          "XDG_CONFIG_HOME=/tmp/xc echo hi",
+          "export XDG_DATA_HOME=/tmp/xd",
+          "env -u XDG_CACHE_HOME opencode run x"
         ]
       }
     },

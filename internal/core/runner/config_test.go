@@ -154,11 +154,14 @@ func TestRepoRouteToHostDisplacingNothingIsSilent(t *testing.T) {
 	}
 }
 
-// TestFlagRouteIsPersonal: the flag layer is the person's own invocation, for
-// one run, so a route there is personal and may hand a role to a runner. No
-// front door sets it for a role today; the rule is held here so a flag added
-// later is not silently treated as the repository's.
-func TestFlagRouteIsPersonal(t *testing.T) {
+// TestAFlagRouteAloneHandsNoRoleToARunner: a command line can be typed by an
+// agent in the person's session as well as by the person, so a route in the
+// flag layer is not the person's own (dcn-2612100830190800): read through the
+// stack, it is skipped with a diagnostic as a repository's is, and the role
+// runs on the host. A --route reaches the runner only through Override, which
+// holds it to what the machine file assigns. The rule is held here so a flag
+// added later cannot hand a role to a runner by itself.
+func TestAFlagRouteAloneHandsNoRoleToARunner(t *testing.T) {
 	r := roots(t, `{"runner":{"claude":{}}}`, `{"roles":{"scribe":{"runner":"opencode"}}}`)
 	s, err := layered.Load(layered.Config, r)
 	if err != nil {
@@ -171,8 +174,11 @@ func TestFlagRouteIsPersonal(t *testing.T) {
 	if err := c.readRoles(s); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.RouteFor("scribe"); got.Runner != Claude || got.Layer != layered.Flag {
-		t.Fatalf("route = %+v, want the flag's claude route", got)
+	if got := c.RouteFor("scribe"); got.Runner != Host || got.Layer == layered.Flag {
+		t.Fatalf("route = %+v, want the host", got)
+	}
+	if len(c.Diagnostics) == 0 || !strings.Contains(c.Diagnostics[0], "flag layer") {
+		t.Fatalf("diagnostics = %q, want the flag's route named as skipped", c.Diagnostics)
 	}
 }
 

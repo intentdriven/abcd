@@ -263,6 +263,9 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 					// The string runs after what fetched before its carrier.
 					psegs[i].fetchedIn = s.fetched
 					psegs[i].carrier, psegs[i].depth, psegs[i].end = item.base+k+1, item.depth+1, s.end
+					if kind != kindEnvS {
+						psegs[i].carriedText = payload
+					}
 				}
 				if s.home != nil {
 					s.home.addPayload(s.at, psegs)

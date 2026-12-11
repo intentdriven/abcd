@@ -17,7 +17,8 @@ package matrix
 //     when the launch's context ends, kills that group whole through the pid
 //     its handle holds: never a pattern, never another process.
 //   - The cell's route is placed as the implementer's for this launch alone
-//     (runner.Config.Override, the person's own flag layer), and the cell's
+//     (runner.Config.OverrideCell, under the run the person recorded, which the
+//     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
 //     source and pin are read again and held to the run's record, so a copy
 //     never runs on a pin the person did not consent to.
 //   - Nothing stands in for the cell's runner: a runner that fails, refuses or
@@ -262,7 +263,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 				return err
 			}
 			fr.Agent = loopRole[Role(fr.Agent)]
-			return rc.Override([]oracle.FlagRoute{fr})
+			return rc.OverrideCell([]oracle.FlagRoute{fr})
 		}
 		pc, err := resolveCell(*dc, api, check)
 		if err != nil {
@@ -283,7 +284,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 		if err != nil {
 			return nil, err
 		}
-		if err := cfg.Override([]oracle.FlagRoute{fr}); err != nil {
+		if err := cfg.OverrideCell([]oracle.FlagRoute{fr}); err != nil {
 			return nil, err
 		}
 		return dispatchOn(cfg), nil

@@ -1003,7 +1003,7 @@ func TestAnAutoPlanReviewIsNeverHandedToARunner(t *testing.T) {
 	}
 
 	flagged := runnerConfig(t, `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["devstral"]}}},`+
-		`"runner":{"opencode":{}}}`, "")
+		`"roles":{"ruthless-reviewer":{"runner":"opencode"}},"runner":{"opencode":{}}}`, "")
 	routes, err := oracle.ParseRunnerRoutes([]string{"ruthless-reviewer=runner:opencode@local/devstral"}, []string{RoleRuthless})
 	if err != nil {
 		t.Fatal(err)

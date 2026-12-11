@@ -1,0 +1,7 @@
+---
+id: dcn-2612111827106387
+slug: the-shell-guard-judges-a-file-a-line
+date: 2026-12-11
+on_auto: true
+---
+2026-12-11 — The shell guard judges a file a line sources by an allow-list, as it judges an eval: the file can change the shell's directory unless every command in it is a test, if or case structure, a plain assignment, an export, unset, typeset, declare, local or readonly of a name that is not a search path, the home folder, a cd directory or a special array that defines an alias, function, named directory or option, one of echo, printf without -v, true, false, colon, return, hash -r and rehash, or a call of a function the file defines; every function body the file defines is judged by the same rule, since the line after the source can call it by any name. Grounds: two rounds read the file through a deny-list of dangerous command words, and each missed a mechanism (an alias, a trap, a search path set in the file). The allow-list is widened only for the stock python3 -m venv activate script: PATH and path may be set, after which every later source on the line leads anywhere, since a later bare-name source searches the new PATH; uname and cygpath may run inside a command substitution, which runs in a child shell; and a redirection to /dev/null or between descriptors is allowed. Any other command, a loop among them, makes the file able to cd. To reverse: return sourceCanCd in internal/core/guard/sourced.go to reading the file's command words against evalRunners, or widen sourcedBuiltins, sourcedAssigners and sourcedSubstitution by name.

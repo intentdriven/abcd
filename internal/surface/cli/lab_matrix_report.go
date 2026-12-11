@@ -77,7 +77,8 @@ func newLabMatrixRerunCommand(asJSON *bool) *cobra.Command {
 			"said yes to it, and copies the first run's records beside it, so the re-run's\n" +
 			"report shows field by field where it drifted. A model run is re-runnable, not\n" +
 			"reproducible: the drift is the finding. The re-run then hands off its pilot\n" +
-			"copies as `abcd lab matrix --approve` does.\n\n" +
+			"copies as `abcd lab matrix --approve` does. Recording the re-run is the\n" +
+			"person's own act, which the shell guard refuses to an agent.\n\n" +
 			"Refused, exit 2, with nothing written: a run the lab never recorded, a folder\n" +
 			"that holds no run's records, a run whose frozen commit is not the lab's pin,\n" +
 			"a run whose records the secret screen refuses, every refusal `abcd lab matrix`\n" +
@@ -116,7 +117,7 @@ func newLabMatrixRerunCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) { renderStarted(w, "abcd lab matrix rerun", out) })
 		},
 	}
-	cmd.Flags().StringVar(&approve, "approve", "", "the digest of the plan the person saw and said yes to; records the re-run")
+	cmd.Flags().StringVar(&approve, "approve", "", "the digest of the plan the person saw and said yes to; records the re-run, a person's act the shell guard refuses to an agent")
 	return cmd
 }
 

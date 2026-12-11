@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -110,6 +111,13 @@ type segment struct {
 	// because a glob's expansion IS decidable at the positions an entry
 	// constrains (match.go) where a brace group's is not.
 	globbed []bool
+	// valueGlob records, per token index of a reading with the line's values
+	// in place (carriedSegments), that a value placed in the word is a
+	// pattern the shell matches: one an unquoted pattern in a for list gave
+	// (the names it matched), or one standing unquoted where it is used
+	// (`d=*; touch $d/x`). Only the lab store's rule reads it, as the same
+	// pattern written in the word (lineWalk.uses).
+	valueGlob map[int]bool
 	// literal records, per token index, the fixed output of a word that is
 	// wholly one command substitution whose output is known — `$(cat <<'EOF'
 	// … EOF)` (literalHeredocOutput) — and whether the word was double-quoted.
@@ -192,8 +200,21 @@ type segment struct {
 	// fieldSplit records, per token index, a word in which an unquoted
 	// parameter expansion or command substitution stands, whose value the
 	// shell splits into fields, so the word can stand for several words.
-	// nil when no word does. Only envSetBefore reads it.
+	// nil when no word does. envSetBefore reads it.
 	fieldSplit map[int]bool
+	// canSplit records, per token index, a word that can stand for several
+	// words or none: an unquoted expansion or substitution, or a quoted one
+	// that yields one word per element or field (`"$@"`, `"${a[@]}"`, a
+	// subscript, zsh's `"${=V}"` or a `(…)` flag). A quoted expansion of one
+	// value (`"${x:-.}"`, `"${x%/*}"`, `"$x:h"`) is in fieldSplit but not
+	// here. oneKnownOperand reads it. nil when no word can.
+	canSplit map[int]bool
+	// nameSplit records, per token index in canSplit, a word that can split
+	// or vanish only through unquoted plain names (`$REPO`, `${HOME}/src`,
+	// varSite.name): no substitution, no flag, modifier, subscript or
+	// operator, and no quoted expansion that yields several words.
+	// oneKnownOperand reads it. nil when no word is.
+	nameSplit map[int]bool
 	// varLead records, per token index, a word that opens with a variable
 	// whose value can be empty directly followed by `/` (opensUnguardedPath
 	// in varpath.go), which empty names a path from the filesystem root. Only
@@ -311,6 +332,14 @@ type segment struct {
 	// deep it sits, counted from the text the reading began at.
 	carrier int
 	depth   int
+	// apart records a command of a substitution read as a text of its own
+	// (tokenizeAt's follow): its begin counts in that text, and end is where
+	// the scan that found the substitution started in the text around it.
+	// carriedText is the string a command of a string another command runs
+	// was read from (expandPayloads), "" for any other command; its begin
+	// counts in that string.
+	apart       bool
+	carriedText string
 	// sourced holds the commands of each file this command sources, as the
 	// script reading judged them (readTarget), one list per file, so an
 	// export a file makes holds for the commands after this one
@@ -323,6 +352,28 @@ type segment struct {
 	// (iss-2610111600022820).
 	arrayOf     string
 	arrayAppend bool
+	// brokenGroup records a command flushed after a pattern group glued to a
+	// word closed that a `;`, an `&`, a newline or a redirection had ended (parenFrame.
+	// broken): zsh ran the commands in it in the shell around it, so the
+	// walk leaves the place from here on unfixed.
+	brokenGroup bool
+	// gluedWhole is, on a command one of whose words a pattern group stands
+	// glued to (`st(a)te`, `/tmp/p/(x|y)`, `a*(N)`) or opens after its name
+	// (`cp (x|y) d`), the command as zsh reads it: that word kept whole, the
+	// group's text in it behind unknownMark, so the line does not fix it, and
+	// the words after the group still the command's own. The split reading
+	// above, where the group's text is commands of its own and the words after
+	// it another command, is what every other rule reads; the lab store's
+	// rule reads this one in place of the part before the group (walkLine).
+	// nil on every other command.
+	gluedWhole *segment
+	// shells names each shell of its own the command runs in, outermost
+	// first: the offset of each `( … )` group's or substitution's opening
+	// in the text tokenized, and, for a substitution read apart, a mark of
+	// that substitution followed by the shells within its own text. Two
+	// commands share a shell where one's list opens the other's, so a change
+	// of directory one makes holds for the other only then (walkLine).
+	shells []int
 }
 
 // redirect is one redirection of a command: the descriptor it names (-1 for
@@ -348,6 +399,9 @@ type pathWord struct {
 	// dirLoose marks, beside a base, that the component before it is not
 	// literal either (literalDirLoose): `"$T/n.sh"`, not `"$T/d/n.sh"`.
 	dirLoose bool
+	// raw is, for a word the line does not fix, the word as the line spells
+	// it, quotes and all.
+	raw string
 }
 
 // redirectWord reads a redirection's raw target the way the shell reads it:
@@ -557,6 +611,57 @@ func (s segment) globAt(i int) bool {
 	return i >= 0 && i < len(s.globbed) && s.globbed[i]
 }
 
+// What a pattern group in segment.gluedWhole stands glued to: the command's
+// last word, its last redirection's target, or neither (a group that opens a
+// word of its own).
+const (
+	gluedToNone = iota
+	gluedToWord
+	gluedToRedirect
+)
+
+// wholeView is s.gluedWhole, made from s on first use: s's words and
+// redirections, with no per-word record but the glob one, which the reading of
+// the whole command keeps in step with its words.
+func (s *segment) wholeView() *segment {
+	if s.gluedWhole == nil {
+		w := *s
+		w.tokens = append([]string(nil), s.tokens...)
+		w.globbed = nil
+		if s.globbed != nil {
+			w.globbed = append(make([]bool, 0, len(s.tokens)), s.globbed...)
+		}
+		w.redirects = append([]redirect(nil), s.redirects...)
+		w.literal, w.variable, w.transformed, w.spelled = nil, nil, nil, nil
+		w.ifsSplit, w.fieldSplit, w.varLead, w.leadFrom, w.feeds = nil, nil, nil, nil, nil
+		w.arrivals, w.walked, w.walkCapped = nil, false, false
+		w.gluedWhole = nil
+		s.gluedWhole = &w
+	}
+	return s.gluedWhole
+}
+
+// glue extends the whole command's word a group stands glued to (to) with
+// text, which the line does not fix: its last word, or its last redirection's
+// target; with to gluedToNone, text is a word of its own.
+func (s *segment) glue(to int, text string) {
+	switch {
+	case to == gluedToRedirect && len(s.redirects) > 0:
+		t := &s.redirects[len(s.redirects)-1].target
+		if t.ok {
+			t.raw = t.text
+		}
+		t.ok, t.raw = false, t.raw+text
+	case to == gluedToWord && len(s.tokens) > 0:
+		s.tokens[len(s.tokens)-1] += text
+	default:
+		s.tokens = append(s.tokens, text)
+		if s.globbed != nil {
+			s.globbed = append(s.globbed, false)
+		}
+	}
+}
+
 // globSlice returns the globbed record for tokens[lo:hi], or nil when nothing in
 // the range is globbed — the shape a sub-segment built from a token window
 // (Tier 2) carries forward.
@@ -670,6 +775,21 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		segs []segment
 		toks []string
 		cur  []byte
+		// apartN counts the substitutions read apart, each its own shell
+		// (segment.shells).
+		apartN int
+		// shellPool holds every shells list handed to a segment, never
+		// changed once handed, and lastShells the last one: a list that
+		// is a prefix of it, or extends it at the pool's end, shares its
+		// array, so a deep nest costs no copy of its depth per command.
+		shellPool, lastShells []int
+		// shellStack is the positions of the shells open (the frames in
+		// parens but arithmetic ones), shellLow the fewest it has held since
+		// lastShells was made from it, and savedOpen how many frames in
+		// parens suspended an enclosing command: kept as frames open and
+		// close (pushParen, popParen), so no command reads every frame open.
+		shellStack          []int
+		shellLow, savedOpen int
 		// hasCur records that a word is being built, which an empty quoted
 		// pair (`''`) makes true with no byte in cur.
 		hasCur  bool
@@ -725,6 +845,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// (segment.fieldSplit).
 		curSplit    bool
 		fieldSplits map[int]bool
+		// curMany is curSplit less a quoted expansion of one value;
+		// manySplits rides with the segment (segment.canSplit).
+		curMany    bool
+		manySplits map[int]bool
+		// nameSplits rides with the segment (segment.nameSplit).
+		nameSplits map[int]bool
 		// spells rides with the segment (segment.spelled); curVarAt records,
 		// for the word being built, where in cur each variable's mark stands
 		// and the expansion's text, "" where it is not known.
@@ -750,6 +876,16 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// qualUnfixedNext and qualPositionalNext ride with it as
 		// segment.qualifierUnfixed and segment.qualifierPositional.
 		qualUnfixedNext, qualPositionalNext bool
+		// gluedHead is, from the `)` that closes a pattern group glued to a
+		// word until the next command is ended, the index in segs of the
+		// command the group's word belongs to, -1 otherwise: the next command
+		// ended is the rest of that one (segment.gluedWhole). gluedJoin
+		// records that the word goes on past the `)`, and gluedTo what the
+		// group stands glued to in the whole command. flushedAt is the index
+		// of the command the last flushSegment ended, -1 where it ended none,
+		// and flushedInto the head it read that command as the rest of.
+		gluedHead, gluedTo, flushedAt, flushedInto int
+		gluedJoin                                  bool
 		// inTest records that a `[[ … ]]` test opened in a command an `&&`,
 		// an `||` or a group's paren ended before its `]]`, so the words read
 		// next are still the test's (testsWords).
@@ -847,11 +983,70 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		andNext   bool
 		pos       int
 	)
+	gluedHead, flushedAt, flushedInto = -1, -1, -1
+	caseSeen := 0
+	// brokenNext records a pattern group glued to a word that did not
+	// balance (parenFrame.broken), for the next command flushed
+	// (segment.brokenGroup).
+	brokenNext := false
+	// noteBroken marks the pattern group glued to a word open here, if any,
+	// as one a `;`, an `&`, a newline or a redirection ended.
+	noteBroken := func() {
+		if n := len(parens); n > 0 && parens[n-1].glued > 0 && parens[n-1].kind == parenGroup {
+			parens[n-1].broken = true
+		}
+	}
 	defer func() { list.segs = segs }()
 	// stdinHere is what a group or a substitution opening here reads on its
 	// standard input from outside the command line's own words: what was
 	// piped into the groups open here, widened by the pipe into the command
 	// being built, when one reaches it.
+	shellsNow := func() []int {
+		// The first shellLow of the shells open are still those lastShells
+		// was made from, the rest opened since.
+		n := len(shellStack)
+		if n == 0 {
+			return nil
+		}
+		common := min(shellLow, len(lastShells), n)
+		if common == n {
+			return lastShells[:n:n]
+		}
+		start, from := len(shellPool), 0
+		if common == len(lastShells) && common > 0 && &shellPool[len(shellPool)-1] == &lastShells[common-1] {
+			start, from = len(shellPool)-common, common
+		}
+		shellPool = append(shellPool, shellStack[from:]...)
+		lastShells = shellPool[start:len(shellPool):len(shellPool)]
+		shellLow = n
+		return lastShells
+	}
+	// shellFrameKind reports whether a frame of kind is a shell of its own.
+	shellFrameKind := func(kind parenKind) bool {
+		return kind != parenArithmetic && kind != parenArithExp
+	}
+	// pushParen opens f, and popParen closes the innermost frame open.
+	pushParen := func(f parenFrame) {
+		parens = append(parens, f)
+		if shellFrameKind(f.kind) {
+			shellStack = append(shellStack, f.pos)
+		}
+		if f.saved != nil {
+			savedOpen++
+		}
+	}
+	popParen := func() parenFrame {
+		top := parens[len(parens)-1]
+		parens = parens[:len(parens)-1]
+		if shellFrameKind(top.kind) {
+			shellStack = shellStack[:len(shellStack)-1]
+			shellLow = min(shellLow, len(shellStack))
+		}
+		if top.saved != nil {
+			savedOpen--
+		}
+		return top
+	}
 	stdinHere := func() []feed {
 		if pipeNext && len(segs) > pipeFrom {
 			in := feed{list: list, lo: pipeFrom, hi: len(segs)}
@@ -913,7 +1108,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 		w := redirectWord(raw)
 		if !w.ok {
-			w.base, w.dirLoose = literalBase(raw), literalDirLoose(raw)
+			w.base, w.dirLoose, w.raw = literalBase(raw), literalDirLoose(raw), raw
 		}
 		curRedirs = append(curRedirs, redirect{fd: fd, op: op, target: w})
 	}
@@ -1074,7 +1269,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		curVarAt = append(curVarAt, varSite{at: len(cur), texts: paramTexts("$!"), width: 2})
 		addCur([]byte("$!"), mask)
 		if mask != 0 {
-			curSplit = true
+			curSplit, curMany = true, true
 		}
 	}
 	// markIFSSplit files the word being built under segment.ifsSplit when its
@@ -1093,9 +1288,30 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// parameter expansion or command substitution stands in it. n is how
 	// many words it became.
 	markFieldSplit := func(n int) {
-		split := curSplit
+		split, many := curSplit, curMany
 		for _, site := range curVarAt {
 			split = split || site.split
+			many = many || site.split
+		}
+		if many {
+			if manySplits == nil {
+				manySplits = map[int]bool{}
+			}
+			for k := range n {
+				manySplits[len(toks)+k] = true
+			}
+			names := !curMany
+			for _, site := range curVarAt {
+				names = names && (!site.split || site.name)
+			}
+			if names {
+				if nameSplits == nil {
+					nameSplits = map[int]bool{}
+				}
+				for k := range n {
+					nameSplits[len(toks)+k] = true
+				}
+			}
 		}
 		if !split {
 			return
@@ -1209,7 +1425,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					globs = append(globs, w.globbed())
 				}
 				cur, curMask, hasCur, curGlob, curBrace, curQuoted = nil, nil, false, false, false, false
-				curPieces, curFeeds, curVar, curSub, curSplit, curVarAt = nil, nil, false, false, false, nil
+				curPieces, curFeeds, curVar, curSub, curSplit, curMany, curVarAt = nil, nil, false, false, false, false, nil
 				return
 			}
 			braceGroup = true
@@ -1229,7 +1445,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		recordVar(true)
 		recordSpelling(tok, tok == string(cur))
 		markFieldSplit(1)
-		curFeeds, curVar, curSub, curSplit, curVarAt = nil, false, false, false, nil
+		curFeeds, curVar, curSub, curSplit, curMany, curVarAt = nil, false, false, false, false, nil
 		bare := !curQuoted && tok == string(cur) && allStruct(curMask)
 		if wordBegin <= pos && pos <= len(line) {
 			names, assigns := plainIFSCounts(tok, line[wordBegin:pos])
@@ -1268,17 +1484,41 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	}
 	flushSegment := func() {
 		flushToken()
+		flushedAt, flushedInto = -1, -1
+		defer func() {
+			// A command ended after a pattern group's `)` and before any
+			// operator is the rest of the command the group's word is in.
+			if gluedHead >= 0 && flushedAt >= 0 {
+				t := segs[flushedAt]
+				w := segs[gluedHead].wholeView()
+				toks, globs := t.tokens, t.globbed
+				if gluedJoin && len(toks) > 0 && gluedTo != gluedToNone {
+					w.glue(gluedTo, toks[0])
+					toks = toks[1:]
+					if len(globs) > 0 {
+						globs = globs[1:]
+					}
+				}
+				for k, tok := range toks {
+					w.glue(gluedToNone, tok)
+					if k < len(globs) && globs[k] {
+						if w.globbed == nil {
+							w.globbed = make([]bool, len(w.tokens))
+						}
+						w.globbed[len(w.tokens)-1] = true
+					}
+				}
+				w.redirects = append(w.redirects, t.redirects...)
+				flushedInto = gluedHead
+			}
+			gluedHead = -1
+		}()
 		defParen := defNext
 		defNext = false
 		afterGroup := closedGroup
 		closedGroup = false
 		defer func() { argsUnread, braceOdd = false, false }()
-		nest := 0
-		for _, p := range parens {
-			if p.saved != nil {
-				nest++
-			}
-		}
+		nest := savedOpen
 		if closingSub {
 			nest++
 		}
@@ -1314,13 +1554,16 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				nest: nest, braceOdd: braceOdd, anonymousFunction: anonymous, begin: segBegin,
 				stdinStream: curStdin || pipeNext || len(groupIn) > 0, literal: lits, feeds: feeds, piped: piped,
 				stdinIn: groupIn, home: list, at: len(segs), variable: vars, transformed: transforms, spelled: spells,
-				ifsSplit: splits, fieldSplit: fieldSplits, varLead: leads, leadFrom: leadFrom, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, redirects: curRedirs, afterAnd: andNext, end: pos,
+				ifsSplit: splits, fieldSplit: fieldSplits, canSplit: manySplits, nameSplit: nameSplits, varLead: leads, leadFrom: leadFrom, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, redirects: curRedirs, afterAnd: andNext, end: pos,
+				shells: shellsNow(),
 			})
+			flushedAt = len(segs) - 1
 			if n := len(parens); n > 0 && parens[n-1].array != "" {
 				segs[len(segs)-1].arrayOf = parens[n-1].array
 				segs[len(segs)-1].arrayAppend = parens[n-1].arrayAppend
 			}
 			segs[len(segs)-1].hostShape, hostShape = hostShape, 0
+			segs[len(segs)-1].brokenGroup, brokenNext = brokenNext, false
 			segs[len(segs)-1].bareIFS, segs[len(segs)-1].bareIFSAssign = bareIFS, bareIFSAssign
 			bareIFS, bareIFSAssign = 0, 0
 			curRedirs, andNext = nil, false
@@ -1332,6 +1575,8 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			spells = nil
 			splits = nil
 			fieldSplits = nil
+			manySplits = nil
+			nameSplits = nil
 			leads = nil
 			leadFrom = nil
 			keywords = nil
@@ -1341,9 +1586,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		} else if len(curRedirs) > 0 {
 			// A command of redirections alone still opens its files: `> f`
 			// truncates f. It is kept, with no words, for the files it writes.
-			segs = append(segs, segment{chain: chain, home: list, at: len(segs), nest: nest,
+			segs = append(segs, segment{chain: chain, home: list, at: len(segs), nest: nest, shells: shellsNow(),
 				redirects: curRedirs, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, afterAnd: andNext, end: pos,
 				hostShape: hostShape})
+			flushedAt = len(segs) - 1
 			hostShape = 0
 			curRedirs, andNext = nil, false
 		}
@@ -1373,9 +1619,17 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		if err != nil {
 			isegs = []segment{{substitutionUnread: true}}
 		}
+		apartN++
+		outer := append(append([]int(nil), shellsNow()...), -apartN)
 		for _, is := range isegs {
 			is.chain = chain
 			is.end = pos
+			if len(is.shells) == 0 {
+				is.shells = outer[:len(outer):len(outer)]
+			} else {
+				is.shells = append(append([]int(nil), outer...), is.shells...)
+			}
+			is.apart = true
 			if !verbatim {
 				is.bareIFS, is.bareIFSAssign = 0, 0
 			}
@@ -1496,21 +1750,24 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// becoming a command called `-rf`.
 	openSubstitution := func(kind parenKind, pos int, procSub bool) {
 		saved := &enclosing{
-			toks: toks, globs: globs, lits: lits, vars: vars, transforms: transforms, curVar: curVar, curSub: curSub, curSplit: curSplit,
-			spells: spells, curVarAt: curVarAt, splits: splits, fieldSplits: fieldSplits, leads: leads, leadFrom: leadFrom, keywords: keywords,
+			toks: toks, globs: globs, lits: lits, vars: vars, transforms: transforms, curVar: curVar, curSub: curSub, curSplit: curSplit, curMany: curMany,
+			spells: spells, curVarAt: curVarAt, splits: splits, fieldSplits: fieldSplits, manySplits: manySplits, nameSplits: nameSplits, leads: leads, leadFrom: leadFrom, keywords: keywords,
 			cur: cur, curMask: curMask, hasCur: hasCur, curGlob: curGlob, curQuoted: curQuoted,
 			curBrace: curBrace, braceGroup: braceGroup, chain: chain, procSub: procSub,
 			curStdin: curStdin, pipeNext: pipeNext, curDocs: curDocs, pieces: curPieces,
 			feeds: feeds, curFeeds: curFeeds, pipeFrom: pipeFrom, segStart: len(segs), braceFrom: braceFrom,
 			groupIn: groupIn, docFloor: docFloor, redirs: curRedirs, andNext: andNext, inTest: inTest,
+			gluedHead: gluedHead, gluedTo: gluedTo, gluedJoin: gluedJoin,
 		}
 		inTest = false
+		gluedHead = -1
 		toks, globs, lits, cur, curMask, hasCur, curGlob, curBrace, braceGroup = nil, nil, nil, nil, nil, false, false, false, false
 		curQuoted = false
 		curRedirs, andNext = nil, false
-		curPieces, vars, curVar, curSub, curSplit = nil, nil, false, false, false
+		curPieces, vars, curVar, curSub, curSplit, curMany = nil, nil, false, false, false, false
 		transforms = nil
-		spells, curVarAt, splits, fieldSplits, leads, leadFrom, keywords = nil, nil, nil, nil, nil, nil, nil
+		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = nil, nil, nil, nil, nil, nil, nil, nil
+		nameSplits = nil
 		// A substitution is a command string of its own: its pipelines begin
 		// inside it. Its standard input is its command's: what was piped into
 		// the groups around it, and the pipe into the command it sits in
@@ -1526,7 +1783,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// (iss-2609290521415701). A newline inside reads only the documents
 		// the substitution opened itself: those from docFloor on.
 		docFloor = len(pending)
-		parens = append(parens, parenFrame{kind: kind, pos: pos, saved: saved})
+		pushParen(parenFrame{kind: kind, pos: pos, saved: saved})
 	}
 	// prePassedBacktick reads a backtick opening at line[i] whose text bash's
 	// backslash pre-pass changes (backtickText): the text after the pass is
@@ -1550,8 +1807,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 		openSubstitution(parenBacktick, i, false)
 		follow(text, false)
-		top := parens[len(parens)-1]
-		parens = parens[:len(parens)-1]
+		top := popParen()
 		closeSubstitution(top.saved)
 		return k + 1, true
 	}
@@ -1588,9 +1844,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			e.toks, e.globs, e.lits, e.cur, e.curMask, e.hasCur, e.curGlob, e.curBrace, e.braceGroup, e.chain
 		curStdin, pipeNext, curDocs, curPieces = e.curStdin, e.pipeNext, e.curDocs, e.pieces
 		feeds, curFeeds, pipeFrom, braceFrom, groupIn = e.feeds, e.curFeeds, e.pipeFrom, e.braceFrom, e.groupIn
-		vars, curVar, curSub, curSplit = e.vars, e.curVar, e.curSub, e.curSplit
+		vars, curVar, curSub, curSplit, curMany = e.vars, e.curVar, e.curSub, e.curSplit, e.curMany
 		transforms = e.transforms
-		spells, curVarAt, splits, fieldSplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.leads, e.leadFrom, e.keywords
+		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.manySplits, e.leads, e.leadFrom, e.keywords
+		nameSplits = e.nameSplits
 		curQuoted = e.curQuoted
 		curRedirs, andNext = e.redirs, e.andNext
 		inTest = e.inTest
@@ -1598,7 +1855,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		argsUnread = argsUnread || readsArg
 		if !f.bare {
 			addCur([]byte(arithmeticOperand), 0)
-			curSplit = true
+			curSplit, curMany = true, true
 			// The number it prints is computed from what the substitutions
 			// inside it printed.
 			feedFrom(e.segStart)
@@ -1615,14 +1872,16 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		closingSub = true
 		flushSegment()
 		closingSub = false
+		gluedHead, gluedTo, gluedJoin = e.gluedHead, e.gluedTo, e.gluedJoin
 		resumeDocs(e)
 		toks, globs, lits, cur, curMask, hasCur, curGlob, curBrace, braceGroup, chain =
 			e.toks, e.globs, e.lits, e.cur, e.curMask, e.hasCur, e.curGlob, e.curBrace, e.braceGroup, e.chain
 		curStdin, pipeNext, curDocs, curPieces = e.curStdin, e.pipeNext, e.curDocs, e.pieces
 		feeds, curFeeds, pipeFrom, braceFrom, groupIn = e.feeds, e.curFeeds, e.pipeFrom, e.braceFrom, e.groupIn
-		vars, curVar, curSub, curSplit = e.vars, e.curVar, e.curSub, e.curSplit
+		vars, curVar, curSub, curSplit, curMany = e.vars, e.curVar, e.curSub, e.curSplit, e.curMany
 		transforms = e.transforms
-		spells, curVarAt, splits, fieldSplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.leads, e.leadFrom, e.keywords
+		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.manySplits, e.leads, e.leadFrom, e.keywords
+		nameSplits = e.nameSplits
 		curQuoted = e.curQuoted
 		curRedirs, andNext = e.redirs, e.andNext
 		inTest = e.inTest
@@ -1631,7 +1890,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			addCur([]byte(procSubOperand), 0)
 		} else {
 			addCur([]byte{unknownMark}, 0)
-			curSub, curSplit = true, true
+			curSub, curSplit, curMany = true, true, true
 		}
 		lastList = false
 	}
@@ -1667,6 +1926,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		addVar(spellParameter(body, split)...)
 		site := &curVarAt[len(curVarAt)-1]
 		site.split = split
+		site.name = split && isName(body)
 		site.guarded = guardedValues(body)
 		site.transform = transformsValue(body)
 		if len(segs) > start {
@@ -1674,6 +1934,10 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 		if !split && !isName(body) && !allDigits(body) && !isLength(body) {
 			curSplit = true
+			// Quoted, only an element or field expansion yields several
+			// words: an `@`, a leading flag (`(…)`, `=`, `^`, `~`) or one
+			// nested in the body.
+			curMany = curMany || quotedParamCanSplit(body)
 		}
 	}
 	// redirectTarget reads the redirection target word that starts at at,
@@ -1841,8 +2105,16 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			top := parens[n-1]
 			switch {
 			case i >= top.end:
-				parens = parens[:n-1]
+				popParen()
 				closeArithmetic(top)
+				if top.glued > 0 && top.end < len(line) {
+					// A `((…))` glued to a word is a pattern group to zsh,
+					// read as gluedWhole reads any other.
+					h := top.glued - 1
+					segs[h].wholeView().glue(top.gluedTo, string(unknownMark)+line[top.pos:top.end+1])
+					gluedHead, gluedTo = h, top.gluedTo
+					gluedJoin = top.end+1 < len(line) && !isWordBreak(line[top.end+1])
+				}
 				if i == top.end {
 					i++
 				}
@@ -1973,6 +2245,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					// modifier after the name (`"$a[@]"`, `"$v:h"`).
 					if !plainParam(line, j, k) {
 						curSplit = true
+						// A subscript or `$@` can yield several words; a
+						// modifier (`"$v:h"`) yields one.
+						curMany = curMany || strings.Contains(line[j:k], "@") || k < len(line) && line[k] == '['
 					}
 					j = k
 					continue
@@ -1984,7 +2259,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					argsUnread = argsUnread || argumentName(paramText(line[j+1:k]))
 					addParam("$" + strings.TrimLeft(paramText(line[j+1:k]), zshParamFlags))
 					curVarAt[len(curVarAt)-1].transform = modifiedParam(line, k)
-					curSplit = true
+					curSplit, curMany = true, true
 					j = k
 					continue
 				}
@@ -2070,6 +2345,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			flushToken()
 			i++
 		case c == '\n':
+			noteBroken()
 			flushSegment()
 			patAlts = nil
 			i++
@@ -2142,7 +2418,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		case c == '<' && strings.HasPrefix(line[i:], "<<<"):
 			// A herestring, not a heredoc: its payload is an ordinary argument
 			// token, so the operator is kept as plain token text. It is the
-			// command's standard input.
+			// command's standard input. zsh ends a word at it, so a pattern
+			// group glued to the word open here does not balance.
+			noteBroken()
 			addCur([]byte("<<<"), wordStruct)
 			curStdin = true
 			lastList = false
@@ -2192,6 +2470,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				i += 2
 				continue
 			}
+			noteBroken()
 			flushToken()
 			curDocs = append(curDocs, len(pending))
 			pending = append(pending, hd)
@@ -2219,6 +2498,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				lastList = false
 				i++
 				break
+			}
+			// zsh ends a word at a redirection, so a pattern group glued to
+			// the word open here does not balance; a numeric range (`<1-9>`)
+			// is a pattern of its own and ends nothing.
+			if c == '>' || !zshNumericRange(line[i:]) {
+				noteBroken()
 			}
 			opEnd := i + 1
 			if c == '>' {
@@ -2261,6 +2546,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			if opEnd < len(line) && line[opEnd] == '>' {
 				opEnd++
 			}
+			noteBroken()
 			flushToken()
 			i = redirectTarget(opEnd)
 			noteTargetShape(opEnd, i)
@@ -2352,6 +2638,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			argsUnread = argsUnread || argumentName(paramText(line[i+1:end])) && end < len(line) && line[end] == '['
 			curVarAt[len(curVarAt)-1].bare = true
 			curVarAt[len(curVarAt)-1].split = true
+			curVarAt[len(curVarAt)-1].name = isName(paramText(line[i+1:end])) && !modifiedParam(line, end) && (end >= len(line) || line[end] != '[')
 			lastList = false
 			i = end
 		case dollarBraceAt(line, i) >= 0:
@@ -2390,6 +2677,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// A substitution that OPENS here suspends the enclosing command
 			// rather than ending it (openSubstitution), so its inner command is
 			// its own segment and the enclosing one resumes when it closes.
+			if c == ';' || c == '&' {
+				noteBroken()
+			}
 			procSub := procSubNext
 			procSubNext = false
 			if c == '(' && (procSub || dollarBefore(line, i)) {
@@ -2433,9 +2723,17 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// `(` bash itself needs (bashParens).
 			curBare := hasCur && !curQuoted && allStruct(curMask)
 			defNext = defNext || c == '(' && emptyParens(line, i)
+			wordGroup, groupTo := false, gluedToNone
 			if c == '(' && arrayName == "" && !funcParens(line, i, toks, cur, hasCur) && !bashParens(line, i, toks, keywords, string(cur), hasCur, curBare) {
 				glued := hasCur || len(curRedirs) > 0 && i > 0 && !strings.ContainsRune(" \t\n;&|()<>", rune(line[i-1]))
 				parenNext = glued || len(toks) > 0 && !allReserved(toks)
+				wordGroup = parenNext && !emptyParens(line, i)
+				switch {
+				case hasCur:
+					groupTo = gluedToWord
+				case glued:
+					groupTo = gluedToRedirect
+				}
 				if parenNext {
 					code, expands := zshQualifierCode(line, i)
 					qualNext = append(qualNext, code...)
@@ -2445,8 +2743,38 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					}
 				}
 			}
+			// A group standing straight after a pattern group's `)` is more
+			// text in the same word (`st(a)(t)e`, `x(a)(N)`): the whole
+			// command keeps one word through both.
+			nextHead, nextTo := -1, gluedToNone
+			if c == '(' && gluedHead >= 0 && i > 0 && line[i-1] == ')' {
+				nextHead, nextTo = gluedHead, gluedTo
+			}
 			before := len(segs)
 			flushSegment()
+			// A case inside a group or a substitution: what each command read
+			// since the last operator opens or closes in the frame open now.
+			for ; caseSeen < len(segs); caseSeen++ {
+				if n := len(parens); n > 0 && caseFrame(parens[n-1]) {
+					noteCase(&parens[n-1], segs[caseSeen].tokens, caseSeen)
+				}
+			}
+			if n := len(parens); n > 0 && caseFrame(parens[n-1]) && parens[n-1].cases > 0 && c == ';' &&
+				i+1 < len(line) && strings.IndexByte(";&|", line[i+1]) >= 0 {
+				// An arm's `;;`, `;&` or `;|`: a pattern is read next.
+				parens[n-1].pattern, parens[n-1].patFrom = true, len(segs)
+			}
+			if n := len(parens); n > 0 && c == ')' && parens[n-1].pattern && parens[n-1].cases > 0 && caseFrame(parens[n-1]) {
+				// The `)` ends an arm's pattern, whose words are matched
+				// against, not run; the group stays open.
+				for k := parens[n-1].patFrom; k < len(segs); k++ {
+					segs[k].casePattern = true
+				}
+				parens[n-1].pattern = false
+				lastList = false
+				i++
+				continue
+			}
 			if c == '(' && len(segs) > before && strings.HasPrefix(strings.TrimLeft(line[i+1:], " \t"), ")") {
 				// `NAME ()` opens a function's definition.
 				if t := segs[len(segs)-1].tokens; len(t) == 1 && t[0] != "" && !strings.Contains(t[0], "=") ||
@@ -2490,6 +2818,15 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					openSubstitution(parenArithExp, i, false)
 					parens[len(parens)-1].end = end
 					parens[len(parens)-1].bare = true
+					switch {
+					case nextHead >= 0:
+						parens[len(parens)-1].glued, parens[len(parens)-1].gluedTo = nextHead+1, nextTo
+					case !wordGroup || groupTo == gluedToNone:
+					case flushedInto >= 0:
+						parens[len(parens)-1].glued, parens[len(parens)-1].gluedTo = flushedInto+1, groupTo
+					case flushedAt >= 0:
+						parens[len(parens)-1].glued, parens[len(parens)-1].gluedTo = flushedAt+1, groupTo
+					}
 					lastList = false
 					i += 2
 					continue
@@ -2506,15 +2843,34 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				// expansion (the `$((` branch above), and is read the same way.
 				kind := parenGroup
 				if n := len(parens); n > 0 && parens[n-1].pos == i-1 && parens[n-1].kind != parenArithmetic {
+					if shellFrameKind(parens[n-1].kind) {
+						// The frame stops being a shell of its own.
+						shellStack = shellStack[:len(shellStack)-1]
+						shellLow = min(shellLow, len(shellStack))
+					}
 					parens[n-1].kind = parenArithmetic
 					kind = parenArithmetic
 				}
 				frame := parenFrame{kind: kind, pos: i, pipeFrom: pipeFrom, groupIn: groupIn}
+				if n := len(parens); n > 0 && kind == parenGroup && parens[n-1].pattern && parens[n-1].cases > 0 && caseFrame(parens[n-1]) {
+					frame.patParen = true
+				}
 				if kind == parenGroup {
 					frame.groupIn = openGroup()
 					frame.array, frame.arrayAppend = arrayName, arrayAppend
+					// A pattern group's word is in the command just ended,
+					// or in the one that command is the rest of.
+					switch {
+					case nextHead >= 0:
+						frame.glued, frame.gluedTo = nextHead+1, nextTo
+					case !wordGroup:
+					case flushedInto >= 0:
+						frame.glued, frame.gluedTo = flushedInto+1, groupTo
+					case flushedAt >= 0:
+						frame.glued, frame.gluedTo = flushedAt+1, groupTo
+					}
 				}
-				parens = append(parens, frame)
+				pushParen(frame)
 			case ')', '`':
 				// A backtick is its own closer: reaching this branch means the
 				// innermost open frame is a backtick (an opening one was taken
@@ -2523,14 +2879,45 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				// not, which is what keeps a nested bare `(` inside `$( … )` from
 				// closing the substitution early.
 				if n := len(parens); n > 0 {
-					top := parens[n-1]
-					parens = parens[:n-1]
+					top := popParen()
+					if top.patParen && n > 1 {
+						parens[n-2].pattern = false
+					}
 					if top.kind == parenGroup && top.saved == nil {
 						pipeFrom = top.pipeFrom
 						closedGroup = true
 					}
 					if top.saved == nil {
 						groupIn = top.groupIn
+					}
+					if top.glued > 0 && c == ')' && top.broken {
+						// zsh ended the word at the `;`, `&`, newline or
+						// redirection inside the group, and bash refuses the line: the
+						// commands read inside run in the shell around it,
+						// and what follows runs where the line does not fix.
+						for j := len(segs) - 1; j >= 0 && slices.Contains(segs[j].shells, top.pos); j-- {
+							kept := make([]int, 0, len(segs[j].shells))
+							for _, id := range segs[j].shells {
+								if id != top.pos {
+									kept = append(kept, id)
+								}
+							}
+							segs[j].shells = kept
+						}
+						brokenNext = true
+					}
+					if top.glued > 0 && c == ')' {
+						// The group is text in its word, which zsh reads
+						// as a pattern the guard does not: the whole
+						// command keeps the word, not fixed, and the
+						// command ended next is the rest of it.
+						h := top.glued - 1
+						segs[h].wholeView().glue(top.gluedTo, string(unknownMark)+line[top.pos:i+1])
+						gluedHead, gluedTo = h, top.gluedTo
+						if gluedTo == gluedToNone {
+							gluedTo = gluedToWord
+						}
+						gluedJoin = i+1 < len(line) && !isWordBreak(line[i+1])
 					}
 					if top.saved != nil {
 						closeSubstitution(top.saved)
@@ -2648,6 +3035,12 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// suspended enclosing command is resumed and emitted, so no token written
 	// before an unterminated `$(` or backtick escapes the check.
 	for n := len(parens) - 1; n >= 0; n-- {
+		if f := parens[n]; f.glued > 0 && f.kind == parenGroup {
+			// A pattern group glued to a word that the input ends inside
+			// (its `)` read as a comment's or never written) keeps the rest
+			// of the line in that word, which the line does not fix.
+			segs[f.glued-1].wholeView().glue(f.gluedTo, string(unknownMark)+line[f.pos:])
+		}
 		switch {
 		case parens[n].kind == parenArithExp:
 			closeArithmetic(parens[n])
@@ -3537,6 +3930,118 @@ type parenFrame struct {
 	// records `NAME+=(`: the commands emitted inside it are its elements.
 	array       string
 	arrayAppend bool
+	// glued is, for a pattern group glued to a word or opening one after a
+	// command's name, 1 + the index in segs of the command the word is in,
+	// and gluedTo what the group stands glued to (segment.gluedWhole); 0 for
+	// any other frame.
+	glued, gluedTo int
+	// cases counts the `case` commands open in a group or a substitution,
+	// and pattern records that the words read since patFrom (an index in
+	// segs) are an arm's pattern, after `in` or an arm's `;;`: the `)` that
+	// ends it closes no shell. patParen records a frame that is an arm's
+	// own opening `(`, whose close ends the pattern of the frame around it.
+	cases    int
+	pattern  bool
+	patFrom  int
+	patParen bool
+	// caseWord records that the command read last was `case WORD` with its
+	// `in` still to come, on the next line.
+	caseWord bool
+	// broken records, for a pattern group glued to a word, a `;`, an `&`, a
+	// newline or a redirection (`<`, `>`, `<<`, `<<<`, `>>`, `&>`, `>|`) read
+	// inside it, where zsh ends the word: the group does not balance, and
+	// what it held are commands of the shell around it.
+	broken bool
+}
+
+// caseFrame reports whether f is a frame a case inside it is followed in:
+// a group or a substitution, not an arithmetic half, a backtick, an array's
+// elements or a pattern group glued to a word. A case at the top level needs
+// none: a `)` no frame is open for ends its pattern there.
+func caseFrame(f parenFrame) bool {
+	return (f.kind == parenGroup || f.kind == parenCommandSub) && f.glued == 0 && f.array == ""
+}
+
+// noteCase follows the case commands of a frame through the command at k,
+// whose words are toks: `case WORD in` opens one, whose pattern is read
+// next (the words after in included), and `esac` closes it. A case stands
+// at a command's start past the reserved words that lead to a command
+// (`then case`, `! case`, `{ case`, `do case`, `else case`) and `time` with
+// its options (caseLead). Its `in` may follow on the next line (`case x` then
+// `in x)`), and a case whose `in` is followed by `esac` (`case x in esac`)
+// opens no pattern.
+func noteCase(f *parenFrame, toks []string, k int) {
+	toks = toks[caseLead(toks):]
+	word := f.caseWord
+	f.caseWord = false
+	in := -1
+	switch {
+	case len(toks) == 2 && toks[0] == "case":
+		f.caseWord = true
+		return
+	case len(toks) >= 3 && toks[0] == "case":
+		for i := 2; i < len(toks) && in < 0; i++ {
+			if toks[i] == "in" {
+				in = i
+			}
+		}
+	case word && len(toks) > 0 && toks[0] == "in":
+		in = 0
+	case len(toks) > 0 && toks[0] == "esac" && f.cases > 0:
+		f.cases--
+		f.pattern = false
+		return
+	}
+	if in < 0 || in+1 < len(toks) && toks[in+1] == "esac" {
+		return
+	}
+	f.cases++
+	f.pattern, f.patFrom = true, k
+}
+
+// caseLead is how many of toks lead to the command they hold: the reserved
+// words before a command (`if`, `then`, `elif`, `else`, `do`, `while`,
+// `until`, `{`, `!`), `time`, with the options after it (`time -p`),
+// `coproc`, with the name a compound command may take after it (`coproc
+// NAME case …`), zsh's `repeat N` and the `} always` that opens zsh's
+// always block.
+func caseLead(toks []string) int {
+	i := 0
+	// zsh's `{ … } always { … }` holds the try block's words before its
+	// `}` in the same command (`{ : } always { case`): the command starts
+	// past the last `} always`.
+	for j := len(toks) - 1; j >= 1; j-- {
+		if toks[j] == "always" && toks[j-1] == "}" {
+			i = j + 1
+			break
+		}
+	}
+	for i < len(toks) {
+		switch {
+		case reserved[toks[i]]:
+			i++
+		case toks[i] == "coproc":
+			i++
+			if i+1 < len(toks) && toks[i] != "case" && (toks[i+1] == "case" || reserved[toks[i+1]]) {
+				i++
+			}
+		case toks[i] == "repeat" && i+1 < len(toks):
+			i += 2
+		case toks[i] == "always", toks[i] == "}" && i+1 < len(toks) && toks[i+1] == "always":
+			i++
+		case toks[i] == "time":
+			i++
+			for i < len(toks) && strings.HasPrefix(toks[i], "-") && toks[i] != "--" {
+				i++
+			}
+			if i < len(toks) && toks[i] == "--" {
+				i++
+			}
+		default:
+			return i
+		}
+	}
+	return i
 }
 
 // groupOpen is what a `{ … }` group's opening word records for its `}` to
@@ -3558,11 +4063,14 @@ type enclosing struct {
 	curVar   bool
 	curSub   bool
 	curSplit bool
+	curMany  bool
 	spells   map[int][]string
 	curVarAt []varSite
 	splits   map[int]bool
 	// fieldSplits is the enclosing command's segment.fieldSplit so far.
 	fieldSplits map[int]bool
+	manySplits  map[int]bool
+	nameSplits  map[int]bool
 	leads       map[int]bool
 	leadFrom    map[int]leadSource
 	transforms  map[int]bool
@@ -3607,6 +4115,10 @@ type enclosing struct {
 	// the list operator before it (tokenizeAt).
 	redirs  []redirect
 	andNext bool
+	// gluedHead, gluedTo and gluedJoin are the enclosing command's own
+	// record of a pattern group's `)` before it (tokenizeAt).
+	gluedHead, gluedTo int
+	gluedJoin          bool
 }
 
 // procSubOperand is the word a process substitution leaves in the enclosing
@@ -4649,4 +5161,43 @@ scan:
 		}
 	}
 	return out, expands
+}
+
+// zshNumericRange reports whether text opens with zsh's numeric range
+// pattern, `<N-M>` with either bound left out (`<->`, `<1->`, `<-9>`), which
+// is a part of a word, not a redirection.
+func zshNumericRange(text string) bool {
+	if !strings.HasPrefix(text, "<") {
+		return false
+	}
+	i := 1
+	for i < len(text) && text[i] >= '0' && text[i] <= '9' {
+		i++
+	}
+	if i >= len(text) || text[i] != '-' {
+		return false
+	}
+	i++
+	for i < len(text) && text[i] >= '0' && text[i] <= '9' {
+		i++
+	}
+	return i < len(text) && text[i] == '>'
+}
+
+// quotedParamCanSplit reports whether a double-quoted `${…}` whose text
+// between the braces is body can yield several words or none: an `@` anywhere
+// in it (`"${a[@]}"`, `"${1+"$@"}"`, `"${@:2}"`), a leading zsh flag (`(…)`,
+// `=`, `^`, `~`), or such a flag on an expansion nested in it. Any other
+// quoted expansion (an operator, a pattern, a modifier, a default) prints
+// one value.
+func quotedParamCanSplit(body string) bool {
+	if strings.ContainsRune(body, '@') || body != "" && strings.IndexByte("(=^~", body[0]) >= 0 {
+		return true
+	}
+	for _, f := range []string{"${(", "${=", "${^", "${~", "$=", "$^", "$~"} {
+		if strings.Contains(body, f) {
+			return true
+		}
+	}
+	return false
 }

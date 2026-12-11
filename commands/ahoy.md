@@ -1786,11 +1786,24 @@ cache on llama-server rests on the pin's declaration, and the record lists
 the served cache type as not verified. The verification never reads the generation record back,
 even when the block says `read_generation: true`: that would be one more
 request for an answer the verification discards. A role
-routed through opencode to a pinned model is refused while the person's
-environment sets `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
-`OPENCODE_CONFIG_CONTENT`, since the run's own sealed configuration would
-replace theirs or be overridden by it: unset it for pinned runs, or route
-the role without a pin. `~/.opencode/opencode.json` is not refused, so a
+routed through opencode is refused while the person's environment sets
+`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`,
+`OPENCODE_PERMISSION`, `OPENCODE_TEST_HOME`,
+`OPENCODE_TEST_MANAGED_CONFIG_DIR`, `OPENCODE_MODELS_PATH`,
+`OPENCODE_MODELS_URL`, `OPENCODE_AUTH_CONTENT`, `OPENCODE_DB`,
+`OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`, `ANTHROPIC_BASE_URL`,
+`OPENAI_BASE_URL`, `NEON_AI_GATEWAY_BASE_URL` or
+`OPENCODE_REPO_CLONE_GITHUB_BASE_URL`, pinned or not: opencode is started with
+none of them set, so a role runs under the configuration in your home alone.
+`HOME` and the `XDG_*` variables pass through as your environment holds them;
+the guard refuses a line that sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
+`XDG_STATE_HOME` or `XDG_CACHE_HOME` for an abcd command that starts a runner
+(`abcd-runner-xdg-home-*`) or for opencode itself
+(`agent-launch-opencode-xdg-env`), so set them in your own profile.
+Unset it for abcd's runs and keep what it
+carries in opencode's own configuration in your home; a gateway named by
+`ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or `NEON_AI_GATEWAY_BASE_URL` moves there as
+`provider.<id>.options.baseURL`. `~/.opencode/opencode.json` is not refused, so a
 routing entry for that model there can override the pin, which is one reason
 the pin is recorded as not verified on that path, and so are a local pin's
 weights, quantisation, runtime version and context, though the probe checked

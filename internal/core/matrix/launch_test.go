@@ -202,9 +202,7 @@ func launchCell(t *testing.T, home, script string) cellDispatch {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
-	for _, v := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR"} {
-		t.Setenv(v, "")
-	}
+	clearOpenCodeConfig(t)
 	roots := layered.Roots{Repo: t.TempDir(), Home: home}
 	machine := abcdhome.Path(home, "config.json")
 	if err := os.MkdirAll(filepath.Dir(machine), 0o700); err != nil {

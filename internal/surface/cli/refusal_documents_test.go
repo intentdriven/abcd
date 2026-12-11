@@ -55,7 +55,7 @@ func TestADrainSkipTargetItRefusesIsNotRepeated(t *testing.T) {
 // what to correct.
 func TestAStepsRouteItRefusesIsNotRepeated(t *testing.T) {
 	runToImplement(t)
-	writeMachineConfig(t, routeStepMachine)
+	writeMachineConfig(t, routeStepAssigned)
 	tok := tokenMarker()
 	cases := []struct {
 		name  string

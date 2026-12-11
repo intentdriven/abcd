@@ -327,6 +327,9 @@ type readCtx struct {
 	// dirChange caches, per file a `source` reads, whether it changes
 	// directory, so a line sourcing one file many times reads it once.
 	dirChange map[string]bool
+	// dirShadow caches, per file a `source` reads, whether its text can
+	// define a function under cd (sourcedTextCanCd does not clear it).
+	dirShadow map[string]bool
 	// readings counts the texts read, so a directory one reading names
 	// (shellState.dirGen) is never one another names.
 	readings int
@@ -336,6 +339,10 @@ type readCtx struct {
 	// from the same model the reading used.
 	record bool
 	line   []placedSeg
+	// homes caches the account's home as the lab store's rule reads it
+	// (newStoreView), read once per check rather than once per word's place.
+	homes     [][]string
+	homesRead bool
 }
 
 // placedSeg is one segment of the command line and every shell state it can
@@ -346,7 +353,7 @@ type placedSeg struct {
 }
 
 func newReadCtx(f *Files) *readCtx {
-	return &readCtx{files: f, counted: map[string]bool{}, dirChange: map[string]bool{}}
+	return &readCtx{files: f, counted: map[string]bool{}, dirChange: map[string]bool{}, dirShadow: map[string]bool{}}
 }
 
 // take reads real against the check's budget: each distinct file counts
@@ -414,12 +421,17 @@ type scriptStart struct {
 // descriptors the line opened on files. A cd bash and zsh read differently can leave the shell in one of
 // several directories; the reading then carries one state for each.
 type shellState struct {
-	dir      string
-	dirOK    bool
-	cd       *pendingCD
-	vars     map[string]varVal
-	exported map[string]bool
-	fds      map[int]fdFile
+	dir   string
+	dirOK bool
+	cd    *pendingCD
+	// cdShadowed records that a cd, pushd or popd from here may not be the
+	// builtin (lineWalk.cdShadowed): the line defined a function under its
+	// name, or ran text that can define one. Such a cd leaves the
+	// directory unknown.
+	cdShadowed bool
+	vars       map[string]varVal
+	exported   map[string]bool
+	fds        map[int]fdFile
 	// stack is the top of the directory stack below the current directory,
 	// as the line's own pushd commands fixed it, nearest first: the
 	// directory a bare pushd swaps to is stack[0]. An entry is "" where the
@@ -950,6 +962,20 @@ type writeTarget struct {
 	// why, where set, is why a write the guard cannot place is refused,
 	// in the writer's own words (whyUnplaced).
 	why *writeWhy
+	// word is the text of a target the line does not fix, as the line spells
+	// it, for a rule that reads a path by its own suffix whatever comes before
+	// it (labWordRests); "" where the line fixes the target. spelled is the
+	// texts a token so read can print as the line wrote it (segment.spelled),
+	// and tmpl the token with varMark where each variable's value goes, set
+	// only where every value in it is a variable's (segment.variable).
+	word    string
+	spelled []string
+	tmpl    string
+	// gitRead marks the write every `git -C` stands for (gitTargets) where
+	// the subcommand only reads (gitReadsOnlyElsewhere): the lab store's
+	// rule reads such a command as the same command run in that directory,
+	// which writes nothing, while every other rule keeps the write.
+	gitRead bool
 }
 
 // treeLanding is where a tree a write places lands, read at c, a spelling of
@@ -1109,7 +1135,8 @@ func (r Registry) readScripts(segs []segment, rc *readCtx, run *scriptRun) ([]pa
 		top = run.state
 	} else {
 		top = &shellState{dir: rc.files.dir, dirOK: rc.files.dir != "" && filepath.IsAbs(rc.files.dir),
-			vars: map[string]varVal{}, exported: map[string]bool{}, fds: map[int]fdFile{}}
+			vars: map[string]varVal{}, exported: map[string]bool{}, fds: map[int]fdFile{},
+			cdShadowed: lineShadowsFromStart(segs)}
 	}
 
 	// The states each segment runs in, walked in order within each shell:
@@ -1639,6 +1666,10 @@ func (r Registry) after(rc *readCtx, st *shellState, s segment, stringChangesDir
 		return n
 	}
 	out := st
+	if shadowsBuiltin(s) && !out.cdShadowed && s.nest == 0 {
+		out = out.clone()
+		out.cdShadowed = true
+	}
 	for _, a := range commandSites(s) {
 		tok := s.tokens[a.idx]
 		args := s.tokens[a.idx+1:]
@@ -1646,6 +1677,7 @@ func (r Registry) after(rc *readCtx, st *shellState, s segment, stringChangesDir
 		case tok == "":
 		case isUnknown(tok) && nameCouldBeAny(tok, directoryChanges):
 			out = out.unresolved()
+			out.cdShadowed = out.cdShadowed || s.nest == 0
 		case name == "cd" || name == "pushd":
 			out = cdTarget(rc, out, s, a.idx)
 		case name == "popd":
@@ -1658,8 +1690,16 @@ func (r Registry) after(rc *readCtx, st *shellState, s segment, stringChangesDir
 			out = n
 		case name == "eval" && stringChangesDir:
 			out = out.unresolved()
-		case (name == "source" || name == ".") && sourcedChangesDir(rc, out, s, a.idx):
-			out = out.unresolved()
+			out.cdShadowed = out.cdShadowed || s.nest == 0
+		case name == "source" || name == ".":
+			moves, shadows := sourcedChangesDir(rc, out, s, a.idx)
+			if moves {
+				out = out.unresolved()
+			}
+			if shadows && !out.cdShadowed && s.nest == 0 {
+				out = out.clone()
+				out.cdShadowed = true
+			}
 		case name == "export" || name == "declare" || name == "typeset" || name == "local":
 			// `declare -x`/`typeset -x`/`local -x` export as `export` does; `export -n`
 			// and `declare +x` take the export away. A declare without -x sets
@@ -1843,6 +1883,11 @@ func namesArray(s segment, i int, name string) bool {
 // it, since zsh's AUTO_PUSHD makes it push too.
 func cdTarget(rc *readCtx, st *shellState, s segment, site int) *shellState {
 	n := st.unresolved()
+	if st.cdShadowed {
+		// A function the line or a file it sourced may define under cd
+		// can move nothing or anywhere: the directory is unknown.
+		return n
+	}
 	c := cdOperand(s, site)
 	pushd := strings.ToLower(path.Base(s.tokens[site])) == "pushd"
 	var dirs []string
@@ -2166,28 +2211,32 @@ func cdpathLookup(rc *readCtx, st *shellState, s segment, site int, e cdEnter) c
 }
 
 // sourcedChangesDir reports whether the file a `source` at site reads holds a
-// directory change, which leaves the shell's directory unknown after it.
-func sourcedChangesDir(rc *readCtx, st *shellState, s segment, site int) bool {
+// directory change, which leaves the shell's directory unknown after it, and
+// whether it can define a function under cd (shadows): any file the
+// sourced-file allow-list does not clear (sourcedTextCanCd), one it cannot
+// read, or one the line does not fix. After such a file a cd may move
+// nothing (shellState.cdShadowed).
+func sourcedChangesDir(rc *readCtx, st *shellState, s segment, site int) (moves, shadows bool) {
 	// The same bound as the targets, before any lookup: past it the directory
 	// after the source is unknown, the safe reading.
 	if rc.nDirProbes >= maxScriptTargets {
-		return true
+		return true, true
 	}
 	rc.nDirProbes++
 	p, ok := sourcePath(rc, st, s, site)
 	if !ok {
-		return false
+		return false, true
 	}
 	real, err := filepath.EvalSymlinks(p)
 	if err != nil {
-		return false
+		return false, !errors.Is(err, fs.ErrNotExist)
 	}
 	if moves, ok := rc.dirChange[real]; ok {
-		return moves
+		return moves, rc.dirShadow[real]
 	}
-	moves := true // unread past the budget, or too big to read: it may
+	moves, shadows = true, true // unread past the budget, or too big to read: it may
 	if fr, ok := rc.take(real); ok && fr.err != nil {
-		moves = false // a file the shell cannot read runs nothing
+		moves, shadows = false, false // a file the shell cannot read runs nothing
 	} else if ok && !fr.tooBig {
 		moves = false
 		segs, err := tokenize(string(fr.data))
@@ -2200,9 +2249,11 @@ func sourcedChangesDir(rc *readCtx, st *shellState, s segment, site int) bool {
 				break
 			}
 		}
+		shadows, _ = sourcedTextCanCd(string(fr.data))
 	}
 	rc.dirChange[real] = moves
-	return moves
+	rc.dirShadow[real] = shadows
+	return moves, shadows
 }
 
 // The kinds of file a command points a shell at.

@@ -16,15 +16,15 @@ import (
 )
 
 // TestAStepsRouteOverrideRunsTheRoleOnItsRunnerAndModel is
-// iss-2610161801358637 in the loop: a step's --route hands the implementer to
-// a runner with a model of its own although no file routes it, the runner is
-// launched asking for that model, and the verified receipt in the run's state
-// and the run record carry the --route verbatim.
+// iss-2610161801358637 in the loop: a step's --route runs the implementer on
+// the runner the machine file assigns it, with a model of its own, the runner
+// is launched asking for that model, and the verified receipt in the run's
+// state and the run record carry the --route verbatim.
 func TestAStepsRouteOverrideRunsTheRoleOnItsRunnerAndModel(t *testing.T) {
 	root, id, steps, o := startToImplement(t)
 	env := newDriveEnv(t, "ok", "claude")
 	cfg := runnerConfig(t, `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["devstral"]}}},`+
-		`"runner":{"claude":{}}}`, "")
+		`"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 	text := "implementer=runner:claude@local/devstral"
 	routes, err := oracle.ParseRunnerRoutes([]string{text}, []string{RoleImplementer})
 	if err != nil {
@@ -68,7 +68,7 @@ func overrideDrive(t *testing.T) (root, id string, steps Stages, o Options, path
 	t.Helper()
 	root, id, steps, o = startToImplement(t)
 	newDriveEnv(t, "ok", "claude")
-	cfg := runnerConfig(t, `{"runner":{"claude":{}}}`, "")
+	cfg := runnerConfig(t, `{"roles":{"implementer":{"runner":"claude"}},"runner":{"claude":{}}}`, "")
 	routes, err := oracle.ParseRunnerRoutes([]string{"implementer=runner:claude"}, []string{RoleImplementer})
 	if err != nil {
 		t.Fatal(err)

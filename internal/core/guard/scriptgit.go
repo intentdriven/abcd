@@ -402,6 +402,50 @@ func (w writerArgs) gitTrees() []writeTarget {
 	return nil
 }
 
+// gitReadOnly is the git subcommands that write no file of their own, run
+// with words that name no output (gitReadsOnlyElsewhere).
+var gitReadOnly = map[string]bool{
+	"status": true, "log": true, "show": true, "diff": true, "rev-parse": true,
+	"ls-files": true, "ls-tree": true, "cat-file": true, "rev-list": true,
+	"describe": true, "blame": true, "shortlog": true, "merge-base": true,
+	"name-rev": true, "show-ref": true, "for-each-ref": true, "count-objects": true,
+	"whatchanged": true, "diff-tree": true, "diff-files": true, "diff-index": true,
+	"cherry": true, "var": true, "check-ignore": true, "check-attr": true,
+	"archive": true, "version": true,
+}
+
+// gitReadsOnlyElsewhere reports whether the git command w reads, whose
+// subcommand stands at index i after a -C, only reads: git's own options are
+// -C and its directory, --no-pager, -P or --no-optional-locks alone (no -c,
+// --git-dir, --work-tree or other), the subcommand is one of gitReadOnly, and
+// no word after it is one the line does not fix, names an output (an option
+// opening `--o`, archive's -o, alone or bundled with other letters, `-vo`)
+// or a command to run (`--exec`).
+func (w writerArgs) gitReadsOnlyElsewhere(i int) bool {
+	toks := w.s.tokens
+	if i >= len(toks) || !gitReadOnly[toks[i]] {
+		return false
+	}
+	for j := w.from; j < i; j++ {
+		switch toks[j] {
+		case "-C":
+			j++
+		case "--no-pager", "-P", "--no-optional-locks":
+		default:
+			return false
+		}
+	}
+	for j := i + 1; j < len(toks); j++ {
+		t := toks[j]
+		if isUnknown(t) || strings.ContainsRune(t, varMark) || w.s.globAt(j) ||
+			strings.HasPrefix(t, "--o") || strings.HasPrefix(t, "--exec") ||
+			toks[i] == "archive" && len(t) > 1 && t[0] == '-' && t[1] != '-' && strings.ContainsRune(t, 'o') {
+			return false
+		}
+	}
+	return true
+}
+
 // plainFrom reports whether every word of w's segment from index from is one
 // the line fixes, and is either no option (it opens with no dash) or one of
 // allowed, spelled whole.
@@ -431,7 +475,10 @@ func (w writerArgs) plainFrom(from int, allowed ...string) bool {
 // mailinfo's two files and credential-store's --file. Every `git -C`, whatever
 // its subcommand, is a write the guard does not place: -C moves git to a
 // directory the guard does not follow, where a subcommand, its options, a
-// configuration value on the line or an alias can change any file. In a stage,
+// configuration value on the line or an alias can change any file. Where the
+// subcommand only reads (gitReadsOnlyElsewhere), that write is marked
+// (writeTarget.gitRead), so the lab store's rule reads the command as the
+// same command run in that directory. In a stage,
 // a subcommand git does not document is one the guard cannot place where it
 // may be an alias (gitExtension), which is asked only there; and a path
 // checkout or restore takes as a pathspec git matches itself (pathspecMagic)
@@ -441,7 +488,9 @@ func (w writerArgs) gitTargets() []writeTarget {
 	i, elsewhere := w.gitSub()
 	for j := w.from; j < i; j++ {
 		if toks[j] == "-C" {
-			return []writeTarget{unplacedWrite("")}
+			t := unplacedWrite("")
+			t.gitRead = w.gitReadsOnlyElsewhere(i)
+			return []writeTarget{t}
 		}
 	}
 	if i >= len(toks) {
