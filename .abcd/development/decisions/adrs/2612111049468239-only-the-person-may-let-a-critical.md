@@ -95,7 +95,11 @@ An idea put through abcd's admission gauntlet on 10 December asked that every
 serious security finding block the cut and that an agent may still defer a
 major. Both reviewers reframed it: the rule is about who may let a finding past
 a cut and how visibly, not about a new grade. The person confirmed the reframed
-routing on 2026-12-11.
+routing on 2026-12-11. A security review and a ruthless review of the first
+draft found acts the rule did not name that still cleared a security block
+without the person (a recategorisation, a security major in the embargo store,
+an unread store, any act outside a closed list of three); the technical
+facilitator's rulings on them the same day are folded into the Decision.
 
 ## Decision
 
@@ -104,28 +108,42 @@ category and grade:
 
 1. **A critical security finding blocks every cut, and only the person may
    clear it.** A finding in category `security` graded `critical` (the
-   advisory severity critical as embargo intake maps it, CVSS 9.0 and above,
-   and any finding the facilitator grades critical) refuses every release cut
+   advisory severity critical as embargo intake maps it, CVSS 9.0 and above),
+   and a finding the facilitator grades critical, in any category, which then
+   blocks as a critical security finding does, refuses every release cut
    while it stands, wherever its record lives, the embargo store included, and
    whenever it entered: the standing-backlog exemption does not apply to it.
-   Only the person may let it past a cut, by a deferral, a `wontfix` or a
-   downward re-grade, and only with a recorded reason. No agent, and no
-   facilitator on `auto`, may do any of the three.
-2. **A block from an embargoed finding refuses without naming it.** The
-   refusal says that an embargoed finding holds the cut and names no record,
-   advisory, title or path, in the terminal, in JSON and in any text that
-   leaves the machine.
-3. **A security major also goes to the person.** A finding in category
-   `security` graded `major` blocks the cut as today, and only the person may
-   defer it, close it as `wontfix` or re-grade it.
-4. **Any other major may be deferred by the technical facilitator.** A major
+   Only the person may let it past a cut, and only with a recorded reason.
+2. **A block from an embargoed finding refuses without naming it, and an
+   unread store refuses too.** The refusal says that an embargoed finding
+   holds the cut and names no record, advisory, title or path, in the
+   terminal, in JSON and in any text that leaves the machine. A cut that
+   cannot read the embargo store refuses; it never treats the store's absence
+   as clear.
+3. **A security major also blocks, and goes to the person.** A finding in
+   category `security` graded `major` blocks the cut as a major does today,
+   wherever its record lives, the embargo store included, and only the person
+   may let it past a cut.
+4. **Every act that stops a security block is the person's.** Any act other
+   than a landed fix whose effect is that a finding under rule 1 or rule 3
+   stops blocking a cut is the person's alone, made with a recorded reason.
+   A deferral, a `wontfix` and a downward re-grade are such acts, and so are
+   recategorising the finding out of `security`, capturing a security finding
+   under another category or below its grade, closing or withdrawing its
+   advisory in the embargo store, splitting it into lesser records, moving its
+   record, and writing `deferred_after` into it by hand. No agent, and no
+   facilitator on `auto`, may make any of them. The grantor of such an act is
+   established by something an agent cannot write: the person's own act at
+   their terminal, the way `abcd decide --reviewed` is the person's. A record
+   or a flag that says the person made it does not establish it.
+5. **Any other major may be deferred by the technical facilitator.** A major
    outside category `security` may be deferred for one cycle by the technical
    facilitator, `auto` included, out loud: the reason is on the record, the
    grantor (the person, a named facilitator, or an agent under `auto`) is
    recorded beside it, and the release notes print the deferral and its
    grantor. Where the facilitator is not on `auto`, a human facilitator
    decides.
-5. **The gate is the mechanism, not the merge queue.** A record about a defect
+6. **The gate is the mechanism, not the merge queue.** A record about a defect
    already on the default branch merges at once; a branch that introduces a
    defect does not merge until it is fixed. Holding a record out of the merge
    queue so that it misses the cut is a silent deferral, with no reason and no
@@ -140,8 +158,12 @@ rest (no finding passes unrecorded, a deferral is single-use and printed, a
 them for a security block. It also
 answers, for the findings gate, the question
 [iss-2611050840341934](../../../work/issues/open/iss-2611050840341934-a-major-record-captured-mid-cycle.md)
-leaves open: on a scheduled cut with no one present, a security block waits for
-the person and any other major waits for the facilitator's deferral, as
+leaves open, in line with
+[itd-2611301548189679](../../intents/planned/itd-2611301548189679-a-repository-declares-in-its-own.md):
+the scheduled stage itself grants nothing, so on a scheduled cut with no one
+present any major, security or not, waits for an act of the person or the
+facilitator made outside the scheduled stage, and a security block waits for
+the person's, as
 [adr-2612041634092661](2612041634092661-a-declared-release-schedule-may-start-a.md)
 already requires that nothing be waived because no one is present.
 
@@ -178,17 +200,20 @@ already requires that nothing be waived because no one is present.
   coordinated-disclosure date set outside the project can hold unrelated
   releases for the length of an embargo unless the person clears the block with
   a reason. The embargo store is local to one machine, so a cut run on a
-  machine without it cannot see an embargoed block; the build must say so
-  rather than read the absence as clear.
+  machine, an account or a CI job without it, or that cannot read it, refuses
+  rather than read the absence as clear, and a cut can be made only where the
+  store is.
 - **A stalled cut is a weak signal.** A refusal that names nothing still tells
   an observer that something holds the cut. The refusal stays opaque, and no
   release-delay text says more than that a cut is held.
 - **New obligations:** brief invariant 34 states the who-may-clear rule. The
   build, itd-2612111051111897, makes the gate read the
-  embargo store, drops the backlog exemption for critical security findings,
-  makes `capture defer`, a `wontfix` and a downward re-grade of a security
-  record refuse an agent, records the grantor of every deferral, and prints
-  each deferred major with its grantor in the release notes. Until it ships
+  embargo store and refuse when it cannot, drops the backlog exemption for
+  critical security findings, makes every act under rule 4 refuse an agent
+  (`capture defer`, a `wontfix`, a downward re-grade, a recategorisation out
+  of `security` and the rest), takes the person's grantorship only from the
+  person's own act at their terminal, records the grantor of every deferral,
+  and prints each deferred major with its grantor in the release notes. Until it ships
   the rule binds agents by this record alone, and nothing in the binary
   enforces it. The principle page's Bounds and its stale Promotion paragraph,
   which still says no `capture defer` verb exists, are rewritten to match when
