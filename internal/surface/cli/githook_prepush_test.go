@@ -66,18 +66,16 @@ func newPrePushCaseIn(t *testing.T, format string) *prePushCase {
 // which the receipt script's mint reads for the run's time lines.
 const preflightClockEnv = "ABCD_PREFLIGHT_CLOCK"
 
-// withoutPreflightEnv is env less a clock and a records-only base it inherited.
-// make preflight exports its clock to every step, and the records-only rule
-// runs this package's named tests straight under it, so a case's mint would
-// read that run's clock and write its times into the fixture's receipt
-// (iss-2612030911418988). A test that wants a clock names its own (mintTimed).
-// abcd drain --drive passes its lane's preflight origin's tip as the base
-// (recordsOnlyBaseEnv), a commit no case holds, so a case's records-only check
-// would run in full (iss-2612092201442385).
+// withoutPreflightEnv is env less a clock it inherited. make preflight exports
+// its clock to every step, and the records-only rule runs this package's named
+// tests straight under it, so a case's mint would read that run's clock and
+// write its times into the fixture's receipt (iss-2612030911418988). A test
+// that wants a clock names its own (mintTimed). A records-only base a drive
+// passes its lane's preflight is already gone: gittest.Env leaves it out.
 func withoutPreflightEnv(env []string) []string {
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return k == preflightClockEnv || k == recordsOnlyBaseEnv
+		return k == preflightClockEnv
 	})
 }
 
@@ -86,8 +84,7 @@ func withoutPreflightEnv(env []string) []string {
 // from that one (fixture_template_test.go), its clone's origin set to its own
 // origin and a fetch made again so git's note of it names that origin too.
 // With a stand-in git on PATH, or none, seed lays every case out itself. The
-// case's environment is env without an inherited clock or records-only base
-// (withoutPreflightEnv).
+// case's environment is env without an inherited clock (withoutPreflightEnv).
 func prePushCaseFromTemplate(t *testing.T, key string, env []string, seed func(c *prePushCase)) *prePushCase {
 	t.Helper()
 	env = withoutPreflightEnv(env)
