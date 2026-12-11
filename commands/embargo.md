@@ -177,7 +177,8 @@ fails counts as not auto; the dry run and the triage read it alike. While it is
 not auto, `--by technical-facilitator` is refused with exit 3
 (`embargo/not-on-auto`), nothing written. That refusal is a mistake filter, not
 a boundary: `--by` is free text, so it catches only the name's obvious
-spellings (any case, spaces or underscores for the hyphen, `tf`), never a
+spellings (any case, spaces or underscores for the hyphen; not the initials,
+which may be a person's), never a
 verdict recorded under a person's name they did not give.
 
 **While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.

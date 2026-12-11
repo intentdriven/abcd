@@ -14,7 +14,7 @@ import (
 // written.
 func TestTriageRefusesTheTechnicalFacilitatorOffAuto(t *testing.T) {
 	for _, by := range []string{"technical-facilitator", " Technical-Facilitator ", "technical facilitator",
-		"technical_facilitator", "TF", "t.f.", "the technical facilitator", "TECHNICAL.FACILITATOR"} {
+		"technical_facilitator", "the technical facilitator", "TECHNICAL.FACILITATOR"} {
 		sd := seedStore(t)
 		before := sd.snapshot(t)
 		_, err := sd.triage(TriageRequest{Target: sd.issID, Verdict: VerdictVulnerability, By: by})
@@ -58,8 +58,8 @@ func TestTriageTakesTheTechnicalFacilitatorOnAuto(t *testing.T) {
 func TestFacilitatorNameCatchesTheObviousSpellingsOnly(t *testing.T) {
 	for by, want := range map[string]bool{
 		"technical-facilitator": true, "Technical Facilitator": true, "technical_facilitator": true,
-		"tf": true, "T F": true, "The Technical-Facilitator": true,
-		"Alice": false, "Tiffany": false, "Theodore": false, "facilitator": false, "": false,
+		"The Technical-Facilitator": true,
+		"tf":                        false, "T F": false, "Alice": false, "Tiffany": false, "Theodore": false, "facilitator": false, "": false,
 	} {
 		if got := IsFacilitatorName(by); got != want {
 			t.Errorf("IsFacilitatorName(%q) = %v, want %v", by, got, want)

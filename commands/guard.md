@@ -205,12 +205,15 @@ question.
 ```
 
 Run it before committing any change to the repository's `.abcd/config.json`.
-It judges the staged file, or the working tree's when nothing is staged,
-against the one the default branch held where this branch left it: the
+It judges the staged file, or the working tree's when nothing is staged (both,
+reporting the less strict, when the two differ), against the one the default branch held where this branch left it: the
 merge-base of `HEAD` with origin's default branch, fetched at the time as the
 merge gate fetches it. It reads `facilitator.mode` there too, never from a ref
 this checkout holds, and origin that cannot be asked leaves the change the
-person's. It writes nothing. Under `facilitator.mode` auto an agent may commit
+person's. It changes no file, though its fetch moves origin's remote-tracking
+ref as any fetch does. It reads history as stored, so no replace ref or graft
+stands in for a commit or a blob, and a file past 256 KiB, or one naming a key
+twice (which the settings loader refuses), is the person's. Under `facilitator.mode` auto an agent may commit
 the change when every change in it is stricter (dcn-2612111730178396,
 dcn-2612112016461400): a check turned on (`outbound.forge`, `outbound.hook`,
 `outbound.declare_mentions`) or a load limit lowered (`load.*`). A change that

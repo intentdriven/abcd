@@ -140,7 +140,7 @@ func TestALocallyMovedOriginRefGrantsNothing(t *testing.T) {
 	writeSettings(t, root, humanSettings)
 
 	moveOriginRefToAuto(t, root, movedSettings)
-	for _, by := range []string{"technical-facilitator", "technical facilitator", "TF"} {
+	for _, by := range []string{"technical-facilitator", "technical facilitator", "Technical_Facilitator"} {
 		var stdout, stderr bytes.Buffer
 		code := run([]string{"embargo", "triage", surfaceGHSA, "vulnerability", "--by", by, "--dry-run"}, strings.NewReader(""), &stdout, &stderr)
 		if code != 3 || !strings.Contains(stderr.String(), "not on auto") {
@@ -206,5 +206,63 @@ func TestImplementLoadLimitRefusesPastThePersonsValue(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(abcdhome.Path(home, "config.json")); string(got) != person {
 		t.Errorf("the person's config.json changed: %s", got)
+	}
+}
+
+// TestGuardSettingsReadsHistoryAsStoredAndWhole (the 9a90f2f review round):
+// a replace ref an agent wrote for the base's settings blob does not stand in
+// for it, so a loosening still reads as one; a staged file past the cap is
+// refused rather than judged by its first 256 KiB; and when the staged file
+// and the working tree's differ, both are judged and the less strict is
+// reported.
+func TestGuardSettingsReadsHistoryAsStoredAndWhole(t *testing.T) {
+	const looser = `{"facilitator": {"mode": "auto"}, "outbound": {"forge": false, "hook": false}}`
+	const stricter = `{"facilitator": {"mode": "auto"}, "outbound": {"forge": true, "hook": true}}`
+	t.Run("a replace ref", func(t *testing.T) {
+		root := originCheckout(t, autoSettings)
+		old := strings.TrimSpace(gitOut(t, root, "rev-parse", "HEAD:.abcd/config.json"))
+		writeSettings(t, root, looser)
+		blob := strings.TrimSpace(gitOut(t, root, "hash-object", "-w", ".abcd/config.json"))
+		mergingGit(t, root, "replace", old, blob)
+		so, se, err := runSplit(t, "", "guard", "settings")
+		if exitCode(err) != 3 || !strings.Contains(so, "outbound.hook") {
+			t.Errorf("a loosening behind a replace ref: exit %d (%v), want 3 naming outbound.hook\n%s%s", exitCode(err), err, so, se)
+		}
+	})
+	t.Run("a staged file past the cap", func(t *testing.T) {
+		root := originCheckout(t, autoSettings)
+		writeSettings(t, root, stricter+strings.Repeat(" ", maxSettingsBytes)+`{"outbound": {"hook": false}}`)
+		mergingGit(t, root, "add", ".abcd/config.json")
+		writeSettings(t, root, stricter)
+		so, se, err := runSplit(t, "", "guard", "settings")
+		if exitCode(err) != 3 || !strings.Contains(se, "exceeded") {
+			t.Errorf("a staged file past the cap: exit %d (%v), want 3 saying the cap was exceeded\n%s%s", exitCode(err), err, so, se)
+		}
+	})
+	t.Run("a stricter stage over a looser working tree", func(t *testing.T) {
+		root := originCheckout(t, autoSettings)
+		writeSettings(t, root, stricter)
+		mergingGit(t, root, "add", ".abcd/config.json")
+		writeSettings(t, root, looser)
+		so, se, err := runSplit(t, "", "guard", "settings")
+		if exitCode(err) != 3 || !strings.Contains(so, "(working tree)") || !strings.Contains(so, "outbound.hook") {
+			t.Errorf("exit %d (%v), want 3 reporting the working tree's loosening\n%s%s", exitCode(err), err, so, se)
+		}
+	})
+}
+
+// TestGuardSettingsSaysWhyThereIsNoBase: an unborn HEAD and a branch with no
+// history in common with origin's default branch each get their own reason.
+func TestGuardSettingsSaysWhyThereIsNoBase(t *testing.T) {
+	root := originCheckout(t, autoSettings)
+	mergingGit(t, root, "checkout", "-q", "--orphan", "fresh")
+	_, se, err := runSplit(t, "", "guard", "settings")
+	if exitCode(err) != 3 || !strings.Contains(se, "no commit yet") {
+		t.Errorf("an unborn HEAD: exit %d (%v), want 3 saying HEAD names no commit yet\n%s", exitCode(err), err, se)
+	}
+	mergingGit(t, root, "commit", "-q", "-m", "unrelated")
+	_, se, err = runSplit(t, "", "guard", "settings")
+	if exitCode(err) != 3 || !strings.Contains(se, "shares no commit") {
+		t.Errorf("unrelated history: exit %d (%v), want 3 saying it shares no commit\n%s", exitCode(err), err, se)
 	}
 }

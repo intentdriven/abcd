@@ -2582,7 +2582,7 @@ within the last 30 minutes over the same files. The verdict stays yours, unless
 facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records
 it with --by technical-facilitator, a name refused (exit 3) while the mode is not auto.
 That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious
-spellings (any case, spaces or underscores for the hyphen, tf) are caught.
+spellings (any case, spaces or underscores for the hyphen) are caught.
 
 **Flags:**
 
@@ -3191,7 +3191,7 @@ abcd guard question draft.json
 
 #### `abcd guard settings`
 
-Say whether an agent may commit the change to .abcd/config.json: Writes nothing; refuses with exit 3 a change that loosens anything, or any change off auto.
+Say whether an agent may commit the change to .abcd/config.json: Writes no file, only what its fetch of origin moves; refuses with exit 3 a change that loosens anything, or any change off auto.
 
 **Usage:** `abcd guard settings`
 
@@ -3208,7 +3208,11 @@ change that loosens anything, touches a choice (facilitator, oracle,
 providers, keys, review, dogfood, trusted roots, github, repo, sessions) or
 whose direction cannot be told is the person's, and so is every change while
 the mode is not auto: exit 3 (guard/settings-person), naming each change and
-why. No change, or one an agent may commit, exits 0. It writes nothing.
+why. No change, or one an agent may commit, exits 0. When the staged file and
+the working tree's differ, it judges both and reports the less strict. It
+changes no file, though the fetch moves origin's remote-tracking ref as any
+fetch does. History is read as stored, never through a replace ref or a
+graft, and a file past 256 KiB or naming a key twice is the person's.
 
 It advises an agent that asks; nothing at land runs it, so it does not
 enforce. Rulesets and GitHub's own settings are not judged here: they stay

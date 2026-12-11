@@ -68,6 +68,10 @@ func TestCompareTellsStricterFromLooser(t *testing.T) {
 		`{"outbound": {"forge": false}, "outbound.forge": true}`,
 		`{"outbound": {"forge.x": true}}`,
 		`{"": {"forge": true}}`,
+		// A key named twice: encoding/json keeps the last, the loader refuses
+		// the file, so it cannot be judged.
+		`{"outbound": {"forge": true}, "outbound": {"forge": false}}`,
+		`{"outbound": {"forge": true, "forge": false}}`,
 	} {
 		if _, err := Compare([]byte(base), []byte(body)); err == nil {
 			t.Errorf("%s after: a dotted or empty key is not refused", body)

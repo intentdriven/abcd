@@ -346,7 +346,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			"facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records\n" +
 			"it with --by " + embargo.TechnicalFacilitator + ", a name refused (exit 3) while the mode is not auto.\n" +
 			"That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious\n" +
-			"spellings (any case, spaces or underscores for the hyphen, tf) are caught.",
+			"spellings (any case, spaces or underscores for the hyphen) are caught.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo triage"

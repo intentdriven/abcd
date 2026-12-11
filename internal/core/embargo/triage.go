@@ -28,7 +28,9 @@ const TechnicalFacilitator = "technical-facilitator"
 
 // IsFacilitatorName reports whether by is an obvious spelling of
 // TechnicalFacilitator: any case, with spaces, hyphens, underscores or dots
-// between the words, a leading "the", or the initials "tf".
+// between the words, or a leading "the". The initials are not taken: a
+// person whose initials they are would otherwise have their verdict recorded
+// as the technical facilitator's.
 func IsFacilitatorName(by string) bool {
 	var b strings.Builder
 	for _, r := range strings.ToLower(by) {
@@ -37,7 +39,7 @@ func IsFacilitatorName(by string) bool {
 		}
 	}
 	key := strings.TrimPrefix(b.String(), "the")
-	return key == "technicalfacilitator" || key == "tf"
+	return key == "technicalfacilitator"
 }
 
 // TriageRequest records one verdict on one advisory the store holds. Target

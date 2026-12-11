@@ -51,7 +51,9 @@ wired from `hooks/hooks.json` rather than typed.
 The settings check judges the `.abcd/config.json` about to be committed (the
 staged file, or the working tree's when nothing is staged) against the one the
 default branch held where the branch left it, the merge-base with origin's
-default branch fetched at the time, key by key, and writes nothing
+default branch fetched at the time, key by key, judging both copies when the
+staged and the working one differ and reporting the less strict; it reads
+history as stored and changes no file, beyond what its fetch moves
 (dcn-2612111730178396, dcn-2612112016461400). It reads the facilitator's mode
 as the merge gate does, from that fetch, never from a ref the checkout holds,
 and the caller cannot name another base. Under `facilitator.mode` auto an agent

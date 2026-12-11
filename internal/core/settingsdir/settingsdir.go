@@ -20,6 +20,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 )
 
 // The directions a change is given.
@@ -159,7 +161,8 @@ func show(v any, ok bool) string {
 }
 
 // flatten reads one JSON object into its leaves, keyed by dotted path; a list
-// is a leaf. A key that holds a dot, or is empty, is refused: it would read
+// is a leaf. A key named twice in one object is refused, as the loader
+// refuses it. A key that holds a dot, or is empty, is refused: it would read
 // as the path of another key, so {"outbound.forge": true} beside
 // {"outbound": {"forge": false}} could hide a check turned off.
 func flatten(data []byte) (map[string]any, error) {
@@ -170,6 +173,12 @@ func flatten(data []byte) (map[string]any, error) {
 	var root map[string]any
 	if err := json.Unmarshal(data, &root); err != nil {
 		return nil, fmt.Errorf("not one JSON object: %w", err)
+	}
+	// The settings loader refuses a file naming a key twice
+	// (layered.refuseDuplicateKeys), where encoding/json keeps the last one
+	// silently: such a file will not load, so its change cannot be judged.
+	if err := jsonstrict.NoDuplicateKeys(data); err != nil {
+		return nil, fmt.Errorf("the file will not load: %w", err)
 	}
 	var walk func(prefix string, m map[string]any) error
 	walk = func(prefix string, m map[string]any) error {
