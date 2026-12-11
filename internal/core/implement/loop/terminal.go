@@ -5778,6 +5778,8 @@ type DrainProgress struct {
 	Live  bool
 	Max   int
 	Lanes int
+	// Since is when the drain began, zero where none was found.
+	Since time.Time
 }
 
 // ReadDrainProgress reads the drain in progress, if any.
@@ -5786,7 +5788,7 @@ func ReadDrainProgress(repoRoot string) (DrainProgress, error) {
 	if err != nil {
 		return DrainProgress{}, err
 	}
-	return DrainProgress{Live: live, Max: st.Max, Lanes: len(st.Lanes)}, nil
+	return DrainProgress{Live: live, Max: st.Max, Lanes: len(st.Lanes), Since: st.StartedAt}, nil
 }
 
 // ReviewSetFor is the review set a run started now would run on, as a drive's
