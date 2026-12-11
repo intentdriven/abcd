@@ -2052,7 +2052,11 @@ records, naming both, and a store or record that cannot be read safely. The run
 also refuses a checkout without the local tier, a cap that is not a whole
 number, a cap other than the one a drain in progress began with, and a
 drain state it cannot read as its own; another drain moving in the checkout is
-a contention (exit 3). It refuses a judgement's answer when the drain awaits
+a contention (exit 3). A bare move run by an agent's session in a repository's
+main checkout, or by anyone in one two or more live sessions started in, backs
+off with exit 3 before it reads or writes anything, since the notes it takes in
+become draft intents and marked issues there (iss-2612111035265445); a drive,
+which a person types, is not judged by it. It refuses a judgement's answer when the drain awaits
 none, when it is given at another path than the one the request names, when it
 cannot be read or is not exactly the request's shape, and when the remedy it
 judges has been rewritten since; each refusal writes nothing. It refuses a

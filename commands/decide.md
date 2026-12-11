@@ -110,7 +110,9 @@ add <name>`, and run the verb from the path it prints; the refusal names the
 command. A linked worktree is never refused. A person typing at a terminal,
 with no agent host's session marker set, is refused only in a checkout two or
 more live sessions share, so a person working alone is not held up; no flag or
-setting clears the refusal for an agent. The session-start hook records which
+setting clears the refusal for a cooperating agent. An agent that clears its own
+session markers (`env -u`) is not told from a person: that limit is known
+(iss-2612111810450785). The session-start hook records which
 checkout each session starts in, and a session stops counting when its host
 process ends. Reads are never refused.
 ## List the decisions

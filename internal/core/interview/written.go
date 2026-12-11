@@ -400,10 +400,16 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 			Now: w.Now,
 		}
 		_, err := d.Dispatch(dctx, runner.Request{
-			Role:      w.Role,
-			Brief:     filepath.Join(dir, briefRel),
-			Receipt:   filepath.Join(dir, receiptRel),
-			Dir:       w.Repo,
+			Role:    w.Role,
+			Brief:   filepath.Join(dir, briefRel),
+			Receipt: filepath.Join(dir, receiptRel),
+			Dir:     w.Repo,
+			// The paths the role may change are its work's declared paths, so a
+			// walled launch names them to its stage (runner.StageDeclaredEnv):
+			// the guard lets the planning interviewer edit the one intent record
+			// it was launched on in a person's main checkout, and no other
+			// record (iss-2612111035265445).
+			Declared:  w.MayChange,
 			Tools:     tools,
 			Base:      base,
 			SessionID: fmt.Sprintf("%s-%s-turn-%d", w.Name, start.Format(stampLayout), turn),

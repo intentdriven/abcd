@@ -674,6 +674,9 @@ func TestCheckRecordPathJudgesTheRecordFamiliesInAMainWorkingTree(t *testing.T) 
 	if err := os.Mkdir(filepath.Join(main, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(main, ".abcd", "work", "issues", "open"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -685,6 +688,11 @@ func TestCheckRecordPathJudgesTheRecordFamiliesInAMainWorkingTree(t *testing.T) 
 		filepath.Join(main, ".abcd", "development", "decisions", "adrs", "1-x.md"),
 		filepath.Join(main, ".ABCD", "Work", "Issues", "open", "iss-2-x.md"),
 		filepath.Join(main, "docs", "..", ".abcd", "work", "issues", "iss-3-x.md"),
+		// A long s (U+017F) folds to s, and a Kelvin sign (U+212A) to k: a
+		// case-insensitive volume opens the family folder by either spelling.
+		filepath.Join(main, ".abcd", "work", "i\u017f\u017fues", "open", "iss-4-x.md"),
+		filepath.Join(main, ".abcd", "wor\u212a", "issues", "open", "iss-5-x.md"),
+		filepath.Join(main, ".abcd", "wor\u212a", "decisions", "dcn-2-x.md"),
 	} {
 		var agent *AgentError
 		if err := CheckRecordPath(p); !errors.As(err, &agent) || agent.Record == "" {
@@ -703,5 +711,41 @@ func TestCheckRecordPathJudgesTheRecordFamiliesInAMainWorkingTree(t *testing.T) 
 		if err := CheckRecordPath(p); err != nil {
 			t.Errorf("%s: want no refusal, got %v", p, err)
 		}
+	}
+}
+
+// TestALabSnapshotIsNotAPersonsMainCheckout (dcn-2612111810220872): a lab's
+// snapshot is a standalone clone under the lab store, so it has a .git
+// directory, but it is no person's checkout: an agent probing a pinned build
+// there is neither refused a record verb nor a record's path.
+func TestALabSnapshotIsNotAPersonsMainCheckout(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	snap := abcdhome.Path(home, "lab", strings.Repeat("a", 40), "lab-1", "snapshot")
+	if err := os.MkdirAll(filepath.Join(snap, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckAgent(snap, "CLAUDECODE"); err != nil {
+		t.Errorf("an agent in a lab's snapshot must not be refused: %v", err)
+	}
+	if err := CheckRecordPath(filepath.Join(snap, ".abcd", "work", "issues", "open", "iss-1-x.md")); err != nil {
+		t.Errorf("a record in a lab's snapshot must not be refused: %v", err)
+	}
+	// The same layout outside the lab store is a person's main checkout.
+	other := filepath.Join(home, "projects", "app")
+	if err := os.MkdirAll(filepath.Join(other, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckAgent(other, "CLAUDECODE"); err == nil {
+		t.Error("a main checkout outside the lab store must be refused to an agent")
+	}
+	// Nor is the lab store's own folder, or a sibling spelt to look like it,
+	// taken for a snapshot.
+	sibling := abcdhome.Path(home, "lab-other", "app")
+	if err := os.MkdirAll(filepath.Join(sibling, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckAgent(sibling, "CLAUDECODE"); err == nil {
+		t.Error("a folder beside the lab store must not be taken for a snapshot")
 	}
 }

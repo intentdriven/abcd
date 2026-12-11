@@ -218,6 +218,12 @@ landed, the verdict is removed again, so a run does not leave a verdict nothing
 points at; if that removal fails too, the refusal says so and names the file to
 remove by hand.
 
+`ideate record` always writes its decision pointer into the checkout, so it keeps the record writers' rule
+(iss-2612111035265445): in a repository's main checkout run by an agent's
+session, or one two or more live sessions started in, it backs off with exit
+**3** and nothing written, naming the command that makes a worktree to run it
+from.
+
 ## References
 
 - Plugin command: [`commands/ideate.md`](../../../../commands/ideate.md)

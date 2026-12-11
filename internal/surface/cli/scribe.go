@@ -169,6 +169,9 @@ func newScribeCommand(asJSON *bool) *cobra.Command {
 						res.Run, len(res.Dispositions), len(res.Admissions), len(res.Surprises))
 				})
 			}
+			if err := refuseSharedMainCheckout(cmd, "abcd scribe ingest", req.RepoRoot); err != nil {
+				return err
+			}
 			res, err := scribe.Ingest(req)
 			if err != nil {
 				// A refusal after something landed discloses what landed, before it

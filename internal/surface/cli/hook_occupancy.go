@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/guard"
+	"github.com/intentdriven/abcd/internal/core/interview"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
@@ -81,7 +82,8 @@ func forgetOccupancy(in hookInput) {
 // person's own hand use at a terminal, with no agent host's session marker and
 // no stage of a run set, is refused only where two or more live sessions
 // share the checkout, so a person working alone is not held up; no flag or
-// setting clears the refusal for an agent. Exit 3 is abcd's "back off", as a
+// setting clears the refusal for a cooperating agent. An agent that clears its
+// own session markers is not told from a person (iss-2612111810450785). Exit 3 is abcd's "back off", as a
 // held reservation is. A count that cannot be made (no process table on this
 // platform) refuses nothing on its own and says so.
 func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
@@ -113,6 +115,38 @@ func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
 func RefuseAgentMainCheckout(root string) error {
 	name, _ := agentOrStageMarker()
 	return occupancy.CheckAgent(root, name)
+}
+
+// interviewerOwnRecord reports whether this hook runs for the walled stage of a
+// planning interview (runner.StageRoleEnv names the planning interviewer)
+// and path is the one record that interview was launched on: a path its
+// stage declares (runner.StageDeclaredEnv), relative to the stage's working
+// tree, the first folder runner.StageWritesEnv names. A person starts the
+// interview, often from their own main checkout, and the interviewer's
+// contract is to edit that intent record after each answer, so the record
+// rule lets that one file through and no other (iss-2612111035265445).
+func interviewerOwnRecord(path string) bool {
+	if !stageActive() || os.Getenv(runner.StageRoleEnv) != interview.RolePlanningInterviewer {
+		return false
+	}
+	writes := filepath.SplitList(os.Getenv(runner.StageWritesEnv))
+	if len(writes) == 0 || !filepath.IsAbs(writes[0]) || !filepath.IsAbs(path) {
+		return false
+	}
+	got, err := os.Stat(path)
+	for _, d := range filepath.SplitList(os.Getenv(runner.StageDeclaredEnv)) {
+		if d == "" || filepath.IsAbs(d) {
+			continue
+		}
+		want := filepath.Join(writes[0], filepath.FromSlash(d))
+		if filepath.Clean(path) == want {
+			return true
+		}
+		if w, werr := os.Stat(want); err == nil && werr == nil && os.SameFile(got, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageFilesFromEnv is f reading a line as this hook's walled stage runs it; f as
@@ -582,7 +616,7 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 	// Only an agent writes through the host's file tools, so a record's path in
 	// a main working tree is refused whatever the count of live sessions there,
 	// as the record verbs refuse an agent's session (iss-2612111035265445).
-	if err := occupancy.CheckRecordPath(path); err != nil {
+	if err := occupancy.CheckRecordPath(path); err != nil && !interviewerOwnRecord(path) {
 		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a record in a main checkout): " +
 			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}

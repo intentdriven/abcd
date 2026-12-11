@@ -283,6 +283,11 @@ set one. A missing operand, a positional argument, and every refusal below exit
 2. `--dry-run` (below) practises the ingest, and `--route` routes the agent the
 output came from and sets nothing the output carries.
 
+The ingest (from `--reading-json` or `--dispatch`) writes records into the checkout, so it keeps the record writers'
+rule: in a repository's main checkout run by an agent's session, or one two or
+more live sessions started in, it backs off with exit 3 and nothing written,
+naming the command that makes a worktree to run it from (iss-2612111035265445).
+
 **Practise before it counts.** Add `--dry-run` to judge the output as the
 ingest does, short of the ledger writer's own matching, redaction and refusals,
 and write nothing: no reading record, refusal record, stage, sweep or run

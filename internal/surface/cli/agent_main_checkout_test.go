@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/interview"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -220,5 +222,90 @@ func TestGuardHookDeniesARecordWriteInAMainCheckoutOneSessionWorksIn(t *testing.
 		if code != 0 || stdout != "" || stderr != "" {
 			t.Errorf("%s: want a silent allow, got exit %d stdout %q stderr %q", name, code, stdout, stderr)
 		}
+	}
+}
+
+// TestTheOtherRecordWritersRefuseAnAgentInAMainCheckout: a bare drain move,
+// which takes in hand-back notes as draft intents and marked issues (28 of
+// the 32 files the issue reports), and the ingests that write records through
+// the capture code, a reading's, a scribe's, an idea's verdict and a promoted
+// report, refuse an agent's session in a main checkout before they read their
+// input or write anything.
+func TestTheOtherRecordWritersRefuseAnAgentInAMainCheckout(t *testing.T) {
+	verdict := filepath.Join(t.TempDir(), "verdict.json")
+	if err := os.WriteFile(verdict, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	absent := filepath.Join(t.TempDir(), "absent")
+	for _, args := range [][]string{
+		{"drain"},
+		{"reading", "ingest", "--reading-json", absent + ".json"},
+		{"scribe", "ingest", "--scribe-json", absent + ".json", "--dispositions", absent + ".md"},
+		{"ideate", "record", "an-idea", "--verdict-json", verdict},
+		{"inbox", "promote", "rpt-2612111200000000"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			repo, _ := loneSessionCheckout(t)
+			t.Setenv("CLAUDECODE", "1")
+			t.Chdir(repo)
+			_, err := runCLIErr(t, args...)
+			wantAgentRefusal(t, args, err)
+			for _, glob := range []string{".abcd/development/intents/*/itd-*.md", ".abcd/work/decisions/dcn-*.md"} {
+				if got, _ := filepath.Glob(filepath.Join(repo, filepath.FromSlash(glob))); len(got) != 0 {
+					t.Errorf("a refused %v wrote %v", args, got)
+				}
+			}
+			if recs := issueRecords(t, repo); len(recs) != 0 {
+				t.Errorf("a refused %v wrote %v", args, recs)
+			}
+		})
+	}
+}
+
+// interviewStage sets the variables a walled launch of the planning
+// interview seals into its stage: the working tree it may write in, its role,
+// and the one record it was launched on as its declared path.
+func interviewStage(t *testing.T, repo, role, declared string) {
+	t.Helper()
+	t.Setenv(runner.StageWritesEnv, repo)
+	t.Setenv(runner.StageRoleEnv, role)
+	t.Setenv(runner.StageDeclaredEnv, declared)
+}
+
+// TestGuardHookLetsThePlanningInterviewerEditItsOwnRecord: a person alone in
+// their main checkout starts `abcd intent interview`, which launches the
+// planning interviewer there behind the walled guard hook. Its contract is to
+// edit the intent record after each answer, so the record rule lets that one
+// file through, and only for that stage: another record, and the same record
+// under another role, are still denied.
+func TestGuardHookLetsThePlanningInterviewerEditItsOwnRecord(t *testing.T) {
+	repo, _ := loneSessionCheckout(t)
+	rel := ".abcd/development/intents/drafts/itd-1-the-intent.md"
+	own := filepath.Join(repo, filepath.FromSlash(rel))
+	other := filepath.Join(repo, ".abcd", "development", "intents", "drafts", "itd-2-another.md")
+	for _, p := range []string{own, other} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("---\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	interviewStage(t, repo, interview.RolePlanningInterviewer, rel)
+	stdout, stderr, code := runGuard(fileToolPayload(t, "Edit", repo, own), "guard", "hook")
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Fatalf("the interviewer's edit of its own record: want a silent allow, got exit %d stdout %q stderr %q", code, stdout, stderr)
+	}
+	stdout, stderr, code = runGuard(fileToolPayload(t, "Edit", repo, other), "guard", "hook")
+	// Denied by the stage's own write rule, which holds its .abcd writes to
+	// its declared paths, before the record rule is asked.
+	mustDeny(t, stdout, stderr, code)
+
+	interviewStage(t, repo, "implementer", rel)
+	stdout, stderr, code = runGuard(fileToolPayload(t, "Edit", repo, own), "guard", "hook")
+	reason := mustDeny(t, stdout, stderr, code)
+	if !strings.Contains(reason, "never in a repository's main checkout") {
+		t.Errorf("another role's edit of the record must stay denied; reason = %q", reason)
 	}
 }

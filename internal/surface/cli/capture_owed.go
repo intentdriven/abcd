@@ -13,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/findings"
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -63,8 +64,7 @@ var owedWithTimeout = func(parent context.Context) (context.Context, context.Can
 // markers, and those other agent hosts set for the commands they run. The
 // test filters a cooperating agent's mistakes; it is not a wall against an
 // agent of the same account, which can read the store's files itself.
-var owedSessionMarkers = append(append([]string(nil), driveSessionMarkers...),
-	"AI_AGENT", "OPENCODE", "GEMINI_CLI", "CODEX_SANDBOX", "CURSOR_AGENT")
+var owedSessionMarkers = occupancy.AgentSessionMarkers
 
 // owedEntry is one entry as the command shows it. A private entry's text is
 // blank everywhere but the person's terminal, and never in --json.

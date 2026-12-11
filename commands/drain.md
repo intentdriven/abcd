@@ -1924,7 +1924,14 @@ a flagged decision: those are a person's.
   a repository `drain.in_work_max` outside 1 to 10 and a machine one at all;
   a drain state it cannot read as its own is refused,
   naming the file. Another drain moving in the checkout exits 3: back off and
-  retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
+  retry. A bare move run by an agent's session in a repository's main checkout,
+  or by anyone in one two or more live sessions started in, exits 3 before it
+  reads or writes anything, as every record writer does: a move writes records
+  in the checkout (the notes it takes in become draft intents and marked
+  issues), and agents and drains do all record writing in a linked worktree
+  (iss-2612111035265445). Run the move from a worktree of your own, made with
+  the command the refusal names; a drive, which a person types, is not judged
+  by it. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
   `--unskip`, and so do `--list` and `--show`.
 - `--list` with `--show`, a `--show` naming no kind (the refusal lists the
