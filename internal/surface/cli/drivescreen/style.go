@@ -80,6 +80,8 @@ const (
 	dim
 	reverse
 	strong
+	grey
+	faint
 )
 
 // The hues, one per kind of state (F-5 of lab-261121165511-eb3da77), and the
@@ -108,6 +110,18 @@ var (
 	Reverse = Style{attrs: reverse}
 	// Strong is a mark: bold in high contrast and normal in the standard look.
 	Strong = Style{attrs: strong}
+	// Grey is context on the drive's screen (paths, commands, counts, times,
+	// notes and a key's explanation): the terminal's dark grey (SGR 90) in
+	// the standard look, dim where colour is off, and normal in high contrast.
+	Grey = Style{attrs: grey}
+	// Faint is a key that does nothing at the moment, below Grey: dim dark
+	// grey in the standard look, dim where colour is off, and normal in high
+	// contrast.
+	Faint = Style{attrs: faint}
+	// KeyStyle is a key in a key hint: the terminal's own strongest text, bold
+	// in its default colour, never a fixed white, which a light terminal
+	// cannot show.
+	KeyStyle = Style{attrs: bold}
 )
 
 // And is s with every attribute of more added, and the hue of the last of
@@ -225,7 +239,7 @@ func (f Frame) sgr(s Style) string {
 	if s.has(bold) || (hc && s.has(strong)) {
 		codes = append(codes, "1")
 	}
-	if !hc && s.has(dim) && !s.has(bold) {
+	if !hc && (s.has(dim) || s.has(faint) || (s.has(grey) && f.Color == term.Mono)) && !s.has(bold) {
 		codes = append(codes, "2")
 	}
 	if s.has(reverse) {
@@ -237,6 +251,8 @@ func (f Frame) sgr(s Style) string {
 			base = 90
 		}
 		codes = append(codes, strconv.Itoa(base+hueColour[s.hue]))
+	} else if !hc && (s.has(grey) || s.has(faint)) && f.Color != term.Mono {
+		codes = append(codes, "90")
 	}
 	return strings.Join(codes, ";")
 }

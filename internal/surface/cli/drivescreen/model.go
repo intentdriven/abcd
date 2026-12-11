@@ -557,7 +557,7 @@ func (m *Model) Apply(e Event) Change {
 }
 
 // RecentActivities is how many of a lane's last activities a run keeps.
-const RecentActivities = 3
+const RecentActivities = 12
 
 // recentWith is rs with a added in time order, the oldest past
 // RecentActivities dropped, so activities handed over in another order keep

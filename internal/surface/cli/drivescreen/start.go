@@ -14,16 +14,11 @@ import (
 	"unicode/utf8"
 )
 
-// Question is the start's question. `?` is answered with the full plan and
-// the question again; y or yes starts, and anything else is a no.
-const Question = "Start? [y/N, ? shows the full plan]"
-
-// startWidth is the columns the start's six lines are written to fit with
-// the longest values a drive gives them (a cap of three digits, runs of five,
-// an end under --until): the profile's name and the reviewers' names, the
-// only free text, are cut to it, so the start is the same at 50, 80 and 120
-// columns.
-const startWidth = 49
+// Question is the start's question where no screen is drawn: one line, and
+// the answer typed after it. At a terminal the question is QuestionLines.
+// `?` is answered with the full plan and the question again; y or yes
+// starts, and anything else is a no.
+const Question = "Start? y start, n cancel, ? full plan"
 
 // planHeading is the full plan's first line: the start's heading as it read
 // before the start was six lines.
@@ -64,34 +59,74 @@ type Row struct {
 	Label, Text string
 }
 
-// StartLines is the start: a heading, five labelled lines and the question,
-// seven in all. At a terminal each is written to fit 49 columns, its free
-// text cut to that; in plain output, and in a window narrower than 50, they
-// are whole, and the terminal wraps them, since what they say (the estimate,
-// the end, "a lane") is what the yes covers.
-func StartLines(p Plan, f Frame) []string {
+// The plan's columns: its labels and its values.
+const (
+	planTreeLabelWidth = 7
+	planTreeValueWidth = 18
+)
+
+// StartLines is the plan as a tree under the command (the 11 Dec round of the
+// live drive screen): `abcd drain --drive` in bold, then one row each for the
+// lanes, the end, what it runs on, the review and the first act, each a grey
+// label, its value, and why in grey. At a terminal each row is cut to the
+// window; in plain output, and in a window narrower than 50, they are whole,
+// and the terminal wraps them, since what they say is what the yes covers.
+func StartLines(p Plan, f Frame) []Line {
 	// The end reads on the room's clock wherever the drive writes to a
 	// terminal, a window too narrow to cut the lines to included, as the
 	// header after the yes does.
 	local := f.Cols >= MinWidth && f.Look != LookPlain
 	f = whole(f)
-	lanes := "no cap, about " + runsWords(p.Runs) + " a lane"
+	lanes, why := "no cap", "about "+runsWords(p.Runs)+" a lane"
 	if p.Cap > 0 {
-		lanes = fmt.Sprintf("up to %d, about %s", p.Cap, runsWords(p.Runs))
+		lanes, why = fmt.Sprintf("up to %d", p.Cap), "about "+runsWords(p.Runs)
 	}
-	lines := []string{
-		"abcd drain --drive: works through the issues",
-		startLine(f, "lanes", lanes),
-		startLine(f, "ends", endWords(local, p.End, p.EndSource)),
-		startLine(f, "runs on", p.Runner+", login "+p.Profile),
-		startLine(f, "review", reviewersWords(p.Reviewers)),
-		startLine(f, "first", "one short live check of the login"),
-		Question,
+	end := p.End.UTC().Format(time.RFC3339)
+	if local {
+		end = p.End.Format("Mon 2 Jan 15:04")
 	}
-	for i, l := range lines {
-		lines[i] = f.Fit(l)
+	reviewers := "none"
+	switch n := len(p.Reviewers); {
+	case n == 1:
+		reviewers = "1 reviewer"
+	case n > 1:
+		reviewers = fmt.Sprintf("%d reviewers", n)
 	}
-	return lines
+	rows := [][3]string{
+		{"Lanes", lanes, why},
+		{"Ends", end, p.EndSource},
+		{"Runs on", p.Runner, "login " + p.Profile},
+		{"Review", reviewers, reviewersWords(p.Reviewers)},
+		{"First", "login check", "one short live check of the login"},
+	}
+	out := []Line{{{"  ", Style{}}, {"abcd drain --drive", Bold}}}
+	for i, r := range rows {
+		l := Line{{"  ", Style{}}, {f.treeBranch(i == len(rows)-1), Grey}, {f.Pad(r[0], planTreeLabelWidth), Grey},
+			{"  " + f.Pad(f.Mask(r[1]), planTreeValueWidth) + " ", Style{}}, {f.Mask(r[2]), Grey}}
+		if !f.Plain() {
+			l = f.FitLine(l, f.Room())
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// QuestionLines is the start's question at a terminal: a bold `Start?` and
+// its keys under it.
+func QuestionLines(f Frame) []Line {
+	return []Line{
+		{{"  ", Style{}}, {"Start?", Bold}},
+		f.hintLine(hint{key: "y", does: "start"}, hint{key: "n", does: "cancel"}, hint{key: "?", does: "full plan"}),
+	}
+}
+
+// Print is l as f writes it outside the region: painted where f has a
+// window, and as its masked text alone where it is plain output.
+func (f Frame) Print(l Line) string {
+	if f.Plain() {
+		f.Look = LookPlain
+	}
+	return f.Paint(l)
 }
 
 // What an interrupt does, said in one line after the yes
@@ -131,6 +166,10 @@ const (
 		"a termination or a hang-up stops now, and a further signal kills"
 )
 
+// startWidth is the narrowest window the start is drawn to fit; a narrower
+// one is drawn for as plain output is.
+const startWidth = 49
+
 // whole is f for the start's lines and the log's: a window narrower than 50
 // columns, which the start was not written to fit, is drawn for as plain
 // output is, so nothing in those lines is cut. The look and the locale stay.
@@ -139,27 +178,6 @@ func whole(f Frame) Frame {
 		f.Cols, f.Rows = 0, 0
 	}
 	return f
-}
-
-// endWords is the start's `ends` line after its label: at a terminal (local)
-// the local date and time with no zone, read against the clock in the room;
-// in plain output the instant in UTC with its zone, as the log writes it.
-func endWords(local bool, end time.Time, source string) string {
-	at := end.UTC().Format(time.RFC3339)
-	if local {
-		at = end.Format("2006-01-02 15:04")
-	}
-	return "at " + at + " (" + source + ")"
-}
-
-// startLine is one labelled line of the start, its text cut so the line
-// fits startWidth at a terminal.
-func startLine(f Frame, label, text string) string {
-	head := fmt.Sprintf("  %-9s", label)
-	if f.Plain() {
-		return head + f.Mask(text)
-	}
-	return head + f.Cut(text, startWidth-f.Columns(head))
 }
 
 // runsWords is a count of agent runs in words.

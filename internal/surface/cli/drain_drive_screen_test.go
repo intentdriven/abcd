@@ -1208,7 +1208,7 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 	f := drivescreen.Frame{Cols: 80, UTF8: true}
 	shown := func() string {
 		var b strings.Builder
-		for _, l := range f.RunLines(m, issue, at.Add(9*time.Minute), drivescreen.RunView{}) {
+		for _, l := range f.RunLines(m, drivescreen.BoardHead{}, issue, at.Add(9*time.Minute), drivescreen.RunView{}) {
 			for _, s := range l {
 				b.WriteString(s.Text)
 			}

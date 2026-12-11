@@ -1,31 +1,34 @@
 package drivescreen
 
-// board_run.go is one run, opened from the board (board.go):
+// board_run.go is one lane, opened from the board (board.go):
 //
-//	  abcd drain  run 8041
+//	  abcd drain
+//	  ├─ run 1048
+//	  ├─ started 10:29
+//	  ├─ 984 eligible
+//	  └─ 26 lanes since 7 Dec
 //
-//	  05-intent names the phase plan as the canonical
-//	  build order; 08-abcd orders by build next's picks.
-//	  iss-2610262038041 > lane 1 > 1m
+//	  iss-2610262032111048  lane 1 · 10m
+//	  The mental model says a standalone intent ships as one spec; itd-2609…
 //
-//	  ✓ worktree   0s
-//	  ✓ brief      0s
-//	  ⠏ implement  1m   5 agent calls
-//	  · validate        precheck, two reviewers
-//	  · land            pull request, merge queue
+//	  ✓ worktree    12s
+//	  ✓ brief       48s
+//	  ⠇ implement   4m         fix round 2
+//	  ✗ validate    10:36      round 1
+//	  · land        pull request, merge queue
 //
 //	  Last
-//	    08:38  edited a file
-//	    08:39  ran a command
+//	    10:41  ran a command (×3)
+//	    10:39  edited a file
 //
-//	  ⎋ back  l this run's log  s stop this run
+//	  ESC back   l log   s stop this run   ? help   q stop all
 //
-// The title is wrapped, never cut, so the person reads it whole. Each stage
-// done is green with how long it took; the one running is blue with the
-// spinner, how long it has run and how many agent calls it made; a wait is
-// yellow; what is to come is grey with what it does. An ended run says how it
-// ended under its stages: landed with its pull request, or stopped with why.
-// While a stop of the run is asked, the key line asks to confirm it.
+// The title is one line, cut to the window. Each stage's mark and name take
+// its state's colour: done green with how long it took, the one running blue
+// with the spinner, a wait amber, a failure red with the time it failed in
+// place of the word, and what is to come grey with what it does. An ended
+// lane says how it ended under its stages. While a stop of the lane is asked,
+// its prompt waits under the view.
 
 import (
 	"strconv"
@@ -56,64 +59,66 @@ func laneWords(lane string) string {
 	return lane
 }
 
-// RunLines is the run of issue in m opened at now, or the board's title alone
+// RunLines is the lane of issue in m opened at now, or the title alone
 // where m has no such run.
-func (f Frame) RunLines(m *Model, issue string, now time.Time, v RunView) []Line {
+func (f Frame) RunLines(m *Model, h BoardHead, issue string, now time.Time, v RunView) []Line {
 	r := m.Find(issue)
 	if r == nil {
-		return f.fitAll([]Line{boardTitle([]Span{{"run", roleGrey}}), {}, f.keysLine([2]string{"⎋", "back"})})
+		out := append(f.headLines(m, h, ""), Line{}, f.hintLine(hint{key: "ESC", does: "back"}, hint{key: "?", does: "help"}, hint{key: "q", does: "stop all"}))
+		return f.fitAll(out)
 	}
-	short := f.ShortID(&m.IDs, r.Issue)
-	out := []Line{boardTitle([]Span{{"run " + short, roleGrey}}), {}}
-	width := f.Room() - f.Columns(boardIndent)
-	if f.Plain() {
-		width = 1 << 20
-	}
-	for _, l := range f.Wrap(r.Name(), max(8, width)) {
-		out = append(out, Line{{boardIndent, Style{}}, {l, roleBright}})
-	}
-	id := Line{{boardIndent, Style{}}, {f.Mask(r.Issue), roleGrey}}
-	if r.Lane != "" {
-		id = append(id, joiner(), Span{laneWords(r.Lane), roleRunning})
-	}
+	out := append(f.headLines(m, h, r.Issue), Line{})
 	age := r.Took()
 	if r.InHand() && !r.Opened.IsZero() {
 		age = now.Sub(r.Opened)
 	}
-	id = append(id, joiner(), Span{boardAge(age), roleGrey})
-	out = append(out, id, Line{})
+	id := Line{{boardIndent, Style{}}, {f.Mask(r.Issue), Bold}, {"  ", Style{}}, {f.joinFacts(laneWords(r.Lane), boardAge(age)), Grey}}
+	out = append(out, id)
+	if r.Title != "" {
+		out = append(out, Line{{boardIndent, Style{}}, {f.cutTo(r.Title), Style{}}})
+	}
+	out = append(out, Line{})
 	out = append(out, f.stageLines(r, now, v.Spin)...)
 	if !r.InHand() {
 		out = append(out, Line{}, f.endLine(r))
 	}
-	if len(r.Recent) > 0 {
-		out = append(out, Line{}, Line{{boardIndent, Style{}}, {"Last", roleGrey}})
-		for _, a := range r.Recent {
-			out = append(out, Line{{boardIndent + "  ", Style{}}, {a.At.Format("15:04"), roleGrey}, {"  ", Style{}}, {a.Kind, Style{}}})
-		}
+	if last := f.lastLines(r); last != nil {
+		out = append(out, Line{})
+		out = append(out, last...)
 	}
 	out = append(out, Line{})
-	switch {
-	case v.Confirming:
-		out = append(out, Line{{boardIndent, Style{}}, {"stop run " + short + "? ", roleYours},
-			{"y stops it, keeps its branch and releases its reservation; any other key keeps it", roleGrey}})
-	case v.Stopping:
-		out = append(out, Line{{boardIndent, Style{}}, {"stopping run " + short + " after its agent's call", roleYours}},
-			f.keysLine([2]string{"⎋", "back"}, [2]string{"l", "this run's log"}))
-	case r.InHand():
-		out = append(out, f.keysLine([2]string{"⎋", "back"}, [2]string{"l", "this run's log"}, [2]string{"s", "stop this run"}))
-	default:
-		out = append(out, f.keysLine([2]string{"⎋", "back"}, [2]string{"l", "this run's log"}))
+	if v.Stopping {
+		out = append(out, Line{{boardIndent, Style{}}, {f.Glyph(MarkYours) + " ", roleYours}, {"stopping this lane at its next step", Style{}}}, Line{})
 	}
+	hs := []hint{{key: "ESC", does: "back"}, {key: "l", does: "log"}}
+	if r.InHand() && !v.Stopping {
+		hs = append(hs, hint{key: "s", does: "stop this run"})
+	}
+	hs = append(hs, hint{key: "?", does: "help"}, hint{key: "q", does: "stop all"})
+	out = append(out, f.hintLine(hs...))
 	return f.fitAll(out)
 }
 
-// stageLines are r's lane stages, one line each.
-func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
-	nameW := 0
-	for _, s := range laneStages {
-		nameW = max(nameW, len(s))
+// runStopPrompt is the prompt s opens under a lane: y stops it, n keeps it.
+func (f Frame) runStopPrompt() []Line {
+	return f.promptLines("Stop this lane?", "It stops at its next step; its branch is kept and its reservation released.",
+		[2]string{"y", "stop it"}, [2]string{"n", "keep it"})
+}
+
+// roundsNote is what a stage's row says of its rounds: `round N` past the
+// first, as `fix round N` for an implement that fixes what a check found.
+func roundsNote(name string, n int) string {
+	if n < 2 {
+		return ""
 	}
+	if name == "implement" {
+		return "fix round " + strconv.Itoa(n)
+	}
+	return "round " + strconv.Itoa(n)
+}
+
+// stageLines are r's lane stages, one row each.
+func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
 	var out []Line
 	for _, name := range laneStages {
 		s := r.findStage(name)
@@ -121,38 +126,39 @@ func (f Frame) stageLines(r *Run, now time.Time, spin int) []Line {
 		if s != nil {
 			last = s.last()
 		}
-		lead := Line{{boardIndent, Style{}}}
 		switch {
 		case last != nil && last.State == RoundPassed:
-			out = append(out, append(lead, Span{f.Glyph(MarkDone) + " " + f.Pad(name, nameW), roleDone},
-				Span{"  ", Style{}}, Span{Elapsed(s.Took()), roleGrey}))
+			note := ""
+			if n := len(s.Rounds); n > 1 {
+				note = strconv.Itoa(n) + " rounds"
+			}
+			out = append(out, f.stageRow(f.Glyph(MarkDone), roleDone, name, Elapsed(s.Took()), note))
 		case last != nil && last.State == RoundRunning && r.Wait != nil:
-			out = append(out, append(lead, Span{f.Glyph(MarkWaiting) + " " + f.Pad(name, nameW), roleYours},
-				Span{"  ", Style{}}, Span{"waiting " + boardAge(now.Sub(r.Wait.At)), roleYours}))
+			out = append(out, f.stageRow(f.Glyph(MarkWaiting), roleYours, name, boardAge(now.Sub(r.Wait.At)), "waiting"))
 		case last != nil && last.State == RoundRunning:
-			l := append(lead, Span{f.Spinner(spin) + " " + f.Pad(name, nameW), roleRunning},
-				Span{"  ", Style{}}, Span{boardAge(now.Sub(last.Start)), roleRunning})
-			if n := r.AgentCalls(last.Start); n > 0 {
-				word := "agent calls"
-				if n == 1 {
-					word = "agent call"
+			note := roundsNote(name, last.N)
+			if note == "" {
+				if n := r.AgentCalls(last.Start); n == 1 {
+					note = "1 agent call"
+				} else if n > 1 {
+					note = strconv.Itoa(n) + " agent calls"
 				}
-				l = append(l, Span{"   " + strconv.Itoa(n) + " " + word, roleGrey})
 			}
-			out = append(out, l)
+			out = append(out, f.stageRow(f.Spinner(spin), roleRunning, name, boardAge(now.Sub(last.Start)), note))
 		case last != nil && (last.State == RoundFailed || last.State == RoundStopped || last.State == RoundNotRun):
-			out = append(out, append(lead, Span{f.Glyph(MarkFailed) + " " + f.Pad(name, nameW), roleStopped},
-				Span{"  ", Style{}}, Span{last.State.String(), roleStopped}))
+			at := last.End
+			if at.IsZero() {
+				at = r.Ended
+			}
+			value := last.State.String()
+			if !at.IsZero() {
+				value = f.Clock(at)
+			}
+			out = append(out, f.stageRow(f.Glyph(MarkFailed), roleStopped, name, value, "round "+strconv.Itoa(max(1, last.N))))
+		case r.InHand():
+			out = append(out, f.stageRow(f.pendingDot(), Grey, name, stageAbout[name], ""))
 		default:
-			dot := "·"
-			if f.ASCII() {
-				dot = "."
-			}
-			l := append(lead, Span{dot + " " + f.Pad(name, nameW), roleGrey})
-			if about := stageAbout[name]; about != "" && r.InHand() {
-				l = append(l, Span{"  " + strings.Repeat(" ", 3) + about, roleGrey})
-			}
-			out = append(out, l)
+			out = append(out, f.stageRow(f.pendingDot(), Grey, name, "not reached", ""))
 		}
 	}
 	return out
@@ -164,21 +170,21 @@ func (f Frame) endLine(r *Run) Line {
 	lead := Line{{boardIndent, Style{}}}
 	switch r.Outcome {
 	case OutcomeLanded, OutcomeMerged:
-		l := append(lead, Span{f.Glyph(MarkDone) + " landed", roleDone})
+		l := append(lead, Span{f.Glyph(MarkDone) + " ", roleDone}, Span{"landed", Style{}})
 		if r.PR > 0 {
-			l = append(l, joiner(), Span{"#" + strconv.Itoa(r.PR), roleDone})
+			l = append(l, Span{" ", Style{}}, Span{"pull request #" + strconv.Itoa(r.PR), Grey})
 		}
 		return l
 	case OutcomeHandedBack, OutcomeHeld:
-		l := append(lead, Span{f.Glyph(MarkYours) + " yours", roleYours})
+		l := append(lead, Span{f.Glyph(MarkYours) + " ", roleYours}, Span{"handed back for a person", Style{}})
 		if r.Ask != "" {
-			l = append(l, joiner(), Span{r.Ask, Style{}})
+			l = append(l, Span{": ", Style{}}, Span{r.Ask, Style{}})
 		}
 		return l
 	}
-	l := append(lead, Span{f.Glyph(MarkFailed) + " stopped", roleStopped})
+	l := append(lead, Span{f.Glyph(MarkYours) + " ", roleYours}, Span{"lane stopped", Style{}})
 	if r.Cause != "" {
-		l = append(l, joiner(), Span{r.Cause, Style{}})
+		l = append(l, Span{": " + r.Cause, Style{}})
 	}
 	return l
 }

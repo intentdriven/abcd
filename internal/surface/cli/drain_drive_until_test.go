@@ -78,7 +78,7 @@ func TestTheYesNamesTheBound(t *testing.T) {
 	// The start's ends line names the end and its source in one word; the full
 	// plan on `?` names it with its source in full.
 	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
-	if !strings.Contains(start, "\n  ends     at "+at.Format(time.RFC3339)+" (--until)\n") {
+	if !strings.Contains(spaced(start), "Ends "+at.Format(time.RFC3339)+" --until") {
 		t.Fatalf("the start's ends line names the end and its source:\n%s", out)
 	}
 	if !strings.Contains(plan, "bound:") || !strings.Contains(plan, at.Format(time.RFC3339)+", --until;") {
@@ -129,7 +129,7 @@ func TestAStartWithNoUntilShowsAnEndSevenDaysOnBeforeTheQuestion(t *testing.T) {
 		t.Fatalf("the question was not asked:\n%s", out)
 	}
 	plan, _, _ := strings.Cut(rest, drivescreen.Question)
-	ends := regexp.MustCompile(`(?m)^  ends     at (\S+) \(default\)$`).FindStringSubmatch(start)
+	ends := regexp.MustCompile(`(?m)Ends\s+(\S+)\s+default$`).FindStringSubmatch(start)
 	if ends == nil {
 		t.Fatalf("the start's ends line names the end and its source before the question:\n%s", out)
 	}
@@ -233,7 +233,7 @@ func TestWithYesTheFullPlanIsTheLogsFirstLines(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
-	if shown := strings.Split(out.String(), "\n"); shown[0] != "abcd drain --drive: works through the issues" || strings.Contains(out.String(), "  restart:  ") {
+	if shown := strings.Split(out.String(), "\n"); shown[0] != "  abcd drain --drive" || strings.Contains(out.String(), "  restart:  ") {
 		t.Fatalf("the output shows the start, and not the full plan:\n%s", out.String())
 	}
 	logged := driveLogLines(t, w.repo)
@@ -584,7 +584,7 @@ func TestAStopDuringTheReadOfTheDefaultEndsTheStart(t *testing.T) {
 	if code != driveKilledExit || w.terminalCalls != 0 || !strings.Contains(text, "nothing started") {
 		t.Fatalf("exit %d, %d calls:\n%s", code, w.terminalCalls, text)
 	}
-	if strings.Contains(text, "works through the issues") || strings.Contains(text, "works through this repository") {
+	if strings.Contains(text, "Runs on") || strings.Contains(text, "works through this repository") {
 		t.Fatalf("the start was shown after the stop:\n%s", text)
 	}
 	noDrainBegun(t, w.repo)

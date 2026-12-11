@@ -220,8 +220,14 @@ type driveScreen struct {
 	keys     *drivekeys.Reader
 	keyTimer *time.Timer
 	begun    time.Time
-	// until is the drive's end, which the header names.
+	// until is the drive's end; head the rest of what the views' title and
+	// the start-up name (drivescreen.BoardHead).
 	until time.Time
+	head  drivescreen.BoardHead
+	// logRun is the run the open log view is of ("" for the drive's), and
+	// logSize the size of the log when it was last read.
+	logRun  string
+	logSize int64
 	// laneStop takes the person's stop of one run, from its detail.
 	laneStop *loop.LaneStop
 	// stops is the drive's stops the keys apply (takeStops), nil where no
@@ -262,6 +268,10 @@ type driveScreenConfig struct {
 	issues int
 	// until is the drive's end, which the board's header names; zero for none.
 	until time.Time
+	// head is what the start-up found before the board was drawn: the
+	// drain's lanes and since when, the command that carries the drive on,
+	// and the login check's and the history's steps.
+	head drivescreen.BoardHead
 }
 
 // newDriveScreen makes the drive's writer for out, read from in: a region
@@ -275,7 +285,7 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 		c.now = time.Now
 	}
 	s := &driveScreen{out: c.out, in: c.inReader, log: c.log, model: &drivescreen.Model{Candidates: max(c.issues, 0)}, now: c.now, repoRoot: c.repoRoot, logPath: c.logPath,
-		laneStop: &loop.LaneStop{}, begun: c.now(), until: c.until}
+		laneStop: &loop.LaneStop{}, begun: c.now(), until: c.until, head: c.head}
 	s.takeSeams()
 	cols, rows, terminal, region := driveWindow(c.out, c.inReader, c.look.String(), os.Getenv)
 	s.frame = drivescreen.Frame{Look: c.look, UTF8: term.UTF8Locale(os.Getenv), Color: term.ResolveColorMode(os.Getenv, false)}
@@ -502,7 +512,10 @@ func (s *driveScreen) regionLines(now time.Time) []drivescreen.Line {
 			spin = drivescreen.SpinnerFrame(rd.Start, now)
 		}
 	}
-	return s.board.Lines(s.frame, s.model, drivescreen.BoardHead{Start: s.begun, Until: s.until}, now, spin)
+	s.refreshLogLocked()
+	head := s.head
+	head.Start, head.Until = s.begun, s.until
+	return s.board.Lines(s.frame, s.model, head, now, spin)
 }
 
 // drawLocked draws the region and what is to print above it, unless the gap

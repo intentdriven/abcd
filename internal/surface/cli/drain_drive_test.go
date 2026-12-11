@@ -462,7 +462,7 @@ func TestTheConsentNamesTheProfile(t *testing.T) {
 		t.Fatalf("a no is no failure: %v\n%s", err, out)
 	}
 	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
-	if !strings.Contains(start, "\n  runs on  claude, login beta\n") {
+	if !strings.Contains(spaced(start), "Runs on claude login beta") {
 		t.Errorf("the start does not name the login:\n%s", out)
 	}
 	for _, want := range []string{"profile:  beta", abcdhome.Display("profiles", "beta"), "separate login and settings"} {
@@ -517,8 +517,8 @@ func TestTheConsentNamesTheCapTheEstimateTheRunnerAndTheRoute(t *testing.T) {
 	}
 	// The start names the lanes and the runner; the full plan on `?` names the rest.
 	start, plan, _ := strings.Cut(string(out), drivescreen.Question)
-	for _, want := range []string{"  lanes    no cap, about ", " agent runs a lane", "  runs on  claude, login walled"} {
-		if !strings.Contains(start, want) {
+	for _, want := range []string{"Lanes no cap about ", " agent runs a lane", "Runs on claude login walled"} {
+		if !strings.Contains(spaced(start), want) {
 			t.Errorf("the start does not name %q:\n%s", want, out)
 		}
 	}
@@ -751,7 +751,7 @@ func TestMaxIsTheDrivesAndNoLongerTheDrains(t *testing.T) {
 	if progress, err := loop.ReadDrainProgress(w.repo); err != nil || progress.Max != 2 {
 		t.Fatalf("the drain in progress keeps its own cap: %+v, %v", progress, err)
 	}
-	if !strings.Contains(out.String(), "\n  lanes    up to 3, about ") {
+	if !strings.Contains(spaced(out.String()), "Lanes up to 3 about ") {
 		t.Fatalf("the start does not name the drive's cap:\n%s", out.String())
 	}
 	if logged := driveLogText(t, w.repo); !strings.Contains(logged, "cap:      3 lane(s) in all, across the drains this drive works (--max)") {

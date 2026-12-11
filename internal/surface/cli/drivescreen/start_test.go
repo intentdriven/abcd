@@ -1,9 +1,12 @@
 package drivescreen
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/term"
 )
 
 // The start (spc-2611251805244246, "The start, the header and the log";
@@ -60,63 +63,61 @@ func shortPlan() Plan {
 		Reviewers: []string{"ruthless-reviewer", "security-reviewer"}}
 }
 
-func TestStartLinesAreSevenUnderFiftyColumnsWithTheLongestValues(t *testing.T) {
-	for _, utf8 := range []bool{false, true} {
-		var at50 []string
-		for _, width := range []int{50, 80, 120} {
-			f := Frame{Cols: width, UTF8: utf8}
-			lines := StartLines(longestPlan(), f)
-			if len(lines) != 7 {
-				t.Fatalf("width %d: the start is %d lines, want 7:\n%s", width, len(lines), strings.Join(lines, "\n"))
-			}
-			for _, l := range lines {
-				if f.Columns(l) >= 50 {
-					t.Errorf("width %d: a line of %d columns: %q", width, f.Columns(l), l)
-				}
-			}
-			if width == 50 {
-				at50 = lines
-			} else if strings.Join(lines, "\n") != strings.Join(at50, "\n") {
-				t.Errorf("the start at %d columns is not the start at 50:\n%s\n\n%s", width, strings.Join(lines, "\n"), strings.Join(at50, "\n"))
-			}
-		}
+// startStrings are the start's lines as text.
+func startStrings(p Plan, f Frame) []string {
+	var out []string
+	for _, l := range StartLines(p, f) {
+		out = append(out, l.text())
 	}
+	return out
 }
 
-func TestStartLinesSayWhatADriveDoesAndAsk(t *testing.T) {
+// planRow is one row of the plan's tree as text.
+func planRow(branch, label, value, why string) string {
+	return fmt.Sprintf("  %s %-7s  %-18s %s", branch, label, value, why)
+}
+
+// The start is the plan as a tree under the command: a grey label, the value,
+// and why in grey, one row each, and the question a bold Start? with its keys.
+func TestStartLinesAreThePlanAsATree(t *testing.T) {
 	p := shortPlan()
-	got := StartLines(p, Frame{Cols: 80, UTF8: true})
+	f := Frame{Cols: 80, UTF8: true, Color: term.Ansi16}
+	got := startStrings(p, f)
 	want := []string{
-		"abcd drain --drive: works through the issues",
-		"  lanes    up to 8, about 40 agent runs",
-		"  ends     at 2026-12-09 15:30 (default)",
-		"  runs on  claude, login second",
-		"  review   ruthless and security reviewers",
-		"  first    one short live check of the login",
-		"Start? [y/N, ? shows the full plan]",
+		"  abcd drain --drive",
+		planRow("├─", "Lanes", "up to 8", "about 40 agent runs"),
+		planRow("├─", "Ends", "Wed 9 Dec 15:30", "default"),
+		planRow("├─", "Runs on", "claude", "login second"),
+		planRow("├─", "Review", "2 reviewers", "ruthless and security reviewers"),
+		planRow("└─", "First", "login check", "one short live check of the login"),
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the start reads:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if got[len(got)-1] != Question {
-		t.Errorf("the start ends on the question: %q", got[len(got)-1])
+	ls := StartLines(p, f)
+	if ls[0][1].Style != Bold || ls[1][1].Style != Grey || ls[1][2].Style != Grey || ls[1][3].Style != (Style{}) || ls[1][4].Style != Grey {
+		t.Errorf("the start's styles are %+v and %+v", ls[0], ls[1])
 	}
 	p.Cap, p.Runs = 0, 1
-	if got := StartLines(p, Frame{Cols: 80, UTF8: true})[1]; got != "  lanes    no cap, about 1 agent run a lane" {
+	if got := startStrings(p, f)[1]; got != planRow("├─", "Lanes", "no cap", "about 1 agent run a lane") {
 		t.Errorf("with no cap the lanes line reads a lane's runs: %q", got)
+	}
+	q := QuestionLines(f)
+	if q[0].text() != "  Start?" || q[0][1].Style != Bold || q[1].text() != "  y start   n cancel   ? full plan" {
+		t.Errorf("the question reads %q / %q", q[0].text(), q[1].text())
 	}
 }
 
-// TestTheStartsEndIsLocalAtATerminalAndUTCInPlainOutput: the short ends line reads
-// against the clock in the room; plain output gives the instant with its zone.
+// TestTheStartsEndIsLocalAtATerminalAndUTCInPlainOutput: the end reads against
+// the clock in the room; plain output gives the instant with its zone.
 func TestTheStartsEndIsLocalAtATerminalAndUTCInPlainOutput(t *testing.T) {
-	if got := StartLines(shortPlan(), Frame{Cols: 50, UTF8: true})[2]; got != "  ends     at 2026-12-09 15:30 (default)" {
+	if got := startStrings(shortPlan(), Frame{Cols: 50, UTF8: true})[2]; !strings.Contains(got, "Wed 9 Dec 15:30") {
 		t.Errorf("at a terminal the end reads %q", got)
 	}
-	if got := StartLines(shortPlan(), Frame{})[2]; got != "  ends     at 2026-12-09T14:30:00Z (default)" {
+	if got := startStrings(shortPlan(), Frame{})[2]; !strings.Contains(got, "2026-12-09T14:30:00Z") {
 		t.Errorf("in plain output the end reads %q", got)
 	}
-	if got := StartLines(shortPlan(), Frame{Cols: 50, UTF8: true, Look: LookPlain})[2]; got != "  ends     at 2026-12-09T14:30:00Z (default)" {
+	if got := startStrings(shortPlan(), Frame{Cols: 50, UTF8: true, Look: LookPlain})[2]; !strings.Contains(got, "2026-12-09T14:30:00Z") {
 		t.Errorf("in the plain look the end reads %q", got)
 	}
 }
@@ -127,7 +128,7 @@ func TestTheStartsEndIsLocalAtATerminalAndUTCInPlainOutput(t *testing.T) {
 func TestInANarrowTerminalTheStartsEndAndTheHeaderReadOneClock(t *testing.T) {
 	for _, cols := range []int{MinWidth, 30, 49} {
 		f := Frame{Cols: cols, UTF8: true}
-		if got := StartLines(shortPlan(), f)[2]; got != "  ends     at 2026-12-09 15:30 (default)" {
+		if got := startStrings(shortPlan(), f)[2]; !strings.Contains(got, "Wed 9 Dec 15:30") {
 			t.Errorf("at %d columns the end reads %q", cols, got)
 		}
 		if got := HeaderLine(f, 3, endAt); cols == 49 && !strings.HasSuffix(got, "started 15:30") {
@@ -149,13 +150,13 @@ func TestBelowFiftyColumnsTheStartAndTheLogsPathAreWhole(t *testing.T) {
 		for _, c := range []struct {
 			cap, runs int
 			lanes     string
-		}{{0, 1, "no cap, about 1 agent run a lane"}, {8, 40, "up to 8, about 40 agent runs"}} {
+		}{{0, 1, "about 1 agent run a lane"}, {8, 40, "about 40 agent runs"}} {
 			p := shortPlan()
 			p.Cap, p.Runs = c.cap, c.runs
-			text := strings.Join(StartLines(p, Frame{Cols: width, UTF8: true}), "\n")
+			text := strings.Join(startStrings(p, Frame{Cols: width, UTF8: true}), "\n")
 			// The end reads on the room's clock at any terminal, as the
 			// header after the yes does.
-			for _, fact := range []string{c.lanes, "at 2026-12-09 15:30 (default)", "claude, login second", "ruthless and security reviewers", Question} {
+			for _, fact := range []string{c.lanes, "Wed 9 Dec 15:30", "login second", "ruthless and security reviewers"} {
 				if !strings.Contains(text, fact) {
 					t.Errorf("width %d: the start does not hold %q whole:\n%s", width, fact, text)
 				}
@@ -172,17 +173,17 @@ func TestBelowFiftyColumnsTheStartAndTheLogsPathAreWhole(t *testing.T) {
 
 func TestInPlainOutputTheStartIsUncut(t *testing.T) {
 	p := longestPlan()
-	lines := StartLines(p, Frame{UTF8: true})
-	if len(lines) != 7 {
+	lines := startStrings(p, Frame{UTF8: true})
+	if len(lines) != 6 {
 		t.Fatalf("plain output's start is %d lines", len(lines))
 	}
 	if !strings.Contains(lines[3], p.Profile) {
 		t.Errorf("plain output keeps the profile whole: %q", lines[3])
 	}
-	if cut := StartLines(p, Frame{Cols: 50, UTF8: true})[3]; strings.Contains(cut, p.Profile) || !strings.HasSuffix(cut, "…") {
+	if cut := startStrings(p, Frame{Cols: 50, UTF8: true})[3]; strings.Contains(cut, p.Profile) || !strings.HasSuffix(cut, "…") {
 		t.Errorf("at a terminal the profile is cut: %q", cut)
 	}
-	if cut := StartLines(p, Frame{Cols: 50})[3]; !strings.HasSuffix(cut, "...") {
+	if cut := startStrings(p, Frame{Cols: 50})[3]; !strings.HasSuffix(cut, "...") {
 		t.Errorf("under the ASCII glyphs the cut ends on the ASCII ellipsis: %q", cut)
 	}
 }
@@ -193,7 +194,7 @@ func TestTheStartMasksItsFreeText(t *testing.T) {
 	p.Reviewers = []string{"ruthless-reviewer\x1b[5A"}
 	p.Rows = append(p.Rows, Row{"route\x1b]0;x\a", "a route\x1b[31m in red"})
 	for _, f := range []Frame{{}, {Cols: 50, UTF8: true}, {Cols: 80}} {
-		lines := append(StartLines(p, f), PlanLines(p, f)...)
+		lines := append(startStrings(p, f), PlanLines(p, f)...)
 		lines = append(lines, LogLines(f, ".abcd/.work.local/logs/\x1b[2Jx.log")...)
 		for _, l := range lines {
 			if r, ok := controlFree(l); !ok {
@@ -268,7 +269,7 @@ func TestAnASCIIFrameStartWritesNoByteAboveASCII(t *testing.T) {
 	p.Profile, p.Runner, p.EndSource, p.Reviewers = foreign, foreign, foreign, []string{foreign}
 	p.Rows = append(p.Rows, Row{"route", foreign}, Row{foreign, "a label past ASCII"})
 	for _, f := range []Frame{{Cols: 80}, {Cols: 50}, {Cols: 30}, {}} {
-		lines := append(StartLines(p, f), PlanLines(p, f)...)
+		lines := append(startStrings(p, f), PlanLines(p, f)...)
 		lines = append(lines, HeaderLine(f, 9, endAt))
 		lines = append(lines, LogLines(f, ".abcd/.work.local/logs/"+foreign+".log")...)
 		for _, l := range lines {

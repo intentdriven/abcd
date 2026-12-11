@@ -9,6 +9,8 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -110,11 +112,15 @@ func (s *driveScreen) takeKeysLocked(r drivekeys.Read, now time.Time) {
 		case drivescreen.BoardDraw:
 			draw = true
 		case drivescreen.BoardLog:
-			s.printed = append(s.printed, drivescreen.Line{{Text: s.frame.Mask("the drive's log: " + s.logPath)}})
+			s.openLogLocked(nil, "")
 			draw = true
 		case drivescreen.BoardRunLog:
 			if run := s.model.Find(s.board.Opened()); run != nil && run.Run != "" {
-				s.printed = append(s.printed, drivescreen.Line{{Text: s.frame.Mask("this run's lines: grep " + run.Run + " " + s.logPath)}})
+				path := []string{"run " + s.frame.ShortID(&s.model.IDs, run.Issue)}
+				if run.Lane != "" {
+					path = append(path, strings.ReplaceAll(run.Lane, "-", " "))
+				}
+				s.openLogLocked(append(path, run.Issue), run.Run)
 				draw = true
 			}
 		case drivescreen.BoardStopRun:
@@ -206,11 +212,11 @@ func (s *driveScreen) applyStopLocked(kind driveStopKind) {
 	}
 }
 
-// stopRunLocked asks the loop to stop the opened run alone, confirmed on the
-// board. A run with no id, or one already asked, is refused and said so. The
-// caller holds mu.
+// stopRunLocked asks the loop to stop the lane the board asked of alone,
+// confirmed on the board. A run with no id, or one already asked, is refused
+// and said so. The caller holds mu.
 func (s *driveScreen) stopRunLocked(now time.Time) {
-	issue := s.board.Opened()
+	issue := s.board.Target()
 	run := s.model.Find(issue)
 	if run == nil || run.Run == "" || !s.laneStop.Ask(run.Run, now) {
 		s.board.StopTaken(issue)
@@ -218,6 +224,82 @@ func (s *driveScreen) stopRunLocked(now time.Time) {
 		return
 	}
 	s.logLine(now, driveLine+"the person asked "+run.Run+" ("+issue+") to stop from the drive's screen; it stops at its next step")
+}
+
+// driveLogMost is the most of the log's tail the screen reads into its pager,
+// and driveLogKeep the most lines it keeps of it.
+const (
+	driveLogMost = 1 << 20
+	driveLogKeep = 20000
+)
+
+// openLogLocked opens the log view on the drive's log, its path parts the
+// lanes it is of, its lines those that name run where run is not "". The
+// caller holds mu.
+func (s *driveScreen) openLogLocked(path []string, run string) {
+	s.logRun, s.logSize = run, -1
+	lines, size := driveReadLog(s.repoRoot, s.logPath, run)
+	s.logSize = size
+	s.board.ShowLog(path, lines)
+}
+
+// refreshLogLocked reads the log again while the log view is open and the
+// file has grown since it was last read. The caller holds mu.
+func (s *driveScreen) refreshLogLocked() {
+	if _, open := s.board.LogOpen(); !open || s.logPath == "" {
+		return
+	}
+	info, err := os.Stat(filepath.Join(s.repoRoot, filepath.FromSlash(s.logPath)))
+	if err != nil || info.Size() == s.logSize {
+		return
+	}
+	lines, size := driveReadLog(s.repoRoot, s.logPath, s.logRun)
+	s.logSize = size
+	s.board.LogLines(lines)
+}
+
+// driveReadLog reads the tail of the drive's log, rel in the checkout at
+// root: at most driveLogMost bytes and driveLogKeep lines, the first line
+// dropped where the read began part-way through it, and only the lines that
+// name run where run is not "". It returns the size it read up to, and no
+// lines where the log cannot be read.
+func driveReadLog(root, rel, run string) ([]string, int64) {
+	if rel == "" {
+		return nil, -1
+	}
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		return nil, -1
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, -1
+	}
+	size := info.Size()
+	from := max(0, size-driveLogMost)
+	buf := make([]byte, size-from)
+	n, _ := f.ReadAt(buf, from)
+	lines := strings.Split(strings.TrimRight(string(buf[:n]), "\n"), "\n")
+	if from > 0 && len(lines) > 0 {
+		lines = lines[1:]
+	}
+	if run != "" {
+		keep := lines[:0]
+		for _, l := range lines {
+			if strings.Contains(l, run) {
+				keep = append(keep, l)
+			}
+		}
+		lines = keep
+	}
+	if len(lines) == 1 && lines[0] == "" {
+		lines = nil
+	}
+	if len(lines) > driveLogKeep {
+		lines = lines[len(lines)-driveLogKeep:]
+	}
+	return lines, from + int64(n)
 }
 
 // feedLocked is the plain feed's part of an event, where no region stands

@@ -1,47 +1,40 @@
 package drivescreen
 
 // board.go is the live drive's board, the screen the person reads while a
-// drive runs at a terminal (the 8 Dec ruling on the live drive screen). It
-// stops being a log: one row per run, redrawn in place, and each run opened on
-// Enter. Four views share it, each drawn whole by one function and fitted to
-// the window:
+// drive runs at a terminal (the 8 Dec ruling on the live drive screen, and
+// the 11 Dec round that redrew it). It is no log: one row per lane, redrawn
+// in place, and each lane opened on Enter.
 //
-//	  abcd drain  drive > until Mon 14 Dec 15:50 > 16h in
+//	  abcd drain
+//	  ├─ run 1048
+//	  ├─ started 10:29
+//	  ├─ 984 eligible
+//	  └─ 26 lanes since 7 Dec
 //
-//	  ✓ Landed 12 > ! Yours 50 > ◦ Queued 929
+//	   ▸ ⠇ iss-2610262032111048   10m   implement
+//	     ✓ iss-2610111014218303   32m   landed
+//	     ✗ iss-2611060809535371   18m   10:12
 //
-//	  Running
-//	  ▸ 8041  Phase plan vs build order       implement   1m
-//	    5351  Worktree verb: ahoy or top      validate    6m
+//	  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 //
-//	  Ended
-//	  ✓ 3059  Out-of-scope list holds itd-85  landed      07:09
-//	  ✗ 7817  Memory promotion wording        stopped     06:40
+//   - The lanes list (BoardLines): the title and its facts as a tree, the
+//     lanes in hand and those that ended within EndedWindow, newest first, the
+//     selected one reversed and marked, even when it is the only one. Before
+//     the first lane it lists the start-up's steps instead. A run handed back
+//     or held is no row: it is the person's, and the yours view lists it.
+//   - A lane, opened (RunLines): its id, lane and age, its title, its stages
+//     and its last actions, repeats folded.
+//   - Yours (YoursLines), ended (EndedLines), the help (HelpLines) and the log
+//     (LogLines).
 //
-//	  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
-//
-//   - The board (BoardLines): the header, the counts on one line, the runs in
-//     hand, and the runs that ended within EndedWindow, newest first. A run
-//     handed back or held is no row: it is counted as the person's, and the
-//     yours view lists it.
-//   - A run, opened (RunLines): its title, its id, lane and age, its stages
-//     with their times and the agent calls of the one running, and its last
-//     three actions.
-//   - Yours (YoursLines): what is the person's, grouped by kind, each group
-//     with its count and the one command that shows it.
-//   - Ended (EndedLines): every run of the drive that ended.
-//
-// Colour carries weight (the ruling's fourth point): titles and counts are
-// bright, landed and done green, what is the person's yellow, a run at work
-// and its stage blue, a stopped run red, and labels, the `>` separators, times
-// and keys grey. Every part of a line is joined by `>` (the ruling's point
-// 0). Text an issue or an agent wrote (a title, a cause, an activity) is drawn
-// through FitLine and Wrap, which mask it.
+// A row's mark and id take its state's colour (running blue, landed green,
+// failed red, waiting amber); its age and stage, the time it failed in place
+// of the word, are dark grey. Text an issue or an agent wrote is drawn through
+// FitLine and Wrap, which mask it.
 
 import (
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -56,7 +49,7 @@ var (
 	roleYours   = Yellow
 	roleRunning = Blue
 	roleStopped = Red
-	roleGrey    = Dim
+	roleGrey    = Grey
 )
 
 // View is which of the board's views is drawn.
@@ -68,12 +61,22 @@ const (
 	ViewRun
 	ViewYours
 	ViewEnded
+	ViewHelp
+	ViewLog
 )
 
-// BoardHead is what the board's header names: when the drive began, and the
-// end its --until named, zero for none.
+// BoardHead is what the views' title names and the start-up said: when the
+// drive began and the end its --until named (zero for none), the lanes the
+// drain had opened before it and since when (zero Since for none found), the
+// command that carries the drive on, and the start-up's steps the surface ran
+// before the board was drawn.
 type BoardHead struct {
 	Start, Until time.Time
+	Lanes        int
+	Since        time.Time
+	Resume       string
+	Login        Step
+	History      Step
 }
 
 // boardIndent is the left margin every line of the board takes.
@@ -133,31 +136,6 @@ func boardAge(d time.Duration) string {
 	return strconv.Itoa(int(d/time.Hour)) + "h"
 }
 
-// keysLine is the grey key line, with the keys' glyphs or their ASCII words.
-func (f Frame) keysLine(keys ...[2]string) Line {
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		name := k[0]
-		if f.ASCII() {
-			switch name {
-			case "↑↓":
-				name = "up/down"
-			case "⏎":
-				name = "RET"
-			case "⎋":
-				name = "ESC"
-			}
-		}
-		parts = append(parts, name+" "+k[1])
-	}
-	// A window too narrow for every key sheds them from the one before the
-	// last, so the last (the stop, or back) is always shown whole.
-	for len(parts) > 1 && !f.Plain() && f.Columns(boardIndent+strings.Join(parts, "  ")) > f.Room() {
-		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
-	}
-	return Line{{boardIndent, Style{}}, {strings.Join(parts, "  "), roleGrey}}
-}
-
 // boardTitle is the title line of a view: `abcd drain`, bright, and what the
 // view is, grey.
 func boardTitle(what []Span) Line {
@@ -165,117 +143,72 @@ func boardTitle(what []Span) Line {
 	return append(l, what...)
 }
 
-// HeaderLine is the board's first line: `abcd drain  drive > until <when> >
-// <age> in`.
-func (f Frame) BoardHeader(h BoardHead, now time.Time) Line {
-	parts := []Span{{"drive", roleGrey}}
-	if !h.Until.IsZero() {
-		parts = append(parts, joiner(), Span{"until " + h.Until.Format("Mon 2 Jan 15:04"), roleGrey})
-	}
-	if !h.Start.IsZero() {
-		parts = append(parts, joiner(), Span{boardAge(now.Sub(h.Start)) + " in", roleGrey})
-	}
-	l := boardTitle(parts)
-	// A window too narrow for the whole header drops the end, so how long the
-	// drive has run is read whole.
-	if !f.Plain() && !h.Until.IsZero() && f.Columns(l.text()) > f.Room() {
-		return f.BoardHeader(BoardHead{Start: h.Start}, now)
-	}
-	return l
-}
-
-// CountsLine is the board's counts, on one line: landed, the person's, and
-// queued.
-func (f Frame) CountsLine(m *Model) Line {
-	c := m.Counts()
-	return Line{{boardIndent, Style{}},
-		{f.Glyph(MarkDone) + " Landed", roleDone}, {" ", Style{}}, {strconv.Itoa(c.Landed), roleBright}, joiner(),
-		{f.Glyph(MarkYours) + " Yours", roleYours}, {" ", Style{}}, {strconv.Itoa(c.Yours), roleBright}, joiner(),
-		{f.Glyph(MarkNotStarted) + " Queued", roleGrey}, {" ", Style{}}, {strconv.Itoa(c.Queued), roleBright}}
-}
-
-// boardRow is one run's row as its columns: the mark, the id, the title, the
-// stage or outcome and the time, each with its role.
+// boardRow is one lane's row as its columns: the mark, the id, the age and
+// the stage or outcome, the mark and the id in the state's style.
 type boardRow struct {
-	run                *Run
-	mark, id           string
-	markStyle, idStyle Style
-	stage, at          string
-	stageStyle         Style
+	run        *Run
+	mark, id   string
+	style      Style
+	age, stage string
 }
 
-// runningRow is r's row while it is in hand: its stage, or waiting, and how
-// long the stage has run, or its pull request at its landing.
-func (f Frame) runningRow(m *Model, r *Run, now time.Time) boardRow {
-	row := boardRow{run: r, id: f.ShortID(&m.IDs, r.Issue), idStyle: roleRunning, stageStyle: roleRunning}
-	stage, round := r.Running()
+// runningRow is r's row while it is in hand: the spinner, how long its lane
+// has run, and its stage, waiting, or its pull request at its landing.
+func (f Frame) runningRow(r *Run, now time.Time, spin int) boardRow {
+	row := boardRow{run: r, id: r.Issue, mark: f.Spinner(spin), style: roleRunning, age: boardAge(now.Sub(r.Opened))}
+	stage, _ := r.Running()
 	switch {
 	case r.Wait != nil:
-		row.stage, row.stageStyle = "waiting", roleYours
-		row.at = boardAge(now.Sub(r.Wait.At))
+		row.mark, row.style, row.stage = f.Glyph(MarkWaiting), roleYours, "waiting"
 	case stage != nil:
 		row.stage = stage.Name
 		if stage.Name == "land" {
 			row.stage = "landing"
+			if r.PR > 0 {
+				row.stage = "#" + strconv.Itoa(r.PR)
+			}
 		}
-		row.at = boardAge(now.Sub(round.Start))
 	default:
 		row.stage = "starting"
-		row.at = boardAge(now.Sub(r.Opened))
-	}
-	if row.stage == "landing" && r.PR > 0 {
-		row.at = "#" + strconv.Itoa(r.PR)
 	}
 	return row
 }
 
-// endedRow is r's row once it ended: landed in green, stopped in red, and
-// when.
-func (f Frame) endedRow(m *Model, r *Run) boardRow {
-	row := boardRow{run: r, id: f.ShortID(&m.IDs, r.Issue), at: r.Ended.Format("15:04")}
+// endedRow is r's row once it ended: landed in green, or stopped in red with
+// the time it stopped in place of the word.
+func (f Frame) endedRow(r *Run) boardRow {
+	row := boardRow{run: r, id: r.Issue, age: boardAge(r.Took())}
 	if r.Outcome == OutcomeSetAside {
-		row.mark, row.markStyle, row.stage, row.stageStyle = f.Glyph(MarkFailed), roleStopped, "stopped", roleStopped
+		row.mark, row.style, row.stage = f.Glyph(MarkFailed), roleStopped, f.Clock(r.Ended)
 	} else {
-		row.mark, row.markStyle, row.stage, row.stageStyle = f.Glyph(MarkDone), roleDone, "landed", roleDone
+		row.mark, row.style, row.stage = f.Glyph(MarkDone), roleDone, "landed"
 	}
-	row.idStyle = row.markStyle
 	return row
 }
+
+// boardIDWidth is the least width of the id column.
+const boardIDWidth = 22
 
 // rowLines draws rows in aligned columns, the selected one (by its issue)
-// marked: a run in hand with the running mark in front, an ended run with its
-// id in reverse.
+// reversed from its marker to its stage and marked ▸.
 func (f Frame) rowLines(rows []boardRow, selected string) []Line {
-	markW, idW, atW := 1, 4, 0
+	idW := boardIDWidth
 	for _, r := range rows {
-		markW = max(markW, f.Columns(r.mark), f.Columns(f.Glyph(MarkRunning)))
-		idW = max(idW, f.Columns(f.Mask(r.id)))
-		atW = max(atW, f.Columns(r.at))
+		idW = max(idW, f.Columns(f.Mask(r.id))+2)
 	}
-	room := f.Room()
-	if f.Plain() {
-		room = 1 << 20
+	pointer := "▸"
+	if f.ASCII() {
+		pointer = ">"
 	}
-	fixed := f.Columns(boardIndent) + markW + 1 + idW + 2 + 2 + boardStageWidth + 2 + atW
-	titleW := max(4, room-fixed)
 	out := make([]Line, 0, len(rows))
 	for _, r := range rows {
-		sel := r.run.Issue == selected && selected != ""
-		mark, markStyle, idStyle := r.mark, r.markStyle, r.idStyle
-		if mark == "" && sel {
-			mark, markStyle = f.Glyph(MarkRunning), roleRunning
+		id, age, stage := f.Pad(f.Mask(r.id), idW), f.Pad(r.age, 5), f.Pad(r.stage, boardStageWidth+1)
+		if r.run.Issue == selected && selected != "" {
+			out = append(out, Line{{boardIndent, Style{}}, {" " + pointer + " ", Reverse}, {r.mark, r.style.And(Reverse)},
+				{" " + id + " " + age + " " + stage + " ", Reverse}})
+			continue
 		}
-		if sel && r.mark != "" {
-			idStyle = idStyle.And(Reverse)
-		}
-		title := f.Pad(f.Cut(r.run.Name(), titleW), titleW)
-		l := Line{{boardIndent, Style{}},
-			{f.Pad(mark, markW), markStyle}, {" ", Style{}},
-			{f.Pad(f.Mask(r.id), idW), idStyle}, {"  ", Style{}},
-			{title, roleBright}, {"  ", Style{}},
-			{f.Pad(r.stage, boardStageWidth), r.stageStyle}, {"  ", Style{}},
-			{r.at, roleGrey}}
-		out = append(out, l)
+		out = append(out, Line{{boardIndent + "   ", Style{}}, {r.mark + " " + id, r.style}, {" ", Style{}}, {age + " " + stage, Grey}})
 	}
 	return out
 }
@@ -286,23 +219,25 @@ func boardSelectable(m *Model, now time.Time) []*Run {
 	return append(boardRunning(m), boardEnded(m, now, EndedWindow)...)
 }
 
-// BoardLines is the board at now for m: the header, the counts, the runs in
-// hand, the runs that ended within EndedWindow and the key line, the selected
-// issue marked. Where the window is too short for every row, the oldest ended
-// rows go first, then the runs in hand furthest from the top; the header, the
-// counts and the key line stay.
-func (f Frame) BoardLines(m *Model, h BoardHead, selected string, now time.Time) []Line {
+// BoardLines is the lanes list at now for m: the title and its facts, the
+// lanes in hand, the lanes that ended within EndedWindow and the key hints,
+// the selected lane marked. Before the first lane it is the start-up's steps
+// (StartingLines). Where the window is too short for every row, the oldest
+// ended rows go first, then the lanes in hand furthest from the top; the
+// title, its facts and the hints stay.
+func (f Frame) BoardLines(m *Model, h BoardHead, selected string, now time.Time, spin int) []Line {
 	running := boardRunning(m)
 	ended := boardEnded(m, now, EndedWindow)
+	if len(running) == 0 && len(ended) == 0 {
+		return f.StartingLines(m, h, now, spin)
+	}
+	head := f.headLines(m, h, selected)
 	keep := len(running) + len(ended)
 	if f.Rows > 0 {
-		// The fixed lines: the header, a blank, the counts, a blank, a blank
-		// before the keys and the keys, and each section's label and blank.
-		fixed := 6
-		if len(running) > 0 {
-			fixed += 2
-		}
-		if len(ended) > 0 {
+		// The fixed lines: the title and its facts, a blank, a blank before
+		// the hints and the hints, and a stop's note with its blank.
+		fixed := len(head) + 3
+		if m.State.StopAfter != nil {
 			fixed += 2
 		}
 		keep = min(keep, max(0, f.Rows-1-fixed))
@@ -315,41 +250,77 @@ func (f Frame) BoardLines(m *Model, h BoardHead, selected string, now time.Time)
 	}
 	var rows []boardRow
 	for _, r := range running {
-		rows = append(rows, f.runningRow(m, r, now))
+		rows = append(rows, f.runningRow(r, now, spin))
 	}
 	for _, r := range ended {
-		rows = append(rows, f.endedRow(m, r))
+		rows = append(rows, f.endedRow(r))
 	}
-	drawn := f.rowLines(rows, selected)
-	out := []Line{f.BoardHeader(h, now), {}, f.CountsLine(m), {}}
-	if len(running) > 0 {
-		out = append(out, Line{{boardIndent, Style{}}, {"Running", roleGrey}})
-		out = append(out, drawn[:len(running)]...)
-		out = append(out, Line{})
-	}
-	if len(ended) > 0 {
-		out = append(out, Line{{boardIndent, Style{}}, {"Ended", roleGrey}})
-		out = append(out, drawn[len(running):]...)
-		out = append(out, Line{})
-	}
-	if len(running) == 0 && len(ended) == 0 {
-		out = append(out, Line{{boardIndent, Style{}}, {boardBeforeRuns(m), roleGrey}}, Line{})
-	}
+	out := append(head, Line{})
+	out = append(out, f.rowLines(rows, selected)...)
+	out = append(out, Line{})
 	if m.State.StopAfter != nil {
-		// A stop after the run in hand is set: n makes it now, k withdraws it.
-		out = append(out, f.keysLine([2]string{"↑↓", "select"}, [2]string{"⏎", "open"}, [2]string{"y", "yours"},
-			[2]string{"e", "ended"}, [2]string{"l", "log"}, [2]string{"k", "keep going"}, [2]string{"n", "stop now"}))
-		return f.fitAll(out)
+		out = append(out, f.stopAfterNote(), Line{})
 	}
-	out = append(out, f.keysLine([2]string{"↑↓", "select"}, [2]string{"⏎", "open"}, [2]string{"y", "yours"},
-		[2]string{"e", "ended"}, [2]string{"l", "log"}, [2]string{"C-c", "stop"}))
+	out = append(out, f.hintLine(hint{key: "↑↓", does: "choose", faint: len(rows) < 2}, hint{key: "ENTER", does: "open"},
+		hint{key: "l", does: "log"}, hint{key: "s", does: "stop"}, hint{key: "?", does: "help"}, hint{key: "q", does: "stop all"}))
 	return f.fitAll(out)
 }
 
-// boardBeforeRuns is what the board says where no run is drawn: before the
-// first lane, the stage, so a drive that judges for minutes reads as working
-// (iss-2612071558445690): the drain judging, with the eligible count where
-// known, while the drive works, and `no lanes yet` otherwise.
+// stopAfterNote is the line a stop after the lanes in hand sets over the
+// hints: k withdraws it, and n makes it now.
+func (f Frame) stopAfterNote() Line {
+	return Line{{boardIndent, Style{}}, {f.Glyph(MarkYours) + " ", roleYours}, {"stopping after the lanes in hand", Style{}},
+		{"   ", Style{}}, {"k", KeyStyle}, {" keep going", Grey}, {"   ", Style{}}, {"n", KeyStyle}, {" stop now", Grey}}
+}
+
+// StartingLines is the start-up before the first lane opens, under the plan
+// the start showed: its steps as stages (the login check, the drain's
+// history, the issues, the lanes), the command that carries the drive on,
+// and the hints.
+func (f Frame) StartingLines(m *Model, h BoardHead, now time.Time, spin int) []Line {
+	var out []Line
+	step := func(name string, s Step) {
+		if s.Done {
+			out = append(out, f.stageRow(f.Glyph(MarkDone), roleDone, name, Elapsed(s.Took), s.Note))
+			return
+		}
+		out = append(out, f.stageRow(f.pendingDot(), Grey, name, "", s.Note))
+	}
+	step("login", h.Login)
+	step("history", h.History)
+	c := m.Counts()
+	judged := m.Eligible > 0 || c.Eligible > 0 || c.Taken > 0
+	working := m.State.Word == "" || m.State.Word == "working"
+	switch {
+	case judged:
+		out = append(out, f.stageRow(f.Glyph(MarkDone), roleDone, "issues", "", strconv.Itoa(max(c.Eligible, m.Eligible))+" eligible"))
+	case working:
+		out = append(out, f.stageRow(f.Spinner(spin), roleRunning, "issues", "", boardBeforeRuns(m)))
+	default:
+		out = append(out, f.stageRow(f.Glyph(MarkWaiting), roleYours, "issues", "", m.State.Word))
+	}
+	switch {
+	case !working:
+		out = append(out, f.stageRow(f.Glyph(MarkWaiting), roleYours, "lanes", "", boardBeforeRuns(m)))
+	case judged:
+		out = append(out, f.stageRow(f.Spinner(spin), roleRunning, "lanes", "", "opening the first lane"))
+	default:
+		out = append(out, f.stageRow(f.pendingDot(), Grey, "lanes", "", "open when the issues are read"))
+	}
+	if r := f.resumeLines(h.Resume); r != nil {
+		out = append(out, Line{})
+		out = append(out, r...)
+	}
+	if m.State.StopAfter != nil {
+		out = append(out, Line{}, f.stopAfterNote())
+	}
+	out = append(out, Line{}, f.hintLine(hint{key: "l", does: "log"}, hint{key: "?", does: "help"}, hint{key: "q", does: "stop all"}))
+	return f.fitAll(out)
+}
+
+// boardBeforeRuns is what the start-up says where no lane is drawn yet: the
+// drain judging, with the eligible count where known, while the drive works
+// (iss-2612071558445690), and `no lanes yet` otherwise.
 func boardBeforeRuns(m *Model) string {
 	c := m.Counts()
 	if c.Taken > 0 {
@@ -373,7 +344,7 @@ func (f Frame) EndedLines(m *Model, selected string, now time.Time) []Line {
 	ended := boardEnded(m, now, 0)
 	var rows []boardRow
 	for _, r := range ended {
-		rows = append(rows, f.endedRow(m, r))
+		rows = append(rows, f.endedRow(r))
 	}
 	out := []Line{boardTitle([]Span{{"ended", roleGrey}, joiner(), {strconv.Itoa(len(ended)), roleBright}}), {}}
 	if len(rows) == 0 {
@@ -384,7 +355,7 @@ func (f Frame) EndedLines(m *Model, selected string, now time.Time) []Line {
 		drawn = drawn[:min(len(drawn), max(0, f.Rows-1-5))]
 	}
 	out = append(out, drawn...)
-	out = append(out, Line{}, f.keysLine([2]string{"↑↓", "select"}, [2]string{"⏎", "open"}, [2]string{"⎋", "back"}))
+	out = append(out, Line{}, f.hintLine(hint{key: "↑↓", does: "choose", faint: len(rows) < 2}, hint{key: "ENTER", does: "open"}, hint{key: "ESC", does: "back"}))
 	return f.fitAll(out)
 }
 

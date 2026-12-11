@@ -68,21 +68,22 @@ func askScreen(t *testing.T) (*driveScreen, *lockedVT, *fakeStops) {
 }
 
 // TestQOnTheBoardAsksAndEachAnswerAppliesItsStop: q opens the question and
-// sets nothing; a stops after the run in hand, n stops now, and k, Esc and
-// C-g close the question with nothing set.
+// sets nothing; y stops all now, a stops after the lanes in hand, and n, k,
+// Esc and C-g close the question with nothing set.
 func TestQOnTheBoardAsksAndEachAnswerAppliesItsStop(t *testing.T) {
 	for _, c := range []struct {
 		answer string
 		want   []driveStopKind
 	}{
 		{"a", []driveStopKind{driveStopAfter}},
-		{"n", []driveStopKind{driveStopNow}},
+		{"y", []driveStopKind{driveStopNow}},
+		{"n", nil},
 		{"k", nil},
 		{"\x07", nil},
 	} {
 		s, vt, st := askScreen(t)
 		s.typed([]byte("q"))
-		if !screenHolds(vt, "stop?") || !screenHolds(vt, "a after this issue") {
+		if !screenHolds(vt, "Stop all lanes?") || !screenHolds(vt, "y stop all   n keep going") {
 			t.Fatalf("q did not open the stop question:\n%s", strings.Join(vt.screen(), "\n"))
 		}
 		if got := st.kinds(); len(got) != 0 {
@@ -92,7 +93,7 @@ func TestQOnTheBoardAsksAndEachAnswerAppliesItsStop(t *testing.T) {
 		if got := st.kinds(); strings.Join(driveKindWords(got), ",") != strings.Join(driveKindWords(c.want), ",") {
 			t.Errorf("%q applied %v, want %v", c.answer, got, c.want)
 		}
-		if screenHolds(vt, "stop?") {
+		if screenHolds(vt, "Stop all lanes?") {
 			t.Errorf("%q left the question open:\n%s", c.answer, strings.Join(vt.screen(), "\n"))
 		}
 	}
@@ -113,7 +114,7 @@ func TestAnInterruptOpensTheQuestionOverAnOpenedRun(t *testing.T) {
 	s, vt, st := askScreen(t)
 	s.typed([]byte("\r"))
 	s.askStop()
-	if !screenHolds(vt, "stop?") {
+	if !screenHolds(vt, "Stop all lanes?") {
 		t.Fatalf("the interrupt did not open the question over the run:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.typed([]byte("a"))
@@ -128,7 +129,7 @@ func TestAnInterruptOpensTheQuestionOverAnOpenedRun(t *testing.T) {
 func TestAStopSetOffersStopNowAndKeepGoingOnTheBoard(t *testing.T) {
 	s, vt, st := askScreen(t)
 	s.state(loop.DriveState{State: "working", StopAfter: &loop.AfterLaneAsk{Source: loop.AfterLaneKeys, At: s.now()}})
-	if !screenHolds(vt, "k keep going  n stop now") {
+	if !screenHolds(vt, "k keep going   n stop now") {
 		t.Fatalf("a stop set offers no keep going and stop now:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.typed([]byte("k"))
@@ -152,7 +153,7 @@ func TestAPasteNeverWithdrawsOrMakesAStop(t *testing.T) {
 			if got := st.kinds(); len(got) != 0 {
 				t.Fatalf("the paste %q applied %v", paste, driveKindWords(got))
 			}
-			if !screenHolds(vt, "k keep going  n stop now") {
+			if !screenHolds(vt, "k keep going   n stop now") {
 				t.Fatalf("after the paste %q the stop is no longer offered:\n%s", paste, strings.Join(vt.screen(), "\n"))
 			}
 			if !screenHolds(vt, "keys came together and were ignored") && !screenHolds(vt, "keys ignored") {
@@ -177,7 +178,7 @@ func TestAnAnswerTooCloseToTheKeyBeforeItIsAskedForAgain(t *testing.T) {
 	if got := st.kinds(); len(got) != 0 {
 		t.Fatalf("an answer too soon set %v", got)
 	}
-	if !screenHolds(vt, "press a again") || !screenHolds(vt, "stop?") {
+	if !screenHolds(vt, "press a again") || !screenHolds(vt, "Stop all lanes?") {
 		t.Fatalf("the answer too soon was not asked for again:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.mu.Lock()
@@ -258,7 +259,7 @@ func TestAnInterruptAtARealDrivesBoardAsksFirst(t *testing.T) {
 			t.Fatal("the drive's signal handling is not armed")
 		}
 		sig.signal(syscall.SIGINT)
-		waitScreen(t, r.vt, "stop?")
+		waitScreen(t, r.vt, "Stop all lanes?")
 		if ask, ok := sig.after.Asked(); ok {
 			t.Fatalf("the first interrupt set the stop after the lane: %+v", ask)
 		}
