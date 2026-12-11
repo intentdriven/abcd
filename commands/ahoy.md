@@ -582,10 +582,13 @@ it can, each on one line
    changed.`, and nothing is written. <!-- facts-lint: historical -->
 
 A first run at a terminal with the suggested answers therefore asks the plan
-and the person-only questions alone: The live brief session question, the abcd
-download, the shell settings, the commit checks and the commit identity, plus
-the status line where it can be wired and one question for each tool it offers
-to install.
+and the person-only questions alone: the abcd download, the shell settings, the
+commit checks and the commit identity, plus the status line where it can be
+wired and one question for each tool it offers to install. A run that asks about
+the person's own account (the abcd download, the shell settings, the status line
+or who they commit as on this machine) holds the live brief session question for
+a later run: its plan does not list it and the result lists `sessions.offered`
+under `optional_skipped` (dcn-2612111455096670).
 
 In a source checkout of abcd, run it as `scripts/abcd.sh ahoy install`: the script
 builds the checkout as it stands and starts that build, so its unstamped
@@ -1070,9 +1073,10 @@ stored as `sessions.live` in `.abcd/config.json`: where sessions may run, or
 `none` for a no, which is never asked again. Deciding later stores nothing,
 so the next setup run asks again, and so do `abcd session start` and
 `abcd session blueprint` at a terminal. At a terminal, in a run without
-`--yes`, the install asks them itself, after the README pair; off a terminal,
-and under `--yes`, they are never asked, and the result lists
-`sessions.offered` under `optional_skipped`.
+`--yes`, the install asks them itself, after the README pair, unless the run
+also asks about the person's own account, when they wait for the next run; off
+a terminal, and under `--yes`, they are never asked. Whenever they are not
+asked, the result lists `sessions.offered` under `optional_skipped`.
 
 Through this page, while the question is open, the bare detection
 (`ahoy --json`) carries `sessions` and `sessions_tool`, the two questions as
