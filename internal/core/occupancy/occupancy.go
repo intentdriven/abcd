@@ -590,15 +590,11 @@ func CheckPath(home, path string, readTable func() (sessionname.Table, error)) e
 	return failed
 }
 
-// MainWorkingTree reports whether root, a working-tree top, is a repository's
-// main working tree rather than a linked worktree.
-func MainWorkingTree(root string) bool { return mainWorkingTree(root) }
-
-// WorktreeCommand is the command that makes a worktree of one's own for the
+// worktreeCommand is the command that makes a worktree of one's own for the
 // repository whose working tree root is: abcd's own script in a source
 // checkout of abcd, whose plugin binary is stale by construction, and the
 // installed abcd anywhere else.
-func WorktreeCommand(root string) string {
+func worktreeCommand(root string) string {
 	if abcdrepo.LooksLikeSourceTree(root) {
 		return "scripts/abcd.sh ahoy worktree add <name>"
 	}
@@ -645,7 +641,7 @@ func CheckAgent(root, marker string) error {
 	if marker == "" || !mainWorkingTree(root) {
 		return nil
 	}
-	return &AgentError{Marker: marker, Command: WorktreeCommand(root)}
+	return &AgentError{Marker: marker, Command: worktreeCommand(root)}
 }
 
 // CheckRecordPath is the judgement of a file the host's own tools are about
@@ -675,7 +671,7 @@ func CheckRecordPath(path string) error {
 		rel = filepath.ToSlash(rel)
 		for _, dir := range recordid.FamilyRootDirs() {
 			if strings.EqualFold(rel, dir) || (len(rel) > len(dir) && strings.EqualFold(rel[:len(dir)+1], dir+"/")) {
-				return &AgentError{Record: rel, Command: WorktreeCommand(root)}
+				return &AgentError{Record: rel, Command: worktreeCommand(root)}
 			}
 		}
 	}

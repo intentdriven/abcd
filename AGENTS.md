@@ -295,15 +295,10 @@ with `*CONCURRENCY` to force it).
   swaps the working tree, HEAD and index under whoever else is using them.
   The record writers enforce it: every write through `capture`, `intent`,
   `decide` and `spec close`, and the index generator (`go generate
-  ./internal/surface/cli`), refuses (exit 3 for a verb) in a main checkout two
-  or more live sessions started in, and names the worktree store; the guard
-  hook denies the host's own file tools a write there outside
-  `.abcd/.work.local/`. An agent session, and a drain, writes records only in
-  a linked worktree: the same writers refuse an agent session's write in a main
-  checkout whatever the live-session count, naming `scripts/abcd.sh ahoy
-  worktree add <name>`, and the guard hook denies the host's file tools a
-  record's path there (dcn-2612111200395493). A person at a terminal, with no
-  agent host's session marker set, is held only to the count.
+  ./internal/surface/cli`), refuses (exit 3 for a verb) an agent session in
+  any main checkout, and anyone in one two or more live sessions started in;
+  the guard hook denies the host's file tools a record there, and any write
+  in a shared one outside `.abcd/.work.local/`.
 - **That worktree goes in the machine-scoped store, and nowhere else:**
   `~/.abcd.noindex/worktrees/<root-sha>/<name>/`, keyed on the full object name
   of the repository's root commit. Never beside the checkout, in the directory
