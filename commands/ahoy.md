@@ -545,7 +545,9 @@ it can, each on one line
    manage yet, proceed and customise also adopt it, so the plan is the one
    question that adopts.
 3. **The questions only a person can answer.** The live brief session
-   question, the abcd download, the shell settings, the commit checks (`core.hooksPath` in this clone's
+   question (only in a run that asks nothing about the person's own account;
+   otherwise it waits for the next run), the abcd download, the shell
+   settings, the commit checks (`core.hooksPath` in this clone's
    `.git/config`), the status line (one entry in the assistant's settings),
    the commit identity and each tool abcd offers to install are each their own
    question, naming the value and where it is written, whatever the answer to

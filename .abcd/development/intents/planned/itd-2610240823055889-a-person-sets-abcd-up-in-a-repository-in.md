@@ -51,7 +51,7 @@ _Each criterion confirmed by the product thinker, one at a time, on 2026-10-24._
 - Given setup can run, when it starts at a terminal, then it checks everything first, shows one plan screen listing every change and every default with where to change it, and asks once: proceed, customise or cancel.
 - Given a step only a person can approve (the commit identity, a download, the assistant's settings, the shell settings), when setup reaches it, then it is its own question naming the value and where it is written, whatever the answer to proceed.
 - Given abcd is not on the PATH, when setup runs, then it offers the abcd download before the status line, and on a yes wires the status line in the same run; it never asks about the status line when it cannot wire it.
-- Given an account that has never used abcd and the suggested answers, when setup runs at a terminal, then it asks at most four questions (the abcd download, the shell settings, the plan screen, the commit identity), plus one question for each missing tool it offers to install.
+- Given an account that has never used abcd and the suggested answers, when setup runs at a terminal, then it asks at most six questions (the abcd download, the shell settings, the plan screen, the commit identity, the status line, the commit checks), plus one question for each missing tool it offers to install; the live brief session question waits for a later run.
 - Given any setup question, when it is shown, then it is one line, and answering `?` shows the full explanation and asks again.
 - Given setup ends, when its report is printed, then it has three parts: done (one line per change, with where), needs you (a numbered checklist, each with the exact step and why), and next (one step).
 - Given a repository that is fully set up, when setup runs again, then it prints one line and changes nothing.
@@ -84,6 +84,7 @@ State of the art (2026-10-24; sources: clig.dev, rustup, uv, Homebrew's installe
 
 ## Decisions
 
+- 2026-12-11, the technical facilitator under facilitator.mode auto: criterion 5's budget is six questions plus one per missing tool, since the status line (dcn-2611201429114791) and the commit checks (dcn-2612111428163372) each stay their own approval, and a run that asks about the person's own account holds the live brief session question for a later run (dcn-2612111455096670). Criterion 5 is restated to match.
 - 2026-10-24, the product thinker: before asking anything, setup checks everything abcd needs to work, and the list grows as abcd does; today that is git (present and recent enough), the agent harnesses it wires into and whether each reads `AGENTS.md`, `~/.local/bin` existing and on the PATH, the download tools it relies on (`curl`, a checksum tool), `gh` where signed build records are checked, and, in a source checkout of abcd, Go at the version `go.mod` declares.
 - 2026-10-24, the product thinker: a missing basic does not stop setup. At the end, setup offers to install what is missing, or, where it cannot or the person declines, gives a checklist in plain language of what to do by hand.
 - 2026-10-24, the product thinker: setup puts abcd's own command on the PATH itself, in the same run, after one question that names the download; the status line never depends on the README's install line (iss-2610240823574047).

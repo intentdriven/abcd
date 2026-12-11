@@ -110,7 +110,8 @@ func (q personAsks) list() []string {
 
 // personOnlyAsks is the plan's list of the questions that follow whatever the
 // answer to it, in the order the run asks them: the live brief session
-// question, the abcd download, the shell settings, the commit checks, the status line, the commit identity, and one
+// question (only in a run that asks nothing about the person's own account),
+// the abcd download, the shell settings, the commit checks, the status line, the commit identity, and one
 // question for each tool abcd offers to install. Each is listed only where
 // the run will put it.
 func personOnlyAsks(cwd string, det DetectionResult, opts InstallOptions, target string) []string {
