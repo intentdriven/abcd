@@ -12,6 +12,9 @@ related_adrs: [adr-2612041634092661, adr-2610120558328615, adr-2611262044127943]
 
 # ADR-2612111049468239: Only the person may let a critical security finding past a release cut
 
+This record covers every finding graded `critical`, in any category, and every
+finding in category `security` graded `major`.
+
 ## Context
 
 A release cut refuses while a record graded `major` or `critical` that entered
@@ -104,7 +107,12 @@ later round found that a critical outside `security` which no facilitator had
 graded fell under no rule, and that a resolve with no fixing commit cleared a
 block only by effect; the ruling that every critical is held alike
 ([dcn-2612111200261008](../../../work/decisions/dcn-2612111200261008-every-critical-blocks-a-release-cut-and.md))
-is folded in too.
+is folded in too. A last round found that an embargoed finding could never stop
+blocking, since its advisory is published only after a cut has shipped its fix,
+and that an advisory intake holds with no severity blocked nothing; the ruling
+on when a store record stops blocking
+([dcn-2612111216234553](../../../work/decisions/dcn-2612111216234553-an-embargoed-finding-graded-critical-or.md))
+is folded in as well.
 
 ## Decision
 
@@ -117,8 +125,14 @@ category and grade:
    every release cut while it stands, wherever its record lives, the embargo
    store included (where intake maps the advisory severity critical, CVSS 9.0
    and above, to `critical`), and whenever it entered: the standing-backlog
-   exemption does not apply to it. Only the person may let it past a cut, and
-   only with a recorded reason
+   exemption does not apply to it. An advisory that intake holds as pending,
+   because the forge gives it no severity, may be a critical, so it refuses
+   the cut as an unread store does (rule 2), without naming it, until the
+   forge gives it a severity or the person clears it. An embargoed finding
+   stops standing once it carries recorded fix commits and every one of them
+   is reachable from the commit being cut; recording them is the person's act
+   (rule 4). Only the person may let it past a cut, and only with a recorded
+   reason
    ([dcn-2612111200261008](../../../work/decisions/dcn-2612111200261008-every-critical-blocks-a-release-cut-and.md)).
 2. **A block from an embargoed finding refuses without naming it, and an
    unread or stale store refuses too.** The refusal says that an embargoed
@@ -132,21 +146,31 @@ category and grade:
 3. **A security major also blocks, and goes to the person.** A finding in
    category `security` graded `major` blocks the cut as a major does today,
    wherever its record lives, the embargo store included, and only the person
-   may let it past a cut. In the ledger the anchor is the anchor tag, as now.
-   The embargo store sits outside git history, so for it the anchor is the
-   time of the last release tag: a store record entered since the anchor when
-   its record's id, which carries the time intake minted it, is later than
-   that time.
+   may let it past a cut. An advisory held as pending with no severity is
+   held as rule 1 holds it, and a store record stops blocking as rule 1 says,
+   once every recorded fix commit is reachable from the commit being cut. In
+   the ledger the anchor is the anchor tag, as now. The embargo store sits
+   outside git history, so for it the anchor is the committer time, in UTC, of
+   the commit the last release tag points at: a store record entered since the
+   anchor when its record's id, which carries the time intake minted it, read
+   in UTC, is later than that time.
 4. **Every act that stops a block under rule 1 or rule 3 is the person's.**
    Any act other than a landed fix whose effect is that a finding under rule 1
    or rule 3 stops blocking a cut is the person's alone, made with a recorded
-   reason. A landed fix is a commit on the default branch that the RS001 gate
-   accepts as resolving the record: its `Resolves:` trailer names the record,
-   and its own diff moves the record into `resolved/`. A deferral, a `wontfix`,
+   reason. A landed fix is a commit on the default branch that moves the
+   record into `resolved/` and that the RS001 gate accepts as resolving it (its
+   `Resolves:` trailer names the record). A record in the embargo store sits
+   outside git, so its landed fix is its recorded fix commits, every one
+   reachable from the commit being cut
+   ([dcn-2612111216234553](../../../work/decisions/dcn-2612111216234553-an-embargoed-finding-graded-critical-or.md));
+   recording them with `abcd embargo fixed` for a finding under rule 1 or
+   rule 3 counts as clearing it, so it is one of the person's acts. A
+   deferral, a `wontfix`,
    a downward re-grade and resolving the record without a landed fix are such
    acts, and so are recategorising the finding out of `security`, capturing a
    finding under another category or below its grade, closing or withdrawing
-   its advisory in the embargo store, splitting it into lesser records, moving
+   its advisory in the embargo store, recording its fix commits there,
+   splitting it into lesser records, moving
    its record, and writing `deferred_after` into it by hand. No agent, and no
    facilitator on `auto`, may make any of them. The grantor of such an act is
    established by something an agent cannot write: the person's own act at
@@ -226,7 +250,9 @@ already requires that nothing be waived because no one is present.
   release-delay text says more than that a cut is held.
 - **New obligations:** brief invariant 34 states the who-may-clear rule. The
   build, itd-2612111051111897, makes the gate read the
-  embargo store and refuse when it cannot or when its intake is stale, drops
+  embargo store and refuse when it cannot, when its intake is stale or when it
+  holds a pending advisory, lets a store record pass once every recorded fix
+  commit is reachable from the commit being cut, drops
   the backlog exemption for every critical, in any category and whoever graded
   it, makes every act under rule 4 refuse an agent (`capture defer`, a
   `wontfix`, a downward re-grade, a resolve without a landed fix, a

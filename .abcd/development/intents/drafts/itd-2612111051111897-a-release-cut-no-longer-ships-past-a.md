@@ -69,16 +69,21 @@ this intent is the build that makes the binary hold it.
   other critical, and an agent's `abcd capture defer`, `wontfix`, downward re-grade or resolve
   without a landed fix on it is refused as in the criterion below.
 - Given the embargo store holds an unpublished advisory graded critical, at any date, or one
-  graded high that intake maps to major whose record's id is later than the time of the last
-  release tag, and the public ledger holds no blocking record, when a release cut runs, then it
+  graded high that intake maps to major whose record's id is later than the committer time, in
+  UTC, of the commit the last release tag points at, or an advisory intake holds as pending
+  because the forge gives it no severity, none of them carrying recorded fix commits that are
+  every one reachable from the commit being cut, and the public ledger holds no blocking record,
+  when a release cut runs, then it
   refuses with a message that says an embargoed finding holds the cut, and neither the terminal
   text, the JSON nor any file the cut writes for publication carries the record's id, advisory
   id, title or path.
 - Given the technical facilitator is on auto and an agent runs `abcd capture defer`, a `wontfix`,
-  a downward re-grade, a resolve without a landed fix (a commit on the default branch that the
-  RS001 gate accepts as resolving the record) or a recategorisation out of `security` on a record
-  graded critical in any category or on a security major, or closes its advisory in the embargo
-  store, when the verb runs, then it refuses, says
+  a downward re-grade, a resolve without a landed fix (a commit on the default branch that moves
+  the record into `resolved/` and that the RS001 gate accepts as resolving it; for a store record,
+  its recorded fix commits, every one reachable from the commit being cut) or a recategorisation
+  out of `security` on a record graded critical in any category or on a security major, or closes
+  its advisory in the embargo store or records its fix commits there with `abcd embargo fixed`,
+  when the verb runs, then it refuses, says
   the person makes that call, and leaves the record unchanged; the same act made by the person,
   at their own terminal, with a reason, succeeds and records the person as its grantor, and the
   grantor is established by something an agent cannot write, the way `abcd decide --reviewed`
@@ -92,10 +97,25 @@ this intent is the build that makes the binary hold it.
   stale (more than a day old, or never run), when the gate judges the findings, then the cut
   refuses, says the private store was not read or names it as stale, and never reports the cut
   clear until the store is read after a fresh intake.
+- Given the embargo store holds an unpublished advisory graded critical whose fix commits the
+  person recorded at their terminal, and the commit being cut reaches every one of them, when a
+  release cut runs, then the cut is not refused for that advisory.
 
 ## Open Questions
 
-_None recorded yet._
+- From the security review of the criteria (changes made outside any verb): does a record whose
+  grade or category fell by a hand edit of its front matter since it last blocked, one that left
+  `open/` in a move with no `Resolves:` trailer, and a store record whose advisory was graded down
+  on the forge before a fresh intake, each still block the cut until the person acts?
+- From the security review of the person's own act: what tells the person's act at their
+  terminal apart from an agent's shell that drops the session markers and wraps the command in a
+  pseudo-terminal, and does the record-writer override of iss-2612111035265445 rest on the same
+  property?
+- From both reviews, on scheduled cuts: does a scheduled cut disregard a deferral of a major that
+  an agent under `auto` granted earlier in the cycle, counting only one whose recorded grantor is
+  the person, and how is a deferral made outside the scheduled stage known to bear on that cut?
+- From the security review of the stale-store test: does `intake_at` come only from an intake
+  that reached the forge, so that no other write can make a stale store read as fresh?
 
 ## Audit Notes
 
