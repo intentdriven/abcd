@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612111025302103"
+slug: "what-the-technical-facilitator-on-auto"
+severity: "minor"
+category: "inconsistency"
+source: "user-observation"
+found_during: "advisory publishing after the v0.18.3 cut, 11 Dec 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "commands/embargo.md"
+remedy: "Hold a sit-down with the person to agree what facilitator mode auto covers and what it never covers, act by act, record it as one ADR, then reword the away rules, the embargo command page, the facilitator-mode docs and any other page that names a person-only act so they all match it."
+---
+
+What the technical facilitator on auto covers, and what stays the person's, is not agreed in one place, and the record contradicts itself. On 11 Dec the person ruled in session that with the facilitator on auto the agent files and publishes a security advisory itself and passes the embargo verbs' approval digest without asking them to read the text (dcn-2612111025096591). The embargo command page still says a host passes that digest only after the person has seen the text and said yes in that session, and the away rules list the embargo close's approval and the triage verdict as acts only the person may approve, so an agent following the written rules asks where the person has said not to, and one following the ruling acts where the pages forbid it. Other acts sit on the same line and are not settled either: the drain's hand-back, pushing and merging pull requests, a release sign-off, deleting work another session made, and marking a decision reviewed.
