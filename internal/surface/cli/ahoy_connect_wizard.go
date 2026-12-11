@@ -686,7 +686,7 @@ func terminalConfirm(cmd *cobra.Command, question string) (bool, error) {
 		return false, nil
 	}
 	errOut := cmd.ErrOrStderr()
-	fmt.Fprintf(errOut, "  %s (y/N) ", termsafe.Sanitize(question))
+	fmt.Fprintf(errOut, "  %s (y/N) ", wholeField(summaryFrame(errOut, false), question))
 	s, err := term.StartRaw(in, term.Hooks{})
 	if err != nil {
 		return false, err
