@@ -12,7 +12,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/github"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The CI time limits' front door (iss-2612060929398072): the remote audit takes
@@ -87,7 +86,7 @@ func keepCILimits(cwd string, rep *cilimits.Report, stderr io.Writer) {
 		err = cilimits.WriteCache(root, *rep)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "abcd: the CI limits' reading is not kept for the board — %s\n", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		fmt.Fprintf(stderr, "abcd: the CI limits' reading is not kept for the board — %s\n", wholeField(summaryFrame(stderr, false), fsutil.RedactHome(err.Error())))
 	}
 }
 
@@ -98,8 +97,9 @@ func renderCILimits(w io.Writer, rep *cilimits.Report) {
 	if rep == nil {
 		return
 	}
+	wf := summaryFrame(w, false)
 	if rep.Unread != "" {
-		fmt.Fprintf(w, "  ci limits: %s\n", termsafe.Sanitize(rep.Unread))
+		fmt.Fprintf(w, "  ci limits: %s\n", wholeField(wf, rep.Unread))
 		return
 	}
 	envelope := "no envelope set, so no raise is proposed"
@@ -113,22 +113,22 @@ func renderCILimits(w io.Writer, rep *cilimits.Report) {
 	if rep.QueueMinutes > 0 {
 		queue = fmt.Sprintf("merge queue timeout %dm", rep.QueueMinutes)
 	}
-	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci limits: %s on %s, read %s; %s; %s", rep.Workflow, rep.Branch, rep.ReadAt.Format("2006-01-02"), queue, envelope)))
+	fmt.Fprintf(w, "  ci limits: %s\n", wholeField(wf, fmt.Sprintf("%s on %s, read %s; %s; %s", rep.Workflow, rep.Branch, rep.ReadAt.Format("2006-01-02"), queue, envelope)))
 	// The rule in force is printed whole, so an envelope that restates the
 	// horizon or the fraction, which can quiet a warning, is seen.
 	ceiling := "no queue ceiling"
 	if rep.QueueCeilingMinutes > 0 {
 		ceiling = fmt.Sprintf("queue ceiling %dm", rep.QueueCeilingMinutes)
 	}
-	fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("  ci rule:   window %d days, horizon %d days, fraction %g, %s, from the %s",
+	fmt.Fprintf(w, "  ci rule:   %s\n", wholeField(wf, fmt.Sprintf("window %d days, horizon %d days, fraction %g, %s, from the %s",
 		rep.Rule.WindowDays, rep.Rule.HorizonDays, rep.Rule.Fraction, ceiling, rep.Rule.Source)))
 	if rep.Truncated {
 		fmt.Fprintln(w, "  ci limits: the forge held more passed runs than one reading reads, so the oldest of the window went unread")
 	}
 	for _, f := range rep.Figures {
-		fmt.Fprintln(w, termsafe.Sanitize("  ci limit:  "+figureText(f)))
+		fmt.Fprintf(w, "  ci limit:  %s\n", wholeField(wf, figureText(f)))
 		if next := rep.Next[f.Job]; f.Warning && next != "" {
-			fmt.Fprintln(w, termsafe.Sanitize("    next: "+next))
+			fmt.Fprintf(w, "    next: %s\n", wholeField(wf, next))
 		}
 	}
 }
@@ -173,7 +173,7 @@ func boardCILimits(cwd string, stderr io.Writer) *cilimits.Report {
 	rep, err := cilimits.ReadCache(root)
 	if err != nil {
 		fmt.Fprintf(stderr, "abcd: the CI limits' kept reading is not read — %s; `abcd ahoy --remote` reads it again\n",
-			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+			wholeField(summaryFrame(stderr, false), fsutil.RedactHome(err.Error())))
 		return nil
 	}
 	if rep == nil || len(rep.Warnings()) == 0 {
