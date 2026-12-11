@@ -332,13 +332,17 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 	if _, _, h := hostWords(note); !h {
 		return note, "", false
 	}
-	var keep, held []string
+	// held is each part left out, with the parts that hang on it, gathered
+	// and joined once at the end: a line of many parts costs time in
+	// proportion to its length.
+	var keep []string
+	var held [][]string
 	for _, clause := range strings.Split(note, "; ") {
 		var parts []string
 		dropped := false
 		for _, part := range strings.Split(clause, ", ") {
 			if _, _, h := hostWords(part); h {
-				held = append(held, part)
+				held = append(held, []string{part})
 				dropped = true
 				continue
 			}
@@ -355,7 +359,7 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 					}
 				}
 				if !joined {
-					held[len(held)-1] += ", " + part
+					held[len(held)-1] = append(held[len(held)-1], part)
 					continue
 				}
 			}
@@ -370,7 +374,11 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 	if _, _, h := hostWords(said); h || strings.TrimSpace(said) == "" {
 		return hostReason, note, true
 	}
-	return said, strings.Join(held, "; "), true
+	joined := make([]string, len(held))
+	for i, h := range held {
+		joined[i] = strings.Join(h, ", ")
+	}
+	return said, strings.Join(joined, "; "), true
 }
 
 // routeWord is w, a hand-back's kind or where it came from, where it is one
