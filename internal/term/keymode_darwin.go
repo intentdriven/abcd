@@ -63,3 +63,11 @@ func stopSelf() { _ = syscall.Kill(syscall.Getpid(), syscall.SIGSTOP) }
 
 // sessionOf is the session pid belongs to (0: this process), as getsid(2).
 func sessionOf(pid int) (int, error) { return syscall.Getsid(pid) }
+
+// waitAttrs is a with a read that returns after at most a tenth of a second
+// when nothing arrives (VMIN 0, VTIME 1): the escape wait.
+func waitAttrs(a termAttrs) termAttrs {
+	a.Cc[syscall.VMIN] = 0
+	a.Cc[syscall.VTIME] = 1
+	return a
+}

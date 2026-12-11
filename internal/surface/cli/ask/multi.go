@@ -23,9 +23,10 @@ type MultiOption struct {
 // MultiSelect asks title over opts on out, under the lines above (already
 // painted and safe), ticks first holding the values
 // ticked to start, and reads keys from in in raw mode: ↑↓ move, SPACE
-// selects or unselects, ENTER is done, and ESC goes back, answering the
-// ticks it started with. It returns the values ticked, in the
-// options' order, none ticked meaning nothing yet. Ctrl-C is ErrInterrupted.
+// selects or unselects, ENTER is done, and ESC goes back: ErrBack, with the
+// ticks on screen returned so the step asked again keeps them. It returns
+// the values ticked, in the options' order, none ticked meaning nothing yet.
+// Ctrl-C is ErrInterrupted.
 // The question is erased when it is answered, so what follows draws where it
 // stood. The terminal is restored on every return.
 func MultiSelect(in *os.File, out io.Writer, above []string, title string, opts []MultiOption, ticked []string, mode term.ColorMode, ascii bool) ([]string, error) {
@@ -71,19 +72,10 @@ func MultiSelect(in *os.File, out io.Writer, above []string, title string, opts 
 			if k.Kind == KeyEnter && !gate.Admits() {
 				continue
 			}
-			switch m.apply(k) {
-			case multiInterrupted:
+			if out := m.apply(k); out != multiGoOn {
 				erase()
 				_ = s.Restore()
-				return nil, ErrInterrupted
-			case multiDone:
-				erase()
-				_ = s.Restore()
-				return m.values(), nil
-			case multiBack:
-				erase()
-				_ = s.Restore()
-				return append([]string{}, ticked...), nil
+				return m.result(out)
 			}
 		}
 		if err := draw(); err != nil {
@@ -124,6 +116,19 @@ const (
 	multiBack
 	multiInterrupted
 )
+
+// result is what MultiSelect returns for an outcome that ends it: the ticks
+// and nil when done, the ticks on screen and ErrBack on ESC, and
+// ErrInterrupted on Ctrl-C.
+func (m *multi) result(outcome int) ([]string, error) {
+	switch outcome {
+	case multiInterrupted:
+		return nil, ErrInterrupted
+	case multiBack:
+		return m.values(), ErrBack
+	}
+	return m.values(), nil
+}
 
 func (m *multi) apply(k Key) int {
 	switch {

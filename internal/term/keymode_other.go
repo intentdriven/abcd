@@ -21,3 +21,5 @@ func sessionOf(int) (int, error)             { return 0, errNoKeyMode }
 // stopSelf is never reached here: sessionOf's refusal makes every stop read
 // as discarded (stopDiscarded), so nothing stops.
 func stopSelf() {}
+
+func waitAttrs(a termAttrs) termAttrs { return a }

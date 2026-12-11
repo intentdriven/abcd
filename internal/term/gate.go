@@ -13,8 +13,18 @@ type EnterGate struct {
 	opened time.Time
 }
 
+// EnterReadyHook, when set, is called once a gate on the real clock admits
+// ENTER: EnterDebounce after it opens. Only a test's child process sets it,
+// to tell the test driving it that an ENTER typed now answers the question.
+var EnterReadyHook func()
+
 // Open starts the debounce: the question has just appeared.
-func (g *EnterGate) Open() { g.opened = g.now() }
+func (g *EnterGate) Open() {
+	g.opened = g.now()
+	if hook := EnterReadyHook; hook != nil && g.Now == nil {
+		time.AfterFunc(EnterDebounce, hook)
+	}
+}
 
 // Admits reports whether an ENTER pressed now answers the question.
 func (g *EnterGate) Admits() bool { return g.now().Sub(g.opened) >= EnterDebounce }
