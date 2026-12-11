@@ -37,9 +37,9 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
-	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -192,7 +192,7 @@ func keyState(home, name string) (state, from string) {
 
 // newAhoyConnectCommand builds `ahoy connect <provider>`.
 func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
-	var baseURL, home, keyName, resume, answer, api, project, location string
+	var baseURL, home, keyName, resume, answer, api, project, location, use string
 	var guide, streamUsage bool
 	var models []string
 	var ptr credential.Pointer
@@ -216,9 +216,6 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			if resume != "" || cmd.Flags().Changed("answer") {
 				return &exitError{Code: 2, Msg: "abcd ahoy connect: --resume and --answer take the guided setup's next turn; add --guide"}
 			}
-			if len(args) == 0 {
-				return &exitError{Code: 2, Msg: "abcd ahoy connect: name the provider to set up; `abcd ahoy --providers` explains the adapter and where its key can live"}
-			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
@@ -231,88 +228,28 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			// stream a terminal (adr-49).
 			atTerminal := connectIsTerminal(cmd.InOrStdin()) && connectIsTerminal(cmd.OutOrStdout()) &&
 				connectIsTerminal(cmd.ErrOrStderr())
-			// A vertex block lists no models, so the setup's own refusal
-			// (oracle.CheckConnect, below) names --model; no list is offered.
-			if len(models) == 0 && !atTerminal && !vertex {
+			useGiven := cmd.Flags().Changed("use")
+			provider := ""
+			if len(args) > 0 {
+				provider = args[0]
+			}
+			// A vertex block lists no models for its key, so at a terminal its
+			// model is typed, and off one the setup's own refusal
+			// (oracle.CheckConnect) names --model.
+			if len(models) == 0 && !atTerminal && !vertex && !useGiven && provider != "" {
 				return &exitError{Code: 2, Msg: "abcd ahoy connect: no model is named; name one with --model, " +
 					"or run the command in a terminal to pick one from the models the service lists"}
 			}
-			req := oracle.ConnectRequest{Roots: roots, Provider: args[0], API: api, BaseURL: baseURL, Project: project, Location: location,
+			req := oracle.ConnectRequest{Roots: roots, Provider: provider, API: api, BaseURL: baseURL, Project: project, Location: location,
 				Models: models, Home: home, KeyName: keyName, Pointer: ptr}
 			// Unset, the setup asks for usage in the stream and settles the
 			// block's stream_usage itself when the server refuses it.
 			if cmd.Flags().Changed("stream-usage") {
 				req.StreamUsage = &streamUsage
 			}
-			if len(models) == 0 && !vertex {
-				req.Pick = connectPick(cmd, roots, baseURL)
-			}
-			// What needs no key is refused before the key is asked for, so
-			// nobody pastes a key for a setup that cannot finish.
-			if err := oracle.CheckConnect(req); err != nil {
-				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
-			}
-			if home == oracle.KeyHomeABCD || home == oracle.KeyHomeKeychain {
-				key, err := readConnectKey(cmd, args[0])
-				if errors.Is(err, term.ErrInterrupted) {
-					return &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted while the key was pasted; nothing was written"}
-				}
-				if err != nil {
-					return &exitError{Code: 2, Msg: "abcd ahoy connect: " + err.Error()}
-				}
-				req.Key = key
-			}
-			res, err := oracle.Connect(context.Background(), req)
-			if err != nil {
-				// Every representation of the key, not only its literal form:
-				// the adapter scrubs first, and this is the last time.
-				msg := modelapi.Scrub(err.Error(), req.Key)
-				code := 2
-				if errors.Is(err, ask.ErrInterrupted) {
-					code = ask.ExitInterrupted
-				}
-				return &exitError{Code: code, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(msg))}
-			}
-			// A route the configuration read skipped (ruling CD2) is said on
-			// stderr, in the text and the JSON form alike, and the setup stands.
-			printConfigDiagnostics(cmd.ErrOrStderr(), res.Diagnostics)
-			return render(cmd.OutOrStdout(), *asJSON, withMember{v: res, key: "dispatch", val: dispatchNote}, func(w io.Writer) {
-				line := func(s string) { fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(s)) }
-				if res.API == "" {
-					fmt.Fprintf(w, "abcd ahoy connect — %s verified and configured\n", termsafe.Sanitize(res.Provider))
-				} else {
-					// A block of another kind says its kind, and the address
-					// the setup derived for it.
-					f := summaryFrame(w, false)
-					fmt.Fprintf(w, "abcd ahoy connect — %s (api %s) verified and configured\n", wholeField(f, res.Provider), wholeField(f, res.API))
-					line("address: " + res.BaseURL)
-				}
-				line(fmt.Sprintf("verified: asked %s, %s reported %s", res.Verified.ModelAsked, res.Verified.Provider, res.Verified.ModelReported))
-				switch {
-				case res.StreamUsageNote != "":
-					line("stream_usage: false, because " + res.StreamUsageNote)
-				case res.StreamUsage != nil:
-					line(fmt.Sprintf("stream_usage: %t, as given", *res.StreamUsage))
-				}
-				for _, p := range res.Wrote {
-					line("wrote: " + p)
-				}
-				// A route to a provider that holds a key is the machine's alone
-				// (the ruling AA(b) of 2026-09-29, enforced by oracle.LoadAPI), so
-				// the repository's file is offered only for a keyless one. Even
-				// then a judgement type is turned on only from the person's own
-				// configuration, so both files are offered its shadow spelling
-				// and the bare one is named for the machine's file alone.
-				machine, route := layered.Config.MachineOrigin(), res.Provider+"/"+res.Models[0]
-				if res.KeyHome == oracle.KeyHomeNone {
-					line(fmt.Sprintf("point a role at it with oracle.roles.<agent> = %q in %s or %s", route, layered.Config.RepoOrigin(), machine))
-					line(fmt.Sprintf("put a judgement type in shadow on it with oracle.judgements.<type> = %q in either file; the bare %q turns the type on only from %s",
-						"shadow:"+route, route, machine))
-				} else {
-					line(fmt.Sprintf("point a role or a judgement type at it with oracle.roles.<agent> or oracle.judgements.<type> = %q in %s", route, machine))
-				}
-				line(dispatchNote + ".")
-			})
+			r := &connectRun{cmd: cmd, req: req, asJSON: *asJSON, atTerminal: atTerminal, use: use, useGiven: useGiven,
+				args: args, apiGiven: cmd.Flags().Changed("api")}
+			return r.run()
 		},
 	}
 	enumFlag(cmd.Flags(), &api, "api", "", "the provider's API kind: ", oracle.Kinds(),
@@ -326,6 +263,9 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	enumFlag(cmd.Flags(), &home, "home", "", "where the key lives: ", oracle.KeyHomes(),
 		"; external reads --env, or --file and --field; abcd reads it from stdin, hidden at a terminal, into the owner-only "+credential.StorePath+
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
+	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
+		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
+		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
 		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")
@@ -336,47 +276,89 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	return cmd
 }
 
-// readKey reads a piped key from stdin; one trailing line ending is dropped.
-// It reads no terminal: ahoy connect reads the key hidden there
-// (readConnectKey) and calls this only off one, and ahoy credential takes a
-// piped key alone, so a terminal is refused naming the pipe it needs.
+// readKey reads a piped key from stdin, trimmed of the white space at either
+// end (readKeyTrimmed).
 func readKey(in io.Reader) (string, error) {
+	key, _, err := readKeyTrimmed(in)
+	return key, err
+}
+
+// readKeyTrimmed reads a piped key from stdin. One trailing line ending is
+// the pipe's own; past it, white space at either end is trimmed, since a
+// key never carries it and a paste often does (iss-2612111650057157), and
+// trimmed says so. White space inside the key is left for the store's own
+// check to refuse. It reads no terminal: ahoy connect reads the key hidden
+// there (readConnectKey) and calls this only off one, and ahoy credential
+// takes a piped key alone, so a terminal is refused naming the pipe it needs.
+func readKeyTrimmed(in io.Reader) (key string, trimmed bool, err error) {
 	if f, ok := in.(*os.File); ok && term.IsTerminal(f) {
-		return "", errors.New("the key is read only when it is piped in on stdin, and stdin is a terminal; " +
+		return "", false, errors.New("the key is read only when it is piped in on stdin, and stdin is a terminal; " +
 			"pipe it in from a file or a variable instead (" + setupExample + ")")
 	}
 	raw, err := io.ReadAll(io.LimitReader(in, credential.MaxValueBytes+3))
 	if err != nil {
-		return "", errors.New("the key could not be read from stdin")
+		return "", false, errors.New("the key could not be read from stdin")
 	}
-	key := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	key, trimmed = trimKey(strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r"))
 	if key == "" {
-		return "", errors.New("the chosen home stores a key, and none arrived on stdin; pipe it in (" + setupExample + ")")
+		return "", false, errors.New("the chosen home stores a key, and none arrived on stdin; pipe it in (" + setupExample + ")")
 	}
-	return key, nil
+	if innerSpace(key) {
+		return "", false, errInnerSpace
+	}
+	return key, trimmed, nil
 }
 
-// readConnectKey reads the key for the setup of provider: piped, as readKey
-// reads it; at a terminal, on hidden input, after one line on stderr saying
-// so. An empty answer is refused as an empty pipe is. Ctrl-C during the paste
-// is term.ErrInterrupted, the terminal restored.
-func readConnectKey(cmd *cobra.Command, provider string) (string, error) {
+// trimKey trims the white space at either end of a key, reporting whether
+// there was any.
+func trimKey(s string) (string, bool) {
+	t := strings.TrimSpace(s)
+	return t, t != s
+}
+
+// errInnerSpace refuses a key with white space inside it, which a key never
+// holds: trimming takes what a paste carries at its ends, never the middle.
+var errInnerSpace = errors.New("the key holds white space inside it, which a key never does, so nothing was sent; paste the key alone")
+
+// innerSpace reports whether key holds white space.
+func innerSpace(key string) bool { return strings.ContainsFunc(key, unicode.IsSpace) }
+
+// readConnectKey reads the key for the setup of provider: piped, as
+// readKeyTrimmed reads it; at a terminal, on hidden input, after one line on
+// stderr saying so, trimmed the same way. An empty answer is refused as an
+// empty pipe is. Ctrl-C during the paste is term.ErrInterrupted, the
+// terminal restored.
+func readConnectKey(cmd *cobra.Command, provider string) (string, bool, error) {
+	return readConnectKeyAfter(cmd, fmt.Sprintf("  Paste the key for %s, then Enter. It is never shown.", termsafe.Sanitize(provider)))
+}
+
+// readConnectKeyAfter is readConnectKey with the prompt line given: the
+// setup's own screen titles the step and says the rest in grey.
+func readConnectKeyAfter(cmd *cobra.Command, prompt string) (string, bool, error) {
 	in := cmd.InOrStdin()
 	if !connectIsTerminal(in) {
-		return readKey(in)
+		return readKeyTrimmed(in)
 	}
 	errOut := cmd.ErrOrStderr()
-	if _, err := fmt.Fprintf(errOut, "Paste the key for %s and press Enter. It is not shown.\n", termsafe.Sanitize(provider)); err != nil {
-		return "", err
+	if _, err := fmt.Fprintln(errOut, prompt); err != nil {
+		return "", false, err
 	}
-	key, err := connectReadHidden(in, errOut)
+	// Keys typed during a wait never become part of the key.
+	if f, ok := in.(*os.File); ok {
+		_ = term.DiscardInput(f)
+	}
+	raw, err := connectReadHidden(in, errOut)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
+	key, trimmed := trimKey(raw)
 	if key == "" {
-		return "", errors.New("the chosen home stores a key, and none was pasted; run the command again and paste it, or pipe it in (" + setupExample + ")")
+		return "", false, errors.New("the chosen home stores a key, and none was pasted; run the command again and paste it, or pipe it in (" + setupExample + ")")
 	}
-	return key, nil
+	if innerSpace(key) {
+		return "", false, errInnerSpace
+	}
+	return key, trimmed, nil
 }
 
 // errPickLater is the picker's decide later: no model was picked, so the
@@ -431,11 +413,46 @@ func pickQuestion(host string, ids []string) question.Ask {
 	}}}
 }
 
+// shortListLen is how many of the newest models the first list shows.
+const shortListLen = 5
+
+// allModelsValue is the value of the short list's last row, which opens the
+// whole list. No listed id can take it: validModel admits no '#'.
+const allModelsValue = "#all"
+
+// shortPickQuestion is the first model question over a long listing: the
+// newest few, newest first, and one row that opens them all.
+func shortPickQuestion(ids []string) question.Ask {
+	a := pickQuestion("", ids[:shortListLen])
+	q := &a.Questions[0]
+	q.Material = []question.Block{{Kind: question.KindParagraph, Text: "Newest first."}}
+	q.Ask = "Which model?"
+	q.List.Choices = append(q.List.Choices, question.Option{Value: allModelsValue, Label: fmt.Sprintf("All models (%d)…", len(ids))})
+	return a
+}
+
+// typedModelQuestion asks for a model's name, typed: the kind lists no
+// models for its key.
+func typedModelQuestion() question.Ask {
+	return question.Ask{Questions: []question.Question{{
+		ID:   "model",
+		Chip: "Setup",
+		Material: []question.Block{{Kind: question.KindParagraph,
+			Text: "Vertex lists no models for an API key, so type the model's name, gemini-3-flash-preview for one."}},
+		Ask:   "Which model?",
+		Typed: "Type the model's name",
+		Later: question.Option{Value: "#later", Label: "Decide later",
+			Meaning: "Nothing is set up or written; run the command again to pick."},
+	}}}
+}
+
 // terminalPick is the picker the setup offers at a terminal: the
 // plain-Terminal long list over the listed ids, typing to narrow
-// (spc-2610030911534855), drawn on stderr. Ctrl-C is ask.ErrInterrupted;
-// decide later is errPickLater.
-func terminalPick(cmd *cobra.Command, roots layered.Roots, baseURL string) func(context.Context, []string) (string, error) {
+// (spc-2610030911534855), drawn on stderr. Over more than a few ids it first
+// shows the newest few (the ids arrive newest first) and a row opening the
+// whole list. With no ids (a kind that lists none for its key) it asks for a
+// typed name. Ctrl-C is ask.ErrInterrupted; decide later is errPickLater.
+func terminalPick(cmd *cobra.Command, roots layered.Roots, baseURL string, above func() []string) func(context.Context, []string) (string, error) {
 	return func(_ context.Context, ids []string) (string, error) {
 		in, ok := cmd.InOrStdin().(*os.File)
 		if !ok {
@@ -445,14 +462,39 @@ func terminalPick(cmd *cobra.Command, roots layered.Roots, baseURL string) func(
 		if u, err := url.Parse(baseURL); err == nil && u.Host != "" {
 			host = u.Host
 		}
-		got, err := ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
-			Mode: term.ResolveColorMode(os.Getenv, false), ASCII: !term.UTF8Locale(os.Getenv), Roots: roots}.Put(pickQuestion(host, ids))
-		switch {
-		case err != nil:
-			return "", err
-		case len(got) != 1 || got[0].Later:
-			return "", errPickLater
+		t := ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
+			Mode: term.ResolveColorMode(os.Getenv, false), ASCII: !term.UTF8Locale(os.Getenv), Roots: roots}
+		put := func(a question.Ask) (string, error) {
+			// Under a setup's answers, the list draws them above it, goes
+			// back on ESC and leaves no record line, as every step does.
+			if above != nil {
+				t.Above, t.Back, t.Erase = above(), true, true
+			}
+			got, err := t.Put(a)
+			switch {
+			case err != nil:
+				return "", err
+			case len(got) != 1 || got[0].Later:
+				return "", errPickLater
+			}
+			return got[0].Value, nil
 		}
-		return got[0].Value, nil
+		switch {
+		case len(ids) == 0:
+			return put(typedModelQuestion())
+		case len(ids) > shortListLen+1:
+			// ESC in the whole list returns to the newest few.
+			for {
+				v, err := put(shortPickQuestion(ids))
+				if err != nil || v != allModelsValue {
+					return v, err
+				}
+				v, err = put(pickQuestion(host, ids))
+				if !errors.Is(err, ask.ErrBack) {
+					return v, err
+				}
+			}
+		}
+		return put(pickQuestion(host, ids))
 	}
 }

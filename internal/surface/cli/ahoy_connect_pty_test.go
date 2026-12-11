@@ -74,7 +74,7 @@ func startPtyConnect(t *testing.T, args ...string) *ptyConnect {
 // read has begun, so what is typed next is the paste.
 func (c *ptyConnect) waitHidden(t *testing.T) {
 	t.Helper()
-	c.pty.WaitFor(t, 0, "It is not shown.", ptyWait)
+	c.pty.WaitFor(t, 0, "It is never shown.", ptyWait)
 	deadline := time.Now().Add(ptyWait)
 	for {
 		a, err := ptytest.Attrs(c.pty.Terminal)
@@ -122,6 +122,18 @@ func (c *ptyConnect) restored(t *testing.T, when string) {
 	}
 }
 
+// finish answers the uses step with nothing ticked and leaves the end
+// screen, each ENTER past the debounce that guards a new screen.
+func (c *ptyConnect) finish(t *testing.T, provider string) {
+	t.Helper()
+	mark := c.pty.WaitFor(t, 0, "What should "+provider+" do?", ptyWait)
+	time.Sleep(500 * time.Millisecond)
+	c.pty.Type(t, "\r")
+	c.pty.WaitFor(t, mark, provider+" is ready", ptyWait)
+	time.Sleep(500 * time.Millisecond)
+	c.pty.Type(t, "\r")
+}
+
 // TestConnectReadsTheKeyHiddenAtARealTerminal: on a real terminal the key
 // pasted is read with echo off, never drawn, sent as the verification's key,
 // stored, and the terminal is left as it was found.
@@ -130,6 +142,7 @@ func TestConnectReadsTheKeyHiddenAtARealTerminal(t *testing.T) {
 	c := startPtyConnect(t, "openrouter", "--base-url", base, "--model", "typesafe/jev-1.13", "--home", "abcd")
 	c.waitHidden(t)
 	c.pty.Type(t, connectKey+"\r")
+	c.finish(t, "openrouter")
 	ws := c.exit(t)
 	if !ws.Exited() || ws.ExitStatus() != 0 {
 		t.Fatalf("wait status %v\n%q", ws, c.pty.Output())
@@ -225,7 +238,10 @@ func TestConnectPicksAtARealTerminal(t *testing.T) {
 		mark := c.pty.WaitFor(t, 0, "lists 2 models", ptyWait)
 		c.pty.Type(t, "small")
 		c.pty.WaitFor(t, mark, "filter: small", ptyWait)
+		// Past the list's ENTER debounce (term.EnterDebounce).
+		time.Sleep(500 * time.Millisecond)
 		c.pty.Type(t, "\r")
+		c.finish(t, "example")
 		ws := c.exit(t)
 		if !ws.Exited() || ws.ExitStatus() != 0 {
 			t.Fatalf("wait status %v\n%q", ws, c.pty.Output())
@@ -293,4 +309,30 @@ func TestReadKeyRefusesATerminalSayingWhatIsTrue(t *testing.T) {
 			t.Errorf("the refusal does not say %q: %v", want, err)
 		}
 	}
+}
+
+// TestABurstOfEntersAnswersOneQuestion: ten ENTERs typed in one burst at the
+// model list pick the model and go no further: the setup stops at the next
+// question, "What should <name> do?", since a new question drops the keys
+// typed ahead of it and holds ENTER back a moment after it appears. Ctrl-C
+// there ends the step with nothing ticked.
+func TestABurstOfEntersAnswersOneQuestion(t *testing.T) {
+	svc := newListingService(t, []string{"vendor/coder-large", "vendor/coder-small"}, 200)
+	c := startPtyConnect(t, "example", "--base-url", svc.base(), "--home", "abcd")
+	c.waitHidden(t)
+	c.pty.Type(t, connectKey+"\r")
+	mark := c.pty.WaitFor(t, 0, "lists 2 models", ptyWait)
+	// Past the list's own ENTER debounce, so the first ENTER picks.
+	time.Sleep(500 * time.Millisecond)
+	c.pty.Type(t, strings.Repeat("\r", 10))
+	c.pty.WaitFor(t, mark, "What should example do?", ptyWait)
+	out := c.pty.Settled(t, 600*time.Millisecond)
+	if strings.Contains(out, "is ready") || c.cmd.ProcessState != nil {
+		t.Fatalf("the burst ran past the uses step:\n%q", out)
+	}
+	c.pty.Type(t, "\x03")
+	if ws := c.exit(t); !ws.Exited() || ws.ExitStatus() != 0 {
+		t.Fatalf("Ctrl-C at the uses step: wait status %v\n%q", ws, c.pty.Output())
+	}
+	c.restored(t, "after the uses step")
 }
