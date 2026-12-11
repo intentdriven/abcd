@@ -28,6 +28,9 @@ var wordReaders = map[string]string{
 	"stageRunsWhatItWrites": "exempt: reads the word commandSites places as the program through whereItRuns",
 	"addsAWorktree":         "isUnknown on the words it decides by, after a program commandSites places",
 	"FileAtCommit":          "exempt: reads git's listing of a commit, not a word of the line",
+	"assignmentPositions":   "isUnknown and nameCouldBeAny on the words the walk arrives at: a word no line fixes is read as a command whose operands assign",
+	"printsOnly":            "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is no printer, so its operands stay assigned",
+	"localeSignals":         "flagCouldBe for printf's -v: a word no line fixes that can be -v keeps the name after it assigned; a glued -vNAME is read by its fixed text, and a word a substitution helps to write is never a locale name",
 	"declaresOnly":          "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is read as a command that assigns its operands",
 	"assignmentStart":       "exempt: steps the opening keywords and time's -p and -- by their fixed text, which a word no line fixes never is, and repeat's count whatever it is; a step only adds the assignments read after it, so a word it misreads makes the reading stricter, never laxer",
 	// unknown.go: the rule and the walks that apply it.

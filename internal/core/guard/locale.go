@@ -65,29 +65,94 @@ func declaresOnly(s segment) bool {
 	return len(sites) > 0
 }
 
+// localeAssigningCommands are the commands whose operands the shell takes as
+// assignment words: the declarers, and let, whose operands assign by
+// arithmetic.
+var localeAssigningCommands = append([]string{"let"}, localeDeclarers...)
+
+// localePrinters are the commands that assign only the operand of their -v:
+// bash's printf, and zsh's printf and print.
+var localePrinters = []string{"printf", "print"}
+
+// assignmentPositions marks the words of s the shell can take as assignment
+// words: those before the command, and the operands of a wrapper the walk
+// steps through (env, sudo, nice and the rest), of a localeAssigningCommand,
+// or of a command the line does not fix, up to the next word the walk
+// arrives at. Any other word, a `-c` string whose own commands are judged as
+// segments of their own included, is an argument, whatever it looks like.
+func assignmentPositions(s segment) []bool {
+	pos := make([]bool, len(s.tokens))
+	i := assignmentStart(s.tokens)
+	for ; i < len(s.tokens) && isAssignment(s.tokens[i]); i++ {
+		pos[i] = true
+	}
+	arr := arrivalsOf(s)
+	for k, a := range arr {
+		tok := s.tokens[a.idx]
+		if !a.wrapper && !isUnknown(tok) && !nameCouldBeAny(tok, localeAssigningCommands) {
+			continue
+		}
+		end := len(s.tokens)
+		if k+1 < len(arr) {
+			end = arr[k+1].idx
+		}
+		for j := a.idx + 1; j < end && j < len(pos); j++ {
+			pos[j] = true
+		}
+	}
+	return pos
+}
+
+// printsOnly reports whether every command s can run is a localePrinter
+// the line fixes: its bare operands are printed, not assigned, but for the
+// one after -v.
+func printsOnly(s segment) bool {
+	sites := commandSites(s)
+	for _, a := range sites {
+		tok := s.tokens[a.idx]
+		if isUnknown(tok) || !nameCouldBeAny(tok, localePrinters) {
+			return false
+		}
+	}
+	return len(sites) > 0
+}
+
 // localeSignals refuses a line that sets one of localeNames other than by
 // an assignment word with a value localeValueReadsAlike accepts. Every word
-// that assigns one, wherever it stands (before the command, after env,
-// sudo or a declarer), is read for its value; then the guard's own
-// enumeration of what a line can assign (namesAssigned) is asked with those
-// words and a declarer's bare operands set aside, so a name set by read,
+// that stands where the shell takes an assignment (assignmentPositions) and
+// assigns one is read for its value; then the guard's own enumeration of
+// what a line can assign (namesAssigned) is asked with those words, a
+// declarer's bare operands, a printer's operands other than -v's, and every
+// argument shaped like an assignment set aside, so a name set by read,
 // mapfile, printf -v, a for or select loop, `${NAME:=w}`, or a command the
 // line does not fix is refused too: the guard cannot read the value it
-// gets (dcn-2612112130439811).
+// gets. A name reached through an expansion or a nameref is not followed,
+// as a script is not (dcn-2612112130439811).
 func localeSignals(segs []segment) []payloadSignal {
 	rest := make([]segment, len(segs))
 	for i, s := range segs {
 		toks := append([]string(nil), s.tokens...)
-		declarer := declaresOnly(s)
+		declarer, printer := declaresOnly(s), printsOnly(s)
+		pos := assignmentPositions(s)
 		for j, tok := range toks {
-			if name, eq, appends, _, ok := splitAssignment(tok); ok && localeNames[name] {
+			name, eq, appends, _, ok := splitAssignment(tok)
+			switch {
+			case ok && localeNames[name] && pos[j]:
 				if appends || !localeValueReadsAlike(tok[eq+1:]) {
 					return localeRefusal(name)
 				}
 				// Read and passed: kept an assignment word of another
 				// name, so the walk over the segment is unchanged.
 				toks[j] = "_" + tok[eq:]
-			} else if declarer && localeNames[tok] {
+			case ok && localeNames[name]:
+				// An argument the shell does not assign: `echo LANG=C`.
+				toks[j] = "_"
+			case printer && strings.HasPrefix(tok, "-v") && localeNames[tok[2:]]:
+				// printf -vLC_ALL: the name glued to the flag.
+				return localeRefusal(tok[2:])
+			case declarer && localeNames[tok]:
+				toks[j] = "_"
+			case printer && localeNames[tok] && (j == 0 || !flagCouldBe(s.tokens[j-1], "-v")):
 				toks[j] = "_"
 			}
 		}

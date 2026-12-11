@@ -47,6 +47,9 @@ func TestLocaleOffUTF8IsRefused(t *testing.T) {
 		`mapfile LC_ALL < f`,
 		`LC_ALL=C; read LC_ALL <<< ja_JP.SJIS`,
 		`$X LC_ALL`,
+		`printf -vLC_ALL ja_JP.SJIS`,
+		`printf -v LANG ja_JP.SJIS`,
+		`let LANG=5`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
@@ -81,6 +84,17 @@ func TestLocaleUTF8OrCIsAllowed(t *testing.T) {
 		`unset LC_ALL`,
 		`sudo LC_ALL=C sort f`,
 		`/bin/echo $LANG`,
+		// A word shaped like an assignment where the shell takes no
+		// assignment, a `-c` string whose commands are judged on their own
+		// above all, and a name printf prints rather than assigns.
+		`bash -c 'LC_ALL=C sort f | uniq -c'`,
+		`sh -c 'LANG=C grep -c x f'`,
+		`ssh host 'LC_ALL=C sort f'`,
+		`echo "LANG=$LANG"`,
+		`printf 'LANG=%s\n' "$LANG"`,
+		`git commit -m "LANG=C sort is byte order"`,
+		`printf '%s\n' LANG LC_ALL`,
+		`printf -v X LANG`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
