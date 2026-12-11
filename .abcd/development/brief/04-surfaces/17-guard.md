@@ -232,14 +232,21 @@ its word is refused too, since a parameter assigned it holds the NUL in zsh
 alone. The refusal names the portable form, the word without the escape (`''`
 for an empty delimiter, as in `read -d ''`); text no shell decodes is not
 refused.
-A third, under `ansi-c-control-escape`, is an ANSI-C string holding a control
-escape, `\cX` (`\c@` included), in the same places: bash decodes it to a
-control byte, while zsh 5.9 does not decode it and keeps the text `cX`
-(dcn-2612100008022246). The same id refuses a `\c` that ends the string,
-which bash keeps as `\c` and zsh as `c`, and zsh's key escapes, `\C-x` and
-`\M-x` (and `\Cx`, `\Mx`), which zsh decodes and bash keeps as text
-(dcn-2612100107381500). The refusal names `printf` with an octal escape in its
-place (`printf '\001'` for `\cA`), which reads the same in both shells.
+A third, under `ansi-c-control-escape`, is an ANSI-C string holding any
+escape off the list bash and zsh decode alike, in the same places. The guard
+accepts only an escape it has measured as read alike by bash 5.3, bash 3.2 and
+zsh 5.9: `\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, an
+octal escape, `\x` with one or two hex digits, and `\u` with four naming a code
+point that is not a surrogate. Every other escape is refused rather than
+listed, since the shells part on many (dcn-2612111827590586, widening
+dcn-2612100107381500 and dcn-2612100008022246): bash decodes `\cX` where zsh
+keeps `cX`, zsh decodes an unknown escape such as `\-` where bash keeps the
+backslash, zsh reads `\x` with no digit as a NUL, and bash 3.2 keeps every
+`\U` as text. An escape off the list that decodes a NUL in bash (`\u0`) is
+refused as a NUL, except `\c@`, refused here. The refusal names the character
+itself where the escape stands for one (`-` for `\-`), or `printf` with an
+octal escape for a control byte (`printf '\001'` for `\cA`), which reads the
+same in both shells.
 
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
