@@ -17,81 +17,51 @@ production_mode: hand-written
 
 ## Press Release
 
-> **The autonomous run gets a refreshed command line and terminal interface, and a headless mode a native app can connect to.** While a drive runs at a terminal, the key bar under the lane card names the keys that work. `q` asks before it stops anything: after this issue, now, or not at all, and it says what each answer means for the issue being worked. `?` opens a window with every key, and `y` a window with every issue that is waiting for the person, each with its whole id, the request made of them and the command for it. `f` opens a full-screen view of the whole drive: every issue in a list grouped by what it needs, a quick view beside it, and Enter to go into an issue's timeline, a stage and a reviewer's finding; Esc comes back one level, and at the top returns to the inline view with the scrollback as it was. `a` changes the look between standard, high contrast and plain. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same stops, so that a native macOS app can later connect to the command line.
+> **The autonomous run gets a refreshed terminal interface, and a headless mode a native app can connect to.** While a drive runs at a terminal it draws a board of its runs: the runs in hand first, then those that ended in the last hour, with a key line under them that names the keys that work. `q`, or Ctrl-C once, asks before it stops anything: after the run in hand, now, or not at all, and it says what each answer means for the issue being worked. `y` lists what is waiting for the person, grouped by kind, each kind with its count and the one command that shows it, and Enter opens a run's detail. The look, standard, high contrast or plain, is chosen when the drive starts. The same run can be started with no terminal interface at all, in a headless mode that reports the same state and takes the same stops, so that a native macOS app can later connect to the command line. A full view of a drive's history, with search, filter and copy, side-by-side panes, a window of every key, a key to change the look and the terminal's own features (notifications, progress, the window's title, links) are asked for separately, on top of the board, in the draft itd-2612111629101711.
 
-> "I wanted to stop it after the issue it was on, and I did not want to learn a command for that. I press q, it asks, I press a." — Iris, a product thinker (they/them)
+> Iris, a product thinker (they/them), wants a drive to finish the issue it is on and then stop, without learning a command for it: they press q, the drive asks, and they press a.
 
-> "When I come back after an hour I press f and read what landed and what is mine, and I go into the one that failed to see what the reviewer said." — Nia, a technical facilitator (they/them)
+> Nia, a technical facilitator (they/them), comes back to a drive after an hour and reads on the board what landed and what is theirs, then opens the run that stopped to see how far it got.
 
 ## What It Looks Like
 
-The mock-ups below are drawn for this record, with sample issues of its own. Every id in them is an invented sample and names no record. They restate the approved design, version 2 of the drive display mock (22 November 2026), which followed lab-261121165511-eb3da77; the mock and the lab are private design material and no file of either is in the repository. The words are illustrations, and the layout and the keys are the design. The card, the key bar and the status bar are those of itd-2611141610192096.
+The samples below are drawn for this record from the board as built. Every id and title in them is an invented sample and names no record. The words are illustrations, and the layout and the keys are the design. The board replaced the key bar, the two windows and the full-screen view of version 2 of the drive display mock (dcn-2612080855587672); what of those is still wanted is the draft itd-2612111629101711.
 
-The inline view at rest, at 80 columns. The key bar names only what the view needs; `y yours` is there while anything is the person's:
+The board at rest, at 90 columns. The key line names only what the view takes:
 
 ```text
-▸ 0412 A stale lock blocks the status line · lane-1 · 14m
-✓ worktree, brief 19s
-⠇ implement 12m · edited a file, 40s ago
-then validate, preflight, land
-q stop  y yours  ? help
- ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours        09:43
+  abcd drain  drive > until Mon 14 Dec 15:50 > 2h in
+
+  ✓ Landed 1 > ! Yours 2 > ◦ Queued 5
+
+  Running
+  ▸ 0412  A stale lock blocks the status line                       implement  14m
+
+  Ended
+  ✓ 0377  The board cuts a long title mid-word                      landed     09:12
+
+  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
 ```
 
 After `q`, or Ctrl-C once. Nothing has changed yet, and `k` or Esc leaves the drive as it was:
 
 ```text
- a: 0412 runs to its end first · n: 0412 stops where it is, on its branch
- stop the drive?  a after this issue · n now · k keep going
- ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours        09:43
+  stop? a: 0412 runs to its end, then the drive stops · n: stop now, 0412 saved on its branch · k: keep going
+  a after this issue   n stop now   k keep going
 ```
 
-After `a`. The bar says what is pending, and both ways out are still on the key bar:
+What is the person's, opened with `y`. It acts on nothing; Enter opens the newest run of the group selected and Esc goes back:
 
 ```text
-n stop now  k keep going  y yours  ? help
- ▸ working 15m · stops after 0412   4/9 · 1 landed   ! 2 yours            09:44
-```
+  abcd drain  yours > 2
 
-The yours window, opened with `y` over either view. The drive runs on underneath. Its two ids are invented samples and name no record:
+  ! Decisions  1
+     └─ trust rule    1
+        abcd drain --show decision
+  ✗ Stuck      1
+     abcd iss-2611301339470266
 
-```text
-┌─ yours · 2 ──────────────────────────────────────────────────┐
-│ ! iss-2611301204110007                                       │
-│   The intake page loses its filter                           │
-│   decide what the filter keeps, then queue the issue again   │
-│   abcd decide "<what the filter keeps>"                      │
-│                                                              │
-│ ! iss-2611301339470266                                       │
-│   The guard reads a linked folder                            │
-│   fix the path the security reviewer found, then build it    │
-│   abcd build iss-2611301339470266                            │
-│                                                              │
-│ RET open · w copy the command · esc close                    │
-└──────────────────────────────────────────────────────────────┘
-```
-
-The full-screen view, opened with `f`, at 90 columns: a title bar with what has happened since the person last looked, the list and the quick view of the highlighted row, the key bar and the same status bar. Its ids are invented samples and name no record:
-
-```text
- abcd drain                                          since 09:20: 1 landed, 1 handed back
-┌─ runs 9 ───────────────────────────────┬─ 0007 ────────────────────────────────────────┐
-│ needs you · 2, 1 new                   │ ! needs you: decide what the filter keeps,    │
-│   ! The intake page loses its filter   │   then queue the issue again                  │
-│     a decision on the filter           │   abcd decide "<what the filter keeps>"       │
-│ ● ! The guard reads a linked folder    │                                               │
-│     a look at a security finding       │ iss-2611301204110007                          │
-│ running · 1                            │ The intake page loses its filter              │
-│   ▸ 0412 A stale lock blo…  implement  │                                               │
-│ queued · 5                             │ handed back before its lane opened: needs a   │
-│   ◦ 0733 The dry run prints records    │ decision record                               │
-│   ◦ 0951 The changelog skips a revert  │                                               │
-│ done · 1, 1 new                        │ latest                                        │
-│ ● ✓ The board cuts a long title mid-w… │ 09:29 ! handed back before its lane opened    │
-│     PR #1811: landed in 28m, 1 retry   │                                               │
-└────────────────────────────────────────┴───────────────────────────────────────────────┘
-RET open  esc inline  TAB pane  C-s find  / filter  w copy  y yours  ? help
- ▸ working 14m   4/9 · 1 landed · 1 in hand · 5 queued   ! 2 yours                  09:43
+  ⏎ open one  ⎋ back
 ```
 
 A headless run, as the app that started it reads it, one JSON value a line (two of the messages, shortened; the id is an invented sample and names no record):
@@ -123,27 +93,25 @@ lab-261121165511-eb3da77 found two things this record had wrong or open. It said
 ### What a person does
 
 - Presses `q` and answers the question, to stop the drive after the issue in hand or now.
-- Presses `y` to see what is waiting for them, and `w` to copy a command.
-- Presses `f` to read the whole drive, moves with the arrows, goes in with Enter and back with Esc.
-- Presses `a` to change the look, or `?` for every key.
+- Presses `y` to see what is waiting for them, moves with the arrows, opens a run with Enter and goes back with Esc.
+- Starts the drive with `--accessible` to choose its look.
 - Starts the run headless when an app, and not a terminal, is to show it.
 
 ### What a person sees
 
-- A key bar that names the keys that work where they are, and a question before any stop.
-- Two windows, help and yours, over either view.
-- A full-screen list of every issue of the drive, grouped as needs you, running, waiting, queued and done, with a quick view, a timeline, the stages and the findings.
+- A board of the runs in hand and those that ended in the last hour, a key line that names the keys that work where they are, and a question before any stop.
+- What is theirs, grouped by kind, and one run's detail, each one key away.
 - In an app connected to a headless run: the same state, the same lanes, the same events and the same stops.
 
 ### What a person never has to know
 
 - A command or a signal for stopping after the issue in hand.
-- An Emacs or a vi key: the arrows, Enter, Esc and the letters on the key bar are enough, and the other keys are in the help window for those who use them.
+- An Emacs or a vi key: the arrows, Enter, Esc and the letters on the key line are enough.
 - Which process the app talks to, or how.
 
 ## Mechanism
 
-We expect a person to stop a drive after its lane without a lane left to take up, because the stop is asked about on the screen, its two forms are one key apart, and a stray key changes nothing until the question is answered. Shown wrong if people still interrupt the drive twice when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect a person who returns to a drive to learn what happened without the log, because the full-screen view groups every issue by what it needs and marks what is new since they last looked. Shown wrong if they still open the log first. We expect one headless interface to serve both the terminal and an app, because both then read state the loop hands out as typed values and neither reads it back out of sentences. Shown wrong if the terminal interface needs something the headless interface cannot carry.
+We expect a person to stop a drive after its lane without a lane left to take up, because the stop is asked about on the screen, its two forms are one key apart, and a stray key changes nothing until the question is answered. Shown wrong if people still interrupt the drive twice when they mean to stop it after the lane, which the run's record of how each stop was set can count. We expect a person who returns to a drive to learn what happened without the log, because the board shows what landed and ended in the last hour and counts what is theirs. Shown wrong if they still open the log first. We expect one headless interface to serve both the terminal and an app, because both then read state the loop hands out as typed values and neither reads it back out of sentences. Shown wrong if the terminal interface needs something the headless interface cannot carry.
 
 ## Scope Conditions
 
@@ -159,7 +127,8 @@ We expect a person to stop a drive after its lane without a lane left to take up
 
 - The native macOS app itself.
 - A connection from another machine or another account.
-- Answering a held issue from the yours window: picking an answer to a decision, letting the drain take an issue it held by rule, trying a lane again with an answer. The mock draws it and fakes its effect. It is the draft itd-2612021739206355, and the window built here lists, opens and copies.
+- Answering a held issue from the yours view: picking an answer to a decision, letting the drain take an issue it held by rule, trying a lane again with an answer. It is the draft itd-2612021739206355, and the view built here lists and opens.
+- A full view of a drive's history, search, filter and copy, side-by-side panes, a window of every key, a key to change the look, and the terminal's own features (notifications, progress, the window's title, links). They moved on 2026-12-11 to the draft itd-2612111629101711 (decision 15).
 - The state's words and stall rules (itd-2611141610197753).
 - The host status line's row (itd-2611141507299828).
 - The mouse. The wheel moves the selection where the terminal sends it as arrow keys.
@@ -182,7 +151,7 @@ We expect a person to stop a drive after its lane without a lane left to take up
   - Evidence: itd-2610030810370060, criteria B3 and B4.
 - ~~Asking the terminal what it can do~~ moved to itd-2612111629101711 on 2026-12-11 (decision 15, dcn-2612111606591165); the number is kept.
   - Evidence: lab-261121165511-eb3da77, F-6.
-- **Given** an issue title or any other text the drive did not write, **when** it is drawn in a view or a window, put in the window's title, a notification or a link, copied, or sent over the headless interface, **then** it is made safe first, and what is copied is only an id or a command the drive composed.
+- **Given** an issue title or any other text the drive did not write, **when** it is drawn on the board or sent over the headless interface, **then** it is made safe first. (Restated on 2026-12-11: window titles, notifications, links and copying moved to itd-2612111629101711, decision 15.)
   - Evidence: itd-2610030810370060, criterion B7.
 - **Given** a run that an app started in headless mode as its own child process, **when** the app reads the run's standard output and writes to its standard input, one JSON value a line, **then** it can read the state, the progress of the lanes, the lane in hand and every event as typed values, and can set and withdraw the stop after the lane and stop the drive now, with the same effect and the same record as the keys. Nothing but that process's starter can reach the run: the drive opens no socket, writes no token and listens on nothing but its own pipes (decisions 1 and 2).
 - **Given** a headless run and a terminal run of the same recorded fixture, **when** both are read, **then** the state, the lanes and the events agree in every value.
@@ -262,8 +231,8 @@ Decisions 1 and 3 to 6 are the product thinker's, given in the planning intervie
 11. **Control strings carry only what the drive composed or made safe** (planning session, 2026-12-02). A link is put on a pull request's number alone, to the forge the checkout's remote names, over https, its address rebuilt from the remote's host and path alone, so a user or a token the remote carries never reaches the terminal. A notification and the window's title carry the drive's own words, counts and whole ids, and a title only after it is masked and its separators removed. A copy carries a whole id or a command the drive composed, never text an agent or an issue wrote.
 12. **F-2 is fixed in this record** (planning session, 2026-12-02). The earlier scope condition denied that the repository could put a terminal into a mode that delivers one key at a time. lab-261121165511-eb3da77 showed it has had one since 2026-10-03, with a key decoder beside it, and the condition now says so. The keys are built on those pieces and on the key mode the display adds, under the principle of one canonical primitive.
 13. **A stopped drive exits with the mock's codes** (planning session, 2026-12-02; dcn-2612022147133051). 0 for a stop the person chose at the question, after the issue or now, and for a stop after the lane; 130 for an interrupt that stopped the drive now or killed it; 143 on a termination; 129 on a hang-up, a headless client that has gone included. Today every first signal exits 3. The override that exits 3 when the drive held issues back stays ahead of these.
-14. **The plain look writes no escape byte, and a stop there takes the same key twice** (coordinating session, 2026-12-02; dcn-2612022215599599, refined by dcn-2612022238189428). A drive in the plain look reads keys and switches nothing on in the terminal, bracketed paste included. An answer that sets, makes or withdraws a stop counts there only on a second press of the same key, between 100 milliseconds and five seconds after the first. A press that comes sooner, or in the same read, counts with the first as one press and the drive asks again; a press that comes later is a new first press and the drive asks again, so no press is lost. The costs: a second key press for a person in that look, a very fast double tap that is asked again, and a first press that stays pending for five seconds. What remains: an interrupt byte inside pasted text raises the signal as it does today, and a paste over a very slow link could pass the guard. The same two remain in the looks that redraw wherever the terminal has not confirmed bracketed paste, since there a key that sets, makes or withdraws a stop counts only 100 milliseconds or more after the key before it (spc-2611251808081374).
-15. **The terminal half closes against the board, and what the board dropped moves to a draft of its own** (closing session, 2026-12-11; dcn-2612111606591165). The board of runs (dcn-2612080855587672) replaced the inline key bar, the two windows and the full-screen view before any of them reached a person, and the probe of the terminal's features was deleted for want of a caller, so spc-2611251808081374 closed with steps 1 to 3 landed and steps 4 to 9 each saying what of it survives. Criteria 1, 6 and 10 are restated against the board as built: its key line, its yours view, and looks chosen at the start with no key to switch them (dcn-2612080930210919). Criteria 7, 8, 9 and 12, the look key of criterion 10, and the `?` window and the copy key of criteria 1 and 6 move to the draft itd-2612111629101711, which asks for them on top of the board if they are still wanted; they are struck in place so the other criteria keep their numbers. Since the plain look reads no key (0bcbcab4a), the twice-pressed answer of decision 14 has no key to apply to, and an interrupt there acts as criterion 5 says. What it costs: the full view, search, copy and the terminal's features wait on that draft's planning.
+14. **The plain look writes no escape byte, and a stop there takes the same key twice** (coordinating session, 2026-12-02; dcn-2612022215599599, refined by dcn-2612022238189428). A drive in the plain look reads keys and switches nothing on in the terminal, bracketed paste included. An answer that sets, makes or withdraws a stop counts there only on a second press of the same key, between 100 milliseconds and five seconds after the first. A press that comes sooner, or in the same read, counts with the first as one press and the drive asks again; a press that comes later is a new first press and the drive asks again, so no press is lost. The costs: a second key press for a person in that look, a very fast double tap that is asked again, and a first press that stays pending for five seconds. What remains: an interrupt byte inside pasted text raises the signal as it does today, and a paste over a very slow link could pass the guard. The same two remain in the looks that redraw wherever the terminal has not confirmed bracketed paste, since there a key that sets, makes or withdraws a stop counts only 100 milliseconds or more after the key before it (spc-2611251808081374). **Amended 2026-12-11 (decision 15):** the plain look now reads no key (0bcbcab4a), so the twice-pressed answer has nothing to apply to and an interrupt there acts as criterion 5 says; the 100-millisecond guard holds on the board.
+15. **The terminal half closes against the board, and what the board dropped moves to a draft of its own** (closing session, 2026-12-11; dcn-2612111606591165). The board of runs (dcn-2612080855587672) replaced the inline key bar, the two windows and the full-screen view before any of them reached a person, and the probe of the terminal's features was deleted for want of a caller, so spc-2611251808081374 closed with steps 1 to 3 landed and steps 4 to 9 each saying what of it survives. Criteria 1, 6 and 10 are restated against the board as built: its key line, its yours view, and looks chosen at the start with no key to switch them (dcn-2612080930210919). Criteria 7, 8, 9 and 12, the look key of criterion 10, and the `?` window and the copy key of criteria 1 and 6 move to the draft itd-2612111629101711, which asks for them on top of the board if they are still wanted; they are struck in place so the other criteria keep their numbers. Since the plain look reads no key (0bcbcab4a), the twice-pressed answer of decision 14 has no key to apply to, and an interrupt there acts as criterion 5 says; decision 14 carries a note saying so. Criterion 13 is restated to the board and the headless interface. What it costs: the full view, search, copy and the terminal's features wait on that draft's planning.
 
 ## Typed Links
 
