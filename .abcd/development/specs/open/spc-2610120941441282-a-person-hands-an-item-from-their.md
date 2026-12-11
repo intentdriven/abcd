@@ -411,7 +411,6 @@ person sees what code will run; there is no confirmation prompt.
    - packages: scripts/check-wip-source.sh, scripts/check-wip-source-cases.sh, .github/workflows/ci.yml, .abcd/work/rulesets/main-protection.json, internal/core/lint
    - tests: the cases file (a source holding `abcd-wip` at either depth refused; `abcd-wipe/` and `wip/` passed; a diff adding `.abcd/work/cloud-reports/x.md` refused; a clean diff passed); TestWIPGuardJobRunsOnPullRequestAndMergeGroup; TestWIPGuardNeverStoodDown; TestMainProtectionRequiresWIPGuard; zizmor clean
    - the person's act, after the job is on the default branch: apply the ruleset to GitHub, then open a throwaway pull request from `test/abcd-wip/iss-0000000000000000` and see `wip-guard` refuse it; close it unmerged
-   - landed: 98db6887f
 8. The hand-back and the report (**build-alone**)
    - criteria: C6
    - needs: 2
