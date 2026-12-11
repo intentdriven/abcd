@@ -79,10 +79,12 @@ Out of scope, recorded elsewhere: The landing classes, the admitting evidence wr
 1. The store, the drain's hand-backs and judgements and the merge gate's decisions recorded as they happen, with hand-backs per pull request in the summary
    - packages: internal/core/spotcheck/store.go, internal/core/claim/remote.go, internal/core/implement/loop/drain.go, internal/core/implement/loop/drain_decide.go, internal/core/implement/loop/handback.go, internal/core/implement/loop/land.go, internal/core/landing/land.go, internal/core/landing/facilitator.go, internal/surface/cli/drain.go, commands/drain.md, .abcd/development/brief/04-surfaces/35-drain.md
    - tests: internal/core/spotcheck/store_test.go, internal/core/claim/remote_test.go, internal/core/implement/loop/drain_handbacks_perpr_test.go, internal/core/implement/loop/drain_spotcheck_records_test.go, internal/core/implement/loop/land_spotcheck_test.go, internal/core/landing/land_spotcheck_test.go, internal/surface/cli/drain_counts_surface_test.go
+   - landed: 1edbcec1f
 2. The window, the beacon and the draw at the three observing sites. This step waits for itd-2610301850454860 to ship, since its reader supplies two of the four groups; steps 1 and 4 do not. It opens by adding the one dependency (`go get github.com/cloudflare/circl@v1.6.3`, then `go mod tidy`), reports every line added to `go.mod` and `go.sum`, and runs `TestBeaconVerify` before anything else is written, so a vector that fails stops the step at once; the `ACKNOWLEDGEMENTS.md` entries for circl and drand land in this step's change.
    - needs: 1
    - packages: go.mod, go.sum, ACKNOWLEDGEMENTS.md, internal/core/spotcheck/config.go, internal/core/spotcheck/window.go, internal/core/spotcheck/beacon.go, internal/core/spotcheck/groups.go, internal/core/spotcheck/draw.go, internal/core/spotcheck/size.go, internal/core/implement/loop/land.go, internal/core/implement/loop/drain.go, internal/core/landing/land.go, commands/land.md, commands/build.md, commands/implement.md, .abcd/development/brief/04-surfaces/38-land.md, .abcd/development/brief/04-surfaces/27-implement.md, .abcd/development/brief/02-constraints/03-invariants.md, .abcd/development/brief/05-internals/03-configuration.md
    - tests: internal/core/spotcheck/config_test.go, internal/core/spotcheck/window_test.go, internal/core/spotcheck/beacon_test.go, internal/core/spotcheck/groups_test.go, internal/core/spotcheck/draw_test.go, internal/core/spotcheck/size_test.go, internal/core/implement/loop/land_spotcheck_test.go, internal/core/landing/land_spotcheck_test.go
+   - landed: acf47cd23
 3. The review lane: cards, the sitting, judgements, findings and the closing statement, through `abcd spotcheck` and its page
    - needs: 2
    - packages: internal/core/spotcheck/card.go, internal/core/spotcheck/judge.go, internal/core/spotcheck/statement.go, internal/core/surface/manifest.go, internal/surface/cli/cli.go, internal/surface/cli/spotcheck.go, commands/spotcheck.md, .abcd/development/brief/04-surfaces/README.md, .abcd/development/brief/04-surfaces/43-spotcheck.md, .abcd/development/release/surface.json
@@ -90,6 +92,7 @@ Out of scope, recorded elsewhere: The landing classes, the admitting evidence wr
 4. A model other than the writer's reviews every change, both named
    - packages: internal/core/implement/loop/validate.go, internal/core/implement/loop/reviewset.go, internal/core/implement/loop/state.go, internal/core/implement/loop/receipt.go, internal/core/landing/prbody.go, internal/surface/cli/build.go
    - tests: internal/core/implement/loop/validate_other_model_test.go, internal/surface/cli/build_reviewset_surface_test.go
+   - landed: 6f57b2167
 5. The board's row, and the proof that nothing waits for the queue
    - needs: 3
    - packages: internal/core/board/board.go, internal/surface/cli/board.go, internal/surface/cli/board_view.go
