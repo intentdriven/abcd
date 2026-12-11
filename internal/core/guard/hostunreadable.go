@@ -323,16 +323,39 @@ func dollarBraceAt(line string, i int) int {
 
 // dollarThen is the index of the byte b that follows the `$` at line[i] as
 // bash reads it, past the backslash-newlines it drops (`$\⏎(` is `$(`), or
-// -1 when line[i] is not a `$` or b does not follow it.
+// -1 when line[i] is not a `$` or b does not follow it. A `$` that closes a
+// `$$` opens nothing (pidSecond).
 func dollarThen(line string, i int, b byte) int {
 	if i >= len(line) || line[i] != '$' {
 		return -1
 	}
 	k := pastJoins(line, i+1)
-	if k < len(line) && line[k] == b {
+	if k < len(line) && line[k] == b && !pidSecond(line, i) {
 		return k
 	}
 	return -1
+}
+
+// pidSecond reports whether the `$` at line[i] is the second of a `$$`, the
+// shell's pid, which bash and zsh read before whatever follows it: `$$'…'`
+// is the pid and a plain single-quoted string, never a `$` and an ANSI-C
+// string, so its `\'` does not carry the string on; `$${X}` is the pid and
+// the text `{X}` (dcn-2612111956572203). The `$`s before it, past the
+// backslash-newlines bash drops, pair from the first one no backslash
+// escapes: `\$$'…'` is a `$` and an ANSI-C string, `$$$'…'` the pid and one.
+// It is asked only where the byte after the `$` already matched, so a run of
+// `$`s is walked once for each byte that ends one.
+func pidSecond(line string, i int) bool {
+	n := 0
+	for p := i - 1; ; p-- {
+		for p >= 1 && line[p] == '\n' && line[p-1] == '\\' && !escapedAt(line, p-1) {
+			p -= 2
+		}
+		if p < 0 || line[p] != '$' || escapedAt(line, p) {
+			return n%2 == 1
+		}
+		n++
+	}
 }
 
 // dollarArithAt is the index of the first `(` of a `$((` whose `$` is
