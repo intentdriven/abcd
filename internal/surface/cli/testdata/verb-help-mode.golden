@@ -1,0 +1,20 @@
+
+  abcd mode help
+
+  Print or set whose answer the agent loop is waiting on
+
+  Usage
+    abcd mode [<state>] [flags]
+    abcd mode <command> [flags]
+
+  Commands
+    autonomous  Record that the person is away and sessions work on, until a…
+    back        End the away mode, printing what was queued and recorded one…
+    queue       Queue one step for the person's return while away, or list the…
+
+  Flags
+    -h, --help  This help
+    --list      List the steps queued for the person's return, oldest first…
+    --json      Machine-readable JSON
+
+  Run abcd explain mode

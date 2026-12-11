@@ -452,7 +452,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			st.Dir = fsutil.DisplayPath(st.Dir)
 			ver := core.NewVersion()
 			peersLine, worktreesLine := boardScan(cwd, cmd.ErrOrStderr())
-			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr()), InUse: boardInUse(cwd)}
+			bo := boardOutput{StatusInfo: st, View: viewName(view), Version: ver.Version, Statusline: boardPresence(cwd, cmd.ErrOrStderr()), Peers: peersLine, Worktrees: worktreesLine, Inbox: boardInbox(cmd.ErrOrStderr()), Oracle: boardOracle(cwd, cmd.ErrOrStderr()), Reviews: boardReviews(cwd, cmd.ErrOrStderr()), Status: boardStatus(cwd, cmd.ErrOrStderr()), Facilitator: readBoardFacilitator(cwd), Bumps: boardBumps(cwd, cmd.ErrOrStderr()), Findings: boardFindings(cwd, cmd.ErrOrStderr()), CILimits: boardCILimits(cwd, cmd.ErrOrStderr()), Drive: boardDrive(cwd, cmd.ErrOrStderr()), InUse: boardInUse(cwd)}
 			// One renderer draws both views in both forms; the surface reads
 			// the window, the colour rung and the locale and hands them in
 			// (spc-2610031844142274). In a pipe the board is drawn at Mono and
@@ -5346,14 +5346,28 @@ func runAhoyIdentity(cmd *cobra.Command, cwd string) error {
 
 // runAhoyRemote is `ahoy --remote`, abcd's remote config READ for a managed repo
 // (itd-153): it reports GitHub's native secret-scanning toggles and what an
-// apply would change, and contacts nothing else.
+// apply would change, and changes nothing on the remote.
+//
+// Beside the settings it reads the CI time limits (iss-2612060929398072): each
+// test job's measured durations against the first limit it would meet, the
+// warning while there is still room, and any raise the envelope allows, which
+// it prints and never applies. The reading is kept in the local tier for the
+// bare board, the one file the read writes.
 func runAhoyRemote(cmd *cobra.Command, cwd string, asJSON bool) error {
 	res, err := ahoy.RemoteRead(cwd)
 	if err != nil {
 		return err
 	}
-	return render(cmd.OutOrStdout(), asJSON, res, func(w io.Writer) {
+	out := remoteReadOutput{RemoteResult: res}
+	// A read the gates refused (no managed checkout, no GitHub origin) asks
+	// the forge nothing more.
+	if res.Status != "refused" {
+		out.CILimits = ciLimitsRead(cmd.Context(), cwd)
+		keepCILimits(cwd, out.CILimits, cmd.ErrOrStderr())
+	}
+	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) {
 		renderRemoteResult(w, "abcd ahoy --remote", res)
+		renderCILimits(w, out.CILimits)
 	})
 }
 

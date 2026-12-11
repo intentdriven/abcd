@@ -39,6 +39,9 @@ type ScheduledRun struct {
 	ID         int64
 	Event      string
 	HeadSHA    string
+	// HeadBranch is the branch the run ran on, read by PassedRuns: a merge
+	// queue's run is on one of the queue's own branches.
+	HeadBranch string
 }
 
 // runPendingStatuses are the statuses of a run not yet completed. A run whose
@@ -203,12 +206,20 @@ const (
 // RunJob is one job of a run as the forge reports it: its conclusion, the
 // labels it asked a runner by, and whether a runner took it. A job GitHub never
 // gave a runner ("was not acquired by Runner") carries no runner's number or
-// name and ran no step.
+// name and ran no step. Its name and when it started and ended are what a
+// job's duration is read from (iss-2612060929398072); a time the forge gave
+// none for, or none in the shape of a time, is the zero time.
 type RunJob struct {
 	Conclusion string
 	Labels     []string
 	Runner     bool
+	Name       string
+	Started    time.Time
+	Completed  time.Time
 }
+
+// maxJobName bounds a job's name as it is read: a name is compared and shown.
+const maxJobName = 256
 
 // RunJobs asks the forge for the jobs of run runID, from its latest attempt, in
 // the repository origin names at cwd (GET
@@ -237,6 +248,9 @@ func RunJobs(ctx context.Context, cwd string, runID int64) ([]RunJob, error) {
 		Jobs  *[]struct {
 			Status     string            `json:"status"`
 			Conclusion string            `json:"conclusion"`
+			Name       string            `json:"name"`
+			StartedAt  string            `json:"started_at"`
+			Completed  string            `json:"completed_at"`
 			Labels     []string          `json:"labels"`
 			RunnerID   *int64            `json:"runner_id"`
 			RunnerName *string           `json:"runner_name"`
@@ -263,8 +277,21 @@ func RunJobs(ctx context.Context, cwd string, runID int64) ([]RunJob, error) {
 		if len(j.Labels) > maxJobLabels || slices.ContainsFunc(j.Labels, func(l string) bool { return len(l) > maxJobLabel }) {
 			return nil, fmt.Errorf("the forge listed a job with more labels, or longer ones, than a runner is asked by")
 		}
+		if len(j.Name) > maxJobName {
+			return nil, fmt.Errorf("the forge listed a job with a name longer than %d bytes", maxJobName)
+		}
 		runner := (j.RunnerID != nil && *j.RunnerID > 0) || (j.RunnerName != nil && *j.RunnerName != "") || len(j.Steps) > 0
-		jobs = append(jobs, RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: runner})
+		jobs = append(jobs, RunJob{Conclusion: j.Conclusion, Labels: j.Labels, Runner: runner, Name: j.Name,
+			Started: timeOrZero(j.StartedAt), Completed: timeOrZero(j.Completed)})
 	}
 	return jobs, nil
+}
+
+// timeOrZero reads an RFC 3339 time, the zero time when s is not one.
+func timeOrZero(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
 }

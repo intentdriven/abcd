@@ -2661,7 +2661,8 @@ Print how to call one command, from the binary that runs it: its sentence, its u
 line, each flag with its type, its allowed values, its default and whether it is
 required, the flags it inherits, each filled-in input it reads with that input's
 schema version, its worked example, what usually follows its success and its
-sub-commands, in at most 40 lines.
+sub-commands, in at most 40 lines; each flag's line carries its whole help, and
+under About: follows the command's long help, which its own --help leaves out.
 A hidden command is answered too, marked (hidden) on its first line.
 
 --input <flag> prints one input's schema version, its fields and an example that
@@ -4144,8 +4145,10 @@ by a canary agent the lead runs and reports with `probe --model ok|fail` — the
 lead's own turn running is not proof. The outage ends when every service down is
 proven back, and `report` lists each outage with its minutes and what was retried.
 
-Bare `abcd implement outage` is read-only: the outage in force, the services down,
-when the next probe is due and who holds it. It creates nothing.
+Bare `abcd implement outage` is read-only: the outage in force, the services down
+and since when, the probes, when the next one is due and the moves waiting on the
+connection; --json carries who holds the probe, what noticed the outage and each
+probe. It creates nothing.
 
 **Example:**
 
@@ -4501,7 +4504,7 @@ abcd implement status
 
 Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.
 
-**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
 
 Perform the run's next move, write the state, and exit. At a stage that hands work to
 an agent, the result names the agent to start, the brief it is handed and the path its
@@ -4771,14 +4774,18 @@ counts per lane: a lane's landing opens at most two fix rounds; a third failure 
 refused for a person. The drive notes its own preflight's failures the same way, but
 only a preflight that ran and failed.
 
---run names the run; without it, the one run in progress in this checkout. Exit 2 on a
-refusal, exit 3 on a pause or a locked run state.
+--run names the run; without it, the one run in progress in this checkout. The text is a
+summary: what the step did, the lanes it found blocked, the paths an agent's brief,
+receipt and a discard's bundle are at, and the command to run next; --full prints the
+whole result instead (the routes, fallbacks, retries, checkpoints and next steps), and
+--json the result itself. Exit 2 on a refusal, exit 3 on a pause or a locked run state.
 
 **Flags:**
 
 ```
       --accept-config-change[=true|false]   accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
+      --full[=true|false]                   print the whole result instead of the summary
       --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside
@@ -7016,10 +7023,10 @@ Queue one step for the person's return, while the away mode holds: an act only
 the person may approve, which a session queues instead of asking, then carries on
 with other work. `abcd mode back` prints each queued step on one line.
 
-Bare `abcd mode queue` lists the steps queued in a record not yet ended, one per
-line, oldest first, and writes nothing: the away mode holds as before. With no
-record, or one already ended, it prints nothing. With --json it carries the count
-and the steps.
+Bare `abcd mode queue` counts the steps queued in a record not yet ended and lists
+them, one per line, oldest first, and writes nothing: the away mode holds as
+before. With no record, or one already ended, it counts none. With --json it
+carries the count and the steps.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
 empty step or one over 500 characters, and when the queue is full (it is never

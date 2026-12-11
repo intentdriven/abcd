@@ -776,7 +776,7 @@ func TestImplementLoadWaitNamesANarrowRunsHolders(t *testing.T) {
 
 // TestImplementLoadHelpNamesTheNarrowGate: the verb's own help says it.
 func TestImplementLoadHelpNamesTheNarrowGate(t *testing.T) {
-	_, out, _ := implementCLI(t, "implement", "load", "--help")
+	_, out, _ := implementCLI(t, "explain", "implement", "load")
 	for _, want := range []string{implement.NarrowRunsKey, "narrow run"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("help lacks %q", want)
@@ -815,7 +815,7 @@ func TestImplementLoadHelpNamesEachLineTheWaiterSays(t *testing.T) {
 // names the refusal of a home inside another working tree beside the symlinked
 // one, and says a release reservation is never renewed (iss-2610252211480171).
 func TestImplementLoadHelpSaysWhatTheVerbDoes(t *testing.T) {
-	_, out, _ := implementCLI(t, "implement", "load", "--help")
+	_, out, _ := implementCLI(t, "explain", "implement", "load")
 	help := strings.Join(strings.Fields(out), " ")
 	for _, want := range []string{
 		"Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",

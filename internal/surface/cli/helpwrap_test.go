@@ -7,23 +7,6 @@ import (
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
-// TestVerbHelpFitsEightyColumns: a verb's help, which a bare group verb no
-// longer prints but --help still does, folds every line within 80 columns,
-// the global --json flag's description (once 242 columns) under its column.
-func TestVerbHelpFitsEightyColumns(t *testing.T) {
-	for _, path := range [][]string{{"docs"}, {"history"}, {"guard"}, {"disembark"}, {"scribe"}, {"ideate"}, {"history", "staged"}} {
-		help := helpOf(t, NewRootCommand, path)
-		for _, l := range strings.Split(help, "\n") {
-			if w := textwidth.Columns(l); w > helpWidth {
-				t.Errorf("abcd %s --help: %d columns: %q", strings.Join(path, " "), w, l)
-			}
-		}
-		if !strings.Contains(help, "\n                            {\"abcd\":\"error\"") {
-			t.Errorf("abcd %s --help does not fold the --json flag under its description:\n%s", strings.Join(path, " "), help)
-		}
-	}
-}
-
 // TestWrapHelpLine: a line within the width is left alone; a wider one folds
 // at a word, its continuations under an entry's description, or under its own
 // indent when it has no entry column.

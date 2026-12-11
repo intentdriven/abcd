@@ -18,7 +18,7 @@ func TestHistorySeparationHelpNamesItsWritesAndRefusal(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"history", "separation", "--help"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"explain", "history", "separation"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("history separation --help exited %d: %s", code, stderr.String())
 	}
 	help := stdout.String()
@@ -46,7 +46,7 @@ func TestHistorySeparationHelpNamesItsWritesAndRefusal(t *testing.T) {
 // reaches the network when invoked.
 func TestUpdateCheckHelpClaimsNoMonopolyOnTheNetwork(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"update", "--help"}, &stdout, &stderr); code != 0 {
+	if code := Run([]string{"explain", "update"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("update --help exited %d: %s", code, stderr.String())
 	}
 	help := strings.Join(strings.Fields(stdout.String()), " ") // the help folds within 80 columns

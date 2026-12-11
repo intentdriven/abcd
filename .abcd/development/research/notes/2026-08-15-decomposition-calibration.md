@@ -3244,3 +3244,21 @@ The proposal: an account blocked by another's reservation asks the holder, throu
 Verdict: SPLIT. Typed links: builds on itd-2609151838312703 and itd-2609091034175565. No reversal is flagged: decision 14 of itd-2609151838312703, that only a verb whose job is a fetch fetches announcements, stands, and the fetch is added to a verb's meaning rather than to a hook.
 
 Grade: the filed draft named the hooks as the carrier that would bring the request to the holder; the plan's read of the record (itd-2609151838312703 decision 14, invariant 7, `PromptNotes` reading from disk) moved that to the fetch every reservation act already makes, so the first routing's implied hook change did not survive. The trust-rule row was added by the plan; the capability row survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+## 2026-12-10: a person assigns each role to any route and model class, per context (confirmed by the person)
+
+The proposal: a person places the builder, the reviewers and every other role on any subscription harness or API provider, at any model class, separately for the drive, `abcd build` and a session's own sub-agents, with abcd coordinating.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| each role takes a route and a class per context, and a read view shows the effective table | capability | itd-2612100728152309 |
+| only the person's own layer may make a route spend money | trust rule | adr-2612100728170293 and brief invariant 33 |
+| every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | trust rule | adr-2612100728177286, extending adr-2612081326465073 |
+| the budget, the cap raise and spend metrics | capability | itd-2611011230226453, itd-2611012123486967 and the draft itd-2612100702043707, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| Antigravity, Vertex and Codex runners and kinds | capability | itd-2612081252093459, itd-2612081243126597, Codex owed |
+| a builder on an API-only model | capability | the draft itd-2612100707088457, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| roles name a need, never a vendor; a fallback is evidence | stance | held |
+| one resolver section for roles, routes, classes and contexts | plumbing | the brief's configuration chapter, at planning |
+
+Verdict: SPLIT. Typed links: builds on itd-2609081951381895, itd-166 and itd-2611101419006280, with an advisory reversal flag on the last one's decision 7; related to itd-2609170822093401, whose tier half this may supersede, for the product thinker to confirm.
+
+Grade: the routing survey of 2026-12-10 proposed the table with a third trust rule for reviewer independence, a key-route budget amendment and two stance principles. The person confirmed one umbrella intent, the spend ADR with its invariant and the guard ADR (dcn-2612100728080195); the reviewer-independence rule and the stances were held, and the budget stayed with itd-2611011230226453. The guard rule's invariant was not asked for. The capability row survived unchanged.
