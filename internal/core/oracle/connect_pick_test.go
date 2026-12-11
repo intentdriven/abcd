@@ -169,7 +169,8 @@ func TestConnectNeverOffersAnIdValidModelRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	if !reflect.DeepEqual(offered, []string{"vendor/ok-1", "~vendor/ok-2:free"}) {
+	// Newest first: with no creation dates, the higher version number leads.
+	if !reflect.DeepEqual(offered, []string{"~vendor/ok-2:free", "vendor/ok-1"}) {
 		t.Fatalf("the picker was offered %q", offered)
 	}
 	for _, id := range offered {
