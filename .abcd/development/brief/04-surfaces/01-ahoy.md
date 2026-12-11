@@ -258,17 +258,49 @@ listing and the shell history, the install prompter echoes every answer into its
 transcript, and a host's question tool would put it in an agent's context. Piped,
 it is read whole; at a terminal it is read on hidden input, echo off, after one
 line naming the provider, and an interrupt during the paste restores the
-terminal and writes nothing. For the same reason the walkthrough is this
+terminal and writes nothing. White space at either end of the key, which a
+paste or a pipe carries, is trimmed and said in one grey line; white space
+inside it is still refused (iss-2612111650057157). With the keychain chosen
+and an item already saved there under the provider's name, a terminal setup
+asks for no key: it uses the saved one, says it is saved, and asks for a fresh
+paste only when the service refuses it. For the same reason the walkthrough is this
 sub-verb, which the person runs, rather than a question the install pass asks:
 declining is not running it, and changes nothing.
 
 Run at a terminal with no model named, an OpenAI-compatible setup lists the service's models
 with the key it holds (one request to the service's model list, which follows
 no redirect and gives up after ten seconds), offers the names abcd accepts as
-model identifiers in the plain-Terminal list, typing part of a name to narrow
-it, and verifies the model picked with one real completion before anything is
-written; a list is never taken as the verification. Off a terminal, a setup
-with no model named is refused.
+model identifiers that produce text where the list says so, the five newest
+first (by the list's creation date, else the version numbers in the names,
+else the service's order) and a last row that opens the whole list, typing
+part of a name to narrow it, and verifies the model picked with one real
+completion before anything is written; a list is never taken as the
+verification. Off a terminal, a setup with no model named is refused.
+
+At a terminal the setup asks only for what was not given, one step a screen:
+the kind of service, its name, the project and location or the address, where
+the key lives, the key, the model, and the uses. Each screen draws the answers
+so far as a grey tree above the question, a value given on the command line
+marked with where it came from, and the step being asked in blue; going back
+returns to the step asked before with the later answers kept, and going back
+from the first cancels with nothing written. Keys typed ahead are dropped as
+each question appears, and ENTER is ignored for its first 300 ms, so
+a burst of ENTERs answers one question. A verification refused for its model
+asks for another model, and one refused for its key asks for the key again,
+every other answer kept; off a terminal either refusal ends the setup naming
+the model and the address asked.
+
+After the verification the setup asks what the provider should do: cold
+readings, intent audits, release notes and the drain's checks, any number of
+them or none. Each use chosen routes its agents or judgement to the provider
+and the model verified, written into the machine's configuration by the same
+writer as the block; a use left unchosen loses the routes that pointed at this
+provider. A provider that holds a key is offered only the uses ruling DR5 lets
+it take, so intent audits and release notes go to a keyless provider alone.
+The setup ends on a short screen (iss-2612111654587344): the provider ready,
+which model answered and how fast, one line per use, and the command that
+changes the uses later, which on a provider already configured changes its
+uses alone, with no key asked and no call made.
 
 A setup of the `vertex` kind (Gemini on Vertex AI reached with a Vertex API
 key, itd-2612081243126597) takes the Google Cloud project and a
@@ -276,9 +308,12 @@ location, `global` unless named, in place of the base URL, and derives the
 address from them: Vertex's global address for `global`, and the location's
 regional address otherwise. A multi-region location is refused, naming the
 base URL route that sets it up; a gateway's base URL is taken in place of
-the project and the location, never beside them. That kind lists no models, so
-its model is required wherever the setup runs and is refused before the key is
-asked; a setup with no key, one that sets stream usage either way, and the
+the project and the location, never beside them. That kind lists no models
+for a key (Vertex's express mode documents only content generation and token
+counting for one,
+https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference),
+so at a terminal its model is typed, saying why, and off one it is required and
+refused before the key is asked; a setup with no key, one that sets stream usage either way, and the
 guided form are refused. The one verification call asks the first model
 for sixteen tokens, and the block is written with its kind, `"api": "vertex"`,
 only when it succeeds. The board names a block's kind beside its name when the
@@ -1987,6 +2022,7 @@ Sub-verbs: none.
 | `--project` | string |
 | `--resume` | string |
 | `--stream-usage` | bool |
+| `--use` | string |
 
 ### `abcd ahoy credential`
 

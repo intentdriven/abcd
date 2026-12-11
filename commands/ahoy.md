@@ -1790,9 +1790,15 @@ marking one: `external` takes `--env <VARIABLE>` or
 `--file ~/<file>.json --field <dotted.field>` (abcd keeps only where the key
 is); `abcd` and `keychain` take the key piped in on stdin from a file or a
 variable, or, when the person runs the command in a terminal, pasted on hidden
-input: abcd prints one line on stderr, "Paste the key for <provider> and press
-Enter. It is not shown.", and reads the key with echo off. An empty paste is
-refused as an empty pipe is. It verifies the provider with a call to the first model listed,
+input: abcd prints one line on stderr, "Paste the key for <provider>, then
+Enter. It is never shown.", and reads the key with echo off. White space a
+paste or a pipe carries at either end of the key is trimmed, and one grey line
+says so; white space inside the key is still refused. An empty paste is
+refused as an empty pipe is. At a terminal, with the keychain chosen and an
+item already saved there under the provider's name (a setup whose
+configuration was removed by hand leaves one), no key is asked for: the Key
+row reads `saved · in macOS keychain`, the saved key is the one listed with
+and verified, and a refusal of it asks for a fresh paste as below. It verifies the provider with a call to the first model listed,
 asked once more on the usage refusal below, and only when the verification succeeds keeps the key in that home and writes the
 provider block (the base URL, the key's name and the models, the allowlist)
 into `~/.abcd.noindex/config.json`. Nothing goes into the repository or the harness's
@@ -1854,8 +1860,12 @@ https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`
 in place of `--project` and `--location`, which keeps the verification call. A
 gateway in front of Vertex is given with `--base-url` in place of `--project`
 and `--location`, never beside them, and must be of a Vertex address's shape.
-`--model` is required (the kind lists no models, so no list is offered at a
-terminal) and is refused before the key is asked; `--home none`,
+Vertex's express mode documents no model list for an API key: its reference
+(https://docs.cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/vertex-ai-express-mode-api-reference)
+names `generateContent`, `streamGenerateContent` and `countTokens` and nothing
+that lists models. So at a terminal the model is typed, under one grey line
+that says the service lists no models for a key, and off a terminal `--model`
+is required and refused before the key is asked; `--home none`,
 `--stream-usage` and `--guide` are refused. The key is read and kept exactly
 as above; the one verification call asks the first model for sixteen tokens,
 and the block is written with `"api": "vertex"` only when it succeeds. Relay
@@ -1865,18 +1875,59 @@ works for every model and location the person means to use is theirs to
 check. The `--providers` board shows such a block with `(api vertex)` after its
 name; an OpenAI-compatible block carries no mark.
 
-Run in a terminal (stdin, stdout and stderr all terminals) with no `--model`,
-the command lists the service's models with the key it holds: the pasted key,
-the value the `external` pointer names, or none for `--home none`. The list is
-one request to the service's model list, which follows no redirect and gives
-up after ten seconds. Only the names abcd accepts as model identifiers are
-offered, in the plain-Terminal list, typing part of a name to narrow it, and
-the model picked is verified with one real completion before anything is
-written; a list is never taken as the verification. A list that cannot be
-read, a list with no usable name, decide later, and a completion that fails
-each write nothing and say which; Ctrl-C at the list exits 130 with nothing
-written. Off a terminal, a run with no `--model` is refused, naming both ways
-on: `--model`, or running the command in a terminal to pick there.
+Run in a terminal (stdin, stdout and stderr all terminals), the command asks
+only for what its flags leave out, in this order: the kind of service, its
+name, the project and location (Vertex) or the address (OpenAI-compatible),
+where the key lives, the key, the model, and what the provider is used for.
+Every screen draws the answers so far as a grey tree above the question, a
+value a flag gave with the flag beside it, and the step being asked in blue. A
+choice is the arrow-key list (↑↓ to move, ENTER to choose, typing to narrow,
+and a row to type another value), a text a typed line, the key hidden. ESC
+goes back to the step asked before, the later answers kept; at the first step
+asked it cancels, and nothing is written. Keys typed ahead are dropped as
+each question appears, and ENTER is ignored for its first 300 ms, so a burst
+of ENTERs answers one question, not several.
+
+With no `--model`, the command lists the service's models with the key it
+holds (the pasted key, the value the `external` pointer names, or none for
+`--home none`) under a spinner. The list is one request to the service's model
+list, which follows no redirect and gives up after ten seconds. Only the names
+abcd accepts as model identifiers are offered, and of those only the ones that
+produce text where the list says (`architecture.output_modalities`). The list
+opens on the five newest, by the list's `created` date where it gives one,
+else by the version numbers in the names, else in the service's order, with a
+last row, "All models (N)…", that opens the whole list. The model picked is
+verified with one real completion before anything is written; a list is never
+taken as the verification. A list that cannot be read, a list with no usable
+name, decide later, and a completion that fails each write nothing and say
+which; Ctrl-C at the list exits 130 with nothing written. Off a terminal, a run
+with no `--model` is refused, naming both ways on: `--model`, or running the
+command in a terminal to pick there.
+
+At a terminal, a verification the service refuses for its model (HTTP 404)
+says the model is not available there and asks for another, the key and every
+other answer kept; one refused for its key (HTTP 401 or 403, or Vertex's 400
+`API_KEY_INVALID`) asks for the key again, the rest kept. Off a terminal either
+refusal ends the run, naming the model and the address asked, and nothing is
+written.
+
+After the verification, the command asks "What should <provider> do?", a list
+where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
+cold readings (`oracle.roles.cold-reading-*`), intent audits
+(`oracle.roles.intent-auditor`), release notes
+(`oracle.roles.release-changelog-composer`) and the drain's checks
+(`oracle.judgements.eligibility-residual`). Each use ticked sets its routes in
+`~/.abcd.noindex/config.json` to `<provider>/<model>`; a use left unticked
+loses the routes that pointed at this provider. A provider that holds a key is
+offered only the uses its routes can take: a keyed route takes only
+self-contained agents, so intent audits and release notes are offered to a
+provider set up with `--home none` alone. The end screen says the provider is
+ready, which model answered and how fast, one line per use, and the
+`--use` command that changes them; ESC there goes back to the uses, the ticks
+kept, and the file always matches the screen the run ends on. `--use <list>`
+(`readings`, `audits`, `notes`, `drain`, comma-separated; `none` clears them)
+answers the step without asking, and on a provider already configured changes
+only its uses: no key is asked and no call is made.
 
 The key is read from stdin and nowhere else: piped, or at a terminal on hidden
 input, never echoed. Ctrl-C during the paste exits 130, the terminal restored
@@ -1884,7 +1935,8 @@ and nothing written. **Never ask the person for the key and never pass it
 yourself**: it would enter this conversation. Give them the command to run in
 their own terminal, where they paste the key on hidden input or pipe it in from
 a file or a variable they hold, and relay the result — `verified` (the provider, the model asked for, the model
-it reported and the credential's name), `stream_usage` and `stream_usage_note` when present, each `wrote` path, and `dispatch`. A
+it reported and the credential's name), `answered_ms`, `stream_usage` and `stream_usage_note` when present, each `wrote` path,
+`uses_set` when a use was written, and `dispatch`. A
 route the configuration read skips is named on stderr, in the text and the JSON
 form alike, and the setup stands: relay that line too.
 
