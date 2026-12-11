@@ -239,7 +239,7 @@ func TestAddingWritesTheNameAndReasonAndNoPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := ParseList(raw)
+	l, err := parseList(raw)
 	if err != nil || len(l.Tools) != 2 || l.Tools[0] != (Tool{Name: "go", Reason: "builds the binary", VersionFile: "go.mod"}) || l.Tools[1].Name != "make" {
 		t.Fatalf("list = %+v, %v\n%s", l, err, raw)
 	}

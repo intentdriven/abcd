@@ -396,7 +396,7 @@ func ReadListFile(repo string) (l List, ok bool, err error) {
 	if err != nil || !ok {
 		return List{}, false, err
 	}
-	l, err = ParseList(data)
+	l, err = parseList(data)
 	return l, err == nil, err
 }
 
@@ -425,7 +425,7 @@ func AddTool(repo string, t Tool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := ParseList(out); err != nil {
+	if _, err := parseList(out); err != nil {
 		return err
 	}
 	dir := filepath.Join(repo, filepath.Dir(filepath.FromSlash(ListPath)))

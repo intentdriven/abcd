@@ -50,8 +50,8 @@ func init() {
 		Entry{
 			Code:    NeedsHomeRefused,
 			Summary: "this computer's registrations file, or the home that holds it, could not be read or written",
-			Explanation: "~/.abcd.noindex/needs.json is read only as a regular file this account owns that no\n" +
-				"one else can write, within its cap, behind no symlinked folder, as the machine's\n" +
+			Explanation: "needs.json in your abcd home is read only as a regular file this account owns that\n" +
+				"no one else can write, within its cap, behind no symlinked folder, as the machine's\n" +
 				"rules.json is, and only when it holds registrations and waivers of the shape the\n" +
 				"person's acts write. Any other file fails loudly, and nothing was written. Fix or\n" +
 				"move the file aside by hand. A home directory the environment does not name is\n" +

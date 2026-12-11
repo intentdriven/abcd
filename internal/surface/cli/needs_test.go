@@ -122,8 +122,8 @@ func TestAddingListsTheToolAndRegistersIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := needs.ParseList(raw)
-	if err != nil || len(l.Tools) != 1 || l.Tools[0] != (needs.Tool{Name: "go", Reason: "builds and tests the binary", VersionFile: "go.mod"}) {
+	l, ok, err := needs.ReadListFile(repo)
+	if err != nil || !ok || len(l.Tools) != 1 || l.Tools[0] != (needs.Tool{Name: "go", Reason: "builds and tests the binary", VersionFile: "go.mod"}) {
 		t.Fatalf("list = %+v, %v", l, err)
 	}
 	if strings.Contains(string(raw), goBin) {

@@ -67,7 +67,7 @@ type Tool struct {
 	VersionFile string `json:"version_file,omitempty"`
 }
 
-// ListError is ParseList's refusal of a document the strict decode would not
+// ListError is parseList's refusal of a document the strict decode would not
 // read: one that is not one JSON document, holds a repeated key or a field the
 // grammar does not name, or a value of the wrong type. Its text is fixed,
 // because the decoder's names the key the repository wrote; Unwrap hands the
@@ -85,10 +85,10 @@ func (e *ListError) Error() string {
 // Unwrap is the decoder's own error, whose text may repeat the repository's.
 func (e *ListError) Unwrap() error { return e.err }
 
-// ParseList reads a tool list from its bytes, refusing anything outside the
+// parseList reads a tool list from its bytes, refusing anything outside the
 // grammar. The error names where the list is wrong and never repeats a value
 // it refused, since that value is a repository's text.
-func ParseList(data []byte) (List, error) {
+func parseList(data []byte) (List, error) {
 	var l List
 	if len(data) > MaxListBytes {
 		return List{}, fmt.Errorf("%s is %d bytes, over the %d a tool list may hold", ListPath, len(data), MaxListBytes)

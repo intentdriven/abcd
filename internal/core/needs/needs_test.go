@@ -13,7 +13,7 @@ import (
 // grammar does not name is refused, so no path, checksum or version of the
 // list's own can ride in on an extra field.
 func TestTheListIsReadByItsGrammar(t *testing.T) {
-	l, err := ParseList([]byte(`{"schema_version": 1, "tools": [
+	l, err := parseList([]byte(`{"schema_version": 1, "tools": [
 		{"name": "go", "reason": "builds and tests the binary", "version_file": "go.mod"},
 		{"name": "make", "reason": "runs the preflight gates"},
 		{"name": "golangci-lint", "reason": "lints the code (the linter CI runs, too)"}
@@ -25,7 +25,7 @@ func TestTheListIsReadByItsGrammar(t *testing.T) {
 		l.Tools[1].Name != "make" || l.Tools[2].Name != "golangci-lint" {
 		t.Fatalf("list = %+v", l)
 	}
-	if empty, err := ParseList([]byte(`{"schema_version": 1, "tools": []}`)); err != nil || len(empty.Tools) != 0 {
+	if empty, err := parseList([]byte(`{"schema_version": 1, "tools": []}`)); err != nil || len(empty.Tools) != 0 {
 		t.Fatalf("an empty list = %+v, %v; it lists nothing and refuses nothing", empty, err)
 	}
 	if ListPath != ".abcd/needs.json" {
@@ -57,12 +57,12 @@ func TestTheListIsReadByItsGrammar(t *testing.T) {
 	}
 	for name, doc := range refused {
 		t.Run(name, func(t *testing.T) {
-			if l, err := ParseList([]byte(doc)); err == nil {
+			if l, err := parseList([]byte(doc)); err == nil {
 				t.Fatalf("read as %+v; want it refused", l)
 			}
 		})
 	}
-	if _, err := ParseList([]byte(`{"schema_version": 1, "schema_version": 1, "tools": []}`)); !errors.As(err, new(*jsonstrict.DuplicateKeyError)) {
+	if _, err := parseList([]byte(`{"schema_version": 1, "schema_version": 1, "tools": []}`)); !errors.As(err, new(*jsonstrict.DuplicateKeyError)) {
 		t.Fatalf("a repeated key: %v, want the strict decode's refusal", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestARefusedListNeverRepeatsItsText(t *testing.T) {
 		"a bad value":      `{"schema_version": 1, "tools": [{"name": "make", "reason": "builds"}], "` + planted + `"`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseList([]byte(doc))
+			_, err := parseList([]byte(doc))
 			if err == nil {
 				t.Fatal("accepted, want it refused")
 			}
@@ -95,7 +95,7 @@ func TestARefusedListNeverRepeatsItsText(t *testing.T) {
 			}
 		})
 	}
-	_, err := ParseList([]byte(`{"schema_version": 1, "tools": [{"name": "make", "reason": "builds", "` + planted + `": 1, "` + planted + `": 1}]}`))
+	_, err := parseList([]byte(`{"schema_version": 1, "tools": [{"name": "make", "reason": "builds", "` + planted + `": 1, "` + planted + `": 1}]}`))
 	var dup *jsonstrict.DuplicateKeyError
 	if !errors.As(err, &dup) {
 		t.Fatalf("a repeated key: %v, want errors.As to reach the strict decode's refusal", err)
