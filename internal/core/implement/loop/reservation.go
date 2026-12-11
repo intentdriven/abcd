@@ -1047,6 +1047,9 @@ func reserveTaken(repoRoot string, res *StartResult, o Options, retell bool) err
 		if since.moved != "" {
 			rf := refuse(StageDrain, CheckReservation, "", since.moved+"; nothing was reserved", "take other work; a later drain takes the issue as its record now stands")
 			rf.recordMoved = true
+			// The issue whose record moved, in a run with members, which the
+			// drop routes alone (spc-2611201455051897 step 5).
+			rf.takeUpIssue = since.issue
 			return rf
 		}
 		if since.unread != "" {
@@ -1200,6 +1203,7 @@ func stoppedTakeUp(repoRoot string, st State, id string, err error, made []heldA
 		what = "having released plainly what it had held again (" + strings.Join(released, ", ") + ")"
 	}
 	out.Reason = fmt.Sprintf("the take-up of %s's run stopped at %s, %s: %s", st.Key, id, what, rf.Reason)
+	out.takeUpIssue = id
 	for _, l := range left {
 		out.Reason += "; " + l
 	}
@@ -1800,6 +1804,13 @@ func ReleaseReservation(repoRoot, key string, o Options) (claim.Result, error) {
 // releases each once, by its own kind, and nothing more. The lead's
 // reserved_at is not the gate: a lead handed back alone leaves its members
 // held (spc-2611201455051897 step 2).
+//
+// A lane of a run with members handed back as a whole, its fix rounds spent,
+// stuck or its receipt standing past a late writer, releases every issue it
+// still holds plainly, with no tombstone (wholeLaneKind): the drain splits
+// it and takes each issue up again on its own, so no other copy may read
+// them as a person's (spc-2611201455051897 step 5). Only a pull request
+// closed unmerged, a person's word on the whole lane, tombstones them.
 func releaseOnHandBack(repoRoot string, st *State, hb HandBack, now time.Time) (until string, ended bool) {
 	if st.Issue() == "" || len(st.recordedHolds()) == 0 {
 		return "", false
@@ -1810,12 +1821,24 @@ func releaseOnHandBack(repoRoot string, st *State, hb HandBack, now time.Time) (
 		if st.hasMembers() && releasedThisHoldFor(*st, id) {
 			continue
 		}
-		u, e := releaseIssueOnHandBack(repoRoot, st, id, tombstoneKind(hb), now)
+		u, e := releaseIssueOnHandBack(repoRoot, st, id, wholeLaneKind(*st, hb), now)
 		if u != "" && first {
 			until, ended, first = u, e, false
 		}
 	}
 	return until, ended
+}
+
+// wholeLaneKind is the kind a lane's hand-back releases the issues its run
+// still holds with: the hand-back's tombstone (tombstoneKind) for a run
+// without members, and for a run with members whose pull request was closed
+// unmerged; none, a plain release, for any other hand-back of a run with
+// members as a whole, which the drain splits (spc-2611201455051897 step 5).
+func wholeLaneKind(st State, hb HandBack) string {
+	if st.hasMembers() && hb.Kind != HandBackClosed {
+		return ""
+	}
+	return tombstoneKind(hb)
 }
 
 // releaseAlone releases each issue of a run with members handed back alone
@@ -1891,8 +1914,21 @@ func noFoundAtHandBack(issue string, now time.Time) DrainRoute {
 // run, like one handed back by an abcd before that step, is released here,
 // and a release that succeeds is logged on the run at reservation_released.
 // It returns the route's clause, "" for a run that holds no reservation.
+//
+// A run with members judges each issue by the lines naming it
+// (releasedThisHoldFor), so a member released alone earlier is never
+// released twice and its line is never read as another issue's release: each
+// issue still held whose release the record does not hold is released here,
+// by the kind the step would have used (wholeLaneKind; an issue handed back
+// alone by its own), and logged naming it (spc-2611201455051897 step 5).
 func releaseHandedBack(repoRoot string, run State, hb HandBack, now time.Time) string {
-	if run.ReservedAt == nil || run.Issue() == "" {
+	if run.Issue() == "" {
+		return ""
+	}
+	if run.hasMembers() {
+		return releaseMembersHandedBack(repoRoot, run, hb, now)
+	}
+	if run.ReservedAt == nil {
 		return ""
 	}
 	// A lane handed back with its pull request still armed keeps the
@@ -1935,6 +1971,82 @@ func releaseHandedBack(repoRoot string, run State, hb HandBack, now time.Time) s
 		return true, nil
 	})
 	return clause
+}
+
+// releaseMembersHandedBack is releaseHandedBack of a run with members: each
+// issue whose reservation the run records, held or handed back alone, in
+// order, its step's release line reused where the record holds one for it,
+// and otherwise released here and the release logged on the run naming it.
+// A lane still owing its arming's withdrawal keeps every reservation, as a
+// lane of one issue does. It returns each issue's clause, joined.
+func releaseMembersHandedBack(repoRoot string, run State, hb HandBack, now time.Time) string {
+	holds := run.recordedHolds()
+	if len(holds) == 0 {
+		return ""
+	}
+	for _, l := range run.Lanes {
+		if armingOwed(l) {
+			return fmt.Sprintf("the reservations on %s are kept, and renewed by each step and drain move, while pull request #%d is armed: `abcd implement step --run %s` tries the withdrawal again and then releases them",
+				strings.Join(holds, ", "), l.PR, run.RunID)
+		}
+	}
+	alone := map[string]HandBack{}
+	for _, a := range run.handedBackAlone() {
+		alone[a.id] = a.hb
+	}
+	var clauses []string
+	var made []Entry
+	for _, id := range holds {
+		if releasedThisHoldFor(run, id) {
+			if note := releasedNoteFor(run, id); note != "" {
+				clauses = append(clauses, note)
+			}
+			continue
+		}
+		kind := wholeLaneKind(run, hb)
+		if a, ok := alone[id]; ok {
+			kind = tombstoneKind(a)
+		}
+		clause, failed := releaseReservation(repoRoot, id, kind, now)
+		if failed {
+			tail, _, _ := lapseTail(repoRoot, run.forIssue(id), now)
+			clauses = append(clauses, clause+tail)
+			continue
+		}
+		clauses = append(clauses, clause)
+		made = append(made, Entry{At: now, Stage: StageReservationReleased, Note: clause, Issue: id})
+	}
+	if len(made) > 0 {
+		// Best effort, as for a lane of one issue: the releases are on origin
+		// whether or not the record takes them; a line the record already
+		// holds for an issue since its last reservation is not added again.
+		_ = mutateReservation(repoRoot, run.RunID, func(st *State) (bool, error) {
+			changed := false
+			for _, e := range made {
+				if releasedThisHoldFor(*st, e.Issue) {
+					continue
+				}
+				st.Record = append(st.Record, e)
+				changed = true
+			}
+			if changed {
+				st.UpdatedAt = now
+			}
+			return changed, nil
+		})
+	}
+	return strings.Join(clauses, "; ")
+}
+
+// releasedNoteFor is the note of the run record's last release line for id,
+// "" where there is none.
+func releasedNoteFor(run State, id string) string {
+	for k := len(run.Record) - 1; k >= 0; k-- {
+		if e := run.Record[k]; e.Stage == StageReservationReleased && recordid.SameID(run.lineIssue(e), id) {
+			return e.Note
+		}
+	}
+	return ""
 }
 
 // StageReservationLost is the run record's stage for a reservation the view

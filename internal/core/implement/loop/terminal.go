@@ -4155,7 +4155,7 @@ func recordComparedOn(repoRoot, id, noted string) recordSince {
 // In a run with members each issue's own let-go release that did not reach origin is
 // tried again, read by the issue on its lines, and only that issue's: one whose release
 // reached origin is left as it stands.
-func dropMovedRun(repoRoot string, run State, why string, now time.Time, o Options) (string, error) {
+func dropMovedRun(repoRoot string, run State, why, issue string, now time.Time, o Options) (string, error) {
 	issues := []string{run.Key}
 	if run.hasMembers() {
 		issues = run.Issues()
@@ -4166,7 +4166,7 @@ func dropMovedRun(repoRoot string, run State, why string, now time.Time, o Optio
 			return why, err
 		}
 	}
-	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, now, o)
+	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, issue, now, o)
 }
 
 // retryLetGoRelease is dropMovedRun's retry of id's own let-go release, its reason why
@@ -5010,7 +5010,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.recordMoved {
-		reason, derr := dropMovedRun(t.repoRoot, run, r.Reason, t.now(), t.o.Options)
+		reason, derr := dropMovedRun(t.repoRoot, run, r.Reason, r.takeUpIssue, t.now(), t.o.Options)
 		t.sayDropped(run, reason, derr)
 		return true, ""
 	}
@@ -5190,7 +5190,11 @@ func limitKeepsHold(st State, c control, now time.Time) string {
 
 // dropLane ends a lane whose reservation backed off, naming who the issue is with now.
 func (t *terminal) dropLane(run State, r *Refusal) {
-	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(run.Key), t.now(), t.o.Options))
+	on := run.Key
+	if r.takeUpIssue != "" {
+		on = r.takeUpIssue
+	}
+	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(on), r.takeUpIssue, t.now(), t.o.Options))
 }
 
 // sayDropped says what became of dropping run's lane for reason.
@@ -5233,7 +5237,15 @@ func (t *terminal) issueIsWith(key string) string {
 // release is pushed and no hand-back is published over an issue that is no person's
 // question, and the next move routes it and takes the next issue. What the lane left stays
 // where the hand-back says.
-func dropRun(repoRoot, runID, why, whose string, now time.Time, o Options) error {
+//
+// In a run with members whose take-up stopped at issue, the drop is recorded on that issue
+// alone first, as the lead's or its member's own hand-back, with the kind, reason and home a
+// dropped lane carries, and a line naming it; every member's reservation is cleared with the
+// run's, since the take-up released what it had held again before it refused. The drain then
+// routes that issue alone, as a dropped lane of one issue, and splits the rest, taking each up
+// again on its own (spc-2611201455051897 step 5, dcn-2611201534051375). A run without
+// members, or an issue the run no longer carries, is dropped as before.
+func dropRun(repoRoot, runID, why, whose, issue string, now time.Time, o Options) error {
 	reason := termsafe.Sanitize(fsutil.RedactHome(why))
 	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		i := st.current()
@@ -5246,9 +5258,24 @@ func dropRun(repoRoot, runID, why, whose string, now time.Time, o Options) error
 			home += ", and what the lane left under " + rel + "/" + AsideDirName
 		}
 		home += ", until `abcd implement step --run " + st.RunID + " --discard " + lane.ID + "` discards them"
-		handBackLane(st, &lane, HandBack{Kind: HandBackStuck, Reason: reason, Home: home}, "", now)
+		hb := HandBack{Kind: HandBackStuck, Reason: reason, Home: home}
+		if st.hasMembers() && issue != "" && st.covers(issue) {
+			alone := hb
+			alone.At = now
+			if m := st.member(issue); m >= 0 {
+				st.Bundle[m].HandBack = &alone
+			} else {
+				st.LeadHandBack = &alone
+			}
+			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Issue: issue,
+				Note: fmt.Sprintf("%s is dropped alone as %s: %s; its home: %s; the drain takes the run's other issues up again on their own", issue, hb.Kind, hb.Reason, hb.Home)})
+		}
+		handBackLane(st, &lane, hb, "", now)
 		st.Lanes[i] = lane
 		st.ReservedAt = nil
+		for m := range st.Bundle {
+			st.Bundle[m].ReservedAt = nil
+		}
 		st.UpdatedAt = now
 		return true, nil
 	})

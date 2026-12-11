@@ -832,7 +832,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if err != nil {
 			if rf, ok := AsRefusal(err); ok && rf.recordMoved {
 				if st, rerr := ReadState(repoRoot, res.RunID); rerr == nil {
-					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, o.now(), o); derr != nil {
+					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, rf.takeUpIssue, o.now(), o); derr != nil {
 						return StartResult{}, derr
 					}
 				}

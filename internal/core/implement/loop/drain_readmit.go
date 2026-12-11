@@ -104,7 +104,8 @@ func (st DrainState) lastHandBack(issue string) *DrainRoute {
 // was not handed back, as its issue or a member of its bundle, a bundle it is
 // forming, or a hand-back whose record has not changed on origin since it was
 // routed. A member handed back alone is the lane's no longer: it is judged by
-// its route, as an issue whose lane was handed back is. A route that kept no
+// its route, as an issue whose lane was handed back is. An issue a split
+// bundle still held is not taken by that lane. A route that kept no
 // blob (no origin, or a record origin held in no one file) is never
 // re-admitted, nor is one whose record origin now holds in no one file.
 func (st DrainState) taken(issue string, blobs *originBlobs) bool {
@@ -114,6 +115,12 @@ func (st DrainState) taken(issue string, blobs *originBlobs) bool {
 	handedBack := false
 	for _, l := range st.Lanes {
 		if !laneCarries(l, issue) {
+			continue
+		}
+		// A bundle the drain split holds none of its issues: each it still
+		// held is the drain's to take up again on its own, and one handed
+		// back alone is judged by its route (drain_split.go).
+		if l.Split && !st.handedBackAloneIn(l, issue) {
 			continue
 		}
 		if l.Outcome != DrainLaneHandedBack && !st.handedBackAloneIn(l, issue) {

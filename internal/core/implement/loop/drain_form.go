@@ -139,12 +139,18 @@ func (m former) standing(id string) bool {
 // candidates is every issue that would join id's lane, whatever the cap: the
 // cap is counted as the bundle forms, since a candidate passed over or
 // answered yes leaves room for the next.
+//
+// An issue of a bundle this drain split joins no bundle again, as a member
+// or as a lead (splitIssue): it has no candidates, and is none.
 func (m former) candidates(id string) []string {
+	if m.st.splitIssue(id) {
+		return nil
+	}
 	out := bundleCandidates(m.plan.Dispositions, id, len(m.plan.Dispositions)+1, m.area)
 	if m.passed != nil {
 		out = slices.DeleteFunc(out, m.passed)
 	}
-	return out
+	return slices.DeleteFunc(out, m.st.splitIssue)
 }
 
 // queue is what a move takes next for the bundle st is forming: the
@@ -481,8 +487,10 @@ func (s State) aloneHandBacks() []aloneHandBack {
 
 // routeLaneHandBack routes the hand-back of l's whole lane: each issue handed
 // back alone and not yet routed by its own (routeAlone), then every issue the
-// run still carries by the lane's hand-back, the lead first; until the split
-// (step 5), every member of a bundle is routed so. The reservation is released
+// run still carries by the lane's hand-back, the lead first. A bundle that
+// failed as a whole is split instead (drain_split.go), so this routes a run
+// with members only for a pull request closed unmerged, or a lane whose
+// receipt handed every issue back, which leaves none carried. The reservation is released
 // as a lane's is (releaseHandedBack), its clause on the first route the lane's
 // hand-back makes. A run with no members routes its lane's issue alone, as
 // before bundles; an issue the lane names as none is never routed.

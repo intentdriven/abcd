@@ -540,9 +540,9 @@ func TestADrivesDropLeavesARunAnotherSessionDrives(t *testing.T) {
 	}
 
 	for _, drop := range []func() error{
-		func() error { return dropRun(repo.Root(), runID, "the record moved", "the person", time.Now(), o) },
+		func() error { return dropRun(repo.Root(), runID, "the record moved", "the person", "", time.Now(), o) },
 		func() error {
-			_, err := dropMovedRun(repo.Root(), st, "the record moved", time.Now(), o)
+			_, err := dropMovedRun(repo.Root(), st, "the record moved", "", time.Now(), o)
 			return err
 		},
 	} {
