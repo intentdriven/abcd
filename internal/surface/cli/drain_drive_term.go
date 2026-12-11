@@ -155,6 +155,15 @@ var driveTermKeys = func(f *os.File, h term.Hooks, opts ...term.KeyOption) (driv
 // terminal's answers.
 var driveAnswerInput = func(in io.Reader) io.Reader { return in }
 
+// driveFlushInput discards what the terminal in holds unread, as the start's
+// key question appears: what was typed before it never answers it. A reader
+// that is no terminal holds nothing to discard. Tests stand in for it.
+var driveFlushInput = func(in io.Reader) {
+	if f, ok := in.(*os.File); ok {
+		_ = term.FlushInput(f)
+	}
+}
+
 // driveAnswerWait is how long a cursor report is waited for after its
 // question; driveReportDigits the most digits a row or a column takes;
 // driveEscapeBound the most bytes one escape of the input is read to before it

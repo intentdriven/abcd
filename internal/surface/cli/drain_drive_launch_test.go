@@ -1,18 +1,26 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
+// keysApartPause is the pause before each key keysApart hands: far longer
+// than driveTypeAhead, so a stalled test process still reads each key as
+// typed at the question, never ahead of it.
+const keysApartPause = 10 * drivekeys.EscWait
+
 // keysApart is a terminal's input typed a key at a time: each Read hands the
-// next key, after a pause longer than drivekeys.EscWait, so no two keys read
-// as typed together; once they are spent it blocks until the test ends, as a
+// next key, after keysApartPause, so no two keys read as typed together; once they are spent it blocks until the test ends, as a
 // terminal nobody types at does.
 type keysApart struct {
 	keys [][]byte
@@ -48,7 +56,7 @@ func (k *keysApart) Read(p []byte) (int, error) {
 		return copy(p, key), nil
 	}
 	select {
-	case <-time.After(3 * drivekeys.EscWait):
+	case <-time.After(keysApartPause):
 	case <-k.end:
 		return 0, io.EOF
 	}
@@ -79,6 +87,17 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 			driveTerminalEnv(t, false)
 			pinDriveWindow(t, 80)
 			keys := recordKeyMode(t)
+			// The terminal's unread input is discarded once, with key mode
+			// standing, before any key is read.
+			var flushes, flushedInKeys atomic.Int32
+			wasFlush := driveFlushInput
+			t.Cleanup(func() { driveFlushInput = wasFlush })
+			driveFlushInput = func(io.Reader) {
+				flushes.Add(1)
+				if keys.starts.Load() > keys.restores.Load() {
+					flushedInKeys.Add(1)
+				}
+			}
 			input := newKeysApart(t, c.keys...)
 			input.ahead = c.name == "typed ahead"
 			wasInput := driveAnswerInput
@@ -104,6 +123,50 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 			if keys.starts.Load() == 0 || keys.restores.Load() < keys.starts.Load() {
 				t.Errorf("key mode entered %d times and ended %d", keys.starts.Load(), keys.restores.Load())
 			}
+			if flushes.Load() != 1 || flushedInKeys.Load() != 1 {
+				t.Errorf("the input was flushed %d times, %d of them in key mode; want once, in key mode", flushes.Load(), flushedInKeys.Load())
+			}
 		})
+	}
+}
+
+// An interrupt or a termination while the start's key line waits (the start's
+// context ends) cancels the start: the key line goes, key mode ends, and
+// nothing is started, rather than the terminal being left in key mode for a
+// second signal to kill the process over.
+func TestAnInterruptAtTheStartsKeyLineCancelsAndRestoresTheTerminal(t *testing.T) {
+	keys := recordKeyMode(t)
+	wasFlush := driveFlushInput
+	t.Cleanup(func() { driveFlushInput = wasFlush })
+	driveFlushInput = func(io.Reader) {}
+	input := newKeysApart(t)
+	wasInput := driveAnswerInput
+	t.Cleanup(func() { driveAnswerInput = wasInput })
+	driveAnswerInput = func(io.Reader) io.Reader { return input }
+	starting, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out, errOut bytes.Buffer
+	frame := drivescreen.Frame{Cols: 80, Rows: 24, UTF8: true}
+	type answer struct{ yes, asked bool }
+	done := make(chan answer, 1)
+	go func() {
+		yes, asked := driveAskKeys(starting, &out, strings.NewReader(""), &errOut, frame, drivescreen.Plan{})
+		done <- answer{yes, asked}
+	}()
+	time.Sleep(2 * driveTypeAhead)
+	cancel()
+	select {
+	case a := <-done:
+		if a.yes || !a.asked {
+			t.Errorf("the interrupted question answered yes %v, asked %v; want a no that was asked", a.yes, a.asked)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the key line still waits after the start's context ended")
+	}
+	if !strings.HasSuffix(out.String(), driveKeysLineGone) {
+		t.Errorf("the key line was left on the screen: %q", out.String())
+	}
+	if keys.starts.Load() != 1 || keys.restores.Load() < keys.starts.Load() {
+		t.Errorf("key mode entered %d times and ended %d", keys.starts.Load(), keys.restores.Load())
 	}
 }

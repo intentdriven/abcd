@@ -538,7 +538,7 @@ func driveBeforeStage(sig *driveSignals, repoRoot string, p runner.Profile, o lo
 // read ("" when one was), and holds the full plan's holds line. It returns
 // the full plan for the head of the drive's log, whichever way the drive was
 // started.
-func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string, drain loop.DrainProgress) (bool, *drivescreen.Plan, error) {
+func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string, drain loop.DrainProgress) (bool, *drivescreen.Plan, error) {
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
@@ -599,7 +599,7 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	}
 	if screen {
 		fmt.Fprintln(w)
-		if yes, asked := driveAskKeys(w, cmd.InOrStdin(), cmd.ErrOrStderr(), frame, plan); asked {
+		if yes, asked := driveAskKeys(starting, w, cmd.InOrStdin(), cmd.ErrOrStderr(), frame, plan); asked {
 			return yes, full, nil
 		}
 	}
@@ -642,9 +642,10 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 }
 
 // driveTypeAhead is how long after the start's key line appears a read is
-// taken as typed before it: what the terminal held when key mode began
-// reaches the reader at once, well inside it, and no person answers a
-// question that fast. An ENTER answers nothing here, so FreshFor needs no
+// taken as typed before it: the second guard behind the flush of the
+// terminal's input as key mode begins (driveFlushInput), for bytes the reader
+// had already taken; they reach it at once, well inside the window, and no
+// person answers a question that fast. An ENTER answers nothing here, so FreshFor needs no
 // second guard.
 const driveTypeAhead = 2 * drivekeys.EscWait
 
@@ -656,16 +657,20 @@ const driveKeysLineGone = "\x1b[1A\r\x1b[1M"
 // be entered on in: the key line (drivescreen.LaunchKeys) under the plan, ESC
 // or n cancels, y starts, ? shows the full plan and the keys again under it,
 // and any other key does nothing, nor do keys that came together (a paste).
+// What the terminal held unread as key mode began is discarded, so a key
+// typed ahead never answers. An end of starting (the first interrupt or
+// termination) cancels, with the key line gone and the terminal restored.
 // It reports asked false, having drawn nothing, where key mode cannot be
 // entered: the typed question asks then. Key mode ends before it returns, and
 // the board's own key session enters it again; the reader of the terminal it
 // started is the one the board takes (sharedDriveAnswers).
-func driveAskKeys(w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen.Frame, plan drivescreen.Plan) (yes, asked bool) {
+func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen.Frame, plan drivescreen.Plan) (yes, asked bool) {
 	t := &driveTerm{in: in, tell: driveTermLine(errOut, nil)}
 	if !t.enter() {
 		return false, false
 	}
 	defer t.restore()
+	driveFlushInput(in)
 	a := sharedDriveAnswers(driveAnswerInput(in))
 	reads := make(chan []byte, 16)
 	a.onKeys(func(b []byte) {
@@ -712,26 +717,34 @@ func driveAskKeys(w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen
 			expire = timer.C
 		}
 		var got []drivekeys.Read
+		ended := false
 		select {
 		case b := <-reads:
-			if time.Since(shown) < driveTypeAhead {
-				// Typed before the question appeared: never its answer.
-				continue
+			// What came within driveTypeAhead of the key line was typed
+			// before it: never its answer.
+			if time.Since(shown) >= driveTypeAhead {
+				r := keys.Feed(b, time.Now())
+				if r.Overdue != nil {
+					got = append(got, *r.Overdue)
+				}
+				got = append(got, r)
 			}
-			r := keys.Feed(b, time.Now())
-			if r.Overdue != nil {
-				got = append(got, *r.Overdue)
-			}
-			got = append(got, r)
 		case <-expire:
 			got = append(got, keys.Expire(time.Now()))
 		case <-a.done:
 			// The input ended with no answer: a no.
-			fmt.Fprint(w, driveKeysLineGone)
-			return false, true
+			ended = true
+		case <-starting.Done():
+			// An interrupt or a termination at the question: a no, and
+			// the terminal restored before anything else is said.
+			ended = true
 		}
 		if timer != nil {
 			timer.Stop()
+		}
+		if ended {
+			fmt.Fprint(w, driveKeysLineGone)
+			return false, true
 		}
 		for _, r := range got {
 			if decided, start := answer(r); decided {
@@ -1043,7 +1056,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if starting.Err() != nil {
 			return &exitError{Code: driveKilledExit, Msg: driveLine + "interrupted before the question (nothing started, nothing reserved)"}
 		}
-		yes, plan, err := driveConsent(cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found, drain)
+		yes, plan, err := driveConsent(starting, cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found, drain)
 		if err != nil {
 			return err
 		}
