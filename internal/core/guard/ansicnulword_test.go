@@ -87,7 +87,7 @@ func TestAnsiCStringWithoutNulIsAllowed(t *testing.T) {
 		`/bin/echo $'\x41' $'\101' $'\u00e9'`,
 		`/bin/echo $'\01'x`,
 		`/bin/echo $'\\0'tmp`,
-		`/bin/echo $'\x' $'\u'`,
+		`/bin/echo $'\n' $'\t' $'\e[31m' $'\033[0m' $'\x1b[0m' $'é'`,
 		`git commit -m $'subject\n\nbody'`,
 		`printf '\0' | od -c`,
 		`/bin/echo '$'"'"'\0'"'"'tmp'`,
@@ -175,5 +175,80 @@ func refusedInEveryPosition(t *testing.T, q string) {
 				t.Errorf("Check(%q) refusal does not carry %q:\n  %s", cmd, want, d.Message)
 			}
 		}
+	}
+}
+
+// bash 5.3, bash 3.2 and zsh 5.9 decode only some escapes alike, and the guard
+// accepts those alone (dcn-2612111827590586): every other escape is refused,
+// since one shell decodes it and the other keeps it, or cuts the word at a
+// NUL.
+
+// TestEscapeOffTheAllowListIsRefused: an unknown escape, which zsh decodes to
+// its character and bash keeps with the backslash; `\x`, `\u` or `\U` with no
+// hex digit, which zsh reads as a NUL; bash's braced `\x{HH}`; and a `\U`
+// value past the last code point, which bash 5.3 drops, are refused.
+func TestEscapeOffTheAllowListIsRefused(t *testing.T) {
+	r := Defaults()
+	for _, cmd := range []string{
+		`git push $'\-\-force' origin main`,
+		`git $'\p'ush --force origin main`,
+		`rm -rf $'\/'`,
+		`rm -rf ~/$'\x'tmp/x`,
+		`git push $'\x{2d}\x{2d}force' origin main`,
+		`rm -rf ~/$'\UFFFFFFFF'`,
+		`git push $'-\UFFFFFFFF-force' origin main`,
+		`/bin/echo $'\x' $'\u'`,
+		`git push ${X:-$'\-\-force'} origin main`,
+	} {
+		d, err := r.Check(cmd)
+		if err != nil {
+			t.Fatalf("Check(%q): %v", cmd, err)
+		}
+		if d.Verdict != VerdictBlock || !containsString(d.Matches, ansiCControlEntryID) {
+			t.Errorf("Check(%q) = %s %q, matches %v, want block with %q listed\n  %s",
+				cmd, d.Verdict, d.EntryID, d.Matches, ansiCControlEntryID, d.Message)
+		}
+	}
+	for _, q := range []string{`$'\-'`, `$'\/'`, `$'\p'`, `$'\x'`, `$'\xg'`, `$'\x{2d}'`, `$'\u'`, `$'\u41'`, `$'\ud800'`, `$'\U41'`, `$'\U0001F600'`, `$'\UFFFFFFFF'`, `$'\ '`} {
+		refusedInEveryPosition(t, q)
+	}
+}
+
+// TestAnsiCEscapeAllowList: the escapes measured alike in bash 5.3.9, bash
+// 3.2.57 and zsh 5.9 on 11 Dec are on the list, and those any of them reads
+// apart are off it. bash 3.2 decodes `\u` with exactly four hex digits and
+// keeps every `\U` as text.
+func TestAnsiCEscapeAllowList(t *testing.T) {
+	for _, esc := range []string{
+		`\a`, `\b`, `\e`, `\E`, `\f`, `\n`, `\r`, `\t`, `\v`, `\\`, `\'`, `\"`, `\?`,
+		`\1`, `\01`, `\101`, `\377`, `\401`, `\777`, `\0101`, `\18`,
+		`\x1`, `\x41`, `\x4g`, `\x414`, `\xff`, `\u0041`, `\u00e9`, `\u20ac`, `\uFFFF`, `\u00411`,
+	} {
+		if !ansiCEscapeAlike(esc, 1) {
+			t.Errorf("ansiCEscapeAlike(%q) = false, want true", esc)
+		}
+	}
+	for _, esc := range []string{
+		`\-`, `\/`, `\p`, `\ `, `\c`, `\cA`, `\C-a`, `\M-a`, `\x`, `\xg`, `\x{2d}`,
+		`\u`, `\u4`, `\u41`, `\u041`, `\ud800`, `\uDFFF`, `\U41`, `\U00000041`, `\UFFFFFFFF`,
+	} {
+		if ansiCEscapeAlike(esc, 1) {
+			t.Errorf("ansiCEscapeAlike(%q) = true, want false", esc)
+		}
+	}
+}
+
+// TestSpellWordRefusesAnAnsiCStringTheShellsReadApart: a parameter's default
+// holding such a string spells past the bound, which refuses, should the
+// tokenizer's own reading of the body ever miss it; one both shells read
+// alike spells its bytes.
+func TestSpellWordRefusesAnAnsiCStringTheShellsReadApart(t *testing.T) {
+	for _, w := range []string{`$'\-\-force'`, `x$'\cA'`, `$'\x'tmp`, `$'\UFFFFFFFF'`, `$'\0'tmp`} {
+		if got := spellWord(w, 0, false); len(got) != 1 || got[0] != spellCapped {
+			t.Errorf("spellWord(%q) = %q, want the capped spelling", w, got)
+		}
+	}
+	if got := spellWord(`$'\x2f'tmp`, 0, false); len(got) != 1 || got[0] != "/tmp" {
+		t.Errorf("spellWord(%q) = %q, want [\"/tmp\"]", `$'\x2f'tmp`, got)
 	}
 }

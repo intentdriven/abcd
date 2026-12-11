@@ -1008,7 +1008,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		}
 	}
 	// addText appends one decoded byte as text: an ANSI-C escape that
-	// decodes to varMark hands bash that byte, and no mark (readAnsiCQuote).
+	// decodes to varMark hands bash that byte, and no mark (decodeAnsiCQuote).
 	addText := func(c byte) {
 		cur = append(cur, c)
 		curMask = append(curMask, 0)
@@ -3943,7 +3943,7 @@ func handOnDocs(segs []segment, list *segList, docs []docRun) {
 	}
 }
 
-// readAnsiCQuote decodes a bash ANSI-C `$'...'` body that begins at start (the
+// decodeAnsiCQuote decodes a bash ANSI-C `$'...'` body that begins at start (the
 // byte just after the opening quote) and returns the decoded bytes together with
 // the index just past the closing quote. bash reads the string in two steps,
 // and so does this: it finds the closing quote first, stepping every backslash
@@ -3960,28 +3960,23 @@ func handOnDocs(segs []segment, list *segList, docs []docRun) {
 // dropped, so `$'\x00'git` is `git`. The guard reads it the same way, and that
 // is also what keeps unknownMark unforgeable (unknown.go): no decoded byte is
 // ever a NUL. zsh keeps the NUL in the word instead, so the two shells hand on
-// different words: decodeAnsiCQuote reports the NUL, and the tokenizer refuses
-// the string under ansiCNulEntryID (hostunreadable.go). It reports a control
-// or key escape as well, which the two shells read differently
-// (ansiCControlEntryID).
+// different words, and the tokenizer refuses the string under
+// ansiCNulEntryID (hostunreadable.go).
 //
 // forged lists the offsets in the decoded bytes of each varMark an escape
 // decoded (`$'\x01'`, `\001`, `\cA`, `\u0001`): the byte bash hands on, which
 // the tokenizer keeps as text, so no escape puts a variable's mark into a
 // word either. A varMark written raw in the body is the payload spelling's
 // (payloadView) and is read as one.
-func readAnsiCQuote(line string, start int) ([]byte, []int, int, error) {
-	decoded, forged, next, _, err := decodeAnsiCQuote(line, start)
-	return decoded, forged, next, err
-}
-
-// decodeAnsiCQuote is readAnsiCQuote, also reporting what bash and zsh read
-// differently in the body: a control or key escape bash read before it ended
-// the string (ansiCControl), else an escape that decoded a NUL, where bash
-// ended it (ansiCNul), else ansiCPlain. A control or key escape is `\cX`,
-// which zsh keeps as `cX`; a `\c` the body ends with, which bash keeps as
-// `\c` and zsh as `c`; and zsh's `\C` and `\M` (`\C-x`, `\M-x`, `\Cx`),
-// which zsh decodes and bash keeps as text.
+//
+// The kind it returns is what bash and zsh may read differently in the
+// body: an escape off the list of ansiCEscapeAlike that bash read before it
+// ended the string (ansiCControl), which the tokenizer refuses under
+// ansiCControlEntryID, else an escape that decoded a NUL, where bash ended it
+// (ansiCNul), else ansiCPlain. A `\c` escape is ansiCControl even where bash decodes it to a
+// NUL (`\c@`), since zsh never does (dcn-2612100008022246). Any other escape
+// off the list that decodes a NUL (`\u0`, `\U00000000`) is ansiCNul, whose
+// rewrite, the word without the escape, fits it.
 func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, error) {
 	end := -1
 	for i := start; i < len(line); i++ {
@@ -4002,12 +3997,24 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, er
 	var forged []int
 	kind := ansiCPlain
 	for i := 0; i < len(body); {
-		if body[i] != '\\' || i+1 >= len(body) {
+		if body[i] != '\\' {
 			out = append(out, body[i])
 			i++
 			continue
 		}
-		if c := body[i+1]; c == 'c' || c == 'C' || c == 'M' {
+		if i+1 >= len(body) {
+			// A backslash that ends the body is on no shell's list. The scan
+			// above steps a backslash with the quote after it, so no body
+			// found there ends in one; this keeps the refusal if one did.
+			if kind == ansiCPlain {
+				kind = ansiCControl
+			}
+			out = append(out, body[i])
+			i++
+			continue
+		}
+		alike := ansiCEscapeAlike(body, i+1)
+		if !alike && body[i+1] == 'c' && kind == ansiCPlain {
 			kind = ansiCControl
 		}
 		decoded, next := decodeAnsiCEscape(body, i+1)
@@ -4016,6 +4023,9 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, er
 				kind = ansiCNul
 			}
 			return append(out, decoded[:nul]...), forged, end + 1, kind, nil
+		}
+		if !alike && kind == ansiCPlain {
+			kind = ansiCControl
 		}
 		if string(decoded) != body[i:next] {
 			for k, b := range decoded {
@@ -4028,6 +4038,43 @@ func decodeAnsiCQuote(line string, start int) ([]byte, []int, int, ansiCKind, er
 		i = next
 	}
 	return out, forged, end + 1, kind, nil
+}
+
+// ansiCEscapeAlike reports whether the escape in body whose backslash is at
+// p-1 is one bash 5, bash 3.2 and zsh 5.9 all decode to the same bytes, as
+// measured on 11 Dec (dcn-2612111827590586): `\a \b \e \E \f \n \r \t \v`,
+// `\\`, `\'`, `\"` and `\?`; an octal escape; `\x` and one or two hex
+// digits; and `\u` and four hex digits naming a valid code point, never a
+// surrogate. Whether the value is a NUL is the caller's to tell from the
+// decoded bytes. Every other escape is off the list: an unknown letter or
+// mark (`\-`, `\/`), which zsh decodes to the character and bash keeps with
+// its backslash; `\x` or `\u` without a hex digit (`\x{2d}`), which zsh
+// decodes to a NUL and bash keeps or reads in braces; `\u` with fewer than
+// four digits and every `\U`, which bash 3.2 keeps as text; and `\c`, `\C`
+// and `\M`, which bash and zsh decode apart.
+func ansiCEscapeAlike(body string, p int) bool {
+	switch c := body[p]; c {
+	case 'a', 'b', 'e', 'E', 'f', 'n', 'r', 't', 'v', '\\', '\'', '"', '?':
+		return true
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		return true
+	case 'x':
+		return p+1 < len(body) && isHexDigit(body[p+1])
+	case 'u':
+		if p+5 > len(body) {
+			return false
+		}
+		val := 0
+		for _, h := range []byte(body[p+1 : p+5]) {
+			if !isHexDigit(h) {
+				return false
+			}
+			val = val*16 + hexValue(h)
+		}
+		return utf8.ValidRune(rune(val))
+	default:
+		return false
+	}
 }
 
 // decodeAnsiCEscape resolves one ANSI-C escape whose leading backslash has

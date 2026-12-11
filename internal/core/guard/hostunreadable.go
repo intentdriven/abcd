@@ -55,22 +55,22 @@ import "strings"
 // The guard reads a parameter's value from the line, so it would judge the
 // bash word, and the two shells do not agree.
 //
-// A third is an ANSI-C string holding a control escape, `\cX` (`\c@`
-// included): bash decodes it to a control byte, while zsh 5.9 does not decode
-// it and keeps the text `cX` (dcn-2612100008022246). It is told the same way,
-// and refused under an id of its own rather than the NUL's: the two differ in
-// what zsh does with the escape and in the form to write instead (printf's
+// A third is an ANSI-C string holding any escape off the list bash 5, bash
+// 3.2 and zsh 5.9 all decode alike (ansiCEscapeAlike): `\a \b \e \E \f \n
+// \r \t \v`, an escaped backslash, quote or `?`, an octal escape, `\x` with a
+// hex digit and `\u` with four. The guard accepts only what it can show the
+// shells read alike, rather than listing what they read apart
+// (dcn-2612111827590586, widening dcn-2612100107381500 and
+// dcn-2612100008022246): bash decodes `\cX` to a control byte where zsh keeps
+// `cX`, zsh decodes an unknown escape such as `\-` to its character where
+// bash keeps the backslash, zsh reads `\x` with no digit as a NUL, bash alone
+// reads `\x{2d}`, and bash 3.2 keeps every `\U` as text. It is told the same
+// way, and refused under an id of its own rather than the NUL's: the two
+// differ in the form to write instead (the character itself or printf's
 // octal escape here, the word without the escape there), and one id would
-// name a single rewrite for both. A `\c@` is refused as a control escape,
-// since zsh never decodes it to a NUL.
-//
-// The same id refuses a `\c` that ends the string, which bash 5.3 keeps as
-// `\c` and zsh as `c`, and zsh's key escapes, `\C-x` and `\M-x` (and
-// `\Cx`, `\Mx` without the dash), which zsh decodes to a control or meta
-// byte and bash keeps as text (dcn-2612100107381500). They share the id
-// because they share the rewrite: whoever writes one means a control or meta
-// byte, and printf's octal escape writes that byte the same in both shells
-// (`printf '\341'` for `\M-a`).
+// name a single rewrite for both. A `\c@` is refused under this id, since
+// zsh never decodes it to a NUL; any other escape off the list whose value
+// bash reads as a NUL (`\u0`) is refused as a NUL.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -90,11 +90,12 @@ const ansiCNulEntryID = "ansi-c-decoded-nul"
 
 const familyAnsiCNul = "ANSI-C string decoding a NUL"
 
-// ansiCControlEntryID is the reserved id an ANSI-C string holding a control
-// or key escape is refused under. No registry entry may claim it.
+// ansiCControlEntryID is the reserved id an ANSI-C string holding an escape
+// off the list both shells decode alike is refused under. No registry entry
+// may claim it.
 const ansiCControlEntryID = "ansi-c-control-escape"
 
-const familyAnsiCControl = "ANSI-C string with a control or key escape"
+const familyAnsiCControl = "ANSI-C string with an escape the shells decode apart"
 
 // ansiCKind is what decodeAnsiCQuote found in an ANSI-C string that bash and
 // zsh read differently.
@@ -182,14 +183,16 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		family:  familyAnsiCNul,
 		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
 			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
-	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with a control or key escape (`\\cX`, a `\\c` that ends it, or zsh's `\\C-x` or `\\M-x`)",
-		posix:   "`printf` with an octal escape (`printf '\\001'` for `\\cA`), which reads the same in both shells",
+	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with an escape off the list bash and zsh decode alike (such as `\\cX`, `\\-` or `\\U…`)",
+		posix: "the character itself where the escape stands for one (`-` for `\\-`), or `printf` with an octal escape for a control byte " +
+			"(`printf '\\001'` for `\\cA`), which reads the same in both shells",
 		example: `/bin/echo /$'\cA'tmp`,
 		id:      ansiCControlEntryID,
 		family:  familyAnsiCControl,
-		why: "is read differently by bash and zsh: bash decodes `\\cX` to a control byte where zsh keeps the text `cX`, " +
-			"bash keeps a final `\\c` as `\\c` where zsh keeps `c`, and zsh decodes `\\C-x` and `\\M-x` where bash keeps the text, " +
-			"so the two shells hand on different words."},
+		why: "may be read differently by bash and zsh: the escapes both decode alike are `\\a \\b \\e \\E \\f \\n \\r \\t \\v`, " +
+			"an escaped backslash, quote or `?`, an octal escape, `\\x` with a hex digit and `\\u` with four, " +
+			"and any other (`\\cX`, an unknown one such as `\\-`, `\\x` with no digit, `\\U`) is decoded by one shell and kept, " +
+			"or cut at a NUL, by the other, so the two shells hand on different words."},
 }
 
 // ansiCShape is one more than the index in hostUnreadableShapes of the
