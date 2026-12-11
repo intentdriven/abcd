@@ -90,6 +90,7 @@ Settled 2026-11-24 by the technical facilitator (dcn-2611241230044952).
 1. The relay holds itself to the address it was given
    - packages: internal/surface/session, internal/surface/cli
    - tests: `session serve --own-origin` (also `ABCD_SESSION_RELAY_ORIGIN`) with the host's stated address equal starts; a different stated address refuses to start, exit 2, naming both addresses through the terminal sanitiser and `abcd session setup --relay-origin`; no stated address starts and says the address was not checked; an origin `NormalizeRelayOrigin` refuses is a usage refusal; `/config` gives the relay's own origin when it was given one and omits it otherwise; a loopback relay ignores the flag's absence
+   - landed: 505a4ef59
 2. Setup assigns the relay's address and the blueprint carries it
    - packages: internal/core/session
    - tests: the name is `abcd-relay-` and 20 base32 characters from the given random source, and two draws differ; with no `relays.json` the blueprint names the service by it, carries `ABCD_SESSION_RELAY_ORIGIN` as a plain value, starts the relay with `--own-origin`, and writes `relays.json` naming the address; a second run reuses the name `relays.json` holds and reports every file unchanged; a `relays.json` naming any other relay keeps the service's earlier name and writes no own-origin value; `--relay-origin` wins over an assigned name and says the callback to list; a pinned release older than the running abcd is refused with nothing written; an edited file is still refused whole; the three golden files
@@ -101,6 +102,7 @@ Settled 2026-11-24 by the technical facilitator (dcn-2611241230044952).
 4. The page holds a listed relay to the repository's app
    - packages: internal/surface/session/web
    - tests: a relay taken from the repository's `relays.json` whose `/config` names another client id than `.abcd/relay/github-app.json` gets no sign-in, no token and no session, and the page says in plain words that the project's session is not answering as the project's own and to ask the technical facilitator, showing no address; the same for a listed relay offering any flow but the web flow; a repository with no `github-app.json` behaves as today; a relay the person confirmed (the list could not be read) behaves as today; a `github-app.json` that carries a `client_secret` is refused as the relay refuses it
+   - landed: 505a4ef59
 5. The command page, the how-to, the brief's session chapter and the decision record say what the code does
    - packages: commands/session.md, docs/how-to/run-a-brief-session-relay.md, .abcd/development/brief/04-surfaces/37-session.md, .abcd/development/decisions/adrs
    - tests: `go test -run 'Session|Surface|Reference|CommandFacts' ./internal/surface/cli/` after regenerating; `make precheck` (docs-lint, record-lint)
