@@ -172,6 +172,83 @@ func TestResolveInstallSurfaceDeclarations(t *testing.T) {
 	}
 }
 
+// TestResolveInstallSurfaceHookWiring pins the hook wiring the resolver reads
+// for the parity manifest (itd-22, spc-2612090343258694 step 1): one entry per
+// event a hooks config wires and one per token of each event's matcher, split
+// on "|". It also pins that reading them changes nothing the resolver gave
+// before: the entries the bundler, the smoke tiers and the gates consume are
+// exactly what they were.
+func TestResolveInstallSurfaceHookWiring(t *testing.T) {
+	const (
+		startCmd = `sh "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
+		guardCmd = `sh "${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.sh"`
+	)
+	root := t.TempDir()
+	writeSurfaceFixture(t, root, map[string]string{
+		"hooks/hooks.json": `{"hooks": {
+			"SessionStart": [{"hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""}]}],
+			"PreToolUse": [{"matcher": "Bash|Write", "hooks": [{"type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use.sh\""}]}]
+		}}`,
+		"hooks/session-start.sh": "\"${CLAUDE_PLUGIN_ROOT}/abcd\" hook prompt-router-reset\n",
+		"hooks/pre-tool-use.sh":  "\"${CLAUDE_PLUGIN_ROOT}/abcd\" guard hook\n",
+	})
+	surface, err := ResolveInstallSurface(bundleTreeFor(t, root))
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	wantWiring := []HookWiring{
+		{Event: "PreToolUse", Config: "hooks/hooks.json"},
+		{Event: "PreToolUse", Token: "Bash", Config: "hooks/hooks.json"},
+		{Event: "PreToolUse", Token: "Write", Config: "hooks/hooks.json"},
+		{Event: "SessionStart", Config: "hooks/hooks.json"},
+	}
+	if !reflect.DeepEqual(surface.HookWiring, wantWiring) {
+		t.Errorf("hook wiring:\n got  %+v\n want %+v", surface.HookWiring, wantWiring)
+	}
+
+	// What the resolver gave before this wiring was read, entry for entry.
+	installed := "the plugin executable is supplied by the install, not carried in the payload"
+	wantEntries := []SurfaceEntry{
+		{Kind: SurfaceHook, Path: "abcd", Origin: OriginHookCommand, Requirement: RequireInstalled, DeclaredAs: guardCmd, Reason: installed},
+		{Kind: SurfaceHook, Path: "hooks/hooks.json", Origin: OriginConvention, Requirement: RequirePayload},
+		{Kind: SurfaceHook, Path: "hooks/pre-tool-use.sh", Origin: OriginHookCommand, Requirement: RequirePayload, DeclaredAs: guardCmd},
+		{Kind: SurfaceHook, Path: "hooks/session-start.sh", Origin: OriginHookCommand, Requirement: RequirePayload, DeclaredAs: startCmd},
+	}
+	if !reflect.DeepEqual(surface.Entries, wantEntries) {
+		t.Errorf("entries changed:\n got  %+v\n want %+v", surface.Entries, wantEntries)
+	}
+}
+
+// TestResolveInstallSurfaceHookWiringEdges pins the wiring's edge rules: an
+// event wired with no hook group is not wired, a matcher's tokens are trimmed
+// and empty ones dropped, a token two groups of one event share is one entry,
+// and an event two configs wire is one entry.
+func TestResolveInstallSurfaceHookWiringEdges(t *testing.T) {
+	root := t.TempDir()
+	writeSurfaceFixture(t, root, map[string]string{
+		"plugin_extra": `"hooks": "./more/hooks.json"`,
+		"hooks/hooks.json": `{"hooks": {
+			"Stop": [],
+			"PostToolUse": [{"matcher": " Bash | |Edit", "hooks": []}, {"matcher": "Bash", "hooks": []}, {"hooks": []}]
+		}}`,
+		"more/hooks.json": `{"hooks": {"PostToolUse": [{"matcher": "Read", "hooks": []}]}}`,
+	})
+	surface, err := ResolveInstallSurface(bundleTreeFor(t, root))
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	want := []HookWiring{
+		{Event: "PostToolUse", Config: "hooks/hooks.json"},
+		{Event: "PostToolUse", Token: "Bash", Config: "hooks/hooks.json"},
+		{Event: "PostToolUse", Token: "Edit", Config: "hooks/hooks.json"},
+		{Event: "PostToolUse", Token: "Read", Config: "more/hooks.json"},
+	}
+	if !reflect.DeepEqual(surface.HookWiring, want) {
+		t.Errorf("hook wiring:\n got  %+v\n want %+v", surface.HookWiring, want)
+	}
+}
+
 // writeSurfaceFixture writes a shippable plugin payload: a launch-payload config
 // that includes everything the case names, a plugin.json (optionally carrying
 // extra declaration keys via the "plugin_extra" pseudo-file) and a marketplace
@@ -273,6 +350,9 @@ func TestPayloadTreeImplementationsResolveIdentically(t *testing.T) {
 	}
 	if !reflect.DeepEqual(fromBundle.Entries, fromDir.Entries) {
 		t.Errorf("bundle and directory resolution disagree:\n bundle=%+v\n dir=%+v", fromBundle.Entries, fromDir.Entries)
+	}
+	if len(fromBundle.HookWiring) == 0 || !reflect.DeepEqual(fromBundle.HookWiring, fromDir.HookWiring) {
+		t.Errorf("hook wiring resolution disagrees or is empty:\n bundle=%+v\n dir=%+v", fromBundle.HookWiring, fromDir.HookWiring)
 	}
 	if !reflect.DeepEqual(fromBundle.Marketplace, fromDir.Marketplace) {
 		t.Errorf("marketplace resolution disagrees:\n bundle=%+v\n dir=%+v", fromBundle.Marketplace, fromDir.Marketplace)

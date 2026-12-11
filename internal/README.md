@@ -195,6 +195,16 @@ plugin surface, and a future MCP server share one engine.
   those transports expose — so it is cobra-free like the rest of `core/`. The
   walk that reads the live command tree needs cobra and therefore lives in
   `surface/cli`, which hands its result in; the dependency never points back.
+- **`core/parity/`** — the parity manifest (itd-22): every command, agent,
+  skill, hook event and hook matcher token the reference host loads, read
+  through `core/launch`'s install-surface resolver, beside the reference hook
+  shim's four controls (`hook-control:*`, each naming the shim test that is its
+  oracle) and the guard-health check (`health:guard`); each entry classed a
+  control or a convenience. It is not `core/surface`, which snapshots the
+  binary's commands and flags, nor `core/launch`'s parity diff, which compares
+  a payload's files with the previous release's: it answers which functionality
+  every supported host must carry. Derived on each call and never stored
+  (adr-5).
 - **`core/site/`** — the website as a rendering of this repository (adr-47). It
   shares a word with nothing else here and is easy to mistake for a front door,
   so: it is a pure producer of files, transport-free like the rest of `core/`,
