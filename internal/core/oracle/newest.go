@@ -6,14 +6,14 @@ import (
 	"unicode"
 )
 
-// NewestFirst orders a service's listed model ids newest first, for the
+// newestFirst orders a service's listed model ids newest first, for the
 // setup's short list (the Connect lab, requirement F). Where the list gives a
 // created time (created, beside ids; 0 for none) the times decide, an id
 // with none after every id with one. Where it gives none, the version
 // numbers in the names decide, compared number by number ("gemini-3-pro"
 // before "gemini-2.5-flash"), an id with no number after every id with one.
 // Ties keep the service's own order. ids is not changed.
-func NewestFirst(ids []string, created []int64) []string {
+func newestFirst(ids []string, created []int64) []string {
 	type entry struct {
 		id      string
 		at      int64

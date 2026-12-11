@@ -279,14 +279,8 @@ func TestConnectEndsShortAndWritesItsUses(t *testing.T) {
 // times where the list gives them, else the names' version numbers, else
 // the service's order.
 func TestNewestFirstOrdersTheModelList(t *testing.T) {
-	got := oracle.NewestFirst([]string{"a", "b", "c"}, []int64{10, 30, 20})
-	if strings.Join(got, ",") != "b,c,a" {
-		t.Errorf("by created: %v", got)
-	}
-	got = oracle.NewestFirst([]string{"gemini-2.5-flash", "gemini-3-pro-preview", "gemini-2.5-pro", "gemma", "gemini-2-flash"}, nil)
-	if strings.Join(got, ",") != "gemini-3-pro-preview,gemini-2.5-flash,gemini-2.5-pro,gemini-2-flash,gemma" {
-		t.Errorf("by version: %v", got)
-	}
+	// The order itself is oracle's (TestNewestFirstOrdersByDateThenVersion);
+	// this is the short list drawn over it.
 	ids := []string{"m1", "m2", "m3", "m4", "m5", "m6", "m7"}
 	a := shortPickQuestion(ids)
 	choices := a.Questions[0].List.Choices

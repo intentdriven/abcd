@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/adapter/vertexai"
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/credential"
@@ -461,7 +462,7 @@ func (w *connectWizard) askOnce(step string) (string, error) {
 		}
 		return w.choose(step, "Where should the key live?", []choice{
 			{oracle.KeyHomeKeychain, keychainLabel(), kept},
-			{oracle.KeyHomeABCD, "abcd's key file", "~/.abcd.noindex, owner only"},
+			{oracle.KeyHomeABCD, "abcd's key file", abcdhome.Display() + ", owner only"},
 			{oracle.KeyHomeExternal, "An environment variable", "abcd keeps only its name"},
 		}, "")
 	case stepEnv:

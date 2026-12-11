@@ -94,7 +94,7 @@ type ConnectRequest struct {
 	// without it, writing false when that succeeds.
 	StreamUsage *bool
 	// Pick, when Models is empty, chooses one model from the listed ids,
-	// newest first (NewestFirst). Connect calls it after listing with the key
+	// newest first (newestFirst). Connect calls it after listing with the key
 	// it holds; nil refuses as today. A kind that cannot list its models
 	// (vertex with an API key) calls it with no ids, for a typed name.
 	Pick func(ctx context.Context, listed []string) (string, error)
@@ -531,7 +531,7 @@ func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, op
 		return "", fmt.Errorf("oracle adapter: provider %s: the model list could not be read: %w; name a model with --model, and nothing was written",
 			req.Provider, err)
 	}
-	offered := NewestFirst(listing.IDs, listing.Created)
+	offered := newestFirst(listing.IDs, listing.Created)
 	picked, err := req.Pick(ctx, offered)
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: no model was picked (%w), so nothing was written", req.Provider, err)
