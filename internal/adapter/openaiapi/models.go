@@ -14,6 +14,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,6 +47,12 @@ var errListTimeout = errors.New("list timeout")
 type Listing struct {
 	IDs     []string // in the service's own order, each sanitised and bounded
 	Dropped int      // listed names that were not usable model names
+	// Created is each kept id's created time (Unix seconds) as the list
+	// gives it, beside IDs; 0 where it gives none.
+	Created []int64
+	// NotText counts the models left out because the list says they put out
+	// no text (OpenRouter's architecture.output_modalities).
+	NotText int
 }
 
 // ListError says why there is no list, in words a question can carry.
@@ -146,14 +153,28 @@ func (c *Client) decodeListing(raw []byte, keep func(string) bool) (Listing, err
 	var l Listing
 	for _, entry := range *env.Data {
 		var m struct {
-			ID *string `json:"id"`
+			ID      *string         `json:"id"`
+			Created json.RawMessage `json:"created"`
+			Arch    struct {
+				Output []string `json:"output_modalities"`
+			} `json:"architecture"`
 		}
 		if json.Unmarshal(entry, &m) != nil || m.ID == nil || !c.usableID(*m.ID) || (keep != nil && !keep(*m.ID)) {
 			l.Dropped++
 			continue
 		}
+		// Only a model that puts out text can answer a step; a list that
+		// says what a model puts out is taken at its word, and one that
+		// says nothing keeps the model.
+		if m.Arch.Output != nil && !slices.Contains(m.Arch.Output, "text") {
+			l.NotText++
+			continue
+		}
 		if len(l.IDs) < MaxListedModels {
+			var created int64
+			_ = json.Unmarshal(m.Created, &created) // absent or not a whole number: unknown
 			l.IDs = append(l.IDs, *m.ID)
+			l.Created = append(l.Created, max(created, 0))
 		}
 	}
 	if len(l.IDs) == 0 {
