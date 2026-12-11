@@ -290,11 +290,12 @@ so far as a grey tree above the question, a value given on the command line
 marked with where it came from, and the step being asked in blue; going back
 returns to the step asked before with the later answers kept, and going back
 from the first cancels with nothing written. Going back works at the key
-paste too, where a lone escape means back and a paste that begins with one
-keeps every byte. An answer changed after going back clears what rested on
-it: a new kind of service asks again for where it is, where the key lives and
-the model; a new key home asks again for the key; a new address asks again
-for the model. Keys typed ahead are dropped as
+paste too, where a lone escape means back and the escape sequences and
+control keys a terminal sends are dropped; a key step gone back from is asked
+again on the way forward. An answer changed after going back clears what
+rested on it: a new kind of service asks again for where it is, where the key
+lives and the model; a new key home asks again for the key; a new name asks
+again for the key; a new address asks again for the key and the model. Keys typed ahead are dropped as
 each question appears, and ENTER is ignored for its first 300 ms, so
 a burst of ENTERs answers one question. A verification refused for its model
 asks for another model, and a key refused at the model list or at the
@@ -313,9 +314,11 @@ The setup ends on a short screen (iss-2612111654587344): the provider ready,
 which model answered and how fast, one line per use, and the command that
 changes the uses later, which on a provider already configured changes its
 uses alone, with no key asked and no call made. Going back from the uses takes
-back the block the setup wrote and returns to the model, the choices kept.
-Which work goes to a provider is the person's own choice, so the uses are
-taken only at a terminal: off one, naming them is refused and nothing is
+back the block the setup wrote, and the routes its uses step wrote, and
+returns to the model, the choices kept; a setup that then ends early says
+the key it stored stays stored, naming the credential walkthrough.
+Which work goes to a provider is the person's own choice, so naming the uses
+is refused off a terminal, and nothing is
 written. A use a provider holding a key cannot take is refused before the key
 is read.
 

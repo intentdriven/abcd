@@ -1893,11 +1893,17 @@ choice is the arrow-key list (↑↓ to move, ENTER to choose, typing to narrow,
 and a row to type another value), a text a typed line, the key hidden. ESC
 goes back to the step asked before, the later answers kept; at the first step
 asked it cancels, and nothing is written. ESC alone at the key paste goes
-back too; a paste that begins with an escape sequence stays part of the
-paste. An answer changed after going back clears the answers that rested on
+back too. Escape sequences and control keys at the paste (an arrow key, the
+markers a terminal's bracketed-paste mode puts round a paste) are dropped, and
+Ctrl-U clears what was pasted. Going back past a verification that stored the
+key (ESC at the uses step, then further) takes back the provider block; a
+cancel or an interrupt after that says the key stays stored under its name and
+names `abcd ahoy credential <name>`, which says where it lives and how to
+change it. An answer changed after going back clears the answers that rested on
 it: a new kind of service asks again for its address or its project and
 location, where the key lives, the variable, the key and the model; a new
-key home asks again for the variable and the key; a new address asks again
+key home asks again for the variable and the key; a new name asks again for
+the key; a new address, project or location asks again for the key and
 for the model. Keys typed ahead are dropped as
 each question appears, and ENTER is ignored for its first 300 ms, so a burst
 of ENTERs answers one question, not several.
@@ -1940,14 +1946,15 @@ provider set up with `--home none` alone. The end screen says the provider is
 ready, which model answered and how fast, one line per use, and the
 `--use` command that changes them; ESC there goes back to the uses, the ticks
 kept, and the file always matches the screen the run ends on. ESC at the uses
-step takes back the block this run wrote and returns to the model, or to the
+step takes back the block this run wrote and the routes its uses step wrote,
+leaving every other route, and returns to the model, or to the
 step asked before it, with the ticks kept for when the uses are asked again.
 `--use <list>` (`readings`, `audits`, `notes`, `drain`, comma-separated;
 `none` clears them) answers the step without asking, and on a provider already
 configured changes only its uses: no key is asked and no call is made. Which
-work goes to a provider is the person's own choice, so `--use` is taken only
-at a terminal: off one it is refused with exit 2 and nothing written. **Never
-run `--use` yourself**; give the person the command to run in their own
+work goes to a provider is the person's own choice, so `--use` is refused off
+a terminal, with exit 2 and nothing written. **Never run `--use`
+yourself**; give the person the command to run in their own
 terminal. A use a provider holding a key cannot take is refused before the key
 is read or any call made.
 
