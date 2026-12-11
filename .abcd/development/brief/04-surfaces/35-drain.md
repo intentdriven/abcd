@@ -1063,9 +1063,13 @@ and removed a day after, since a stage it left may still run hooks that name it.
 
 While it runs the drive is on the account's record of running drives,
 `~/.abcd.noindex/run/drives/<pid>.json`, naming its checkout, the file it started from, its
-copy's digest and the command that starts it again (`runner.RecordRunningDrive`); `abcd
-update`, after a swap, names each live drive that started from the file it replaced, and
-refuses nothing. About hourly, after a move, the drive compares the abcd it would start on now
+copy's digest, its end, its profile and its lane cap, and never a command
+(`runner.RecordRunningDrive`). The folder is held as a home declaration's is: a linked level,
+or one another account could write, names nothing. `abcd update`, after a swap, names each
+drive that started from the file it replaced whose process lives and whose copy stands in its
+checkout with the recorded digest, so a pid another process took is never named; it composes
+the command that starts each again itself, from the end, the profile (a plain name only) and
+the lane cap, and refuses nothing. About hourly, after a move, the drive compares the abcd it would start on now
 (the file it started from, or for a dogfood build the store's verified reviewed tip) with its
 copy and says a difference once, in a grey line on its screen and in its log. It calls that
 build newer only where the store verified it or the release its file claims is later than the

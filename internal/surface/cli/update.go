@@ -15,6 +15,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
+	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -219,7 +220,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			}
 			res.Report = rep
 			if rep.Action == update.ActionSwapped {
-				res.Drives = drivesOnReplaced(tgt.Path)
+				res.Drives = updateDrivesOf(drivesOnReplaced(tgt.Path))
 			}
 			if rep.Refusal != nil {
 				return refuseUpdate(cmd.OutOrStdout(), *asJSON, res)
@@ -336,7 +337,27 @@ type updateResult struct {
 	head *updateHead
 	// Drives are the drives still running on the version a swap replaced
 	// (iss-2612111527027414): each runs from its own copy and carries on.
-	Drives []runner.RunningDrive
+	Drives []updateDrive
+}
+
+// updateDrive is a drive still on the version a swap replaced, as the receipt
+// names it: its checkout masked as every path abcd prints, and the command
+// that starts it again composed here (loop.DriveResumeCommand) from the
+// record's end, profile and lane cap, never read from the record.
+type updateDrive struct {
+	PID      int    `json:"pid"`
+	Checkout string `json:"checkout"`
+	Resume   string `json:"resume"`
+}
+
+// updateDrivesOf is the receipt's form of each drive on record.
+func updateDrivesOf(drives []runner.RunningDrive) []updateDrive {
+	var out []updateDrive
+	for _, d := range drives {
+		out = append(out, updateDrive{PID: d.PID, Checkout: termsafe.SanitizeLine(fsutil.RedactHome(d.Checkout)),
+			Resume: loop.DriveResumeCommand(d.Until, d.Profile, d.MaxLanes)})
+	}
+	return out
 }
 
 // updateDocument is update's --json receipt: the report's fields, unchanged,
@@ -345,7 +366,7 @@ type updateDocument struct {
 	update.Report
 	Copies *updateCopies `json:"copies,omitempty"`
 	// Drives are the drives still on the version the swap replaced.
-	Drives []runner.RunningDrive `json:"drives_on_replaced,omitempty"`
+	Drives []updateDrive `json:"drives_on_replaced,omitempty"`
 }
 
 // installedRelease is the release the file being updated holds, when that is
@@ -456,10 +477,10 @@ var drivesOnReplaced = func(path string) []runner.RunningDrive {
 // checkout it works in and the command that starts it again on the release
 // now installed, in grey: each carries on from its own copy, so nothing is
 // refused and nothing needs doing now.
-func drawUpdateDrives(w io.Writer, st updateStyle, release string, drives []runner.RunningDrive) {
+func drawUpdateDrives(w io.Writer, st updateStyle, release string, drives []updateDrive) {
 	for _, d := range drives {
 		updateSub(w, st, fmt.Sprintf("a drive in %s (process %d) still runs the version this replaced and carries on with it; to move it onto %s, stop it and type %s there",
-			termsafe.SanitizeLine(fsutil.RedactHome(d.Checkout)), d.PID, termsafe.SanitizeLine(release), termsafe.SanitizeLine(d.Resume)))
+			d.Checkout, d.PID, termsafe.SanitizeLine(release), d.Resume))
 	}
 }
 

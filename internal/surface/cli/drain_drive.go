@@ -719,7 +719,7 @@ var drivePinBuild = dogfood.Pin
 
 // driveCopyRel is the folder of the drive's own state that holds the private
 // copy of the binary it runs.
-const driveCopyRel = ".abcd/.work.local/run/drive-bin"
+const driveCopyRel = runner.DriveCopyRel
 
 // driveRunFromCopy makes the folder the drive's copy of its binary goes in,
 // private to this account, and runs the drive from a copy there
@@ -1282,7 +1282,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	}
 	// While it runs, the drive is on the account's record of running drives,
 	// so an update that swaps the file it started from names it.
-	defer driveRecordRunning(repoRoot, newer.runningSum, loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))()
+	defer driveRecordRunning(runner.RunningDrive{Checkout: repoRoot, CopySHA256: newer.runningSum, Until: f.until, Profile: f.profile, MaxLanes: f.maxLanes})()
 	// A run that takes no release has no check to hold, and nothing to say waits for one.
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary

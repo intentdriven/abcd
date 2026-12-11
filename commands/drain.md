@@ -449,8 +449,10 @@ pins the copy, so a relink of a source checkout's own build (any `scripts/abcd.s
 there) or an update of the installed file changes nothing the drive runs. A copy whose
 drive was killed is kept a day after a later start finds it gone, since a stage it left may
 still run hooks that name it. While it runs, the drive is on the account's record of running
-drives (`~/.abcd.noindex/run/drives/<pid>.json`), which `abcd update` reads after a swap to name
-each drive still on the version it replaced. The drive
+drives (`~/.abcd.noindex/run/drives/<pid>.json`: its checkout, the file it started from, its
+copy's digest, its end, its profile and its lane cap), which `abcd update` reads after a swap
+to name each drive still on the version it replaced whose copy stands with that digest,
+composing the command that starts it again itself. The drive
 carries on with the version it started on, and once in about an hour, after a move, it
 compares the abcd it would start on now (the file it started from, or for a dogfood build
 the build of the reviewed tip the store now names) with its copy, and says a difference once,

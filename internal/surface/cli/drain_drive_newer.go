@@ -138,12 +138,13 @@ func driveRunningRelease(f driveFlags) string {
 	return f.self.Version
 }
 
-// driveRecordRunning puts the drive on the account's record of running drives
-// (runner.RecordRunningDrive) and answers what takes it off; a record that
+// driveRecordRunning puts the drive, d with this process and the file it
+// started from filled in, on the account's record of running drives
+// (runner.RecordRunningDrive), and answers what takes it off; a record that
 // cannot be written costs only `abcd update` naming this drive. A seam.
-var driveRecordRunning = func(repoRoot, copySum, resume string) func() {
-	remove, err := runner.RecordRunningDrive(dogfoodHome(), runner.RunningDrive{PID: os.Getpid(), Checkout: repoRoot,
-		StartedFrom: runner.SelfStarted(), CopySHA256: copySum, Resume: resume})
+var driveRecordRunning = func(d runner.RunningDrive) func() {
+	d.PID, d.StartedFrom = os.Getpid(), runner.SelfStarted()
+	remove, err := runner.RecordRunningDrive(dogfoodHome(), d)
 	if err != nil {
 		return func() {}
 	}
