@@ -16,13 +16,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // selfCopyPrefix opens the name of each copy, which ends in the process id
@@ -86,47 +87,21 @@ func RunFromCopy(dir string) (path string, release func(), err error) {
 	}, nil
 }
 
-// copyReadOnly writes src's bytes to dst through a temporary name beside it,
-// read-only, flushed, checked by digest and only then renamed into place.
+// copyReadOnly writes src's bytes to dst read-only, through the one atomic
+// writer (fsutil.WriteFileAtomic: a temporary name beside it, flushed, then
+// renamed into place), and holds what landed to the digest of what was read.
 func copyReadOnly(src, dst string) error {
-	in, err := os.Open(src)
+	data, err := os.ReadFile(src)
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(dst), "."+selfCopyPrefix+"copy-*")
-	if err != nil {
+	if err := fsutil.WriteFileAtomic(dst, data, selfCopyMode); err != nil {
 		return err
 	}
-	keep := false
-	defer func() {
-		if !keep {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	h := sha256.New()
-	if _, err := io.Copy(tmp, io.TeeReader(in, h)); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Chmod(selfCopyMode); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	var read [sha256.Size]byte
-	copy(read[:], h.Sum(nil))
-	if fileSum(tmp.Name()) != read {
+	if fileSum(dst) != sha256.Sum256(data) {
+		_ = os.Remove(dst)
 		return errors.New("the copy does not hold the bytes read")
 	}
-	if err := os.Rename(tmp.Name(), dst); err != nil {
-		return err
-	}
-	keep = true
 	return nil
 }
 
