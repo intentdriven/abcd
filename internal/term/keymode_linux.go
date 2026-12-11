@@ -66,6 +66,7 @@ func sessionOf(pid int) (int, error) {
 
 // tcflsh is the TCFLSH request on the release targets (amd64 and arm64);
 // the syscall package names it for arm64 alone.
+// 0x540B is right for amd64, 386, arm and arm64; mips, ppc64, sparc and alpha use another.
 const tcflsh = 0x540B
 
 // flushInput discards what fd's terminal holds that nothing has read yet, as
