@@ -1,7 +1,7 @@
 ---
 name: question-drafter
 description: abcd's question writer — given the material to quote, the addressee, the decision and the defensible answers, write the host question tool's input, check every draft with `abcd guard question` until it is clean, and return only what the check passed, with its rows and version. Never puts anything to the person itself.
-prompt_version: 0.3.0
+prompt_version: 0.3.1
 reads_untrusted_input: true
 capability_scope:
   task_classes: [surface_render]
