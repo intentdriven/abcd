@@ -201,8 +201,7 @@ In a repository abcd manages the board also carries one line of presence — the
 `presence:` line in the text form. It is the same row the host's status line
 shows, in plain words: the chip first, naming one role at a time (the role
 of the oldest answer that blocks, `technical facilitator` or `product
-thinker`, from the state `/abcd:mode` stores; else `building ...` while builds
-run; else `abcd-managed`), then `waiting` and how long the answer has waited
+thinker`, from the state `/abcd:mode` stores; else `abcd-managed`), then `waiting` and how long the answer has waited
 (`waiting 2h`) where it blocks and `facilitator.mode` is `human` or not read,
 never under `auto`, the count of approval prompts that waited or were
 refused while any did, then `repository:branch`. The view the row is drawn

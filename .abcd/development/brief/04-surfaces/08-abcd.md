@@ -238,16 +238,17 @@ an unmanaged repository the line is absent and the field omitted. It is not
 same row the host's status line shows — the chip first, naming one role at a
 time (spc-2611281205023617 step 2): the role of the oldest answer that blocks
 (`technical facilitator` or `product thinker`, from the state `abcd mode`
-stores, dated by its file's modification time), else `building ...` while
-builds run, else `abcd-managed`; then `waiting` and the answer's age
+stores, dated by its file's modification time), else `abcd-managed`; then `waiting` and the answer's age
 (`waiting 2h`), red with no background and the chip's word red with it, where
 the answer blocks and `facilitator.mode` resolves to `human` or is not read,
 and never under `auto`; then the prompts count while any wait, then the
 repository and the branch, as `repository:branch`. The view the row is drawn
 in follows the chip and the mode: the product thinker's while the chip names
 them for a block, which leaves out the model, the context, the agents and the
-pull requests, else the facilitator's working by hand or under `auto`; a
-pending review turns the chip, never the view, and no setting chooses a role. The `facilitator:`
+pull requests, else the facilitator's working by hand or under `auto`; no
+setting chooses a role. The chip has a rung for a running build and one for a
+review a person owes, but no release yet reads either, so the chip shows
+neither. The `facilitator:`
 element (key `merging`), the session name and the record's counts are hidden by
 the bundled table (spc-2611281205023617 decision 40) and show only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
