@@ -1798,7 +1798,9 @@ refused as an empty pipe is. At a terminal, with the keychain chosen and an
 item already saved there under the credential's name (a setup whose
 configuration was removed by hand leaves one), the key step is a choice:
 "Use the key saved as <name> (sent to <host>)", naming the host the key will
-go to, or "Paste a new key", which the list opens on. The saved key is used
+go to, or "Paste a new key", which the list opens on. A host too long for the
+window is drawn whole, broken across rows, never cut short of its end, and so
+is a long address in the tree above. The saved key is used
 only when the person picks it. A credential another configured provider's
 block reads is never offered. Off a terminal, and with `--json`, a saved key
 is never reused: the key comes on stdin. A new key that would replace the

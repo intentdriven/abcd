@@ -247,6 +247,7 @@ func (w *connectWizard) tree(cur string) []string {
 	out := []string{"", "  " + m.Paint(term.RoleTitle, "abcd ahoy connect") + "  " + m.Paint(term.RoleMode, termsafe.Sanitize(version))}
 	steps := w.steps()
 	pad := func(s string, n int) string { return s + strings.Repeat(" ", max(n-textwidth.Columns(s), 1)) }
+	cols := w.cols()
 	for i, s := range steps {
 		br := mid
 		if i == len(steps)-1 {
@@ -258,6 +259,13 @@ func (w *connectWizard) tree(cur string) []string {
 			src = from
 		}
 		row := pad(stepLabel(s), 10) + " "
+		if room := cols - 1 - textwidth.Columns("  "+br+" "+row); room > 0 && textwidth.Columns(val) > room {
+			// A value wider than the window (a long address) is broken by
+			// character onto rows of its own, never cut: the end of a host
+			// says who receives the key.
+			out = append(out, brokenRow(m, br, row, val, src, room, s == cur, f.ASCII, i == len(steps)-1)...)
+			continue
+		}
 		switch {
 		case s == cur:
 			if val == "" {
@@ -271,6 +279,54 @@ func (w *connectWizard) tree(cur string) []string {
 		out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row+pad(val, 24)+" "+src))
 	}
 	return append(out, "")
+}
+
+// cols is the window's width, as the shared list measures it: the terminal
+// on stdin, else COLUMNS, else 80.
+func (w *connectWizard) cols() int {
+	in, _ := w.r.cmd.InOrStdin().(*os.File)
+	c, _ := term.Size(in, os.Getenv)
+	return c
+}
+
+// brokenRow draws one tree row whose value is wider than room: the value
+// broken by character, the first piece beside the label and each further
+// piece under it, the branch carried down, and the source after the last
+// piece, or on a row of its own when it does not fit there. The value is
+// blue when its step is the one asked (cur).
+func brokenRow(m term.ColorMode, br, row, val, src string, room int, cur, ascii, last bool) []string {
+	down := "│ "
+	if ascii {
+		down = "| "
+	}
+	if last {
+		down = "  "
+	}
+	under := down + " " + strings.Repeat(" ", textwidth.Columns(row))
+	paintVal := func(v string) string {
+		if cur {
+			return paintBlue(m, v)
+		}
+		return m.Paint(term.RoleHint, v)
+	}
+	pieces := textwidth.Break(val, room)
+	var out []string
+	for i, p := range pieces {
+		lead := under
+		if i == 0 {
+			lead = br + " " + row
+		}
+		ln := "  " + m.Paint(term.RoleHint, lead) + paintVal(p)
+		if i == len(pieces)-1 && src != "" && textwidth.Columns(p)+1+textwidth.Columns(src) <= room {
+			ln += " " + m.Paint(term.RoleHint, src)
+			src = ""
+		}
+		out = append(out, ln)
+	}
+	if src != "" {
+		out = append(out, "  "+m.Paint(term.RoleHint, under+src))
+	}
+	return out
 }
 
 // paintBlue paints s blue, the step being asked; Mono leaves it plain.

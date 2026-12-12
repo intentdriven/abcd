@@ -269,7 +269,10 @@ func (d drawer) optionLines(all []question.Option, idx []int, current int) []str
 	// columns the stacked form is drawn"), however short the labels; a wider
 	// one sits side by side once it holds a 60-column meaning column.
 	beside := d.f.Width > proseColumns && d.f.Width-meaningAt >= meaningColumns
-	labelMeasure := min(d.f.Width, proseColumns) - labelAt
+	// The loop draws a row at most one column short of the window (paint),
+	// so the stacked measure stops there too: a row that filled the window
+	// would lose its last column to the cut.
+	labelMeasure := min(d.f.Width-1, proseColumns) - labelAt
 
 	var out []string
 	for _, i := range idx {
@@ -281,7 +284,7 @@ func (d drawer) optionLines(all []question.Option, idx []int, current int) []str
 		number := fmt.Sprintf("%*d. ", numW-2, i+1)
 		var rows []string
 		if beside {
-			meaning := textwidth.Wrap(o.Meaning, min(d.f.Width-meaningAt, proseColumns))
+			meaning := wrapWhole(o.Meaning, min(d.f.Width-1-meaningAt, proseColumns))
 			first := o.Label
 			if len(meaning) > 0 {
 				first += strings.Repeat(" ", longest-textwidth.Columns(o.Label)+gap) + meaning[0]
@@ -291,12 +294,12 @@ func (d drawer) optionLines(all []question.Option, idx []int, current int) []str
 				rows = append(rows, strings.Repeat(" ", meaningAt-labelAt)+m)
 			}
 		} else {
-			label := textwidth.Wrap(o.Label, labelMeasure)
+			label := wrapWhole(o.Label, labelMeasure)
 			if len(label) == 0 {
 				label = []string{""}
 			}
 			rows = append(rows, label...)
-			rows = append(rows, textwidth.Wrap(o.Meaning, labelMeasure)...)
+			rows = append(rows, wrapWhole(o.Meaning, labelMeasure)...)
 		}
 		head := marker + number + rows[0]
 		if i == current {
@@ -308,6 +311,19 @@ func (d drawer) optionLines(all []question.Option, idx []int, current int) []str
 		for _, r := range rows[1:] {
 			out = append(out, strings.Repeat(" ", labelAt)+r)
 		}
+	}
+	return out
+}
+
+// wrapWhole word-wraps s at measure and breaks a word wider than measure by
+// character onto rows of its own, so an option is drawn whole and never left
+// for the paint to cut: a long host in a label (the key step of ahoy connect,
+// "sent to <host>") shows its end, the part that says who receives the key.
+// A measure below one leaves s as Wrap does.
+func wrapWhole(s string, measure int) []string {
+	var out []string
+	for _, ln := range textwidth.Wrap(s, measure) {
+		out = append(out, textwidth.Break(ln, measure)...)
 	}
 	return out
 }

@@ -25,9 +25,10 @@ func writtenLines(out string) []string {
 // counted, so a line the terminal wraps onto a second row would leave that
 // row stale above the next drawing, and at the collapse leave the top of the
 // question on screen above the one plain line. At 80 columns, 200 typed
-// characters (the filter line and the "nothing matches" line echo them) and a
-// label that is one 120-character word each reach the screen cut to at most
-// 79 columns, with the colour a cut line opened closed again.
+// characters (the filter line and the "nothing matches" line echo them)
+// reach the screen cut to at most 79 columns, with the colour a cut line
+// opened closed again, and a label that is one 120-character word is broken
+// by character onto rows of at most 79 columns, drawn whole.
 func TestRedrawNeverWritesAWrappingLine(t *testing.T) {
 	long := strings.Repeat("w", 120)
 	a := question.Ask{Questions: []question.Question{{
@@ -67,14 +68,31 @@ func TestRedrawNeverWritesAWrappingLine(t *testing.T) {
 		if strings.Count(s, "\x1b[") > 0 && mode == term.Mono && csiOtherThanCursor(s) {
 			t.Errorf("mode Mono: a cut line wrote a sequence other than cursor-up and erase-line:\n%q", s)
 		}
+		if joined := strings.ReplaceAll(strings.Join(writtenLines(s), ""), " ", ""); !strings.Contains(joined, long) {
+			t.Errorf("mode %v: the 120-character label is not drawn whole:\n%q", mode, s)
+		}
 		if mode != term.Mono {
 			for _, ln := range strings.Split(s, "\r\n") {
-				if open, closed := strings.LastIndex(ln, "\x1b[3"), strings.LastIndex(ln, reset); open > closed {
+				// A colour is an SGR sequence (ESC [ 3x ... m); a cursor move
+				// up three or thirty rows (ESC [ 3 A) opens nothing.
+				if open, closed := lastColour(ln), strings.LastIndex(ln, reset); open > closed {
 					t.Errorf("mode %v: a line leaves its colour open: %q", mode, ln)
 				}
 			}
 		}
 	}
+}
+
+// colourSGR matches a foreground colour the drawing opens.
+var colourSGR = regexp.MustCompile("\x1b\\[3[0-9;]*m")
+
+// lastColour is the offset of the last colour ln opens, -1 when none.
+func lastColour(ln string) int {
+	at := colourSGR.FindAllStringIndex(ln, -1)
+	if len(at) == 0 {
+		return -1
+	}
+	return at[len(at)-1][0]
 }
 
 // csiOtherThanCursor reports whether s holds a CSI sequence other than

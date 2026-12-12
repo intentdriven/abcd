@@ -262,8 +262,9 @@ terminal and writes nothing. White space at either end of the key, which a
 paste or a pipe carries, is trimmed and said in one grey line; white space
 inside it is still refused (iss-2612111650057157). With the keychain chosen
 and an item already saved there under the credential's name, a terminal setup
-offers a choice between that key, named with the host it would be sent to,
-and a new paste, opening on the paste: the saved key is used only when the
+offers a choice between that key, named with the host it would be sent to
+(drawn whole, broken across rows when it is longer than the window, never cut
+short of its end), and a new paste, opening on the paste: the saved key is used only when the
 person picks it, and one that another configured provider reads is never
 offered. Off a terminal, and in the JSON form, a saved key is never reused.
 A new key that would replace the saved one, and a saved key the service
