@@ -515,8 +515,15 @@ type StartResult struct {
 	// Closed is each lane a resumed build closed because its pull request had
 	// merged (closeOnResume); empty when it closed none.
 	Closed []ClosedLane `json:"closed,omitempty"`
-	// Finished is true when that closing left the run nothing to build: the
-	// run is complete, and the invocation started nothing more.
+	// Dropped is each lane a resumed build dropped because the spec now marks
+	// its step landed and the lane held no work (dropLandedOnResume); empty
+	// when it dropped none.
+	Dropped []DroppedLane `json:"dropped,omitempty"`
+	// Skipped is each pending step a resumed build took off the run's list
+	// because the spec now marks it landed; empty when it took none.
+	Skipped []SkippedStep `json:"skipped,omitempty"`
+	// Finished is true when that closing or dropping left the run nothing to
+	// build: the run is complete, and the invocation started nothing more.
 	Finished bool   `json:"finished,omitempty"`
 	Next     string `json:"next"`
 }
@@ -825,6 +832,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 				err = unreserved
 			}
 		}
+		// A lane on a step the spec has since marked landed, holding no work,
+		// is dropped and the next unlanded step opens (iss-2612111527169883).
+		if err == nil && unreserved == nil {
+			res, err = dropLandedOnResume(repoRoot, res, o)
+		}
 		// A run the closing finished admits nothing late: it is complete.
 		if err == nil && !res.Finished {
 			err = admitResumed(repoRoot, res.RunID, o)
@@ -832,7 +844,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if err != nil {
 			if rf, ok := AsRefusal(err); ok && rf.recordMoved {
 				if st, rerr := ReadState(repoRoot, res.RunID); rerr == nil {
-					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, o.now(), o); derr != nil {
+					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, rf.takeUpIssue, o.now(), o); derr != nil {
 						return StartResult{}, derr
 					}
 				}

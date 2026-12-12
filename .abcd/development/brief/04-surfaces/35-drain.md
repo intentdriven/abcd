@@ -299,8 +299,20 @@ sets the key.
 
 The lane carries its members on its run and records them on the drain's
 state as the lane's `bundle`. A member the receipt hands back alone is routed
-as a lane's hand-back of its kind while the others go on; a hand-back of the
-whole lane routes every member's. A pull request closed unmerged is a
+as a lane's hand-back of its kind while the others go on. A bundle that fails
+as a whole, its fix rounds spent, stuck, or its receipt standing past a late
+writer, is split, not routed
+(spc-2611201455051897 step 5): the step that hands it back releases every
+issue it still holds plainly, with no tombstone, and the drain marks the
+lane's `split`, keeps every judgement, so none is asked again for the same
+remedy, and takes each of those issues up again in the drain's order as a lane
+of one issue that it never bundles again. Only an issue that then fails its own
+fix rounds is handed back. A member handed back alone before stays a
+person's, a lane whose receipt handed every issue back is routed, not split,
+and an issue a peer reserves between the plain release and the take-up is
+passed over as held, with nothing routed for it. After a split the bundle's
+run carries no issue, so a build of any of them resumes or opens that issue's
+own run, never the bundle's. A pull request closed unmerged is a
 person's word on the whole lane: every issue still held is handed back as
 `closed`, as a single lane's is. A merged pull request finishes the lane for
 every member. Each move's summary names every lane's lead and members, and
@@ -698,7 +710,10 @@ hand-back, a tip no one can read, this person's other copy, a peer, or the holde
 overlap the refusal names. The lane is handed back as stuck with no reservation left on its
 run, so no release is pushed and no hand-back is published over the issue, and later drains
 may still take it. Its worktree, branch and asides stay until a discard, the hand-back naming
-each, and the move goes on to the next issue. Nothing about the release is a stop:
+each, and the move goes on to the next issue. A bundle's take-up stops at the one issue whose
+reservation backed off or whose record moved, having released plainly what it held again, and
+the drop is recorded on that issue alone: the drain routes it alone, as a dropped lane of one
+issue, and splits the rest, taking each up again on its own. Nothing about the release is a stop:
 `waitsUntakenTo` does not read it, and a later drive takes the lane up rather than passing it
 over. A run lock another invocation holds at the take-up is waited out, with nothing written on
 the lane. The listing's `reserved` is false for a lane let go, since the run's `reserved_at`

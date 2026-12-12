@@ -48,8 +48,15 @@ var facilitatorStoreSuccessor = facilitatorSuccessor
 // directly in abcd's home folder, with case folded since the volume may fold
 // it.
 func FacilitatorStorePath(p string) bool {
+	return homeFilePath(p, facilitatorSettingsFile)
+}
+
+// homeFilePath reports whether p is the file named leaf directly in abcd's
+// home folder, with case folded since the volume may fold it. leaf is folded
+// already.
+func homeFilePath(p, leaf string) bool {
 	p = fsutil.FoldPath(filepath.Clean(p), true)
-	return facilitatorStoreLeaf(filepath.Base(p)) && isHomeFolder(filepath.Dir(p))
+	return filepath.Base(p) == leaf && isHomeFolder(filepath.Dir(p))
 }
 
 // FacilitatorStoreRefusal is what a file tool refused FacilitatorStorePath is told.
@@ -57,46 +64,47 @@ func FacilitatorStoreRefusal() string {
 	return facilitatorStoreReason + " " + facilitatorStoreSuccessor
 }
 
-// facilitatorStoreLeaf reports whether a folded name is the file's.
-func facilitatorStoreLeaf(name string) bool {
-	return name == facilitatorSettingsFile
-}
-
-// namesSettingsFile reports whether a folded line spells the settings file
-// in abcd's home folder. The file's name alone says nothing: it is as often
-// another directory's config.json, read or written (a worktree's, or a
+// namesHomeFile reports whether a folded line spells the file named leaf in
+// abcd's home folder. The file's name alone says nothing: it is as often
+// another directory's file of that name, read or written (a worktree's, or a
 // repository's own .abcd/config.json), and a target whose own last component
-// is the name is judged by where it is (facilitatorStoreUse).
-func namesSettingsFile(folded string) bool {
-	return strings.Contains(folded, abcdhome.Rel()+"/"+facilitatorSettingsFile)
+// is the name is judged by where it is (homeFileUse).
+func namesHomeFile(folded, leaf string) bool {
+	return strings.Contains(folded, abcdhome.Rel()+"/"+leaf)
 }
 
 // facilitatorStoreSignal refuses a line that writes, moves or removes the
-// file: by its path, by a relative name on a line that names abcd's home
-// folder, by a glob there that can match it, or by removing the folder
-// itself. A line that does not name the home folder, and holds no glob, is not
-// read further. A read is not refused.
+// file (homeFileSignal).
 func (r Registry) facilitatorStoreSignal(command string, rc *readCtx, v verdicts) (payloadSignal, bool) {
+	return homeFileSignal(command, rc, v, facilitatorSettingsFile, payloadSignal{
+		id:        facilitatorStoreEntryID,
+		verdict:   VerdictBlock,
+		family:    "facilitator",
+		reason:    facilitatorStoreReason,
+		successor: facilitatorStoreSuccessor,
+	})
+}
+
+// homeFileSignal returns sig for a line that writes, moves or removes the
+// file named leaf directly in abcd's home folder: by its path, by a relative
+// name on a line that names abcd's home folder, by a glob there that can match
+// it, or by removing the folder itself. A line that does not name the home
+// folder, and holds no glob, is not read further. A read is not refused.
+func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig payloadSignal) (payloadSignal, bool) {
 	if rc == nil {
 		return payloadSignal{}, false
 	}
 	folded := fsutil.FoldPath(command, true)
 	homeNamed := strings.Contains(folded, abcdhome.Rel())
-	named := homeNamed && namesSettingsFile(folded)
+	named := homeNamed && namesHomeFile(folded, leaf)
 	if !homeNamed && !strings.ContainsAny(command, "*?[") {
 		return payloadSignal{}, false
 	}
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
 			for _, u := range pathUses(rc, p.seg, st) {
-				if facilitatorStoreUse(u, named, homeNamed) {
-					return payloadSignal{
-						id:        facilitatorStoreEntryID,
-						verdict:   VerdictBlock,
-						family:    "facilitator",
-						reason:    facilitatorStoreReason,
-						successor: facilitatorStoreSuccessor,
-					}, true
+				if homeFileUse(u, leaf, named, homeNamed) {
+					return sig, true
 				}
 			}
 		}
@@ -104,25 +112,25 @@ func (r Registry) facilitatorStoreSignal(command string, rc *readCtx, v verdicts
 	return payloadSignal{}, false
 }
 
-// facilitatorStoreUse reports whether one write or removal reaches the file.
-// named says the line names it, and homeNamed that it names abcd's home
+// homeFileUse reports whether one write or removal reaches the file named
+// leaf. named says the line names it, and homeNamed that it names abcd's home
 // folder. A target the line does not fix is refused on a line that names it,
 // and on a line that names the home folder where its last component is the
 // file's name and the directory it is in is not fixed either (`"$d/config.json"`
 // with d read from the home folder): `> "$OUT"` and a worktree's own
 // `"$WT/.abcd/config.json"` are not.
-func facilitatorStoreUse(u pathUse, named, homeNamed bool) bool {
+func homeFileUse(u pathUse, leaf string, named, homeNamed bool) bool {
 	switch {
 	case u.glob != "" && (u.rel || u.ok):
 		glob := fsutil.FoldPath(u.glob, true)
 		return ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) &&
-			shellGlobMatch(glob, facilitatorSettingsFile)
+			shellGlobMatch(glob, leaf)
 	case u.ok:
-		return ((u.remove || u.bound) && isHomeFolder(u.path)) || FacilitatorStorePath(u.path)
+		return ((u.remove || u.bound) && isHomeFolder(u.path)) || homeFilePath(u.path, leaf)
 	case u.rel:
-		return homeNamed && facilitatorStoreLeaf(fsutil.FoldPath(filepath.Clean(u.written), true))
+		return homeNamed && fsutil.FoldPath(filepath.Clean(u.written), true) == leaf
 	}
-	return named || (homeNamed && u.dirLoose && facilitatorStoreLeaf(fsutil.FoldPath(u.written, true)))
+	return named || (homeNamed && u.dirLoose && fsutil.FoldPath(u.written, true) == leaf)
 }
 
 // The setting's refusals, under abcd's name and any other, say one thing.

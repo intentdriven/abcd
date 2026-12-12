@@ -81,6 +81,7 @@
         "lint",
         "memory",
         "mode",
+        "needs",
         "peers",
         "reading",
         "reflect",

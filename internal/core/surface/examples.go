@@ -278,6 +278,11 @@ var examples = map[string]string{
 
 	"abcd statusline": "abcd statusline < payload.json",
 
+	"abcd needs":          "abcd needs",
+	"abcd needs add":      "abcd needs add jq --why 'reads the release manifests' --path /opt/homebrew/bin/jq",
+	"abcd needs register": "abcd needs register go /usr/local/go/bin/go",
+	"abcd needs waive":    "abcd needs waive golangci-lint",
+
 	"abcd sweep": "abcd sweep",
 
 	"abcd update":      "abcd update --check",

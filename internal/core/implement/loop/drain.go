@@ -1693,9 +1693,28 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			working = append(working, inWorkLane{lane: *l, run: run})
 			continue
 		case DrainLaneHandedBack:
+			// A bundle that failed as a whole is split, not routed: the issues
+			// it still held, released plainly by the step that handed it
+			// back, are taken up again each on its own, and only the issues
+			// handed back alone are routed (drain_split.go).
+			if splits(run, *hb) {
+				routes, note, err := splitLane(repoRoot, hr, st, *l, run, *hb, origin, blobs, now, o.laneSave(true))
+				if left, ok := leftAtVersion(err); ok {
+					res.Next = leftToItsDriver(*l, left)
+					return finish(true)
+				}
+				if err != nil {
+					return refuseMoved(err)
+				}
+				st.HandBacks = append(st.HandBacks, routes...)
+				res.Routed = append(res.Routed, routes...)
+				leaseNotes = append(leaseNotes, note)
+				l.Split = true
+				break
+			}
 			// The issue is a person's again: its reservation is released
-			// rather than left to hold others off until it lapses. A
-			// bundle's every member is routed with its lead (drain_form.go).
+			// rather than left to hold others off until it lapses. A lane
+			// whose receipt handed every issue back routes each by its own.
 			routes, err := routeLaneHandBack(repoRoot, hr, st, *l, run, *hb, origin, blobs, now)
 			if err != nil {
 				return refuseMoved(err)

@@ -529,6 +529,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	root.AddCommand(newAnnounceCommand(&asJSON))
 	root.AddCommand(newStatusCommand(&asJSON))
 	root.AddCommand(newSweepCommand(&asJSON))
+	root.AddCommand(newNeedsCommand(&asJSON))
 	root.AddCommand(newStartCommand())
 	root.AddCommand(newLandingsCommand(&asJSON))
 	root.AddCommand(newAgentsCommand(&asJSON))

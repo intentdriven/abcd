@@ -359,6 +359,38 @@ ran out of time, and the next build closes the rest. Once a lane's worktree
 removal has begun, neither it nor the branch's deletion after it is cut off, and
 the reservation's release keeps its own network bound.
 
+**A lane on a step the spec has since marked landed is dropped when it holds no
+work.** After the merged lanes are closed, a resumed intent's run reads its spec
+again. A step's `- landed:` line counts only when it names one or more commits
+by id (separated by commas or spaces) and every one is on origin's default
+branch as this checkout last fetched it; nothing is fetched for the check. A line
+naming a pull request, a branch, a commit off that branch, or written in a
+checkout with no fetched default branch keeps its lane and its pending step as
+the run holds them, and a line on stderr names the step and why. A lane open on
+a step verified landed is dropped when it holds no work: no commit past its base,
+no receipt the run took, no review, no pull request, no hand-back, hold or sync,
+no other role awaited, no implementer's receipt standing that names a commit or
+cannot be read, and a worktree still at its base with no uncommitted, untracked
+or ignored file outside its local tier and abcd's own artefacts. The dropped lane
+is done, its implementer no longer awaited, and the worktree and branch the run
+made for it are removed when the branch is the one the run names for the lane
+and the worktree is clean and as the run derived it; otherwise what is left
+stands where it is and the result says what and why. A drop does not stop an
+implementer still running for the lane: one that has written nothing yet loses
+its worktree, so resume a build only once the lane's implementer has ended. A
+pending step verified landed is taken off the run's list. The run then opens the
+next unlanded step whose needs are met, as a fresh build would. The result lists
+each lane dropped in `dropped` (`lane`, `step`, `landed`, and `removed`, or
+`kept` with `left` naming what still stands) and each pending step taken off in
+`skipped` (`step`, `landed`); the text prints a `dropped:` and a `skipped:` line
+for each. A lane on a landed step that holds work is kept, and a line on stderr
+names the work. When nothing is left to build, the result carries
+`finished: true`, `next` says every step of the spec is marked landed, the
+reservation is released when this copy still holds it (one another copy took
+over is left as it stands, and the result says so) and nothing more is started.
+A drain's start and a trial drop nothing, and a run another driver or a stop has
+the say over is left as it stands, with a line saying why.
+
 **A session whose setting reads as off a profile is warned while the away mode
 holds.** While `abcd mode autonomous` holds, or its record cannot be read, every
 `build` and `build next` that starts or resumes a run prints, after the move, one

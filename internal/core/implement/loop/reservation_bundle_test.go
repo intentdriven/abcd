@@ -197,8 +197,10 @@ func TestTheReleaseOnLandingTombstonesEveryMember(t *testing.T) {
 }
 
 // TestTheReleaseOnHandBackReleasesEachIssueWithItsKind: a run with members
-// handed back releases each issue it holds with the hand-back's kind, each
-// line naming its issue.
+// handed back as closed, a person's word on the whole lane, releases each
+// issue it holds with the hand-back's kind, each line naming its issue; any
+// other whole-lane hand-back releases them plainly, for the split (step 5,
+// handback_release_bundle_test.go).
 func TestTheReleaseOnHandBackReleasesEachIssueWithItsKind(t *testing.T) {
 	repo, bare := bundleRepo(t)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -207,9 +209,9 @@ func TestTheReleaseOnHandBackReleasesEachIssueWithItsKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	releaseOnHandBack(repo.Root(), &st, HandBack{Kind: HandBackStuck}, now)
+	releaseOnHandBack(repo.Root(), &st, HandBack{Kind: HandBackClosed}, now)
 	for _, id := range bundleIssues {
-		if kind, _ := tombstoneTrailers(t, bare, id); kind != HandBackStuck {
+		if kind, _ := tombstoneTrailers(t, bare, id); kind != HandBackClosed {
 			t.Fatalf("%s is tombstoned with the hand-back's kind: %q", id, kind)
 		}
 	}
