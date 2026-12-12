@@ -399,7 +399,8 @@ hands it the shell tool, the question tool and the host's file-writing tools
 (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) and nothing else. A file one of
 those tools writes is not held to the registry. It is **denied**, wherever it
 stands, when it is one of the stop's files or the setting naming where a stop is
-read, `~/.abcd.noindex/config.json`, or a working copy's
+read, `~/.abcd.noindex/config.json`, the person's tool registrations,
+`~/.abcd.noindex/needs.json`, or a working copy's
 `.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
 `abcd checklist` verbs write those); on a drive's stage, when it lies outside
 what the stage may write; when the guard cannot read its path to the end; and
