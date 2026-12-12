@@ -1969,6 +1969,51 @@ shape; write `$(…)` in its place, which runs the same commands in every shell.
 Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
 body) is not refused.
 
+An ANSI-C string, `$'…'`, one of whose escapes decodes to NUL (`\0`, `\x00`,
+`\u0000`, `\U00000000`), is a **block** in every mode
+(`ansi-c-decoded-nul`), wherever a shell decodes it: bash ends the string at the
+NUL and goes on with the word, while zsh keeps the NUL and a command it runs
+receives the word cut there, so the two shells hand on different words. Write
+the word without the escape (`''` for an empty delimiter, as in `read -d ''`).
+One holding any other escape off the list both shells decode alike is a
+**block** too (`ansi-c-control-escape`). The guard accepts only
+`\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, and an octal
+or `\x` escape whose value is below 0x80, which bash 5.3, bash 3.2 and zsh read
+alike in every locale; every other escape, such as `\cX`, `\-`, `\x` with no
+digit, any `\u` or `\U`, or a byte of 0x80 or more, is decoded by one shell
+and kept as text, cut at a NUL or read by the locale in another. Write the
+character itself in its place (`-` for `\-`, a non-ASCII character as itself),
+or the byte with `printf` and an octal escape (`printf '\001'` for `\cA`),
+which reads the same in both shells.
+
+A `'` straight after `$$`, the shell's pid, is a **block** in every mode
+(`pid-before-quote`), in the same places: bash 5.3 reads the pid and a plain
+single-quoted string, zsh the pid and an ANSI-C string whose `\'` does not end
+it, and bash 3.2 either by where it stands, so text one shell reads as quoted
+another runs as commands. Write `"$$"'…'`, the pid in double quotes and then
+the string, which every shell reads alike.
+
+A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG` to a locale whose
+character set is not UTF-8, or to a value the line does not fix, is a
+**block** in every mode (`locale-not-utf8`), wherever the shell takes the word
+as an assignment: before a command, as a plain assignment, or after `export`,
+`declare`, `env`, `sudo` and the like. A line that names one of them to
+`read`, `printf -v`, `mapfile`, a `for` loop or `${LC_ALL:=…}` is a **block**
+too, since the guard cannot read the value it gets. A word that only looks
+like an assignment, such as a `-c` string or `echo "LANG=$LANG"`, is an
+argument and is not read. A name the line reaches only through an expansion
+(`read "$n"`) or a nameref (`declare -n R=LC_ALL`), and a wrapper or
+`export` named by a glob (`e?v LC_ALL=…`), are not followed, as a script's
+text is not: the check is a filter for a mistake, not for a line built to
+pass it. Under a
+character set such as Shift-JIS bash reads a byte of
+0x80 or more and the backslash or quote after it as one character (zsh 5.9
+does not), so a string the guard read as quoted can end early. Leave the
+locale as it is, or set it with an assignment word to a UTF-8 locale
+(`C.UTF-8`, `en_US.UTF-8`), `C` or `POSIX`. A script that saves the locale
+and later restores it from a variable is refused when it runs, since the
+restored value is one the guard does not fix.
+
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,
 is appended as one JSON line to `.abcd/.work.local/permission-prompts.jsonl` in

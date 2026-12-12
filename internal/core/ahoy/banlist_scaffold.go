@@ -2,7 +2,9 @@ package ahoy
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"os"
 	"path"
 	"path/filepath"
@@ -440,6 +442,14 @@ type BanlistHealth struct {
 	// that verb makes the hook skip the refresh with one stderr line, so the
 	// confidential-name block stops being refreshed with no other sign.
 	HookRetiredVerb bool `json:"hook_retired_verb"`
+	// HookStale reports an abcd-owned pre-commit hook that is, byte for byte,
+	// a template an earlier release scaffolded (staleGuardHookHashes), which
+	// install replaces with the current one. HookStaleEdited reports one that
+	// still spells the byte-order mark as those templates did but has been
+	// edited since, which install leaves alone and names: the edits are the
+	// maintainer's (dcn-2612112130439811).
+	HookStale       bool `json:"hook_stale"`
+	HookStaleEdited bool `json:"hook_stale_edited"`
 	// PublicConfigIgnored is git's verdict on the config's PATH, whether or not a
 	// file is there yet. It is what makes the absent-family gap honest: writing a
 	// config into a path git ignores delivers no enforcement, so abcd does not offer
@@ -510,6 +520,9 @@ func detectBanlistHealth(cwd string) BanlistHealth {
 	h.PublicFamily = classifyPublicFamily(cwd, root, ign.public)
 	h.HookEOLPinned = gitattributesPinsHookEOL(cwd, root)
 	h.HookRetiredVerb = h.Hook == HookInstalled && hookNamesRetiredVerb(root)
+	if h.Hook == HookInstalled {
+		h.HookStale, h.HookStaleEdited = classifyStaleGuardHook(root)
+	}
 	sum, serr := banlist.SummarisePrivate(cwd)
 	if serr != nil {
 		// A store that exists and cannot be read for what it is: present, and health
@@ -660,6 +673,28 @@ func detectBanlistScaffold(h BanlistHealth) []Gap {
 			FixHint:    "ahoy install rewrites `" + retiredRefreshVerb + "` to `" + refreshVerb + "` in the hook and leaves every other line as it is.",
 			Required:   true,
 			Resolvable: true,
+		})
+	}
+	if h.HookStale {
+		gaps = append(gaps, Gap{
+			ID: hookStaleGapID, Category: SafeAutocreate, Scope: "repo",
+			Title: "the committed guard is a template an earlier release wrote",
+			Detail: GuardHookRelPath + " is, byte for byte, the guard an earlier abcd release scaffolded, which writes the byte-order mark as `" +
+				staleBOMLine + "`, an escape of a byte of 0x80 or more that the shells decode apart and that abcd's shell guard refuses wherever it reads the hook.",
+			FixHint:    "ahoy install replaces the hook with the current template; nothing in it is the maintainer's.",
+			Required:   true,
+			Resolvable: true,
+		})
+	}
+	if h.HookStaleEdited {
+		gaps = append(gaps, Gap{
+			ID: hookStaleEditedGapID, Category: PluginOwned, Scope: "repo",
+			Title: "the committed guard spells the byte-order mark as earlier releases did, and has been edited",
+			Detail: GuardHookRelPath + " carries `" + staleBOMLine + "` but matches no template a release wrote, so it holds edits of its own and ahoy does not replace it; " +
+				"that escape of a byte of 0x80 or more is one the shells decode apart, and abcd's shell guard refuses it wherever it reads the hook.",
+			FixHint:    "in " + GuardHookRelPath + ", replace `" + staleBOMLine + "` with `" + currentBOMLine + "`.",
+			Required:   false,
+			Resolvable: false,
 		})
 	}
 	gaps = append(gaps, publicFamilyGaps(h)...)
@@ -943,6 +978,9 @@ func (a *applyCtx) stepBanlist() {
 	if guardOwned {
 		a.pinHookEOL(root)
 	}
+	if guardOwned && a.has(hookStaleGapID) {
+		a.replaceStaleGuardHook(root)
+	}
 	if guardOwned && a.has(hookRetiredVerbGapID) {
 		a.rewriteRetiredVerb(root)
 	}
@@ -1076,6 +1114,80 @@ const (
 	retiredRefreshVerb   = "source sync-banlist"
 	hookRetiredVerbGapID = "banlist.hook_retired_verb"
 )
+
+// hookStaleGapID is the gap a guard hook raises while it is a template an
+// earlier release wrote, and hookStaleEditedGapID the one it raises while it
+// spells the byte-order mark as those did but has been edited since.
+const (
+	hookStaleGapID       = "banlist.hook_stale"
+	hookStaleEditedGapID = "banlist.hook_stale_edited"
+)
+
+// staleBOMLine is how every template up to v0.18.3 wrote the byte-order mark,
+// and currentBOMLine how the current one writes it.
+const (
+	staleBOMLine   = `bom=$'\xef\xbb\xbf'`
+	currentBOMLine = `bom=$(printf '\357\273\277')`
+)
+
+// staleGuardHookHashes are the SHA-256 digests of every pre-commit template a
+// release scaffolded before the byte-order mark moved to printf, and of the
+// three of them an install later rewrote, each named by the releases that
+// shipped it. A hook is replaced only
+// when it is one of these byte for byte: any other is the maintainer's.
+var staleGuardHookHashes = map[string]string{
+	"84dffd536a7f7506b835f39da206f709f0ffb3bfba103012122c6445a8c8bc47": "v0.4.2–v0.6.6",
+	"c4d72561e51564f8f2ce0ad0c9fcc4bed2a2f8109c84c299efe213d3aab8dec9": "v0.6.7",
+	"d1c21075be04429b2ff3c898e0612163823ddd2d88cd4126345b08da18d3b735": "v0.6.8–v0.9.0",
+	"8179c35a1144992f7ef23656aaf4a54df846b87bf57be6f5a2f6618e0fecbd4b": "v0.10.0",
+	"dd9a77a4a6c1c4fcb84203e2a828edf92b66d2d5962b9c68d46575ba11f040ba": "v0.11.0",
+	"36b8f0066f8b3b7887243161397233fd149c587395782faf5dc66ab106f6b9d1": "v0.11.1–v0.12.0",
+	"2cb8141550a834e9728dd3e89d00781a15062c197f33e6c7d5c28e088359f3a4": "v0.13.0–v0.13.3",
+	"910f4c768d9c58c7ab6c419444428941205a8e970e66e1294b8e37a48eb4cbda": "v0.13.4",
+	"fef9e49ff19c9ec81e13ff4e48d3bbf3224151023e484cfda4678bc37f76a2f2": "v0.14.0–v0.18.3",
+	// The templates of v0.11.1 to v0.13.4 as an install since v0.14.0
+	// rewrote them in place (rewriteRetiredVerb): every byte is abcd's.
+	"3c7ed1f5e0a8725cb61576bf09b209951b8d0d7a9d6872d20cbc33d28004dd54": "v0.11.1–v0.12.0, verb rewritten",
+	"0fdb2f928a6b869b48ed68aa591d0118f20b33c26c83fd4c3526ab2e07365b09": "v0.13.0–v0.13.3, verb rewritten",
+	"84b0182f3c5b310b47e7914bbf9dd438d4944598fc5224636d9c421ff0a81f9f": "v0.13.4, verb rewritten",
+}
+
+// isStaleGuardHook reports whether data is, byte for byte, a template on
+// staleGuardHookHashes.
+func isStaleGuardHook(data []byte) bool {
+	sum := sha256.Sum256(data)
+	_, ok := staleGuardHookHashes[hex.EncodeToString(sum[:])]
+	return ok
+}
+
+// classifyStaleGuardHook reports whether the pre-commit hook is a template an
+// earlier release wrote (stale), or spells the byte-order mark as one did
+// and is not one (edited). It reads through the containment root, as
+// classifyHook does.
+func classifyStaleGuardHook(root *os.Root) (stale, edited bool) {
+	data, err := fsutil.ReadGuardedInRoot(root, GuardHookRelPath, maxAhoyFileBytes)
+	if err != nil {
+		return false, false
+	}
+	if isStaleGuardHook(data) {
+		return true, false
+	}
+	return false, bytes.Contains(data, []byte(staleBOMLine))
+}
+
+// replaceStaleGuardHook writes the current template over a hook that is an
+// earlier one byte for byte. It re-reads the hook and re-checks its digest
+// before writing, so a hook edited since detection is left alone.
+func (a *applyCtx) replaceStaleGuardHook(root *os.Root) {
+	data, err := fsutil.ReadGuardedInRoot(root, GuardHookRelPath, maxAhoyFileBytes)
+	if err != nil || !isStaleGuardHook(data) {
+		return
+	}
+	if err := fsutil.WriteFileAtomicPreserveModeInRoot(root, GuardHookRelPath, guardHookTemplate); err != nil {
+		return
+	}
+	a.note(writeNameGuard, filepath.Join(a.cwd, filepath.FromSlash(GuardHookRelPath)))
+}
 
 // hookNamesRetiredVerb reports whether the pre-commit hook still names the
 // retired refresh. It reads through the containment root, as classifyHook does.

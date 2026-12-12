@@ -51,6 +51,9 @@ esac
 
 ROOT=".abcd/work/reviews"
 fail=0
+# A UTF-8 byte-order mark, written with printf's octal escapes, which bash
+# and zsh read alike in every locale.
+bom=$(printf '\357\273\277')
 note() { echo "  $1" >&2; }
 
 [ -d "$ROOT" ] || { echo "check-reviews: no $ROOT — nothing to check"; exit 0; }
@@ -115,7 +118,7 @@ for d in "$ROOT"/*/; do
   while IFS= read -r line || [ -n "$line" ]; do
     lineno=$((lineno + 1))
     line="${line%$'\r'}"
-    [ "$lineno" -eq 1 ] && line="${line#$'\xef\xbb\xbf'}"
+    [ "$lineno" -eq 1 ] && line="${line#"$bom"}"
     trimmed="${line%"${line##*[! $'\t']}"}"
     if [ "$lineno" -eq 1 ]; then
       [ "$trimmed" = "---" ] || break
@@ -231,7 +234,7 @@ load_private() {
   while IFS= read -r raw || [ -n "$raw" ]; do
     n=$((n + 1))
     line="${raw%$'\r'}"
-    [ "$n" -eq 1 ] && line="${line#$'\xef\xbb\xbf'}"
+    [ "$n" -eq 1 ] && line="${line#"$bom"}"
     line="${line%"${line##*[! $'\t']}"}"
     line="${line#"${line%%[! $'\t']*}"}"
     if [ "$n" -eq 1 ] && [ "$line" = "# abcd-banlist: keyed" ]; then

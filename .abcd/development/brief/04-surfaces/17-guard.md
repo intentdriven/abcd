@@ -221,6 +221,65 @@ refusal naming the script as the guard's other script refusals do. Where a
 command holds both, it is the one a script's reading finds. The teaching
 plane's rule for `host-unreadable-shape` does not list it.
 
+The list holds a second shape refused on grounds of its own, under its own
+reserved id, `ansi-c-decoded-nul`: an ANSI-C string, `$'…'`, one of whose
+escapes decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`),
+wherever a shell decodes it, in a word, a substitution, a `-c` string or a
+parameter's default. bash ends the string at the NUL and goes on with the word
+after the closing quote, while zsh keeps the NUL and a command it runs receives
+the word cut there, so the two shells hand on different words. A NUL that ends
+its word is refused too, since a parameter assigned it holds the NUL in zsh
+alone. The refusal names the portable form, the word without the escape (`''`
+for an empty delimiter, as in `read -d ''`); text no shell decodes is not
+refused.
+A third, under `ansi-c-control-escape`, is an ANSI-C string holding any
+escape off the list bash and zsh decode alike, in the same places. The guard
+accepts only an escape it has measured as read alike by bash 5.3, bash 3.2 and
+zsh 5.9 in every locale: `\a \b \e \E \f \n \r \t \v`, an escaped backslash,
+quote or `?`, and an octal escape or `\x` with one or two hex digits whose
+value is below 0x80. Every other escape is refused rather than listed, since
+the shells part on many (dcn-2612111827590586, corrected by
+dcn-2612111956572203, widening dcn-2612100107381500 and dcn-2612100008022246):
+bash decodes `\cX` where zsh keeps `cX`, zsh decodes an unknown escape such as
+`\-` where bash keeps the backslash, zsh reads `\x` with no digit as a NUL,
+bash 3.2 keeps every `\u` and `\U` as text, and a byte of 0x80 or more reads
+by the locale. An escape off the list that decodes a NUL in bash (`\u0`) is
+refused as a NUL, except `\c@`, refused here. The refusal names the character
+itself where the escape stands for one (`-` for `\-`, a non-ASCII character
+as itself), or `printf` with an octal escape for a control byte
+(`printf '\001'` for `\cA`), which reads the same in both shells.
+A fourth, under `pid-before-quote`, is a `'` straight after a `$$` (the
+`$`s paired from the first unescaped one, past backslash-newline joins), in
+the same places. The shells read it apart: bash 5.3 reads the pid and a plain
+single-quoted string, zsh 5.9 the pid and an ANSI-C string whose `\'` does not
+end it, and bash 3.2 the first at the top level and the second inside `$(…)`
+and `${…}`, so no one reading is safe (dcn-2612112130439811, correcting
+dcn-2612111956572203). The refusal names `"$$"'…'`, which every shell reads
+alike. A `$$` before any other byte is the pid and opens nothing.
+
+A line that sets `LC_ALL`, `LC_CTYPE` or `LANG` other than by an assignment
+word to a UTF-8 locale, `C`, `POSIX` or the empty value is refused under
+`locale-not-utf8`. An assignment word is read wherever the shell takes one:
+before the command (every word before the walk's first arrival, past
+`function NAME {` and `coproc` as past the keywords), among the operands of
+`export`, `declare`, `typeset`, `local`, `readonly`, `let`, `env` or a
+wrapper such as `sudo`, or anywhere after a command the line does not fix; a
+word elsewhere that only looks like one (a `-c` string, `echo "LANG=$LANG"`)
+is an argument. A name handed to `read`, `mapfile`, `printf -v` or zsh's
+`print -v` (in an option cluster too), a `for` or `select` loop, `${NAME:=w}`
+or a command the line does not fix is found by the guard's own list of what
+a line assigns, and refused, since the guard cannot read its value. A name
+reached only through an expansion (`read "$n"`) or a nameref
+(`declare -n R=LC_ALL`), and a wrapper or declarer named by a glob
+(`e?v LC_ALL=…`, `expor? LANG=…`), are not followed, as a script's text is
+not: that is a line built to pass, outside the mistake-filter bound (adr-42).
+Under a multibyte set
+such as Shift-JIS bash reads a byte of 0x80 or more and the backslash or
+quote after it as one character (zsh 5.9 does not), so a string the guard
+reads as quoted, since it reads every line as UTF-8, can end early in bash.
+The stated cost: a script that saves the locale and restores it from a
+variable is refused when it runs (dcn-2612112130439811).
+
 What still reaches a person is recorded so it can be counted. The plugin's
 `PermissionRequest` hook appends one JSON line per approval prompt for a shell
 command it sees, whatever it decides, to `.abcd/.work.local/permission-prompts.jsonl`
