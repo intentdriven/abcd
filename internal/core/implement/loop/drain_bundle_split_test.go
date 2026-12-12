@@ -3,12 +3,15 @@
 package loop
 
 import (
+	"encoding/binary"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -262,4 +265,62 @@ func TestABuildAfterTheSplitNeverResumesTheBundle(t *testing.T) {
 	if i < 0 || !superseded(runs, i) {
 		t.Fatalf("the split bundle's run is superseded by the runs that carry its issues: %d", i)
 	}
+}
+
+// TestRunsMintedInOneSecondListInStartOrderWhateverTheirDigits: the split of
+// TestABuildAfterTheSplitNeverResumesTheBundle with every run minted in one
+// second and each later id's random digits smaller than the one before, so
+// the ids sort newest first. Runs lists the runs in the order they were
+// started, and the bundle's run is superseded by the runs that carry its
+// issues; ordered by id, it would be listed last and taken as live.
+func TestRunsMintedInOneSecondListInStartOrderWhateverTheirDigits(t *testing.T) {
+	at := time.Now().UTC().Truncate(time.Second)
+	clock := func() time.Time { return at }
+	o := Options{Now: clock, Minter: recordid.Minter{Now: clock, Entropy: &fallingDigits{next: 9999}}}
+	repo, _ := bundleDrainRepo(t)
+	lead, _, m2, runID := openedBundleLaneWith(t, repo, o)
+	handBackWhole(t, repo, runID, unachievable(), at)
+	single := wantAlone(t, mustDrain(t, repo, o, DrainOptions{}), lead)
+	own, err := Start(repo.Root(), m2, o)
+	if err != nil || own.RunID == runID || own.Resumed {
+		t.Fatalf("a build of a member opens its own run, never the bundle's: %+v, %v", own, err)
+	}
+	if !(own.RunID < single.RunID && single.RunID < runID) {
+		t.Fatalf("each later run's id sorts before the one before it: %s, %s, %s", runID, single.RunID, own.RunID)
+	}
+	runs, err := Runs(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range runs {
+		got = append(got, r.RunID)
+	}
+	if want := []string{runID, single.RunID, own.RunID}; !slices.Equal(got, want) {
+		t.Fatalf("Runs lists %v, want the runs in the order they started: %v", got, want)
+	}
+	if !superseded(runs, 0) {
+		t.Fatal("the split bundle's run is superseded by the runs that carry its issues")
+	}
+	again, err := Start(repo.Root(), lead, o)
+	if err != nil || again.RunID != single.RunID {
+		t.Fatalf("a build of the lead resumes its own lane's run %s: %+v, %v", single.RunID, again, err)
+	}
+}
+
+// fallingDigits is a mint's entropy whose every draw is one smaller than the
+// last, so each run id minted in one second sorts before the one before it.
+type fallingDigits struct {
+	mu   sync.Mutex
+	next uint16
+}
+
+func (f *fallingDigits) Read(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := 0; i+1 < len(p); i += 2 {
+		binary.BigEndian.PutUint16(p[i:], f.next)
+		f.next--
+	}
+	return len(p) &^ 1, nil
 }
