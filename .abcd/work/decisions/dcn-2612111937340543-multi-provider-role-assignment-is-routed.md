@@ -1,0 +1,10 @@
+---
+id: dcn-2612111937340543
+slug: multi-provider-role-assignment-is-routed
+date: 2026-12-11
+door: two-way
+risk: low
+reverse: "Records only: a decision naming the piece it reroutes, or the steps in dcn-2612100728080195's reverse line."
+on_auto: true
+---
+2026-12-11 — Multi-provider role assignment is routed as the survey of 10 Dec proposes, decided by the technical facilitator on auto: one umbrella intent for the capability (a person gives each role a route and a model class per context and reads the effective table in one view); a trust ADR, with a brief invariant, that only the person's own configuration layer may move a role onto a route that spends money, a repository only narrowing to the host or a cheaper class; and a guard ADR that no runner abcd starts holds the shell or file writes unless abcd's guard judges each call and fails closed. This confirms the routing the person accepted on 10 Dec (dcn-2612100728080195), already filed on main as itd-2612100728152309, adr-2612100728170293 and adr-2612100728177286, both ADRs proposed; nothing more is filed and neither ADR is accepted here. Grounds: the survey read every role, route, class and context and found fifteen gaps; the spending rule is today written key by key (the runner namespace and keyed provider blocks machine-only, a repository routing a role to the host alone, the class map and effort machine-only) and in no single record, so a context overlay is the first change that could break it unseen, and one rule stated once with its invariant is the cheapest guard; the guard rule generalises the fail-closed launch rule already ruled for one harness (adr-2612081326465073) to every runner, since a harness whose hooks fail open, or one outside abcd's guard, would otherwise hold writes on an unattended drive. Budget, runners and the API-only builder stay with the records that own them, and the build order stays the survey's: the read view first, the API-only builder last. Reverse by a decision naming the piece it reroutes.

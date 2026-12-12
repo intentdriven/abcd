@@ -366,22 +366,28 @@ board's `--json` carries it in `drive.state`, as `abcd implement status
 --json` does. Once the drive no longer runs and reads `stopped`, neither
 shows it, since nothing keeps it current after the drive's last write.
 
-Before its first move it shows a start of at most seven short lines, each cut to fit
-a window of 50 columns (in a narrower window they are whole, and the window wraps
-them), and asks: a heading, `works through the issues`; `lanes`, its cap
-(`no cap` unless `--max` names one) and an estimate of the agent runs (one lane's, when it
-has no cap); `ends`, the end and its source in one word, as a local date and time at a
-terminal and in UTC elsewhere; `runs on`, the runner and the
-login; `review`, the reviewers by name (`ruthless and security reviewers`); `first`, the
-one short live check of the login; and the question,
-`Start? [y/N, ? shows the full plan]`. `?` at the question shows the full plan,
-wrapped at word breaks to the window, and asks again: its cap and estimate in full (where
+Before its first move it shows its plan as a short tree and asks. The title is
+`abcd drain --drive` with the version of abcd that runs beside it, and five rows stand
+under it, each a label, its value and why: `Lanes`, its cap (`no cap` unless `--max`
+names one) and an estimate of the agent runs (one lane's, when it has no cap); `Ends`, the
+end and its source in one word, as a local date and time at a terminal and in UTC
+elsewhere; `Runs on`, the runner and the login; `Review`, how many reviewers and their
+names; and `First`, the one short live check of the login. At a terminal each row is cut
+to the window; in output that is no terminal, and in a window narrower than 50 columns,
+the rows are whole and the window wraps them. Where the drive reads keys at the terminal,
+the question is one key line under the plan, `ESC cancel  y start  ? plan`: `y` starts,
+ESC or `n` cancels, and `?` shows the full plan with the key line again under it. Any
+other key does nothing, and so do keys that arrive together, as a paste's do; what the
+terminal held unread when the key line appeared is discarded, so a key typed ahead never
+answers, and an interrupt at the key line cancels. Where no key is read, the question is
+typed, `Start? y start, anything else cancels`: `y` or `yes` starts, `?` shows the full
+plan and asks again, and any other answer is a no. The full plan is wrapped at word breaks
+to the window: its cap and estimate in full (where
 the drain in progress carries a cap of its own, the `cap:` line names it and the lanes it
 has left, since that cap holds and the drive begins the next drain itself after it), the
 end, the drain it finds on its `drain:` line, the runner and the route, the models and
-efforts the review runs, and the rest of what the yes covers. `y` or `yes` starts, and
-any other answer is a no. `--yes` is the scripted answer: it shows the short lines and
-asks nothing, and with no terminal nothing else answers. Every start writes the full
+efforts the review runs, and the rest of what the yes covers. `--yes` is the scripted
+answer: it shows the plan's tree and asks nothing, and with no terminal nothing else answers. Every start writes the full
 plan at the head of the drive's log, `--yes` included, or, where no log can be
 opened, prints it after the yes instead. One short live
 launch then checks the tools, the guard and the shell, naming any wall that does not
@@ -470,26 +476,32 @@ It shows each step as it happens and logs every step's full sentence, and a
 `state:` line for each change of its state, in one log under `.abcd/.work.local/logs/`,
 opened after the yes. Just after the yes it says the drain it found in short facts, its
 times this machine's day and clock, such as `drain: since 7 Nov 14:02, 189 lanes, cap 200`
-(the plan's `drain` line keeps the full form, with its instants in UTC). It then says,
-once, a header naming the issues the drain counts eligible, labelled as such,
-and the time it started, such as `abcd drain --drive · 9 eligible · started 09:00`,
-and below it the log's path, such as
-`log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line where
-the window holds it, and in a window of 50 columns in two, broken after `logs/` with the
-file's name indented beneath.
-
-At a terminal with a UTF-8 locale and room for it, the logo the bare `abcd` prints
-stands above the header, with `abcd drain` beside it. Output that is not a terminal gets
-no logo, and the header gives the time in UTC with its zone. The full plan and the
+(the plan's `drain` line keeps the full form, with its instants in UTC). Where no board
+is drawn it then says, once, a header naming the version of abcd that runs and the issues the drain counts
+eligible, labelled as such, and the time it started, such as
+`abcd drain --drive  v0.18.1 · 9 eligible · started 09:00`, and below it the log's path,
+such as `log .abcd/.work.local/logs/drain-drive-20261112T090000Z.log`: the path in one line
+where the window holds it, and in a window of 50 columns in two, broken after `logs/` with
+the file's name indented beneath. Output that is not a terminal gets the header's time in
+UTC with its zone. Where the board is drawn, the header and the path go to the log alone:
+the board's title and its start-up steps say the same, and `l` opens the log itself. No
+logo stands above either. The full plan and the
 header head the log.
 
 **What it draws.** At a terminal it reads, it keeps a board at the foot of the window
 and redraws it in place: a header naming the drive's end and how long it has run, the
 counts on one line (landed, yours, queued), a row for each run in hand with its stage
-and age, the runs that ended in the last hour, and a key line (`↑↓ select  ⏎ open
-y yours  e ended  l log  C-c stop`). Enter opens the selected run: its stages with their
-times, the agent calls of the one running and its last three actions. `y` lists what is
-yours in groups, `e` every run that ended, and Esc goes back. Before the first lane the
+and age, the runs that ended in the last hour, and a key line (`↑↓ choose  ENTER open  l log
+s stop  ? help  q stop all`). Its title line is `abcd drain` with the version of abcd that
+runs beside it in grey: a release's tag, such as `v0.18.1`, or a build's commit and
+kind, such as `main@3296db9 dogfood`; every view's title line, and the plan's, names it. Enter opens the selected run: its stages with their
+times, the agent calls of the one running and its last three actions. `s` asks to stop
+the selected run, from the list or from the run opened. `y` lists what is yours in
+groups, `e` every run that ended, and Esc goes back. `?` opens the help, every key the
+key lines leave out among them and the command that carries the drive on. `l` opens the
+drive's log in a view of its own that scrolls (`↑↓` or `j k` a line, space a page, `g G`
+the top and the bottom), searches with `/` (`n` the next match) and follows the end with
+`f`; Esc goes back, and `q` does nothing there. Before the first lane the
 board names the stage in place of the runs: `judging 988 issues` while the drain judges,
 and `no lanes yet` in a wait. Each judge the drive starts says the issue it judges
 (`judging iss-<id>`), and as it returns what it answered (`iss-<id> judged: it needs no
@@ -733,9 +745,10 @@ since that is what was asked. An agent in a call finishes that call first, and
 **Carrying on.** Nothing starts a drive again after a reboot, a logout or a crash. The
 full plan's `restart:` line says so and names the one command that carries the drive on
 to the same end, `abcd drain --drive --until <the end as an RFC 3339 instant>`, with
-`--max <n>` when the drive has a cap and `--profile <name>` when one was typed, and after the yes the drive prints that command
-once. Its `holds:` line names the one lane a drive holds in work and one person's
-ceiling on reservations, with the layer that set it, as this checkout last fetched it from
+`--max <n>` when the drive has a cap and `--profile <name>` when one was typed. Where
+the board is drawn, that command stands under its start-up steps and in its `?` help;
+elsewhere the drive prints it once after the yes. Its `holds:` line names the one lane a
+drive holds in work and one person's ceiling on reservations, with the layer that set it, as this checkout last fetched it from
 origin: each act that adds a reservation asks origin itself. A first interrupt while
 the start reads origin for the default, or anywhere before its question, ends the start
 with nothing started, exit 130, whatever `--yes` says. The command is an ordinary start:
@@ -922,10 +935,11 @@ changes nothing where that stop is already set. The second is a stop now, and sa
 to kill; the drive exits 130 once that stop is done. Any signal after that kills the
 running agent's process group and exits at once, with exit 130, naming when the
 reservation lapses. Where the drive reads keys, `q` on the board or an interrupt from
-any view asks whether to stop after the lane in hand (`a`), now (`n`), or not at all
-(`k`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there exits 0.
-While a stop after the lane is set, the board's `n` stops now and its `k` withdraws the
-stop. An answer that comes within a tenth of a second of the key before it, or in one
+any view asks whether to stop every lane now (`y`), after the lanes in hand (`a`), or not
+at all (`n`, Esc or `C-g`), and sets nothing until it is answered; a stop chosen there
+exits 0. While a stop after the lane is set, the board's `n` opens the same question,
+where only `y` stops now and `k` withdraws the stop; on the board `k` moves the selection,
+as everywhere. An answer that comes within a tenth of a second of the key before it, or in one
 read with other keys, as pasted text does, is not taken, and one line asks for it again. A second interrupt within two seconds of the one that asked is a
 stop now, with exit 130, and a later one asks again; once the drive is stopping now,
 any interrupt kills. A termination or a hang-up is a stop now in either case, with exit
@@ -933,19 +947,21 @@ any interrupt kills. A termination or a hang-up is a stop now in either case, wi
 and its live proof, there is no lane in hand: the first signal of any kind is a stop now
 that exits 3, and the second kills. A drive that held an issue back exits 3 however it
 was stopped. A script that signals a drive and tests for exit 3 tests for 130, 143 or
-129 instead. After the yes, under the log's path, one line says what an interrupt does:
+129 instead. After the yes one line says what an interrupt does:
 `q or Ctrl-C asks first; Ctrl-C twice stops now` where keys are read, and `Ctrl-C: stop
-after this lane; twice: stop now` where none is read. The full plan's `stop:` line says
-both cases, and the log of every start holds it.
+after this lane; twice: stop now` where none is read. Where no board is drawn it stands
+under the log's path; where the board is drawn it goes to the log alone, and the board's
+key line and help say it. The full plan's `stop:` line says both cases, and the log of
+every start holds it.
 
 Ctrl-Z pauses the drive. Before it stops, it stops every agent and preflight process
 group it started, which the terminal's own stop does not reach, and writes a short paused
 screen naming the runs in hand; `fg` continues them all, and one line says how long the
 drive stood paused (`Running again > paused 9m`). A start in the same checkout while a
 drive is paused says a drive is paused in another window, with its pid, and that `fg`
-there resumes it and Ctrl-C there stops it. On the board, `s` in an opened run, confirmed
-with `y`, stops that run alone at its next step: its branch is kept, its reservation is
-released, and the drive goes on to its next issue.
+there resumes it and Ctrl-C there stops it. On the board, `s`, on the run selected in
+the list or in the run opened, confirmed with `y`, stops that run alone at its next step:
+its branch is kept, its reservation is released, and the drive goes on to its next issue.
 
 The person's own `abcd implement stop` ends a drive too, at its next move, and any wait
 within about a minute, a wait on a limit or an outage included. The drive then says what
@@ -1118,8 +1134,16 @@ does not answer keep the bundle forming; a drain that ends, or a drive that
 lets go, releases every forming hold with no tombstone. A member the lane's
 receipt hands back alone is routed as a lane's hand-back of its kind, a pull
 request closed unmerged hands back every issue the lane still holds as
-`closed`, and a merged one finishes every member. `abcd build <member-id>` in
-the copy that holds the bundle resumes the bundle's run and names its lead.
+`closed`, and a merged one finishes every member. A lane holding members
+that is handed back as a whole for any other reason (its fix rounds spent or
+stuck, among them) publishes no tombstone: the step releases every issue the
+lane still holds plainly, and the drain splits the bundle, taking each of
+those issues up again in the drain order as a lane of one issue that this
+drain never bundles again. Every judgement is kept, so none is asked again,
+and an issue another copy reserves before its take-up is passed over as held.
+A lane whose receipt hands every issue back is routed, not split.
+`abcd build <member-id>` in the copy that holds the bundle resumes the
+bundle's run and names its lead.
 With the default of 1, every lane takes one issue.
 
 ## Loosened floors
@@ -1420,7 +1444,9 @@ what it did in `next`:
   handed back instead, the step that hands it back pushes the tombstone,
   publishing the hand-back with its kind (`unachievable` for a lane stopped
   after its fix rounds), and the route's `wrote` says so as the drain routes
-  the hand-back; a tombstone
+  the hand-back (a lane holding a bundle's members releases its issues
+  plainly instead, unless its pull request closed unmerged, and the drain
+  splits it, as under "Bundles" above); a tombstone
   that step could not push (`origin` not answering) the drain pushes then. Without `origin` there
   is nowhere to reserve, and nothing is.
 - **It opens a lane.** The next eligible issue in the order, once judged `no`
@@ -1451,7 +1477,9 @@ what it did in `next`:
   afresh, and the quiet after the last refusal never counts), the next drain
   hands the lane, one `abcd drain --drive` is driving included,
   back as `stuck`, naming the refusal, releases its reservation with a
-  tombstone marking it `stuck`, and takes up the next issue in the same move.
+  tombstone marking it `stuck` (a lane holding a bundle's members releases
+  each issue plainly instead, and the drain splits it, as under "Bundles"
+  above), and takes up the next issue in the same move.
   A refusal that cannot change hands the lane back at once: its issue finished
   at the lane's base or on `origin`'s default branch, its reservation now
   another person's, or its sync's merge conflicting in a file not declared
@@ -1924,7 +1952,14 @@ a flagged decision: those are a person's.
   a repository `drain.in_work_max` outside 1 to 10 and a machine one at all;
   a drain state it cannot read as its own is refused,
   naming the file. Another drain moving in the checkout exits 3: back off and
-  retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
+  retry. A bare move run by an agent's session in a repository's main checkout,
+  or by anyone in one two or more live sessions started in, exits 3 before it
+  reads or writes anything, as every record writer does: a move writes records
+  in the checkout (the notes it takes in become draft intents and marked
+  issues), and agents and drains do all record writing in a linked worktree
+  (iss-2612111035265445). Run the move from a worktree of your own, made with
+  the command the refusal names; a drive, which a person types, is not judged
+  by it. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
   `--unskip`, and so do `--list` and `--show`.
 - `--list` with `--show`, a `--show` naming no kind (the refusal lists the

@@ -59,7 +59,10 @@ func keysChild(c string) int {
 	case "background-read":
 		return childReadInBackground()
 	case "quit":
-		if _, err := StartKeys(os.Stdin, Hooks{}); err != nil {
+		// The program hides the cursor, as the drive's board does; only
+		// Leaving can show it again on the way out SIGQUIT takes.
+		fmt.Fprint(os.Stderr, hiddenCursor)
+		if _, err := StartKeys(os.Stdin, Hooks{Leaving: leavingInKeyMode()}); err != nil {
 			say("ERROR %v", err)
 			return 3
 		}
@@ -68,7 +71,9 @@ func keysChild(c string) int {
 		say("SURVIVED")
 		return 0
 	case "panic-in-hook":
-		if _, err := StartKeys(os.Stdin, Hooks{Resized: func() { panic("forced inside a key hook") }}); err != nil {
+		fmt.Fprint(os.Stderr, hiddenCursor)
+		h := Hooks{Resized: func() { panic("forced inside a key hook") }, Leaving: leavingInKeyMode()}
+		if _, err := StartKeys(os.Stdin, h); err != nil {
 			say("ERROR %v", err)
 			return 3
 		}
@@ -120,6 +125,26 @@ func keysChild(c string) int {
 	}
 	say("ERROR unknown case %s", c)
 	return 3
+}
+
+// The cursor's controls the quit cases write: hidden by the program, shown
+// again by its Leaving hook.
+const (
+	hiddenCursor = "\x1b[?25l"
+	shownCursor  = "\x1b[?25h"
+)
+
+// leavingInKeyMode is a Leaving hook that finds the terminal still in key
+// mode, so it ran before the restore, and then shows the cursor and says so.
+func leavingInKeyMode() func() {
+	orig, err := ptytest.Attrs(os.Stdin)
+	return func() {
+		if now, nerr := ptytest.Attrs(os.Stdin); err != nil || nerr != nil || ptytest.Same(now, orig) {
+			say("ERROR Leaving found the terminal restored already, or could not read it")
+		}
+		fmt.Fprint(os.Stderr, shownCursor)
+		say("LEFT IN KEY MODE")
+	}
 }
 
 // childInterrupt: Ctrl-C reaches the program as SIGINT, not as a byte, and
@@ -244,14 +269,21 @@ func childSuspend() int {
 // childSuspendHook holds the suspend hook (OnSuspend): it runs before the
 // stop, and what it returns runs once the process continues, with a key
 // session standing or, plain, with only the watcher (WatchStops) and the
-// terminal left cooked.
+// terminal left cooked. "Once the process continues" is checked against the
+// shell, not taken on trust: the resume must find the byte the shell writes
+// after its wait has collected the stop (stopCollected). A resume that runs
+// before the stop has taken hold is the fault, not a timing to wait out.
 func childSuspendHook(plain bool) int {
 	var order []string
 	done := make(chan struct{})
 	OnSuspend(func() func() {
 		order = append(order, "suspending")
 		return func() {
-			order = append(order, "resumed")
+			if stopCollected() {
+				order = append(order, "resumed")
+			} else {
+				order = append(order, "resumed before the shell collected the stop")
+			}
 			close(done)
 		}
 	})
@@ -279,6 +311,17 @@ func childSuspendHook(plain bool) int {
 	}
 	say("HOOK AROUND THE STOP")
 	return 0
+}
+
+// stopCollected reports, without waiting, whether the stand-in shell has
+// collected this job's stop: it writes one byte on descriptor 3 once its
+// wait has reported the job stopped, before it continues the job.
+func stopCollected() bool {
+	if err := syscall.SetNonblock(3, true); err != nil {
+		return false
+	}
+	n, err := syscall.Read(3, make([]byte, 1))
+	return err == nil && n == 1
 }
 
 // childReadInBackground enters key mode in the foreground, waits until the
@@ -382,6 +425,9 @@ func childShell(inner string) int {
 			return 3
 		}
 		say("STOPPED RESTORED")
+		// Tell the job its stop was collected, before continuing it
+		// (stopCollected).
+		_, _ = goneW.Write([]byte{1})
 		if inner != "suspend-bg-fg" {
 			_ = syscall.Kill(pid, syscall.SIGCONT)
 			break
@@ -622,8 +668,9 @@ func TestKeyModeBackgroundReadIsAnErrorNotAStop(t *testing.T) {
 }
 
 // TestKeyModeQuitRestoresBeforeTheProcessEnds holds Ctrl-\: SIGQUIT is not
-// a signal the program owns, so the session restores the terminal and lets
-// the signal end the process as it would have.
+// a signal the program owns, so the session calls Leaving, which shows the
+// cursor the program hid, restores the terminal and lets the signal end the
+// process as it would have.
 func TestKeyModeQuitRestoresBeforeTheProcessEnds(t *testing.T) {
 	r := startKeysChild(t, "quit")
 	r.p.WaitFor(t, 0, "READY", 20*time.Second)
@@ -635,16 +682,31 @@ func TestKeyModeQuitRestoresBeforeTheProcessEnds(t *testing.T) {
 	if !strings.Contains(out, "SIGQUIT") {
 		t.Errorf("the process did not end by the runtime's SIGQUIT; the terminal shows:\n%q", out)
 	}
+	shownBeforeTheEnd(t, out)
+}
+
+// shownBeforeTheEnd fails the test unless the job's Leaving hook showed the
+// cursor it hid, after it hid it and before the job ended.
+func shownBeforeTheEnd(t *testing.T, out string) {
+	t.Helper()
+	hid := strings.Index(out, hiddenCursor)
+	shown := strings.LastIndex(out, shownCursor+"LEFT IN KEY MODE")
+	end := strings.Index(out, "ENDED ")
+	if hid < 0 || shown < hid || end < shown {
+		t.Errorf("the cursor was not shown again before the process ended (hid at %d, shown at %d, ended at %d); the terminal shows:\n%q", hid, shown, end, out)
+	}
 }
 
 // TestKeyModeHookPanicRestores holds that a hook that panics on the
-// session's signal goroutine restores the terminal before the panic ends
-// the process.
+// session's signal goroutine calls Leaving and restores the terminal before
+// the panic ends the process.
 func TestKeyModeHookPanicRestores(t *testing.T) {
 	r := startKeysChild(t, "panic-in-hook")
-	if out := r.ended(t, "exit 2"); !strings.Contains(out, "forced inside a key hook") {
+	out := r.ended(t, "exit 2")
+	if !strings.Contains(out, "forced inside a key hook") {
 		t.Errorf("the hook's panic is not shown; the terminal shows:\n%q", out)
 	}
+	shownBeforeTheEnd(t, out)
 }
 
 // TestStartKeysRefusedLeavesNoRegistration holds that a refused key mode

@@ -1097,12 +1097,24 @@ expect pass "$d" "RS004 a title mention declared in the body" -- pr title.txt bo
 d="$(newrepo rs004-latin1-byte)"
 printf 'fix: the caf\xe9 parser hole behind iss-999' >"$d/title.txt"
 printf '%s\n' "Tidies the parser." >"$d/body.md"
+# The locale is named as a literal, set for the one call: a line that sets
+# it from a variable is one abcd's shell guard refuses, since it cannot tell
+# the value is UTF-8.
 utf8_locale="$(locale -a 2>/dev/null | grep -iE '^(en_US|C)\.(utf-?8)$' | head -1 || true)"
-saved_lc_all="${LC_ALL-}"
-if [ -n "$utf8_locale" ]; then export LC_ALL="$utf8_locale"; fi
-expect_refusal_naming "$d" "RS004 a mention on a line carrying a non-UTF-8 byte" \
-	"RS004.*iss-999" -- pr title.txt body.md
-if [ -n "$saved_lc_all" ]; then export LC_ALL="$saved_lc_all"; else unset LC_ALL; fi
+case "$utf8_locale" in
+en_US.*)
+	LC_ALL=en_US.UTF-8 expect_refusal_naming "$d" "RS004 a mention on a line carrying a non-UTF-8 byte" \
+		"RS004.*iss-999" -- pr title.txt body.md
+	;;
+C.*)
+	LC_ALL=C.UTF-8 expect_refusal_naming "$d" "RS004 a mention on a line carrying a non-UTF-8 byte" \
+		"RS004.*iss-999" -- pr title.txt body.md
+	;;
+*)
+	expect_refusal_naming "$d" "RS004 a mention on a line carrying a non-UTF-8 byte" \
+		"RS004.*iss-999" -- pr title.txt body.md
+	;;
+esac
 
 d="$(newrepo rs004-pr-clean)"
 printf '%s' "chore: tidy the parser" >"$d/title.txt"

@@ -42,10 +42,11 @@ impact: fix
 - Given a change to records alone, when its check runs, then only the tests whose inputs include those records rerun, and the report says which ran and why.
 - Given the test helpers that find the repository through `runtime.Caller`, when the whole suite runs under `-trimpath`, then every test passes, and no test finds the repository through its own source path.
 - Given a check, when it ends, then its report names how many packages ran and how many were reused, for the unit stage and the race stage alike.
-- Given ten consecutive landings after this ships, when their reports are read, then the share of reused packages and the check time are recorded against the baseline of 2026-11-01 (no reuse), and that figure, not an estimate, is the saving stated.
+- Given ten consecutive landings made from one account after this ships, and one timed run on the same machine that reused nothing, when their reports are read, then the share of reused packages is recorded against the baseline of 2026-11-01 (no reuse) and the check time against the timed run, and that figure, not an estimate, is the saving stated.
 
 ## Decisions
 
+- 2026-12-11, the technical facilitator under facilitator.mode auto: criterion 6 is measured over ten consecutive landings made from one account, with its time half set against one timed run that reused nothing, because each account keeps its own reports and two accounts land on main (dcn-2612111510316594). Criterion 6 is restated to match.
 - 2026-11-01, the product thinker in the planning interview: reuse of unchanged test results becomes its own intent, shipped first. This intent refines itd-2610261025516272 by taking its three reuse criteria, the first and third verbatim and the second reworded to name the list on the default branch; that draft keeps a pointer and the landing route.
 - 2026-11-01, the product thinker: hosted CI reuse (restoring file times in a fresh checkout) is left to a follow-up intent; this one covers the person's machine.
 - 2026-11-01, the product thinker: the always-rerun tests are named on a list on the default branch, never by a test or a change itself.

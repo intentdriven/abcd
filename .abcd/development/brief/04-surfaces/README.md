@@ -49,6 +49,7 @@ it does not order the table.
 | 16 | `/abcd:lint` | shipped | Check whether this repo still conforms to the working conventions | [`16-lint.md`](16-lint.md) |
 | 37 | `/abcd:memory` | shipped | Keep short lessons an agent would otherwise relearn, stamped with who wrote them, when and in which session, and refused when they would hold a secret, a private name or a network address | [`37-memory.md`](37-memory.md) |
 | 26 | `/abcd:mode` | shipped | Say whose answer the agent loop is waiting on, so the status line and the board show it, or that you are away and sessions should work on | [`26-mode.md`](26-mode.md) |
+| 44 | `/abcd:needs` | shipped | Keep the list of outside tools a repository needs, and record, on the person's word alone, where each lives on this computer with its fingerprint | [`44-needs.md`](44-needs.md) |
 | 8 | `/abcd:peers` | shipped | See what the sibling worktrees and local branches hold before capturing, fixing or filing anything | [`08-abcd.md`](08-abcd.md) |
 | 23 | `/abcd:reading` | shipped | Assemble what a cold reading may see, prove it, and validate what comes back | [`23-reading.md`](23-reading.md) |
 | 9 | `/abcd:reflect` | shipped | Look back on a cut release in a short interview, and file what it taught as its retrospective | [`09-reflect.md`](09-reflect.md) |
@@ -211,6 +212,7 @@ and `help` are the framework's own commands, filed under set-up.
 | `lint` | agents and hosts | — |
 | `memory` | agents and hosts | — |
 | `mode` | agents and hosts | — |
+| `needs` | people | set-up |
 | `peers` | agents and hosts | — |
 | `reading` | people | checks |
 | `reflect` | agents and hosts | — |
@@ -450,8 +452,9 @@ tree, and outside a checkout they exit 2 with nothing read and nothing written.
   rewrite and write it would make, changing nothing; the close then refuses
   (exit 2, `dry-run/required`) unless that dry run ran within the last 30
   minutes over the same HEAD and the same files. In a main checkout two or more
-  live sessions started in, the close refuses (exit 3) and names the worktree
-  store.
+  live sessions started in, or one an agent's session runs it in whatever the
+  count (iss-2612111035265445), the close refuses (exit 3) and names the
+  worktree store or the worktree command.
 - **The close is gated first.** The close asks issue-drift's question of every
   intent it would ship, before anything moves: an issue its `related_issues`
   names that is not in `resolved/` exits 1, naming each one and the ways out
@@ -498,8 +501,8 @@ documents is then an unknown command (iss-161). One file per verb, directly unde
 `checklist`, `dashboard`, `decide`, `disembark`, `docs`, `drain`, `embargo`,
 `embark`, `explain`, `guard`, `history`, `ideate`, `identity`, `implement`,
 `inbox`, `intent`, `lab`, `land`, `landings`, `launch`, `library`, `lint`,
-`memory`, `mode`, `peers`, `reading`, `reflect`, `report`, `reserve`, `scribe`,
-`session`, `site`, `start`, `status`, `sweep`, `update`.
+`memory`, `mode`, `needs`, `peers`, `reading`, `reflect`, `report`, `reserve`,
+`scribe`, `session`, `site`, `start`, `status`, `sweep`, `update`.
 <!-- /index -->
 
 `abcd.md` is the bare `/abcd` status board; every other file is `/abcd:<verb>`.

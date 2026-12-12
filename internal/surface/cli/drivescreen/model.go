@@ -33,6 +33,7 @@ package drivescreen
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,6 +67,9 @@ const (
 	// KindAgentCall is one call of an agent a lane's stage made, which the
 	// opened run counts and no line shows: it goes to the log alone.
 	KindAgentCall Kind = "agent-call"
+	// KindVerdict is one reviewer's verdict on a review round, which the
+	// opened run draws on the reviewer's row and no line shows.
+	KindVerdict Kind = "verdict"
 )
 
 // Event is one thing the drive says, as the surface hands it over from the
@@ -89,8 +93,14 @@ type Event struct {
 	// Over tells a take-over of another's lane (true) from a take-up of this
 	// drive's own, on a took event.
 	Over bool
-	// PR is the pull request's number, on a landing and a merge.
+	// PR is the pull request's number, on a landing and a merge, and on any
+	// event of a lane whose pull request is open.
 	PR int
+	// Landing is where the lane's landing stands, on an event of a lane at
+	// its landing: one of the Landing words, "" for a lane not at it.
+	Landing string
+	// Passed is set on a verdict that lets the lane advance.
+	Passed bool
 	// Wait is how long a wait will last, and Until its named end, zero for
 	// none.
 	Wait  time.Duration
@@ -120,6 +130,62 @@ type Event struct {
 	// Sentence is the full sentence, for the log; the note kind's short form.
 	Sentence string
 }
+
+// Where a lane's landing stands, as an event's Landing names it.
+const (
+	// LandingReview: nothing is pushed yet; the landing's records are
+	// prepared and reviewed.
+	LandingReview = "review"
+	// LandingOpen: the pull request is open and not armed.
+	LandingOpen = "open"
+	// LandingQueued: the pull request is armed to merge.
+	LandingQueued = "queued"
+	// LandingDropped: the merge queue dropped the pull request.
+	LandingDropped = "dropped"
+)
+
+// The stages the screen draws for a lane's landing, which the loop runs as
+// its one land stage and the review rounds it sends its records commit to.
+const (
+	StageReview      = "review"
+	StagePullRequest = "pull request"
+	StageQueue       = "merge queue"
+)
+
+// laneStages are a lane's stages in the order it runs them, as the screen
+// names them.
+var laneStages = []string{"worktree", "brief", "implement", "validate", StageReview, StagePullRequest, StageQueue}
+
+// landingStage reports whether name is one of the landing's stages, which
+// count their rounds from 1 whatever number the loop gives them.
+func landingStage(name string) bool {
+	return name == StageReview || name == StagePullRequest || name == StageQueue
+}
+
+// screenStage is the stage e is about, as the screen names it: a review
+// round of a lane at its landing is the landing's review, and the land
+// stage is the review, the pull request or the merge queue by where the
+// landing stands.
+func (e Event) screenStage() string {
+	switch {
+	case e.Stage == "validate" && e.Landing != "":
+		return StageReview
+	case e.Stage == stagePreflight:
+		return StagePullRequest
+	case e.Stage != "land":
+		return e.Stage
+	case e.Landing == LandingOpen:
+		return StagePullRequest
+	case e.Landing == LandingQueued || e.Landing == LandingDropped:
+		return StageQueue
+	}
+	return StageReview
+}
+
+// stagePreflight is the loop's name for a lane's preflight in the drive's
+// own checkout before its push: the screen draws it as the pull request's,
+// noted while it runs.
+const stagePreflight = "preflight"
 
 // Lanes are the drive's lane counts as the state carries them.
 type Lanes struct {
@@ -224,6 +290,38 @@ type Round struct {
 	// did not run; Findings a failed round's findings.
 	Note, Reason string
 	Findings     []string
+	// Reviewers are the round's reviewers, in the order each started or
+	// returned, on a review round.
+	Reviewers []*Reviewer
+}
+
+// Reviewer is one reviewer of a review round: its role, when it started and
+// returned, and its verdict.
+type Reviewer struct {
+	Role       string
+	Start, End time.Time
+	State      RoundState
+	// Verdict is the word it returned; Findings how many it located.
+	Verdict  string
+	Findings int
+}
+
+// reviewer is x's reviewer of role, added where x has none.
+func (x *Round) reviewer(role string) *Reviewer {
+	for _, v := range x.Reviewers {
+		if v.Role == role {
+			return v
+		}
+	}
+	v := &Reviewer{Role: role}
+	x.Reviewers = append(x.Reviewers, v)
+	return v
+}
+
+// reviewerRole reports whether role is a reviewer's, whose start and verdict
+// are drawn on a row of its own.
+func reviewerRole(role string) bool {
+	return strings.HasSuffix(role, "-reviewer") || role == "intent-auditor"
 }
 
 // Stage is one stage of a run, with its rounds in order.
@@ -302,6 +400,13 @@ type Run struct {
 	Outcome              Outcome
 	// PR is the pull request's number once it landed.
 	PR int
+	// At is the stage the lane is in, as the screen names it, by the latest
+	// event that named one: a lane between two rounds, at its sync or its
+	// landing's records, is still at a stage.
+	At string
+	// atWhen is the time of the event At was taken from, so a quiet event
+	// handed over late never moves the lane back to an earlier stage.
+	atWhen time.Time
 	// Ask and Command are what is asked of the person and the command for it,
 	// on a hand-back or a hold; Cause the clause of the event that gave the
 	// run its outcome; Sentence that event's full sentence, for the log and
@@ -432,9 +537,32 @@ func (s *Stage) round(n int, starting bool) *Round {
 	x := &Round{N: n}
 	if found != nil {
 		x.N, x.loop = s.last().N+1, n
+	} else if landingStage(s.Name) {
+		// The landing's review rounds go by validate's count in the loop:
+		// the screen counts them from the first.
+		x.N, x.loop = len(s.Rounds)+1, n
 	}
 	s.Rounds = append(s.Rounds, x)
 	return x
+}
+
+// fromReviewers gives x the outcome of its reviewers at at: failed once any
+// asked for fixes, passed once every one passed, running while one reads.
+func (x *Round) fromReviewers(at time.Time) {
+	all := len(x.Reviewers) > 0
+	for _, v := range x.Reviewers {
+		switch v.State {
+		case RoundFailed:
+			x.State, x.End = RoundFailed, at
+			return
+		case RoundPassed:
+		default:
+			all = false
+		}
+	}
+	if all {
+		x.State, x.End = RoundPassed, at
+	}
 }
 
 // named reports whether the loop names x by n.
@@ -557,7 +685,7 @@ func (m *Model) Apply(e Event) Change {
 }
 
 // RecentActivities is how many of a lane's last activities a run keeps.
-const RecentActivities = 3
+const RecentActivities = 12
 
 // recentWith is rs with a added in time order, the oldest past
 // RecentActivities dropped, so activities handed over in another order keep
@@ -637,6 +765,11 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 		m.Opened = max(m.Opened, e.Opened)
 		if e.Kind == KindTook {
 			r.Taken, r.Over = true, e.Over
+			if e.Stage != "" {
+				r.at(e.screenStage(), e.At)
+			}
+			r.passedBefore(e.screenStage())
+			r.landingAt(e)
 		}
 		return false
 	}
@@ -647,19 +780,45 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	if e.Lane != "" && r.Lane == "" {
 		r.Lane = e.Lane
 	}
+	name := e.screenStage()
+	if name != "" && e.Kind != KindAgentCall {
+		r.at(name, e.At)
+	}
+	r.landingAt(e)
+	if e.Stage == stagePreflight {
+		r.preflight(e)
+		return false
+	}
 	switch e.Kind {
 	case KindStageStarted:
-		x := r.stage(e.Stage).round(e.Round, true)
-		x.Start, x.State = e.At, RoundRunning
+		x := r.stage(name).round(e.Round, true)
+		if !reviewerRole(e.Role) || x.State != RoundRunning || x.Start.IsZero() {
+			// A second reviewer of a round already reading leaves its start.
+			x.Start = e.At
+		}
+		x.State = RoundRunning
+		if reviewerRole(e.Role) {
+			v := x.reviewer(e.Role)
+			v.Start, v.End, v.State = e.At, time.Time{}, RoundRunning
+		}
 		r.Wait = nil
+	case KindVerdict:
+		x := r.stage(name).round(e.Round, false)
+		v := x.reviewer(e.Role)
+		v.End, v.Verdict, v.Findings = e.At, e.Cause, len(e.Findings)
+		v.State = RoundFailed
+		if e.Passed {
+			v.State = RoundPassed
+		}
+		x.fromReviewers(e.At)
 	case KindStageDone:
-		x := r.stage(e.Stage).round(e.Round, false)
+		x := r.stage(name).round(e.Round, false)
 		x.End, x.State, x.Note = e.At, RoundPassed, e.Cause
 	case KindRoundFailed:
-		x := r.stage(e.Stage).round(e.Round, false)
+		x := r.stage(name).round(e.Round, false)
 		x.End, x.State, x.Reason, x.Findings = e.At, RoundFailed, e.Cause, e.Findings
 	case KindRoundNotRun:
-		x := r.stage(e.Stage).round(e.Round, false)
+		x := r.stage(name).round(e.Round, false)
 		x.End, x.State, x.Reason = e.At, RoundNotRun, e.Cause
 		if e.Wait > 0 || !e.Until.IsZero() {
 			// The loop's wait on a role its runner did not start is this one
@@ -671,8 +830,10 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 	case KindResumed:
 		r.Wait = nil
 	case KindLanded:
+		r.landed(e)
 		return r.end(e, OutcomeLanded)
 	case KindMerged:
+		r.landed(e)
 		return r.end(e, OutcomeMerged)
 	case KindHandedBack:
 		return r.end(e, OutcomeHandedBack)
@@ -684,6 +845,164 @@ func (m *Model) applyToRun(r *Run, e Event) bool {
 		return r.end(e, OutcomeSetAside)
 	}
 	return false
+}
+
+// GateLetThrough is the cause of a preflight's still-running event as the
+// load gate lets it through: the loop's PreflightGateOpen, in the drive's
+// screen's own words (a cli test holds the two the same).
+const GateLetThrough = "let through the load gate"
+
+// preflight takes an event of the lane's preflight onto its pull request: the
+// round runs from the preflight's start, noted while the preflight runs, and
+// goes on after it passed, through the push, until the pull request opens; a
+// preflight that failed fails it, and the lane goes back to a fix round.
+func (r *Run) preflight(e Event) {
+	s := r.stage(StagePullRequest)
+	x := s.last()
+	switch e.Kind {
+	case KindStageStarted:
+		if x == nil || x.State != RoundRunning {
+			x = s.round(0, true)
+			x.Start, x.State = e.At, RoundRunning
+		}
+		x.Note = stagePreflight
+		r.Wait = nil
+	case KindStillRunning:
+		// The preflight's wait at the load gate, from the gate's own lines:
+		// a lane held back there never looks idle. GateLetThrough is the
+		// gate letting it through; an empty cause says nothing of the gate
+		// (a long call's heartbeat), so what the gate last said stands.
+		if e.Cause == "" {
+			break
+		}
+		if x == nil || x.State != RoundRunning {
+			x = s.round(0, true)
+			x.Start, x.State = e.At, RoundRunning
+		}
+		x.Note = stagePreflight
+		if e.Cause != GateLetThrough {
+			x.Note += " · " + e.Cause
+		}
+	case KindStageDone:
+		if x != nil && x.State == RoundRunning {
+			x.Note = ""
+		}
+	case KindRoundFailed, KindRoundNotRun:
+		if x == nil || x.State != RoundRunning {
+			x = s.round(0, true)
+			x.Start = e.At
+		}
+		x.End, x.State, x.Reason, x.Note = e.At, RoundFailed, e.Cause, ""
+		if e.Kind == KindRoundNotRun {
+			x.State = RoundNotRun
+		}
+	}
+}
+
+// at sets the stage the lane is in from an event at when, unless an event
+// already taken came later.
+func (r *Run) at(stage string, when time.Time) {
+	if when.Before(r.atWhen) {
+		return
+	}
+	r.At, r.atWhen = stage, when
+}
+
+// passedBefore marks each stage before name that has no round as passed
+// before this drive saw it: a lane the drive took up again had passed them
+// under an earlier drive, which said them to its own screen.
+func (r *Run) passedBefore(name string) {
+	i := slices.Index(laneStages, name)
+	for _, s := range laneStages[:max(i, 0)] {
+		if x := r.findStage(s); x == nil || x.last() == nil {
+			r.passed(s, time.Time{}, time.Time{})
+		}
+	}
+}
+
+// passed marks stage name passed by at: its running round passes at at, and
+// a stage with no round gets one from from to at, one with no times where
+// from is zero. It returns when the stage ended, zero where it is not known.
+func (r *Run) passed(name string, at, from time.Time) time.Time {
+	s := r.stage(name)
+	l := s.last()
+	switch {
+	case l == nil:
+		x := s.round(0, true)
+		x.State = RoundPassed
+		if !from.IsZero() {
+			x.Start, x.End = from, at
+		}
+		return x.End
+	case l.State == RoundPassed:
+		return l.End
+	}
+	// A stage the landing has gone past passed, whatever its last round
+	// was drawn as: the loop pushes nothing a review round failed.
+	l.State, l.End = RoundPassed, at
+	return at
+}
+
+// landingAt moves r's landing on to where e says it stands: the review
+// passed once its pull request is open, the pull request once it is armed
+// with the merge queue running, and the merge queue failed where the queue
+// dropped it, naming the check that failed.
+func (r *Run) landingAt(e Event) {
+	if e.PR != 0 {
+		r.PR = e.PR
+	}
+	switch e.Landing {
+	case LandingOpen, LandingQueued, LandingDropped:
+	default:
+		return
+	}
+	from := r.passed(StageReview, e.At, time.Time{})
+	if e.Landing == LandingOpen {
+		r.passed(StagePullRequest, e.At, from)
+		return
+	}
+	from = r.passed(StagePullRequest, e.At, from)
+	q := r.stage(StageQueue)
+	l := q.last()
+	if l == nil || l.State != RoundRunning {
+		if e.Landing == LandingQueued && l != nil && l.State == RoundPassed {
+			return
+		}
+		l = q.round(0, true)
+		l.Start, l.State = e.At, RoundRunning
+		if !from.IsZero() && e.Landing == LandingDropped {
+			l.Start = from
+		}
+	}
+	if e.Landing == LandingDropped {
+		l.End, l.State, l.Reason = e.At, RoundFailed, "dropped from the queue"
+		if e.Cause != "" {
+			l.Reason = e.Cause + " failed"
+		}
+	}
+}
+
+// landed marks every stage of r's landing passed at e, a landing or a merge.
+func (r *Run) landed(e Event) {
+	if e.PR != 0 {
+		r.PR = e.PR
+	}
+	from := r.passed(StageReview, e.At, time.Time{})
+	from = r.passed(StagePullRequest, e.At, from)
+	r.passed(StageQueue, e.At, from)
+}
+
+// Dropped is the merge queue's failed round where the queue dropped r's pull
+// request and nothing armed it since, nil otherwise.
+func (r *Run) Dropped() *Round {
+	s := r.findStage(StageQueue)
+	if s == nil {
+		return nil
+	}
+	if l := s.last(); l != nil && l.State == RoundFailed {
+		return l
+	}
+	return nil
 }
 
 // end gives r the outcome o from e, and reports whether r had none before:

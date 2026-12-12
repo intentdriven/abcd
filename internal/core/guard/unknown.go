@@ -73,7 +73,7 @@ import (
 // Check drops every NUL the command line itself carries before it reads a
 // word, and the one decoder that could make a NUL from other bytes — an ANSI-C
 // `$'…'` escape — ends its string at the first decoded NUL, as bash does
-// (readAnsiCQuote). No other byte reaches a word decoded.
+// (decodeAnsiCQuote). No other byte reaches a word decoded.
 const unknownMark = '\x00'
 
 // unknownText is unknownMark as a string, for building tokens.
@@ -91,7 +91,7 @@ const unknownText = "\x00"
 // applied that quoting to the name instead, and `'--$X'` read as text.
 //
 // It is the byte 0x01. An ANSI-C escape that decodes to it stays text
-// (readAnsiCQuote), but the byte itself can reach the text read: written raw
+// (decodeAnsiCQuote), but the byte itself can reach the text read: written raw
 // in the line, or carried into a string's text from the level above. There
 // it is read as a variable's value — every flag and program name its known
 // text allows, less the readings variableCarried drops, each of which a
@@ -851,6 +851,11 @@ func readPattern(p string, replacement, quoted bool) patternShape {
 		case c == '$' && !dq && i+1 < len(p) && p[i+1] == '"':
 			i++
 		case c == '$' && !dq && i+1 < len(p) && p[i+1] == '\'':
+			if pidSecond(p, i) {
+				// A `'` straight after `$$`, read apart by the shells
+				// (pidQuoteAt).
+				return unread()
+			}
 			k := i + 2
 			for k < len(p) && p[k] != '\'' {
 				if p[k] == '\\' {
@@ -1065,9 +1070,17 @@ func spellWord(w string, depth int, split bool) []string {
 		case c == '$' && !dq && i+1 < len(w) && w[i+1] == '\'':
 			// An ANSI-C string is the bytes it decodes to, as bash hands
 			// them on: `${X:-$'\x2f'}` prints `/` (review-guardSet MAJOR-1).
-			decoded, _, next, err := readAnsiCQuote(w, i+2)
+			// One bash and zsh may read apart (decodeAnsiCQuote) has no one
+			// spelling: the word is past the bound, which refuses. The
+			// parameter's body was already refused for it (ansiCShapeIn in
+			// the tokenizer's parameterExpansion); this keeps the word from
+			// passing should a reading of the body ever miss it.
+			decoded, _, next, kind, err := decodeAnsiCQuote(w, i+2)
 			if err != nil {
 				return nil
+			}
+			if kind != ansiCPlain {
+				return []string{spellCapped}
 			}
 			word = append(word, decoded...)
 			i = next
@@ -1083,6 +1096,11 @@ func spellWord(w string, depth int, split bool) []string {
 			i += 2
 		case c == '$' && i+1 < len(w) && strings.IndexByte("$?#", w[i+1]) >= 0:
 			// A number, never empty, which no path an entry names can be.
+			// A `'` straight after `$$` is read apart by the shells
+			// (pidQuoteAt): the word is past the bound, which refuses.
+			if w[i+1] == '$' && i+2 < len(w) && w[i+2] == '\'' {
+				return []string{spellCapped}
+			}
 			word = append(word, w[i:i+2]...)
 			i += 2
 		case c == '$':

@@ -797,7 +797,7 @@ func droppedReport(c Context, lane Lane, def string, v queueView, extra, armBy s
 	}
 	r := refuse(string(StageLand), "", lane.ID, reason,
 		remedy+", then run `abcd implement step` again, or leave it to `abcd drain --drive`, whose next move reads it again")
-	r.outOfQueue = true
+	r.outOfQueue, r.failedCheck = true, forgeLabel(g.failed)
 	return r
 }
 

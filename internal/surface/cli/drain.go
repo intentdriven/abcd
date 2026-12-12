@@ -110,13 +110,14 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"(a drive runs on a subscription alone, for now), when the judge is routed\n" +
 			"to opencode, when a role is pinned to the host, when a reviewer's model in the review set is\n" +
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
-			"agent's own session. Its start is at most seven short lines, cut to fit a window of\n" +
-			"50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
+			"agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the\n" +
+			"window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
 			"runs (a lane's, with no cap), when it ends, what it runs on, the review and the first\n" +
-			"check, then the question. ? there shows the full plan, wrapped at word breaks to the\n" +
+			"check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),\n" +
+			"and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the\n" +
 			"window, with the drain it finds, when that began and last moved, the runner and the\n" +
 			"route, and the models and efforts the review runs, and asks again; --yes is the\n" +
-			"scripted answer, shows the short lines and asks nothing, and with no terminal nothing\n" +
+			"scripted answer, shows the tree and asks nothing, and with no terminal nothing\n" +
 			"else answers. A profile is a separate login and\n" +
 			"settings on this one account, not a boundary: a stage's shell reads what this account\n" +
 			"can. With one directory there it runs on that one. With several it refuses, naming them,\n" +
@@ -163,8 +164,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and\n" +
 			"its source, and the full plan the one command that carries the drive on to it after a reboot, a logout\n" +
 			"or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>\n" +
-			"when the drive has a cap, printed once\n" +
-			"after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes\n" +
+			"when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under\n" +
+			"its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes\n" +
 			"where no log can be opened. Until the end the run waits through\n" +
 			"limits, outages and stuck queues at a capped interval, says what it waits on, keeps\n" +
 			"renewing what it holds, and at that time ends with the lane on its branch, an agent in a\n" +
@@ -593,6 +594,12 @@ type drainSkips struct {
 // runDrain is the bare verb: one move of the drain run.
 func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
 	const prefix = "abcd drain"
+	// A move writes records here: a hand-back note it takes in promotes an
+	// issue to a draft intent or marks it, so it keeps the record writers'
+	// rule before anything is written (iss-2612111035265445).
+	if err := refuseSharedMainCheckout(cmd, prefix, repoRoot); err != nil {
+		return err
+	}
 	roots, notes := layered.RootsFor(repoRoot)
 	for _, n := range notes {
 		fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))

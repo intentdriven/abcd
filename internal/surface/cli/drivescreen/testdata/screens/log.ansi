@@ -1,0 +1,16 @@
+
+  [0;1mabcd drain[0m  [0;90mv0.18.3[0m
+  [0;90m└─ run 1048 > lane 1 > iss-2610262032111048 > log[0m
+
+  [0;90m10:31:02[0m  lane-1 made the worktree run-2612111031001048-lane-1
+  [0;90m10:31:14[0m  lane-1 wrote the brief (spec, 3 criteria)
+  [0;90m10:32:02[0m  lane-1 implement started round 1
+  [0;90m10:34:40[0m  lane-1 edited a file
+  [0;90m10:35:11[0m  lane-1 ran a command
+  [0;90m10:36:05[0m  lane-1 validate found 2 findings (record-lint)
+  [0;90m10:36:30[0m  lane-1 implement started round 2
+  [0;90m10:41:00[0m  lane-1 ran a command
+
+  [0;90m── 8 of 8 lines · 100% ──[0m
+  [0;1mESC[0;90m back[0m   [0;1m↑↓ j k[0;90m scroll[0m   [0;1mspace[0;90m page[0m   [0;1mg G[0;90m top, bottom[0m   [0;1m/[0;90m search[0m   [0;1mf[0;90m follow[0m
+

@@ -223,6 +223,9 @@ func TestAPullRequestDroppedAfterAFailedMergeGroupCheckIsReportedWithTheCheck(t 
 		!strings.Contains(r.Remedy, `the failed check, as the forge names it, is "check (ubuntu-latest) (timed out)"; the forge names no failed run to re-run, so settle the failed check`) {
 		t.Fatalf("the remedy names the failed check and the re-arming a person makes, by the queue's method: %s", r.Remedy)
 	}
+	if r.failedCheck != "check (ubuntu-latest) (timed out)" {
+		t.Fatalf("the report keeps the failed check for the drive's screen: %q", r.failedCheck)
+	}
 	if !strings.Contains(r.Reason, "the loop does not arm it again: the merge queue itself did not remove it") {
 		t.Fatalf("the report says why the loop does not arm it again: %s", r.Reason)
 	}

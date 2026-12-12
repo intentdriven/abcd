@@ -1,0 +1,1138 @@
+#!/usr/bin/env bash
+# abcd-name-guard: v1
+# abcd private name guard — scaffolded by `abcd ahoy` into this repo's committed
+# hooks. It is the generalised form of abcd's own prototype guard, and it is
+# committed on purpose: every clone inherits the check, while the names it checks
+# stay on the machine that declared them.
+#
+# Point this repo's hooks at the directory holding this file, once per clone:
+#
+#     git config core.hooksPath .githooks
+#
+# Refuses to commit any name listed in an UNTRACKED banlist. The banlist lives
+# only on this machine (.abcd/.work.local/ is gitignored), so a name that must
+# never enter tracked or public content — e.g. a private repo/project name, a
+# hostname, or a private-network address — is enforced here WITHOUT the name ever
+# appearing in a committed file or in public CI config (which a repo may be, or
+# become). An absent banlist WARNS LOUDLY and lets the commit through: the layer
+# protects machines that opted in, and silence must never impersonate protection.
+#
+# CI cannot enforce this layer. That is the design, not a gap: a pattern written
+# into public CI config is a published pattern. Use the public banned-names family
+# in .abcd/docs-lint.json for names a repo may state out loud, and `abcd banlist`
+# to maintain both.
+#
+# STORE FORMAT. The banlist declares its own format on its FIRST
+# line, and that one line decides the whole file:
+#
+#   * FIRST LINE exactly `# abcd-banlist: keyed`  ->  KEYED store. Every
+#     non-comment, non-blank line MUST parse as
+#
+#         KEY<space-or-tab>PATTERN
+#
+#     KEY      a stable, non-sensitive handle: [A-Za-z0-9][A-Za-z0-9._/-]*. It is
+#              the ONLY part of an entry this hook ever prints.
+#     PATTERN  a POSIX extended regular expression, matched case-insensitively
+#              (`grep -iE`), so `(?i)` is never needed and Perl escapes such as
+#              `\d`, `\w` and `\b` are NOT supported. Machine identifiers —
+#              hostnames, IPv4/IPv6 addresses, CIDR prefixes, MAC addresses,
+#              device names — are ordinary patterns.
+#
+#     A line that does not parse is a REFUSAL naming its line number only. There is
+#     no fallback: guessing per line whether a first field "looks like a key" would
+#     print part of a pattern — the secret — as a key.
+#
+#   * NO SUCH FIRST LINE  ->  LEGACY store, the format this guard shipped with.
+#     Every non-comment, non-blank line is one WHOLE-LINE pattern under the
+#     synthetic key `entry-<line-number>`, and NO line is ever split. An old
+#     banlist therefore keeps matching exactly what it always matched, and no part
+#     of any line can be printed.
+#
+# Blank lines and lines whose first non-blank character is '#' are ignored. Leading
+# and trailing ASCII spaces and tabs are stripped — ASCII only, matching abcd's Go
+# parser byte for byte, because a whitespace class that differs between the two
+# readers is a line one of them silently ignores. A pattern the regex engine refuses
+# is a REFUSAL naming its line number — never a silent skip, and never an echo of
+# the line's content. A store that exists but yields NO entries warns as loudly as
+# an absent one: it checks exactly as much.
+# `set` is dropped before its first use: a shadowed one would leave errexit off for
+# the whole hook. The fixed list below drops it again with the rest.
+unset -f set 2>/dev/null || true
+set -euo pipefail
+# --- environment pin: the FIRST statements, before anything is read or run -------
+# Turn OFF xtrace however it was inherited (a caller's `set -x`, SHELLOPTS, BASH_ENV):
+# tracing this hook would print every banlist pattern to stderr, which is the one
+# thing the layer exists to prevent. It is first because everything below is traced
+# otherwise, including the pattern loop.
+case $- in *x*) set +x ;; esac
+# Drop any inherited shell FUNCTION shadowing a command this hook runs. Pinning PATH
+# does nothing against `BASH_FUNC_grep%%=() { return 1; }` in the environment: a
+# function wins over PATH lookup, so the guard would report a clean check for ever
+# while announcing its entry count. Same class as the PATH prepend, different route.
+# `read` and `echo` are on the list because they are the two most load-bearing
+# names here: with either shadowed, the store parse loop reads zero entries and
+# every diagnostic goes quiet — the silent pass this pin exists to prevent.
+# `exit`, `test` and `[` are on it because the sweep below can be neutered by a
+# shadowed `declare`, and a surviving `exit` function turns every refusal into a
+# printed BLOCK that does not block. This list is expansion-free and runs before
+# `declare` is ever consulted, so it holds even then.
+# `declare`, `continue`, `break`, `return`, `local`, `export`, `set` and `true` are the
+# builtins this hook steers on; a shadowed `continue` or `break` changes which lines
+# a loop reads or never ends it, so they are pinned with the tools (parity with
+# .githooks/commit-msg, where a no-op `continue` once cut the judged message to nothing).
+unset -f git grep awk mktemp tr cat mkdir rm chmod printf sed head command read echo exit test [ \
+  declare continue break return local export set true 2>/dev/null || true
+# A field separator the caller cannot choose: an inherited IFS changes how every
+# unquoted expansion below splits — including the sweep loop's, so it is pinned
+# before the sweep runs.
+IFS=$' \t\n'
+# Then sweep EVERY function that survives: the list above pins the names this hook
+# runs today, but any inherited function left standing is a name a future edit might
+# call. Word-splitting `declare -F` output ("declare -f NAME" or "declare -fx NAME"
+# per line) under the pinned IFS needs no `read`; globbing is off around the loop so
+# a function named with a glob metacharacter cannot dodge it via pathname expansion.
+# The sweep is best-effort on top of the fixed list, not a substitute for it: a
+# shadowed `declare` silences the sweep entirely, which is exactly why every name
+# the refusal paths depend on sits on the expansion-free list above. A shadowed
+# `unset` or `builtin` has no in-script remedy (the same capability class as
+# running with SHELLOPTS=noexec).
+set -f
+for _fn in $(declare -F); do
+  case "$_fn" in declare|-f|-fx) continue ;; esac
+  unset -f "$_fn" 2>/dev/null || true
+done
+set +f
+unset _fn 2>/dev/null || true
+# C locale so the byte classes below and grep's case folding do not depend on the
+# committer's environment. The Go parser pins the same ASCII-only reading.
+LC_ALL=C
+export LC_ALL
+# PATH is pinned to the standard system directories. A repo-scoped PATH prepend — a
+# direnv file, an editor task, a shell rc a repo asked to be sourced — shipping a
+# fake `grep` that always exits 1 would leave this guard announcing its entry count
+# and reporting a clean check for ever, which is the one failure it cannot detect
+# from the inside. This NARROWS that class; it does not close it. Two of the pinned
+# directories are user-writable on a typical developer machine (/usr/local/bin,
+# /opt/homebrew/bin), and `#!/usr/bin/env bash` on line 1 resolves the interpreter
+# itself through the INHERITED PATH before any of this runs.
+PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# A machine-local extension for a nonstandard prefix (Nix, pkgsrc, a container
+# image). Read through git's own config — repo-LOCAL, so it is a deliberate
+# per-clone setting, and never an environment variable: a repo-scoped direnv sets
+# the environment, which is the exact hole the pin exists to close. It is read
+# BEFORE the tool check so that check can pass on such a machine:
+#     git config --local abcd.guardPath /nix/var/nix/profiles/default/bin
+guard_path=$(git config --local --get abcd.guardPath 2>/dev/null || true)
+if [ -n "$guard_path" ]; then
+  # An EMPTY element — a leading, trailing or doubled colon — means "the current
+  # directory" to every PATH consumer, so a stray colon in this value would put the
+  # repo's own working tree on the guard's PATH and hand back the substitution the
+  # pin exists to prevent.
+  case ":$guard_path:" in
+    *::*)
+      echo "pre-commit: BLOCKED — abcd.guardPath contains an empty element, which means the current" >&2
+      echo "            directory to every PATH consumer and would put this repo's working tree on the" >&2
+      echo "            guard's PATH. Set it to directories only: git config --local abcd.guardPath /path/to/bin" >&2
+      exit 1
+      ;;
+  esac
+  PATH="$PATH:$guard_path"
+fi
+export PATH
+# Every external tool this hook runs after the pin. A missing one must BLOCK loudly:
+# left to `set -e` it would surface as a mute exit 127 that reads like a broken repo.
+for tool in git grep awk mktemp tr cat mkdir rm chmod printf; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "pre-commit: BLOCKED — $tool is not on the guard's pinned PATH ($PATH)." >&2
+    echo "            the guard pins PATH so a repo-scoped override cannot substitute a fake tool," >&2
+    echo "            and it refuses rather than run unchecked. Install $tool there, or point the" >&2
+    echo "            guard at its directory: git config --local abcd.guardPath /path/to/bin" >&2
+    exit 1
+  fi
+done
+# --- end environment pin --------------------------------------------------------
+# The gate below is written against repo-relative paths, so the working tree root
+# must be resolved BEFORE it runs — and resolved successfully. `cd ""` succeeds and
+# leaves the shell where it was, which would silently run the gate against whatever
+# directory git was invoked from: a banlist that is not there, and a commit that
+# looks checked.
+toplevel=$(git rev-parse --show-toplevel 2>/dev/null || true)
+if [ -z "$toplevel" ]; then
+  echo "pre-commit: BLOCKED — could not resolve the repository root (git rev-parse --show-toplevel)." >&2
+  echo "            the name gate below reads repo-relative paths, so it cannot run at all." >&2
+  exit 1
+fi
+cd "$toplevel"
+
+# --- private name guard -----------------------------------------------------
+
+banlist=".abcd/.work.local/private-names.txt"
+banlist_dir=".abcd/.work.local"
+store_basename="private-names.txt"
+format_decl="# abcd-banlist: keyed"
+# The published per-file escape. A blob whose SECOND line is exactly this marker is
+# exempt from the copy refusals below — and from nothing else: its content is still
+# scanned against every entry. It exists because the copy refusals are shape tests,
+# and a repo that legitimately commits a store-shaped file (a fixture corpus, a doc
+# quoting the declaration, a file that happens to be called private-names.txt) has no
+# other way to say so — `--no-verify` disables the whole guard, which is not a
+# per-file escape but an off switch.
+example_marker="# abcd-banlist-example"
+tab=$'\t'
+bom=$'\xef\xbb\xbf'
+
+# --- the linked-worktree fallback -------------------------------------------
+# The local tier is PER-WORKTREE and gitignored, so a checkout made with
+# `git worktree add` starts with no private store at all: every commit from an
+# isolated agent worktree ran with the banlist absent — warned, per design, but
+# unprotected, which turned the isolated-worktree pattern into a systematic bypass
+# of a protection the main checkout has.
+#
+# git tells the two shapes apart. In a LINKED worktree `--git-dir` resolves to
+# <primary>/.git/worktrees/<name> while `--git-common-dir` resolves to
+# <primary>/.git; in a standalone checkout the two are the same path. The primary
+# working tree is therefore the common dir's parent, and its store is read below as
+# a FALLBACK layer beneath this worktree's own.
+#
+# Resolution NEVER fails the commit. `--path-format` needs git 2.31, and a repo can
+# be shaped in ways rev-parse will not answer for; every such failure leaves
+# primary_banlist empty, which is exactly today's single-store behaviour and today's
+# loud warning. A guard that refused to run because it could not find a SECOND store
+# would be a worse guard than the one this fixes.
+primary_root=""
+primary_banlist=""
+primary_dir=""
+git_dir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
+common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+if [ -n "$git_dir" ] && [ -n "$common_dir" ] && [ "$git_dir" != "$common_dir" ]; then
+  # WHICH working tree is the primary one is ASKED OF GIT, never computed from the
+  # common dir's path. Path arithmetic ("the common dir's parent") is wrong wherever
+  # the git dir does not sit inside its own working tree — a BARE repository, or one
+  # made with `--separate-git-dir` — because there the parent is merely the directory
+  # that happens to HOLD the git dir. Requiring that parent to carry a `.git` entry
+  # does NOT close it: clone bare into a directory that sits inside somebody else's
+  # checkout (or point `--separate-git-dir` there) and the parent is a real working
+  # tree with a real `.git`, so the test passes and this guard reads
+  # `<a stranger's checkout>/.abcd/.work.local/…` and enforces THEIR private list on
+  # THIS repository's commits — a match/no-match oracle over their patterns, their
+  # keys printed into this repo's hook output, and every commit here refused by one
+  # malformed line over there.
+  #
+  # `git worktree list --porcelain` names the main working tree in its FIRST record,
+  # read here by parameter expansion alone (no `sed`, no `head`: one fewer external
+  # command on a path the environment pin above exists to keep unsubstitutable).
+  worktree_list=$(git worktree list --porcelain 2>/dev/null || true)
+  first_record="${worktree_list%%$'\n'*}"
+  case $first_record in
+    "worktree "*) candidate="${first_record#worktree }" ;;
+    *) candidate="" ;;
+  esac
+  # Then the candidate must CONFIRM the relationship from its own side, with git
+  # rediscovering the repository from that directory. The git environment variables
+  # git exports into a hook are unset for the probe — inside `$( )`, so the unset is
+  # scoped to the subshell — because an inherited GIT_DIR/GIT_COMMON_DIR overrides
+  # `-C` and would make the probe answer with OUR repository whatever directory it
+  # was pointed at: the check would pass vacuously, which is worse than no check.
+  #
+  #   --show-toplevel must be the candidate itself. No directory that merely holds a
+  #   git dir can satisfy that: git answers "must be run in a work tree" for a bare
+  #   repo and for a `--separate-git-dir` git dir alike.
+  #
+  #   --git-common-dir must be OUR common dir. This is what makes the answer
+  #   unspoofable by layout — a neighbouring checkout discovers its OWN `.git`, never
+  #   the mirror planted inside it, so the two differ and the candidate is refused.
+  #
+  # Any failure leaves primary_root empty, and the hook stays single-store exactly as
+  # in a standalone checkout: resolution never fails the commit.
+  if [ -n "$candidate" ] && [ "$candidate" != "$toplevel" ]; then
+    cand_top=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+               git -C "$candidate" rev-parse --path-format=absolute --show-toplevel 2>/dev/null || true)
+    cand_common=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+                  git -C "$candidate" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+    if [ -n "$cand_top" ] && [ "$cand_top" = "$candidate" ] && [ "$cand_common" = "$common_dir" ]; then
+      primary_root="$candidate"
+      primary_dir="$primary_root/$banlist_dir"
+      primary_banlist="$primary_root/$banlist"
+    fi
+  fi
+fi
+# How the inherited store is NAMED in output — and the absolute path is not it. A
+# checkout's directory name is very often the private name its own store bans (a
+# project codename is the commonest entry there is), and this guard's whole contract
+# is that no pattern value reaches output. The announcement below runs on the SUCCESS
+# path of every commit, so an absolute path there would print the banned string to
+# stderr, into scrollback, into an agent transcript and into any CI log that captures
+# hook output — routinely, and for a commit that passed. The label says where the
+# store is relative to the other checkout, which is what a remedy actually needs.
+primary_label="the primary checkout's $banlist"
+
+# normalise_decl echoes a line with a UTF-8 BOM and surrounding ASCII blanks
+# stripped — the one reading both this hook and abcd's Go parser apply to the
+# format declaration, so neither can accept a line the other rejects.
+normalise_decl() {
+  _l="$1"
+  case $_l in "$bom"*) _l="${_l#"$bom"}" ;; esac
+  while [ -n "$_l" ]; do
+    case $_l in
+      *' ') _l="${_l% }" ;;
+      *"$tab") _l="${_l%"$tab"}" ;;
+      *$'\r') _l="${_l%$'\r'}" ;;
+      *) break ;;
+    esac
+  done
+  while [ -n "$_l" ]; do
+    case $_l in
+      ' '*) _l="${_l# }" ;;
+      "$tab"*) _l="${_l#"$tab"}" ;;
+      *) break ;;
+    esac
+  done
+  printf '%s' "$_l"
+}
+
+# declares_format reports whether a line IS the format declaration once normalised.
+# It is what identifies a staged blob as a copy of the private store.
+declares_format() {
+  [ "$(normalise_decl "$1")" = "$format_decl" ]
+}
+
+# refuse_store_path BLOCKS the commit when a staged path is the private store, or is
+# named like it. The private store must NEVER be tracked: the whole layer rests on
+# the file being untracked, and the guard cannot catch its own source (its patterns
+# are exactly what the file holds). The path is the store LOCATION, not a secret, so
+# naming it is correct and is the remedy.
+#
+# Two tests, because one is not enough. The tier test catches the file where it
+# lives. The BASENAME test catches a copy anywhere else — and it is the only test
+# that can catch a copy of a LEGACY store, which declares no format and so is
+# indistinguishable from any other text file by content alone.
+#
+# Both are case-INSENSITIVE: on a case-insensitive filesystem (macOS's default, and
+# Windows) `.ABCD/.WORK.LOCAL/Private-Names.txt` is the same file, and a case-exact
+# test would let the store be staged under a differently-cased path.
+refuse_tier_path() {
+  # Control bytes are stripped before the path is matched or printed: a staged
+  # path is attacker-authored on the merge half, and a raw escape sequence echoed
+  # to the terminal can redraw or forge the refusal text around it. Stripping
+  # before the match can only ever ADD a refusal (the tier's real path carries no
+  # control bytes), so the scrub fails closed.
+  _p=$(printf '%s' "$1" | tr -d '[:cntrl:]')
+  [ -n "$_p" ] || return 0
+  _lc=$(printf '%s' "$_p" | tr '[:upper:]' '[:lower:]')
+  _dir_lc=$(printf '%s' "$banlist_dir" | tr '[:upper:]' '[:lower:]')
+  case "$_lc" in
+    "$_dir_lc" | "$_dir_lc"/*)
+      echo "pre-commit: BLOCKED — refusing to commit $_p." >&2
+      echo "            the private banlist must never be committed: it lives in the gitignored" >&2
+      echo "            local tier ($banlist_dir/) and holds patterns whose literal text must not" >&2
+      echo "            enter history. Unstage it (git restore --staged $_p)." >&2
+      exit 1
+      ;;
+  esac
+}
+
+# refuse_store_copy BLOCKS a staged blob that LOOKS like a copy of the private store:
+# its first line is the format declaration, or its filename is the store's. Both are
+# shape tests on a mistake, NOT a net against someone determined: a copy with the
+# declaration stripped, altered by a byte, or pushed below a preamble, and a legacy
+# store renamed, all pass. What they catch is the accident that actually happens —
+# `cp`, a `.bak`, a stray editor duplicate — and the reach is stated here rather
+# than implied.
+#
+# Exempt when the blob's SECOND line is the example marker. Content scanning is not
+# affected: an exempt blob is still matched against every entry.
+refuse_store_copy() {
+  # Same control-byte scrub as refuse_tier_path, for the same reason: this path is
+  # printed. Scrubbing before the basename test can only add a refusal.
+  _p=$(printf '%s' "$1" | tr -d '[:cntrl:]')
+  _first="$2"
+  _second="$3"
+  if [ "$(normalise_decl "$_second")" = "$example_marker" ]; then
+    return 0
+  fi
+  if declares_format "$_first"; then
+    echo "pre-commit: BLOCKED — refusing to commit $_p." >&2
+    echo "            its first line declares the private banlist format, so it looks like a copy of" >&2
+    echo "            the private store, which would carry every pattern in clear. Unstage it — or, if" >&2
+    echo "            this file is a deliberate example, put '$example_marker' on its" >&2
+    echo "            second line (it is exempt from this check only; its content is still scanned)." >&2
+    echo "            (its content is withheld by design — only the path is named)" >&2
+    exit 1
+  fi
+  _lc=$(printf '%s' "$_p" | tr '[:upper:]' '[:lower:]')
+  _base_lc=$(printf '%s' "$store_basename" | tr '[:upper:]' '[:lower:]')
+  if [ "${_lc##*/}" = "$_base_lc" ]; then
+    echo "pre-commit: BLOCKED — refusing to commit $_p." >&2
+    echo "            it is named like the private banlist ($store_basename), and a copy of that file" >&2
+    echo "            carries every pattern in clear — the entries cannot catch their own text, because" >&2
+    echo "            they are escaped regular expressions. Rename it, unstage it, or put" >&2
+    echo "            '$example_marker' on its second line if it is a deliberate example." >&2
+    exit 1
+  fi
+}
+
+# A path that exists but is not a REGULAR FILE is tampering, not non-adoption: a
+# symlink (which `git add -f` can commit, so a checkout materialises it) swaps or
+# empties the guard, and a directory or FIFO there would take the "absent" branch
+# and read as "this machine has not opted in". Both are refusals, and -L is tested
+# first because -f follows a symlink. The INHERITED store is held to the same test:
+# a fallback layer nobody checked would be the softer way in.
+refuse_non_regular_store() {
+  _store="$1"
+  _dir="$2"
+  _label="$3"
+  if [ -L "$_store" ] || [ -L "$_dir" ]; then
+    echo "pre-commit: BLOCKED — $_label (or its directory) is a SYMLINK." >&2
+    echo "            the private banlist must be a regular file in this working tree; a link can point" >&2
+    echo "            the guard at an empty or attacker-chosen list. Replace it with the real file." >&2
+    exit 1
+  fi
+  if [ -e "$_store" ] && [ ! -f "$_store" ]; then
+    echo "pre-commit: BLOCKED — $_label exists but is not a regular file." >&2
+    echo "            a directory, FIFO, or device there cannot be read as a banlist, and must not be" >&2
+    echo "            mistaken for a machine that has not opted in." >&2
+    exit 1
+  fi
+  # A store that exists and cannot be READ is the same class, and it must refuse the
+  # same way. Left to `set -e` on the parse loop's redirect it surfaces as a bare
+  # "Permission denied" and a mute non-zero exit — which reads like a broken repo,
+  # not like a guard that refused, and this file already holds a missing TOOL to that
+  # standard.
+  if [ -f "$_store" ] && [ ! -r "$_store" ]; then
+    echo "pre-commit: BLOCKED — $_label exists but cannot be read." >&2
+    echo "            the guard cannot check against a list it cannot open, so it refuses rather than" >&2
+    echo "            pass. Fix its permissions (it is a 0600 file owned by you)." >&2
+    exit 1
+  fi
+}
+refuse_non_regular_store "$banlist" "$banlist_dir" "$banlist"
+if [ -n "$primary_banlist" ]; then
+  refuse_non_regular_store "$primary_banlist" "$primary_dir" "$primary_label"
+fi
+
+# --- the sources corpus: refresh its generated block --------------------------
+# abcd's user-level sources corpus (`abcd source`) projects every confidential
+# source's title and aliases (and, where an entry opts in, its authors) into a
+# generated block of this working tree's private store. This guard can refresh the
+# block before it reads the store, so the check is never more than one commit
+# stale — ON OPT-IN, per clone:
+#
+#     git config --local abcd.sourcesBinary /absolute/path/to/abcd
+#
+# That setting is the ONLY way this hook finds an abcd binary: an absolute path to
+# an executable regular file, read through git's repo-local config — never a PATH
+# search, and never an environment variable, which a repo-scoped direnv could set.
+# How a scaffolded hook should find abcd, and whether it should by default, is a
+# decision this template deliberately does not take; until it is taken, nothing
+# runs unless the clone asks for it.
+#
+# Never a failure, never silent, and never a store this commit did not already
+# have. Each branch below is ONE line and the commit proceeds:
+#   * no corpus — CI, a fresh clone, every machine that never made one;
+#   * no opt-in, or a setting that is not an absolute path to an executable file;
+#   * no private store in this working tree — the refresh updates a store, it never
+#     creates one, because creating it writes every confidential title into this
+#     repository's local tier, which is the person's act (`abcd source
+#     sync-banlist`, by hand), not a side effect of a commit;
+#   * a legacy store — named with its migration on the first commit that meets it
+#     and not again, because a line printed on every commit is a line the
+#     committer learns to skip (the store's own format line below says "legacy" on
+#     every commit regardless);
+#   * a binary that has no `source sync-banlist --refresh`.
+# Otherwise the refresh runs and its own output is RELAYED, never discarded: its
+# one-line count is how a refresh that wrote fewer patterns than the last one
+# becomes visible, and its refusals name keys only.
+sources_corpus="${HOME:-}/.abcd.noindex/sources"
+sources_noticed="$banlist_dir/sources-legacy-noticed"
+
+# sources_relay runs one refresh binary and relays what it says, prefixed. A binary
+# that has no `source sync-banlist --refresh` is ONE line naming the remedy, not a
+# failure, and its own error text is not relayed.
+sources_relay() {
+  _bin="$1"
+  _what="$2"
+  _rc=0
+  _out=$(unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+    "$_bin" source sync-banlist --refresh 2>&1) || _rc=$?
+  if [ "$_rc" -ne 0 ]; then
+    _help=$("$_bin" source sync-banlist --help 2>&1 || true)
+    case $_help in
+      *--refresh*) ;;
+      *)
+        echo "pre-commit: $_what has no 'source sync-banlist --refresh', so the sources banlist block was not refreshed; point the setting at an abcd that has it, or unset it (skipped)" >&2
+        return 0
+        ;;
+    esac
+  fi
+  while IFS= read -r _line || [ -n "$_line" ]; do
+    if [ -n "$_line" ]; then
+      printf 'pre-commit: %s\n' "$_line" >&2
+    fi
+  done <<<"$_out"
+  if [ "$_rc" -ne 0 ]; then
+    echo "pre-commit: warning — the sources banlist refresh failed; the banlist is checked as it stands." >&2
+  fi
+}
+
+sources_bin=$(git config --local --get abcd.sourcesBinary 2>/dev/null || true)
+if [ -z "${HOME:-}" ] || [ ! -d "$sources_corpus" ]; then
+  echo "pre-commit: no sources corpus at ~/.abcd.noindex/sources — generated banlist block not refreshed (skipped)" >&2
+elif [ -z "$sources_bin" ]; then
+  echo "pre-commit: a sources corpus exists; this hook refreshes its banlist block only on opt-in: git config --local abcd.sourcesBinary /absolute/path/to/abcd (skipped)" >&2
+else
+  # The configured path is NOT printed: a directory name on it can be the very
+  # private name the store bans.
+  case "$sources_bin" in
+    /*) sources_bin_ok=1 ;;
+    *) sources_bin_ok=0 ;;
+  esac
+  if [ "$sources_bin_ok" -eq 1 ] && { [ ! -f "$sources_bin" ] || [ ! -x "$sources_bin" ]; }; then
+    sources_bin_ok=0
+  fi
+  if [ "$sources_bin_ok" -eq 0 ]; then
+    echo "pre-commit: abcd.sourcesBinary is not an absolute path to an executable file, so the sources banlist block was not refreshed (skipped)" >&2
+  elif [ ! -f "$banlist" ]; then
+    echo "pre-commit: this working tree has no private store at $banlist, and the sources refresh never creates one; run 'abcd source sync-banlist' here to opt in (skipped)" >&2
+  else
+    sources_first=""
+    IFS= read -r sources_first < "$banlist" || true
+    if declares_format "$sources_first"; then
+      sources_relay "$sources_bin" "the abcd that abcd.sourcesBinary names"
+    elif [ ! -e "$sources_noticed" ] && [ ! -L "$sources_noticed" ]; then
+      echo "pre-commit: $banlist predates the keyed format, so the sources banlist block is not refreshed into it; migrate it once with 'abcd banlist migrate' (said once per working tree)" >&2
+      # Created with O_EXCL (noclobber), in a directory the refusals above proved is
+      # not a symlink, so the marker can never truncate a file it points at.
+      (set -C; : >"$sources_noticed") 2>/dev/null || true
+    fi
+  fi
+fi
+# --- end sources refresh ------------------------------------------------------
+
+# Which stores does this checkout actually have? Two at most: this working tree's
+# own, and — in a linked worktree — the primary checkout's, inherited.
+local_present=0
+primary_present=0
+if [ -f "$banlist" ]; then
+  local_present=1
+fi
+if [ -n "$primary_banlist" ] && [ -f "$primary_banlist" ]; then
+  primary_present=1
+fi
+store_present=1
+if [ "$local_present" -eq 0 ] && [ "$primary_present" -eq 0 ]; then
+  store_present=0
+  echo "pre-commit: ****************************************************************" >&2
+  echo "pre-commit: WARNING — the private name guard is INACTIVE on this machine." >&2
+  echo "pre-commit:   $banlist is absent, so NOTHING is checked" >&2
+  echo "pre-commit:   against it and this commit proceeds unprotected by that layer." >&2
+  if [ -n "$primary_banlist" ]; then
+    # A linked worktree inherits the primary checkout's store, so name the second
+    # place that was looked at: "absent" here is a claim about both, and a reader who
+    # knows only about this tree would go and populate the wrong one.
+    echo "pre-commit:   (this is a linked worktree, and $primary_label" >&2
+    echo "pre-commit:   is absent too)" >&2
+  fi
+  echo "pre-commit:   Opt in: run 'abcd banlist add --private <key> <pattern>', or" >&2
+  echo "pre-commit:   write that file yourself with '$format_decl'" >&2
+  echo "pre-commit:   as its first line and one 'KEY<space-or-tab>PATTERN' line per" >&2
+  echo "pre-commit:   entry (it is untracked and stays on this machine)." >&2
+  echo "pre-commit: ****************************************************************" >&2
+fi
+# NOT an early exit. The store-path, filename and format-declaration refusals below
+# protect the store from being COMMITTED, and that question is independent of
+# whether this machine has one: `git mv`-ing the store out of the tier leaves no
+# file at its path, and an early exit here let exactly that rename through. Only the
+# pattern MATCHING needs entries, and it is skipped naturally when there are none.
+
+rc=0
+entries=0
+notice=""
+keys=()
+pats=()
+lines=()
+stores=()
+
+# load_store reads ONE store and appends its entries to the shared arrays. Each
+# store declares its OWN format on its OWN first line — the declaration decides one
+# file, never two — so the format is read, announced and applied per store, and the
+# store's path travels with every entry so a refusal names the file to fix.
+#
+# The two stores are a UNION, never an override. Letting a worktree-local key REPLACE
+# an inherited one of the same name fails open in two directions: a legacy store's
+# keys are SYNTHETIC (`entry-<line>`), so two legacy stores collide on line numbers
+# and the primary's pattern would be dropped silently, and a local re-declaration of
+# a keyed name could quietly narrow a ban the primary checkout made. Checking both
+# patterns can only ever refuse MORE, which is the direction this guard fails in —
+# and what the fallback must never do, override a worktree-local entry, a union
+# gives unconditionally.
+load_store() {
+  _store="$1"
+  _label="$2"     # how this store is NAMED in output; never its absolute path
+  _inherited="$3" # 1 when this is the primary checkout's store, read as a fallback
+  _tag=""
+  if [ "$_inherited" -eq 1 ]; then
+    _tag=" (inherited from $_label)"
+  fi
+  # Refusals raised while parsing THIS store belong to it. Compared against the
+  # entering value, so the zero-entry warning below is not suppressed by a refusal
+  # the OTHER store raised.
+  _rc_before="$rc"
+
+  # Which format? The FIRST line decides the whole file, once, before any entry is
+  # read. Trailing ASCII blanks and a CR are tolerated so a CRLF store reads the same.
+  _keyed=0
+  decl=""
+  if IFS= read -r decl < "$_store" || [ -n "$decl" ]; then
+    # A leading UTF-8 BOM is an encoding artefact an editor can add without telling
+    # anyone, and it must not decide the file's format. Before this strip a BOM'd
+    # declaration matched nothing, so a KEYED store was read as LEGACY: every keyed
+    # entry silently became a whole-line pattern that matches nothing a commit
+    # contains, while the entry count stayed >=1 so the zero-entry warning below
+    # never fired. Stripped here and on line 1 of the parse loop, exactly as the Go
+    # parser does.
+    case $decl in "$bom"*) decl="${decl#"$bom"}" ;; esac
+    while [ -n "$decl" ]; do
+      case $decl in
+        *' ') decl="${decl% }" ;;
+        *"$tab") decl="${decl%"$tab"}" ;;
+        *$'\r') decl="${decl%$'\r'}" ;;
+        *) break ;;
+      esac
+    done
+    if [ "$decl" = "$format_decl" ]; then
+      _keyed=1
+    else
+      # A first line that is not the declaration but CARRIES it is a DAMAGED
+      # declaration, never a legacy store. Reading it as legacy is the same silent
+      # downgrade the BOM caused, so it fails closed. Two shapes, one test each:
+      # leading ASCII blanks, and ANY other prefix bytes — a UTF-16/UTF-32 byte-order
+      # mark, a stray editor artefact — which the suffix match catches without this
+      # shell needing a portable byte-class test.
+      damaged=0
+      if declares_format "$decl"; then damaged=1; fi
+      case "$decl" in *"$format_decl") damaged=1 ;; esac
+      if [ "$damaged" -eq 1 ]; then
+        echo "pre-commit: BLOCKED — $_label line 1 is a DAMAGED format declaration (fail safe)." >&2
+        echo "            it is not exactly '$format_decl' but carries it after a" >&2
+        echo "            prefix, so it declares neither format: every keyed entry below would silently" >&2
+        echo "            become a whole-line pattern that matches nothing. Fix line 1." >&2
+        exit 1
+      fi
+    fi
+  fi
+
+  # The format is NOT announced here, before the loop. Every refusal the loop raises
+  # already names the reading it applies (a keyed line that does not parse says it is
+  # not a KEY<space-or-tab>PATTERN entry), and a notice per store per phase is what
+  # made one clean commit from a linked worktree print up to five lines, which reads
+  # as the hook running five times. The format and the count are announced
+  # together, once per commit, after every store has been read.
+
+  _lineno=0
+  _count=0
+  _in_header=1
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    _lineno=$((_lineno + 1))
+    line="$raw"
+    # The BOM belongs to the FILE, not to line 1's content: strip it here too, or the
+    # declaration line would fail the comment test below and be read as an entry.
+    if [ "$_lineno" -eq 1 ]; then
+      case $line in "$bom"*) line="${line#"$bom"}" ;; esac
+    fi
+    # The declaration must be line 1 or nowhere. Finding it further down the LEADING
+    # blank/comment header means an edit moved it — one inserted blank line above it
+    # silently downgraded a keyed store to legacy, which is the same fail-open by
+    # another route. Once a real entry line is seen the header is over and a line that
+    # merely looks like the declaration is just a comment.
+    if [ "$_in_header" -eq 1 ] && [ "$_lineno" -gt 1 ] && declares_format "$line"; then
+      echo "pre-commit: BLOCKED — $_label declares the keyed format on line $_lineno, not line 1 (fail safe)." >&2
+      echo "            the declaration decides the whole file and is only read from line 1, so every entry" >&2
+      echo "            below would silently become a whole-line pattern that matches nothing. Move it up." >&2
+      exit 1
+    fi
+    # Trailing, then leading, ASCII space/tab (plus a trailing CR). ASCII ONLY: the Go
+    # parser strips exactly this set, and [[:space:]] does not — it also eats U+000B,
+    # and in a UTF-8 locale a byte class can disagree about U+00A0. A store line either
+    # reader silently ignores is a hole in the layer.
+    while [ -n "$line" ]; do
+      case $line in
+        *' ') line="${line% }" ;;
+        *"$tab") line="${line%"$tab"}" ;;
+        *$'\r') line="${line%$'\r'}" ;;
+        *) break ;;
+      esac
+    done
+    while [ -n "$line" ]; do
+      case $line in
+        ' '*) line="${line# }" ;;
+        "$tab"*) line="${line#"$tab"}" ;;
+        *) break ;;
+      esac
+    done
+    case "$line" in '' | \#*) continue ;; esac
+    _in_header=0
+
+    if [ "$_keyed" -eq 0 ]; then
+      # LEGACY store: one whole-line pattern, no split, ever. The key is synthetic, so
+      # nothing from the line itself can be printed.
+      key="entry-$_lineno"
+      pat="$line"
+    else
+      # KEYED store: the line MUST be KEY<space-or-tab>PATTERN. The first field ends at
+      # the first ASCII space or tab, whichever comes first; an unparseable line gets no
+      # key at all, because its first field may be the secret.
+      key=""
+      pat=""
+      first="${line%%' '*}"
+      upto_tab="${line%%"$tab"*}"
+      if [ ${#upto_tab} -lt ${#first} ]; then first="$upto_tab"; fi
+      rest="${line#"$first"}"
+      while [ -n "$rest" ]; do
+        case $rest in
+          ' '*) rest="${rest# }" ;;
+          "$tab"*) rest="${rest#"$tab"}" ;;
+          *) break ;;
+        esac
+      done
+      if [ -n "$rest" ]; then
+        case "$first" in
+          '' | *[!A-Za-z0-9._/-]*) ;;
+          [A-Za-z0-9]*) key="$first"; pat="$rest" ;;
+        esac
+      fi
+      if [ -z "$key" ]; then
+        echo "pre-commit: BLOCKED — $_label line $_lineno is not a KEY<space-or-tab>PATTERN entry (fail safe)." >&2
+        echo "            fix that line; its content is withheld by design. An unparseable entry is never" >&2
+        echo "            skipped: a banlist that cannot be read must not look like a banlist that found" >&2
+        echo "            nothing. (Remove the '$format_decl' first line to read every line as a" >&2
+        echo "            whole-line pattern instead.)" >&2
+        rc=1
+        continue
+      fi
+    fi
+    _count=$((_count + 1))
+    entries=$((entries + 1))
+    keys+=("$key")
+    pats+=("$pat")
+    lines+=("$_lineno")
+    stores+=("$_label")
+  done < "$_store"
+
+  # Record the format and the entry count actually read, for the one notice printed
+  # BEFORE the scan. A silent downgrade — a stripped `# abcd-banlist: keyed` first
+  # line — turns every keyed entry into a non-matching whole-line pattern while the
+  # count stays >=1, so the zero-entry warning below never fires. The announced pair
+  # makes what the guard actually read visible at commit time, so a downgrade cannot
+  # be silent. No line content is recorded here — only the count and the format.
+  if [ "$_keyed" -eq 1 ]; then
+    if [ "$_count" -eq 1 ]; then noun="entry"; else noun="entries"; fi
+    notice="${notice:+$notice; }keyed store$_tag, $_count $noun"
+  else
+    if [ "$_count" -eq 1 ]; then noun="pattern"; else noun="patterns"; fi
+    notice="${notice:+$notice; }legacy store$_tag, $_count $noun"
+  fi
+
+  # A store that parsed to NOTHING checks exactly as much as an absent one, so it is
+  # exactly as loud — and the test is PER STORE, not on the total. Summing the two
+  # would silence this banner for an emptied store whenever the other one still has
+  # an entry: every entry the developer declared there would stop being checked with
+  # nothing loud about it, which is precisely the failure the banner exists to catch
+  # (a refresh that truncates the store). An unparseable line is a refusal, raised
+  # above, not an empty store.
+  if [ "$_count" -eq 0 ] && [ "$rc" -eq "$_rc_before" ]; then
+    echo "pre-commit: ****************************************************************" >&2
+    echo "pre-commit: WARNING — the private name guard has NO ENTRIES in this store." >&2
+    echo "pre-commit:   $_label exists but yields no usable entry," >&2
+    echo "pre-commit:   so NOTHING is checked against it and this commit proceeds" >&2
+    echo "pre-commit:   unprotected by that layer. If you did not empty it deliberately," >&2
+    echo "pre-commit:   check it before committing: 'abcd banlist list --private'." >&2
+    echo "pre-commit: ****************************************************************" >&2
+  fi
+}
+
+# The inherited store is read FIRST, so a developer standing in the linked worktree
+# sees what they inherit before what they declared. Its path is named once, in the
+# notice: a refusal below names the entry's key, and the key alone is a phantom in a
+# checkout whose own store does not carry it.
+if [ "$primary_present" -eq 1 ]; then
+  load_store "$primary_banlist" "$primary_label" 1
+fi
+if [ "$local_present" -eq 1 ]; then
+  load_store "$banlist" "$banlist" 0
+fi
+# ONE notice line per commit, naming every store read: its format, its count, and
+# where an inherited one lives.
+if [ -n "$notice" ]; then
+  echo "pre-commit: abcd name-guard: $notice" >&2
+fi
+
+
+# --- the candidate content: staged BLOBS, not diff text ----------------------
+# What is checked is the CONTENT of every staged file, read straight out of the
+# index. Parsing `git diff --cached` text instead left four ways to stage a banned
+# name that the guard could not see: a content line beginning `++` becomes `+++` and
+# is dropped with the file headers; a blob with a NUL has no textual diff and so no
+# `+` lines at all; a committed `.gitattributes` carrying `-diff` suppresses the
+# textual diff for the whole repo in one line; and a rename is status R, which the
+# `ACM` filter excluded (as it excluded T). Reading blobs answers the question the
+# guard is actually asking — "is this name in what I am about to commit?" — and has
+# no shape to route around. Binary blobs are scanned like anything else: `grep -q`
+# reports a match in one, and a name in a binary file is in history just the same.
+#
+# Every git step is checked. A failure REFUSES the commit naming the step: a guard
+# that could not compute must never be indistinguishable from a guard that found
+# nothing.
+#
+# The scratch copy lives in the gitignored local tier rather than $TMPDIR — it is a
+# copy of the whole staged tree, and it belongs where this repo's other ephemera do
+# — mode 0600, and trapped on every exit path, not just a clean one.
+# Where the scratch files go. Inside the gitignored local tier when this repo has
+# one — a copy of the staged tree belongs with the repo's own ephemera — and in a
+# private temp directory when it does not. A machine that has NOT opted in has no
+# tier, and creating one on every commit would leave an abcd directory, often
+# unfenced, in a repo that never asked for it; the path-shaped refusals below still
+# have to run there, so the loop cannot simply be skipped.
+scratch_dir="$banlist_dir"
+scratch_tmp=""
+if [ ! -d "$banlist_dir" ]; then
+  # No tier in THIS working tree: either this machine has not opted in, or this is a
+  # linked worktree whose store is inherited from the primary checkout. Both take the
+  # temp directory — a guard must not create an abcd directory in a tree that has
+  # none, and it must not write a copy of the staged content into someone else's
+  # checkout. The explicit template is portable: bare `mktemp -d` is a GNU extension
+  # that BSD and macOS do not accept.
+  scratch_tmp=$(mktemp -d "${TMPDIR:-/tmp}/abcd-guard.XXXXXX") || {
+    echo "pre-commit: BLOCKED — could not create a private scratch directory for the guard." >&2
+    exit 1
+  }
+  # Trapped IMMEDIATELY, before the three scratch files below: each of their failure
+  # paths exits, and every one of those exits leaked this directory.
+  trap 'rm -rf "$scratch_tmp"' EXIT INT TERM HUP
+  chmod 700 "$scratch_tmp"
+  scratch_dir="$scratch_tmp"
+fi
+# Sweep scratch files a previous run left behind. The trap below removes them on
+# every exit path, but a SIGKILL — or a machine that lost power mid-commit — leaves
+# a copy of a staged tree sitting in the working tree indefinitely.
+if [ -z "$scratch_tmp" ]; then
+  for stale in "$scratch_dir"/banlist-candidate.* "$scratch_dir"/banlist-paths.* "$scratch_dir"/banlist-blob.* \
+    "$scratch_dir"/banlist-escaped.* "$scratch_dir"/banlist-views.* "$scratch_dir"/banlist-decoded.*; do
+    if [ -f "$stale" ]; then rm -f "$stale"; fi
+  done
+fi
+
+candidate=$(mktemp "$scratch_dir/banlist-candidate.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  exit 1
+}
+staged_paths=$(mktemp "$scratch_dir/banlist-paths.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  rm -f "$candidate"
+  exit 1
+}
+# One reusable scratch file per staged blob: each blob is read into it so its FIRST
+# LINE can be tested before its bytes join the candidate, then appended.
+blob=$(mktemp "$scratch_dir/banlist-blob.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  rm -f "$candidate" "$staged_paths"
+  exit 1
+}
+# The decoded spellings of the lines that hold an escape (see below): the lines
+# themselves, the decoder's %b-escaped output, and the decoded bytes grep reads.
+escaped=$(mktemp "$scratch_dir/banlist-escaped.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  rm -f "$candidate" "$staged_paths" "$blob"
+  exit 1
+}
+views=$(mktemp "$scratch_dir/banlist-views.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  rm -f "$candidate" "$staged_paths" "$blob" "$escaped"
+  exit 1
+}
+decoded=$(mktemp "$scratch_dir/banlist-decoded.XXXXXX") || {
+  echo "pre-commit: BLOCKED — could not create the guard's scratch file in $scratch_dir." >&2
+  rm -f "$candidate" "$staged_paths" "$blob" "$escaped" "$views"
+  exit 1
+}
+trap 'rm -f "$candidate" "$staged_paths" "$blob" "$escaped" "$views" "$decoded"; if [ -n "$scratch_tmp" ]; then rm -rf "$scratch_tmp"; fi' EXIT INT TERM HUP
+chmod 600 "$candidate" "$staged_paths" "$blob" "$escaped" "$views" "$decoded"
+
+# NUL-delimited RAW records, so a path with a space, a newline, or a quote is one
+# field AND the staged (destination) MODE of every entry is available — a gitlink
+# (mode 160000) has no blob in this object store, and reading it would fail-close
+# every commit forever. R and T are included: a rename and a type change are both
+# staged content; a rename's DESTINATION path is the one carrying the staged blob.
+if ! git diff --cached --raw -z --diff-filter=ACMRT >"$staged_paths"; then
+  echo "pre-commit: BLOCKED — could not list the staged paths (git diff --cached failed)." >&2
+  echo "            the guard cannot see what is being committed, so it refuses rather than pass." >&2
+  exit 1
+fi
+# The raw -z stream alternates: one metadata field (`:srcmode dstmode srcsha dstsha
+# STATUS`) then one path field, except a rename/copy (status R*/C*) which carries the
+# OLD path then the NEW path. Both are read from the same redirected stream so it
+# stays aligned.
+while IFS= read -r -d '' meta; do
+  # shellcheck disable=SC2086
+  set -- $meta
+  dstmode="$2"
+  status="$5"
+  IFS= read -r -d '' staged_path || break
+  # A rename/copy record carries the OLD path then the NEW one. BOTH are checked:
+  # reading only the destination let `git mv` of the store itself out of the tier
+  # present a path the refusal below does not match, while the source path — the one
+  # piece of evidence that this IS the store — was overwritten and thrown away.
+  src_path=""
+  case "$status" in
+    R* | C*)
+      src_path="$staged_path"
+      IFS= read -r -d '' staged_path || break
+      ;;
+  esac
+
+  # The tier test is path-only and NOT escapable: a file inside the gitignored local
+  # tier must never be committed, whatever it contains. It applies to a rename's
+  # source path too — the only evidence left when the store is moved out of the tier.
+  refuse_tier_path "$staged_path"
+  refuse_tier_path "$src_path"
+
+  # The staged PATH itself is scanned like content: a banned name in a FILENAME
+  # enters history just as surely as one in a file's bytes, so a path matching a
+  # private pattern refuses by key exactly as content does. Appended BEFORE the
+  # gitlink skip below: a gitlink has no blob, but its path still enters history.
+  printf '%s\n' "$staged_path" >>"$candidate"
+
+  # A gitlink has no blob here; skip it rather than fail-close on a `git show` that
+  # cannot succeed. Every OTHER git-show failure still refuses (fail closed). Its
+  # path was already appended above, so a banned name as a submodule path refuses.
+  case "$dstmode" in
+    160000) continue ;;
+  esac
+
+  # The staged blob is read stage-explicitly (`:0:PATH`): the ambiguous `:PATH` form
+  # parses a path literally named `0:README.md` as "stage 0 of README.md" and scans
+  # the WRONG blob, a proven bypass. `:0:PATH` names stage 0 and the path unambiguously.
+  if ! git show ":0:$staged_path" >"$blob"; then
+    echo "pre-commit: BLOCKED — could not read the staged content of one file (git show failed)." >&2
+    echo "            the guard cannot check what it cannot read, so it refuses rather than pass." >&2
+    exit 1
+  fi
+  # The copy refusals need the blob's first two lines: the first identifies a
+  # store-shaped file, the second carries the example escape. The declaration is a
+  # published constant, so testing for it reveals nothing, and every refusal names the
+  # staged path alone — never a line of what it found.
+  blob_first=""
+  blob_second=""
+  {
+    IFS= read -r blob_first || true
+    IFS= read -r blob_second || true
+  } < "$blob"
+  refuse_store_copy "$staged_path" "$blob_first" "$blob_second"
+  cat "$blob" >>"$candidate"
+  # A separator, so a pattern cannot match across the join between two files.
+  printf '\n' >>"$candidate"
+done <"$staged_paths"
+
+# Nothing staged to check. Any refusal already recorded above still stands: a store
+# with an unparseable line is broken whether or not this commit touches anything.
+if [ ! -s "$candidate" ]; then exit "$rc"; fi
+
+# --- the decoded spellings: what an escape hides from a pattern ---------------
+# A name written with JSON string escapes (`Q\u0075xbar`, `Zo\u00eb`, a `\/` in a
+# path) or percent-encoded (`Zo%C3%AB`) puts bytes in the blob that no pattern
+# written for its plain spelling matches, plain ASCII letters included, and a JSON
+# transcript, export or fixture is exactly where such spellings live. So every
+# line that holds such an escape is ALSO read decoded — in the two kinds of view
+# abcd's scanner reads beside the text as written, the JSON escape layers and the
+# percent view — and each pattern is matched against the decoded copy as well as
+# the candidate. The raw candidate is still read in full: the decoded copy adds
+# spellings, it never replaces one.
+#
+# The decode is here, in awk and the shell's own printf, and not in the abcd
+# binary's scanner, because this hook is the private layer's one enforcement point
+# and holds in every clone of this repo, whether or not abcd is installed there.
+# Its reading is deliberately a superset: a run of backslashes of ANY length
+# before an escape letter decodes as one escape, so a JSON string nested inside
+# another decodes all its layers at once, and a run of `%25` before two hex
+# digits decodes as the byte those digits name.
+#
+# A decoded layer is read again for the escapes it still holds, because a
+# backslash or a percent sign an escape spelled (`%5C`, or the unicode escape of
+# U+005C) opens an escape of its own on the next layer. Each later layer reads
+# only what the layer before it decoded, and the walk stops at a layer that holds
+# no escape or at decode_layers, the number of JSON layers abcd's scanner reads.
+# A name behind more escape-spelled backslashes than that is left unread here,
+# as it is in the scanner; a `%5C` before a JSON escape is read here too, as the
+# scanner reads it. Over-reading can only refuse more; a guard
+# that reads less than the redactors lets through what they would have caught.
+#
+# Every step is checked and a failure refuses: a decoded copy that could not be
+# built must not look like one that held nothing. Nothing decoded is ever printed.
+# Only lines holding an escape reach awk (grep picks them), NUL bytes are dropped
+# first (an awk may end a line at one), and awk writes each decoded byte as a
+# `\0NNN` escape that the shell's printf %b turns back into the byte, because
+# awks disagree about what printf %c emits past 127 and printf %b does not.
+decode_layers=3
+layer=0
+layer_in="$candidate"
+while [ "$layer" -lt "$decode_layers" ]; do
+  layer=$((layer + 1))
+  esc_gr=0
+  grep -aE '\\u[0-9A-Fa-f]{4}|\\/|%[0-9A-Fa-f]{2}' -- "$layer_in" >"$escaped" 2>/dev/null || esc_gr=$?
+  case "$esc_gr" in
+    0) ;;
+    1) break ;;
+    *)
+      echo "pre-commit: BLOCKED — could not find the escaped lines of the staged content (grep failed)." >&2
+      echo "            the guard cannot check what it cannot read, so it refuses rather than pass." >&2
+      exit 1
+      ;;
+  esac
+  if ! tr -d '\000' <"$escaped" | awk '
+BEGIN {
+  for (i = 0; i < 256; i++) O[i] = sprintf("\\0%03o", i)
+  for (i = 0; i < 16; i++) {
+    H[substr("0123456789abcdef", i + 1, 1)] = i
+    H[substr("0123456789ABCDEF", i + 1, 1)] = i
+  }
+  C["n"] = O[10]; C["t"] = O[9]; C["r"] = O[13]; C["b"] = O[8]; C["f"] = O[12]
+  C["/"] = "/"; C["\""] = "\""
+}
+# put gathers output a few dozen pieces at a time: a printf per piece is the
+# slowest step of some awks, and one string per line grows quadratically on a
+# line of megabytes.
+function put(s) { buf = buf s; if (++nbuf >= 64) { printf "%s", buf; buf = ""; nbuf = 0 } }
+function endline() { printf "%s\n", buf; buf = ""; nbuf = 0 }
+# lit is text as written, each backslash doubled so printf %b keeps it. Every
+# split takes a one-character string, which POSIX reads as that character and
+# never as a pattern: a regular-expression separator makes the split of the one
+# true awk quadratic in the length of the line.
+function lit(s,   n, k, a) {
+  if (index(s, "\\") == 0) { put(s); return }
+  n = split(s, a, "\\")
+  put(a[1])
+  for (k = 2; k <= n; k++) put("\\\\" a[k])
+}
+function utf8(c) {
+  if (c < 128) return O[c]
+  if (c < 2048) return O[192 + int(c / 64)] O[128 + c % 64]
+  if (c < 65536) return O[224 + int(c / 4096)] O[128 + int(c / 64) % 64] O[128 + c % 64]
+  return O[240 + int(c / 262144)] O[128 + int(c / 4096) % 64] O[128 + int(c / 64) % 64] O[128 + c % 64]
+}
+# hex4 is the value of the four hex digits after the first byte of f, or -1.
+function hex4(f,   a, b, c, d) {
+  a = substr(f, 2, 1); b = substr(f, 3, 1); c = substr(f, 4, 1); d = substr(f, 5, 1)
+  if (!(a in H) || !(b in H) || !(c in H) || !(d in H)) return -1
+  return ((H[a] * 16 + H[b]) * 16 + H[c]) * 16 + H[d]
+}
+# The JSON view. Split on the backslash, each field after the first is what one
+# backslash stood before: an empty field is a backslash run going on, and the
+# field that ends the run decides the escape. A surrogate pair joins into one
+# character; a lone surrogate reads as U+FFFD, as the JSON decoders read it.
+function json_view(line,   n, k, f, c0, cp, pend) {
+  n = split(line, p, "\\")
+  put(p[1])
+  pend = -1
+  for (k = 2; k <= n; k++) {
+    f = p[k]
+    if (f == "") continue
+    c0 = substr(f, 1, 1)
+    cp = (c0 == "u") ? hex4(f) : -1
+    if (pend >= 0) {
+      if (cp >= 56320 && cp <= 57343) {
+        put(utf8(65536 + (pend - 55296) * 1024 + (cp - 56320)) substr(f, 6))
+        pend = -1
+        continue
+      }
+      put(utf8(65533))
+      pend = -1
+    }
+    if (cp >= 0) {
+      if (cp >= 55296 && cp <= 56319 && length(f) == 5) { pend = cp; continue }
+      if (cp >= 55296 && cp <= 57343) cp = 65533
+      put(utf8(cp) substr(f, 6))
+    } else if (c0 in C) put(C[c0] substr(f, 2))
+    else put("\\\\" f)
+  }
+  if (pend >= 0) put(utf8(65533))
+  endline()
+}
+# The percent view: each %XX is the byte it names, after any run of %25 layers.
+function percent_view(line,   n, k, f, a, b) {
+  n = split(line, q, "%")
+  lit(q[1])
+  for (k = 2; k <= n; k++) {
+    f = q[k]
+    while (substr(f, 1, 2) == "25" && (substr(f, 3, 1) in H) && (substr(f, 4, 1) in H)) f = substr(f, 3)
+    a = substr(f, 1, 1); b = substr(f, 2, 1)
+    if ((a in H) && (b in H)) { put(O[H[a] * 16 + H[b]]); lit(substr(f, 3)) }
+    else { put("%"); lit(f) }
+  }
+  endline()
+}
+index($0, "\\") { json_view($0) }
+/%[0-9A-Fa-f][0-9A-Fa-f]/ { percent_view($0) }
+' >"$views"; then
+    echo "pre-commit: BLOCKED — could not decode the escaped spellings of the staged content (awk failed)." >&2
+    echo "            the guard cannot check what it cannot read, so it refuses rather than pass." >&2
+    exit 1
+  fi
+  if ! views_text=$(cat -- "$views"); then
+    echo "pre-commit: BLOCKED — could not read back the decoded spellings of the staged content." >&2
+    exit 1
+  fi
+  # The layer's decoded bytes replace its %b-escaped form: the next layer reads them.
+  if ! printf '%b\n' "$views_text" >"$views"; then
+    echo "pre-commit: BLOCKED — could not write the decoded spellings of the staged content." >&2
+    exit 1
+  fi
+  views_text=""
+  if ! cat -- "$views" >>"$decoded"; then
+    echo "pre-commit: BLOCKED — could not keep the decoded spellings of the staged content." >&2
+    exit 1
+  fi
+  layer_in="$views"
+done
+
+i=0
+while [ "$i" -lt "$entries" ]; do
+  key="${keys[$i]}"
+  pat="${pats[$i]}"
+  lineno="${lines[$i]}"
+  store="${stores[$i]}"
+  i=$((i + 1))
+
+  # The pattern reaches grep on STDIN via `-f -`, NEVER in argv: an argument is
+  # world-readable in /proc/<pid>/cmdline for the life of the process and is captured
+  # verbatim by process auditing, which would ship the private pattern off the box.
+  # A file argument (not a pipe) makes grep's exit status the only status there is —
+  # 0 match / 1 clean / >1 unusable pattern — so a matching `grep -q` exiting early
+  # cannot leave a writer holding a closed pipe and surface 141 instead of a verdict.
+  # The decoded spellings are read beside the candidate, never instead of it.
+  gr=0
+  printf '%s\n' "$pat" | grep -iqE -f - -- "$candidate" "$decoded" >/dev/null 2>&1 || gr=$?
+  case "$gr" in
+    0)
+      echo "pre-commit: BLOCKED — staged content matches private banlist entry '$key'." >&2
+      if [ "$store" != "$banlist" ]; then
+        # An inherited entry is not in the store this checkout carries, so naming the
+        # key alone would send the developer looking for a phantom. The remedy lives in
+        # the primary checkout.
+        echo "            that entry is INHERITED from $store, not from this working tree's own —" >&2
+        echo "            the remedy is in the primary checkout." >&2
+      fi
+      echo "            reword to a generic term before committing; the banlist is untracked and local." >&2
+      echo "            (the matched text and the pattern are withheld by design — only the key is named)" >&2
+      rc=1
+      ;;
+    1) ;;
+    *)
+      echo "pre-commit: BLOCKED — $store line $lineno is not a usable pattern (fail safe)." >&2
+      echo "            fix that line; its content is withheld by design. An unusable entry is never skipped:" >&2
+      echo "            a banlist that cannot be read must not look like a banlist that found nothing." >&2
+      rc=1
+      ;;
+  esac
+done
+
+exit $rc

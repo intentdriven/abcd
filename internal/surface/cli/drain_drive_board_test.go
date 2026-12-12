@@ -65,15 +65,15 @@ func screenHolds(vt *lockedVT, want string) bool {
 func TestTheDrivesBoardOpensARunAndStopsItAloneOnAConfirm(t *testing.T) {
 	s, vt := boardScreen(t)
 	boardRun(s, "iss-2610262038041", "run-2612080800000006", "05-intent names the phase plan")
-	if !screenHolds(vt, "Landed 0 > ! Yours 0 > ◦ Queued 0") || !screenHolds(vt, "↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop") {
+	if !screenHolds(vt, "▸ ") || !screenHolds(vt, "↑↓ choose   ENTER open   l log   s stop   ? help   q stop all") {
 		t.Fatalf("the region is not the board:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.typed([]byte("\r"))
-	if !screenHolds(vt, "iss-2610262038041 > lane 1") || !screenHolds(vt, "⎋ back  l this run's log  s stop this run") {
+	if !screenHolds(vt, "iss-2610262038041  lane 1") || !screenHolds(vt, "ESC back   l log   s stop this run") {
 		t.Fatalf("Enter did not open the run:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.typed([]byte("s"))
-	if !screenHolds(vt, "y stops it") {
+	if !screenHolds(vt, "Stop this lane?") {
 		t.Fatalf("s did not ask the confirm:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.typed([]byte("y"))
@@ -82,11 +82,11 @@ func TestTheDrivesBoardOpensARunAndStopsItAloneOnAConfirm(t *testing.T) {
 	}
 	s.typed([]byte("\x1b"))
 	time.Sleep(4 * drivekeys.EscWait)
-	if !screenHolds(vt, "↑↓ select") {
+	if !screenHolds(vt, "↑↓ choose") {
 		t.Fatalf("Esc did not go back to the board:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 	s.event(loop.DriveEvent{At: s.now(), Kind: loop.EventLanded, Issue: "iss-2610262038041", Run: "run-2612080800000006", PR: 2031})
-	if !screenHolds(vt, "Ended") || !screenHolds(vt, "✓ 8041  05-intent names the phase plan") {
+	if !screenHolds(vt, "✓ iss-2610262038041") || !screenHolds(vt, "landed") {
 		t.Fatalf("the landed run is no row of the board:\n%s", strings.Join(vt.screen(), "\n"))
 	}
 }

@@ -117,7 +117,7 @@ func TestAnsiCStringEndingInAnEscapeCloses(t *testing.T) {
 	}
 	cases = append(cases,
 		verdictCase{`$'\c'; cd s && rm -rf *`, VerdictBlock, "rm-rf-after-cd-chain"},
-		verdictCase{`echo $'\c'; ls`, VerdictAllow, ""},
+		verdictCase{`echo $'\c'; ls`, VerdictBlock, ansiCControlEntryID},
 	)
 	runVerdictCases(t, cases)
 

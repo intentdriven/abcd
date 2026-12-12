@@ -71,3 +71,10 @@ func waitAttrs(a termAttrs) termAttrs {
 	a.Cc[syscall.VTIME] = 1
 	return a
 }
+
+// flushInput discards what fd's terminal holds that nothing has read yet, as
+// tcflush(3) with TCIFLUSH does (TIOCFLUSH with FREAD, 1 in <sys/fcntl.h>).
+func flushInput(fd int) error {
+	which := int32(1)
+	return termIoctl(fd, syscall.TIOCFLUSH, unsafe.Pointer(&which))
+}

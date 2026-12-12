@@ -235,7 +235,7 @@ func TestTerminalHoldsWhatIsCutBetweenTwoWrites(t *testing.T) {
 
 func TestTerminalRefusesEveryOtherEscape(t *testing.T) {
 	for _, bad := range []string{
-		"\x1b[J", "\x1b[2J", "\x1b[K", "\x1b[2K", "\x1b[?2026h", "\x1b[1;2A", "\x1b[5n", "\x1b[38;5;1m",
+		"\x1b[1J", "\x1b[2J", "\x1b[1K", "\x1b[2K", "\x1b[?1049h", "\x1b[?25x", "\x1b[1;2A", "\x1b[5n", "\x1b[38;5;1m",
 		"\x1b[3B", "\x1b[s", "\x1bc", "\x1b]0;t\x07", "\t", "\x07", "\x08", "\x7f", "\u009b2J", "\u0085",
 	} {
 		rec := &recordTB{TB: t}
@@ -245,7 +245,7 @@ func TestTerminalRefusesEveryOtherEscape(t *testing.T) {
 		}
 	}
 	rec := &recordTB{TB: t}
-	fmt.Fprint(New(rec, 20, 4), "\x1b[3A\x1b[2M\x1b[1;1H\x1b[H\x1b[6n\x1b[0;1;2;4;7;31;91m\x1b[0m\r\nok")
+	fmt.Fprint(New(rec, 20, 4), "\x1b[3A\x1b[2M\x1b[1;1H\x1b[H\x1b[6n\x1b[0;1;2;4;7;31;91m\x1b[0m\x1b[K\x1b[J\x1b[?2026h\x1b[?2026l\x1b[?25l\x1b[?25h\r\nok")
 	if len(rec.errs) != 0 {
 		t.Fatalf("the terminal refused what it takes: %s", strings.Join(rec.errs, "; "))
 	}
@@ -277,5 +277,24 @@ func TestATerminalThatTakesThePaletteTakesItsDepths(t *testing.T) {
 	fmt.Fprint(v, "\x1b[38;5;1m")
 	if len(rec.errs) == 0 {
 		t.Fatal("the terminal took a depth code with Palette cleared")
+	}
+}
+
+// An erase to the line's end blanks the cursor's row from the cursor on, and
+// one to the screen's foot that and every row below; the synchronized
+// update's bracket and the cursor's hiding are kept.
+func TestTerminalErasesAndKeepsTheUpdateAndCursorState(t *testing.T) {
+	w := New(t, 20, 4)
+	fmt.Fprint(w, "first row\r\nsecond row\r\nthird row\x1b[1A\rsec\x1b[K")
+	want(t, "an erase to the line's end", w.Screen()[:3], []string{"first row", "sec", "third row"})
+	fmt.Fprint(w, "\x1b[1A\rfi\x1b[J")
+	want(t, "an erase to the foot", w.Screen()[:3], []string{"fi", "", ""})
+	fmt.Fprint(w, "\x1b[?2026h\x1b[?25l")
+	if !w.Synced || !w.CursorHidden {
+		t.Fatalf("the update's bracket or the hidden cursor was not kept: %v %v", w.Synced, w.CursorHidden)
+	}
+	fmt.Fprint(w, "\x1b[?2026l\x1b[?25h")
+	if w.Synced || w.CursorHidden {
+		t.Fatalf("the bracket's end or the shown cursor was not kept: %v %v", w.Synced, w.CursorHidden)
 	}
 }

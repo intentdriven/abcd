@@ -162,6 +162,12 @@ reading cannot see it.
 Every refusal of either sub-verb exits 2; a refusal after something landed
 renders what landed first.
 
+The ingest writes records into the checkout, so it keeps the record writers' rule
+(iss-2612111035265445): in a repository's main checkout run by an agent's
+session, or one two or more live sessions started in, it backs off with exit
+**3** and nothing written, naming the command that makes a worktree to run it
+from.
+
 ## Disclosed limits
 
 - A context is parked and ingested only up to 64 MiB, and its manifest only up

@@ -115,7 +115,11 @@ var helpPlacements = map[string]helpPlacement{
 	// sweep is a person's verb under set-up, beside ahoy, whose worktree
 	// prune it calls (itd-2610222214476887): the person asked for one verb
 	// that clears what a repository has left lying around.
-	"sweep":   {group: groupSetUp},
+	"sweep": {group: groupSetUp},
+	// needs is a person's verb under set-up: its acts refuse off a terminal, and
+	// registering where a tool lives is part of setting up this computer
+	// (itd-2611041815429986).
+	"needs":   {group: groupSetUp},
 	"update":  {group: groupSetUp},
 	"agents":  {group: groupRecords},
 	"build":   {group: groupRecords},

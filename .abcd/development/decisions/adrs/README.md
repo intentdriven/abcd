@@ -268,4 +268,5 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612092147248131](2612092147248131-a-request-to-release-a-hold-asks-and.md) | A request to release a hold asks and never takes | proposed | 2026-12-09 |
 | [adr-2612100728170293](2612100728170293-only-the-person-s-own-configuration.md) | Only the person's own configuration layer may make a route spend money | proposed | 2026-12-10 |
 | [adr-2612100728177286](2612100728177286-every-runner-abcd-starts-meets-a.md) | Every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | proposed | 2026-12-10 |
+| [adr-2612111049468239](2612111049468239-only-the-person-may-let-a-critical.md) | Only the person may let a critical security finding past a release cut | proposed | 2026-12-11 |
 <!-- /index -->

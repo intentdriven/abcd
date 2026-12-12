@@ -51,7 +51,7 @@ func TestAStringsQuotingAppliesToTheVariablesValue(t *testing.T) {
 		{`sh -c 'git push "--$X" origin main'`, VerdictBlock, "git-push-force"},
 
 		// An escape that decodes to the mark's byte is that byte, not a
-		// variable (readAnsiCQuote).
+		// variable (decodeAnsiCQuote).
 		{`git push $'--\x01' origin main`, VerdictAllow, ""},
 		{`git push $'--\001' origin main`, VerdictAllow, ""},
 	})

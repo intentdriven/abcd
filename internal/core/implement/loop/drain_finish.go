@@ -66,6 +66,9 @@ type DrainParked struct {
 	// (terminal.sayParked), as it says a dropped lane's report, and never the
 	// listing's ordinary reading. It is not in the --json shape.
 	acted bool
+	// check is the failed check a dropped lane's watch read, "" for none
+	// (Refusal.failedCheck). It is not in the --json shape.
+	check string
 }
 
 // HandBackClosed is the kind a parked lane whose pull request was closed
@@ -422,7 +425,7 @@ func finishMerged(repoRoot string, lanes []DrainLane, now time.Time, o Options, 
 					continue
 				}
 				if dropped {
-					p.State = ParkedDropped
+					p.State, p.check = ParkedDropped, w.check
 				}
 				if note != "" {
 					p.Note, p.acted = note, w.acted
@@ -588,6 +591,7 @@ func watchParked(repoRoot, runID string, now time.Time, save saveFrame) (note st
 type parkedWatch struct {
 	note                     string
 	dropped, acted, finished bool
+	check                    string
 }
 
 // watchParkedLane is watchParked, saying too whether its note is an act's.
@@ -623,7 +627,7 @@ func watchParkedLane(repoRoot, runID string, now time.Time, save saveFrame) (par
 	if r, ok := AsRefusal(err); ok {
 		switch {
 		case r.outOfQueue:
-			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy), dropped: true}, nil
+			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy), dropped: true, check: r.failedCheck}, nil
 		case r.leftAtVersion:
 			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy)}, nil
 		}
