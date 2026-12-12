@@ -563,6 +563,9 @@ var actsSites = map[string]bool{
 	"notRun " + EventRoundNotRun:        false,
 	"ownPreflight " + EventStageDone:    false,
 	"ownPreflight " + EventRoundFailed:  false,
+	// A check that stops a lane whose preflight passed is a wall or a tool
+	// changed under the drive, and the lane waits with nothing else said.
+	"ownPreflight " + EventNote: true,
 	// The stop after the lane in hand is the person's own ask, set or
 	// withdrawn by them, so none of its events asks them to act.
 	"announceAfterLane " + EventNote:     false,
