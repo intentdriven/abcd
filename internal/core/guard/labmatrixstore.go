@@ -611,7 +611,8 @@ scan:
 // lineSendsOutput reports whether the unquoted byte at i of a shell line
 // starts something that can carry a command's output to another command or
 // to a later word: a pipe (`|`, `|&`; `||` is no pipe), a process
-// substitution (`<(`, `>(`), a command substitution (`$(`, a backtick), a
+// substitution (`<(`, `>(`, zsh's `=(`, and with it an array's `=(`), a
+// command substitution (`$(`, a backtick), a
 // function's definition (`name()`, `function`), or exec or coproc, which
 // can wire a descriptor to one. It reads no nesting: a line holding any of
 // them keeps every here-document body on it as written.
@@ -626,7 +627,7 @@ func lineSendsOutput(text string, i int) bool {
 		return next != '|' && (i == 0 || text[i-1] != '|')
 	case c == '`':
 		return true
-	case (c == '$' || c == '<' || c == '>') && next == '(':
+	case (c == '$' || c == '<' || c == '>' || c == '=') && next == '(':
 		return true
 	case c == '(':
 		j := i + 1
@@ -657,70 +658,81 @@ var heredocReaders = map[string]bool{
 }
 
 // heredocToFile reports whether the command around a here-document's `<<`
-// at i (its text from start, and on the delimiter's line from next to the
-// first `;`, `&`, `|`, `)` or line end) sends what it prints to a file alone:
-// it redirects its standard output at least once and every such redirection
-// names a file by a last component spelled out, quoted whole or not (not a
-// descriptor, `>&`, a process substitution, a name under /dev or /proc, or a
-// value), and no
-// pipe follows it, where zsh would print to both. Such a body's text reaches
-// no other command on the line.
+// at i is the plain form a note or a script is written in: its text from
+// start and the rest of the delimiter's line from next hold one redirection
+// of its standard output (`>` or `>>`) to a target whose last component is
+// spelled out, standing last, and nothing else that could change where the
+// output goes: no quote, backslash, comment, parenthesis, `&`, backtick,
+// pipe, `;`, `<` or descriptor number, and for tee no operand of its own.
+// It fails closed: any other form reads as false. The reader's own output
+// then goes to that file and to no other command.
 func heredocToFile(text string, start, i, next int) bool {
-	end := next
-	for end < len(text) && strings.IndexByte(";&|)\n", text[end]) < 0 {
-		if q := text[end]; q == '\'' || q == '"' {
-			// A quoted word holds no operator; its quote is kept, so the
-			// target it is in reads as no file.
-			if k := strings.IndexByte(text[end+1:], q); k >= 0 {
-				end += k + 1
-			}
-		}
-		end++
+	eol := strings.IndexByte(text[next:], '\n')
+	if eol < 0 {
+		eol = len(text)
+	} else {
+		eol += next
 	}
-	if end < len(text) && (text[end] == '|' || text[end] == '\n' && end > 0 && text[end-1] == '\\') {
+	before, after := text[start:i], text[next:eol]
+	seg := before + " " + after
+	if strings.ContainsAny(seg, "'\"\\#()&`|;<{}") || strings.Count(seg, ">") > 2 {
 		return false
 	}
-	seg := text[start:i] + " " + text[next:end]
-	found := false
-	for k := 0; k < len(seg); k++ {
-		if seg[k] != '>' {
-			continue
-		}
-		fd := k > 0 && seg[k-1] >= '0' && seg[k-1] <= '9'
-		if fd && seg[k-1] != '1' {
-			if k+1 < len(seg) && seg[k+1] == '>' {
-				k++
-			}
-			continue
-		}
-		j := k + 1
-		if j < len(seg) && (seg[j] == '>' || seg[j] == '|') {
-			j++
-		}
-		if j < len(seg) && (seg[j] == '&' || seg[j] == '(') {
+	for k := 1; k < len(seg); k++ {
+		if seg[k] == '>' && seg[k-1] >= '0' && seg[k-1] <= '9' {
 			return false
 		}
-		for j < len(seg) && (seg[j] == ' ' || seg[j] == '\t') {
-			j++
-		}
-		w := j
-		for w < len(seg) && strings.IndexByte(" \t;&|<>()", seg[w]) < 0 {
-			w++
-		}
-		target := seg[j:w]
-		if len(target) > 1 && (target[0] == '"' || target[0] == '\'') && target[len(target)-1] == target[0] {
-			target = target[1 : len(target)-1]
-		}
-		last := target[strings.LastIndexByte(target, '/')+1:]
-		if last == "" || strings.ContainsAny(last, "$`*?[{'\"\\") || strings.Trim(last, "0123456789") == "" ||
-			strings.HasPrefix(target, "/dev/") || strings.HasPrefix(target, "/proc/") ||
-			last == "stdout" || last == "stderr" || last == "stdin" || last == "tty" {
-			return false
-		}
-		found = true
-		k = w - 1
 	}
-	return found
+	words := strings.Fields(seg)
+	at := -1
+	for k, w := range words {
+		if strings.Contains(w, ">") {
+			if at >= 0 || w[0] != '>' {
+				return false
+			}
+			at = k
+		}
+	}
+	if at < 0 {
+		return false
+	}
+	target := strings.TrimLeft(words[at], ">")
+	if len(words[at])-len(target) > 2 {
+		return false
+	}
+	last := at
+	if target == "" {
+		if at+1 >= len(words) {
+			return false
+		}
+		target, last = words[at+1], at+1
+	}
+	// The target stands last: on the delimiter's line where that line holds
+	// a word, else last before the `<<`.
+	if strings.TrimSpace(after) != "" {
+		if last != len(words)-1 || len(strings.Fields(before)) > at {
+			return false
+		}
+	} else if last != len(words)-1 {
+		return false
+	}
+	for k, w := range words {
+		if k == at || k == last || strings.HasPrefix(w, "-") || strings.Contains(w, "=") {
+			continue
+		}
+		if path.Base(w) == "tee" {
+			for _, op := range words[k+1:] {
+				if op != words[at] && op != target && !strings.HasPrefix(op, "-") {
+					return false
+				}
+			}
+		}
+		break
+	}
+	name := target[strings.LastIndexByte(target, '/')+1:]
+	return name != "" && !strings.ContainsAny(name, "$*?[") && strings.Trim(name, "0123456789") != "" &&
+		!strings.HasPrefix(target, "/dev/") && !strings.HasPrefix(target, "/proc/") &&
+		name != "stdout" && name != "stderr" && name != "stdin" && name != "tty"
 }
 
 // heredocData reports whether the command whose text runs up to a
