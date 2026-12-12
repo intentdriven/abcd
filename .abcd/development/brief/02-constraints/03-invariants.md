@@ -28,8 +28,9 @@ The following are non-negotiable invariants — any architectural choice that vi
    yes the person gives at its start, asks the release origin for its latest
    release, as described below
    ([adr-2611062149324491](../../decisions/adrs/2611062149324491-an-unattended-process-replaces-its-own.md),
-   still proposed, which refines adr-38's second tier for that verb's meaning
-   alone). Another is admitted, by a standing yes the person gives on their
+   still proposed, which proposes to refine adr-38's second tier for that
+   verb's meaning alone, a reading a person confirms when accepting it).
+   Another is admitted, by a standing yes the person gives on their
    own machine, and no code makes it yet
    ([adr-2611251808065076](../../decisions/adrs/2611251808065076-abcd-asks-for-its-newest-release-on-a.md),
    which refines adr-38 for that request alone).
