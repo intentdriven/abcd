@@ -1722,10 +1722,11 @@ func TestAClimbBySessionsDirectoryInACdIsFollowed(t *testing.T) {
 		`cd $PWD:h:h:h; cd @S@; echo x > matrix/r/run.json`,
 		`cd $PWD:h:h:h; pushd @S@; cp /tmp/r/run.json matrix/r/run.json`,
 		`cd ${PWD:h:h:h}; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
-		// An unquoted operand with a modifier can split or vanish.
-		`cd $PWD:h; cp -R /tmp/prep/x other`,
 	})
 	wantNotLabBlock(t, wt, []string{
+		// An unquoted operand with path modifiers is read as its value or,
+		// empty, as the home directory.
+		`cd $PWD:h; cp -R /tmp/prep/x other`,
 		`cd $PWD:h:h:h; ls`,
 		`cd $PWD:h:h:h; cd lab; ls`,
 		`cd "$PWD/.."; make > build.log`,
@@ -1822,10 +1823,11 @@ func TestThePreviousDirectoryIsOneTheLineStoodIn(t *testing.T) {
 		`cd ../../..; cp -t . /tmp/prep/x`,
 		`cd ../../..; ln -s /tmp/prep/lab .`,
 		`cd ../../..; ditto /tmp/prep .`,
-		// An unquoted operand with a trim can split or vanish.
-		`cd ${PWD%/*}; make > build.log`,
 	})
 	wantNotLabBlock(t, wt, []string{
+		// An unquoted operand with a trim is read as its value or, empty,
+		// as the home directory.
+		`cd ${PWD%/*}; make > build.log`,
 		`cd /tmp; cd "$OLDPWD"; echo x > out.txt`,
 		`cd /tmp; cd $OLDPWD; echo x > out.txt`,
 		`cd /tmp && cd - && make > out.log`,
@@ -1871,13 +1873,12 @@ func TestACdTheWalkDoesNotFullyResolveLeadsAnywhere(t *testing.T) {
 		`cd $PWD:h:h:h:a && cd @S@ && cp /tmp/r/run.json matrix/r/run.json`,
 		`cd $PWD:h:h:h:a; cp -R /tmp/prep/lab .`,
 	)
-	// An unquoted operand with a modifier can split or vanish.
-	lines = append(lines,
-		`cd $PWD:h:a; make > build.log`,
-		`cd $PWD:h; cd x; cp /tmp/r/run.json y`,
-	)
 	wantLabBlock(t, wt, lines)
 	wantNotLabBlock(t, wt, []string{
+		// An unquoted operand with path modifiers is read as the quoted
+		// one is, or, empty, as the home directory.
+		`cd $PWD:h:a; make > build.log`,
+		`cd $PWD:h; cd x; cp /tmp/r/run.json y`,
 		`cd $PWD:h:h:h:a; ls`,
 		`w=$PWD; cd /tmp; cd "$w"; echo x > out.txt`,
 		`w=$PWD; cd /tmp; cd $w; echo x > out.txt`,
@@ -2127,8 +2128,8 @@ func TestACdOperandThatCanSplitOrVanishLeavesTheDirectoryUnknown(t *testing.T) {
 	_, regs := labWalkRegistries(t)
 	for _, r := range regs {
 		wantLabBlock(t, r, []string{
-			`cd ${d:-x} && cp /tmp/run.json matrix/r/run.json`,
-			`cd $d:h && tar -xf /tmp/a.tar`,
+			`cd ${d:-$x} && cp /tmp/run.json matrix/r/run.json`,
+			`cd $d:s/a/b/ && tar -xf /tmp/a.tar`,
 			`cd $path && cp /tmp/run.json matrix/r/run.json`,
 			`cd $argv && cp /tmp/run.json matrix/r/run.json`,
 			`setopt shwordsplit; cd $d && cp /tmp/run.json matrix/r/run.json`,
@@ -2158,6 +2159,8 @@ func TestACdOperandThatCanSplitOrVanishLeavesTheDirectoryUnknown(t *testing.T) {
 			`cd "${d}/sub" && cp /tmp/run.json out.json`,
 			`cd "$(mktemp -d)" && tar -xf /tmp/a.tar`,
 			`cd $(cat /tmp/d) && echo x > run.json`,
+			`cd ${d:-x} && cp /tmp/run.json matrix/r/run.json`,
+			`cd $d:h && tar -xf /tmp/a.tar`,
 			`cd $d; ls`,
 			`eval "$c"; ls`,
 			`cd $d && cp /tmp/run.json /tmp/out/run.json`,

@@ -39,6 +39,7 @@ var wordReaders = map[string]string{
 	"shadowsBuiltin":        "exempt: reads a fixed command name only to find disable or enable; a command word the line does not fix is read by effect's arrivals and lineShadowsFromStart, which take the place to anywhere",
 	"bareNamesLiteral":      "exempt: rewrites a sourced file's raw text, each bare $NAME or ${NAME} as the literal `-` that no name holds, so a dash it writes can only make a word fail to be an assignment; it reads no word's option or command name",
 	"lineDefinesAlias":      "exempt: reads a fixed command name only to find alias; a command word the line does not fix is read by effect's arrivals, which take the place to anywhere from it on",
+	"oneWordParam":          "exempt: reads the raw text between a `${…}`'s braces, never a word, for the operator after the name and a default or pattern of plain bytes; any `$`, quote, glob or blank there keeps the expansion read as able to split",
 	"lineSplitsNames":       "isUnknown on each word of setopt, unsetopt and set: an option word the line does not fix may be shwordsplit, so an unquoted name in a cd operand is read as splitting",
 	"lineSetsCdableVars":    "isUnknown on each word of setopt, unsetopt and set: an option word the line does not fix may be cdablevars, so a relative cd is read as searched",
 	"printfReadsNumbers":    "isUnknown on printf's words in a sourced file: a word the file does not fix may be a numeric format or an arithmetic operand, so it is read as assigning",

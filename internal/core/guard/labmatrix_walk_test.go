@@ -467,3 +467,48 @@ func TestACdOnACommandSubstitutionLeavesThePlaceUnfixed(t *testing.T) {
 		})
 	}
 }
+
+// TestAOneWordExpansionCdAndAnEvalOfOneOutputLeaveThePlaceUnfixed: an
+// unquoted cd operand whose expansion keeps one word in zsh, a name with a
+// path modifier (`$PWD:h`, `${PWD:h}`), a default of plain path characters
+// (`${REPO:-.}`) or a pattern removed from an end (`${PWD%/*}`), is read as
+// a plain name is, and an eval of one command's output alone (`eval
+// "$(brew shellenv)"`, `eval "$(ssh-agent -s)"`) as a cd to a place the line
+// does not fix: the everyday line after either is not refused. A default
+// that can glob, split or expand, a subscript, a flag, a modifier that
+// substitutes, an array, an eval of more than one output and one on a line
+// that defines an alias still leave the shell anywhere.
+func TestAOneWordExpansionCdAndAnEvalOfOneOutputLeaveThePlaceUnfixed(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd ${REPO:-.} && touch y`,
+			`cd ${PWD%/*}; make > build.log`,
+			`cd $PWD:h && touch x.txt`,
+			`cd ${PWD:h} && touch x.txt`,
+			`cd $PWD:h:h; cd ..; make > build.log`,
+			`eval "$(brew shellenv)"; echo hi > out.txt`,
+			`eval "$(ssh-agent -s)" && touch y`,
+			`eval $(ssh-agent -s) && touch y`,
+			`eval "$(direnv export zsh)" && echo hi > out.txt`,
+		})
+		wantLabBlock(t, reg, []string{
+			`cd ${x:-*} && touch y`,
+			`cd ${x:-$y} && touch y`,
+			`cd ${x:-a b} && touch y`,
+			`cd ${x[1]} && touch y`,
+			`cd $x:s/a/b/ && touch y`,
+			`cd $path:h && touch y`,
+			`a=(x y); cd ${a:-.} && touch y`,
+			`setopt shwordsplit; cd ${REPO:-.} && touch y`,
+			`eval "$x$(cmd)"; touch y`,
+			`alias x=cd; eval "$(cmd)"; touch y`,
+		})
+		// Refused before the store rule reads them.
+		for _, cmd := range []string{`cd ${=x} && touch y`, `eval "$(cmd)" "$(cmd2)"; touch y`} {
+			if d, err := reg.Check(cmd); err != nil || d.Verdict != VerdictBlock {
+				t.Errorf("Check(%q) = %q via %q, %v; want a block", cmd, d.Verdict, d.EntryID, err)
+			}
+		}
+	}
+}

@@ -211,7 +211,7 @@ type segment struct {
 	canSplit map[int]bool
 	// nameSplit records, per token index in canSplit, a word that can split
 	// or vanish only through unquoted plain names (`$REPO`, `${HOME}/src`,
-	// varSite.name) and unquoted command substitutions (`$(git rev-parse
+	// `$PWD:h`, `${REPO:-.}`; varSite.name) and unquoted command substitutions (`$(git rev-parse
 	// --show-toplevel)`, a backtick): no flag, modifier, subscript, operator,
 	// arithmetic or `$!`, and no quoted expansion that yields several words.
 	// oneKnownOperand reads it. nil when no word is.
@@ -1935,7 +1935,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		addVar(spellParameter(body, split)...)
 		site := &curVarAt[len(curVarAt)-1]
 		site.split = split
-		site.name = split && isName(body)
+		site.name = split && oneWordParam(body)
 		site.guarded = guardedValues(body)
 		site.transform = transformsValue(body)
 		if len(segs) > start {
@@ -2651,7 +2651,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			argsUnread = argsUnread || argumentName(paramText(line[i+1:end])) && end < len(line) && line[end] == '['
 			curVarAt[len(curVarAt)-1].bare = true
 			curVarAt[len(curVarAt)-1].split = true
-			curVarAt[len(curVarAt)-1].name = isName(paramText(line[i+1:end])) && !modifiedParam(line, end) && (end >= len(line) || line[end] != '[')
+			curVarAt[len(curVarAt)-1].name = isName(paramText(line[i+1:end])) && plainModifiers(line, end) && (end >= len(line) || line[end] != '[')
 			lastList = false
 			i = end
 		case dollarBraceAt(line, i) >= 0:
@@ -3741,6 +3741,79 @@ func modifiedParam(line string, k int) bool {
 // parameter, zsh reads as a modifier rather than text (zshexpn(1),
 // Modifiers): `$v:h`, `$v:s/a/b/`, `$v:gs/a/b/`, `$v:&`.
 const zshModifiers = "aAcefFghlpPqQrstuwWx&"
+
+// pathModifiers are the zsh modifiers that turn one word into one word: the
+// head, tail, root and extension of a path, its absolute or real form, and
+// its case.
+const pathModifiers = "aAhtrelu"
+
+// plainModifiers reports whether the zsh modifiers after an unbraced
+// parameter that ends at k (`$PWD:h`, `$f:t:r`) are all pathModifiers, or
+// none stands there: what the parameter prints stays one word or none.
+func plainModifiers(line string, k int) bool {
+	for k+1 < len(line) && line[k] == ':' && strings.IndexByte(zshModifiers, line[k+1]) >= 0 {
+		if strings.IndexByte(pathModifiers, line[k+1]) < 0 {
+			return false
+		}
+		k += 2
+	}
+	return true
+}
+
+// oneWordParam reports whether a `${…}` whose text between the braces is
+// body prints, unquoted in zsh, one word or none, as a plain name does: a
+// name, alone or with pathModifiers (`${PWD:h}`), with a default,
+// assignment, alternative or error word of plain path characters
+// (`${REPO:-.}`), or with a pattern holding no expansion removed from
+// either end or replaced by such a word (`${PWD%/*}`, `${d//-/_}`). A flag,
+// a subscript, a nested expansion and a word that can glob or split are
+// not.
+func oneWordParam(body string) bool {
+	n := 0
+	for n < len(body) && (body[n] == '_' || body[n] >= 'a' && body[n] <= 'z' || body[n] >= 'A' && body[n] <= 'Z' || n > 0 && body[n] >= '0' && body[n] <= '9') {
+		n++
+	}
+	if n == 0 {
+		return false
+	}
+	rest := body[n:]
+	if rest == "" {
+		return true
+	}
+	if rest[0] == ':' && len(rest) > 1 && strings.IndexByte(pathModifiers, rest[1]) >= 0 {
+		for len(rest) > 1 && rest[0] == ':' && strings.IndexByte(pathModifiers, rest[1]) >= 0 {
+			rest = rest[2:]
+		}
+		return rest == ""
+	}
+	for _, op := range []string{":-", ":=", ":+", ":?", "-", "=", "+", "?"} {
+		if w, ok := strings.CutPrefix(rest, op); ok {
+			return plainPathWord(w)
+		}
+	}
+	for _, op := range []string{"%%", "##", "%", "#"} {
+		if pat, ok := strings.CutPrefix(rest, op); ok {
+			return !strings.ContainsAny(pat, "$`\\\"'(){}")
+		}
+	}
+	if p, ok := strings.CutPrefix(rest, "/"); ok {
+		pat, rep, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+		return !strings.ContainsAny(pat, "$`\\\"'(){}") && plainPathWord(rep)
+	}
+	return false
+}
+
+// plainPathWord reports whether w holds only letters, digits and the
+// characters a path is written with that neither expand, glob nor split.
+func plainPathWord(w string) bool {
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("._/~+,:-", c) >= 0) {
+			return false
+		}
+	}
+	return true
+}
 
 // isLength reports whether the body of a `${…}` is a length, `#` and a name
 // or a positional (`${#NAME}`, `${#1}`), which prints one number.

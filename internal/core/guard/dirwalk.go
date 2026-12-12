@@ -810,9 +810,11 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 				next.shadowed = next.shadowed || s.nest == 0
 			case name == "eval" || name == "emulate" && emulateRunsText(s, a.idx):
 				// The text an eval runs, or zsh's `emulate … -c`, can hold a
-				// cd whose operands the walk of this shell does not see.
+				// cd whose operands the walk of this shell does not see. An
+				// eval of one command's output alone leaves the place
+				// unfixed (evalsOneOutput).
 				unfixed = true
-				if w.evalCanCd(s, a.idx) {
+				if !(name == "eval" && !w.definesAlias && evalsOneOutput(s, a.idx)) && w.evalCanCd(s, a.idx) {
 					swapped = true
 					next.shadowed = next.shadowed || s.nest == 0
 				}
@@ -1060,6 +1062,23 @@ func (w *lineWalk) evalCanCd(s segment, site int) bool {
 	// An alias the line defines anywhere, in a body that runs after it
 	// included, is expanded in the text.
 	return w.definesAlias || evalTextCanCd(s, site)
+}
+
+// evalsOneOutput reports whether the eval at site of s runs the output of one
+// command substitution and nothing else (`eval "$(brew shellenv)"`, `eval
+// $(ssh-agent -s)`): its one operand is that substitution alone, with no
+// variable or text beside it. The output can hold a cd, but a swap through
+// it needs the command to print one that maps the shell into a lab's
+// records, which no line written by mistake does (dcn-2612111628423022), so
+// the walk reads it as a cd to a place the line does not fix, as it reads
+// `cd $(…)`, not as one that may leave the shell anywhere.
+func evalsOneOutput(s segment, site int) bool {
+	i := site + 1
+	if i != len(s.tokens)-1 || s.tokens[i] != unknownText || len(s.feeds[i]) == 0 {
+		return false
+	}
+	_, isVar := s.variable[i]
+	return !isVar && !s.globAt(i)
 }
 
 // evalTextCanCd is evalCanCd's reading of the text alone.
