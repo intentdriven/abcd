@@ -50,6 +50,14 @@ func TestLocaleOffUTF8IsRefused(t *testing.T) {
 		`printf -vLC_ALL ja_JP.SJIS`,
 		`printf -v LANG ja_JP.SJIS`,
 		`let LANG=5`,
+		// An assignment after an opener the walk steps, a zsh print -v in a
+		// cluster, and an operand of a command the line does not fix past a
+		// fixed word it may take as its own.
+		`function f { LC_ALL=ja_JP.SJIS; }; f`,
+		`function f { LANG=ja_JP.SJIS /bin/echo hi; }`,
+		`coproc LC_ALL=ja_JP.SJIS /bin/echo hi`,
+		`print -rv LANG -- ja_JP.SJIS`,
+		`$X a LANG=ja_JP.SJIS`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {
@@ -95,6 +103,7 @@ func TestLocaleUTF8OrCIsAllowed(t *testing.T) {
 		`git commit -m "LANG=C sort is byte order"`,
 		`printf '%s\n' LANG LC_ALL`,
 		`printf -v X LANG`,
+		`print -r -- LANG`,
 	} {
 		d, err := r.Check(cmd)
 		if err != nil {

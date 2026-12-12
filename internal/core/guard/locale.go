@@ -77,23 +77,30 @@ var localePrinters = []string{"printf", "print"}
 // assignmentPositions marks the words of s the shell can take as assignment
 // words: those before the command, and the operands of a wrapper the walk
 // steps through (env, sudo, nice and the rest), of a localeAssigningCommand,
-// or of a command the line does not fix, up to the next word the walk
-// arrives at. Any other word, a `-c` string whose own commands are judged as
-// segments of their own included, is an argument, whatever it looks like.
+// up to the next word the walk arrives at, or of a command the line does
+// not fix, to the end of the segment, since it can be any of them. "Before
+// the command" is every word before the walk's first arrival: the walk steps
+// the openers (`function NAME {`, `coproc`, the keywords) that
+// assignmentStart does not. Any other word, a `-c` string whose own commands
+// are judged as segments of their own included, is an argument, whatever it
+// looks like.
 func assignmentPositions(s segment) []bool {
 	pos := make([]bool, len(s.tokens))
-	i := assignmentStart(s.tokens)
-	for ; i < len(s.tokens) && isAssignment(s.tokens[i]); i++ {
-		pos[i] = true
-	}
 	arr := arrivalsOf(s)
+	first := len(s.tokens)
+	if len(arr) > 0 {
+		first = arr[0].idx
+	}
+	for i := 0; i < first && i < len(pos); i++ {
+		pos[i] = isAssignment(s.tokens[i])
+	}
 	for k, a := range arr {
 		tok := s.tokens[a.idx]
 		if !a.wrapper && !isUnknown(tok) && !nameCouldBeAny(tok, localeAssigningCommands) {
 			continue
 		}
 		end := len(s.tokens)
-		if k+1 < len(arr) {
+		if k+1 < len(arr) && !isUnknown(tok) {
 			end = arr[k+1].idx
 		}
 		for j := a.idx + 1; j < end && j < len(pos); j++ {
@@ -117,6 +124,28 @@ func printsOnly(s segment) bool {
 	return len(sites) > 0
 }
 
+// canPrint reports whether a command s can run can be zsh's print, whose
+// short options cluster (`print -rv NAME`).
+func canPrint(s segment) bool {
+	for _, a := range commandSites(s) {
+		if nameCouldBe(s.tokens[a.idx], "print") {
+			return true
+		}
+	}
+	return false
+}
+
+// printerAssigns reports whether word j of a printer's segment is the name
+// its -v assigns: the word after -v, or, where the command can be print,
+// after a cluster that carries v (`-rv`).
+func printerAssigns(s segment, j int, zprint bool) bool {
+	if j == 0 {
+		return false
+	}
+	prev := s.tokens[j-1]
+	return flagCouldBe(prev, "-v") || zprint && clusterCouldCarry(prev, 'v')
+}
+
 // localeSignals refuses a line that sets one of localeNames other than by
 // an assignment word with a value localeValueReadsAlike accepts. Every word
 // that stands where the shell takes an assignment (assignmentPositions) and
@@ -132,7 +161,7 @@ func localeSignals(segs []segment) []payloadSignal {
 	rest := make([]segment, len(segs))
 	for i, s := range segs {
 		toks := append([]string(nil), s.tokens...)
-		declarer, printer := declaresOnly(s), printsOnly(s)
+		declarer, printer, zprint := declaresOnly(s), printsOnly(s), canPrint(s)
 		pos := assignmentPositions(s)
 		for j, tok := range toks {
 			name, eq, appends, _, ok := splitAssignment(tok)
@@ -152,7 +181,7 @@ func localeSignals(segs []segment) []payloadSignal {
 				return localeRefusal(tok[2:])
 			case declarer && localeNames[tok]:
 				toks[j] = "_"
-			case printer && localeNames[tok] && (j == 0 || !flagCouldBe(s.tokens[j-1], "-v")):
+			case printer && localeNames[tok] && !printerAssigns(s, j, zprint):
 				toks[j] = "_"
 			}
 		}
