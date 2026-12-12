@@ -184,6 +184,23 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"f() { node -e 'process.stdin.on(\"data\", d => process.stdout.write(d))' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n}; cp /tmp/x \"$(f)\"",
 		"gawk --i=inplace '{print}' @L@/state/matrix/r/run.json",
 		"yq -y --in-place '.a = 1' @L@/state/matrix/r/run.json",
+		// A reader other than cat, a reader that prints to standard error,
+		// a cat a function on the line shadows, and a quoted target that
+		// holds a substitution, a backtick, a `>` or a value alone.
+		"{ time tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"{ ! tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"for i in 1; do tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\ndone 2>&1 | xargs -I{} cp /tmp/x {}",
+		"if true; then tee /dev/fd/2 <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\nfi 2>&1 | xargs -I{} cp /tmp/x {}",
+		"{ sort -o /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"{ uniq - /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"{ jq -R stderr <<'EOF' > /tmp/o\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"{ python3 /tmp/echo2.py <<'EOF' > /tmp/o\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"cat() { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"function cat { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"{ cat > \"$(echo /dev/stdout)\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat > \"`echo /dev/stdout`\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat > \"a>/dev/stdout\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat > \"$X\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
@@ -231,6 +248,12 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			"find @L@/state/matrix -name '*.json' | xargs -I{} perl -ne 'print' {}",
 			"cd @L@/state/matrix && ls | xargs perl -ne 'print'",
 			"Q=.a; yq \"$Q\" @L@/state/matrix/r/run.json",
+			"tmp=$(mktemp -d); cat > \"$tmp/notes.md\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nwc -l \"$tmp/notes.md\" | tee \"$LOG\"",
+			"cat > \"$OUT\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF",
+			"cat > \"$SCRATCH/brief.md\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngit log --oneline | head -5 > \"$LOG\"",
+			"cat > ${TMPDIR}/notes.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF",
+			"cat > ${TMPDIR}/notes.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"time cat > /tmp/s/notes.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
 			"S=/tmp/s; cat > $S/s3.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nsort $S/s3.txt | tee \"$OUT\"",
 			"D=/tmp/s; cat > $D/f2.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -c run $D/f2.txt | tee \"$OUT\"",
 			"cat <<'EOF' > /tmp/s/t.py\nL = \"@L@/state/matrix/r/run.json\"\nEOF\npython3 /tmp/s/t.py | tee \"$LOG\"",
