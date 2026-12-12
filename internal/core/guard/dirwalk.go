@@ -909,14 +909,15 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 						// operand spells after its last open component
 						// joined, and the place is not fixed.
 						stood := append(append(append([]string(nil), cur.at().dirs...), cur.been.dirs...), w.start.dirs...)
-						// A copy made by `$(pwd)` is read only where the
-						// operand uses it as it is, untransformed, and any
-						// copy only as the one operand of a cd: with a
+						// A copy, made by `$PWD` or `$(pwd)`, is read only
+						// where the operand uses it as it is, untransformed
+						// (a trim, `${old%/*}`, can climb to any folder
+						// above), and only as the one operand of a cd: with a
 						// second (zsh's `cd old new`) the shell goes where
 						// that one says.
 						rest, ok := "", false
 						lone := c.subst == nil && e.i == len(s.tokens)-1
-						if lone && (!s.transformed[e.i] || !strings.Contains(w.command, "$(pwd)")) {
+						if lone && !s.transformed[e.i] {
 							rest, ok = w.stoodInValue(operandTexts(s, e.i)...)
 						}
 						if lone && !ok && w.pwdOperand(s, a.idx, e.i, name) {

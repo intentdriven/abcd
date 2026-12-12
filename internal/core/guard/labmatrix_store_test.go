@@ -1962,7 +1962,20 @@ func TestACopyOfPwdsOutputIsTheShellsDirectory(t *testing.T) {
 		`old=$(pwd); cd ${old%/*/*/*}; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
 		`old="$(pwd)"; cd ${old%/*/*/*}; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
 		`old=$(pwd); cd ${old:h:h:h}; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
+		// A copy `$PWD` made is read the same: trimmed, it can climb.
+		`old=$PWD; cd ${old%/*/*/*}; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
+		`old=$PWD; cd "${old%/*/*/*}"; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
+		`old=$PWD; cd ${old%/*}/../..; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
+		`old=$PWD; cd "${old%/*}/../.."; cd @S@; cp /tmp/r/run.json matrix/r/run.json`,
 	})
+	// The session's own directory trimmed, with no copy and no store named,
+	// is an everyday build.
+	for _, r := range regs {
+		wantNotLabBlock(t, r, []string{
+			`cd "${PWD%/*}" && make > build.log`,
+			`cd ${PWD%/*} && make > build.log`,
+		})
+	}
 }
 
 // TestAGitCThatOnlyReadsWritesNothingInTheLabStore: a `git -C <dir>` whose
