@@ -53,7 +53,7 @@ func TestTheConsentNamesTheReviewPair(t *testing.T) {
 		if !asked {
 			t.Fatalf("the question was not asked:\n%s", text)
 		}
-		if !strings.Contains(start, "\n  review   ruthless and security reviewers\n") {
+		if !strings.Contains(spaced(start), "Review 2 reviewers ruthless and security reviewers") {
 			t.Fatalf("before the question the start names both reviewers:\n%s", text)
 		}
 		if strings.Contains(start, "anthropic/") || strings.Contains(start, "effort") {

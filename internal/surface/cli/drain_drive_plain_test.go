@@ -300,7 +300,7 @@ func TestDriveRegionAtFiftyColumnsInAPseudoTerminalRepaintsOnAResize(t *testing.
 	if readBack < int64(len("\x1b[24;1R")) {
 		t.Fatalf("the terminal's answer was not read back (%d bytes)", readBack)
 	}
-	if !strings.Contains(before, "\x1b[") || !strings.Contains(before, "C-c") {
+	if !strings.Contains(before, "\x1b[") || !strings.Contains(before, "stop all") {
 		t.Fatalf("no region was drawn in place:\n%q", before)
 	}
 	if n := widestLineOf(before); n > 50 {

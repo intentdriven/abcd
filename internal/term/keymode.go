@@ -34,13 +34,14 @@ import (
 //     Restore is idempotent (sync.Once) and only the first call writes;
 //   - a panic on the caller's goroutine: Guard again, which restores and
 //     then panics on with the same value; a panic in a hook, on the
-//     session's signal goroutine, restores before it goes on;
+//     session's signal goroutine, calls Leaving and restores before it
+//     goes on;
 //   - SIGINT, SIGTERM and SIGHUP: the program owns them, so the session
 //     relays none of them, and the program's own handler calls Restore
 //     before it exits or re-executes;
 //   - SIGQUIT (Ctrl-\): the program does not own it, so the session
-//     restores and re-raises it, and the process ends as SIGQUIT ends it.
-//     One the process was started ignoring stays ignored;
+//     calls Leaving, restores and re-raises it, and the process ends as
+//     SIGQUIT ends it. One the process was started ignoring stays ignored;
 //   - Ctrl-Z (SIGTSTP): the session restores, stops the process, and on
 //     SIGCONT enters key mode again and calls Continued. A SIGCONT after a
 //     stop from outside enters key mode again too. A continue taken in the
@@ -199,6 +200,17 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 	s.inKeys = true
 	signal.Ignore(syscall.SIGTTIN)
 	return s, nil
+}
+
+// FlushInput discards what f's terminal holds that nothing has read yet: keys
+// typed before a question appeared, which must never answer it. It refuses a
+// descriptor that is not a terminal and a platform without the terminal's
+// attributes. Bytes a reader has already taken from the terminal are past it.
+func FlushInput(f *os.File) error {
+	if f == nil {
+		return errors.New("no terminal to flush")
+	}
+	return withFd(f, flushInput)
 }
 
 // Restore puts the terminal back as StartKeys found it and ends the session:
@@ -469,6 +481,7 @@ func stopDiscarded() bool {
 func (s *KeySession) watch() {
 	defer func() {
 		if r := recover(); r != nil {
+			s.hooks.leave()
 			_ = s.Restore()
 			panic(r)
 		}
@@ -549,9 +562,11 @@ func (s *KeySession) live() bool {
 	return !s.closed && !s.suspended
 }
 
-// relay ends the session on a signal it does not own: restore, then the
-// signal's default action, so the process ends as that signal ends it.
+// relay ends the session on a signal it does not own: Leaving, restore, then
+// the signal's default action, so the process ends as that signal ends it
+// and nothing the program hid on the terminal stays hidden.
 func (s *KeySession) relay(sig os.Signal) {
+	s.hooks.leave()
 	_ = s.Restore()
 	signal.Reset(sig)
 	if n, ok := sig.(syscall.Signal); ok {

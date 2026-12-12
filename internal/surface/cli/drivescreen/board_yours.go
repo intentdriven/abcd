@@ -205,7 +205,7 @@ func (f Frame) YoursLines(m *Model, selected int) []Line {
 			}
 		}
 	}
-	out = append(out, Line{}, f.keysLine([2]string{"⏎", "open one"}, [2]string{"⎋", "back"}))
+	out = append(out, Line{}, f.keysLine([2]string{"⎋", "back"}, [2]string{"⏎", "open one"}))
 	return f.fitAll(out)
 }
 

@@ -1033,7 +1033,7 @@ func TestADrivesJSONIsJSON(t *testing.T) {
 	if !json.Valid([]byte(out.String())) {
 		t.Fatalf("standard output is not JSON:\n%s", out.String())
 	}
-	if !strings.Contains(errb.String(), "abcd drain --drive: works through the issues\n  lanes    ") {
+	if !strings.Contains(errb.String(), "  abcd drain --drive  ") || !strings.Contains(errb.String(), "Lanes") {
 		t.Fatalf("the start is on standard error:\n%s", errb.String())
 	}
 }
@@ -1109,7 +1109,7 @@ func TestThePublicTextSaysWhatAProfileIs(t *testing.T) {
 		// path and by its name.
 		text = strings.ReplaceAll(text, abcdhome.Display("profiles", "walled"), "")
 		text = strings.ReplaceAll(text, "profile:  walled,", "profile:")
-		text = strings.ReplaceAll(text, "runs on  claude, login walled", "runs on  claude")
+		text = strings.ReplaceAll(text, "login walled", "login")
 		flat := strings.Join(strings.Fields(text), " ")
 		for _, want := range []string{"separate login and settings", "reads what this account can"} {
 			if !strings.Contains(flat, want) {

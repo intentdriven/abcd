@@ -2760,6 +2760,11 @@ func (t *terminal) sayParked(parked []DrainParked) {
 		said, detail, host := hostFreeNote(p.Note)
 		e := DriveEvent{Kind: EventNote, Issue: p.Issue, Run: p.RunID, Detail: detail, Host: host,
 			Sentence: laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + said}
+		if p.State == ParkedDropped {
+			// The screen draws the merge queue as failed, naming the check
+			// the forge failed where the watch read one.
+			e.Landing, e.PR, e.Cause = LandingDropped, p.PR, p.check
+		}
 		if host {
 			// The log keeps the whole note, as for every note emit filters.
 			e.Full = laneIssues(p.Issue, p.RunID, p.Bundle) + ": " + p.Note
@@ -3619,7 +3624,7 @@ func (t *terminal) startCall(what string) {
 		e.Run, e.Issue = run.RunID, run.Key
 		if i := run.current(); i >= 0 {
 			l := run.Lanes[i]
-			e.Lane, e.Stage, e.Round = l.ID, string(l.Stage), laneRound(l, l.Stage)
+			e.Lane, e.Stage, e.Round, e.Landing = l.ID, string(l.Stage), laneRound(l, l.Stage), landingOf(l)
 		}
 	}
 	t.setCall(e)
@@ -3699,6 +3704,7 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 	// an agent ran on this one; one recorded on a step it did not say is said
 	// at its next said step or at its hand-back (roundsFailed).
 	if read {
+		t.sayVerdicts(runID, lane)
 		t.sayRoundFailed(runID, lane)
 	}
 	if res.PerformedStage != "" {
@@ -3707,7 +3713,7 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 			t.emit(DriveEvent{Kind: EventLanded, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(res.PerformedStage), PR: lane.PR, Sentence: said})
 		} else {
 			t.emit(DriveEvent{Kind: EventStageDone, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(res.PerformedStage),
-				Round: laneRound(lane, res.PerformedStage), Sentence: said})
+				Round: laneRound(lane, res.PerformedStage), Landing: landingOf(lane), PR: lane.PR, Sentence: said})
 		}
 	}
 	if res.fixRound > 0 {
@@ -3717,7 +3723,8 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 			Round: res.fixRound, Quiet: true, Sentence: fmt.Sprintf("%s %s: the %s after %s round %d done", runID, res.Lane, RoleImplementer, res.Stage, res.fixRound)})
 	}
 	if res.stepNote != "" {
-		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Sentence: fmt.Sprintf("%s %s: %s", runID, res.Lane, res.stepNote)})
+		t.emit(DriveEvent{Kind: EventNote, Issue: run.Key, Run: runID, Lane: res.Lane, Stage: string(lane.Stage), Landing: landingOf(lane), PR: lane.PR,
+			Sentence: fmt.Sprintf("%s %s: %s", runID, res.Lane, res.stepNote)})
 	}
 }
 
@@ -5820,6 +5827,8 @@ type DrainProgress struct {
 	Live  bool
 	Max   int
 	Lanes int
+	// Since is when the drain began, zero where none was found.
+	Since time.Time
 }
 
 // ReadDrainProgress reads the drain in progress, if any.
@@ -5828,7 +5837,7 @@ func ReadDrainProgress(repoRoot string) (DrainProgress, error) {
 	if err != nil {
 		return DrainProgress{}, err
 	}
-	return DrainProgress{Live: live, Max: st.Max, Lanes: len(st.Lanes)}, nil
+	return DrainProgress{Live: live, Max: st.Max, Lanes: len(st.Lanes), Since: st.StartedAt}, nil
 }
 
 // ReviewSetFor is the review set a run started now would run on, as a drive's

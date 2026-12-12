@@ -50,11 +50,30 @@ type RawSession struct {
 }
 
 // Hooks are what a session calls on its signal goroutine: Resized on SIGWINCH,
-// and Continued on a SIGCONT after raw mode is entered again. Either may be
+// and Continued on a SIGCONT after raw mode is entered again. Any may be
 // nil. A hook that panics restores the terminal before the panic goes on.
+//
+// Leaving is called before the session restores the terminal on a way out
+// the program does not take itself, after which the process ends: a signal
+// the session relays (SIGQUIT under key mode) and a panic on the session's
+// signal goroutine. It puts back what the program changed on the terminal
+// beyond its modes, a hidden cursor above all, since no deferred call of the
+// program runs on those ways out. It must not wait on the program's locks
+// without bound.
 type Hooks struct {
 	Resized   func()
 	Continued func()
+	Leaving   func()
+}
+
+// leave calls Leaving, if set. A panic in it is dropped, so the restore and
+// the way out it precedes still happen.
+func (h Hooks) leave() {
+	if h.Leaving == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	h.Leaving()
 }
 
 // suspendWait bounds how long Suspend waits for SIGCONT after stopping itself.
@@ -187,6 +206,7 @@ func (s *RawSession) reenter() error {
 func (s *RawSession) watch() {
 	defer func() {
 		if r := recover(); r != nil {
+			s.hooks.leave()
 			_ = s.Restore()
 			panic(r)
 		}
@@ -268,6 +288,7 @@ func (s *RawSession) continued() bool {
 // relay ends the session on a signal from outside: restore, then the signal's
 // default action, so the process ends as that signal ends it.
 func (s *RawSession) relay(sig os.Signal) {
+	s.hooks.leave()
 	_ = s.Restore()
 	signal.Reset(sig)
 	if n, ok := sig.(syscall.Signal); ok {

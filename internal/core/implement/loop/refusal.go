@@ -166,6 +166,10 @@ type Refusal struct {
 	// it again (queue.go): a drain reads its parked lane as dropped, the
 	// refusal its note.
 	outOfQueue bool
+	// failedCheck is the check that failed on the merge group of a pull
+	// request the queue dropped, as the forge names it, "" where the watch
+	// read none: the drive's screen names it on the merge queue's row.
+	failedCheck string
 }
 
 // Error renders the refusal as one line: stage, reason, remedy.

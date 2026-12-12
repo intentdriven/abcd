@@ -1,0 +1,24 @@
+
+  [0;1mabcd drain[0m  [0;90mv0.18.3[0m
+  [0;90m├─ run 1048[0m
+  [0;90m├─ started 10:29[0m
+  [0;90m├─ 984 eligible[0m
+  [0;90m└─ 26 lanes since 7 Dec[0m
+
+  [0;1miss-2610262032111048[0m  [0;90mlane 1 · 3h[0m
+  The mental model says a standalone intent ships as one spec; itd-2609 says…
+
+  [0;32m✓ worktree     [0m [0;90m12s       [0m
+  [0;32m✓ brief        [0m [0;90m48s       [0m
+  [0;32m✓ implement    [0m [0;90m1h38m     [0m [0;90m2 rounds[0m
+  [0;32m✓ validate     [0m [0;90m8m        [0m [0;90m2 rounds[0m
+  [0;31m✗ review       [0m [0;90m13:58     [0m [0;90mround 1[0m
+    [0;90m├─ [0;32m✓ ruthless[0m [0;90m12m       [0m [0;90mship[0m
+    [0;90m└─ [0;31m✗ security[0m [0;90m13:58     [0m [0;90mfix first: 2 findings[0m
+  [0;90m· pull request [0m
+  [0;90m· merge queue  [0m
+
+  [0;33m! [0msecurity asked for fixes; implement takes them, then both reviewers read a…
+
+  [0;1mESC[0;90m back[0m   [0;1ml[0;90m log[0m   [0;1ms[0;90m stop this run[0m   [0;1m?[0;90m help[0m   [0;1mq[0;90m stop all[0m
+

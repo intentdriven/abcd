@@ -436,7 +436,7 @@ func TestLiveCloseLeavesTheRegionAndMovesBelowIt(t *testing.T) {
 // liveEscape is every escape the live writer is meant to send: cursor up, delete
 // lines, the cursor to a row's first column, the cursor-position question,
 // and the painter's resets and styles.
-var liveEscape = regexp.MustCompile(`^\x1b\[(?:[1-9][0-9]*A|[1-9][0-9]*M|[1-9][0-9]*;1H|6n|0m|0;[0-9;]+m)`)
+var liveEscape = regexp.MustCompile(`^\x1b\[(?:[1-9][0-9]*A|[1-9][0-9]*M|[1-9][0-9]*;1H|6n|0m|0;[0-9;]+m|K|J|\?2026[hl]|\?25[lh])`)
 
 // TestLiveSendsNoEscapeItIsNotMeantTo: text the drive did not write, carrying
 // control codes, reaches the terminal masked, and every escape in what the

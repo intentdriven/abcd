@@ -1,300 +1,300 @@
 == handed-back-at-judgement
-abcd drain --drive: works through the issues
-  lanes    no cap, about 3 agent runs a lane
-  ends     at 2030-01-01 00:00 (--until)
-  runs on  claude, login walled
-  review   ruthless and security reviewers
-  first    one short live check of the login
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 0m in
+  ✓ login         0s         claude answered on login walled
+  ✓ history       0s         a new drain begins
+  ✓ issues                   10 eligible
+  ⠋ lanes                    opening the first lane
 
-  ✓ Landed 0 > ! Yours 1 > ◦ Queued 9
+  After a reboot, a logout or a crash:
+  abcd drain --drive --until 2030-01-01T00:00:00Z
 
-  no run yet
+  l log   ? help   q stop all
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
+
+
+
 == first-lane-implementing
-  lanes    no cap, about 3 agent runs a lane
-  ends     at 2030-01-01 00:00 (--until)
-  runs on  claude, login walled
-  review   ruthless and security reviewers
-  first    one short live check of the login
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 5m in
 
-  ✓ Landed 0 > ! Yours 1 > ◦ Queued 8
+  abcd drain  v0.18.3
+  ├─ run 4410
+  ├─ started 08:00
+  └─ 10 eligible
 
-  Running
-  ▸ 4410  The board drops its last row when the list is exactly…  implement  4m
+   ▸ ⠋ iss-2611261007224410   4m    implement
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
+
+
+
+
+
+
+
+
 == first-landed
-  lanes    no cap, about 3 agent runs a lane
-  ends     at 2030-01-01 00:00 (--until)
-  runs on  claude, login walled
-  review   ruthless and security reviewers
-  first    one short live check of the login
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 24m in
 
-  ✓ Landed 1 > ! Yours 1 > ◦ Queued 8
+  abcd drain  v0.18.3
+  ├─ run 4410
+  ├─ started 08:00
+  └─ 10 eligible
 
-  Ended
-  ✓ 4410  The board drops its last row when the list is…       landed     08:24
+   ▸ ✓ iss-2611261007224410   24m   landed
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
+
+
+
+
+
+
+
+
 == round-did-not-run
-  review   ruthless and security reviewers
-  first    one short live check of the login
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 26m in
+  abcd drain  v0.18.3
+  ├─ run 3356
+  ├─ started 08:00
+  └─ 10 eligible
 
-  ✓ Landed 1 > ! Yours 1 > ◦ Queued 7
+   ▸ ⋯ iss-2611230845113356   2m    waiting
+     ✓ iss-2611261007224410   24m   landed
 
-  Running
-  ▸ 3356  A blank profile name crashes the start               waiting    0m
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✓ 4410  The board drops its last row when the list is…       landed     08:24
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
+
+
 == review-failed
-  first    one short live check of the login
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 56m in
+  abcd drain  v0.18.3
+  ├─ run 0417
+  ├─ started 08:00
+  └─ 10 eligible
 
-  ✓ Landed 2 > ! Yours 1 > ◦ Queued 6
+   ▸ ⠋ iss-2611271403520417   7m    validate
+     ✓ iss-2611230845113356   24m   landed
+     ✓ iss-2611261007224410   24m   landed
 
-  Running
-  ▸ 0417  The status line shows a stale count?[2J after a…     starting   7m
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✓ 3356  A blank profile name crashes the start               landed     08:49
-  ✓ 4410  The board drops its last row when the list is…       landed     08:24
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
+
 == limit-wait
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
-  abcd drain  drive > until Tue 1 Jan 00:00 > 1h in
+  abcd drain  v0.18.3
+  ├─ run 8045
+  ├─ started 08:00
+  └─ 10 eligible
 
-  ✓ Landed 3 > ! Yours 1 > ◦ Queued 5
+   ▸ ⋯ iss-2611241712098045   3m    waiting
+     ✓ iss-2611271403520417   30m   landed
+     ✓ iss-2611230845113356   24m   landed
+     ✓ iss-2611261007224410   24m   landed
 
-  Running
-  ▸ 8045  The changelog cut repeats a heading                  waiting    0m
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✓ 0417  The status line shows a stale count?[2J after a…     landed     09:19
-  ✓ 3356  A blank profile name crashes the start               landed     08:49
-  ✓ 4410  The board drops its last row when the list is…       landed     08:24
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
 == stalled
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
-
-abcd drain --drive: approval prompts are refused while the drive runs
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
 
 
 
+  abcd drain  v0.18.3
+  ├─ run 7729
+  ├─ started 08:00
+  └─ 10 eligible
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+   ▸ ⋯ iss-2611220630447729   1h    waiting
 
-  ✓ Landed 4 > ! Yours 1 > ◦ Queued 4
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Running
-  ▸ 7729  The inbox lists a report twice after a retry            waiting    1h
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
 == second-review-failed
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
-
-abcd drain --drive: approval prompts are refused while the drive runs
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
 
-  ✓ Landed 5 > ! Yours 1 > ◦ Queued 3
+  abcd drain  v0.18.3
+  ├─ run 30417
+  ├─ started 08:00
+  └─ 10 eligible
 
-  Running
-  ▸ 30417  Two reviewers disagree on the bundle size limit     starting   11m
+   ▸ ⠋ iss-2611250918330417   11m   validate
+     ✓ iss-2611220630447729   1h    landed
 
-  Ended
-  ✓ 7729   The inbox lists a report twice after a retry        landed     11:43
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
+
 == question
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
-
-abcd drain --drive: approval prompts are refused while the drive runs
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
 
 
 
+  abcd drain  v0.18.3
+  ├─ run 7729
+  ├─ started 08:00
+  └─ 10 eligible
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+   ▸ ✓ iss-2611220630447729   1h    landed
 
-  ✓ Landed 5 > ! Yours 3 > ◦ Queued 2
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
 == held
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
-
-abcd drain --drive: approval prompts are refused while the drive runs
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
 
 
 
+  abcd drain  v0.18.3
+  ├─ run 7729
+  ├─ started 08:00
+  └─ 10 eligible
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+   ▸ ✓ iss-2611220630447729   1h    landed
 
-  ✓ Landed 5 > ! Yours 4 > ◦ Queued 1
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
 == set-aside
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
-
-abcd drain --drive: approval prompts are refused while the drive runs
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
 
 
+  abcd drain  v0.18.3
+  ├─ run 2268
+  ├─ started 08:00
+  └─ 10 eligible
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
+   ▸ ✗ iss-2611180911402268   1m    11:59
+     ✓ iss-2611220630447729   1h    landed
 
-  ✓ Landed 5 > ! Yours 4 > ◦ Queued 0
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
-  Ended
-  ✗ 2268  The lab index rejects a probe with no pin            stopped    11:59
-  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+
+
+
+
 == end
-abcd drain --drive: to carry on after a reboot, a logout or a crash, type abcd d
-rain --drive --until 2030-01-01T00:00:00Z
-abcd drain --drive: drain: none yet, so a new one begins
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  abcd drain
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-abcd drain --drive · 10 eligible · started 08:00
-log .abcd/.work.local/logs/drain-drive-20261128T080000Z.log
-q or Ctrl-C asks first; Ctrl-C twice stops now
+  abcd drain --drive  v0.18.3
+  ├─ Lanes    no cap             about 3 agent runs a lane
+  ├─ Ends     Tue 1 Jan 00:00    --until
+  ├─ Runs on  claude             login walled
+  ├─ Review   2 reviewers        ruthless and security reviewers
+  └─ First    login check        one short live check of the login
 
-abcd drain --drive: approval prompts are refused while the drive runs
 the drive is stopping: every eligible issue was taken
-the drive ended after 3h59m
+
+  abcd drain  v0.18.3
+  ├─ run 2268
+  ├─ started 08:00
+  └─ 10 eligible
+
+   ▸ ✗ iss-2611180911402268   1m    11:59
+     ✓ iss-2611220630447729   1h    landed
+
+  ↑↓ choose   ENTER open   l log   s stop   ? help   q stop all
 
 
-  abcd drain  drive > until Tue 1 Jan 00:00 > 3h in
 
-  ✓ Landed 5 > ! Yours 4 > ◦ Queued 0
 
-  Ended
-  ✗ 2268  The lab index rejects a probe with no pin            stopped    11:59
-  ✓ 7729  The inbox lists a report twice after a retry         landed     11:43
 
-  ↑↓ select  ⏎ open  y yours  e ended  l log  C-c stop
+

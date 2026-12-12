@@ -7,13 +7,18 @@ package drivescreen
 // FitLine and Paint, so each is masked, measured by the one width rule and cut
 // to one column less than the window before it is written.
 //
-// It sends carriage return, line feed, and five escapes and no other: cursor
-// up (CSI n A), delete lines (CSI n M), the cursor to a row's first column
-// (CSI r;1 H), the cursor-position question (CSI 6 n), and the painter's
-// styles (CSI 0;… m). It never erases below the cursor, which some terminals
-// save into the scrollback when sent from the region's top, and never erases
-// a line in place, which leaves a soft-wrap mark that a later widening joins:
-// the region's rows are deleted, and the rows below come up blank.
+// It sends carriage return, line feed, and these escapes and no other: cursor
+// up (CSI n A), the cursor to a row's first column (CSI r;1 H), the
+// cursor-position question (CSI 6 n), the painter's styles (CSI 0;… m), the
+// synchronized update's pair (CSI ? 2026 h and l), the cursor's hide and show
+// (CSI ? 25 l and h), an erase to a row's end (CSI K), an erase to the
+// screen's foot (CSI J), and, on a resize's repaint alone, delete lines
+// (CSI n M). Each frame is one synchronized update written over the rows it
+// stands on, never cleared first: a row is ended by an erase to its end,
+// except a row as wide as the window, whose erase would take its last
+// character in the pending wrap; and the frame's last row begins with an
+// erase to the screen's foot, sent from that row's first column, never from
+// the region's top, which some terminals save into the scrollback.
 
 import (
 	"errors"
@@ -21,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -118,6 +124,36 @@ type Live struct {
 	// its carriage return and deletion never reach the person's text on the
 	// row the cursor stands on.
 	lead bool
+	// hidden is set while the cursor is hidden: from the first frame until
+	// Close or ShowCursor shows it again. It is atomic so the drive's one
+	// restoring exit path may show the cursor from any goroutine. released
+	// is set by that path (ShowCursor): from then on no frame hides it.
+	hidden   atomic.Bool
+	released atomic.Bool
+}
+
+// The controls a frame is written with: each frame is one synchronized
+// update, written over the rows it stands on, never cleared first, each row
+// ended by an erase to its end and the frame by an erase to the screen's
+// foot, so no frame is seen half-drawn or blank.
+const (
+	syncBegin  = "\x1b[?2026h"
+	syncEnd    = "\x1b[?2026l"
+	eraseLine  = "\x1b[K"
+	eraseBelow = "\x1b[J"
+	hideCursor = "\x1b[?25l"
+	showCursor = "\x1b[?25h"
+)
+
+// ShowCursor shows the cursor again where a frame hid it, and writes nothing
+// otherwise: the restoring path on a panic or a kill, where no Close comes.
+// No frame drawn after it hides the cursor again, whichever goroutine draws
+// it: the process is about to exit, and the shell must get its cursor.
+func (l *Live) ShowCursor() {
+	l.released.Store(true)
+	if l.hidden.CompareAndSwap(true, false) {
+		_, _ = io.WriteString(l.w, showCursor)
+	}
 }
 
 // NewLive is a Live drawing on w, with nothing standing.
@@ -196,7 +232,6 @@ func (l *Live) Draw(f Frame, printedLines, region []Line) error {
 			blanks = max(0, f.Rows-(anchor-1)-len(newP)-len(newR))
 		}
 	}
-	b.WriteString(deleteRows(f))
 	above := append(make([]printed, blanks), newP...)
 	return l.finish(f, &b, above, pad, newR)
 }
@@ -292,6 +327,9 @@ func (l *Live) Repaint(f Frame, row int, printedLines, region []Line) error {
 		addr = 1
 	}
 	b.WriteString("\x1b[" + strconv.Itoa(addr) + ";1H")
+	// A resize reflowed what stood below the anchor at the old width: it is
+	// deleted before the region is drawn again at the new one. A tick's frame
+	// (Draw) never deletes; it writes over its rows.
 	b.WriteString(deleteRows(f))
 	if addr < start {
 		b.WriteString("\r\n")
@@ -315,19 +353,22 @@ func (l *Live) Close() error {
 	case l.lost:
 		// The cursor may stand anywhere the failed write left it, above old
 		// rows: what follows the close gets a clean row of its own.
-		if err := l.write(afterLost + deleteRows(l.f)); err != nil {
+		if err := l.write(afterLost + eraseBelow + l.shown()); err != nil {
 			return err
 		}
 		l.lost = false
 		return nil
 	case l.block == nil:
+		if show := l.shown(); show != "" {
+			return l.write(show)
+		}
 		return nil
 	}
 	end := strings.Repeat("\r\n", l.block[len(l.block)-1].rows(l.f))
 	l.history = append(l.history, l.block...)
 	l.block, l.pad = nil, 0
 	l.trim()
-	return l.write(end)
+	return l.write(end + l.shown())
 }
 
 // finish writes above and the region after what b holds, as rows joined by
@@ -339,25 +380,64 @@ func (l *Live) finish(f Frame, b *strings.Builder, above []printed, pad int, reg
 		pad = 0
 	}
 	block := append(make([]printed, pad), region...)
-	var rows []string
-	for _, p := range above {
-		rows = append(rows, p.paint)
+	// Each row is written over what stood there and erased to its end, and
+	// the frame erases below itself, so nothing is cleared before it is
+	// drawn again. A row that ends at the window's last column is not
+	// erased after: the cursor stands on that column, and an erase there
+	// would take the row's last character.
+	ends := func(p printed) string {
+		w := p.width
+		if !p.stale {
+			w = f.Columns(p.text)
+		}
+		if f.Cols > 0 && w > 0 && w%f.Cols == 0 {
+			return ""
+		}
+		return eraseLine
 	}
-	for _, p := range block {
-		rows = append(rows, p.paint)
-	}
-	b.WriteString(strings.Join(rows, "\r\n"))
-	if len(region) == 0 {
-		// Nothing to stand: the printed lines end their row.
-		if len(rows) > 0 {
+	lines := append(append([]printed(nil), above...), block...)
+	for i, p := range lines {
+		if i > 0 {
 			b.WriteString("\r\n")
 		}
+		if len(region) > 0 && i == len(lines)-1 {
+			// The region's last row erases below itself before it is
+			// written, from its first column, so nothing a taller frame
+			// left stands under it and no erase meets its last column.
+			b.WriteString(eraseBelow + p.paint)
+			continue
+		}
+		b.WriteString(p.paint + ends(p))
+	}
+	if len(region) == 0 {
+		// Nothing to stand: the printed lines end their row.
+		if len(lines) > 0 {
+			b.WriteString("\r\n")
+		}
+		b.WriteString(eraseBelow)
 		block = nil
 	} else {
 		b.WriteString("\r")
 	}
-	if err := l.write(b.String()); err != nil {
+	frame := syncBegin + b.String() + syncEnd
+	hide := len(region) > 0 && !l.hidden.Load() && !l.released.Load()
+	if hide {
+		// The cursor is hidden while the board shows.
+		frame = hideCursor + frame
+	}
+	if err := l.write(frame); err != nil {
 		return err
+	}
+	if hide {
+		// Marked hidden before released is read again, so a ShowCursor
+		// that ran during the write either sees it hidden and shows it, or
+		// is seen here, and the cursor is shown once either way.
+		l.hidden.Store(true)
+		if l.released.Load() {
+			if show := l.shown(); show != "" {
+				_ = l.write(show)
+			}
+		}
 	}
 	l.history = append(l.history, above...)
 	l.trim()
@@ -418,6 +498,15 @@ func shed(region []Line, f Frame) []Line {
 // deleteRows deletes the rows from the cursor's to the window's foot.
 func deleteRows(f Frame) string {
 	return "\x1b[" + strconv.Itoa(max(1, f.Rows)) + "M"
+}
+
+// shown is the control that shows the cursor where a frame hid it, marking
+// it shown, or "" where it is not hidden.
+func (l *Live) shown() string {
+	if l.hidden.CompareAndSwap(true, false) {
+		return showCursor
+	}
+	return ""
 }
 
 // samePaint reports whether two runs of lines are painted alike.

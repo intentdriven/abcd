@@ -1,0 +1,18 @@
+
+  [0;1mabcd drain --drive[0m  [0;90mv0.18.3[0m
+  [0;90m├─ Lanes  [0m  no cap             [0;90mabout 5 agent runs a lane[0m
+  [0;90m├─ Ends   [0m  Mon 14 Dec 15:50   [0;90m--until[0m
+  [0;90m├─ Runs on[0m  claude             [0;90mlogin drive[0m
+  [0;90m├─ Review [0m  2 reviewers        [0;90mruthless and security reviewers[0m
+  [0;90m└─ First  [0m  login check        [0;90mone short live check of the login[0m
+
+  [0;32m✓ login        [0m [0;90m3s        [0m [0;90mclaude answered on login drive[0m
+  [0;32m✓ history      [0m [0;90m1s        [0m [0;90m26 lanes since 7 Dec[0m
+  [0;34m⠇ issues       [0m [0;90m          [0m [0;90mjudging 984 issues[0m
+  [0;90m· lanes        [0m [0;90m          [0m [0;90mopen when the issues are read[0m
+
+  [0;90mAfter a reboot, a logout or a crash:[0m
+  abcd drain --drive --until 2026-12-14T15:50:27Z --profile drive
+
+  [0;1ml[0;90m log[0m   [0;1m?[0;90m help[0m   [0;1mq[0;90m stop all[0m
+
