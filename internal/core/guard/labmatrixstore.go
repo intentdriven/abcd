@@ -499,8 +499,9 @@ func plainPatterns(text string, nested bool) string {
 	type document struct {
 		heredoc
 		// data says the command reads the body as data alone
-		// (heredocData).
-		data bool
+		// (heredocData), and toFile that its own redirections send all it
+		// prints to a file and nothing else (heredocToFile).
+		data, toFile bool
 	}
 	var pending []document
 	// bodies is each body met, judged once the whole line is read, and
@@ -561,7 +562,7 @@ scan:
 			hd, next, err := readHeredocDelim(text, i+2)
 			if err == nil && (hd.quoted || isDelimStart(hd.delim)) {
 				pending = append(pending, document{heredoc: hd,
-					data: heredocData(text[start:i])})
+					data: heredocData(text[start:i]), toFile: heredocToFile(text, start, i, next)})
 				i = next - 1
 			} else {
 				i++
@@ -584,7 +585,7 @@ scan:
 	}
 	for _, d := range bodies {
 		from, next := d.from, d.next
-		if d.data && !sends && (d.quoted || !strings.ContainsAny(text[from:next], "$`\\")) {
+		if d.data && !nested && (!sends || d.toFile) && (d.quoted || !strings.ContainsAny(text[from:next], "$`\\")) {
 			// A body read as data alone names nothing on the line.
 			for k := from; k < next; k++ {
 				if text[k] != '\n' {
@@ -653,6 +654,73 @@ var heredocReaders = map[string]bool{
 	"cat": true, "tee": true, "python": true, "python3": true, "node": true, "ruby": true, "perl": true,
 	"gh": true, "jq": true, "grep": true, "sort": true, "uniq": true, "wc": true, "head": true, "tail": true,
 	"diff": true, "pbcopy": true, "base64": true,
+}
+
+// heredocToFile reports whether the command around a here-document's `<<`
+// at i (its text from start, and on the delimiter's line from next to the
+// first `;`, `&`, `|`, `)` or line end) sends what it prints to a file alone:
+// it redirects its standard output at least once and every such redirection
+// names a file by a last component spelled out, quoted whole or not (not a
+// descriptor, `>&`, a process substitution, a name under /dev or /proc, or a
+// value), and no
+// pipe follows it, where zsh would print to both. Such a body's text reaches
+// no other command on the line.
+func heredocToFile(text string, start, i, next int) bool {
+	end := next
+	for end < len(text) && strings.IndexByte(";&|)\n", text[end]) < 0 {
+		if q := text[end]; q == '\'' || q == '"' {
+			// A quoted word holds no operator; its quote is kept, so the
+			// target it is in reads as no file.
+			if k := strings.IndexByte(text[end+1:], q); k >= 0 {
+				end += k + 1
+			}
+		}
+		end++
+	}
+	if end < len(text) && (text[end] == '|' || text[end] == '\n' && end > 0 && text[end-1] == '\\') {
+		return false
+	}
+	seg := text[start:i] + " " + text[next:end]
+	found := false
+	for k := 0; k < len(seg); k++ {
+		if seg[k] != '>' {
+			continue
+		}
+		fd := k > 0 && seg[k-1] >= '0' && seg[k-1] <= '9'
+		if fd && seg[k-1] != '1' {
+			if k+1 < len(seg) && seg[k+1] == '>' {
+				k++
+			}
+			continue
+		}
+		j := k + 1
+		if j < len(seg) && (seg[j] == '>' || seg[j] == '|') {
+			j++
+		}
+		if j < len(seg) && (seg[j] == '&' || seg[j] == '(') {
+			return false
+		}
+		for j < len(seg) && (seg[j] == ' ' || seg[j] == '\t') {
+			j++
+		}
+		w := j
+		for w < len(seg) && strings.IndexByte(" \t;&|<>()", seg[w]) < 0 {
+			w++
+		}
+		target := seg[j:w]
+		if len(target) > 1 && (target[0] == '"' || target[0] == '\'') && target[len(target)-1] == target[0] {
+			target = target[1 : len(target)-1]
+		}
+		last := target[strings.LastIndexByte(target, '/')+1:]
+		if last == "" || strings.ContainsAny(last, "$`*?[{'\"\\") || strings.Trim(last, "0123456789") == "" ||
+			strings.HasPrefix(target, "/dev/") || strings.HasPrefix(target, "/proc/") ||
+			last == "stdout" || last == "stderr" || last == "stdin" || last == "tty" {
+			return false
+		}
+		found = true
+		k = w - 1
+	}
+	return found
 }
 
 // heredocData reports whether the command whose text runs up to a
