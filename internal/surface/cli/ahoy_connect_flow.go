@@ -136,7 +136,7 @@ func (r *connectRun) runSetup() error {
 			req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
 		}
 		if err := oracle.CheckConnect(req); err != nil {
-			return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+			return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error()))+"; nothing was written")
 		}
 		if r.useGiven && req.Home != "" {
 			offered := oracle.UsesFor(req.Home != oracle.KeyHomeNone)
@@ -227,7 +227,10 @@ func (r *connectRun) runSetup() error {
 				routes = r.usesSet.Routes
 			}
 			if err := oracle.UndoConnect(r.req.Roots, res.Provider, routes); err != nil {
-				return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+				// The take-back is one locked write, so a failed one changed
+				// nothing: the provider stays set up as the run left it.
+				return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+res.Provider+" is set up, and its uses stay as last written, "+
+					"since going back could not take the setup back: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 			}
 			r.undone, r.usesSet = true, nil
 			delete(r.wiz.vals, stepUse)
