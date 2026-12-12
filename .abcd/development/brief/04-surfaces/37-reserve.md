@@ -284,8 +284,12 @@ dcn-2610161040365515). The kind is one of a closed vocabulary: `user-visible`,
 `trust-rule`, `design-finding`, `second-package`, `unachievable` (a lane
 stopped after its fix rounds), `stuck` and `closed`; the drain writes the last two for a lane stuck
 refusing at one stage (spc-2610161044461448 step 5) and for one whose pull
-request was closed unmerged (step 8), on each issue it still holds for a lane
-that carries members, and every reader reads them. Neither carries free
+request was closed unmerged (step 8), and every reader reads them. A lane that
+carries members writes `closed` on each issue it still holds, but neither
+`unachievable` nor `stuck`: stopped after its fix rounds or stuck, it releases
+each issue it still holds plainly, with no hand-back, and the drain takes each
+up again on its own (spc-2611201455051897 step 5); an issue handed back alone
+keeps its own kind. Neither carries free
 text: the writer refuses any other kind, and a reader reads a tip whose
 hand-back is not one known kind with one full object name, on a release, as
 unreadable. When origin's default branch holds the record in no file, or in

@@ -297,7 +297,10 @@ func times(n int) string {
 // handBackStuck hands the run's lane in progress back as stuck by the bounds
 // b, and releases the issue's reservation with the hand-back's tombstone once
 // the save has written the hand-back, under the same lock (releaseAfterWrite);
-// it returns the run as written, the release's line included.
+// it returns the run as written, the release's line included. A run with
+// members releases every issue it still holds plainly instead, with no
+// tombstone, for the drain to split it (wholeLaneKind; spc-2611201455051897
+// step 5).
 // The lane is judged again under the lock, so a step running at the same time
 // that succeeded, or handed the lane back itself, since the drain read it
 // leaves the lane as that step wrote it. The hand-back saves the run whole, through
