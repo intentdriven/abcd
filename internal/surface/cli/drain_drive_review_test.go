@@ -66,7 +66,7 @@ func TestAResumeOverADrainInProgressKeepsTheDrivesCap(t *testing.T) {
 // since drives in two checkouts on one account work today; the start says what a move does
 // to it.
 func TestAStartThatMayTakeAReleaseSaysWhatItDoesToOtherDrives(t *testing.T) {
-	const line = "any other drive on this account ends when this one moves to a new release, whatever flags it has"
+	const line = "any other drive on this profile ends when this one moves to a new release, whatever flags it has"
 	// consent is what the drive said and the full plan, which a drive started with
 	// --yes keeps in its log.
 	consent := func(t *testing.T, repo string, args ...string) string {

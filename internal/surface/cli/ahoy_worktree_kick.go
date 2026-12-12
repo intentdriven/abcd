@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"io"
 	"os"
 	"os/exec"
@@ -108,7 +109,7 @@ func lastCacheTrimProblem(r worktree.CacheTrimRun) string {
 // (worktree.CacheTrimDir), so it holds no checkout a prune may remove and no
 // program; held is handed on, so the go it asks is held outside each.
 var spawnCacheTrim = func(dir string, held []string) error {
-	self, err := os.Executable()
+	self, err := cacheTrimBinary()
 	if err != nil {
 		return err
 	}
@@ -123,6 +124,17 @@ var spawnCacheTrim = func(dir string, held []string) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	_, err = startDetached(cmd)
 	return err
+}
+
+// cacheTrimBinary is the abcd a lane's cache trim starts: the binary this
+// process runs, which in a drive is its private copy (runner.SelfBinary), so a
+// relink or an update of the file the drive started from is never what a lane
+// opening starts (iss-2612111459330396); the started file where no copy is held.
+func cacheTrimBinary() (string, error) {
+	if self := runner.SelfBinary(); self != "" {
+		return self, nil
+	}
+	return os.Executable()
 }
 
 // laneCheckoutFlag hands the detached trim a checkout its go is held outside of,

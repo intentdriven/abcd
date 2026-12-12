@@ -102,6 +102,26 @@ func autoSweep(ctx context.Context, stop <-chan struct{}, repoRoot string) (line
 	return f(ctx, repoRoot)
 }
 
+// driveEndKey marks the context of the sweep a terminal drive runs at its end.
+type driveEndKey struct{}
+
+// atDriveEnd is ctx marked as the context of a drive's end sweep; a nil ctx is
+// the background's.
+func atDriveEnd(ctx context.Context) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, driveEndKey{}, true)
+}
+
+// AtDriveEnd reports whether ctx is the sweep a terminal drive runs at its end
+// (iss-2612111459412366), which the sweep installed answers in one line of
+// counts and, on a machine too busy to prove anything, does not run.
+func AtDriveEnd(ctx context.Context) bool {
+	at, _ := ctx.Value(driveEndKey{}).(bool)
+	return at
+}
+
 // closed reports whether stop has been closed; a nil stop never is.
 func closed(stop <-chan struct{}) bool {
 	if stop == nil {
@@ -119,4 +139,10 @@ func closed(stop <-chan struct{}) bool {
 // sweep it installs is the one the loop runs.
 func AutoSweepForTest(ctx context.Context, repoRoot string) string {
 	return autoSweep(ctx, nil, repoRoot)
+}
+
+// AutoSweepAtDriveEndForTest is autoSweep as a terminal drive's end runs it,
+// for a front door's test of what its sweep answers there.
+func AutoSweepAtDriveEndForTest(ctx context.Context, repoRoot string) string {
+	return autoSweep(atDriveEnd(ctx), nil, repoRoot)
 }

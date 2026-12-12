@@ -10,6 +10,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -17,7 +18,9 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/dryrun/receipt"
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/record/match"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/sweep"
@@ -58,7 +61,13 @@ var autoSweepInstalled func()
 // directory, so the worktree the process is in is kept; it answers the line
 // the act it followed reports. It reads sweep.automatic itself: off, or
 // outside a repository abcd manages, it removes nothing.
+//
+// At a drive's end (loop.AtDriveEnd) it answers one line of counts and the
+// command that lists the rows, and where the setting would run it on a
+// machine too busy for its reads to prove anything it does not run, and says
+// so in one line (iss-2612111459412366).
 func sweepOnOwn(ctx context.Context, repoRoot string) string {
+	end := loop.AtDriveEnd(ctx)
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = repoRoot
@@ -67,7 +76,46 @@ func sweepOnOwn(ctx context.Context, repoRoot string) string {
 	if sweepOptions != nil {
 		sweepOptions(&o)
 	}
-	return sweep.Automatic(ctx, repoRoot, sweep.AutoOptions{Options: o}).Text()
+	ao := sweep.AutoOptions{Options: o}
+	if end {
+		// The load is judged only for a sweep the setting would run, so a
+		// repository that sweeps nothing on its own hears nothing of the load.
+		ao.Hold = sweepTooBusy
+	}
+	a := sweep.Automatic(ctx, repoRoot, ao)
+	if end {
+		if a.Held != "" {
+			return "abcd did not sweep at the drive's end: " + a.Held + "; `abcd sweep` judges every row once it is quieter"
+		}
+		return a.Summary()
+	}
+	return a.Text()
+}
+
+// sweepTooBusy says why the machine is too busy for a sweep's process and
+// worktree reads to prove anything, "" when it is not or no load was read: a
+// one-minute load average at or over the one the load gate's waiter opens
+// below (implement.WaitLoadLimit). A seam the tests stand a reading in.
+var sweepTooBusy = func(ctx context.Context) string {
+	// A load that was read stands whatever the rest of the reading did: a
+	// process table that could not be read is likelier on the busy machine
+	// this skip is for.
+	snap, _ := sweepLoadRead(ctx)
+	if !snap.HasLoad || snap.Cores <= 0 {
+		return ""
+	}
+	return tooBusyToSweep(snap, implement.WaitLoadLimit(snap.Cores))
+}
+
+// sweepLoadRead reads the machine's load for sweepTooBusy, a seam.
+var sweepLoadRead = machineload.ReadContext
+
+// tooBusyToSweep is sweepTooBusy's judgement of one reading against limit.
+func tooBusyToSweep(snap machineload.Snapshot, limit float64) string {
+	if !snap.HasLoad || snap.Load1 < limit {
+		return ""
+	}
+	return fmt.Sprintf("the machine is too busy to prove anything (load %.1f on %d cores, at or over the %.0f the load gate waits below)", snap.Load1, snap.Cores, limit)
 }
 
 // newSweepCommand builds `abcd sweep [--apply | --show <group>]`.

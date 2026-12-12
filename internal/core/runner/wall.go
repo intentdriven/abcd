@@ -1162,7 +1162,7 @@ func checkStageFiles(p Profile, harnessToo bool) error {
 			continue
 		}
 		if fileSum(path) != sum {
-			return &WallError{WallSettingsFile, filepath.Base(path) + "'s binary changed while the drive ran"}
+			return &WallError{WallSettingsFile, binaryName(path) + "'s binary changed while the drive ran"}
 		}
 	}
 	if written.unproved && harnessToo {
@@ -1194,7 +1194,8 @@ func checkWallSettings(p Profile, bin string, harnessToo bool) error {
 }
 
 // SelfBinary is the absolute path of the running abcd, "" when the system
-// cannot name it: the binary a drive's hooks name.
+// cannot name it: the binary a drive's hooks name, which is the drive's own
+// private copy once it has made one (RunFromCopy).
 func SelfBinary() string { return selfBinary() }
 
 // selfNamer reads the name once, at a drive's start before any swap: on Linux what a process
@@ -1288,12 +1289,12 @@ func (s StartPins) Check() error {
 	now := binariesNow(SelfBinary(), "")
 	for _, path := range slices.Sorted(maps.Keys(now)) {
 		if was, held := s.binaries[path]; !held || was != now[path] {
-			return &WallError{WallSettingsFile, filepath.Base(path) + "'s binary changed while the start waited to try again"}
+			return &WallError{WallSettingsFile, binaryName(path) + "'s binary changed while the start waited to try again"}
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.binaries)) {
 		if _, held := now[path]; !held {
-			return &WallError{WallSettingsFile, filepath.Base(path) + "'s binary changed while the start waited to try again"}
+			return &WallError{WallSettingsFile, binaryName(path) + "'s binary changed while the start waited to try again"}
 		}
 	}
 	return nil
@@ -1310,7 +1311,7 @@ func CheckPinnedBinaries(p Profile) error {
 	written := v.(*stageWritten)
 	for path, sum := range written.binaries {
 		if path != written.harness && fileSum(path) != sum {
-			return &WallError{WallSettingsFile, filepath.Base(path) + "'s binary changed while the drive ran"}
+			return &WallError{WallSettingsFile, binaryName(path) + "'s binary changed while the drive ran"}
 		}
 	}
 	return nil

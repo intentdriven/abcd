@@ -199,6 +199,17 @@ func releaseOfBuild(bi *debug.BuildInfo) (string, error) {
 	return v, nil
 }
 
+// ReleaseOfFile is the release the abcd build at path claims (releaseOfBuild),
+// or why it claims none, read from the file's Go build metadata without running
+// it.
+func ReleaseOfFile(path string) (string, error) {
+	bi, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return releaseOfBuild(bi)
+}
+
 // runningBuild is this process's own build metadata, a seam so a test can stand in
 // a build.
 var runningBuild = debug.ReadBuildInfo

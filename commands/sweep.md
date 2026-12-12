@@ -202,7 +202,11 @@ worktree kept for its ignored files naming their count and the first of them
 ahead of its path, so the line's bound never cuts that off), then
 `abcd sweep` for the full list. A refusal before anything was judged (a failed
 fetch) says so instead of counting nothing removed. A refusal or fault is
-reported there too, and the act's own outcome stands.
+reported there too, and the act's own outcome stands. At a drive's end the
+line is the counts and `abcd sweep` alone, with no row, and a refusal is said
+in a few words; and when the machine is too busy for the sweep's reads to
+prove anything, a one-minute load average at or over the one the load gate
+waits below, the drive's end does not sweep and says so in one line.
 
 A repository turns it off with `"sweep": {"automatic": false}` in
 `.abcd/config.json`, or every repository on the machine with the same line

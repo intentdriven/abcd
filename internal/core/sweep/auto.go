@@ -115,6 +115,10 @@ type AutoOptions struct {
 	// Managed says whether the repository is one abcd manages; nil asks
 	// ahoy.ManagedContext. An error reads as not managed.
 	Managed func(ctx context.Context, repoRoot string) (bool, error)
+	// Hold, when set, is asked once the setting is read and on, before
+	// anything is fetched or judged: a reason it answers holds the sweep, which
+	// then runs nothing and keeps the reason as Held.
+	Hold func(ctx context.Context) string
 }
 
 // Auto is what an automatic sweep came to.
@@ -125,6 +129,8 @@ type Auto struct {
 	Result Result
 	// Fault is the run's refusal or fault, "" when it completed.
 	Fault string
+	// Held is why AutoOptions.Hold held a sweep the setting would have run.
+	Held string
 	// unjudged says the run was refused before any half judged anything:
 	// its fetch, or the reads before it, failed.
 	unjudged bool
@@ -161,6 +167,11 @@ func Automatic(ctx context.Context, repoRoot string, a AutoOptions) (out Auto) {
 	out.Setting = readAutomatic(*roots, m)
 	if !out.Setting.On {
 		return out
+	}
+	if a.Hold != nil {
+		if out.Held = a.Hold(ctx); out.Held != "" {
+			return out
+		}
 	}
 	out.Ran = true
 	opts := a.Options
@@ -230,6 +241,37 @@ func (a Auto) Text() string {
 		parts = append(parts, "refused: "+clip(a.Fault, autoFaultCap)+"; the act it followed stands")
 	}
 	return strings.Join(parts, " ")
+}
+
+// Summary is the automatic sweep's report at a drive's end
+// (iss-2612111459412366): one short line of what it removed and what it left,
+// counted, and the command that lists the rows, with no row in it; a refusal
+// or fault is said in a few words, not quoted. A sweep that did not run says
+// why only when the setting is to be named, as Text does.
+func (a Auto) Summary() string {
+	if !a.Ran {
+		return a.Text()
+	}
+	const list = "`abcd sweep` lists every row"
+	if a.unjudged {
+		return "abcd's own sweep was refused before it judged anything, so nothing was removed; " + list
+	}
+	removed, saved, left := 0, 0, 0
+	for _, r := range a.Result.Rows {
+		switch r.Outcome {
+		case OutcomeRemoved, OutcomeDeleted:
+			removed++
+		case OutcomeSaved:
+			saved++
+		default:
+			left++
+		}
+	}
+	line := fmt.Sprintf("abcd swept on its own: %d removed or deleted, %d saved as a patch and kept, %d left as they were; %s", removed, saved, left, list)
+	if a.Fault != "" {
+		line += "; part of it was refused, and `abcd sweep` says why"
+	}
+	return line
 }
 
 // rowLine is one row in the sweep's wording: what apply would do (applied,

@@ -286,6 +286,14 @@ func CheckLoad(req LoadRequest) LoadResult {
 	return res
 }
 
+// WaitLoadLimit is the one-minute load average the load gate's waiter opens only
+// below, on a machine of cores online cores: the person's own from
+// ~/.abcd.noindex/load-limits where it sets one, else the default.
+func WaitLoadLimit(cores int) float64 {
+	l, _ := readLimits("", cores)
+	return l.WaitLoad
+}
+
 // readLimits reads ~/.abcd.noindex/load-limits through the guarded declaration read the
 // other home-scope files use: a regular file, not a symlink, owned by the
 // caller, writable by nobody else, at most 4 KiB. The check never creates the
