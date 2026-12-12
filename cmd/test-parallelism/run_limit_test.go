@@ -49,9 +49,6 @@ func personWithRunLimits(t *testing.T, person string, run map[string]string) str
 // cores, 5, never all 16.
 func TestARunLoweredSlotCountKeepsThePersonsShare(t *testing.T) {
 	home := personWithRunLimits(t, `{"load": {"preflights": 3}}`, map[string]string{implement.PreflightSlotsKey: "1"})
-	if n, src, _, err := implement.PreflightSlots(func(string) string { return "" }, home); err != nil || n != 1 || src != implement.SlotsRun {
-		t.Fatalf("PreflightSlots = %d (%s), %v; want the run's 1 for admission", n, src, err)
-	}
 	zero := func() (machineload.Snapshot, error) {
 		return machineload.Snapshot{Load1: 0, HasLoad: true, Cores: 16}, nil
 	}

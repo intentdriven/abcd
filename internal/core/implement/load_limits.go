@@ -27,7 +27,7 @@ import (
 //
 // The value lives in abcd's run state, RunLimitsFileRel under abcd's home,
 // owner-only and written atomically, never in the person's file. Every gate's
-// admission takes the safer of the two (PreflightSlots, RaceRuns, narrowRuns,
+// admission takes the safer of the two (preflightSlots, raceRuns, narrowRuns,
 // memoryFloorAt), so a value written past the person's by any means, a file
 // tool's included, is never read past it, and a run state that cannot be read
 // is read past as absent: the person's value applies, which is never looser.

@@ -23,8 +23,8 @@ func TestARunLoweredCountKeepsThePersonsDiskFloor(t *testing.T) {
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 3}}`)
 	putRunLimits(t, home, limitsBody(t, time.Now(), "load.preflights", "1"))
-	if n, _, _, err := PreflightSlots(noEnv, home); err != nil || n != 1 {
-		t.Fatalf("PreflightSlots = %d, %v; want the run's 1 for admission", n, err)
+	if n, _, _, err := preflightSlots(noEnv, home); err != nil || n != 1 {
+		t.Fatalf("preflightSlots = %d, %v; want the run's 1 for admission", n, err)
 	}
 	if got := diskFloorAt(noEnv, home); got != 12*gib {
 		t.Fatalf("diskFloorAt = %s, want the person's three preflights' %s", bytesText(got), bytesText(12*gib))

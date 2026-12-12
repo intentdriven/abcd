@@ -43,9 +43,9 @@ func writeMachineConfig(t *testing.T, home, body string) {
 
 // TestPreflightSlotsDefaultsToOne: with nothing set, one preflight at a time.
 func TestPreflightSlotsDefaultsToOne(t *testing.T) {
-	n, src, _, err := PreflightSlots(noEnv, t.TempDir())
+	n, src, _, err := preflightSlots(noEnv, t.TempDir())
 	if err != nil || n != 1 || src != SlotsDefault {
-		t.Fatalf("PreflightSlots = %d, %q, %v; want 1 from the default", n, src, err)
+		t.Fatalf("preflightSlots = %d, %q, %v; want 1 from the default", n, src, err)
 	}
 }
 
@@ -54,9 +54,9 @@ func TestPreflightSlotsDefaultsToOne(t *testing.T) {
 func TestPreflightSlotsFromTheMachineConfig(t *testing.T) {
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 2}}`)
-	n, src, _, err := PreflightSlots(noEnv, home)
+	n, src, _, err := preflightSlots(noEnv, home)
 	if err != nil || n != 2 || src != SlotsMachine {
-		t.Fatalf("PreflightSlots = %d, %q, %v; want 2 from the machine's config.json", n, src, err)
+		t.Fatalf("preflightSlots = %d, %q, %v; want 2 from the machine's config.json", n, src, err)
 	}
 }
 
@@ -65,9 +65,9 @@ func TestPreflightSlotsFromTheMachineConfig(t *testing.T) {
 func TestPreflightSlotsFromTheEnvironment(t *testing.T) {
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 1}}`)
-	n, src, _, err := PreflightSlots(slotsEnv("2"), home)
+	n, src, _, err := preflightSlots(slotsEnv("2"), home)
 	if err != nil || n != 2 || src != SlotsEnv {
-		t.Fatalf("PreflightSlots = %d, %q, %v; want 2 from %s", n, src, err, PreflightSlotsEnv)
+		t.Fatalf("preflightSlots = %d, %q, %v; want 2 from %s", n, src, err, PreflightSlotsEnv)
 	}
 }
 
@@ -76,7 +76,7 @@ func TestPreflightSlotsFromTheEnvironment(t *testing.T) {
 // set, never replaced by the default.
 func TestPreflightSlotsRefusesABadValue(t *testing.T) {
 	for _, v := range []string{"0", "5", "two", "1.5", "-1"} {
-		if _, _, _, err := PreflightSlots(slotsEnv(v), t.TempDir()); err == nil || !strings.Contains(err.Error(), PreflightSlotsEnv) {
+		if _, _, _, err := preflightSlots(slotsEnv(v), t.TempDir()); err == nil || !strings.Contains(err.Error(), PreflightSlotsEnv) {
 			t.Errorf("%s=%q: err = %v, want a refusal naming the variable", PreflightSlotsEnv, v, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestPreflightSlotsRefusesABadValue(t *testing.T) {
 	} {
 		home := t.TempDir()
 		writeMachineConfig(t, home, body)
-		if _, _, _, err := PreflightSlots(noEnv, home); err == nil || !strings.Contains(err.Error(), "config.json") {
+		if _, _, _, err := preflightSlots(noEnv, home); err == nil || !strings.Contains(err.Error(), "config.json") {
 			t.Errorf("%s: err = %v, want a refusal naming config.json", body, err)
 		}
 	}
@@ -107,25 +107,25 @@ func TestPreflightSlotsIsCappedAtFour(t *testing.T) {
 		v    string
 		want int
 	}{{"3", 3}, {"4", 4}} {
-		n, src, _, err := PreflightSlots(slotsEnv(c.v), t.TempDir())
+		n, src, _, err := preflightSlots(slotsEnv(c.v), t.TempDir())
 		if err != nil || n != c.want || src != SlotsEnv {
-			t.Errorf("%s=%s: PreflightSlots = %d, %q, %v; want %d from the environment", PreflightSlotsEnv, c.v, n, src, err, c.want)
+			t.Errorf("%s=%s: preflightSlots = %d, %q, %v; want %d from the environment", PreflightSlotsEnv, c.v, n, src, err, c.want)
 		}
 		home := t.TempDir()
 		writeMachineConfig(t, home, `{"load": {"preflights": `+c.v+`}}`)
-		n, src, _, err = PreflightSlots(noEnv, home)
+		n, src, _, err = preflightSlots(noEnv, home)
 		if err != nil || n != c.want || src != SlotsMachine {
-			t.Errorf("load.preflights %s: PreflightSlots = %d, %q, %v; want %d from the machine", c.v, n, src, err, c.want)
+			t.Errorf("load.preflights %s: preflightSlots = %d, %q, %v; want %d from the machine", c.v, n, src, err, c.want)
 		}
 	}
 	const most = "the first gate admits at most 4 preflights at once"
-	_, _, _, err := PreflightSlots(slotsEnv("5"), t.TempDir())
+	_, _, _, err := preflightSlots(slotsEnv("5"), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), PreflightSlotsEnv) || !strings.Contains(err.Error(), most) {
 		t.Errorf("%s=5: err = %v, want a refusal naming the variable and saying %q", PreflightSlotsEnv, err, most)
 	}
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 5}}`)
-	_, _, _, err = PreflightSlots(noEnv, home)
+	_, _, _, err = preflightSlots(noEnv, home)
 	if err == nil || !strings.Contains(err.Error(), "config.json") || !strings.Contains(err.Error(), most) {
 		t.Errorf("load.preflights 5: err = %v, want a refusal naming config.json and saying %q", err, most)
 	}
@@ -154,9 +154,9 @@ func TestPreflightSlotsReadsPastAnUnreadableFile(t *testing.T) {
 		if err := os.Chmod(filepath.Join(abcdhome.Path(home), "config.json"), c.mode); err != nil {
 			t.Fatal(err)
 		}
-		n, src, note, err := PreflightSlots(noEnv, home)
+		n, src, note, err := preflightSlots(noEnv, home)
 		if err != nil || n != 1 || src != SlotsDefault {
-			t.Errorf("%s: PreflightSlots = %d, %q, %v; want 1 from the default", c.name, n, src, err)
+			t.Errorf("%s: preflightSlots = %d, %q, %v; want 1 from the default", c.name, n, src, err)
 			continue
 		}
 		for _, want := range []string{
@@ -180,15 +180,15 @@ func TestPreflightSlotsReadsPastAnUnreadableFile(t *testing.T) {
 	// as set, and the note names the key.
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 2, "preflight": 1}}`)
-	n, src, note, err := PreflightSlots(noEnv, home)
+	n, src, note, err := preflightSlots(noEnv, home)
 	if err != nil || n != 2 || src != SlotsMachine || !strings.Contains(note, "unknown key load.preflight") {
-		t.Fatalf("PreflightSlots = %d, %q, %q, %v; want 2 from the machine with a note naming load.preflight", n, src, note, err)
+		t.Fatalf("preflightSlots = %d, %q, %q, %v; want 2 from the machine with a note naming load.preflight", n, src, note, err)
 	}
 
 	// The environment is read first, and the file is then not read at all.
-	n, src, note, err = PreflightSlots(slotsEnv("2"), home)
+	n, src, note, err = preflightSlots(slotsEnv("2"), home)
 	if err != nil || n != 2 || src != SlotsEnv || note != "" {
-		t.Fatalf("PreflightSlots = %d, %q, %q, %v; want 2 from the environment and no note", n, src, note, err)
+		t.Fatalf("preflightSlots = %d, %q, %q, %v; want 2 from the environment and no note", n, src, note, err)
 	}
 }
 
@@ -220,9 +220,9 @@ func TestPreflightSlotsIgnoresTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(repo)
-	n, src, _, err := PreflightSlots(noEnv, t.TempDir())
+	n, src, _, err := preflightSlots(noEnv, t.TempDir())
 	if err != nil || n != 1 || src != SlotsDefault {
-		t.Fatalf("PreflightSlots in a checkout setting 4 = %d, %q, %v; want 1 from the default", n, src, err)
+		t.Fatalf("preflightSlots in a checkout setting 4 = %d, %q, %v; want 1 from the default", n, src, err)
 	}
 }
 
@@ -658,9 +658,9 @@ func TestPreflightSlotsIgnoresAHomeInsideAWorkingTree(t *testing.T) {
 	}
 	home := filepath.Join(tree, "home")
 	writeMachineConfig(t, home, `{"load": {"preflights": 2}}`)
-	n, src, note, err := PreflightSlots(noEnv, home)
+	n, src, note, err := preflightSlots(noEnv, home)
 	if err != nil || n != 1 || src != SlotsDefault || !strings.Contains(note, "HOME lies inside a git working tree") {
-		t.Fatalf("PreflightSlots = %d, %q, %q, %v; want 1 from the default with a note saying HOME lies inside a working tree", n, src, note, err)
+		t.Fatalf("preflightSlots = %d, %q, %q, %v; want 1 from the default with a note saying HOME lies inside a working tree", n, src, note, err)
 	}
 }
 
@@ -676,7 +676,7 @@ func TestPreflightSlotsKnowsTheCacheLimitKey(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"load":{"preflights":2,"go_cache_limit_gib":50}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	n, _, note, err := PreflightSlots(func(string) string { return "" }, home)
+	n, _, note, err := preflightSlots(func(string) string { return "" }, home)
 	if err != nil || n != 2 || note != "" {
 		t.Fatalf("two preflights and nothing to say: %d %q %v", n, note, err)
 	}

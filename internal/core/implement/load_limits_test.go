@@ -55,11 +55,11 @@ func TestTheGateReadsTheSaferOfThePersonsLimitAndTheRunsValue(t *testing.T) {
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 3, "race_runs": 2, "narrow_runs": 6, "memory_floor_macos": "critical", "memory_floor_linux": 20}}`)
 	putRunLimits(t, home, limitsBody(t, time.Now(), "load.preflights", "1", "load.race_runs", "1", "load.narrow_runs", "2", "load.memory_floor_macos", "warn", "load.memory_floor_linux", "5"))
-	if n, _, _, err := PreflightSlots(noEnv, home); err != nil || n != 1 {
-		t.Errorf("PreflightSlots = %d, %v; want the run's 1 under the person's 3", n, err)
+	if n, _, _, err := preflightSlots(noEnv, home); err != nil || n != 1 {
+		t.Errorf("preflightSlots = %d, %v; want the run's 1 under the person's 3", n, err)
 	}
-	if n, _, err := RaceRuns(noEnv, home); err != nil || n != 1 {
-		t.Errorf("RaceRuns = %d, %v; want the run's 1 under the person's 2", n, err)
+	if n, _, err := raceRuns(noEnv, home); err != nil || n != 1 {
+		t.Errorf("raceRuns = %d, %v; want the run's 1 under the person's 2", n, err)
 	}
 	if n, _, err := narrowRuns(home); err != nil || n != 2 {
 		t.Errorf("narrowRuns = %d, %v; want the run's 2 under the person's 6", n, err)
@@ -71,8 +71,8 @@ func TestTheGateReadsTheSaferOfThePersonsLimitAndTheRunsValue(t *testing.T) {
 
 	// A value an agent wrote past the person's is never read past it.
 	putRunLimits(t, home, limitsBody(t, time.Now(), "load.preflights", "4", "load.race_runs", "2", "load.memory_floor_linux", "50"))
-	if n, _, _, err := PreflightSlots(noEnv, home); err != nil || n != 3 {
-		t.Errorf("PreflightSlots = %d, %v; want the person's 3, never the run's 4", n, err)
+	if n, _, _, err := preflightSlots(noEnv, home); err != nil || n != 3 {
+		t.Errorf("preflightSlots = %d, %v; want the person's 3, never the run's 4", n, err)
 	}
 	if floor, _, err := memoryFloorAt(home, ""); err != nil || floor.StallPct != 20 || floor.Level != "critical" {
 		t.Errorf("memoryFloorAt = %+v, %v; want the person's own floor", floor, err)
@@ -105,7 +105,7 @@ func TestSetRunLimitMovesOnlyTheSaferWay(t *testing.T) {
 	if got, _ := os.ReadFile(abcdhome.Path(home, "config.json")); string(got) != person {
 		t.Errorf("the person's config.json changed: %s", got)
 	}
-	if n, _, _, _ := PreflightSlots(noEnv, home); n != 2 {
+	if n, _, _, _ := preflightSlots(noEnv, home); n != 2 {
 		t.Errorf("the gate reads %d, want 2", n)
 	}
 
@@ -188,8 +188,8 @@ func TestARunLimitLapsesAfterADay(t *testing.T) {
 		{"never stamped", time.Time{}, 3},
 	} {
 		putRunLimits(t, home, limitsBody(t, c.at, PreflightSlotsKey, "1"))
-		if n, _, _, err := PreflightSlots(noEnv, home); err != nil || n != c.want {
-			t.Errorf("%s: PreflightSlots = %d, %v; want %d", c.name, n, err, c.want)
+		if n, _, _, err := preflightSlots(noEnv, home); err != nil || n != c.want {
+			t.Errorf("%s: preflightSlots = %d, %v; want %d", c.name, n, err, c.want)
 		}
 	}
 	// A move stamps the value now, and the listing says when it lapses.
@@ -245,8 +245,8 @@ func TestARunStateThatCannotBeTrustedLeavesThePersonsLimit(t *testing.T) {
 			writeMachineConfig(t, home, `{"load": {"preflights": 3}}`)
 			path := abcdhome.Path(home, "run", "limits.json")
 			c.lay(t, home, path)
-			if n, _, _, err := PreflightSlots(noEnv, home); err != nil || n != 3 {
-				t.Errorf("PreflightSlots = %d, %v; want the person's 3", n, err)
+			if n, _, _, err := preflightSlots(noEnv, home); err != nil || n != 3 {
+				t.Errorf("preflightSlots = %d, %v; want the person's 3", n, err)
 			}
 			if _, err := RunLimits(noEnv, home); err == nil {
 				t.Error("the listing read a run state it cannot trust")

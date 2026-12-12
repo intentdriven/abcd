@@ -35,7 +35,7 @@ import (
 // own, and `make preflight` runs its whole run through its command form, so a
 // queued preflight does no work until its turn and the turn holds until the
 // run ends (itd-2610262127138979). The slot count is read at every look
-// (PreflightSlots), so a change to it reaches the waiters already queued. It
+// (preflightSlots), so a change to it reaches the waiters already queued. It
 // blocks until the one-minute load average is strictly below the machine's wait limit
 // (wait-load in ~/.abcd.noindex/load-limits, twice the online core count by
 // default), no other `go test -race` run is live, no other `make preflight` is
@@ -46,7 +46,7 @@ import (
 //
 // That is the first gate with one slot, the default. How many preflights the
 // first gate admits at once, each as one whole run, is the person's own
-// setting (PreflightSlots, load_slots.go); above one, the first gate opens
+// setting (preflightSlots, load_slots.go); above one, the first gate opens
 // while fewer than that many other units of work are running past it
 // (machineload.Ahead.Shut), a waiter queued ahead still shuts it, a live race
 // run does not shut it by itself, and a preflight queued at its race gate,
@@ -394,7 +394,7 @@ type WaitRequest struct {
 	// Command asks for the command form's hold.
 	Command bool
 	// Race waits at the race gate (`--race-gate`), before a race stage,
-	// instead of the first gate. With one slot (PreflightSlots) it opens at
+	// instead of the first gate. With one slot (preflightSlots) it opens at
 	// once, without a look, a hold or a jitter; above one it is shut only by
 	// another go test -race run, a race waiter ahead of it, the load and the
 	// race gate's own hold.
@@ -531,16 +531,16 @@ type WaitResult struct {
 	// Gate is the gate waited at, GateTests, GateRace or GateNarrow.
 	Gate string `json:"gate"`
 	// Slots is how many preflights the first gate admits at once, and
-	// SlotsSource where that came from (PreflightSlots). With one, the race
+	// SlotsSource where that came from (preflightSlots). With one, the race
 	// gate opens at once.
 	Slots       int    `json:"slots,omitempty"`
 	SlotsSource string `json:"slots_source,omitempty"`
 	// SlotsNote says why the machine configuration was read past for the
-	// count, when it was (PreflightSlots); the front door prints it once per
+	// count, when it was (preflightSlots); the front door prints it once per
 	// waiter, so a preflight, which waits at both gates, shows it twice.
 	SlotsNote string `json:"slots_note,omitempty"`
 	// RaceRunsLimit is how many race runs of this account the race gate
-	// admits at once, and RaceRunsSource where that came from (RaceRuns),
+	// admits at once, and RaceRunsSource where that came from (raceRuns),
 	// both set only when it is above one; raceRuns is the count at every
 	// value. It counts only above one slot.
 	raceRuns       int
@@ -772,7 +772,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			return true, false, nil
 		}
 		// The run's effective value lowers the count the gate admits by
-		// (PreflightSlots); the disk floor and the race-gate shortcut read
+		// (preflightSlots); the disk floor and the race-gate shortcut read
 		// the person's own, pn, since runs admitted under it may still be
 		// going.
 		pn, psrc, note, err := PersonPreflightSlots(getenv, home)
@@ -781,7 +781,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		n, src := runLowered(home, PreflightSlotsKey, pn, psrc)
 		res.Slots, res.SlotsSource, res.SlotsNote = n, src, note
-		rr, rrSrc, err := RaceRuns(getenv, home)
+		rr, rrSrc, err := raceRuns(getenv, home)
 		if err != nil {
 			return refuse(err)
 		}
@@ -1294,7 +1294,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 		// command is a race run: with more, the race gate is what keeps race
 		// stages apart, and the load limit what keeps the machine from
 		// saturating. Above one slot, a race gate or a race command's waiter
-		// admits up to the account's race runs (RaceRuns) at once
+		// admits up to the account's race runs (raceRuns) at once
 		// (raceRunShuts).
 		if len(racing) > 0 && (req.Race || res.Slots <= 1 || raceCmd) && raceRunShuts(req, res, snap, args, racing) {
 			shut = append(shut, WaitOnRaceRun)
@@ -1636,7 +1636,7 @@ func releaseHoldIn(root *os.Root, h WaitHolder) error {
 // the one-minute load as they are when the stage starts, the cores divided
 // among the preflights the person's count admits at once
 // (machineload.GoTestParallelism, PersonPreflightSlots, never the run-lowered
-// PreflightSlots, which would give runs already going more of the machine as
+// preflightSlots, which would give runs already going more of the machine as
 // it fell). On a CI runner the machine
 // is not read and go's own default, GOMAXPROCS, stands, as it does when the
 // machine cannot be read.

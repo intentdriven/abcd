@@ -140,10 +140,10 @@ func memoryShut(m machineload.Memory, f MemoryFloor) bool {
 
 // memoryFloorAt resolves the memory floor for the account whose home is home,
 // from the machine configuration alone (layered.MachineRoots), as
-// PreflightSlots reads load.preflights. A value outside its set is an error
+// preflightSlots reads load.preflights. A value outside its set is an error
 // naming the key, the file and the values it takes: the gate does not guess a
 // floor. A machine configuration that cannot be read at all is read past,
-// with the default floor and a note naming the file, as PreflightSlots reads
+// with the default floor and a note naming the file, as preflightSlots reads
 // past it. repo is the checkout the waiter runs in, "" for none: a key for
 // the floor in its .abcd/config.json is never used, and the note says it is
 // ignored and where the floor is set.
@@ -187,7 +187,7 @@ func personMemoryFloor(home, repo string) (MemoryFloor, string, error) {
 	}
 	roots, _ := layered.MachineRoots(home)
 	if roots.HomeRefused {
-		// PreflightSlots names the refused home; the wait refuses it before
+		// preflightSlots names the refused home; the wait refuses it before
 		// reading this (WaitLoad).
 		return floor, note(), nil
 	}
@@ -200,7 +200,7 @@ func personMemoryFloor(home, repo string) (MemoryFloor, string, error) {
 			layered.Config.MachineOrigin(), err, DefaultMemoryFloorMacOS, DefaultMemoryFloorLinux))
 		return floor, note(), nil
 	}
-	// An unknown key under load is named by PreflightSlots, which every gate
+	// An unknown key under load is named by preflightSlots, which every gate
 	// reads at the same look; the claim here lists every key so neither
 	// reader names the other's.
 	_ = stack.Claim("load", loadKeys...)

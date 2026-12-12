@@ -189,10 +189,10 @@ func narrowLimit(set, cores int) int {
 }
 
 // narrowRuns reads load.narrow_runs from the machine configuration alone
-// (layered.MachineRoots), as PreflightSlots reads load.preflights, and returns it
+// (layered.MachineRoots), as preflightSlots reads load.preflights, and returns it
 // with where it came from; zero is unset, and a look then derives it from the
 // cores (narrowLimit). A value outside one to MaxNarrowRuns is refused naming the
-// key. A config.json it cannot read is read past: PreflightSlots, read at the same
+// key. A config.json it cannot read is read past: preflightSlots, read at the same
 // look, names the file.
 //
 // The run's effective value lowers it, never raising it past the person's
