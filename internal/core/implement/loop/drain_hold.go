@@ -272,7 +272,10 @@ func openedUnrecorded(repoRoot string, st DrainState) (lanes []DrainLane, carrie
 		if !opened {
 			continue
 		}
-		l := DrainLane{Issue: run.Key, RunID: run.RunID, OpenedAt: run.CreatedAt, Outcome: DrainLaneInProgress}
+		// To the whole second the move's own clock reads: a run's CreatedAt
+		// may sit a nanosecond past it to keep the runs in creation order
+		// (createdAt), and a hand-back in that second still follows the lane.
+		l := DrainLane{Issue: run.Key, RunID: run.RunID, OpenedAt: run.CreatedAt.Truncate(time.Second), Outcome: DrainLaneInProgress}
 		for _, m := range run.Bundle {
 			l.Bundle = append(l.Bundle, m.Issue)
 		}
