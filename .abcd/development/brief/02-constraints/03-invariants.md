@@ -22,10 +22,15 @@ The following are non-negotiable invariants — any architectural choice that vi
    nothing on its own: implicit checks read only disk state; a fetch happens
    only when the user invokes a verb or flag whose documented meaning is that
    fetch; provisioning fetches only a manifest-named, pinned,
-   checksum-verified artifact. No version-discovery request exists anywhere
-   in abcd ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)).
-   One is admitted, by a standing yes the person gives on their own machine,
-   and no code makes it yet
+   checksum-verified artifact. No version-discovery request is made
+   implicitly ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)).
+   One verb's documented meaning includes one: an unattended drive, on the
+   yes the person gives at its start, asks the release origin for its latest
+   release, as described below
+   ([adr-2611062149324491](../../decisions/adrs/2611062149324491-an-unattended-process-replaces-its-own.md),
+   still proposed, which refines adr-38's second tier for that verb's meaning
+   alone). Another is admitted, by a standing yes the person gives on their
+   own machine, and no code makes it yet
    ([adr-2611251808065076](../../decisions/adrs/2611251808065076-abcd-asks-for-its-newest-release-on-a.md),
    which refines adr-38 for that request alone).
    Tier-1 paths are enforceable in the zero-network test harness.
@@ -243,6 +248,17 @@ The following are non-negotiable invariants — any architectural choice that vi
    The release is the one the running abcd was stamped as, or, in a source
    checkout of abcd, the newest release tag the checkout holds, read from
    disk; no version-discovery request is made.
+   A drive (`abcd drain --drive`) asks about releases only as its consent
+   screen names it, on the yes the person gives to that screen or types as
+   its scripted yes, and never when started with `--no-self-update`: at a
+   lane boundary, at most about once an hour, one request for the release
+   origin's latest release, and, for a newer stable release alone, the
+   release's binary checked against its `checksums.txt` and the build
+   provenance its release workflow signed, exactly as `abcd update` checks
+   a swap, before anything is staged
+   ([adr-2611062149324491](../../decisions/adrs/2611062149324491-an-unattended-process-replaces-its-own.md),
+   still proposed). A running binary the drive may not replace, a source
+   build among them, asks nothing.
    Inbound, abcd listens on a network only through the dashboard, only while
    someone has started it on purpose, and only for the people let in: it
    listens on this computer's own Tailscale addresses alone, never every
