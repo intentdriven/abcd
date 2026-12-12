@@ -161,6 +161,29 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"{ cat <<'EOF' >&1\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat <<'EOF' > /tmp/f > /dev/fd/1\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat <<'EOF' 1>/tmp/f \"x;\" | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF\n}",
+		// A reader whose output its redirections can still send to a pipe:
+		// a descriptor joined to it, a quoted or commented `>`, tee's own
+		// operand, a glob qualifier, zsh's =(…), and a substitution.
+		"cat <<'EOF' > /tmp/list 2>&1 | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"cat > /tmp/list <<'EOF' 2>&1 | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"cat <<'EOF' 1> /tmp/list 2>&1 | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"cat <<'EOF' > /tmp/list 2>&1 |& xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"cat <<'EOF' > /tmp/list 2>&1 | while read f; do cp /tmp/x \"$f\"; done\n@L@/state/matrix/r/run.json\nEOF",
+		"{ cat <<'EOF' > /tmp/a 2>&1 >&3\n@L@/state/matrix/r/run.json\nEOF\n} 3>&1 | xargs -I{} cp /tmp/x {}",
+		"{ cat <<'EOF' # > log\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"(cat - \"a >zz b\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n) | xargs -I{} cp /tmp/x {}",
+		"{ tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
+		"cat <<'EOF' > /tmp/a(N) | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"xargs -I{} cp /tmp/x {} < =(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)",
+		"(cat <<'EOF' 21>/tmp/zz\n@L@/state/matrix/r/run.json\nEOF\n) | xargs -I{} cp /tmp/x {}",
+		"VAR=$(node -e 'process.stdin.on(\"data\", d => process.stdout.write(d))' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n); cp /tmp/x \"$VAR\"",
+		"VAR=$(jq -r 'select(.a > .b) | .path' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n); cp /tmp/x \"$VAR\"",
+		"for f in $(ruby -e 'h = {1 => 2}; puts STDIN.read' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n); do cp /tmp/x \"$f\"; done",
+		"{ grep -v 'a > b c' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"VAR=`node -e 'process.stdin.on(\"data\", d => process.stdout.write(d))' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n`; cp /tmp/x \"$VAR\"",
+		"f() { node -e 'process.stdin.on(\"data\", d => process.stdout.write(d))' <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n}; cp /tmp/x \"$(f)\"",
+		"gawk --i=inplace '{print}' @L@/state/matrix/r/run.json",
+		"yq -y --in-place '.a = 1' @L@/state/matrix/r/run.json",
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
@@ -200,10 +223,18 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			"yq -i '.a = 1' config.yml",
 			"jq . a.json | sponge a.json",
 			"yq '.a' @L@/state/matrix/r/run.json",
-			"S=/tmp/s; cat > \"$S/s3.txt\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nsort \"$S/s3.txt\" | tee \"$OUT\"",
+			"find @L@/state/matrix -name '*.json' | xargs perl -ne 'print if /x/'",
+			"find @L@/state/matrix -name '*.json' -print0 | xargs -0 perl -ne 'print'",
+			"find @L@/state/matrix -name '*.json' | xargs perl -lane 'print $F[0]'",
+			"find @L@/state/matrix -name '*.json' | xargs ruby -ne 'print'",
+			"find @L@/state/matrix -name '*.json' | xargs yq '.a'",
+			"find @L@/state/matrix -name '*.json' | xargs -I{} perl -ne 'print' {}",
+			"cd @L@/state/matrix && ls | xargs perl -ne 'print'",
+			"Q=.a; yq \"$Q\" @L@/state/matrix/r/run.json",
+			"S=/tmp/s; cat > $S/s3.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nsort $S/s3.txt | tee \"$OUT\"",
 			"D=/tmp/s; cat > $D/f2.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -c run $D/f2.txt | tee \"$OUT\"",
 			"cat <<'EOF' > /tmp/s/t.py\nL = \"@L@/state/matrix/r/run.json\"\nEOF\npython3 /tmp/s/t.py | tee \"$LOG\"",
-			"{ cat <<'EOF' > /tmp/notes.md; } && ls | wc -l > \"$OUT\"\n@L@/state/matrix/r/run.json\nEOF",
+			"cat > notes.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | wc -l > \"$OUT\"",
 		}))
 		wantLabBlock(t, reg, corpusLines([]string{
 			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
