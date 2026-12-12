@@ -15,8 +15,9 @@ import (
 // list's seam; nothing here draws on a real terminal or reaches a service
 // other than the local fake.
 
-// scriptedSteps answers each step asked from answers, in order: a value, or
-// "<back>" for ESC. It keeps each step's id and the tree drawn above it.
+// scriptedSteps answers each step asked from answers, in order: a value,
+// "<back>" for ESC, or "<interrupt>" for Ctrl-C. It keeps each step's id and
+// the tree drawn above it.
 type scriptedSteps struct {
 	mu      sync.Mutex
 	answers []string
@@ -42,8 +43,11 @@ func scriptSteps(t *testing.T, answers ...string) *scriptedSteps {
 		}
 		v := s.answers[0]
 		s.answers = s.answers[1:]
-		if v == "<back>" {
+		switch v {
+		case "<back>":
 			return nil, ask.ErrBack
+		case "<interrupt>":
+			return nil, ask.ErrInterrupted
 		}
 		return []ask.Answer{{ID: id, Value: v}}, nil
 	}

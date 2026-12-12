@@ -1894,8 +1894,8 @@ value a flag gave with the flag beside it, and the step being asked in blue. A
 choice is the arrow-key list (↑↓ to move, ENTER to choose, typing to narrow,
 and a row to type another value), a text a typed line, the key hidden. ESC
 goes back to the step asked before, the later answers kept; at the first step
-asked it cancels, and nothing is written. ESC alone at the key paste goes
-back too. Escape sequences and control keys at the paste (an arrow key, the
+asked it cancels, and nothing is written. Ctrl-C at any step exits 130. ESC
+alone at the key paste goes back too. Escape sequences and control keys at the paste (an arrow key, the
 markers a terminal's bracketed-paste mode puts round a paste) are dropped, and
 Ctrl-U clears what was pasted. Going back past a verification that stored the
 key (ESC at the uses step, then further) takes back the provider block; a

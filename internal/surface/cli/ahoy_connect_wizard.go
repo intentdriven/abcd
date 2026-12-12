@@ -482,6 +482,12 @@ func (w *connectWizard) put(step string, a question.Ask) (string, error) {
 		Mode: summaryFrame(cmd.ErrOrStderr(), false).Mode, ASCII: !term.UTF8Locale(os.Getenv), Roots: w.r.req.Roots,
 		Above: w.above(step), Back: true, Erase: true, Fresh: true}, a)
 	switch {
+	case errors.Is(err, ask.ErrInterrupted):
+		// Ctrl-C at a step's list is an interrupt, as at the paste and the
+		// model list: 130 with no code. After a verification stored the key
+		// and its block was taken back, run says so in place of "nothing
+		// was written".
+		return "", exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted; nothing was written")
 	case err != nil:
 		return "", err
 	case len(got) != 1 || got[0].Later:

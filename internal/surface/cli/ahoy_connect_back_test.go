@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/spf13/cobra"
@@ -205,4 +207,63 @@ func TestConnectGoingBackFromTheUsesLeavesOtherRoutes(t *testing.T) {
 	if cfg := machineConfig(t); !strings.Contains(cfg, `"custom-agent": "example/vendor/coder-small"`) {
 		t.Errorf("going back from the uses removed a route the run did not write:\n%s", cfg)
 	}
+}
+
+// TestConnectInterruptAtAStepListExits130 (ruthless review of f169b2efe,
+// note 1): Ctrl-C at a step's list (here "Which service?", and where the
+// key lives) is an interrupt, as at the paste and the model list: exit 130
+// with no refusal code. At the first step nothing was written and it says
+// so; after a verification stored the key and going back took its block
+// back, it says the key stays stored under its name and names abcd ahoy
+// credential, as commands/ahoy.md says.
+func TestConnectInterruptAtAStepListExits130(t *testing.T) {
+	t.Run("at the first step", func(t *testing.T) {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		f := atTerminal(t, "sk-wizard-test-key-0123456789", nil)
+		fakeConnectSeams(t, nil)
+		s := scriptSteps(t, "<interrupt>")
+		_, stderr, err, code := runConnect(t, "")
+		var ee *exitError
+		if code != ask.ExitInterrupted || !errors.As(err, &ee) || ee.ref != refusal.None {
+			t.Fatalf("Ctrl-C at the first step: %v (exit %d); want exit 130 with no code\n%s", err, code, stderr)
+		}
+		if !strings.Contains(err.Error(), "interrupted") || !strings.Contains(err.Error(), "nothing was written") ||
+			strings.Join(s.asked, ",") != "kind" || f.reads != 0 || machineConfig(t) != "" {
+			t.Errorf("Ctrl-C at the first step: %v, asked %v, %d read(s), config %q", err, s.asked, f.reads, machineConfig(t))
+		}
+	})
+	t.Run("after the block was taken back", func(t *testing.T) {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		svc := newListingService(t, []string{"vendor/coder-small"}, 200)
+		picks := 0
+		f := atTerminal(t, "", func(ids []string) (string, error) {
+			picks++
+			if picks == 1 {
+				return ids[0], nil
+			}
+			return "", ask.ErrBack
+		})
+		// The key is stored by the verification; ESC at the uses takes the
+		// block back, ESC at the model list and at the paste asked again
+		// go back to where the key lives, and Ctrl-C there ends the run.
+		pastes(t, f, "sk-stays-stored-0123456789", term.ErrBack)
+		connectChooseUses = func(*cobra.Command, []string, string, []oracle.Use, []string) ([]string, error) {
+			return nil, ask.ErrBack
+		}
+		s := scriptSteps(t, "abcd", "<interrupt>")
+		_, stderr, err, code := runConnect(t, "", "example", "--base-url", svc.base())
+		var ee *exitError
+		if code != ask.ExitInterrupted || !errors.As(err, &ee) || ee.ref != refusal.None {
+			t.Fatalf("Ctrl-C after the block was taken back: %v (exit %d); want exit 130 with no code\n%s", err, code, stderr)
+		}
+		if got := strings.Join(s.asked, ","); got != "home,home" {
+			t.Errorf("asked %s; want where the key lives, then again after going back", got)
+		}
+		if said := err.Error(); strings.Contains(said, "nothing was written") || !strings.Contains(said, "the key stays stored under example") ||
+			!strings.Contains(said, "abcd ahoy credential example") {
+			t.Errorf("Ctrl-C after the key was stored says: %s", said)
+		}
+	})
 }
