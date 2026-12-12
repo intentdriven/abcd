@@ -2,6 +2,12 @@
   "format_version": 1,
   "codes": [
     {
+      "code": "ahoy/connect-refused"
+    },
+    {
+      "code": "ahoy/use-outside-a-terminal"
+    },
+    {
       "code": "announce/invalid-request"
     },
     {

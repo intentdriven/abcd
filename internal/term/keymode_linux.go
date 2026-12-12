@@ -80,6 +80,14 @@ func sessionOf(pid int) (int, error) {
 	return int(sid), nil
 }
 
+// waitAttrs is a with a read that returns after at most a tenth of a second
+// when nothing arrives (VMIN 0, VTIME 1): the escape wait.
+func waitAttrs(a termAttrs) termAttrs {
+	a.Cc[syscall.VMIN] = 0
+	a.Cc[syscall.VTIME] = 1
+	return a
+}
+
 // tcflsh is the TCFLSH request on the release targets (amd64 and arm64);
 // the syscall package names it for arm64 alone.
 // 0x540B is right for amd64, 386, arm and arm64; mips, ppc64, sparc and alpha use another.

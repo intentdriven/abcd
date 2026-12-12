@@ -254,6 +254,13 @@
           "type": "bool",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "use",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },

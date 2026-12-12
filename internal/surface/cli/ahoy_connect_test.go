@@ -116,8 +116,10 @@ func TestAhoyConnectVerifiesThenWrites(t *testing.T) {
 	if calls.Load() != 1 || auth.Load() != "Bearer "+connectKey {
 		t.Fatalf("verification: %d call(s), auth %v", calls.Load(), auth.Load())
 	}
-	for _, want := range []string{"typesafe/jev-1.13-20260915", abcdhome.Display("credentials.json"), abcdhome.Display("config.json"), "DR5",
-		`= "openrouter/typesafe/jev-1.13" in ` + abcdhome.Display("config.json")} {
+	// The end screen is short (iss-2612111654587344): what is ready, what
+	// answered, and how to give the provider its uses; the routing advice
+	// it once printed is the uses step now, and --json keeps the rest.
+	for _, want := range []string{"openrouter is ready", "typesafe/jev-1.13 answered in", "--use readings,drain"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("ahoy connect does not say %q:\n%s", want, out)
 		}
@@ -148,10 +150,9 @@ func TestAhoyConnectVerifiesThenWrites(t *testing.T) {
 }
 
 // TestAhoyConnectKeylessOffersBothFiles: a provider that takes no key spends
-// no key, so a role's route to it may sit in the repository's file or the
-// machine's, and the advice names both. A judgement type is offered the shadow
-// spelling, which both files honour, and told that the bare spelling turns the
-// type on only from the machine's file, the person's own.
+// no key, so it may take the uses a keyed provider cannot (intent audits), and
+// its end screen offers them; the uses are written to the machine's file
+// alone, and the repository's file is never offered.
 func TestAhoyConnectKeylessOffersBothFiles(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -163,17 +164,13 @@ func TestAhoyConnectKeylessOffersBothFiles(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("ahoy connect made %d call(s):\n%s", calls.Load(), out)
 	}
-	for _, want := range []string{
-		`oracle.roles.<agent> = "local/qwen/qwen3-8b" in .abcd/config.json or ` + abcdhome.Display("config.json"),
-		`oracle.judgements.<type> = "shadow:local/qwen/qwen3-8b" in either file`,
-		`turns the type on only from ` + abcdhome.Display("config.json"),
-	} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("ahoy connect does not say %q:\n%s", want, out)
-		}
+	// A keyless provider is offered the uses a keyed one cannot take: its
+	// end screen's example names intent audits.
+	if !strings.Contains(string(out), "--use readings,audits") {
+		t.Errorf("a keyless provider's end screen does not offer its uses:\n%s", out)
 	}
-	if strings.Contains(string(out), `oracle.judgements.<type> = "local/qwen/qwen3-8b" in .abcd/config.json`) {
-		t.Errorf("ahoy connect offers the repository's file a judgement route that turns the type on:\n%s", out)
+	if strings.Contains(string(out), `in .abcd/config.json`) {
+		t.Errorf("ahoy connect offers the repository's file a route:\n%s", out)
 	}
 }
 
@@ -376,9 +373,14 @@ func TestAhoyConnectSaysItTurnedStreamUsageOff(t *testing.T) {
 	var v struct {
 		StreamUsage *bool  `json:"stream_usage"`
 		Note        string `json:"stream_usage_note"`
+		Dispatch    string `json:"dispatch"`
 	}
 	if err := json.Unmarshal(jout, &v); err != nil || v.StreamUsage == nil || *v.StreamUsage || v.Note == "" {
 		t.Fatalf("--json = %s (%v)", jout, err)
+	}
+	// The JSON keeps the routing note the short end screen leaves out.
+	if v.Dispatch != dispatchNote {
+		t.Errorf("--json dispatch = %q, want the routing note", v.Dispatch)
 	}
 }
 
@@ -392,8 +394,8 @@ func TestAhoyConnectTakesStreamUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ahoy connect: %v\n%s", err, out)
 	}
-	if calls.Load() != 1 || !strings.Contains(string(out), "stream_usage: false") {
-		t.Fatalf("ahoy connect (%d call(s)):\n%s", calls.Load(), out)
+	if calls.Load() != 1 || !strings.Contains(string(out), "stream_usage: false, as given") {
+		t.Fatalf("ahoy connect (%d call(s)), want the end screen to say stream_usage is false as given:\n%s", calls.Load(), out)
 	}
 	raw, _ := os.ReadFile(abcdhome.Path(os.Getenv("HOME"), "config.json"))
 	if !strings.Contains(string(raw), `"stream_usage": false`) {

@@ -129,7 +129,7 @@ func TestAhoyConnectVertexDerivesTheAddressAndWrites(t *testing.T) {
 	if v.key.Load() != vertexConnectKey || v.auth.Load() != "" {
 		t.Fatal("the key did not travel in x-goog-api-key alone")
 	}
-	for _, want := range []string{"api vertex", "gemini-2.5-flash-001", abcdhome.Display("credentials.json"), abcdhome.Display("config.json")} {
+	for _, want := range []string{"work-gemini is ready", "gemini-2.5-flash answered in"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("ahoy connect does not say %q:\n%s", want, out)
 		}
@@ -192,12 +192,14 @@ func TestAhoyConnectVertexRefusedWritesNothing(t *testing.T) {
 // input, each is refused with exit 2 before the key is asked for and before
 // any call.
 func TestAhoyConnectVertexRefusalsComeBeforeTheKey(t *testing.T) {
+	// A vertex setup with no model is not refused at a terminal: the model
+	// is typed there (TestAhoyConnectVertexOffATerminalOffersNoPicker keeps
+	// the refusal off one).
 	for _, tc := range []struct {
 		name string
 		args []string
 		want string
 	}{
-		{"no model", []string{"--api", "vertex", "--project", "my-proj-1", "--home", "abcd"}, "name a model with --model"},
 		{"base url and project", []string{"--api", "vertex", "--base-url", "BASE", "--project", "my-proj-1", "--model", "gemini-2.5-flash", "--home", "abcd"}, "never both"},
 		{"base url and location", []string{"--api", "vertex", "--base-url", "BASE", "--location", "global", "--model", "gemini-2.5-flash", "--home", "abcd"}, "never both"},
 		{"home none", []string{"--api", "vertex", "--project", "my-proj-1", "--model", "gemini-2.5-flash", "--home", "none"}, "never none"},

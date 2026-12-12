@@ -18,8 +18,10 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
+	"github.com/intentdriven/abcd/internal/term"
 	"github.com/spf13/cobra"
 )
 
@@ -38,14 +40,27 @@ type terminalFake struct {
 	reads    int
 	offered  [][]string
 	pickHost string
+	// above is the screen drawn above each pick, when the setup draws one.
+	above []string
 }
 
 func atTerminal(t *testing.T, key string, pick func([]string) (string, error)) *terminalFake {
 	t.Helper()
 	f := &terminalFake{}
 	oldIs, oldRead, oldPick := connectIsTerminal, connectReadHidden, connectPick
-	t.Cleanup(func() { connectIsTerminal, connectReadHidden, connectPick = oldIs, oldRead, oldPick })
+	oldUses, oldBack, oldSaved := connectChooseUses, connectBackOrDone, connectSavedKey
+	t.Cleanup(func() {
+		connectIsTerminal, connectReadHidden, connectPick = oldIs, oldRead, oldPick
+		connectChooseUses, connectBackOrDone, connectSavedKey = oldUses, oldBack, oldSaved
+	})
 	connectIsTerminal = func(any) bool { return true }
+	// No test reads the real keychain: nothing is saved there unless the
+	// test says so.
+	connectSavedKey = func(string, string) (string, bool) { return "", false }
+	// The uses step answers nothing yet, and the end screen is left with
+	// ENTER, unless the test sets its own (fakeConnectSeams).
+	connectChooseUses = func(*cobra.Command, []string, string, []oracle.Use, []string) ([]string, error) { return nil, nil }
+	connectBackOrDone = func(*cobra.Command) (bool, error) { return false, nil }
 	connectReadHidden = func(in io.Reader, out io.Writer) (string, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -53,11 +68,14 @@ func atTerminal(t *testing.T, key string, pick func([]string) (string, error)) *
 		return key, nil
 	}
 	if pick != nil {
-		connectPick = func(_ *cobra.Command, _ layered.Roots, baseURL string) func(context.Context, []string) (string, error) {
+		connectPick = func(_ *cobra.Command, _ layered.Roots, baseURL string, above func() []string) func(context.Context, []string) (string, error) {
 			return func(_ context.Context, ids []string) (string, error) {
 				f.mu.Lock()
 				f.offered = append(f.offered, append([]string(nil), ids...))
 				f.pickHost = baseURL
+				if above != nil {
+					f.above = append(f.above, strings.Join(above(), "\n"))
+				}
 				f.mu.Unlock()
 				return pick(ids)
 			}
@@ -74,6 +92,8 @@ type listingService struct {
 	srv      *httptest.Server
 	ids      []string
 	chatCode int
+	// refuse is a key whose listing is answered 403.
+	refuse string
 
 	mu        sync.Mutex
 	listAuth  []string
@@ -100,6 +120,10 @@ func newListingService(t *testing.T, ids []string, chatCode int) *listingService
 			s.listAuth = append(s.listAuth, auth)
 			if auth == "" {
 				echo(http.StatusUnauthorized)
+				return
+			}
+			if s.refuse != "" && auth == "Bearer "+s.refuse {
+				echo(http.StatusForbidden)
 				return
 			}
 			data := make([]map[string]string, len(s.ids))
@@ -184,15 +208,26 @@ func TestConnectReadsTheKeyHidden(t *testing.T) {
 			base, calls, auth := fakeProvider(t, 200, completionReply("typesafe/jev-1.13"))
 			if home == "keychain" {
 				// The verification is refused, so the run never reaches the
-				// platform keychain: what is held here is the read.
+				// platform keychain: what is held here is the read. The
+				// refusal asks for the key again, and that paste is
+				// interrupted.
 				base, calls, auth = fakeProvider(t, 401, `{"error":{"message":"refused"}}`)
+				connectReadHidden = func(io.Reader, io.Writer) (string, error) {
+					fake.mu.Lock()
+					defer fake.mu.Unlock()
+					fake.reads++
+					if fake.reads > 1 {
+						return "", term.ErrInterrupted
+					}
+					return connectKey, nil
+				}
 			}
 			stdout, stderr, err, _ := runConnect(t, "a-piped-value-that-is-not-read\n", "openrouter",
 				"--base-url", base, "--model", "typesafe/jev-1.13", "--home", home)
-			if fake.reads != 1 {
-				t.Fatalf("the hidden reader was called %d time(s), want once", fake.reads)
+			if want := map[string]int{"abcd": 1, "keychain": 2}[home]; fake.reads != want {
+				t.Fatalf("the hidden reader was called %d time(s), want %d", fake.reads, want)
 			}
-			if !strings.Contains(stderr, "Paste the key for openrouter and press Enter. It is not shown.") {
+			if !strings.Contains(stderr, "Paste the key for openrouter") || !strings.Contains(stderr, "It is never shown.") {
 				t.Errorf("no prompt line on stderr:\n%s", stderr)
 			}
 			if calls.Load() != 1 || auth.Load() != "Bearer "+connectKey {
@@ -263,7 +298,7 @@ func TestConnectPicksAfterAKeyedListing(t *testing.T) {
 	if !strings.Contains(string(raw), `"vendor/coder-small"`) || strings.Contains(string(raw), "coder-large") {
 		t.Fatalf("the provider block does not hold the model picked:\n%s", raw)
 	}
-	for _, want := range []string{"wrote: " + abcdhome.Display("credentials.json"), "wrote: " + abcdhome.Display("config.json"), `"example/vendor/coder-small"`} {
+	for _, want := range []string{"example is ready", "vendor/coder-small answered in"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("the result does not say %q:\n%s", want, stdout)
 		}

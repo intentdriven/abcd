@@ -3,6 +3,7 @@
 package term
 
 import (
+	"os"
 	"runtime"
 	"testing"
 	"time"
@@ -68,5 +69,51 @@ func TestFlushInputDiscardsWhatWasTypedAhead(t *testing.T) {
 func TestFlushInputRefusesOffATerminal(t *testing.T) {
 	if FlushInput(nil) == nil {
 		t.Error("a flush of no file was granted")
+	}
+}
+
+// DiscardInput drops what the terminal holds unread, as FlushInput does, and
+// leaves alone what FlushInput refuses: no file and a descriptor that is not
+// a terminal answer nil.
+func TestDiscardInputDropsTypeAheadAndLeavesANonTerminalAlone(t *testing.T) {
+	p := ptytest.Open(t, 80, 24)
+	if _, err := p.Master.Write([]byte("y\n")); err != nil {
+		t.Fatal(err)
+	}
+	pending := func() int {
+		var n int
+		if err := withFd(p.Terminal, func(fd int) error {
+			var err error
+			n, err = inputPending(fd)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for end := time.Now().Add(5 * time.Second); pending() == 0; {
+		if time.Now().After(end) {
+			t.Fatal("the typed-ahead line never reached the terminal")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := DiscardInput(p.Terminal); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	if n := pending(); n != 0 {
+		t.Fatalf("after the discard the terminal still holds %d bytes", n)
+	}
+
+	if err := DiscardInput(nil); err != nil {
+		t.Errorf("a discard of no file: %v, want nil", err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if err := DiscardInput(r); err != nil {
+		t.Errorf("a discard of a pipe: %v, want nil", err)
 	}
 }

@@ -251,8 +251,8 @@ func TestListModelsNamesWhyThereIsNoList(t *testing.T) {
 		f := newFake(t, status(code, `forbidden`))
 		_, err := mustClient(t, f.base(), "sk-given").Models(context.Background(), nil)
 		le := listError(t, err)
-		if !le.NeedsKey || strings.Contains(le.Reason, "only for a key") || !strings.Contains(le.Reason, "refused the key") {
-			t.Fatalf("HTTP %d with a key: ListError = %+v, want NeedsKey and a reason saying the key was refused", code, le)
+		if !le.NeedsKey || le.Status != code || strings.Contains(le.Reason, "only for a key") || !strings.Contains(le.Reason, "refused the key") {
+			t.Fatalf("HTTP %d with a key: ListError = %+v, want NeedsKey, the status and a reason saying the key was refused", code, le)
 		}
 		if strings.Contains(err.Error(), "sk-given") {
 			t.Fatalf("HTTP %d with a key: the error carries the key: %q", code, err.Error())
@@ -369,5 +369,27 @@ func TestListModelsReadsTheKeptIdsTogetherAfterKeep(t *testing.T) {
 	_, err = mustClient(t, g.base(), "").Models(context.Background(), func(string) bool { return false })
 	if le := listError(t, err); !strings.Contains(le.Reason, "listed no usable models (3 ") {
 		t.Fatalf("a keep refusing every id: %+v", le)
+	}
+}
+
+// TestListModelsKeepsAModelWhoseArchitectureItCannotRead: a list that says
+// what a model puts out, and says it is not text, leaves the model out; an
+// architecture field abcd cannot read (not an object) says nothing, so the
+// model is kept rather than every model dropped.
+func TestListModelsKeepsAModelWhoseArchitectureItCannotRead(t *testing.T) {
+	body := `{"object":"list","data":[` +
+		`{"id":"vendor/odd-arch","architecture":"text->text"},` +
+		`{"id":"vendor/image-only","architecture":{"output_modalities":["image"]}},` +
+		`{"id":"vendor/plain"}]}`
+	f := newFake(t, func(w http.ResponseWriter, _ *http.Request, _ map[string]json.RawMessage) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, body)
+	})
+	got, err := mustClient(t, f.base(), "sk-given").Models(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Models: %v", err)
+	}
+	if strings.Join(got.IDs, ",") != "vendor/odd-arch,vendor/plain" || got.NotText != 1 {
+		t.Fatalf("kept %v, %d not text; want the unreadable architecture kept and the image model left out", got.IDs, got.NotText)
 	}
 }

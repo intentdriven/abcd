@@ -255,11 +255,7 @@ func TestAVertexSetupIsRefusedBeforeTheKey(t *testing.T) {
 		edit func(*ConnectRequest)
 		want string
 	}{
-		"no model": {func(r *ConnectRequest) { r.Models = nil }, "name a model"},
-		"no model, picking": {func(r *ConnectRequest) {
-			r.Models = nil
-			r.Pick = func(context.Context, []string) (string, error) { return "", nil }
-		}, "name a model"},
+		"no model":             {func(r *ConnectRequest) { r.Models = nil }, "name a model"},
 		"base url and project": {func(r *ConnectRequest) { r.BaseURL = "https://aiplatform.googleapis.com/v1" }, "never both"},
 		"base url and location": {func(r *ConnectRequest) {
 			r.Project, r.Location, r.BaseURL = "", "global", "https://aiplatform.googleapis.com/v1"
@@ -284,6 +280,14 @@ func TestAVertexSetupIsRefusedBeforeTheKey(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: CheckConnect = %v, want %q", name, err, tc.want)
 		}
+	}
+	// With a way to pick (a terminal), no model is not refused: the kind
+	// lists none for a key, so the model is typed there.
+	req := vertexConnectReq(f, "")
+	req.Key, req.Models = "", nil
+	req.Pick = func(context.Context, []string) (string, error) { return "", nil }
+	if err := CheckConnect(req); err != nil {
+		t.Errorf("no model, picking: CheckConnect = %v, want the setup admitted", err)
 	}
 }
 

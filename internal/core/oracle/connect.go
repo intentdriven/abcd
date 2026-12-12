@@ -53,6 +53,9 @@ const (
 	KeyHomeNone = "none"
 )
 
+// ValidProviderName reports whether name may name a provider block.
+func ValidProviderName(name string) bool { return providerNameRe.MatchString(name) && name != Harness }
+
 // KeyHomes returns the homes in the order the setup offers them.
 func KeyHomes() []string { return append(credential.Homes(), KeyHomeNone) }
 
@@ -80,6 +83,10 @@ type ConnectRequest struct {
 	KeyName string
 	// Key is the value, for the abcd and keychain homes. It is never echoed.
 	Key string
+	// ReplaceKey lets the verified Key replace the keychain's item for
+	// KeyName (credential.Choice.Replace): set only on the person's yes at
+	// their own terminal, after the item's value was refused.
+	ReplaceKey bool
 	// Pointer is where the key is, for the external home.
 	Pointer credential.Pointer
 	// Timeout bounds the verification call; 0 keeps its own short bound.
@@ -90,9 +97,62 @@ type ConnectRequest struct {
 	// refusal of that (HTTP 400 or 422) has the verification asked once more
 	// without it, writing false when that succeeds.
 	StreamUsage *bool
-	// Pick, when Models is empty, chooses one model from the listed ids.
-	// Connect calls it after listing with the key it holds; nil refuses as today.
+	// Pick, when Models is empty, chooses one model from the listed ids,
+	// newest first (newestFirst). Connect calls it after listing with the key
+	// it holds; nil refuses as today. A kind that cannot list its models
+	// (vertex with an API key) calls it with no ids, for a typed name.
 	Pick func(ctx context.Context, listed []string) (string, error)
+	// Progress, when set, is told what the setup is waiting on (the listing,
+	// the verification call) before it waits, and the function it returns
+	// is called when the wait ends: a terminal's spinner.
+	Progress func(what string) (done func())
+}
+
+// VerifyError is a verification call the service refused: the model asked,
+// the address, and the status it answered, so a front door at a terminal can
+// ask again for the model a 404 names or the key a 401 or 403 refuses,
+// keeping every other answer. Nothing was written.
+type VerifyError struct {
+	Model   string
+	BaseURL string
+	// Status is the HTTP status, 0 when the call got none.
+	Status int
+	// KeyRefused is a refusal of the key (401, 403, or Google's 400 naming
+	// the key invalid).
+	KeyRefused bool
+	// Said is the service's own reason for the refusal, scrubbed, "" when
+	// it gave none that could be quoted.
+	Said string
+	err  error
+}
+
+func (e *VerifyError) Error() string { return e.err.Error() }
+func (e *VerifyError) Unwrap() error { return e.err }
+
+// ModelNotFound reports whether the service answered that the model asked is
+// not there (HTTP 404).
+func (e *VerifyError) ModelNotFound() bool { return e.Status == 404 }
+
+// verifyError wraps a failed setup's error as a VerifyError when the
+// verification call answered a status, and returns it as it is otherwise.
+func verifyError(err error, req ConnectRequest) error {
+	st, ok := modelapi.Status(err)
+	if !ok {
+		return err
+	}
+	keyRefused := st.KeyRefused || st.Code == 401 || st.Code == 403
+	return &VerifyError{Model: req.Models[0], BaseURL: req.BaseURL, Status: st.Code, KeyRefused: keyRefused, Said: st.Said, err: err}
+}
+
+// progress starts the wait what on req's Progress, and returns its end.
+func (req ConnectRequest) progress(what string) func() {
+	if req.Progress == nil {
+		return func() {}
+	}
+	if done := req.Progress(what); done != nil {
+		return done
+	}
+	return func() {}
 }
 
 // ConnectResult is what the setup did. It never carries the key.
@@ -114,6 +174,8 @@ type ConnectResult struct {
 	// setup chose it itself, after the server refused the field; "" when it
 	// did not.
 	StreamUsageNote string `json:"stream_usage_note,omitempty"`
+	// AnsweredIn is how long the verification call took, in milliseconds.
+	AnsweredIn int64 `json:"answered_ms"`
 	// Wrote names each file written, in the tilde form.
 	Wrote []string `json:"wrote"`
 	// Diagnostics are the configuration read's non-fatal reports (APIConfig's),
@@ -179,20 +241,29 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	var fellBack bool
 	svc := providerService(Provider{Name: req.Provider, API: req.API, BaseURL: req.BaseURL, Key: req.KeyName, Models: req.Models, StreamUsage: req.StreamUsage},
 		cfg.denylist, &res.Verified, &fellBack, opts...)
+	verify := svc.Verify
+	svc.Verify = func(ctx context.Context, key string) error {
+		done := req.progress("asking " + req.Models[0] + " for 16 tokens")
+		start := time.Now()
+		err := verify(ctx, key)
+		res.AnsweredIn = time.Since(start).Milliseconds()
+		done()
+		return err
+	}
 	block := map[string]any{"base_url": req.BaseURL, "models": req.Models}
 	if req.API != "" {
 		block["api"] = req.API
 	}
 	if req.Home == KeyHomeNone {
 		if err := svc.Verify(ctx, ""); err != nil {
-			return ConnectResult{}, fmt.Errorf("%w; the verification call failed, so nothing was written", err)
+			return ConnectResult{}, verifyError(fmt.Errorf("%w; the verification call failed, so nothing was written", err), req)
 		}
 	} else {
 		// The store's walkthrough refuses a key it cannot keep before the
 		// call, so a setup that cannot store its key is never billed for.
-		walked, err := credential.Walk(ctx, req.Roots.Home, svc, credential.Choice{Home: req.Home, Value: req.Key, Pointer: req.Pointer})
+		walked, err := credential.Walk(ctx, req.Roots.Home, svc, credential.Choice{Home: req.Home, Value: req.Key, Pointer: req.Pointer, Replace: req.ReplaceKey})
 		if err != nil {
-			return ConnectResult{}, fmt.Errorf("oracle adapter: %w", err)
+			return ConnectResult{}, verifyError(fmt.Errorf("oracle adapter: %w", err), req)
 		}
 		res.KeyName = req.KeyName
 		block["key"] = req.KeyName
@@ -283,7 +354,7 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	case req.Provider == Harness:
 		return fmt.Errorf("oracle adapter: %q names the host's own leg and is reserved", Harness)
 	}
-	k, err := connectKind(req)
+	k, err := connectKind(req, picking)
 	if err != nil {
 		return err
 	}
@@ -347,7 +418,7 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 // read as global) unless it gives a gateway's base URL instead, never both;
 // it names its model, since the kind lists none; it keeps its key in a home,
 // since Vertex is reached with an API key; and it sets no stream_usage.
-func connectKind(req *ConnectRequest) (kind, error) {
+func connectKind(req *ConnectRequest, picking bool) (kind, error) {
 	k, err := kindNamed(req.API)
 	if err != nil {
 		return kind{}, fmt.Errorf("oracle adapter: %w", err)
@@ -375,8 +446,8 @@ func connectKind(req *ConnectRequest) (kind, error) {
 		req.BaseURL = base
 	}
 	switch {
-	case len(req.Models) == 0:
-		return kind{}, fmt.Errorf("oracle adapter: a block of api %s cannot list its service's models, so name a model with --model; the first is the one the verification asks", k.Name)
+	case len(req.Models) == 0 && !picking:
+		return kind{}, fmt.Errorf("oracle adapter: a block of api %s cannot list its service's models, so name a model with --model, or run the command in a terminal to type one; the first is the one the verification asks", k.Name)
 	case req.Home == KeyHomeNone:
 		return kind{}, fmt.Errorf("oracle adapter: a block of api %s is reached with an API key, so the key's home is external, abcd or keychain, never none", k.Name)
 	case req.StreamUsage != nil:
@@ -429,7 +500,7 @@ func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, op
 		}
 		key = v
 	}
-	p := Provider{Name: req.Provider, BaseURL: req.BaseURL, Key: req.KeyName, StreamUsage: req.StreamUsage}
+	p := Provider{Name: req.Provider, API: req.API, BaseURL: req.BaseURL, Key: req.KeyName, StreamUsage: req.StreamUsage}
 	k, err := kindOf(p)
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: %w; nothing was written", req.Provider, err)
@@ -440,21 +511,41 @@ func pickModel(ctx context.Context, req ConnectRequest, denylist []DenyEntry, op
 	}
 	lister, ok := client.(modelLister)
 	if !ok {
-		return "", fmt.Errorf("oracle adapter: provider %s: its api kind %s cannot list models; name a model with --model, and nothing was written",
-			req.Provider, k.Name)
+		// A kind that lists no models for its key (Vertex with an API key:
+		// express mode documents generateContent, streamGenerateContent and
+		// countTokens alone) is asked for a typed name, held to the kind's
+		// own model check and the denylist.
+		picked, err := req.Pick(ctx, nil)
+		if err != nil {
+			return "", fmt.Errorf("oracle adapter: provider %s: no model was named (%w), so nothing was written", req.Provider, err)
+		}
+		if !k.ValidModel(picked) {
+			return "", fmt.Errorf("oracle adapter: provider %s: %q is not a model identifier a block of api %s lists, so nothing was written",
+				req.Provider, layered.BoundKey(picked), k.Name)
+		}
+		return picked, nil
 	}
 	// Only the ids validModel admits and the denylist does not refuse are
 	// kept, and the adapter reads the key split across adjacent ids in what
 	// is kept, so the ids it checks are the ids offered.
+	done := req.progress("asking " + req.Provider + " which models it serves")
 	listing, err := lister.Models(ctx, func(id string) bool {
 		_, denied := Denied(denylist, id)
 		return validModel(id) && !denied
 	})
+	done()
+	var le *openaiapi.ListError
+	if errors.As(err, &le) && le.NeedsKey && key != "" {
+		// The key it holds was refused (401 or 403): the same refusal as
+		// the verification's, so a terminal asks for the key again.
+		return "", &VerifyError{BaseURL: req.BaseURL, Status: le.Status, KeyRefused: true,
+			err: fmt.Errorf("oracle adapter: provider %s: the model list could not be read, since it refused the key: %w; nothing was written", req.Provider, err)}
+	}
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: the model list could not be read: %w; name a model with --model, and nothing was written",
 			req.Provider, err)
 	}
-	offered := listing.IDs
+	offered := newestFirst(listing.IDs, listing.Created)
 	picked, err := req.Pick(ctx, offered)
 	if err != nil {
 		return "", fmt.Errorf("oracle adapter: provider %s: no model was picked (%w), so nothing was written", req.Provider, err)
@@ -481,6 +572,44 @@ var configLockTimeout = 5 * time.Second
 // setups never lose each other's blocks, and a block another setup wrote
 // after this one's check is refused rather than replaced.
 func writeProviderBlock(home, name string, block map[string]any) error {
+	return editMachineOracle(home, providerBlockEdit(name, block))
+}
+
+// writeProviderBlockLocked is the provider block's write under a lock the
+// caller holds, through dir.
+func writeProviderBlockLocked(home string, dir *os.Root, name string, block map[string]any) error {
+	return editMachineOracleLocked(home, dir, providerBlockEdit(name, block))
+}
+
+// providerBlockEdit sets oracle.api.<name> to block, refusing a name the file
+// already holds.
+func providerBlockEdit(name string, block map[string]any) func(string, map[string]json.RawMessage) error {
+	return func(origin string, oracleObj map[string]json.RawMessage) error {
+		api := map[string]json.RawMessage{}
+		if v, ok := oracleObj["api"]; ok {
+			if err := json.Unmarshal(v, &api); err != nil || api == nil {
+				return fmt.Errorf("oracle adapter: %s: oracle.api is not an object, so the provider block was not written", origin)
+			}
+		}
+		if _, exists := api[name]; exists {
+			return fmt.Errorf("oracle adapter: provider %s is already configured in %s; "+
+				"abcd never replaces a block unasked, so edit or remove it there to change it", name, origin)
+		}
+		enc, err := json.Marshal(block)
+		if err != nil {
+			return err
+		}
+		api[name] = enc
+		oracleObj["api"], err = json.Marshal(api)
+		return err
+	}
+}
+
+// editMachineOracle changes the oracle object of ~/.abcd.noindex/config.json
+// through edit, keeping every other key, written atomically at mode 0600
+// under the file's lock: the provider block's write and the routes a setup
+// writes for its uses (uses.go) are both made through it.
+func editMachineOracle(home string, edit func(origin string, oracleObj map[string]json.RawMessage) error) error {
 	origin := layered.Config.MachineOrigin()
 	rel := abcdhome.Rel(layered.Config.MachineRel)
 	// The machine layer refuses a file behind a symlinked ~/.abcd.noindex, so a block
@@ -499,7 +628,7 @@ func writeProviderBlock(home, name string, block map[string]any) error {
 	}
 	defer dir.Close()
 	err = fsutil.WithFileLockIn(dir, configLockFileName, configLockTimeout, func() error {
-		return writeProviderBlockLocked(home, dir, name, block)
+		return editMachineOracleLocked(home, dir, edit)
 	})
 	switch {
 	case errors.Is(err, fsutil.ErrLockContention):
@@ -512,9 +641,9 @@ func writeProviderBlock(home, name string, block map[string]any) error {
 	return err
 }
 
-// writeProviderBlockLocked is writeProviderBlock's read, change and write,
-// run under the file's lock.
-func writeProviderBlockLocked(home string, dir *os.Root, name string, block map[string]any) error {
+// editMachineOracleLocked is editMachineOracle's read, change and write, run
+// under the file's lock.
+func editMachineOracleLocked(home string, dir *os.Root, edit func(origin string, oracleObj map[string]json.RawMessage) error) error {
 	origin := layered.Config.MachineOrigin()
 	rel := abcdhome.Rel(layered.Config.MachineRel)
 	root := map[string]json.RawMessage{}
@@ -545,22 +674,7 @@ func writeProviderBlockLocked(home string, dir *os.Root, name string, block map[
 			return fmt.Errorf("oracle adapter: %s: oracle is not an object, so the provider block was not written", origin)
 		}
 	}
-	api := map[string]json.RawMessage{}
-	if v, ok := oracleObj["api"]; ok {
-		if err := json.Unmarshal(v, &api); err != nil || api == nil {
-			return fmt.Errorf("oracle adapter: %s: oracle.api is not an object, so the provider block was not written", origin)
-		}
-	}
-	if _, exists := api[name]; exists {
-		return fmt.Errorf("oracle adapter: provider %s is already configured in %s; "+
-			"abcd never replaces a block unasked, so edit or remove it there to change it", name, origin)
-	}
-	enc, err := json.Marshal(block)
-	if err != nil {
-		return err
-	}
-	api[name] = enc
-	if oracleObj["api"], err = json.Marshal(api); err != nil {
+	if err := edit(origin, oracleObj); err != nil {
 		return err
 	}
 	if root["oracle"], err = json.Marshal(oracleObj); err != nil {

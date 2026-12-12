@@ -76,6 +76,11 @@ type Choice struct {
 	Home    string
 	Value   string
 	Pointer Pointer
+	// Replace lets a verified value replace the keychain's item for the
+	// name: the person's own act, answered yes at their terminal after the
+	// item's value was refused. Every other home, and every Choice without
+	// it, never replaces a stored secret.
+	Replace bool
 }
 
 // indexEntry is one name's line in the index.
@@ -285,8 +290,25 @@ func setUnderLock(home string, dir *os.Root, name string, c Choice) (bool, error
 	case HomeABCD:
 		return SetMachine(home, name, c.Value)
 	case HomeKeychain:
-		if held == HomeKeychain {
+		if held == HomeKeychain && !c.Replace {
 			return sameOrRefuse(home, name, c.Value)
+		}
+		if c.Replace {
+			// The person said yes to replacing the item: the verified value
+			// is written over it, and the index names the keychain.
+			if stored, err := keychainLookup(name); err == nil && stored == c.Value && held == HomeKeychain {
+				return false, nil
+			}
+			if err := setIndex(home, dir, name, indexEntry{Home: HomeKeychain}, true); err != nil {
+				return false, err
+			}
+			if err := keychainStoreOver(name, c.Value); err != nil {
+				return false, err
+			}
+			if err := setIndex(home, dir, name, indexEntry{Home: HomeKeychain}, false); err != nil {
+				return false, fmt.Errorf("%w; the keychain holds the new value, and the next write of the same value records it", err)
+			}
+			return true, nil
 		}
 		if _, err := locateKeychain(); err != nil {
 			return false, err
@@ -530,3 +552,25 @@ var envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 // ValidEnvName reports whether name is an environment variable's name as an
 // external pointer takes it.
 func ValidEnvName(name string) bool { return envNameRe.MatchString(name) }
+
+// Saved is the value the keychain already holds for name, and true, when the
+// keychain is where name lives or nothing else holds it and the keychain has
+// an item for it (one a setup left when its configuration was removed). A
+// setup at a terminal offers it as a choice, naming the host it would be
+// sent to, and uses it only when the person picks it. Nothing else is read,
+// nothing is written, and a value is never shown.
+func Saved(home, name string) (string, bool) {
+	held, err := Where(home, name)
+	if err != nil {
+		return "", false
+	}
+	switch held {
+	case HomeKeychain:
+		v, err := Store(home).Resolve(name)
+		return v, err == nil && v != ""
+	case "":
+		v, err := keychainLookup(name)
+		return v, err == nil && v != ""
+	}
+	return "", false
+}

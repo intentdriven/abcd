@@ -25,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/surface/cli/testdata/interviewstub/stub"
+	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/testshard"
 )
 
@@ -147,6 +148,9 @@ func TestMain(m *testing.M) {
 	// The hidden key read's pseudo-terminal tests run `ahoy connect` as a
 	// child on the terminal end (ahoy_connect_pty_test.go).
 	if actAsConnectChild(os.Getenv(connectPtyChildEnv), os.Args[1:]) {
+		// Each question says when its ENTER is admitted, so the test waits
+		// for that rather than sleeping past the debounce.
+		term.EnterReadyHook = func() { _, _ = os.Stderr.WriteString(enterReadyMarker) }
 		os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	// The package is too long for one test process under the preflight's

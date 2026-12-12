@@ -12,12 +12,12 @@ import (
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 )
 
-// hiddenRead runs ReadHidden on p's terminal end in the background, and
+// hiddenRead runs ReadHiddenBack on p's terminal end in the background, and
 // returns what it read once it ends.
 func hiddenRead(p *ptytest.Pty) <-chan [2]any {
 	got := make(chan [2]any, 1)
 	go func() {
-		v, err := ReadHidden(p.Terminal, p.Terminal)
+		v, err := ReadHiddenBack(p.Terminal, p.Terminal)
 		got <- [2]any{v, err}
 	}()
 	return got
@@ -63,7 +63,7 @@ func TestReadHiddenReadsWithoutEcho(t *testing.T) {
 		p.Type(t, pasted+enter)
 		v, err := result(t, got)
 		if err != nil || v != pasted {
-			t.Fatalf("enter %q: ReadHidden = %q, %v", enter, v, err)
+			t.Fatalf("enter %q: ReadHiddenBack = %q, %v", enter, v, err)
 		}
 		if after := attrs(t, p.Terminal); !ptytest.Same(after, before) {
 			t.Errorf("enter %q: the read left %+v, want %+v", enter, after, before)
@@ -85,7 +85,7 @@ func TestReadHiddenRestoresOnInterrupt(t *testing.T) {
 	p.Type(t, "\x03")
 	v, err := result(t, got)
 	if !errors.Is(err, ErrInterrupted) || v != "" {
-		t.Fatalf("Ctrl-C: ReadHidden = %q, %v; want nothing and ErrInterrupted", v, err)
+		t.Fatalf("Ctrl-C: ReadHiddenBack = %q, %v; want nothing and ErrInterrupted", v, err)
 	}
 	after := attrs(t, p.Terminal)
 	if after.Lflag&syscall.ECHO == 0 || !ptytest.Same(after, before) {
@@ -102,7 +102,7 @@ func TestReadHiddenEndsOnAnEmptyLine(t *testing.T) {
 		waitEchoOff(t, p)
 		p.Type(t, keys)
 		if v, err := result(t, got); v != "" || err != nil {
-			t.Errorf("%q: ReadHidden = %q, %v; want nothing read and no error", keys, v, err)
+			t.Errorf("%q: ReadHiddenBack = %q, %v; want nothing read and no error", keys, v, err)
 		}
 	}
 }
@@ -115,8 +115,8 @@ func TestReadHiddenRefusesOffATerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, err := ReadHidden(f, io.Discard); err == nil {
-		t.Fatal("ReadHidden read from /dev/null")
+	if _, err := ReadHiddenBack(f, io.Discard); err == nil {
+		t.Fatal("ReadHiddenBack read from /dev/null")
 	}
 }
 
@@ -139,12 +139,41 @@ func TestReadHiddenRefusesALineAtTheReadersCap(t *testing.T) {
 		v, err := result(t, got)
 		switch {
 		case n < maxHiddenRunes && (err != nil || v != typed):
-			t.Errorf("%d runes: ReadHidden = %d runes, %v; want the line whole", n, len(v), err)
+			t.Errorf("%d runes: ReadHiddenBack = %d runes, %v; want the line whole", n, len(v), err)
 		case n >= maxHiddenRunes && (err == nil || v != "" || !strings.Contains(err.Error(), "4096")):
-			t.Errorf("%d runes: ReadHidden = %d runes, %v; want nothing and the cap's refusal", n, len(v), err)
+			t.Errorf("%d runes: ReadHiddenBack = %d runes, %v; want nothing and the cap's refusal", n, len(v), err)
 		}
 		if after := attrs(t, p.Terminal); !ptytest.Same(after, before) {
 			t.Errorf("%d runes: the read left %+v, want %+v", n, after, before)
 		}
 	}
+}
+
+// TestReadHiddenGoesBackOnALoneEscapeAtATerminal: on a real terminal, ESC
+// with nothing after it goes back once the escape wait passes, and ESC
+// arriving with a paste after it is dropped, the paste read whole; the
+// terminal is left as the read found it either way.
+func TestReadHiddenGoesBackOnALoneEscapeAtATerminal(t *testing.T) {
+	t.Run("ESC then nothing", func(t *testing.T) {
+		p := ptytest.Open(t, 80, 24)
+		before := attrs(t, p.Terminal)
+		got := hiddenRead(p)
+		waitEchoOff(t, p)
+		p.Type(t, "\x1b")
+		if v, err := result(t, got); !errors.Is(err, ErrBack) || v != "" {
+			t.Fatalf("a lone ESC: %q, %v; want ErrBack", v, err)
+		}
+		if after := attrs(t, p.Terminal); !ptytest.Same(after, before) {
+			t.Errorf("the terminal is %+v, want %+v", after, before)
+		}
+	})
+	t.Run("ESC then a paste", func(t *testing.T) {
+		p := ptytest.Open(t, 80, 24)
+		got := hiddenRead(p)
+		waitEchoOff(t, p)
+		p.Type(t, "\x1b[200~hidden-after-escape\x1b[201~\r")
+		if v, err := result(t, got); err != nil || v != "hidden-after-escape" {
+			t.Fatalf("ESC then a paste: %q, %v; want the paste alone", v, err)
+		}
+	})
 }

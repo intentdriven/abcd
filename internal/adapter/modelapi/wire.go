@@ -344,8 +344,37 @@ func (w Wire) FailedStatus(l *Limits, resp *http.Response) (string, error) {
 	if err != nil || len(raw) > MaxErrorBodyBytes {
 		return "", w.Fail(msg + " (its body was cut off, so it is not quoted)")
 	}
-	if said := w.Scrubber.ProviderSaid(raw); said != "" {
+	said := w.Scrubber.ProviderSaid(raw)
+	if said != "" {
 		msg += ": " + said
 	}
-	return w.Scrubber.Scrub(string(raw)), w.Fail(msg)
+	return w.Scrubber.Scrub(string(raw)), &StatusError{Code: resp.StatusCode, Said: said, err: w.Fail(msg)}
+}
+
+// StatusError is a call the service answered with a status other than 200:
+// its code, for a caller that acts on it (a setup asks again for the model
+// a 404 names, or for the key a 401 or 403 refuses), and the message the
+// wire built, scrubbed. KeyRefused marks a refusal the adapter read as the
+// key's whatever the code (Google answers an invalid key with 400).
+type StatusError struct {
+	Code       int
+	KeyRefused bool
+	// Said is what the service's answer gave as its reason, scrubbed, ""
+	// when it gave none that could be quoted.
+	Said string
+	err  error
+}
+
+func (e *StatusError) Error() string { return e.err.Error() }
+
+// WithStatus is err carrying the status code it answers, its message kept.
+func WithStatus(code int, keyRefused bool, err error) error {
+	return &StatusError{Code: code, KeyRefused: keyRefused, err: err}
+}
+
+// Status returns the status a call's error carries, anywhere in its chain.
+func Status(err error) (*StatusError, bool) {
+	var s *StatusError
+	ok := errors.As(err, &s)
+	return s, ok
 }
