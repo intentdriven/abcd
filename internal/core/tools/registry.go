@@ -15,7 +15,7 @@
 // binary (release.go): one release download per platform, named by its full
 // URL with its sha256 pinned beside it, never composed from a flag, a
 // repository file or an environment value, and never discovered (brief
-// invariant 7: no version-discovery request exists anywhere in abcd). It runs
+// invariant 7: provisioning never discovers a version). It runs
 // only after the caller's Confirm returns yes, never in CI, writes nothing
 // until the download has passed its check, and needs no admin rights. See
 // install.go and adr-2610241057124151.
