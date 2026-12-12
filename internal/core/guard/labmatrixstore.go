@@ -401,8 +401,16 @@ const literalPatternBytes = "*?[]{}()$`#^"
 // kept as written, and so is a body whose delimiter line never comes. The
 // body of a here-document a listed reader takes as data (heredocData) is
 // blanked whole where its delimiter is quoted or it holds no `$`, backtick
-// or backslash: it is input, and names nothing on the line.
+// or backslash, and where nothing on the line reads the reader's output
+// (hereDocOutputFree): it is input, and names nothing on the line.
 func literalPatternsPlain(text string) string {
+	return plainPatterns(text, false)
+}
+
+// plainPatterns is literalPatternsPlain over text that stands inside a
+// substitution where nested is set, whose output the line reads, so no
+// here-document body in it is blanked.
+func plainPatterns(text string, nested bool) string {
 	b := []byte(text)
 	// plain makes plain the bytes at each of at, unless the text from
 	// start to end spells one of the store's names by a glob.
@@ -447,7 +455,7 @@ func literalPatternsPlain(text string) string {
 				}
 				if open == '(' && i+2 < j {
 					// A substitution's commands, read as the line's are.
-					copy(b[i+2:j], literalPatternsPlain(text[i+2:j]))
+					copy(b[i+2:j], plainPatterns(text[i+2:j], true))
 				}
 				i = j + 1
 				if open == '{' && i < end && text[i] == '[' {
@@ -476,7 +484,7 @@ func literalPatternsPlain(text string) string {
 					j++
 				}
 				if i+1 < j {
-					copy(b[i+1:j], literalPatternsPlain(text[i+1:j]))
+					copy(b[i+1:j], plainPatterns(text[i+1:j], true))
 				}
 				i = j + 1
 				continue
@@ -494,14 +502,19 @@ func literalPatternsPlain(text string) string {
 		data bool
 	}
 	var pending []document
-	// start is where the command being read starts, and sub says a
-	// substitution's opening began it.
-	start, sub := 0, false
+	// start is where the command being read starts. depth counts the
+	// groups, substitutions (`$(`, `<(`, `>(`, a backtick) and compound
+	// commands (if, while, until, for, select, case) open where the scan
+	// stands, and lost says a closing came with none open, so where the
+	// scan stands is not known.
+	start := 0
+	var depth lineDepth
 	for i := 0; i < len(text); i++ {
 		c := text[i]
 		if strings.IndexByte(";&|(){}`", c) >= 0 || c == '\n' && len(pending) == 0 {
-			start, sub = i+1, c == '`' || c == '(' && i > 0 && text[i-1] == '$'
+			start = i + 1
 		}
+		depth.step(text, i, start)
 		switch {
 		case c == '\\':
 			i++
@@ -541,12 +554,8 @@ func literalPatternsPlain(text string) string {
 		case c == '<' && i+1 < len(text) && text[i+1] == '<' && (i+2 >= len(text) || text[i+2] != '<') && (i == 0 || text[i-1] != '<'):
 			hd, next, err := readHeredocDelim(text, i+2)
 			if err == nil && (hd.quoted || isDelimStart(hd.delim)) {
-				rest := text[next:]
-				if k := strings.IndexByte(rest, '\n'); k >= 0 {
-					rest = rest[:k]
-				}
 				pending = append(pending, document{heredoc: hd,
-					data: !sub && !strings.Contains(rest, "|") && heredocData(text[start:i])})
+					data: !nested && depth.top() && hereDocOutputFree(text, next) && heredocData(text[start:i])})
 				i = next - 1
 			} else {
 				i++
@@ -584,6 +593,78 @@ func literalPatternsPlain(text string) string {
 		}
 	}
 	return string(b)
+}
+
+// lineDepth is how deep a scan of a shell line stands in groups,
+// substitutions and compound commands.
+type lineDepth struct {
+	paren, brace, compound int
+	tick, lost             bool
+}
+
+// step counts the byte at i of text, start being where the command it is in
+// begins: a `(` (a group, a function's body, `$(`, `<(`, `>(`) and its `)`,
+// a `{` or `}` standing as a word, a backtick, and a compound command's
+// first and last word at a command's start.
+func (d *lineDepth) step(text string, i, start int) {
+	c := text[i]
+	switch {
+	case c == '`':
+		d.tick = !d.tick
+	case c == '(':
+		d.paren++
+	case c == ')':
+		d.paren--
+	case c == '{' && (i == 0 || strings.IndexByte(" \t\n;&|(", text[i-1]) >= 0) && (i+1 == len(text) || strings.IndexByte(" \t\n", text[i+1]) >= 0):
+		d.brace++
+	case c == '}' && (i == 0 || strings.IndexByte(" \t\n;&", text[i-1]) >= 0):
+		d.brace--
+	case c >= 'a' && c <= 'z' && i >= start && strings.Trim(text[start:i], " \t") == "" && (i == 0 || !isNameByte(text[i-1])):
+		j := i
+		for j < len(text) && text[j] >= 'a' && text[j] <= 'z' {
+			j++
+		}
+		if j < len(text) && strings.IndexByte(" \t\n;&|", text[j]) < 0 {
+			break
+		}
+		switch text[i:j] {
+		case "if", "while", "until", "for", "select", "case":
+			d.compound++
+		case "fi", "done", "esac":
+			d.compound--
+		}
+	}
+	if d.paren < 0 || d.brace < 0 || d.compound < 0 {
+		d.lost = true
+	}
+}
+
+// top reports whether the scan stands at the line's top level: in no group,
+// substitution or compound command, and with every closing so far matched.
+func (d lineDepth) top() bool {
+	return !d.lost && !d.tick && d.paren == 0 && d.brace == 0 && d.compound == 0
+}
+
+// hereDocOutputFree reports whether the rest of the logical line from next,
+// the byte after a here-document's delimiter word (lines a backslash joins
+// read as one), sends the command's output to no other command: it holds no
+// `|` and no `<(` or `>(`.
+func hereDocOutputFree(text string, next int) bool {
+	end := next
+	for {
+		k := strings.IndexByte(text[end:], '\n')
+		if k < 0 {
+			end = len(text)
+			break
+		}
+		end += k
+		if end == 0 || text[end-1] != '\\' {
+			break
+		}
+		end++
+	}
+	rest := text[next:end]
+	return !strings.Contains(rest, "|") && !strings.Contains(rest, "<(") && !strings.Contains(rest, ">(")
 }
 
 // heredocReaders are the commands that read a here-document's body as data
