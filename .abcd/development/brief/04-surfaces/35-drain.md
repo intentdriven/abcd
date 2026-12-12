@@ -243,8 +243,8 @@ repository's file is whatever its last committer wrote and the cap bounds how
 many of the person's own reservations one lane holds. A repository figure
 above the cap is ignored and named, in the dry run's `bundle_max_ignored` and
 in the move that starts a drain. The default is 1 for
-now, so a drain bundles only where a person sets the key; it rises once a
-failed bundle can be split and the drain's figures exist. The namespace is
+now, so a drain bundles only where a person sets the key; it rises once the
+drain's figures exist. The namespace is
 claimed, so a misspelt key is refused naming the file that holds it, as 0 and
 11 are. The cap is read once, when a drain starts, and kept on the drain's
 state as `bundle_max` with its layer and origin, as the pace is; a running
