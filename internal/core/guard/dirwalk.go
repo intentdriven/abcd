@@ -249,6 +249,9 @@ type lineWalk struct {
 	// (lineSetsCdableVars), under which a relative cd operand can be a
 	// parameter's value.
 	cdable bool
+	// splitsNames is lineSplitsNames of the line and definesAlias
+	// lineDefinesAlias of it, each read once for the walk.
+	splitsNames, definesAlias bool
 	// aliases is each alias the line has defined so far, by name.
 	aliases map[string]string
 	// arrays is arrayNamed's answer for each name it has been asked about.
@@ -280,6 +283,8 @@ func walkLine(rc *readCtx, segs []segment, command string, homeNamed bool) *line
 	// word that only prints the name sets nothing.
 	w.searched = rc.files.cdpath != "" || lineSetsCdpath(segs)
 	w.cdable = lineSetsCdableVars(segs)
+	w.splitsNames = lineSplitsNames(segs)
+	w.definesAlias = lineDefinesAlias(segs)
 	w.start = dirPlace{dirs: []string{rc.files.dir}, fixed: true}
 	w.shadowedFromStart = lineShadowsFromStart(segs)
 	// Each reading of a command (its values in place, the command a fixed
@@ -1054,7 +1059,7 @@ var evalRunners = map[string]bool{
 func (w *lineWalk) evalCanCd(s segment, site int) bool {
 	// An alias the line defines anywhere, in a body that runs after it
 	// included, is expanded in the text.
-	return lineDefinesAlias(w.segs) || evalTextCanCd(s, site)
+	return w.definesAlias || evalTextCanCd(s, site)
 }
 
 // evalTextCanCd is evalCanCd's reading of the text alone.
@@ -1129,7 +1134,7 @@ func (w *lineWalk) oneKnownOperand(s segment, site int) bool {
 	default:
 		return false
 	}
-	if s.canSplit[i] && (!s.nameSplit[i] || lineSplitsNames(w.segs)) || s.globAt(i) {
+	if s.canSplit[i] && (!s.nameSplit[i] || w.splitsNames) || s.globAt(i) {
 		return false
 	}
 	tok := s.tokens[i]

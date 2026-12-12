@@ -381,3 +381,23 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 		})
 	}
 }
+
+// TestManyUnquotedNameCdsReadTheLineOnce: whether the line can turn on
+// zsh's word splitting is read once for the walk, not once per cd, so a line
+// of unquoted-name cds near the length the guard reads costs what the same
+// line with each operand quoted does, not a reading of the whole line per cd.
+func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	timed := func(cmd string) time.Duration {
+		start := time.Now()
+		if _, err := reg.Check(cmd); err != nil {
+			t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+		}
+		return time.Since(start)
+	}
+	quoted := timed(strings.Repeat(`cd "$d"; `, 7000) + "cp a b")
+	bare := timed(strings.Repeat(`cd $d; `, 9000) + "cp a b")
+	if bare > 4*quoted+2*time.Second {
+		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones: the line is read again per cd", bare, quoted)
+	}
+}

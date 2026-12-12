@@ -30,7 +30,7 @@ import (
 // read in full as a regular file, or its text can (sourcedTextCanCd). Only
 // a file that is not there runs nothing.
 func (w *lineWalk) sourceCanCd(s segment, site, k int, at dirPlace) bool {
-	if w.rc == nil || w.sourcedPath || lineDefinesAlias(w.segs) || w.searchNamesSetBefore(k) {
+	if w.rc == nil || w.sourcedPath || w.definesAlias || w.searchNamesSetBefore(k) {
 		// An alias the line defines, before the source or in a body or a
 		// pass that can run before it, is expanded in the file it runs, so
 		// a listed command there can stand for a cd.
@@ -273,6 +273,7 @@ func shadowsBuiltin(s segment) bool {
 // after it.
 func lineShadowsFromStart(segs []segment) bool {
 	defines := lineDefinesFunction(segs)
+	alias := defines && lineDefinesAlias(segs)
 	for _, s := range segs {
 		if s.nest != 0 || len(s.shells) != 0 {
 			continue
@@ -292,11 +293,11 @@ func lineShadowsFromStart(segs []segment) bool {
 				// source on such a line counts.
 				return true
 			case "eval":
-				if lineDefinesAlias(segs) || evalTextCanCd(s, a.idx) {
+				if alias || evalTextCanCd(s, a.idx) {
 					return true
 				}
 			case "emulate":
-				if emulateRunsText(s, a.idx) && (lineDefinesAlias(segs) || evalTextCanCd(s, a.idx)) {
+				if emulateRunsText(s, a.idx) && (alias || evalTextCanCd(s, a.idx)) {
 					return true
 				}
 			}
