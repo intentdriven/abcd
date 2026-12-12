@@ -447,6 +447,10 @@ func driveRestoreTerminal() {
 // none, whose hidden cursor the restoring exit path shows again.
 var driveLiveNow atomic.Pointer[drivescreen.Live]
 
+// driveScreenStanding is the screen whose region stands in this process, nil
+// for none, which the kill's exit closes before the process ends.
+var driveScreenStanding atomic.Pointer[driveScreen]
+
 // driveRecoverRestoring is deferred on every goroutine the drive starts and
 // every callback the loop calls into the drive: a panic there restores the
 // terminal before it goes on, so no way out leaves it in key mode.
@@ -493,8 +497,13 @@ func driveExecRestoring(path string, args, env []string) error {
 }
 
 // driveExitRestoring is driveExit with key mode ended first: the kill's exit,
-// which no deferred restore outlives.
+// which no deferred restore outlives. The screen is closed under its lock
+// first, as on a panic, so no frame is part-way written, its cursor hidden,
+// when the process ends.
 func driveExitRestoring(code int) {
+	if s := driveScreenStanding.Load(); s != nil {
+		s.leave()
+	}
 	driveRestoreTerminal()
 	driveExit(code)
 }

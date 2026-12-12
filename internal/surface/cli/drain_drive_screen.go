@@ -317,12 +317,13 @@ func newDriveScreen(c driveScreenConfig) *driveScreen {
 	s.frame.Cols, s.frame.Rows = cols, rows
 	s.live = drivescreen.NewLive(c.out)
 	driveLiveNow.Store(s.live)
+	driveScreenStanding.Store(s)
 	s.sameErr = driveSameStream(c.out, c.err)
 	// The key session's hooks take the screen's lock as soon as key mode
 	// stands, so what they read is set under it.
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.term, s.answers = startDriveTerm(c.inReader, term.Hooks{Resized: s.resized, Continued: s.continued}, driveTermLine(c.err, c.log))
+	s.term, s.answers = startDriveTerm(c.inReader, s.keyHooks(), driveTermLine(c.err, c.log))
 	if s.answers != nil {
 		s.keys = drivekeys.NewReader(ask.NewKeyStream())
 		s.answers.onKeys(s.typed)
@@ -787,6 +788,46 @@ func (s *driveScreen) abandon() {
 	if s.live != nil {
 		s.live.ShowCursor()
 	}
+}
+
+// keyHooks are what the drive's key session calls: a window change, a
+// continue, and Leaving, which shows the cursor on Ctrl-\ and on a panic on
+// the session's signal goroutine, where the process ends with no deferred
+// call of the drive's run.
+func (s *driveScreen) keyHooks() term.Hooks {
+	return term.Hooks{Resized: s.resized, Continued: s.continued, Leaving: s.leave}
+}
+
+// leave ends the screen on a way out no deferred call outlives: the key
+// session's Leaving and the kill's exit (driveExitRestoring). It closes the
+// screen under its lock, as abandon does, so no frame is part-way written
+// when the cursor is shown and the process ends. It waits for the lock no
+// longer than driveLeaveWait, so a draw stalled on its terminal never holds
+// the way out, and it shows the cursor either way.
+func (s *driveScreen) leave() {
+	if driveLockWithin(&s.mu, driveLeaveWait) {
+		s.closeLocked()
+		s.mu.Unlock()
+	}
+	if s.live != nil {
+		s.live.ShowCursor()
+	}
+}
+
+// driveLeaveWait bounds how long leave waits for the screen's lock.
+var driveLeaveWait = 250 * time.Millisecond
+
+// driveLockWithin locks mu, waiting no longer than d, and reports whether it
+// did.
+func driveLockWithin(mu *sync.Mutex, d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for !mu.TryLock() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return true
 }
 
 // closeLocked closes the screen and stops the next draw on its own, so no
