@@ -149,7 +149,7 @@ var driveRecordRunning = func(errOut io.Writer, d runner.RunningDrive) func() {
 	d.PID, d.StartedFrom = os.Getpid(), runner.SelfStarted()
 	remove, err := runner.RecordRunningDrive(dogfoodHome(), d)
 	if err != nil {
-		fmt.Fprintln(errOut, termsafe.SanitizeLine(fsutil.RedactHome("abcd drain --drive: this drive is not on the account's record of running drives ("+
+		fmt.Fprintln(errOut, wholeField(summaryFrame(errOut, false), fsutil.RedactHome("abcd drain --drive: this drive is not on the account's record of running drives ("+
 			err.Error()+"), so `abcd update` will not name it if it replaces the abcd it started from; the drive runs on")))
 		return func() {}
 	}
