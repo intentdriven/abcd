@@ -89,23 +89,23 @@ func raceGateReq(home string, pid int, clock *fakeClock, env func(string) string
 // TestRaceRunsDefaultsToOneAndIsReadAsPreflightsIs: unset, one; set through
 // the environment or the machine's config.json, as load.preflights is.
 func TestRaceRunsDefaultsToOneAndIsReadAsPreflightsIs(t *testing.T) {
-	n, src, err := RaceRuns(noEnv, t.TempDir())
+	n, src, err := raceRuns(noEnv, t.TempDir())
 	if err != nil || n != 1 || src != SlotsDefault {
-		t.Fatalf("RaceRuns = %d, %q, %v; want 1 from the default", n, src, err)
+		t.Fatalf("raceRuns = %d, %q, %v; want 1 from the default", n, src, err)
 	}
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 2, "race_runs": 2}}`)
-	if n, src, err := RaceRuns(noEnv, home); err != nil || n != 2 || src != SlotsMachine {
-		t.Fatalf("RaceRuns = %d, %q, %v; want 2 from the machine's config.json", n, src, err)
+	if n, src, err := raceRuns(noEnv, home); err != nil || n != 2 || src != SlotsMachine {
+		t.Fatalf("raceRuns = %d, %q, %v; want 2 from the machine's config.json", n, src, err)
 	}
 	// The key is one the load object takes: load.preflights beside it reads
 	// with no note of a key nothing reads.
-	if n, _, note, err := PreflightSlots(noEnv, home); err != nil || n != 2 || note != "" {
-		t.Fatalf("PreflightSlots beside race_runs = %d, %q, %v; want 2 and no note", n, note, err)
+	if n, _, note, err := preflightSlots(noEnv, home); err != nil || n != 2 || note != "" {
+		t.Fatalf("preflightSlots beside race_runs = %d, %q, %v; want 2 and no note", n, note, err)
 	}
 	writeMachineConfig(t, home, `{"load": {"race_runs": 1}}`)
-	if n, src, err := RaceRuns(raceRunsEnv("", "2"), home); err != nil || n != 2 || src != SlotsEnv {
-		t.Fatalf("RaceRuns = %d, %q, %v; want 2 from %s over the file", n, src, err, RaceRunsEnv)
+	if n, src, err := raceRuns(raceRunsEnv("", "2"), home); err != nil || n != 2 || src != SlotsEnv {
+		t.Fatalf("raceRuns = %d, %q, %v; want 2 from %s over the file", n, src, err, RaceRunsEnv)
 	}
 }
 
@@ -118,7 +118,7 @@ func TestRaceRunsRefusesAnUnusableValue(t *testing.T) {
 		t.Fatalf("MaxRaceRuns = %d, want 2", MaxRaceRuns)
 	}
 	for _, v := range []string{"0", "3", "two", "1.5", "-1"} {
-		if _, _, err := RaceRuns(raceRunsEnv("", v), t.TempDir()); err == nil || !strings.Contains(err.Error(), RaceRunsEnv) {
+		if _, _, err := raceRuns(raceRunsEnv("", v), t.TempDir()); err == nil || !strings.Contains(err.Error(), RaceRunsEnv) {
 			t.Errorf("%s=%q: err = %v, want a refusal naming the variable", RaceRunsEnv, v, err)
 		}
 	}
@@ -130,12 +130,12 @@ func TestRaceRunsRefusesAnUnusableValue(t *testing.T) {
 	} {
 		home := t.TempDir()
 		writeMachineConfig(t, home, body)
-		if _, _, err := RaceRuns(noEnv, home); err == nil || !strings.Contains(err.Error(), "config.json") {
+		if _, _, err := raceRuns(noEnv, home); err == nil || !strings.Contains(err.Error(), "config.json") {
 			t.Errorf("%s: err = %v, want a refusal naming config.json", body, err)
 		}
 	}
 	const most = "the race gate admits at most 2 race runs at once"
-	if _, _, err := RaceRuns(raceRunsEnv("", "3"), t.TempDir()); err == nil || !strings.Contains(err.Error(), most) {
+	if _, _, err := raceRuns(raceRunsEnv("", "3"), t.TempDir()); err == nil || !strings.Contains(err.Error(), most) {
 		t.Errorf("%s=3: err = %v, want %q", RaceRunsEnv, err, most)
 	}
 	for _, race := range []bool{false, true} {
@@ -149,8 +149,8 @@ func TestRaceRunsRefusesAnUnusableValue(t *testing.T) {
 	}
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"race_runs": 2}`)
-	if n, src, err := RaceRuns(noEnv, home); err != nil || n != 1 || src != SlotsDefault {
-		t.Fatalf("unreadable config.json: RaceRuns = %d, %q, %v; want 1 from the default", n, src, err)
+	if n, src, err := raceRuns(noEnv, home); err != nil || n != 1 || src != SlotsDefault {
+		t.Fatalf("unreadable config.json: raceRuns = %d, %q, %v; want 1 from the default", n, src, err)
 	}
 }
 
@@ -167,8 +167,8 @@ func TestRaceRunsNeverReadsARepositoryFile(t *testing.T) {
 	}
 	t.Chdir(repo)
 	home := t.TempDir()
-	if n, src, err := RaceRuns(noEnv, home); err != nil || n != 1 || src != SlotsDefault {
-		t.Fatalf("RaceRuns = %d, %q, %v; want 1 from the default, the repository's 2 ignored", n, src, err)
+	if n, src, err := raceRuns(noEnv, home); err != nil || n != 1 || src != SlotsDefault {
+		t.Fatalf("raceRuns = %d, %q, %v; want 1 from the default, the repository's 2 ignored", n, src, err)
 	}
 	req := raceGateReq(home, 60000, &fakeClock{now: waitT0}, raceRunsEnv("2", ""), ownRaceCommand(70000))
 	req.Dir = repo

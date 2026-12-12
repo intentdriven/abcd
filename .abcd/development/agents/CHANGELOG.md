@@ -12,6 +12,17 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-11 (a triage verdict is the person's only off auto)
+
+### question-drafter 0.3.1
+
+PATCH: the generated asking rules now say that the confirmation owed for a
+verdict recorded under the person's name applies to an embargo triage verdict
+while the technical facilitator is not on auto; under auto an agent records it
+as the technical facilitator's and asks no one (dcn-2612111730178396). The
+rules the draft is checked against are otherwise unchanged. Unmeasured, in the
+`0.x` band.
+
 ## 2026-12-11 (the auditor's unmeetable sentence says what the loop does)
 
 ### intent-auditor 0.7.1

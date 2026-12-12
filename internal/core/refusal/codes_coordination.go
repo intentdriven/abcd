@@ -33,6 +33,7 @@ const (
 	EmbargoMissingInput    Code = "embargo/missing-input"
 	EmbargoEmbargoedText   Code = "embargo/embargoed-text"
 	EmbargoInvalidRequest  Code = "embargo/invalid-request"
+	EmbargoNotOnAuto       Code = "embargo/not-on-auto"
 
 	// banlist's own refusals.
 	BanlistInvalidEntry   Code = "banlist/invalid-entry"
@@ -242,6 +243,17 @@ func init() {
 			Next: NoNext,
 			RaisedBy: []string{"abcd embargo", "abcd embargo check", "abcd embargo close", "abcd embargo fixed",
 				"abcd embargo intake", "abcd embargo publish", "abcd embargo queue", "abcd embargo triage"},
+		},
+		Entry{
+			Code:    EmbargoNotOnAuto,
+			Summary: "a verdict recorded as the technical facilitator's needs facilitator.mode auto, and it is not",
+			Explanation: "Under facilitator.mode auto an agent records the triage verdict as the technical\n" +
+				"facilitator's (--by technical-facilitator). The mode, as the default branch's\n" +
+				"committed .abcd/config.json and the machine's settings resolve it, is not auto,\n" +
+				"so the verdict is the person's: ask them, and pass --by with their name. Nothing\n" +
+				"was written.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd embargo triage"},
 		},
 		Entry{
 			Code:    BanlistInvalidEntry,

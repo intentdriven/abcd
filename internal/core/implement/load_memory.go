@@ -140,14 +140,37 @@ func memoryShut(m machineload.Memory, f MemoryFloor) bool {
 
 // memoryFloorAt resolves the memory floor for the account whose home is home,
 // from the machine configuration alone (layered.MachineRoots), as
-// PreflightSlots reads load.preflights. A value outside its set is an error
+// preflightSlots reads load.preflights. A value outside its set is an error
 // naming the key, the file and the values it takes: the gate does not guess a
 // floor. A machine configuration that cannot be read at all is read past,
-// with the default floor and a note naming the file, as PreflightSlots reads
+// with the default floor and a note naming the file, as preflightSlots reads
 // past it. repo is the checkout the waiter runs in, "" for none: a key for
 // the floor in its .abcd/config.json is never used, and the note says it is
 // ignored and where the floor is set.
+//
+// The run's effective value makes either half shut sooner, never later
+// (load_limits.go): the level warn under the person's critical, a lower
+// percentage under theirs.
 func memoryFloorAt(home, repo string) (MemoryFloor, string, error) {
+	floor, note, err := personMemoryFloor(home, repo)
+	if err != nil {
+		return floor, note, err
+	}
+	if home == "" {
+		home, _ = abcdhome.MachineHome()
+	}
+	if v, ok := runValue(home, MemoryFloorMacOSKey); ok && machineload.MemoryLevelRank(v) < machineload.MemoryLevelRank(floor.Level) &&
+		(v == machineload.MemoryWarn || v == machineload.MemoryCritical) {
+		floor.Level, floor.LevelSource = v, SlotsRun
+	}
+	if pct, ok := runCeiling(home, MemoryFloorLinuxKey); ok && pct < floor.StallPct {
+		floor.StallPct, floor.StallPctSource = pct, SlotsRun
+	}
+	return floor, note, nil
+}
+
+// personMemoryFloor is the person's own floor, before the run's value.
+func personMemoryFloor(home, repo string) (MemoryFloor, string, error) {
 	floor := defaultMemoryFloor()
 	var notes []string
 	if ignored := repoMemoryKeys(repo); len(ignored) > 0 {
@@ -164,7 +187,7 @@ func memoryFloorAt(home, repo string) (MemoryFloor, string, error) {
 	}
 	roots, _ := layered.MachineRoots(home)
 	if roots.HomeRefused {
-		// PreflightSlots names the refused home; the wait refuses it before
+		// preflightSlots names the refused home; the wait refuses it before
 		// reading this (WaitLoad).
 		return floor, note(), nil
 	}
@@ -177,7 +200,7 @@ func memoryFloorAt(home, repo string) (MemoryFloor, string, error) {
 			layered.Config.MachineOrigin(), err, DefaultMemoryFloorMacOS, DefaultMemoryFloorLinux))
 		return floor, note(), nil
 	}
-	// An unknown key under load is named by PreflightSlots, which every gate
+	// An unknown key under load is named by preflightSlots, which every gate
 	// reads at the same look; the claim here lists every key so neither
 	// reader names the other's.
 	_ = stack.Claim("load", loadKeys...)

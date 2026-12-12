@@ -1,0 +1,7 @@
+---
+id: dcn-2612112016461400
+slug: abcd-guard-settings-judges-what-is-about
+date: 2026-12-11
+on_auto: true
+---
+2026-12-11 — abcd guard settings judges what is about to be committed against where the branch left the default branch, and only advises (dcn-2612111730178396, fix round on 532d8e0491): it reads the staged .abcd/config.json, or the working tree's when nothing is staged, against the merge-base of HEAD with origin's default branch fetched at the time, and it has no --base, so a caller cannot pick an easier base; origin that cannot be asked leaves the change the person's. review is a choice section (its reviewers are model classes, a route choice with no stricter end), consistency.max_request_bytes is no ceiling (lowering it sends more of a document to unreviewed, so its direction is unknown), a key holding a dot or empty is refused as unreadable, and a memory floor value is typed before it is ranked. Nothing at land runs the check, so the pages say it advises and does not enforce; enforcement at land is captured as its own issue. Grounds: the security and ruthless reviews of 532d8e0491 found a reviewer downgrade passed as stricter, a dotted-key collision, an audit narrowing passed as stricter, a panic on a non-string floor, and a base and side the caller could choose. To reverse: restore the --base flag and the working-tree read in internal/surface/cli/guard_settings.go, and the tables in internal/core/settingsdir.

@@ -170,11 +170,11 @@ func eligibility(iss Issue, r drainrule.Rule, anchor deferralAnchor, opts ...eli
 		// The question is the record's own text, unjudged here, so it is
 		// masked: the reason reaches `drain --json`.
 		return decide(DrainHandBack, RuleDecisionNeeded, fmt.Sprintf(
-			"decision_needed: a drain handed it back as turning on a rule about trust or safety, and the decision record it needs is a person's to write; the question: %s; once the record is written, take the decision_needed: field out of the issue",
+			"decision_needed: a drain handed it back as turning on a rule about trust or safety, and the decision record it needs is a person's to write, or, under facilitator.mode auto, the technical facilitator's, which an agent records with `abcd decide`; the question: %s; once the record is written, take the decision_needed: field out of the issue",
 			termsafe.Sanitize(iss.DecisionNeeded)))
 	case waitsOnRuling(iss.Remedy):
 		return decide(DrainHandBack, RuleWaitsOnRuling,
-			"the remedy opens \"Waits on\": the fix waits on a person's ruling, so it is a person's until the ruling is given and the remedy rewritten")
+			"the remedy opens \"Waits on\": the fix waits on a person's ruling, or, under facilitator.mode auto, the technical facilitator's, which an agent records with `abcd decide`, so it is handed back until the ruling is given and the remedy rewritten")
 	case anchor.unknown && iss.deferredAfter != "":
 		// The tag is the record's own text, unjudged here, so it is masked: the
 		// reason reaches `drain --json` and a judgement's stored note

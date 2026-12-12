@@ -11,7 +11,7 @@ import (
 )
 
 // The race gate admits up to load.race_runs race runs of one account at once
-// (RaceRuns, iss-2612050804534648). At one, the default, it reads exactly as
+// (raceRuns, iss-2612050804534648). At one, the default, it reads exactly as
 // it did before the setting existed: any live race run, or race command's
 // waiter running its command, shuts it. Above one, and only above one
 // preflight at a time (with one the race gate opens at once and the first

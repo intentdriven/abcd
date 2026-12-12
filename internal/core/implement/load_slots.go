@@ -69,6 +69,9 @@ const (
 	SlotsDefault = "default"
 	SlotsMachine = "machine"
 	SlotsEnv     = "env"
+	// SlotsRun is the run's effective value, lower than the person's
+	// (load_limits.go).
+	SlotsRun = "run"
 )
 
 // slotsSetting is the setting a count from src was read from, as a message
@@ -90,15 +93,46 @@ const (
 	GateNarrow = "narrow"
 )
 
-// PreflightSlots resolves how many preflights the first gate admits at once,
+// preflightSlots resolves how many preflights the first gate admits at once,
 // where that came from, and a note when the machine's config.json was read
 // past (machineConfigNote), for the account whose home is home. It reads
-// getenv and the machine's config.json, and no repository file. It is the one
-// reader of the count: WaitLoad calls it at every look, its race-gate
-// shortcut included, and cmd/test-parallelism calls it before it divides the
-// cores by the count (PreflightParallelism, machineload.GoTestParallelism), so
-// the gate and a stage's -p never judge by different values.
-func PreflightSlots(getenv func(string) string, home string) (int, string, string, error) {
+// getenv and the machine's config.json, and no repository file. It is the
+// count the first gate admits by: WaitLoad reads it at every look.
+//
+// The run's effective value (RunLimitsFileRel) lowers it and never raises it:
+// the count is the lower of the two, with SlotsRun as its source when the
+// run's is the lower (dcn-2612111730178396). That value is for admission
+// alone. Everything derived inversely from the count (the disk floor, a
+// stage's -p, the race-gate shortcut that trusts the first gate to have run
+// one preflight at a time) reads PersonPreflightSlots instead, so that
+// lowering the count while runs admitted under the person's are still going
+// never gives those runs more of the machine or lowers the floor beneath them.
+func preflightSlots(getenv func(string) string, home string) (int, string, string, error) {
+	n, src, note, err := PersonPreflightSlots(getenv, home)
+	if err != nil {
+		return n, src, note, err
+	}
+	n, src = runLowered(home, PreflightSlotsKey, n, src)
+	return n, src, note, nil
+}
+
+// runLowered is the count n from src, lowered to the run's effective value of
+// key when that is the lower, with SlotsRun as its source then.
+func runLowered(home, key string, n int, src string) (int, string) {
+	if eff, ok := runCeiling(home, key); ok && eff < n {
+		return eff, SlotsRun
+	}
+	return n, src
+}
+
+// PersonPreflightSlots is the person's own count, from the environment, the
+// machine's config.json or the default, before the run's effective value. A
+// bound that grows as the count falls reads this, never preflightSlots: the
+// disk floor (diskFloorAt, and WaitLoad's at each look), the -p of a stage
+// (cmd/test-parallelism, cmd/check-tests, PreflightParallelism) and the
+// race-gate shortcut. The run's value may only ever make the gate admit
+// fewer; it must not make what was admitted take more.
+func PersonPreflightSlots(getenv func(string) string, home string) (int, string, string, error) {
 	if v := strings.TrimSpace(getenv(PreflightSlotsEnv)); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -165,7 +199,7 @@ func machineConfigNote(err error) string {
 // and every gate reads as it did before the setting existed. A value that is
 // not a whole number from one to MaxRaceRuns is refused naming where it was
 // set; a config.json that cannot be read is read past at one, and
-// PreflightSlots, read at the same look, names the file, as narrowRuns does.
+// preflightSlots, read at the same look, names the file, as narrowRuns does.
 //
 // It counts only above one preflight at a time: with one, the race gate opens
 // at once (the first gate already runs one unit of work at a time) and the
@@ -192,13 +226,29 @@ func raceRunsRangeError(n int) error {
 	return fmt.Errorf("want a whole number from 1 to %d", MaxRaceRuns)
 }
 
-// RaceRuns resolves how many race runs of this account the race gate admits
+// raceRuns resolves how many race runs of this account the race gate admits
 // at once, and where that came from (SlotsDefault, SlotsMachine or SlotsEnv),
 // for the account whose home is home. It reads getenv and the machine's
 // config.json, and no repository file. WaitLoad reads it at every look beside
-// PreflightSlots, and cmd/test-parallelism -race and cmd/check-tests read it
-// for a race stage's -p (PreflightRaceParallelism).
-func RaceRuns(getenv func(string) string, home string) (int, string, error) {
+// preflightSlots, for admission.
+// The run's effective value lowers it as it lowers preflightSlots, and as
+// there, for admission alone: a race stage's -p (cmd/test-parallelism -race,
+// cmd/check-tests, PreflightRaceParallelism) reads PersonRaceRuns, since at
+// one race run that -p skips the division among the live race runs.
+func raceRuns(getenv func(string) string, home string) (int, string, error) {
+	n, src, err := PersonRaceRuns(getenv, home)
+	if err != nil {
+		return n, src, err
+	}
+	n, src = runLowered(home, RaceRunsKey, n, src)
+	return n, src, nil
+}
+
+// PersonRaceRuns is the person's own race runs, before the run's value: the
+// count a race stage's -p reads (PreflightRaceParallelism), so a run-lowered
+// value never lets a race stage admitted beside a live one skip sharing the
+// cores with it.
+func PersonRaceRuns(getenv func(string) string, home string) (int, string, error) {
 	if v := strings.TrimSpace(getenv(RaceRunsEnv)); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {

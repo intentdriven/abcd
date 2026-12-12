@@ -211,10 +211,32 @@
       ],
       "inputs": [],
       "example": "abcd implement load --site preflight",
+      "subcommands": [
+        "limit"
+      ],
       "next": [
         {
           "command": "abcd implement load --wait --narrow --timeout <duration> -- <command>",
           "when": "to run a test command once there is capacity"
+        }
+      ]
+    },
+    {
+      "path": "abcd implement load limit",
+      "sentence": "List the load gate's limits, or move one at run time the safer way: Writes only the run state; refuses a value past the person's own and any choice.",
+      "usage": "abcd implement load limit [<key> <value> | <key> --reset] [flags]",
+      "flags": [
+        {
+          "name": "reset",
+          "type": "bool"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd implement load limit load.race_runs 1",
+      "next": [
+        {
+          "command": "abcd implement load limit <key> --reset",
+          "when": "to give the limit back to the person's own value"
         }
       ]
     },

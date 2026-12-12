@@ -2386,6 +2386,12 @@
       ]
     },
     {
+      "path": "abcd guard settings",
+      "hidden": false,
+      "sentence": "Say whether an agent may commit the change to .abcd/config.json: Writes no file, only a fetch; refuses with exit 3 a loosening, or any change off auto.",
+      "flags": []
+    },
+    {
       "path": "abcd history",
       "hidden": false,
       "group": "agents",
@@ -2965,6 +2971,20 @@
         },
         {
           "name": "wait",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "path": "abcd implement load limit",
+      "hidden": false,
+      "sentence": "List the load gate's limits, or move one at run time the safer way: Writes only the run state; refuses a value past the person's own and any choice.",
+      "flags": [
+        {
+          "name": "reset",
           "shorthand": "",
           "type": "bool",
           "required": false,

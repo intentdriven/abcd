@@ -101,8 +101,8 @@ func TestMemoryFloorMachineKey(t *testing.T) {
 	if err != nil || note != "" || f.Level != machineload.MemoryCritical || f.StallPct != 25 || f.LevelSource != "machine" || f.StallPctSource != "machine" {
 		t.Fatalf("memoryFloorAt = %+v, %q, %v; want critical and 25 from the machine", f, note, err)
 	}
-	if n, _, note, err := PreflightSlots(noEnv, home); err != nil || n != 2 || note != "" {
-		t.Fatalf("PreflightSlots = %d, %q, %v; the floor's keys read as unknown beside load.preflights", n, note, err)
+	if n, _, note, err := preflightSlots(noEnv, home); err != nil || n != 2 || note != "" {
+		t.Fatalf("preflightSlots = %d, %q, %v; the floor's keys read as unknown beside load.preflights", n, note, err)
 	}
 	file := abcdhome.Display("config.json")
 	for _, c := range []struct{ body, key, want string }{

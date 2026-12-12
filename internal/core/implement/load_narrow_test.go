@@ -537,9 +537,9 @@ func TestNarrowRunsSetting(t *testing.T) {
 func TestPreflightSlotsClaimsNarrowRuns(t *testing.T) {
 	home := t.TempDir()
 	writeMachineConfig(t, home, `{"load": {"preflights": 2, "narrow_runs": 4}}`)
-	n, src, note, err := PreflightSlots(noEnv, home)
+	n, src, note, err := preflightSlots(noEnv, home)
 	if err != nil || n != 2 || src != SlotsMachine || note != "" {
-		t.Fatalf("PreflightSlots = %d, %q, note %q, %v", n, src, note, err)
+		t.Fatalf("preflightSlots = %d, %q, note %q, %v", n, src, note, err)
 	}
 }
 

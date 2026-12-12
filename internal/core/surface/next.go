@@ -344,6 +344,7 @@ var nextSteps = map[string]Next{
 		step("abcd guard allow --once --command '<line>'", "only when the person says yes, and run by them, to let through one unproven delete they have judged safe"),
 	),
 	"abcd guard hook":     none("the host calls it on each tool call and reads its answer; nothing follows it"),
+	"abcd guard settings": none("an agent commits the change only when the check exits 0; otherwise it is the person's, and no abcd command follows"),
 	"abcd guard question": none("a clean draft is handed to the host's question tool; no abcd command follows it"),
 
 	"abcd history": steps(
@@ -420,6 +421,9 @@ var nextSteps = map[string]Next{
 	"abcd implement leave": none("the session has left the run and holds no claim; nothing usually follows"),
 	"abcd implement load": steps(
 		step("abcd implement load --wait --narrow --timeout <duration> -- <command>", "to run a test command once there is capacity"),
+	),
+	"abcd implement load limit": steps(
+		step("abcd implement load limit <key> --reset", "to give the limit back to the person's own value"),
 	),
 	"abcd implement log": none("the event is on today's run log; nothing usually follows"),
 	"abcd implement mode": steps(

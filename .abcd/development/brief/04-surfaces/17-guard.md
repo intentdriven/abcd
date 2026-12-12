@@ -35,6 +35,7 @@ one-shot allow, which only the hook uses ("A delete it cannot prove safe").
 |---|---|---|
 | `check` | gate | shipped |
 | `question` | gate | shipped |
+| `settings` | gate | shipped |
 | `hook` | — | shipped |
 | `approve` | — | shipped |
 | `allow` | — | shipped |
@@ -46,6 +47,27 @@ substitution inside it runs at check time, the one moment the check exists to
 prevent. It takes no positional argument. The hook adapter reads a host hook
 payload and maps the same decision onto the host's block/allow protocol; it is
 wired from `hooks/hooks.json` rather than typed.
+
+The settings check judges the `.abcd/config.json` about to be committed (the
+staged file, or the working tree's when nothing is staged) against the one the
+default branch held where the branch left it, the merge-base with origin's
+default branch fetched at the time, key by key, judging both copies when the
+staged and the working one differ, and the copy the branch already committed
+when it differs from both, reporting the less strict; a shallow checkout's
+change is the person's; it reads
+history as stored and changes no file, beyond what its fetch moves
+(dcn-2612111730178396, dcn-2612112016461400). It reads the facilitator's mode
+as the merge gate does, from that fetch, never from a ref the checkout holds,
+and the caller cannot name another base. Under `facilitator.mode` auto an agent
+may commit the change when every change is stricter: a check turned on or a
+load limit lowered. A change that loosens anything, touches a choice (the
+reviewers' model classes among them) or whose direction cannot be told is the
+person's, and so is every change off auto: exit 3 (`guard/settings-person`),
+naming each change and why. The direction table (`internal/core/settingsdir`)
+can only hand a change back, never wave an unknown key through, and a key
+holding a dot is refused as unreadable. The check advises and does not
+enforce: nothing at land runs it (iss-2612112016576942). Rulesets and GitHub's
+own settings are not judged: they stay the person's.
 
 Bare `abcd guard` renders the registry in force: how many hazards it refuses
 and how many it warns about, a warning when the guard is switched off or the
@@ -688,7 +710,10 @@ credential or an App, a step only a website or a browser can do, a
 destructive act, anything that spends money, and any other act a command page
 or a brief invariant names as the person's. Every other question, product or
 technical, is decided and recorded with `abcd decide`, with its grounds and
-how to reverse it. **Nothing detects the act mechanically:** the agent
+how to reverse it. With `facilitator.mode` on auto, the list drops the embargo
+triage verdict and the drain's hand-back, which auto grants an agent as the
+technical facilitator's (dcn-2612111730178396), beside the landing line it
+drops for the same mode. **Nothing detects the act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among
 them. An away record or lock the store refuses reads as not away: the question
@@ -1737,7 +1762,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd guard`
 
-Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard question`.
+Sub-verbs: `abcd guard allow`, `abcd guard approve`, `abcd guard check`, `abcd guard hook`, `abcd guard question`, `abcd guard settings`.
 
 Flags: none.
 
@@ -1785,5 +1810,11 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--ask` | bool |
+
+### `abcd guard settings`
+
+Sub-verbs: none.
+
+Flags: none.
 
 <!-- surface-appendix:end -->

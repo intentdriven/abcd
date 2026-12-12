@@ -2670,6 +2670,50 @@ renewal runs through git and gh, no
 waiter counts another's git or gh child as its command, so gate make or go,
 never git or gh itself.
 
+### Move a limit at run time, only the safer way
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load limit --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load limit <key> <value> --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load limit <key> --reset --json
+```
+
+The gate's limits are the person's own figures in `~/.abcd.noindex/config.json`,
+which no agent writes. An agent may still move one at run time, in the safer
+direction only and back up to the person's value, never past it
+(dcn-2612111730178396): `load.preflights`, `load.race_runs` and
+`load.narrow_runs` are ceilings, moved lower; `load.memory_floor_macos` (`warn`
+shuts sooner than `critical`) and `load.memory_floor_linux` (a lower
+percentage shuts sooner) are floors, moved so they shut sooner. The value is
+kept in abcd's run state, `~/.abcd.noindex/run/limits.json`, owner-only and
+written whole, never in the person's file, and every gate's admission (both
+gates, the narrow gate and the memory floor) takes the safer of the two, so a
+value written past the person's by any means is never read past it, and a run
+state that cannot be read leaves the person's value in force. The disk floor
+and a stage's `-p` follow the person's own `load.preflights` and
+`load.race_runs`, never the run's: a lower count there would lower the floor
+and give the runs already admitted more of the machine.
+Each value carries when it was set (`set_at`) and lapses a day later, when the
+gate reads the person's value again, so one a session left behind does not
+hold the gate low for good; a value stamped in the future is ignored too. The
+waiting line names a count lowered for the run, as `N at once (lowered for this
+run; abcd implement load limit <key> --reset)` (dcn-2612112016475223).
+
+The verb is open in every `facilitator.mode`, auto or not: it moves a limit
+only the safer way, so the worst it does is slow the gate until the value
+lapses or is reset.
+
+Bare, it lists each limit: the person's value, the run's when one is set, and
+the one the gate reads. With a key and a value it moves that limit; a value
+past the person's, or not one the limit takes, exits 2
+(`implement/limit-past-person`), writing nothing. `--reset` takes the key out of
+the run state, so the person's value applies. A choice is never moved:
+providers, keys, oracle routes, `facilitator.mode`, dogfood and trusted roots,
+and the spending cap is not movable yet; each exits 2
+(`implement/limit-not-movable`). Lower a limit when the machine is busier than
+the person's figure allows for, such as during another account's run, and
+reset it when that has passed.
+
 ## Take the run's heartbeat
 
 ```bash
@@ -2845,6 +2889,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd implement load --site preflight`.
   - What usually follows:
     - `abcd implement load --wait --narrow --timeout <duration> -- <command>`, to run a test command once there is capacity.
+- `abcd implement load limit [<key> <value> | <key> --reset] [flags]`
+  - An example call is `abcd implement load limit load.race_runs 1`.
+  - What usually follows:
+    - `abcd implement load limit <key> --reset`, to give the limit back to the person's own value.
 - `abcd implement log <event> --session <id> [--field key=value ...] [flags]`
   - An example call is `abcd implement log lane_open --session s-example`.
   - Nothing usually follows: the event is on today's run log; nothing usually follows.

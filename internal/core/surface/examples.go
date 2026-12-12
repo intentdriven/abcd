@@ -118,6 +118,7 @@ var examples = map[string]string{
 	"abcd guard check":    "abcd guard check --command 'git push --force origin main'",
 	"abcd guard hook":     "abcd guard hook < payload.json",
 	"abcd guard question": "abcd guard question draft.json",
+	"abcd guard settings": "abcd guard settings",
 
 	"abcd history":             "abcd history",
 	"abcd history capture":     "abcd history capture 0123abcd-session.jsonl",
@@ -146,6 +147,7 @@ var examples = map[string]string{
 	"abcd implement join":          "abcd implement join --session s-example --role first",
 	"abcd implement leave":         "abcd implement leave --session s-example",
 	"abcd implement load":          "abcd implement load --site preflight",
+	"abcd implement load limit":    "abcd implement load limit load.race_runs 1",
 	"abcd implement log":           "abcd implement log lane_open --session s-example",
 	"abcd implement mode":          "abcd implement mode single --session s-example",
 	"abcd implement outage":        "abcd implement outage",
