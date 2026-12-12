@@ -401,3 +401,31 @@ func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones: the line is read again per cd", bare, quoted)
 	}
 }
+
+// TestAScalarDeclarationMakesNoArray: an export, readonly, declare, typeset,
+// local or private makes the name it is handed an array only under an option
+// word that says so (`declare -a`, `typeset -A`), as a read does only with
+// -a or -A, so a quoted cd on a name the line exports, marks read-only or
+// gives an attribute, followed by a build in that directory, is not refused,
+// while one on a name a declaration makes an array still is.
+func TestAScalarDeclarationMakesNoArray(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`export BUILD_DIR=build && mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR" && cmake .. > cmake.log`,
+			`export WORKDIR=/tmp/build && mkdir -p "$WORKDIR" && cd "$WORKDIR" && tar -xf /tmp/a.tar`,
+			`export REPO=/tmp/x; cd "$REPO"; go build -o bin/app ./cmd/app`,
+			`REPO=/tmp/x; export REPO; cd "$REPO" && make > build.log`,
+			`readonly ROOT=/tmp/x; cd "$ROOT" && make > build.log`,
+			`typeset -x REPO=/tmp/x; cd "$REPO"; echo hi > out.txt`,
+			`local n=1; integer i=2; cd "$n" && make > build.log`,
+		})
+		wantLabBlock(t, reg, []string{
+			`declare -a d=(x y); cd "$d" && echo x > run.json`,
+			`typeset -A d; cd "$d" && echo x > run.json`,
+			`local -a d; cd "$d" && echo x > run.json`,
+			`export -a d; cd "$d" && echo x > run.json`,
+			`read -a d < /tmp/f; cd "$d" && echo x > run.json`,
+		})
+	}
+}

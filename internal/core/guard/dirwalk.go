@@ -1218,8 +1218,10 @@ func unquotedNameOperand(s segment, i int) bool {
 
 // arrayNamed reports whether the line can make name an array: it assigns
 // `name=(…)`, `name+=(…)` or an element (`name[…]=`), or a command that
-// makes arrays (declare, typeset, a read with -a or -A, set, mapfile, …), or
-// a word the line does not fix, names it. It reads the line's text loosely and leans to yes,
+// makes arrays (set, mapfile, …), a declaration or a read with an option
+// word that makes one (`declare -a`, `typeset -A`, `read -a`), or a word the
+// line does not fix, names it. A declaration with no such option (`export
+// REPO=…`, `readonly ROOT=…`, `typeset -x REPO=…`) makes a scalar. It reads the line's text loosely and leans to yes,
 // and reads it once for each name, kept for the line (arrays).
 func (w *lineWalk) arrayNamed(name string) bool {
 	if a, ok := w.arrays[name]; ok {
@@ -1239,20 +1241,21 @@ func (w *lineWalk) arrayNamedOnce(name string) bool {
 		return true
 	}
 	for _, s := range w.segs {
-		maker, reader := false, false
+		maker, optioned := false, false
 		for _, t := range s.tokens {
 			// A word the line does not fix may be one of them.
 			if arrayMakers[path.Base(t)] || isUnknown(t) {
 				maker = true
 				continue
 			}
-			// A read makes its names arrays only with bash's -a or
-			// zsh's -A.
-			if path.Base(t) == "read" {
-				reader = true
+			// A read or a declaration makes its names arrays only with an
+			// option that says so: bash's -a or -A, zsh's -a, -A or a
+			// typeset -T's tied array.
+			if arrayDeclarers[path.Base(t)] {
+				optioned = true
 				continue
 			}
-			if reader && len(t) > 1 && t[0] == '-' && strings.ContainsAny(t, "aA") {
+			if optioned && len(t) > 1 && t[0] == '-' && strings.ContainsAny(t, "aAT") {
 				maker = true
 			}
 			if n, _, _ := strings.Cut(t, "="); maker && n == name {
@@ -1263,11 +1266,18 @@ func (w *lineWalk) arrayNamedOnce(name string) bool {
 	return false
 }
 
-// arrayMakers is the commands that can make a name they are handed an array.
+// arrayMakers is the commands that can make a name they are handed an array
+// with no option saying so.
 var arrayMakers = map[string]bool{
-	"declare": true, "typeset": true, "local": true, "readonly": true, "export": true, "private": true,
-	"integer": true, "float": true, "set": true, "mapfile": true, "readarray": true,
+	"set": true, "mapfile": true, "readarray": true,
 	"vared": true, "zparseopts": true, "getln": true,
+}
+
+// arrayDeclarers is the commands that make a name they are handed an array
+// only under an option word holding a, A or T (arrayNamedOnce); without one
+// they make a scalar, and integer and float make numbers.
+var arrayDeclarers = map[string]bool{
+	"read": true, "declare": true, "typeset": true, "local": true, "readonly": true, "export": true, "private": true,
 }
 
 // previousDirLead reports whether token i of s opens with a directory the
