@@ -3243,6 +3243,13 @@
           "hidden": false
         },
         {
+          "name": "full",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "preflight-failed",
           "shorthand": "",
           "type": "string",
@@ -4825,6 +4832,54 @@
       "path": "abcd mode queue",
       "hidden": false,
       "sentence": "Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds.",
+      "flags": []
+    },
+    {
+      "path": "abcd needs",
+      "hidden": false,
+      "group": "set-up",
+      "block": "people",
+      "sentence": "Read the repository's tool list and what this computer registered or waived for it: Writes nothing bare; refuses a list or registrations file it cannot read.",
+      "flags": []
+    },
+    {
+      "path": "abcd needs add",
+      "hidden": false,
+      "sentence": "Put a tool on the repository's list, with why it is needed: Writes the list, and a typed path's registration; refuses no terminal or an entry off its grammar.",
+      "flags": [
+        {
+          "name": "path",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "version-file",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "why",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "path": "abcd needs register",
+      "hidden": false,
+      "sentence": "Record where a tool lives on this computer, with its fingerprint: Writes the registrations file on a yes; refuses no terminal, and a copy the judge refuses.",
+      "flags": []
+    },
+    {
+      "path": "abcd needs waive",
+      "hidden": false,
+      "sentence": "Pass a tool for this repository on this computer: Writes the registrations file; refuses no terminal or a shallow checkout.",
       "flags": []
     },
     {

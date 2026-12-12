@@ -625,6 +625,17 @@ the other unlanded steps pending, and the run record's first line. The tier itse
 never created: only a repository abcd manages has one. Starting again while the run is
 in progress creates nothing and names the run without judging the checks again (the
 run's own lanes change what they read), so a killed process resumes where it stopped.
+A resumed run of an intent reads its spec again. A step's landed line counts only when every
+commit id it names is on origin's default branch as last fetched (nothing is fetched); any
+other line keeps the step as the run holds it, and a line says why. A lane on a step since
+verified landed that holds no work (no commit past its base, no receipt the run took, no
+review or pull request, no uncommitted, untracked or ignored file in its worktree) is
+dropped, the worktree and branch the run made for it removed when clean and left, with the
+reason, otherwise; a pending step verified landed is skipped; and the next unlanded step
+whose needs are met opens. A drop does not stop an implementer still running for the lane.
+The result names each in `dropped` and `skipped`, and a run left with no step to build is
+finished, releasing the reservation only while this copy holds it. A lane holding any of
+that work is kept, with a line naming it.
 
 --session names the host session's id in the shared run state (`abcd implement join`):
 a new run then claims the intent there for that session, the run id as its lane, so a
@@ -1938,13 +1949,14 @@ wall does not hold or no git identity resolves, when a credential variable the h
 (a drive runs on a subscription alone, for now), when the judge is routed
 to opencode, when a role is pinned to the host, when a reviewer's model in the review set is
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
-agent's own session. Its start is at most seven short lines, cut to fit a window of
-50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
+agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the
+window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
 runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
-check, then the question. ? there shows the full plan, wrapped at word breaks to the
+check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
+and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the
 window, with the drain it finds, when that began and last moved, the runner and the
 route, and the models and efforts the review runs, and asks again; --yes is the
-scripted answer, shows the short lines and asks nothing, and with no terminal nothing
+scripted answer, shows the tree and asks nothing, and with no terminal nothing
 else answers. A profile is a separate login and
 settings on this one account, not a boundary: a stage's shell reads what this account
 can. With one directory there it runs on that one. With several it refuses, naming them,
@@ -1991,8 +2003,8 @@ origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a
 day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and
 its source, and the full plan the one command that carries the drive on to it after a reboot, a logout
 or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>
-when the drive has a cap, printed once
-after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes
+when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under
+its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes
 where no log can be opened. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
@@ -2662,7 +2674,8 @@ Print how to call one command, from the binary that runs it: its sentence, its u
 line, each flag with its type, its allowed values, its default and whether it is
 required, the flags it inherits, each filled-in input it reads with that input's
 schema version, its worked example, what usually follows its success and its
-sub-commands, in at most 40 lines.
+sub-commands, in at most 40 lines; each flag's line carries its whole help, and
+under About: follows the command's long help, which its own --help leaves out.
 A hidden command is answered too, marked (hidden) on its first line.
 
 --input <flag> prints one input's schema version, its fields and an example that
@@ -4145,8 +4158,10 @@ by a canary agent the lead runs and reports with `probe --model ok|fail` — the
 lead's own turn running is not proof. The outage ends when every service down is
 proven back, and `report` lists each outage with its minutes and what was retried.
 
-Bare `abcd implement outage` is read-only: the outage in force, the services down,
-when the next probe is due and who holds it. It creates nothing.
+Bare `abcd implement outage` is read-only: the outage in force, the services down
+and since when, the probes, when the next one is due and the moves waiting on the
+connection; --json carries who holds the probe, what noticed the outage and each
+probe. It creates nothing.
 
 **Example:**
 
@@ -4502,7 +4517,7 @@ abcd implement status
 
 Perform the next stage of an implement loop run's lane and exit: Writes the run's state and the lane's stages; refuses a push with no preflight receipt.
 
-**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+**Usage:** `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
 
 Perform the run's next move, write the state, and exit. At a stage that hands work to
 an agent, the result names the agent to start, the brief it is handed and the path its
@@ -4772,14 +4787,18 @@ counts per lane: a lane's landing opens at most two fix rounds; a third failure 
 refused for a person. The drive notes its own preflight's failures the same way, but
 only a preflight that ran and failed.
 
---run names the run; without it, the one run in progress in this checkout. Exit 2 on a
-refusal, exit 3 on a pause or a locked run state.
+--run names the run; without it, the one run in progress in this checkout. The text is a
+summary: what the step did, the lanes it found blocked, the paths an agent's brief,
+receipt and a discard's bundle are at, and the command to run next; --full prints the
+whole result instead (the routes, fallbacks, retries, checkpoints and next steps), and
+--json the result itself. Exit 2 on a refusal, exit 3 on a pause or a locked run state.
 
 **Flags:**
 
 ```
       --accept-config-change[=true|false]   accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step
       --discard string                      discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request
+      --full[=true|false]                   print the whole result instead of the summary
       --preflight-failed string             the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step
       --release string                      land a held lane as it is (lane-<n>), once no lane has work left
       --restart string                      restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside
@@ -7017,10 +7036,10 @@ Queue one step for the person's return, while the away mode holds: an act only
 the person may approve, which a session queues instead of asking, then carries on
 with other work. `abcd mode back` prints each queued step on one line.
 
-Bare `abcd mode queue` lists the steps queued in a record not yet ended, one per
-line, oldest first, and writes nothing: the away mode holds as before. With no
-record, or one already ended, it prints nothing. With --json it carries the count
-and the steps.
+Bare `abcd mode queue` counts the steps queued in a record not yet ended and lists
+them, one per line, oldest first, and writes nothing: the away mode holds as
+before. With no record, or one already ended, it counts none. With --json it
+carries the count and the steps.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
 empty step or one over 500 characters, and when the queue is full (it is never
@@ -7031,6 +7050,126 @@ Nothing is written on any refusal. No network request.
 
 ```
 abcd mode queue "approve the embargo close for the example advisory"
+```
+
+### `abcd needs`
+
+Read the repository's tool list and what this computer registered or waived for it: Writes nothing bare; refuses a list or registrations file it cannot read.
+
+**Usage:** `abcd needs`
+
+Read this repository's list of the outside tools it needs (.abcd/needs.json) and what
+this computer holds for each: where a registered copy lives, or that the tool is waived
+for this repository. The list holds a tool's name, why it is needed and, for Go, the file
+that declares its version, and never where a copy lives: only a person says that, on
+each computer, with `abcd needs register`.
+
+Bare it reads and writes nothing else, runs no program and makes no network request; a
+reason is shown as data. It checks no fingerprint: a registered copy is named as it was
+registered.
+
+Exit 0, or 2 when the list or the registrations cannot be read.
+
+**Example:**
+
+```
+abcd needs
+```
+
+#### `abcd needs add`
+
+Put a tool on the repository's list, with why it is needed: Writes the list, and a typed path's registration; refuses no terminal or an entry off its grammar.
+
+**Usage:** `abcd needs add <tool> --why <reason> [--path <path>] [--version-file <file>] [flags]`
+
+Put a tool on this repository's list (.abcd/needs.json), with why it is needed and, for
+Go, the file that declares its version (go.mod, or go.work; go.mod by default when it
+exists). The list never holds a path: --path registers where the copy lives on this
+computer, as `abcd needs register` does, and is needed only when this computer has not
+registered the tool already.
+
+A name is a lowercase program name, never a shell, git, abcd, node or a command a runner
+starts. A reason is at most 160 characters of letters, digits, spaces and plain
+punctuation, with no path separator, ~, $, backtick or quote, so it can describe a place
+in words but never carry a path to type.
+
+It is the person's own act: it refuses a caller whose input or output is not a terminal,
+and the shell guard refuses it to an agent. That is a filter against mistakes, not a
+boundary. The list is a file in the working tree, committed as any change is.
+
+Exit 0 when listed, 1 when the registration was not confirmed, 2 on a refusal, with
+nothing written.
+
+**Flags:**
+
+```
+      --path string           where the copy lives on this computer, typed by you; needed only when it is not registered here
+      --version-file string   for Go, the file at the repository's root that declares its version: go.mod or go.work
+      --why string            why the repository needs the tool, shown as data; no path separator, ~, $, backtick or quote
+```
+
+**Example:**
+
+```
+abcd needs add jq --why 'reads the release manifests' --path /opt/homebrew/bin/jq
+```
+
+#### `abcd needs register`
+
+Record where a tool lives on this computer, with its fingerprint: Writes the registrations file on a yes; refuses no terminal, and a copy the judge refuses.
+
+**Usage:** `abcd needs register <tool> <path>`
+
+Record where a tool lives on this computer: the absolute path a person types, the file it
+resolves to and that file's SHA-256, in ~/.abcd.noindex/needs.json. Registering Go records go at the
+path and the gofmt beside it, each with its own fingerprint; any other tool records its one
+file. A copy registered once serves every repository that lists the tool.
+
+Before anything is written it shows, for each program, the path, where each link on the way
+points, the file's owner and when its contents and its metadata last changed, all read from
+the file itself, and asks; only a yes records it. It refuses a relative path, a path whose
+last part is not the tool's name, a copy inside this repository, any of its checkouts or the
+worktree store, one reached through a folder others can write, and one owned by an account
+other than this one or root (a package manager's prefix that its own account owns cannot be
+registered, only waived). A link and what it points at are held to the same rule. A refusal
+names the path typed, or a folder above it, and no other. It downloads nothing, runs nothing
+and makes no network request.
+
+It is the person's own act: it refuses a caller whose input or output is not a terminal, and
+the shell guard refuses it to an agent. That is a filter against mistakes, not a boundary.
+
+Exit 0 when registered, 1 when not confirmed, 2 on a refusal, with nothing written.
+
+**Example:**
+
+```
+abcd needs register go /usr/local/go/bin/go
+```
+
+#### `abcd needs waive`
+
+Pass a tool for this repository on this computer: Writes the registrations file; refuses no terminal or a shallow checkout.
+
+**Usage:** `abcd needs waive <tool>`
+
+Pass a tool for this repository on this computer, recorded in ~/.abcd.noindex/needs.json against
+the repository's first commit: the person's word that this computer does not need the tool
+for this repository, so a command needing it may fail mid-run. It is the answer for a tool
+this computer does not need, or a copy that cannot be registered. No repository configuration
+and no flag can set a waiver. The first commit is read as the commits store it, which no
+replace ref or graft moves; a shallow checkout, whose first commit is not known, and a
+history with more than one first commit get none.
+
+It is the person's own act: it refuses a caller whose input or output is not a terminal,
+and the shell guard refuses it to an agent. That is a filter against mistakes, not a
+boundary.
+
+Exit 0 when waived, 2 on a refusal, with nothing written.
+
+**Example:**
+
+```
+abcd needs waive golangci-lint
 ```
 
 ### `abcd peers`

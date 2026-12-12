@@ -655,6 +655,41 @@ the text says the lane was closed and the run finished, no late admission is
 recorded, and the invocation starts nothing more. A drain's start and a trial's
 close nothing here: the drain finishes its merged lanes on its own move.
 
+A resumed run of an intent then reads its spec again (iss-2612111527169883): a
+step marked landed since the run planned it is built no further by the run. A
+step's landed line counts only when it is verified: it names one or more commits
+by id, and each resolves, as stored, to a commit on origin's default branch as
+the checkout last fetched it; nothing is fetched for the check. A line that
+names a pull request, a branch or anything else, a commit off that branch, or
+that is read in a checkout with no fetched default branch changes nothing: the
+lane on that step is kept, a pending step stays pending, the run is not
+finished and no reservation is released, and a line names the step and why. A
+lane open on a verified landed step is dropped when it holds no work: it is
+still at its worktree, brief or implement stage, holds no receipt the run took,
+no review, no pull request or landing, no hand-back, hold, sync, pick commit or
+resolution, awaits no role but its implementer, has no implementer's receipt
+standing that names a commit or cannot be read (one naming none, from an
+implementer that found the step already built, is no work), and its branch's tip
+and its worktree's HEAD are its base with no uncommitted, untracked or ignored
+file in the worktree outside its local tier and abcd's artefacts. The dropped
+lane is done and its implementer no longer awaited, and the worktree and branch
+the run made for it go as the land stage retires a lane, against the lane's
+base: only the branch the run names for the lane from its run and lane ids,
+whether or not its worktree still stands, only the worktree the run derived for
+the lane, only as its dry run showed it, and never a branch checked out
+elsewhere; what cannot go is left where it stands and the result says what was
+left and why. The drop does not stop an implementer still running for the lane,
+which loses its worktree if it has written nothing yet. A pending step verified
+landed is taken off the run's list. The run then opens the next unlanded step
+whose needs are met, as a fresh build plans it; the result names each lane
+dropped, with its step and its landed line, and each step taken off. A run left
+with no step to build is finished, the reservation released when this copy
+still holds it and left as it stands otherwise, and its next move says every
+step is marked landed rather than opening nothing. A lane on a landed step that
+holds work is kept, with a line naming the work. Under the run's lock the checks
+are made again immediately before anything is removed, and a run another driver
+or a stop has the say over is left as it stands.
+
 ## The step interface
 
 A spec's steps and a lane's stages are two words for two things (BU1,

@@ -29,7 +29,7 @@ func TestBeforeTheFirstLaneTheBoardNamesTheStage(t *testing.T) {
 		m := &Model{Candidates: c.candidates}
 		m.Set(State{Word: c.word, Since: now, Written: now})
 		var b strings.Builder
-		for _, l := range f.BoardLines(m, BoardHead{Start: now}, "", now) {
+		for _, l := range f.BoardLines(m, BoardHead{Start: now}, "", now, 0) {
 			b.WriteString(l.text() + "\n")
 		}
 		if !strings.Contains(b.String(), c.want) {

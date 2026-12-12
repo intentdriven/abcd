@@ -755,6 +755,20 @@ var nextSteps = map[string]Next{
 
 	"abcd statusline": none("the host draws the row and calls it again; nothing follows it"),
 
+	"abcd needs": steps(
+		step("abcd needs add <tool> --why <reason>", "only when the person says yes, and typed by them, to put a tool the repository needs on its list"),
+		step("abcd needs register <tool> <path>", "only when the person says yes, and typed by them, to say where a listed tool lives on this computer"),
+	),
+	"abcd needs add": steps(
+		step("abcd needs", "to see the list and what this computer holds for each tool"),
+	),
+	"abcd needs register": steps(
+		step("abcd needs", "to see the list and what this computer holds for each tool"),
+	),
+	"abcd needs waive": steps(
+		step("abcd needs", "to see the list and what this computer holds for each tool"),
+	),
+
 	"abcd sweep": steps(
 		step("abcd sweep --apply", "after the bare sweep, to clear what it listed as spent"),
 	),

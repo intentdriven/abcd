@@ -56,6 +56,9 @@ type Frame struct {
 	// AmbiguousWide is set where the terminal answered that it draws an East
 	// Asian ambiguous rune two columns wide (spc-2611251808081374).
 	AmbiguousWide bool
+	// hush is set while a prompt waits under the view: every key hint but
+	// the prompt's own is drawn faint.
+	hush bool
 }
 
 // Plain reports whether f is plain output: no window to fit lines to, or the

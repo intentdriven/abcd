@@ -25,66 +25,53 @@ func stopModels() (names []string, models []*Model) {
 		[]*Model{stopModel(false), between, stopModel(true)}
 }
 
-func TestStopQuestionSpellsOutEachAnswerForTheIssueInHand(t *testing.T) {
+// The stop question asks to stop all lanes, in bold amber with a grey note,
+// and its own two keys stand out: y stops all, n keeps going (the 11 Dec
+// round of the live drive screen).
+func TestStopQuestionAsksToStopAllLanes(t *testing.T) {
 	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
 	q := f.StopQuestion(stopModel(false))
-	over := q.Over.text()
-	for _, want := range []string{"a: ", "1234", "n: ", "k: keep going"} {
-		if !strings.Contains(over, want) {
-			t.Errorf("the row over the key bar is %q, want it to hold %q", over, want)
-		}
+	if got := q.Over.text(); got != "  Stop all lanes? Each lane stops at its next safe point; its worktree is kept." {
+		t.Errorf("the question reads %q", got)
 	}
-	if a, n := strings.Index(over, "a: "), strings.Index(over, "n: "); a < 0 || n < a || strings.Index(over, "k: ") < n {
-		t.Errorf("the answers are not in the order a, n, k: %q", over)
+	if q.Over[1].Style != Bold.And(Yellow) || q.Over[3].Style != Grey {
+		t.Errorf("the question's styles are %+v", q.Over)
 	}
-	if got := strings.TrimRight(q.Keys.text(), " "); got != "a after this issue   n stop now   k keep going" {
-		t.Errorf("the question's key row is %q", got)
+	if got := q.Keys.text(); got != "  ESC keep going   y stop all" {
+		t.Errorf("the question's keys read %q", got)
 	}
-	if f.Width(q.Keys) != f.Room() {
-		t.Errorf("the question's key row takes %d columns, want %d", f.Width(q.Keys), f.Room())
-	}
-	for _, s := range q.Keys {
-		if !s.Style.has(reverse) {
-			t.Errorf("the key row's span %q is not in reverse video", s.Text)
-		}
-	}
-	if !q.Keys[0].Style.has(bold) {
-		t.Error("the key row's first key is not bold")
+	if q.Keys[1].Style != KeyStyle || q.Keys[3].Style != Grey {
+		t.Errorf("the question's keys are not strong with grey words: %+v", q.Keys)
 	}
 }
 
-// Between lanes there is no issue to name: the stop after the lane stops
-// before the next issue.
+// Between lanes the question is the same: there is no lane to name.
 func TestStopQuestionBetweenLanesNamesNoIssue(t *testing.T) {
 	_, models := stopModels()
 	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
-	over := f.StopQuestion(models[1]).Over.text()
-	if strings.Contains(over, "1234") || !strings.Contains(over, "next issue") {
-		t.Errorf("between lanes the row over the key bar is %q", over)
+	if over := f.StopQuestion(models[1]).Over.text(); strings.Contains(over, "1234") || !strings.Contains(over, "Stop all lanes?") {
+		t.Errorf("between lanes the question reads %q", over)
 	}
 }
 
-// With a stop after the lane already set, the question says it stays set
-// unless now is chosen, and its k closes the question rather than going on.
+// With a stop after the lanes already set, the note says y makes it now, ESC
+// goes back with it still set, and k, the one key that withdraws it, keeps
+// going.
 func TestStopQuestionWithAStopSetSaysItStays(t *testing.T) {
 	_, models := stopModels()
 	f := Frame{Cols: 120, Rows: 24, UTF8: true, Color: term.Ansi16}
 	q := f.StopQuestion(models[2])
-	over := q.Over.text()
-	if !strings.Contains(over, "1234") || !strings.Contains(over, "stays set") {
-		t.Errorf("with a stop set the row over the key bar is %q", over)
+	if over := q.Over.text(); !strings.Contains(over, "A stop after the lanes in hand is set") {
+		t.Errorf("with a stop set the question reads %q", over)
 	}
-	if strings.Contains(over, "keep going") {
-		t.Errorf("with a stop set the question offers to keep going, which its k does not do: %q", over)
-	}
-	if got := strings.TrimRight(q.Keys.text(), " "); got != "a after this issue   n stop now   k close" {
-		t.Errorf("with a stop set the question's key row is %q", got)
+	if got := q.Keys.text(); got != "  ESC back   y stop all   k keep going" {
+		t.Errorf("with a stop set the question's keys read %q", got)
 	}
 }
 
-// At every width in every frame the two rows fit the room, the key row
-// fills it and keeps all three keys, nothing a terminal acts on is drawn, and
-// under the ASCII glyphs both are ASCII.
+// At every width in every frame the two rows fit the room and keep both
+// keys, nothing a terminal acts on is drawn, and under the ASCII glyphs both
+// are ASCII.
 func TestStopQuestionFitsAtEveryWidth(t *testing.T) {
 	names, models := stopModels()
 	for i, m := range models {
@@ -92,20 +79,21 @@ func TestStopQuestionFitsAtEveryWidth(t *testing.T) {
 			for _, f := range barFrames(cols) {
 				q := f.StopQuestion(m)
 				checkLines(t, names[i], f, []Line{q.Over, q.Keys})
-				if f.Width(q.Keys) != f.Room() {
-					t.Fatalf("%s at %d %+v: the key row takes %d columns, want %d", names[i], cols, f, f.Width(q.Keys), f.Room())
-				}
 				keys := q.Keys.text()
-				for _, k := range []string{"a", "n", "k"} {
-					if !strings.HasPrefix(keys, k) && !strings.Contains(keys, "   "+k) {
+				want := []string{"ESC", "y"}
+				if m.State.StopAfter != nil {
+					want = append(want, "k")
+				}
+				for _, k := range want {
+					if !strings.HasPrefix(keys, "  "+k) && !strings.Contains(keys, "   "+k) {
 						t.Fatalf("%s at %d: the key row lost %q: %q", names[i], cols, k, keys)
 					}
 				}
 				if f.ASCII() && !(isASCII(q.Over.text()) && isASCII(keys)) {
 					t.Fatalf("%s at %d: under the ASCII glyphs the question is %q / %q", names[i], cols, q.Over.text(), keys)
 				}
-				if cols >= 80 && i != 1 && !strings.Contains(q.Over.text(), "1234") {
-					t.Fatalf("%s at %d: the row over the key bar does not name the issue: %q", names[i], cols, q.Over.text())
+				if cols >= 90 && !strings.Contains(q.Over.text(), "Stop all lanes?") {
+					t.Fatalf("%s at %d: the question is %q", names[i], cols, q.Over.text())
 				}
 			}
 		}

@@ -159,7 +159,18 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"the other unlanded steps pending, and the run record's first line. The tier itself is\n" +
 			"never created: only a repository abcd manages has one. Starting again while the run is\n" +
 			"in progress creates nothing and names the run without judging the checks again (the\n" +
-			"run's own lanes change what they read), so a killed process resumes where it stopped.\n\n" +
+			"run's own lanes change what they read), so a killed process resumes where it stopped.\n" +
+			"A resumed run of an intent reads its spec again. A step's landed line counts only when every\n" +
+			"commit id it names is on origin's default branch as last fetched (nothing is fetched); any\n" +
+			"other line keeps the step as the run holds it, and a line says why. A lane on a step since\n" +
+			"verified landed that holds no work (no commit past its base, no receipt the run took, no\n" +
+			"review or pull request, no uncommitted, untracked or ignored file in its worktree) is\n" +
+			"dropped, the worktree and branch the run made for it removed when clean and left, with the\n" +
+			"reason, otherwise; a pending step verified landed is skipped; and the next unlanded step\n" +
+			"whose needs are met opens. A drop does not stop an implementer still running for the lane.\n" +
+			"The result names each in `dropped` and `skipped`, and a run left with no step to build is\n" +
+			"finished, releasing the reservation only while this copy holds it. A lane holding any of\n" +
+			"that work is kept, with a line naming it.\n\n" +
 			"--session names the host session's id in the shared run state (`abcd implement join`):\n" +
 			"a new run then claims the intent there for that session, the run id as its lane, so a\n" +
 			"build of the same intent from any other checkout of the repository is refused as held\n" +
@@ -633,6 +644,28 @@ func renderStartHead(w io.Writer, key string, res loop.StartResult) {
 	fmt.Fprintf(w, "build %s: %s run %s\n", termsafe.Sanitize(key), verb, res.RunID)
 	fmt.Fprintf(w, "  state:   %s\n", res.State)
 	renderClosed(w, res.Closed)
+	renderDropped(w, res.Dropped, res.Skipped)
+}
+
+// renderDropped renders each lane a resumed build dropped because the spec
+// now marks its step landed and the lane held no work, and each pending step
+// it took off the run's list for the same reason (iss-2612111527169883).
+func renderDropped(w io.Writer, dropped []loop.DroppedLane, skipped []loop.SkippedStep) {
+	wf := summaryFrame(w, false)
+	for _, d := range dropped {
+		fmt.Fprintf(w, "  dropped: %s, spec step %d is marked landed (landed: %s) and the lane held no work",
+			wholeField(wf, d.Lane), d.Step, wholeField(wf, d.Landed))
+		switch {
+		case d.Removed:
+			fmt.Fprint(w, "; its worktree and branch were removed")
+		case d.Kept != "":
+			fmt.Fprintf(w, "; %s: %s", loop.LeftClause(d.Left), wholeField(wf, fsutil.RedactHome(d.Kept)))
+		}
+		fmt.Fprintln(w)
+	}
+	for _, s := range skipped {
+		fmt.Fprintf(w, "  skipped: spec step %d, marked landed (landed: %s)\n", s.Step, wholeField(wf, s.Landed))
+	}
 }
 
 // renderClosed renders each lane a resumed build closed because its pull
@@ -789,7 +822,7 @@ type implementStatusRuns struct {
 }
 
 // renderStatusOutage renders the outage in force above the runs, as
-// `abcd implement outage` renders it; nothing when there is none.
+// renderOutage writes it; nothing when there is none.
 func renderStatusOutage(w io.Writer, o *implement.Outage) {
 	if o != nil {
 		renderOutage(w, o)
@@ -1116,10 +1149,10 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
 	var runID, release, discard, restart, yielded, preflightFailed string
-	var acceptConfig bool
+	var acceptConfig, full bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]...",
+		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]...",
 		Long: "Perform the run's next move, write the state, and exit. At a stage that hands work to\n" +
 			"an agent, the result names the agent to start, the brief it is handed and the path its\n" +
 			"receipt goes to; that work advances on `abcd implement receipt`. One thing is taken\n" +
@@ -1377,8 +1410,11 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"counts per lane: a lane's landing opens at most two fix rounds; a third failure is\n" +
 			"refused for a person. The drive notes its own preflight's failures the same way, but\n" +
 			"only a preflight that ran and failed.\n\n" +
-			"--run names the run; without it, the one run in progress in this checkout. Exit 2 on a\n" +
-			"refusal, exit 3 on a pause or a locked run state.",
+			"--run names the run; without it, the one run in progress in this checkout. The text is a\n" +
+			"summary: what the step did, the lanes it found blocked, the paths an agent's brief,\n" +
+			"receipt and a discard's bundle are at, and the command to run next; --full prints the\n" +
+			"whole result instead (the routes, fallbacks, retries, checkpoints and next steps), and\n" +
+			"--json the result itself. Exit 2 on a refusal, exit 3 on a pause or a locked run state.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd implement step"
@@ -1559,10 +1595,17 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%s: warning: --route %s was not used: a landing ahead of its role moved first; the run record says so\n",
 					prefix, termsafe.Sanitize(text))
 			}
-			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "step", res) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				if full {
+					renderStepResult(w, "step", res)
+					return
+				}
+				writeSummary(w, stepSummary(stepMode(release, discard), res, time.Now()), false)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run to step (run-<16 digits>); the one run in progress when omitted")
+	cmd.Flags().BoolVar(&full, stepFullFlag, false, "print the whole result instead of the summary")
 	cmd.Flags().StringVar(&release, "release", "", "land a held lane as it is (lane-<n>), once no lane has work left")
 	cmd.Flags().StringVar(&discard, "discard", "", "discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request")
 	cmd.Flags().StringVar(&restart, "restart", "", "restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside")

@@ -161,7 +161,9 @@ func TestModelBreaksTiesOfTimeTheSameWayInEitherOrder(t *testing.T) {
 	bm.Apply(Event{At: at.Add(2 * time.Second), Kind: KindRoundFailed, Run: "run-1", Stage: "implement", Round: 1, Cause: "c"})
 	ch := bm.Apply(Event{At: at.Add(3 * time.Second), Kind: KindLanded, Run: "run-1", PR: 4})
 	five, two := bm.Find("iss-5"), bm.Find("iss-2")
-	if ch.Run != five || five.Outcome != OutcomeLanded || len(five.Stages) != 1 || len(two.Stages) != 0 || two.Outcome != OutcomeNone {
+	// The landing adds its review, pull request and merge queue to the
+	// lead's implement.
+	if ch.Run != five || five.Outcome != OutcomeLanded || len(five.Stages) != 4 || len(two.Stages) != 0 || two.Outcome != OutcomeNone {
 		t.Errorf("the run's events went astray: iss-5 %v with %d stages, iss-2 %v with %d stages", five.Outcome, len(five.Stages), two.Outcome, len(two.Stages))
 	}
 }
@@ -276,11 +278,11 @@ const (
 // while it holds.
 var (
 	runF = fxF + " - handed-back ev=1"
-	runA = fxA + " lane-1 merged#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=14"
-	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=16"
-	runC = fxC + " lane-3 merged#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed land:passed ev=17"
-	runD = fxD + " lane-4 merged#1918 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
-	runE = fxE + " lane-5 merged#1925 worktree:passed brief:passed implement:passed validate:passed land:passed ev=15"
+	runA = fxA + " lane-1 merged#1902 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed act=ran a command@08:05:02 ev=14"
+	runB = fxB + " lane-2 merged#1905 worktree:passed brief:passed implement:not-run,passed validate:passed review:passed pull request:passed merge queue:passed act=edited a file@08:29:00 ev=16"
+	runC = fxC + " lane-3 merged#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed review:passed pull request:passed merge queue:passed ev=17"
+	runD = fxD + " lane-4 merged#1918 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed ev=15"
+	runE = fxE + " lane-5 merged#1925 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed ev=15"
 	runG = fxG + " lane-6 handed-back worktree:passed brief:passed implement:passed,passed validate:failed,failed ev=14"
 	runH = fxH + " lane-7 handed-back worktree:passed brief:passed implement:stopped ev=7"
 	runI = fxI + " - held ev=1"
@@ -304,24 +306,24 @@ var fixtureMoments = []struct{ name, want string }{
 		"counts eligible=10 taken=2 landed=1 in-hand=0 queued=8 yours=1 set-aside=0 passed-over=0",
 		"current=- yours="+fxF+" drive-events=1 state=working on="+fxA,
 		runF,
-		fxA+" lane-1 landed#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=13")},
+		fxA+" lane-1 landed#1902 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed act=ran a command@08:05:02 ev=13")},
 	{"round-did-not-run", lines(
 		"counts eligible=10 taken=3 landed=1 in-hand=1 queued=7 yours=1 set-aside=0 passed-over=0",
 		"current="+fxB+" yours="+fxF+" drive-events=1 state=working on="+fxB,
 		runF,
-		fxA+" lane-1 landed#1902 worktree:passed brief:passed implement:passed validate:passed land:passed act=ran a command@08:05:02 ev=13",
+		fxA+" lane-1 landed#1902 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed act=ran a command@08:05:02 ev=13",
 		fxB+" lane-2 in-hand worktree:passed brief:passed implement:not-run wait=08:27:29/the implementer of run-2611280824406613 did not run ev=7")},
 	{"review-failed", lines(
 		"counts eligible=10 taken=4 landed=2 in-hand=1 queued=6 yours=1 set-aside=0 passed-over=0",
 		"current="+fxC+" yours="+fxF+" drive-events=1 state=working on="+fxC,
 		runF, runA,
-		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:not-run,passed validate:passed land:passed act=edited a file@08:29:00 ev=15",
+		fxB+" lane-2 landed#1905 worktree:passed brief:passed implement:not-run,passed validate:passed review:passed pull request:passed merge queue:passed act=edited a file@08:29:00 ev=15",
 		fxC+" lane-3 in-hand worktree:passed brief:passed implement:passed validate:failed ev=9")},
 	{"limit-wait", lines(
 		"counts eligible=10 taken=5 landed=3 in-hand=1 queued=5 yours=1 set-aside=0 passed-over=0",
 		"current="+fxD+" yours="+fxF+" drive-events=1 state=waiting on="+fxD+" implement",
 		runF, runA, runB,
-		fxC+" lane-3 landed#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed land:passed ev=16",
+		fxC+" lane-3 landed#1911 worktree:passed brief:passed implement:passed,passed validate:failed,passed review:passed pull request:passed merge queue:passed ev=16",
 		fxD+" lane-4 in-hand worktree:passed brief:passed implement:running wait=09:41:00/the provider's rate limit resets at a named time ev=7")},
 	{"stalled", lines(
 		"counts eligible=10 taken=6 landed=4 in-hand=1 queued=4 yours=1 set-aside=0 passed-over=0",
@@ -332,7 +334,7 @@ var fixtureMoments = []struct{ name, want string }{
 		"counts eligible=10 taken=7 landed=5 in-hand=1 queued=3 yours=1 set-aside=0 passed-over=0",
 		"current="+fxG+" yours="+fxF+" drive-events=1 state=working on="+fxG,
 		runF, runA, runB, runC, runD,
-		fxE+" lane-5 landed#1925 worktree:passed brief:passed implement:passed validate:passed land:passed ev=14",
+		fxE+" lane-5 landed#1925 worktree:passed brief:passed implement:passed validate:passed review:passed pull request:passed merge queue:passed ev=14",
 		fxG+" lane-6 in-hand worktree:passed brief:passed implement:passed,passed validate:failed,failed ev=13")},
 	{"question", lines(
 		"counts eligible=10 taken=8 landed=5 in-hand=0 queued=2 yours=3 set-aside=0 passed-over=0",
@@ -682,7 +684,9 @@ func TestModelARoundStartedAgainAfterItDidNotRunIsANewRound(t *testing.T) {
 			rounds = append(rounds, fmt.Sprintf("%s %d %v", s.Name, x.N, x.State))
 		}
 	}
-	if len(rounds) != 2 || r.Retries() != 1 || r.Mark() != MarkRetried {
+	// The landing adds a passed round of its review, pull request and
+	// merge queue after implement's two.
+	if len(rounds) != 5 || r.Retries() != 1 || r.Mark() != MarkRetried {
 		t.Fatalf("the retried round: %v, %d retries, mark %v", rounds, r.Retries(), r.Mark())
 	}
 	if st := r.Stages[0]; st.Rounds[0].State != RoundNotRun || st.Rounds[1].N != 2 || st.Rounds[1].State != RoundPassed {

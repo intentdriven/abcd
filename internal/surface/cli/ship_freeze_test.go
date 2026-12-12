@@ -283,12 +283,12 @@ func TestLaunchShipNamesTheWayPastAFreezeItCannotJudge(t *testing.T) {
 // The flag's usage names its value as a string: a backquoted word in it would
 // stand in for the value's name and drop out of the prose.
 func TestLaunchShipRefreezeUsageRendersAStringPlaceholder(t *testing.T) {
-	out, err := runCLIErr(t, "launch", "ship", "--help")
+	out, err := runCLIErr(t, "explain", "launch", "ship")
 	if err != nil {
-		t.Fatalf("launch ship --help: %v\n%s", err, out)
+		t.Fatalf("explain launch ship: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "--refreeze string") {
-		t.Errorf("launch ship --help renders no `--refreeze string` placeholder:\n%s", out)
+	if !strings.Contains(string(out), "--refreeze <string>") {
+		t.Errorf("explain launch ship renders no `--refreeze <string>` placeholder:\n%s", out)
 	}
 }
 

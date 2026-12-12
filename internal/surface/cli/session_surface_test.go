@@ -450,7 +450,7 @@ func TestSessionPageWritesUnderABasePath(t *testing.T) {
 }
 
 func TestSessionPageHelpSaysWhatGitHubIsReachedFor(t *testing.T) {
-	text := string(runCLI(t, "session", "page", "--help"))
+	text := string(runCLI(t, "explain", "session", "page"))
 	flat := strings.Join(strings.Fields(text), " ")
 	if !strings.Contains(flat, "to github.com for sign-in and to open the pre-filled issues a session sends") {
 		t.Errorf("the help does not say the page opens pre-filled issues on github.com:\n%s", text)

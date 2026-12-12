@@ -543,6 +543,8 @@ var actsSites = map[string]bool{
 	"sayStep " + EventLanded:             false,
 	"sayStep " + EventResumed:            false,
 	"sayRoundFailed " + EventRoundFailed: false,
+	"sayVerdicts " + EventVerdict:        false,
+	"ownPreflight " + EventStillRunning:  false,
 	"sayWait " + EventWait:               false,
 	"startCall " + EventStageStarted:     false,
 	"startCall " + EventNote:             false,
@@ -674,7 +676,7 @@ func kindValue(t *testing.T, name string) string {
 		"EventActivity": EventActivity, "EventStillRunning": EventStillRunning, "EventWait": EventWait, "EventResumed": EventResumed,
 		"EventLanded": EventLanded, "EventMerged": EventMerged, "EventHandedBack": EventHandedBack, "EventHeldBack": EventHeldBack,
 		"EventPassedOver": EventPassedOver, "EventSetAside": EventSetAside, "EventStopping": EventStopping, "EventNote": EventNote,
-		"EventAgentCall": EventAgentCall,
+		"EventAgentCall": EventAgentCall, "EventVerdict": EventVerdict,
 	} {
 		if k == name {
 			return v

@@ -182,10 +182,10 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 		Long: "Queue one step for the person's return, while the away mode holds: an act only\n" +
 			"the person may approve, which a session queues instead of asking, then carries on\n" +
 			"with other work. `abcd mode back` prints each queued step on one line.\n\n" +
-			"Bare `abcd mode queue` lists the steps queued in a record not yet ended, one per\n" +
-			"line, oldest first, and writes nothing: the away mode holds as before. With no\n" +
-			"record, or one already ended, it prints nothing. With --json it carries the count\n" +
-			"and the steps.\n\n" +
+			"Bare `abcd mode queue` counts the steps queued in a record not yet ended and lists\n" +
+			"them, one per line, oldest first, and writes nothing: the away mode holds as\n" +
+			"before. With no record, or one already ended, it counts none. With --json it\n" +
+			"carries the count and the steps.\n\n" +
 			"Queuing a step exits 2 when no away record holds (ask the person instead), on an\n" +
 			"empty step or one over 500 characters, and when the queue is full (it is never\n" +
 			"cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
@@ -205,7 +205,7 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			}
 			out := queueOutput{Queued: len(rec.Queue)}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
-				fmt.Fprintf(w, "abcd: queued for the person's return (%d queued)\n", out.Queued)
+				writeSummary(w, modeQueuedSummary(out), false)
 			})
 		},
 	}
@@ -231,9 +231,7 @@ func listQueue(w io.Writer, asJSON bool, cwd string) error {
 	}
 	out.Queued = len(out.Steps)
 	return render(w, asJSON, out, func(w io.Writer) {
-		for _, s := range out.Steps {
-			fmt.Fprintln(w, s)
-		}
+		writeSummary(w, modeQueueSummary(out), false)
 	})
 }
 

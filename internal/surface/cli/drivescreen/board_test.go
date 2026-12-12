@@ -100,44 +100,30 @@ func TestTheBoardsViewsEqualTheGolden(t *testing.T) {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// A hand-back is no row of the board: the yours count holds it.
+// A hand-back is no row of the board: the yours view holds it.
 func TestAHandBackIsNoRowOfTheBoard(t *testing.T) {
 	m := boardModel()
-	got := boardText(boardFrame(90).BoardLines(m, boardHead, "", boardAt))
-	if strings.Contains(got, "Handed back") {
+	got := boardText(boardFrame(90).BoardLines(m, boardHead, "", boardAt, 0))
+	if strings.Contains(got, "iss-26102620409") {
 		t.Fatalf("a hand-back is a row of the board:\n%s", got)
-	}
-	if !strings.Contains(got, "! Yours 4") {
-		t.Fatalf("the yours count does not hold the hand-backs:\n%s", got)
 	}
 }
 
 // The board keeps ended runs from the last hour; `e` lists every one.
 func TestTheBoardKeepsEndedRunsFromTheLastHour(t *testing.T) {
 	m := boardModel()
-	got := boardText(boardFrame(90).BoardLines(m, boardHead, "", boardAt))
-	if strings.Contains(got, "Guard chapter") || !strings.Contains(got, "Memory promotion") {
+	got := boardText(boardFrame(90).BoardLines(m, boardHead, "", boardAt, 0))
+	if strings.Contains(got, "iss-2610262030820824") || !strings.Contains(got, "iss-2610262030817817") {
 		t.Fatalf("the board's ended rows are not the last hour's:\n%s", got)
 	}
-	if got := boardText(boardFrame(90).EndedLines(m, "", boardAt)); !strings.Contains(got, "Guard chapter") {
+	if got := boardText(boardFrame(90).EndedLines(m, "", boardAt)); !strings.Contains(got, "iss-2610262030820824") {
 		t.Fatalf("the ended list leaves out a run:\n%s", got)
 	}
 }
 
-// Every part of the header, the counts and a run's detail line is joined by `>`.
-func TestTheHeaderAndCountsAreOneLineJoinedByTheSeparator(t *testing.T) {
-	m := boardModel()
-	f := boardFrame(90)
-	if got := f.BoardHeader(boardHead, boardAt).text(); got != "  abcd drain  drive > until Mon 14 Dec 15:50 > 16h in" {
-		t.Fatalf("the header reads %q", got)
-	}
-	if got := f.CountsLine(m).text(); got != "  ✓ Landed 2 > ! Yours 4 > ◦ Queued 980" {
-		t.Fatalf("the counts read %q", got)
-	}
-}
-
-// Colour carries weight: titles and counts bright, landed green, yours yellow,
-// running blue, stopped red, labels, separators, times and keys grey.
+// Colour carries weight: a lane's mark and id take its state's colour, its
+// age and stage dark grey; the title bold, its facts grey; a key strong and
+// what it does grey.
 func TestTheBoardsColoursFollowTheRoles(t *testing.T) {
 	m := boardModel()
 	f := boardFrame(90)
@@ -149,7 +135,7 @@ func TestTheBoardsColoursFollowTheRoles(t *testing.T) {
 		}
 		return Style{}, false
 	}
-	lines := f.BoardLines(m, boardHead, "", boardAt)
+	lines := f.BoardLines(m, boardHead, "iss-2610262030815351", boardAt, 0)
 	find := func(text string) Style {
 		for _, l := range lines {
 			if s, ok := style(l, text); ok {
@@ -163,9 +149,9 @@ func TestTheBoardsColoursFollowTheRoles(t *testing.T) {
 		text string
 		want Style
 	}{
-		{"Landed", Green}, {"Yours", Yellow}, {"Queued", Dim}, {" > ", Dim},
-		{"05-intent", Bold}, {"implement", Blue}, {"landed", Green}, {"stopped", Red},
-		{"Running", Dim}, {"select", Dim}, {"08:09", Dim},
+		{"abcd drain", Bold}, {"├─ run 5351", Grey}, {"iss-2610262038041", Blue}, {"iss-2610262030813059", Green},
+		{"iss-2610262030817817", Red}, {"landed", Grey}, {"07:42", Grey}, {"implement", Grey},
+		{"iss-2610262030815351", Reverse}, {"choose", Grey}, {"stop all", Grey}, {"q", KeyStyle},
 	} {
 		if got := find(c.text); got != c.want {
 			t.Errorf("%q is painted %+v, want %+v", c.text, got, c.want)
@@ -174,10 +160,10 @@ func TestTheBoardsColoursFollowTheRoles(t *testing.T) {
 	// Colour is painted only where colour is allowed.
 	mono := f
 	mono.Color = term.Mono
-	if p := mono.Paint(lines[2]); strings.Contains(p, ";32m") || strings.Contains(p, ";33m") {
+	if p := mono.Paint(lines[7]); strings.Contains(p, ";32m") || strings.Contains(p, ";90m") {
 		t.Fatalf("a colour painted under NO_COLOR: %q", p)
 	}
-	if p := (Frame{Look: LookPlain}).Paint(lines[2]); strings.Contains(p, "\x1b") {
+	if p := (Frame{Look: LookPlain}).Paint(lines[7]); strings.Contains(p, "\x1b") {
 		t.Fatalf("an escape painted in the plain look: %q", p)
 	}
 }
@@ -203,10 +189,10 @@ func TestTheBoardsKeysSelectOpenAndStopOneRun(t *testing.T) {
 		t.Fatal("a key other than y did not keep the run")
 	}
 	b.Key(m, "s", boardAt)
-	if got := b.Key(m, "y", boardAt); got != BoardStopRun || !b.RunView(0).Stopping {
+	if got := b.Key(m, "y", boardAt); got != BoardStopRun || !b.RunView(0).Stopping || b.Target() != "iss-2610262030815351" {
 		t.Fatalf("y did not stop the run: %v", got)
 	}
-	if got := boardText(boardFrame(90).RunLines(m, b.Opened(), boardAt, b.RunView(0))); !strings.Contains(got, "stopping run 5351") {
+	if got := boardText(boardFrame(90).RunLines(m, boardHead, b.Opened(), boardAt, b.RunView(0))); !strings.Contains(got, "stopping this lane at its next step") {
 		t.Fatalf("the opened run does not say it is stopping:\n%s", got)
 	}
 	if b.Key(m, "s", boardAt) != BoardNone {
@@ -230,17 +216,18 @@ func TestTheBoardsKeysSelectOpenAndStopOneRun(t *testing.T) {
 }
 
 // The opened run lists its stages with the spinner and the agent calls of the
-// one running, and its last three actions.
+// one running, and its last actions, a repeat folded into one line.
 func TestAnOpenedRunCountsItsAgentCallsAndListsItsLastThreeActions(t *testing.T) {
 	m := boardModel()
-	got := boardText(boardFrame(90).RunLines(m, "iss-2610262038041", boardAt, RunView{Spin: 9}))
-	for _, want := range []string{"⠏ implement  1m   5 agent calls", "✓ worktree   0s", "· land", "iss-2610262038041 > lane 1 > 2m", "Last"} {
+	got := boardText(boardFrame(90).RunLines(m, boardHead, "iss-2610262038041", boardAt, RunView{Spin: 9}))
+	for _, want := range []string{"⠏ implement     1m         5 agent calls", "✓ worktree      0s", "· review", "iss-2610262038041  lane 1 · 2m", "Last",
+		"08:39  ran a command (×2)", "08:39  edited a file"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the opened run lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "read a file") || strings.Count(got, "ran a command") != 2 {
-		t.Errorf("the opened run does not list the last three actions:\n%s", got)
+	if strings.Contains(got, "read a file") {
+		t.Errorf("the opened run lists more than its last two folded actions:\n%s", got)
 	}
 }
 
@@ -253,7 +240,7 @@ func TestThePlainFeedPutsTheTitleUnderTheOutcome(t *testing.T) {
 	if len(ls) != 2 || ls[0].text() != "08:09 ✓ landed  iss-…3059 > #2030" || ls[1].text() != "      Out-of-scope list holds itd-85" {
 		t.Fatalf("the feed reads %q", boardText(ls))
 	}
-	if ls[1][1].Style != Dim {
+	if ls[1][1].Style != Grey {
 		t.Fatalf("the title is not grey: %+v", ls[1])
 	}
 	if got := (Frame{}).FeedLines(r)[0].text(); got != "08:09 ok landed  iss-...3059 > #2030" {
@@ -300,22 +287,10 @@ func TestThePlainFeedOfTheFixtureEqualsTheGolden(t *testing.T) {
 func TestANarrowKeyLineKeepsTheStop(t *testing.T) {
 	m := boardModel()
 	for _, cols := range []int{40, 50} {
-		ls := boardFrame(cols).BoardLines(m, boardHead, "", boardAt)
+		ls := boardFrame(cols).BoardLines(m, boardHead, "", boardAt, 0)
 		last := ls[len(ls)-1].text()
-		if !strings.HasSuffix(strings.TrimRight(last, " "), "C-c stop") {
+		if !strings.HasSuffix(strings.TrimRight(last, " "), "q stop all") {
 			t.Fatalf("%d columns: the key line is %q", cols, last)
 		}
-	}
-}
-
-// A window too narrow for the whole header drops the drive's end and keeps
-// how long it has run whole.
-func TestANarrowHeaderKeepsTheAge(t *testing.T) {
-	got := boardFrame(40).BoardHeader(boardHead, boardAt).text()
-	if strings.TrimSpace(got) != "abcd drain  drive > 16h in" {
-		t.Fatalf("the header at 40 columns is %q", got)
-	}
-	if got := boardFrame(90).BoardHeader(boardHead, boardAt).text(); !strings.Contains(got, "until Mon 14 Dec 15:50") {
-		t.Fatalf("the header at 90 columns is %q", got)
 	}
 }

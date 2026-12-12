@@ -35,10 +35,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
-	"github.com/intentdriven/abcd/internal/livery"
 	"github.com/intentdriven/abcd/internal/procgroup"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
-	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -152,38 +152,6 @@ var driveEligible = func(repoRoot string, now time.Time) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-// driveLogoName is what stands beside the logo after the yes.
-const driveLogoName = "abcd drain"
-
-// driveLogo is the logo the bare abcd prints (bannerLines), with abcd drain
-// beside its first row, where f draws one: at a terminal, in a look that is
-// not plain, under a UTF-8 locale, and in a window wide enough for the logo
-// and the name; nil elsewhere. The colour rungs draw the half-block logo and
-// the mono rung its shade-block art, as the banner does.
-func driveLogo(f drivescreen.Frame) []string {
-	if f.Plain() || f.ASCII() {
-		return nil
-	}
-	logo := bannerLogoAsset()
-	cols := len(logo.Grid[0])
-	var rows []string
-	accent, reset := "", ""
-	if f.Color == term.Mono {
-		rows, cols = livery.RenderShade(logo), 2*cols
-		// The shade art drops its trailing blanks, so the name is set at the
-		// logo's whole width.
-		rows[0] += strings.Repeat(" ", max(0, cols-f.Columns(rows[0])))
-	} else {
-		rows = livery.RenderHalfBlock(logo, f.Color)
-		accent, reset = livery.FG('o', f.Color), livery.Reset
-	}
-	if cols+2+len(driveLogoName) > f.Room() {
-		return nil
-	}
-	rows[0] += "  " + accent + driveLogoName + reset
-	return rows
 }
 
 // driveLanesElsewhere is loop.LanesOnAnotherProfile, a seam the tests replace.
@@ -377,6 +345,10 @@ type driveFlags struct {
 	// plan is the full plan the consent showed, which heads the drive's log; nil on a
 	// resuming start, which asks nothing.
 	plan *drivescreen.Plan
+	// head is what the start-up found before the board is drawn (the drain's
+	// history, the login check, the command that carries the drive on), which
+	// the board's start-up steps and its title name.
+	head drivescreen.BoardHead
 	// log is the drive's one log in this process, which runDrive holds and closes.
 	log *driveLogHolder
 	// noSelfUpdate is --no-self-update.
@@ -566,7 +538,7 @@ func driveBeforeStage(sig *driveSignals, repoRoot string, p runner.Profile, o lo
 // read ("" when one was), and holds the full plan's holds line. It returns
 // the full plan for the head of the drive's log, whichever way the drive was
 // started.
-func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string, drain loop.DrainProgress) (bool, *drivescreen.Plan, error) {
+func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f driveFlags, runs int, review loop.ReviewSet, p runner.Profile, b driveBound, note, holds, found string, drain loop.DrainProgress) (bool, *drivescreen.Plan, error) {
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
@@ -604,22 +576,32 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	}
 	// What an interrupt and the keys do, in both cases, so the plan and the
 	// log say it whichever way the drive reads its terminal.
-	rows = append(rows, drivescreen.Row{Label: drivescreen.StopPlanLabel, Text: drivescreen.StopPlanText})
+	rows = append(rows, drivescreen.Row{Label: drivescreen.StopPlanLabel, Text: drivescreen.StopPlanText},
+		// The start's own keys, n among them, which its key line leaves off.
+		drivescreen.Row{Label: "keys", Text: "where the start reads keys, y starts, ESC or n cancels and ? shows this plan; where the answer is typed, y starts and anything else cancels"})
 	roles := make([]string, 0, len(review.Roles))
 	for _, r := range review.Roles {
 		roles = append(roles, r.Role)
 	}
 	plan := drivescreen.Plan{Cap: f.maxLanes, Runs: runs, End: b.end.In(time.Local), EndSource: b.sourceWord(),
-		Runner: "claude", Profile: name, Reviewers: roles, Rows: rows}
+		Runner: "claude", Profile: name, Reviewers: roles, Version: driveVersion(), Rows: rows}
 	full := &plan
 	frame := driveFrame(w, cmd.InOrStdin(), f.look)
-	start := drivescreen.StartLines(plan, frame)
-	question := start[len(start)-1]
-	for _, l := range start[:len(start)-1] {
-		fmt.Fprintln(w, l)
+	// At a terminal the plan is a painted tree and the question one line of
+	// keys under it, read a key at a time; elsewhere both are plain lines and
+	// the answer is typed.
+	screen := !frame.Plain()
+	for _, l := range drivescreen.StartLines(plan, frame) {
+		fmt.Fprintln(w, frame.Print(l))
 	}
 	if f.yes {
 		return true, full, nil
+	}
+	if screen {
+		fmt.Fprintln(w)
+		if yes, asked := driveAskKeys(starting, w, cmd.InOrStdin(), cmd.ErrOrStderr(), frame, plan); asked {
+			return yes, full, nil
+		}
 	}
 	// One reader serves every answer, so one typed ahead of the plan is kept.
 	// The question is an answer loop, so no key mode stands while it asks
@@ -628,7 +610,7 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 	yes := false
 	err := driveAnswering(func() error {
 		for {
-			fmt.Fprint(w, question+" ")
+			fmt.Fprint(w, "  "+drivescreen.Question+" ")
 			line, err := in.ReadString('\n')
 			if err != nil && !errors.Is(err, io.EOF) {
 				return err
@@ -637,6 +619,9 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 			case "?":
 				for _, l := range drivescreen.PlanLines(plan, frame) {
 					fmt.Fprintln(w, l)
+				}
+				if screen {
+					fmt.Fprintln(w)
 				}
 				if err != nil {
 					// The input ended on the `?`: nothing more answers.
@@ -654,6 +639,120 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 		return false, nil, err
 	}
 	return yes, full, nil
+}
+
+// driveTypeAhead is how long after the start's key line appears a read is
+// taken as typed before it: the second guard behind the flush of the
+// terminal's input as key mode begins (driveFlushInput), for bytes the reader
+// had already taken; they reach it at once, well inside the window, and no
+// person answers a question that fast. An ENTER answers nothing here, so FreshFor needs no
+// second guard.
+const driveTypeAhead = 2 * drivekeys.EscWait
+
+// driveKeysLineGone, written with the cursor under the start's key line,
+// goes back up to it and deletes it, so the plan stays and the keys go.
+const driveKeysLineGone = "\x1b[1A\r\x1b[1M"
+
+// driveAskKeys asks the start's question a key at a time, where key mode can
+// be entered on in: the key line (drivescreen.LaunchKeys) under the plan, ESC
+// or n cancels, y starts, ? shows the full plan and the keys again under it,
+// and any other key does nothing, nor do keys that came together (a paste).
+// What the terminal held unread as key mode began is discarded, so a key
+// typed ahead never answers. An end of starting (the first interrupt or
+// termination) cancels, with the key line gone and the terminal restored.
+// It reports asked false, having drawn nothing, where key mode cannot be
+// entered: the typed question asks then. Key mode ends before it returns, and
+// the board's own key session enters it again; the reader of the terminal it
+// started is the one the board takes (sharedDriveAnswers).
+func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io.Writer, frame drivescreen.Frame, plan drivescreen.Plan) (yes, asked bool) {
+	t := &driveTerm{in: in, tell: driveTermLine(errOut, nil)}
+	if !t.enter() {
+		return false, false
+	}
+	defer t.restore()
+	driveFlushInput(in)
+	a := sharedDriveAnswers(driveAnswerInput(in))
+	reads := make(chan []byte, 16)
+	a.onKeys(func(b []byte) {
+		select {
+		case reads <- b:
+		default:
+		}
+	})
+	defer a.onKeys(nil)
+	keys := drivekeys.NewReader(ask.NewKeyStream())
+	fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
+	// shown is when the key line last appeared: what was typed before it,
+	// which reaches the reader at once, is dropped (driveTypeAhead).
+	shown := time.Now()
+	// answer is what one read of keys came to: a decision, or none.
+	answer := func(r drivekeys.Read) (decided, start bool) {
+		if r.Unclean || r.Several {
+			return false, false
+		}
+		for _, name := range r.Keys {
+			switch name {
+			case "y":
+				return true, true
+			case "ESC", "n":
+				return true, false
+			case "?":
+				fmt.Fprint(w, driveKeysLineGone)
+				for _, l := range drivescreen.PlanLines(plan, frame) {
+					fmt.Fprintln(w, l)
+				}
+				fmt.Fprintln(w)
+				fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
+				shown = time.Now()
+				return false, false
+			}
+		}
+		return false, false
+	}
+	for {
+		var expire <-chan time.Time
+		var timer *time.Timer
+		if at, ok := keys.Deadline(); ok {
+			timer = time.NewTimer(max(time.Until(at), time.Millisecond))
+			expire = timer.C
+		}
+		var got []drivekeys.Read
+		ended := false
+		select {
+		case b := <-reads:
+			// What came within driveTypeAhead of the key line was typed
+			// before it: never its answer.
+			if time.Since(shown) >= driveTypeAhead {
+				r := keys.Feed(b, time.Now())
+				if r.Overdue != nil {
+					got = append(got, *r.Overdue)
+				}
+				got = append(got, r)
+			}
+		case <-expire:
+			got = append(got, keys.Expire(time.Now()))
+		case <-a.done:
+			// The input ended with no answer: a no.
+			ended = true
+		case <-starting.Done():
+			// An interrupt or a termination at the question: a no, and
+			// the terminal restored before anything else is said.
+			ended = true
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+		if ended {
+			fmt.Fprint(w, driveKeysLineGone)
+			return false, true
+		}
+		for _, r := range got {
+			if decided, start := answer(r); decided {
+				fmt.Fprint(w, driveKeysLineGone)
+				return start, true
+			}
+		}
+	}
 }
 
 // driveCapLine is the full plan's `cap` line after its label: the drive's own
@@ -927,6 +1026,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// The drain the start finds, named with its age, so a stale one is seen
 	// before it is driven: a drain in progress goes on, to its own cap if it
 	// has one, and an ended one is followed by a new drain.
+	read := time.Now()
 	found, err := loop.DrainAgeLine(repoRoot, driveClock())
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
@@ -941,6 +1041,8 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	if err != nil {
 		return driveFail(cmd, asJSON, f, nil, err)
 	}
+	f.head.History = drivescreen.Step{Done: true, Took: time.Since(read)}
+	f.head.Lanes, f.head.Since, f.head.History.Note = driveHistory(drain)
 	// With no cap of its own the drive opens lanes until its end time, so its
 	// estimate is a lane's; with one it is the cap's.
 	lanes := max(f.maxLanes, 1)
@@ -975,7 +1077,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if starting.Err() != nil {
 			return &exitError{Code: driveKilledExit, Msg: driveLine + "interrupted before the question (nothing started, nothing reserved)"}
 		}
-		yes, plan, err := driveConsent(cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found, drain)
+		yes, plan, err := driveConsent(starting, cmd, asked, f, runs, review, p, b, note, driveHoldsLine(ceiling, layer), found, drain)
 		if err != nil {
 			return err
 		}
@@ -984,11 +1086,22 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 			return nil
 		}
 		f.plan = plan
+		if plan != nil {
+			// The run's screen names each reviewer of the review on a row of its own.
+			f.head.Reviewers = plan.Reviewers
+		}
+		// Every title line names the abcd that runs (iss-2612111525367881).
+		f.head.Version = driveVersion()
 		// Nothing starts a drive again after a reboot, a logout or a crash, so the one
-		// command that carries it on to this end is said once, after the yes.
-		fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
-		fmt.Fprintln(asked, driveLine+short)
+		// command that carries it on to this end is said once, after the yes: where the
+		// board is drawn it stands under the start-up's steps and in its help, and
+		// elsewhere it is a line of its own, with the drain's history.
+		if !driveDrawsBoard(asked, cmd.InOrStdin(), f.look) {
+			fmt.Fprintln(asked, driveLine+"to carry on after a reboot, a logout or a crash, type "+loop.DriveResumeCommand(f.until, f.profile, f.maxLanes))
+			fmt.Fprintln(asked, driveLine+short)
+		}
 	}
+	f.head.Resume = loop.DriveResumeCommand(f.until, f.profile, f.maxLanes)
 	driveAtYes(starting)
 	// Ending the start's own handling ends its context too, so what it heard is read first.
 	heard := starting.Err() != nil
@@ -1083,6 +1196,7 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if f.resuming() && sig.stopAsked() {
 			return driveStoppedStarting()
 		}
+		proved := time.Now()
 		ended, err := driveProve(sig, cmd, repoRoot, p, o, f, lg)
 		if err != nil {
 			return err
@@ -1090,6 +1204,9 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		if ended {
 			return nil
 		}
+		f.head.Login = drivescreen.Step{Done: true, Took: time.Since(proved), Note: "claude answered on login " + termsafe.Sanitize(p.Name())}
+	} else {
+		f.head.Login = drivescreen.Step{Done: true, Note: "checked as the release moved on"}
 	}
 	// The cap is the drive's (loop.TerminalOptions.MaxLanes): a drain the drive
 	// begins has none of its own, and one in progress keeps the cap it began with.
@@ -1193,7 +1310,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		out = errOut
 	}
 	scr := newDriveScreen(driveScreenConfig{out: out, err: errOut, inReader: cmd.InOrStdin(), log: lg.detail, look: f.look, now: driveScreenNow,
-		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues, until: until})
+		repoRoot: repoRoot, logPath: lg.path, issues: lg.issues, until: until, head: f.head})
 	if driveScreenMade != nil {
 		driveScreenMade(scr, cmd.ErrOrStderr())
 	}
@@ -1430,10 +1547,13 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 	if err != nil {
 		issues = -1
 	}
-	for _, l := range driveLogo(frame) {
-		fmt.Fprintln(w, l)
+	// Where the board is drawn, its title and the start-up's steps say what the
+	// header and the log's path said, and l opens the log itself: the head is
+	// written to the log alone. Elsewhere it is written on w too.
+	board := driveDrawsBoard(w, in, look)
+	if !board {
+		fmt.Fprintln(w, drivescreen.HeaderLine(frame, driveVersion(), issues, at))
 	}
-	fmt.Fprintln(w, drivescreen.HeaderLine(frame, issues, at))
 	if log == nil {
 		for _, l := range frame.Fold(driveLogUnopened, frame.Room()) {
 			fmt.Fprintln(w, l)
@@ -1446,20 +1566,44 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 		fmt.Fprintln(w, driveInterruptLine(w, in, look))
 		return nil, "", issues
 	}
-	for _, l := range drivescreen.LogLines(frame, rel) {
-		fmt.Fprintln(w, l)
-	}
 	interrupt := driveInterruptLine(w, in, look)
-	fmt.Fprintln(w, interrupt)
+	if !board {
+		for _, l := range drivescreen.LogLines(frame, rel) {
+			fmt.Fprintln(w, l)
+		}
+		fmt.Fprintln(w, interrupt)
+	}
 	writeDrivePlan(log, plan)
 	stamp := at.UTC().Format(time.RFC3339) + " "
-	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, issues, at))
+	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, driveVersion(), issues, at))
 	if plan == nil {
 		// A start with no plan, a re-executed drive's, still says both cases.
 		fmt.Fprintln(log, stamp+drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText)
 	}
 	fmt.Fprintln(log, stamp+interrupt)
 	return log, rel, issues
+}
+
+// driveDrawsBoard reports whether the drive draws its board at out, read from
+// in: where driveWindow reports a region may be drawn.
+func driveDrawsBoard(out io.Writer, in io.Reader, look drivescreen.Look) bool {
+	_, _, _, region := driveWindow(out, in, look.String(), os.Getenv)
+	return region
+}
+
+// driveHistory is the drain's history as the board's title and its start-up
+// step name it: the lanes of the drain in progress and since when, and the
+// step's note; no lanes and a zero time where no drain is in progress.
+func driveHistory(drain loop.DrainProgress) (int, time.Time, string) {
+	since := drain.Since
+	if !drain.Live || since.IsZero() {
+		return 0, time.Time{}, "a new drain begins"
+	}
+	word := " lanes since "
+	if drain.Lanes == 1 {
+		word = " lane since "
+	}
+	return drain.Lanes, since.In(time.Local), strconv.Itoa(drain.Lanes) + word + since.In(time.Local).Format("2 Jan")
 }
 
 // driveInterruptLine is the line after the yes that says what an interrupt

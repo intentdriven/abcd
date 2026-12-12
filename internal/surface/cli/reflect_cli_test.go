@@ -206,7 +206,7 @@ func TestReflectBarePrintsHelpAndWritesNothing(t *testing.T) {
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	if !strings.Contains(string(out), "Usage:") || !strings.Contains(string(out), "write") {
+	if !strings.HasPrefix(string(out), "\n  abcd reflect help\n") || !strings.Contains(string(out), "\n  Usage\n") {
 		t.Errorf("bare reflect did not print its help:\n%s", out)
 	}
 	if after := cliTreeDigest(t, r.Root()); after != before {

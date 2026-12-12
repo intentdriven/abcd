@@ -41,7 +41,7 @@ func TestIntentPlanBundleCLI(t *testing.T) {
 		}
 	}
 
-	text := string(runCLI(t, "intent", "plan", "--help"))
+	text := string(runCLI(t, "explain", "intent", "plan"))
 	if !strings.Contains(text, "--bundle") {
 		t.Fatalf("plan --help must document --bundle:\n%s", text)
 	}

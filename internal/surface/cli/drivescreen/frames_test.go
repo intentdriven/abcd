@@ -65,7 +65,7 @@ func compareGolden(t *testing.T, golden, got string) {
 
 // The inline keys and the look (spc-2611251808081374 step 4, "The inline keys
 // and the look"): the key bar holds `q stop` and `? help` always, `y yours`
-// only while something is the person's, and `n stop now` and `k keep going`
+// only while something is the person's, and `n stop now or keep going`
 // while a stop after the lane in hand is set; the help window's table holds
 // those and the rest. The status bar says which issue the drive stops after
 // while a stop after the lane is set, and names the look for two seconds

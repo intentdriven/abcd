@@ -49,7 +49,7 @@ func TestEveryTopLevelVerbRendersStateBareOrIsAnException(t *testing.T) {
 			root.SetArgs([]string{verb})
 			_ = root.Execute() // a render may exit non-zero (lint's findings); the render is what is judged
 			out := so.String()
-			if strings.TrimSpace(out) == "" || strings.Contains(out, "\nUsage:") || strings.HasPrefix(out, "Usage:") {
+			if strings.TrimSpace(out) == "" || strings.Contains(out, "\nUsage:") || strings.HasPrefix(out, "Usage:") || strings.Contains(out, "\n  Usage\n") {
 				t.Errorf("bare `abcd %s` renders no state (stdout %q, stderr %q): give it a state render, "+
 					"or record why it has none in bareRenderExceptions (barerender.go)", verb, out, se.String())
 			}

@@ -7,7 +7,10 @@
 // test on any other: carriage return; line feed, which it takes as a terminal
 // with output processing on does, to the start of the next row; cursor up
 // (CSI n A), which stops at the screen's top row; cursor position (CSI r;c H);
-// delete lines (CSI n M); the cursor-position question (CSI 6 n), which it
+// delete lines (CSI n M); erase to the line's end (CSI K) and to the screen's
+// foot (CSI J); the synchronized update's bracket (CSI ? 2026 h and l) and
+// the cursor's hiding and showing (CSI ? 25 l and h), which it keeps as
+// Synced and CursorHidden; the cursor-position question (CSI 6 n), which it
 // answers on Read; and the colour and attribute codes the drive paints with
 // (CSI … m). Every other escape, control byte or C1 control rune is reported
 // through the test, so a writer that sends one fails the test that drew it.
@@ -109,6 +112,9 @@ type Terminal struct {
 	partial []byte
 	answers []byte
 	writes  int
+	// Synced is true inside a synchronized update's bracket, and
+	// CursorHidden while the cursor is hidden.
+	Synced, CursorHidden bool
 }
 
 // New is a terminal of cols by rows, blank, with the cursor at its top left.
@@ -218,6 +224,10 @@ func (v *Terminal) escape(b []byte) (n int, ok, more bool) {
 		return 0, false, false
 	}
 	i := 2
+	private := i < len(b) && b[i] == '?'
+	if private {
+		i++
+	}
 	for i < len(b) && (b[i] >= '0' && b[i] <= '9' || b[i] == ';') {
 		i++
 	}
@@ -228,7 +238,35 @@ func (v *Terminal) escape(b []byte) (n int, ok, more bool) {
 		return i, true, false
 	}
 	params := string(b[2:i])
+	if private {
+		params = params[1:]
+		on := b[i] == 'h'
+		switch {
+		case b[i] != 'h' && b[i] != 'l':
+			return 0, false, false
+		case params == "2026":
+			v.Synced = on
+		case params == "25":
+			v.CursorHidden = !on
+		default:
+			return 0, false, false
+		}
+		return i + 1, true, false
+	}
 	switch b[i] {
+	case 'K':
+		if params != "" && params != "0" {
+			return 0, false, false
+		}
+		v.eraseLine()
+	case 'J':
+		if params != "" && params != "0" {
+			return 0, false, false
+		}
+		v.eraseLine()
+		for y := v.cy + 1; y < len(v.all); y++ {
+			v.all[y] = row{}
+		}
 	case 'A':
 		n, ok := count(params)
 		if !ok {
@@ -348,6 +386,20 @@ func depth(tail []string) int {
 		}
 	}
 	return k
+}
+
+// eraseLine blanks the cursor's row from the cursor to its end.
+func (v *Terminal) eraseLine() {
+	r := &v.all[v.cy]
+	var keep []cell
+	col := 0
+	for _, c := range r.cells {
+		if col+c.width > v.cx {
+			break
+		}
+		keep, col = append(keep, c), col+c.width
+	}
+	r.cells, r.wrapped, v.pending = keep, false, false
 }
 
 // ensure makes rows of all up to index y.

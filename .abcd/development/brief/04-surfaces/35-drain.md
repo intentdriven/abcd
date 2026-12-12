@@ -299,8 +299,20 @@ sets the key.
 
 The lane carries its members on its run and records them on the drain's
 state as the lane's `bundle`. A member the receipt hands back alone is routed
-as a lane's hand-back of its kind while the others go on; a hand-back of the
-whole lane routes every member's. A pull request closed unmerged is a
+as a lane's hand-back of its kind while the others go on. A bundle that fails
+as a whole, its fix rounds spent, stuck, or its receipt standing past a late
+writer, is split, not routed
+(spc-2611201455051897 step 5): the step that hands it back releases every
+issue it still holds plainly, with no tombstone, and the drain marks the
+lane's `split`, keeps every judgement, so none is asked again for the same
+remedy, and takes each of those issues up again in the drain's order as a lane
+of one issue that it never bundles again. Only an issue that then fails its own
+fix rounds is handed back. A member handed back alone before stays a
+person's, a lane whose receipt handed every issue back is routed, not split,
+and an issue a peer reserves between the plain release and the take-up is
+passed over as held, with nothing routed for it. After a split the bundle's
+run carries no issue, so a build of any of them resumes or opens that issue's
+own run, never the bundle's. A pull request closed unmerged is a
 person's word on the whole lane: every issue still held is handed back as
 `closed`, as a single lane's is. A merged pull request finishes the lane for
 every member. Each move's summary names every lane's lead and members, and
@@ -414,24 +426,33 @@ nothing moved, so no wait goes without a deadline, and a long wait renews what t
 lanes still hold. A preflight that exits 0 and leaves no receipt runs once for a head, and
 the lane then goes to the stuck check.
 
-The start is at most seven short lines (itd-2611141610192096 criterion 1,
-spc-2611251805244246 step 2): a heading; the lanes, with the cap and the estimate of
-agent runs; when the drive ends; what it runs on; the review, by its reviewers' names
-alone (that intent's decision 4); the first check; and the question
-`Start? [y/N, ? shows the full plan]`. `drivescreen.StartLines` writes each to fit 49
-columns at a terminal, masking and then cutting the profile's name and the reviewers'
-names, the only free text, so the start is the same at 50, 80 and 120 columns; output
-that is no terminal, and a window narrower than 50 columns, gets the lines whole, so no
-fact the yes covers is cut there. `?` prints the full plan
-(`drivescreen.PlanLines`), every labelled line the start used to show, the review's
+The start is a short tree (itd-2611141610192096 criterion 1,
+spc-2611251805244246 step 2; the 11 Dec round of the live drive screen): the title,
+the command in bold with the abcd that runs beside it in grey
+(iss-2612111525367881), and five rows under it, each a grey label, its value and why in
+grey: the lanes, with the cap and the estimate of agent runs; when the drive ends; what it
+runs on; the review, its count and its reviewers' names (that intent's decision 4); and
+the first check. `drivescreen.StartLines` masks every value and cuts each row to the
+window at a terminal; output that is no terminal, and a window narrower than 50 columns,
+gets the rows whole, so no fact the yes covers is cut there. Where key mode can be
+entered, the question is one key line under the plan (`drivescreen.LaunchKeys`,
+`ESC cancel  y start  ? plan`), read a key at a time by `driveAskKeys`: `y` starts, ESC
+or `n` cancels, `?` prints the full plan and the key line again, and any other key, keys
+that came together (a paste) and anything read within `driveTypeAhead` of the key line
+appearing do nothing. What the terminal held unread as key mode began is discarded
+(`term.FlushInput`), and the first interrupt or termination cancels, with the key line
+gone and the terminal restored. Where key mode cannot be entered the question is typed,
+`Start? y start, anything else cancels` (`drivescreen.Question`): `?` prints the full
+plan (`drivescreen.PlanLines`), every labelled line the start used to show, the review's
 models and efforts among them, each wrapped at word breaks to the window, and asks again
 from the same reader, so an answer typed ahead is kept; `y` or `yes` starts and anything
-else is a no. A scripted yes prints the six lines and asks nothing. The window is read through
+else is a no. A scripted yes prints the tree and asks nothing. The window is read through
 `driveWindow`, a seam the tests pin. The drive's log is opened once in a process, by
 whichever needs it first (the start once its own checks hold, a start tried again, the
 way back to a kept copy), and handed to the live proof's wait, to the run and to every
-later attempt, so a drive has one log. Where it opens, the drive says once a header
-(`drivescreen.HeaderLine`) carrying the command that started it, the n issues as
+later attempt, so a drive has one log. Where it opens, the drive writes once a header
+(`drivescreen.HeaderLine`) carrying the command that started it, the abcd that runs
+(`driveVersion`: a release's tag, or a build's branch, commit and kind), the n issues as
 `n eligible` (so labelled, since n is below the ledger's open count, in a word short
 enough to leave the clock in a window of 50 columns; iss-2612071554256792) and the
 clock it started at, n being
@@ -439,10 +460,12 @@ the issues `loop.DrainDryRun` counts eligible from origin's default branch as la
 fetched, left out where that plan cannot be read, and then the log's path
 (`drivescreen.LogLines`): one line where the window holds it, two (the folder, then the
 file) where it does not, and one whole line in output that is no terminal and in a window
-narrower than 50 columns. At a terminal under a UTF-8 locale whose window holds it, the
-logo the bare `abcd` prints stands above the header with `abcd drain` beside it, half
-blocks on a colour rung and shade blocks on the mono one; output that is no terminal gets
-none. Times at a terminal the drive redraws (the `ends` line, the header's clock) are this machine's local
+narrower than 50 columns. Where no board is drawn the header, the path and the
+interrupt line (`drivescreen.InterruptLine`) are said on the terminal too, with the
+command that carries the drive on; where the board is drawn (`driveDrawsBoard`) they go
+to the log alone, since the board's title, its start-up steps and its `?` help say the
+same and `l` opens the log in a view of its own. No logo stands above the header or the
+board. Times at a terminal the drive redraws (the `ends` line, the header's clock) are this machine's local
 time with no zone; plain lines (output that is no terminal, the plain look, or an input that is not that terminal) and the log write UTC with its zone. The
 full plan and the header head the log. The log is made in a
 folder held to a real directory and never opened through a link: a name a link or
@@ -460,8 +483,12 @@ or more, the drive may read the terminal; where it may and the chosen look is no
 the plain one, it keeps a region at the foot of the window and redraws it in place. The region
 is the board of the 8 Dec ruling (dcn-2612080855587672; `drivescreen.Board`): the header
 with the drive's end and age, the counts on one line, a row per run in hand and per run
-that ended in the last hour, and the key line; a run opened on Enter, the yours view and
-the list of every run that ended are views of the same board. A judge's
+that ended in the last hour, and the key line (`↑↓ choose  ENTER open  l log  s stop
+? help  q stop all`), under a title line naming the abcd that runs; a run opened on
+Enter, the yours view, the list of every run that ended, the help `?` opens and the log
+`l` opens are views of the same board. The log view (`drivescreen` `pager.go`) reads the
+drive's log, masked, and scrolls, searches with `/` and follows its end with `f`; its
+hints offer no `q`, and `q` there does nothing, while the stop chord still asks. A judge's
 start is a note naming its issue (`judging iss-<id>`, `Options.JudgeStarting`), and its
 return a note with what it answered (`Options.JudgeEnded`, `loop.judgeSaid`), so a run of
 judges reads as progress (iss-2612071601127378). An issue reaching an outcome becomes a
@@ -475,7 +502,12 @@ never stops the output and the drive's writes behind it), and one reader takes i
 answers to the cursor question (only `ESC [ row ; col R` inside the window, within 200
 milliseconds of the question) and hands every other read to the board's key reader
 (`drivekeys.Reader`), so a key is not echoed and only the board's keys act. Key mode is ended on every way out: the drive's return, a panic, the
-kill's exit and a re-execution, and around any answer loop; a terminal another process
+kill's exit and a re-execution, and around any answer loop. The cursor the board hides is
+shown again on each of them, and on the two the drive's own calls never see: Ctrl-\,
+which the key session relays, and a panic on its signal goroutine, where the session
+calls its `Leaving` hook (`term.Hooks`) before it restores; the drive's hook, and the
+kill's exit, close the screen under its lock, waiting for it no longer than
+`driveLeaveWait`, and then show the cursor. A terminal another process
 group left in key mode is told on standard error and in the log. No child the drive
 starts takes the terminal as its input, and each runs in a process group of its own or
 with its prompting off or nothing to ask. After the end the closing summary stands below the last region,
@@ -698,7 +730,10 @@ hand-back, a tip no one can read, this person's other copy, a peer, or the holde
 overlap the refusal names. The lane is handed back as stuck with no reservation left on its
 run, so no release is pushed and no hand-back is published over the issue, and later drains
 may still take it. Its worktree, branch and asides stay until a discard, the hand-back naming
-each, and the move goes on to the next issue. Nothing about the release is a stop:
+each, and the move goes on to the next issue. A bundle's take-up stops at the one issue whose
+reservation backed off or whose record moved, having released plainly what it held again, and
+the drop is recorded on that issue alone: the drain routes it alone, as a dropped lane of one
+issue, and splits the rest, taking each up again on its own. Nothing about the release is a stop:
 `waitsUntakenTo` does not read it, and a later drive takes the lane up rather than passing it
 over. A run lock another invocation holds at the take-up is waited out, with nothing written on
 the lane. The listing's `reserved` is false for a lane let go, since the run's `reserved_at`
@@ -1234,8 +1269,8 @@ the lane ends. The drive reads keys only where it draws the board, so never in t
 look. Where it reads no key, the first interrupt is that stop, the second a stop now
 (exit 130), and any signal after that a kill. Where it reads keys, `q` on the board or an
 interrupt from any view asks whether to stop after the lane, now, or not at all, and sets
-nothing (the drive key ruling of 8 Dec); while a stop after the lane is set, the board's `n` makes
-it now and its `k` withdraws it, and an answer that comes within a tenth of a second of
+nothing (the drive key ruling of 8 Dec); while a stop after the lane is set, the board's `n` opens
+that question, where only `y` makes it now and `k` withdraws it, and an answer that comes within a tenth of a second of
 the key before it, or in one read with other keys, is not taken and is asked for again;
 a stop chosen there exits 0, a second interrupt within two seconds of the one that asked is
 a stop now (exit 130), a later one asks again, and once the drive is stopping now any
@@ -1253,7 +1288,8 @@ own stop does not reach since each leads a group of its own, and writes a short 
 screen naming the runs in hand; on `fg` it continues those groups and says in one line how
 long it stood paused. A start in the same checkout while a drive is paused names the
 paused drive's pid and says that `fg` in its window resumes it and Ctrl-C there stops it.
-From the board, `s` in an opened run, confirmed with `y`, stops that run alone at its next
+From the board, `s` on the run selected in the list or in the run opened, confirmed with
+`y`, stops that run alone at its next
 step, the agent in a call finishing that call first: its branch is kept, its reservation is
 released, it is passed over for the rest of the drive, and the drive goes on to its next
 issue (dcn-2612080855587672).

@@ -155,6 +155,15 @@ var driveTermKeys = func(f *os.File, h term.Hooks, opts ...term.KeyOption) (driv
 // terminal's answers.
 var driveAnswerInput = func(in io.Reader) io.Reader { return in }
 
+// driveFlushInput discards what the terminal in holds unread, as the start's
+// key question appears: what was typed before it never answers it. A reader
+// that is no terminal holds nothing to discard. Tests stand in for it.
+var driveFlushInput = func(in io.Reader) {
+	if f, ok := in.(*os.File); ok {
+		_ = term.FlushInput(f)
+	}
+}
+
 // driveAnswerWait is how long a cursor report is waited for after its
 // question; driveReportDigits the most digits a row or a column takes;
 // driveEscapeBound the most bytes one escape of the input is read to before it
@@ -425,10 +434,22 @@ func (t *driveTerm) restore() {
 // restoring exit path, called on the drive's return, on a panic, before the
 // kill's exit and before a re-execution.
 func driveRestoreTerminal() {
+	if l := driveLiveNow.Load(); l != nil {
+		// The cursor a frame of the board hid is shown again.
+		l.ShowCursor()
+	}
 	if t := driveTermNow.Load(); t != nil {
 		t.restore()
 	}
 }
+
+// driveLiveNow is the board's live writer standing in this process, nil for
+// none, whose hidden cursor the restoring exit path shows again.
+var driveLiveNow atomic.Pointer[drivescreen.Live]
+
+// driveScreenStanding is the screen whose region stands in this process, nil
+// for none, which the kill's exit closes before the process ends.
+var driveScreenStanding atomic.Pointer[driveScreen]
 
 // driveRecoverRestoring is deferred on every goroutine the drive starts and
 // every callback the loop calls into the drive: a panic there restores the
@@ -476,8 +497,13 @@ func driveExecRestoring(path string, args, env []string) error {
 }
 
 // driveExitRestoring is driveExit with key mode ended first: the kill's exit,
-// which no deferred restore outlives.
+// which no deferred restore outlives. The screen is closed under its lock
+// first, as on a panic, so no frame is part-way written, its cursor hidden,
+// when the process ends.
 func driveExitRestoring(code int) {
+	if s := driveScreenStanding.Load(); s != nil {
+		s.leave()
+	}
 	driveRestoreTerminal()
 	driveExit(code)
 }

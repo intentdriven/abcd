@@ -1273,6 +1273,17 @@ func removeBuilds(storeAbs, keep string, entries []os.DirEntry, builds []storeEn
 // nothing.
 func namedTips(storeAbs string, entries []os.DirEntry) map[string]bool {
 	named := map[string]bool{}
+	for _, rec := range tipRecords(storeAbs, entries) {
+		named[rec.Commit] = true
+	}
+	return named
+}
+
+// tipRecords are the store's verified-tip records that name a commit, each
+// read as namedTips reads them: a regular file, never followed, within its
+// bound, that parses.
+func tipRecords(storeAbs string, entries []os.DirEntry) []tipRecord {
+	var out []tipRecord
 	for _, e := range entries {
 		name := e.Name()
 		if !e.Type().IsRegular() || !strings.HasPrefix(name, tipFilePrefix) || !strings.HasSuffix(name, ".json") {
@@ -1288,9 +1299,9 @@ func namedTips(storeAbs string, entries []os.DirEntry) map[string]bool {
 		if err != nil || len(raw) > maxTipBytes || json.Unmarshal(raw, &rec) != nil || !gitutil.IsFullSHA(rec.Commit) {
 			continue
 		}
-		named[rec.Commit] = true
+		out = append(out, rec)
 	}
-	return named
+	return out
 }
 
 func short(sha string) string {

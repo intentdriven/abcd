@@ -63,7 +63,7 @@ and the build of the next intent up as the command to run:
 Outside a checkout abcd manages the readiness is not read: a warning says so,
 and every planned intent is counted as parked. The links, the disciplines, the
 superseded and every intent are `--json`'s; the routing lines below are in
-`abcd intent --help`.
+`abcd explain intent`.
 
 **Every `intent` verb addresses the checkout's store, from anywhere in the
 tree.** The verb resolves the repository root before it reads or writes, so the

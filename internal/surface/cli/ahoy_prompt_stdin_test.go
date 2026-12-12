@@ -286,7 +286,7 @@ func TestAhoyInstallYesDisclosesOptionalIdentityPin(t *testing.T) {
 // TestAhoyInstallYesHelpStatesTheExclusion is the other half of the iss-166
 // ruling: the flag's own help says what --yes does not cover.
 func TestAhoyInstallYesHelpStatesTheExclusion(t *testing.T) {
-	out, err := runCLIErr(t, "ahoy", "install", "--help")
+	out, err := runCLIErr(t, "explain", "ahoy", "install")
 	if err != nil {
 		t.Fatalf("--help exited non-zero: %v\n%s", err, out)
 	}

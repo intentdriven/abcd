@@ -321,3 +321,25 @@ func TestAPinThatFailsSaysWhy(t *testing.T) {
 		})
 	}
 }
+
+// TestBuildOfNamesTheCommitAndTheBranchOfAStoreBuild: a header names the
+// dogfood build that runs by its branch and commit, read from the store alone
+// (iss-2612111525367881); a binary outside the store is no build of it.
+func TestBuildOfNamesTheCommitAndTheBranchOfAStoreBuild(t *testing.T) {
+	running := pinSHA('a')
+	home, _, store := pinStore(t, []string{running, pinSHA('b')})
+	if err := writeTip(store, tipRecord{Commit: running, URL: "https://forge.example.invalid/clone.git", Branch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	branch, commit, ok := BuildOf(home, filepath.Join(store, running, BinaryName))
+	if !ok || commit != running || branch != "main" {
+		t.Fatalf("BuildOf = %q, %q, %v; want main, %s, true", branch, commit, ok, running[:7])
+	}
+	branch, commit, ok = BuildOf(home, filepath.Join(store, pinSHA('b'), BinaryName))
+	if !ok || commit != pinSHA('b') || branch != "" {
+		t.Errorf("a build no tip record names: %q, %q, %v", branch, commit, ok)
+	}
+	if _, _, ok := BuildOf(home, filepath.Join(home, "elsewhere", BinaryName)); ok {
+		t.Error("a binary outside the store is taken for a build of it")
+	}
+}

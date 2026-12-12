@@ -19,26 +19,17 @@ func recordsOnly(t *testing.T, r *gittest.Repo) (string, bool) {
 	return recordsOnlyEnv(t, r)
 }
 
-// recordsOnlyReads are the variables scripts/records-only.sh reads of its
-// environment beyond git's own, which r's environment already leaves out.
-var recordsOnlyReads = []string{"ABCD_RECORDS_ONLY_BASE"}
-
-// recordsOnlyEnv is recordsOnly with env added to r's environment, less any of
-// recordsOnlyReads the test inherited: abcd drain --drive passes a lane's
-// preflight a base no fixture holds (iss-2612092201442385), so a case sees
-// only what it passes itself.
+// recordsOnlyEnv is recordsOnly with env added to r's environment, which
+// carries no records-only base the test inherited (gittest.Env leaves it out),
+// so a case sees only the base it passes itself.
 func recordsOnlyEnv(t *testing.T, r *gittest.Repo, env ...string) (string, bool) {
 	t.Helper()
 	script, err := filepath.Abs(filepath.Join("..", "..", "..", "scripts", "records-only.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	inherited := slices.DeleteFunc(slices.Clone(r.Env()), func(kv string) bool {
-		k, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(recordsOnlyReads, k)
-	})
 	cmd := exec.Command("bash", script)
-	cmd.Dir, cmd.Env = r.Root(), slices.Concat(inherited, env)
+	cmd.Dir, cmd.Env = r.Root(), slices.Concat(r.Env(), env)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	switch {
@@ -84,21 +75,6 @@ func TestRecordsOnlyClassifiesARecordTierChange(t *testing.T) {
 	r.Commit("drop one")
 	if out, ok := recordsOnly(t, r); !ok {
 		t.Fatalf("a records change with a delete = full run, %q; want records-only", out)
-	}
-}
-
-// TestRecordsOnlyReadsNoBaseItInherited (iss-2612100549034514): a drive's
-// preflight exports ABCD_RECORDS_ONLY_BASE, origin's tip, to every step, and
-// that commit is in no fixture; a test's classifier takes a base only where
-// the test passes one, so a records change still reads as records-only
-// against the fixture's own origin/main.
-func TestRecordsOnlyReadsNoBaseItInherited(t *testing.T) {
-	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
-	r := recordsRepo(t)
-	r.Write(".abcd/work/issues/open/iss-2.md", "two\n")
-	r.Commit("records")
-	if out, ok := recordsOnly(t, r); !ok || !strings.Contains(out, "merge base with origin/main, "+r.Git("rev-parse", "origin/main")+",") {
-		t.Fatalf("under an inherited base = %v, %q; want records-only against origin/main", ok, out)
 	}
 }
 
@@ -212,10 +188,11 @@ func TestRecordsOnlyTakesTheBaseItIsGiven(t *testing.T) {
 	}
 }
 
-// TestRecordsOnlyIgnoresAnInheritedBase (iss-2612092201442385): abcd drain
-// --drive runs a lane's preflight with ABCD_RECORDS_ONLY_BASE set to origin's
-// tip, a commit no fixture holds, so a case sees only the base it passes
-// itself: one inherited from the test's own environment decides nothing.
+// TestRecordsOnlyIgnoresAnInheritedBase (iss-2612092201442385,
+// iss-2612100549034514): abcd drain --drive runs a lane's preflight with
+// ABCD_RECORDS_ONLY_BASE set to origin's tip, a commit no fixture holds, so a
+// case sees only the base it passes itself: one inherited from the test's own
+// environment decides nothing.
 func TestRecordsOnlyIgnoresAnInheritedBase(t *testing.T) {
 	t.Setenv("ABCD_RECORDS_ONLY_BASE", "0123456789abcdef0123456789abcdef01234567")
 	r := recordsRepo(t)

@@ -33,14 +33,18 @@ It prints, in at most 40 lines and in this order:
   or `each value's tier one of` where the set applies to one segment of each
   value, so a route value is `<agent>=<tier>`, never a tier alone), its default
   and whether it is required, then the flags it inherits from the commands
-  above it, such as `--json`;
+  above it, such as `--json`, each followed on its line by ` — ` and the
+  flag's whole help;
 - each filled-in input it reads, with the schema version this binary reads and
   the call that prints the input's shape;
 - the worked example, when it has one;
 - what usually comes next once the command succeeds: each step's command,
   its words in angle brackets values to fill in, and when the step applies,
   or `Next: nothing usually follows:` and the reason;
-- the sub-commands, when it has any.
+- the sub-commands, when it has any;
+- then, after those 40 lines at most, `About:` and the command's long help,
+  folded as prose: the text a verb's own `--help` leaves out, which keeps to a
+  short phrase per flag and points here.
 
 A boolean flag takes no value and reads `(bool)`. A hidden flag is left out of
 the text and kept in `--json`, marked hidden. A command whose flags would

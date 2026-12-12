@@ -266,9 +266,28 @@ func sessionsWouldChange(cwd string, opts InstallOptions) bool {
 	return err != nil || !set || v != opts.LiveSessions
 }
 
-// asksSessions reports whether this run puts the questions to a person.
+// asksSessions reports whether this run puts the questions to a person: not
+// a run that waits on them while it sets abcd up for the person
+// (sessionsWait).
 func (a *applyCtx) asksSessions() bool {
-	return !a.autoYes && atTerminal(a.prompter) && a.has(SessionsOfferGapID) && readmeStorable(a.cwd)
+	return !a.autoYes && atTerminal(a.prompter) && a.has(SessionsOfferGapID) && readmeStorable(a.cwd) && !a.sessionsWait
+}
+
+// withWaitingSessions is skipped, the optional offers a run left unasked, with
+// the live brief session question added where this run left it waiting
+// (sessionsWait) and it is still open in gaps, so the report says how to
+// answer it rather than passing over it. The order is optionalGapIDs'.
+func (a *applyCtx) withWaitingSessions(skipped []string, gaps []Gap) []string {
+	if !a.sessionsWait || a.autoYes || slices.Contains(skipped, SessionsOfferGapID) || !slices.Contains(optionalPending(gaps), SessionsOfferGapID) {
+		return skipped
+	}
+	out := make([]string, 0, len(skipped)+1)
+	for _, id := range optionalGapIDs {
+		if id == SessionsOfferGapID || slices.Contains(skipped, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // stepSessions asks the questions while they are open, of a person at a

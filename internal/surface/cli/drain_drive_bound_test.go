@@ -90,11 +90,11 @@ func TestTheResumeCommandQuotesNothingARepositoryChose(t *testing.T) {
 	}
 }
 
-// startEnds is the start's ends line after its label for b, as plain output
-// writes it (drivescreen.StartLines).
+// startEnds is the start's Ends row for b, as plain output writes it
+// (drivescreen.StartLines), read back as `at <the end> (<its source>)`.
 func startEnds(b driveBound) string {
 	l := drivescreen.StartLines(drivescreen.Plan{End: b.end, EndSource: b.sourceWord()}, drivescreen.Frame{})[2]
-	return strings.TrimPrefix(l, "  ends     ")
+	return "at " + strings.TrimSpace(l[3].Text) + " (" + l[4].Text + ")"
 }
 
 // TestTheEndsLineNamesItsSourceInOneWord: the start's ends line is the

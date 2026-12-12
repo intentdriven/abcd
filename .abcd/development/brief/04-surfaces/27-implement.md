@@ -1274,6 +1274,7 @@ Sub-verbs: none.
 |---|---|
 | `--accept-config-change` | bool |
 | `--discard` | string |
+| `--full` | bool |
 | `--preflight-failed` | string |
 | `--release` | string |
 | `--restart` | string |

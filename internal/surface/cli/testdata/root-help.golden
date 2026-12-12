@@ -12,6 +12,7 @@
     completion  Shell completion script
     dashboard   Where the dashboard runs
     help        Help for any verb
+    needs       Tools this repository needs
     session     Live brief sessions
     start       Work on abcd in its own login
     sweep       Clear what is left lying around

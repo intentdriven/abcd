@@ -419,9 +419,9 @@ func routedFor(rs []DrainRoute, id string) []DrainRoute {
 
 // TestABundlesHandBacksAreRoutedByIssue: through the drain's moves, a member
 // handed back alone is routed alone, once, while its lane goes on, and is in
-// the lane's hand no longer; a whole-lane hand-back then routes every issue
-// the run still carries, the lead first, and not again the member routed
-// alone.
+// the lane's hand no longer; a whole-lane hand-back then routes none of the
+// issues the run still carries, which the drain splits (step 5), and not
+// again the member routed alone.
 func TestABundlesHandBacksAreRoutedByIssue(t *testing.T) {
 	repo, _ := bundleDrainRepo(t)
 	lead, m1, m2, runID := openedBundleLane(t, repo)
@@ -459,8 +459,8 @@ func TestABundlesHandBacksAreRoutedByIssue(t *testing.T) {
 			ids = append(ids, r.Issue)
 		}
 	}
-	if !slices.Equal(ids, []string{lead, m2}) {
-		t.Fatalf("a whole-lane hand-back routes every issue still held, the lead first: %v", ids)
+	if len(ids) != 0 || !formedState(t, repo).Lanes[0].Split {
+		t.Fatalf("a whole-lane hand-back routes no issue still held, and the lane is split: %v", ids)
 	}
 }
 

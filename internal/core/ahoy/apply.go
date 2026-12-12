@@ -332,6 +332,7 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 		provenance:   opts.VerifyProvenance,
 		readmeFlag:   opts.ReadmeParts,
 		sessionsFlag: opts.LiveSessions,
+		sessionsWait: sessionsWait(abs, det, opts, binTargetPath),
 		waiting:      waiting,
 		opts:         opts,
 		limits:       limits,
@@ -449,7 +450,7 @@ func install(cwd string, opts InstallOptions, p Prompter) (res InstallResult, er
 		Remaining:          remaining,
 		DeclinedCategories: declined,
 		Notes:              ac.notes,
-		OptionalSkipped:    optionalSkipped(opts, abs, final.Gaps, p),
+		OptionalSkipped:    ac.withWaitingSessions(optionalSkipped(opts, abs, final.Gaps, p), final.Gaps),
 		writeKinds:         ac.writeKinds,
 		unverifiedCheck:    ac.unverifiedCheck,
 		unverifiedWhy:      ac.unverifiedWhy,
@@ -585,6 +586,7 @@ type applyCtx struct {
 	confirmTool     tools.Confirm
 	readmeFlag      string          // --readme-parts as given; "" when not given
 	sessionsFlag    string          // --live-sessions as given; "" when not given
+	sessionsWait    bool            // the live brief session question waits for a later run (sessionsWait)
 	provenance      ProvenanceCheck // the build-provenance check a cache promotion must pass; nil refuses
 	unverifiedCheck string          // the hand check for an owned copy whose provenance failed; non-empty reports UnverifiedCopyGapID
 	unverifiedWhy   string          // why that copy was not verified, when a fact other than the check says so (an older release than the mark)

@@ -132,6 +132,12 @@ func (v *lockedVT) lines() []string {
 	return v.vt.Lines()
 }
 
+func (v *lockedVT) hidden() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.vt.CursorHidden
+}
+
 func (v *lockedVT) wrapped() int {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -440,7 +446,7 @@ func TestDriveScreenPrintsAStandardErrorLineAboveTheRegion(t *testing.T) {
 		fmt.Fprintln(r.stderr, said)
 		screen := r.vt.screen()
 		at := slices.IndexFunc(screen, func(l string) bool { return strings.TrimRight(l, " ") == said })
-		keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+		keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "stop all") })
 		if at < 0 || keys < 0 || at > keys {
 			t.Fatalf("the line is not above the region (line row %d, key bar row %d):\n%s", at, keys, strings.Join(screen, "\n"))
 		}
@@ -490,7 +496,7 @@ func TestDriveScreenWritesTheClosingBelowTheLastRegion(t *testing.T) {
 	lines := r.vt.lines()
 	keys := -1
 	for i, l := range lines {
-		if strings.Contains(l, "C-c") {
+		if strings.Contains(l, "stop all") {
 			keys = i
 		}
 	}
@@ -873,7 +879,7 @@ func TestDriveScreenWrapsALongStandardErrorLineWholeAndLogsIt(t *testing.T) {
 			fmt.Fprintln(r.stderr, driveStopNotice)
 			screen := r.vt.screen()
 			first := slices.IndexFunc(screen, func(l string) bool { return strings.HasPrefix(l, "abcd drain --drive: stopping") })
-			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "stop all") })
 			if first < 0 || keys < 0 || first > keys {
 				t.Fatalf("%d columns: the notice is not above the region:\n%s", cols, strings.Join(screen, "\n"))
 			}
@@ -931,16 +937,15 @@ func TestDriveScreenBoundsAStandardErrorWithNoLineEnd(t *testing.T) {
 	}
 }
 
-// TestDriveScreenWrapsALongNoteWhole: a note or a stop longer than the row,
-// one carrying a command the person types among them, lands above the region
-// wrapped at word breaks and never cut, at 50 and at 80 columns, so the act
-// it names can be read and typed from the screen; no row wraps.
+// TestDriveScreenWrapsALongNoteWhole: a stop longer than the row, carrying a
+// command the person types, lands above the region wrapped at word breaks and
+// never cut, at 50 and at 80 columns, so the act it names can be read and
+// typed from the screen; no row wraps.
 func TestDriveScreenWrapsALongNoteWhole(t *testing.T) {
 	wasGap, wasTicks := driveDrawGap, driveScreenTicks
 	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
 	driveDrawGap, driveScreenTicks = 0, false
 	notes := map[string]string{
-		loop.EventNote:     "the lane's reservation could not be released, so it is kept until it lapses; to free it now run abcd reserve iss-2611271403520417 --release",
 		loop.EventStopping: "the drive is stopping and leaves the run held for this account; to take it up again later run abcd implement resume --take run-2611280849156220",
 	}
 	for _, cols := range []int{50, 80} {
@@ -949,7 +954,7 @@ func TestDriveScreenWrapsALongNoteWhole(t *testing.T) {
 			s := regionScreen(vt, io.Discard, cols, 30)
 			s.event(loop.DriveEvent{At: time.Now(), Kind: kind, Sentence: note})
 			screen := vt.screen()
-			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "C-c") })
+			keys := slices.IndexFunc(screen, func(l string) bool { return strings.Contains(l, "stop all") })
 			if keys < 0 {
 				t.Fatalf("%d columns, %s: no region was drawn:\n%s", cols, kind, strings.Join(screen, "\n"))
 			}
@@ -1208,7 +1213,7 @@ func TestDriveScreenAFixRoundEndsWithImplementDone(t *testing.T) {
 	f := drivescreen.Frame{Cols: 80, UTF8: true}
 	shown := func() string {
 		var b strings.Builder
-		for _, l := range f.RunLines(m, issue, at.Add(9*time.Minute), drivescreen.RunView{}) {
+		for _, l := range f.RunLines(m, drivescreen.BoardHead{}, issue, at.Add(9*time.Minute), drivescreen.RunView{}) {
 			for _, s := range l {
 				b.WriteString(s.Text)
 			}
@@ -1272,7 +1277,7 @@ func narrowOpen(t *testing.T, s *driveScreen, out *markedBuffer) {
 	t.Helper()
 	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventOpened, Issue: "iss-2611271403520417", Run: "run-2611280849156220", Lane: "lane-3",
 		Title: narrowTitle, Sentence: "opened"})
-	if !strings.Contains(out.String(), "C-c") {
+	if !strings.Contains(out.String(), "stop all") {
 		t.Fatalf("premise: no region was drawn at 80 columns:\n%q", out.String())
 	}
 }
@@ -1297,7 +1302,7 @@ func TestDriveScreenNarrowedBelowTwentyColumnsGoesOnInPlainLines(t *testing.T) {
 	s.mu.Lock()
 	region := s.region
 	s.mu.Unlock()
-	if region || strings.Contains(after, "C-c") {
+	if region || strings.Contains(after, "stop all") {
 		t.Fatalf("the region is still drawn below 20 columns:\n%q", after)
 	}
 	if !strings.Contains(after, "lane-3 handed back") && !strings.Contains(after, narrowTitle) {
@@ -1319,8 +1324,9 @@ func TestDriveScreenFinishedInANarrowedWindowDrawsNoWideRegion(t *testing.T) {
 	setCols(15)
 	s.resized()
 	s.finish()
-	after := out.String()[mark:]
-	if strings.Contains(after, "C-c") {
+	// The cursor the board's frames hid is shown again on every way out.
+	after := strings.Replace(out.String()[mark:], "\x1b[?25h", "", 1)
+	if strings.Contains(after, "stop all") {
 		t.Fatalf("the end drew the region at the old width in a 15-column window:\n%q", after)
 	}
 	if strings.Contains(after, "\x1b[") {
@@ -1571,8 +1577,42 @@ func TestDriveScreenPrintsARetriedLanesHandBackLive(t *testing.T) {
 	}
 	s.event(loop.DriveEvent{At: yoursAt.Add(2 * time.Hour), Kind: loop.EventHandedBack, Issue: "iss-2611271403520417", Run: "run-2611280849156220",
 		Lane: "lane-3", Cause: "it needs a decision", Ask: "decide the count", Command: "abcd iss-2611271403520417", Acts: true, Sentence: "handed back"})
-	if after := unstyled(out.String()[mark:]); !strings.Contains(after, "Yours 1") || boardRowText(s, "iss-2611271403520417") != "" {
-		t.Fatalf("the retried lane's hand-back was not counted live, or is a row:\n%q", after)
+	s.mu.Lock()
+	yours := s.model.Counts().Yours
+	s.mu.Unlock()
+	if after := unstyled(out.String()[mark:]); yours != 1 || boardRowText(s, "iss-2611271403520417") != "" {
+		t.Fatalf("the retried lane's hand-back was not counted live (%d yours), or is a row:\n%q", yours, after)
+	}
+}
+
+// TestDriveScreenKeepsTheRunsLinesInTheLogUnderTheBoard: where the board is
+// drawn, a note of a run and a line the drive says go to the log alone, which
+// `l` opens, and never above the board; plain output still prints each.
+func TestDriveScreenKeepsTheRunsLinesInTheLogUnderTheBoard(t *testing.T) {
+	wasGap, wasTicks := driveDrawGap, driveScreenTicks
+	t.Cleanup(func() { driveDrawGap, driveScreenTicks = wasGap, wasTicks })
+	driveDrawGap, driveScreenTicks = 0, false
+	const note, said = "run-2612030000000001 lane-1: landing prepared at 1a2b3c4", "abcd drain --drive: the probe asks whether the account is alive"
+	var out, log lockedBuffer
+	s := regionScreen(&out, &log, 80, 24)
+	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventNote, Run: "run-2612030000000001", Lane: "lane-1", Sentence: note})
+	s.say(said)
+	got := out.String()
+	s.finish()
+	for _, line := range []string{note, said} {
+		if strings.Contains(got, line) {
+			t.Fatalf("the line %q was printed above the board:\n%q", line, got)
+		}
+		if !strings.Contains(log.String(), line) {
+			t.Fatalf("the log does not keep %q:\n%s", line, log.String())
+		}
+	}
+	var plain, plainLog bytes.Buffer
+	p := &driveScreen{out: &plain, log: &plainLog, model: &drivescreen.Model{}, now: time.Now}
+	p.plain = drivescreen.Plain{Model: p.model}
+	p.say(said)
+	if !strings.Contains(plain.String(), said) {
+		t.Fatalf("plain output does not print the drive's line:\n%q", plain.String())
 	}
 }
 
@@ -1589,8 +1629,8 @@ func TestDriveScreenLogsTheWholeNoteItSaysWithoutHostWords(t *testing.T) {
 	const whole = "run-2612030000000001 is left as it stands; `abcd implement step --run run-2612030000000001` claims it"
 	s.event(loop.DriveEvent{At: yoursAt, Kind: loop.EventNote, Run: "run-2612030000000001", Sentence: "run-2612030000000001 is left as it stands",
 		Detail: "`abcd implement step --run run-2612030000000001` claims it", Host: true, Full: whole})
-	if !strings.Contains(out.String(), "is left as it stands") || strings.Contains(out.String(), "implement step") {
-		t.Fatalf("the note is not printed without the host session's words:\n%q", out.String())
+	if strings.Contains(out.String(), "implement step") {
+		t.Fatalf("the host session's words were printed:\n%q", out.String())
 	}
 	if !strings.Contains(log.String(), whole) {
 		t.Fatalf("the log does not keep the whole note:\n%s", log.String())

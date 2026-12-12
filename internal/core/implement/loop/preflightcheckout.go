@@ -453,7 +453,17 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 		Sentence: fmt.Sprintf("%s %s: running the preflight in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))}
 	t.setCall(start)
 	t.emit(start)
-	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, log); perr != nil {
+	// While the preflight waits at the load gate its row says so, from the
+	// gate's own lines, so a lane held back never looks idle.
+	gate := &gateWatch{w: log, say: func(note string) {
+		said := "the preflight is " + note
+		if note == PreflightGateOpen {
+			said = "the preflight's load gate let it through"
+		}
+		t.emit(DriveEvent{Kind: EventStillRunning, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+			Cause: note, Quiet: true, Sentence: fmt.Sprintf("%s %s: %s", runID, lane.ID, said)})
+	}}
+	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, gate); perr != nil {
 		var after *PreflightPassedCheckFailed
 		if errors.As(perr, &after) && ctx.Err() == nil && !t.stopped() {
 			// The preflight passed and a check after it stopped the lane, which is

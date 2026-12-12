@@ -1,143 +1,54 @@
 package drivescreen
 
 // stopask.go is the stop question (spc-2611251808081374 step 4, "The
-// interrupt, and the one way a stop is applied"; dcn-2612080930210919), drawn
-// and nothing more: which key was pressed, when, and what it applies is the
-// surface's, and the board says when it is open (Board.Ask). `q` on the board,
-// the stop chord or an interrupt opens the question; its key row takes the
-// view's key line, and the row over it spells out what each answer means for
-// the issue in hand:
+// interrupt, and the one way a stop is applied"; dcn-2612080930210919; the 11
+// Dec round of the live drive screen), drawn and nothing more: which key was
+// pressed, when, and what it applies is the surface's, and the board says when
+// it is open (Board.Ask). `q`, the stop chord or an interrupt opens it under
+// the view, whose own key hints drop to faint while it waits:
 //
-//	stop? a: 1234 runs to its end, then the drive stops · n: stop now, 1234 saved on its branch · k: keep going
-//	a after this issue   n stop now   k keep going
+//	Stop all lanes? Each lane stops at its next safe point; its worktree is kept.
+//	ESC keep going   y stop all
 //
-// A stop's key that came in a read of several keys, or too soon after the
-// key before it, is not taken, and one line asks for it again; a read of
-// several keys says they were ignored. The plain look reads no key, so it
-// has no question. Every line is the drive's own words but the issue's id,
-// which is masked; every one fits the row's room.
+// y stops the drive now; n, ESC or C-g closes the question; a, which the
+// help lists, stops the drive after the lanes in hand. While a stop after the
+// lanes in hand is set, the question offers k too, which withdraws it, and ESC
+// goes back with the stop still set; otherwise k closes it as ESC does. A stop's key that came
+// in a read of several keys, or too soon after the key before it, is not
+// taken, and one line asks for it again; a read of several keys says they
+// were ignored. The plain look reads no key, so it has no question. Every
+// line is the drive's own words, and every one fits the row's room.
 
 import "strconv"
 
-// StopQuestion is the stop question's two rows: Over, the row over the key
-// bar, and Keys, the question's key row in the key bar's place. Both are nil
-// in a plain frame, which prints PlainStopQuestion instead.
+// StopQuestion is the stop question's two rows: Over, the question with its
+// note, and Keys, its own two keys. Both are nil in a plain frame.
 type StopQuestion struct {
 	Over, Keys Line
 }
 
-// stopTarget is what a stop after the lane stops after, for m in f: the lane
-// in hand's issue by its short id (whole in plain output), masked, and
-// whether there is one.
-func (f Frame) stopTarget(m *Model) (string, bool) {
-	if r := m.Current(); r != nil && r.Issue != "" {
-		return f.ShortID(&m.IDs, r.Issue), true
-	}
-	return "", false
-}
-
-// answer is one answer of the row over the key bar: its key and what it
-// means.
-type answer struct{ key, means string }
-
-// stopAnswers are the row over the key bar's answers for m, from the
-// longest wording to the shortest.
-func (f Frame) stopAnswers(m *Model) [][]answer {
-	id, inHand := f.stopTarget(m)
-	switch {
-	case m.State.StopAfter != nil && inHand:
-		return [][]answer{
-			{{"a", "the stop after " + id + " stays set"}, {"n", "stop now, " + id + " saved on its branch"}, {"k", "close, the stop stays set"}},
-			{{"a", "after " + id + ", stays set"}, {"n", "now, " + id + " on its branch"}, {"k", "close"}},
-			{{"a", "after " + id}, {"n", "now"}, {"k", "close"}},
-		}
-	case m.State.StopAfter != nil:
-		return [][]answer{
-			{{"a", "the stop before the next issue stays set"}, {"n", "stop now"}, {"k", "close, the stop stays set"}},
-			{{"a", "stays set"}, {"n", "now"}, {"k", "close"}},
-		}
-	case inHand:
-		return [][]answer{
-			{{"a", id + " runs to its end, then the drive stops"}, {"n", "stop now, " + id + " saved on its branch"}, {"k", "keep going"}},
-			{{"a", "after " + id + " ends"}, {"n", "now, " + id + " on its branch"}, {"k", "keep going"}},
-			{{"a", "after " + id}, {"n", "now"}, {"k", "keep going"}},
-		}
-	}
-	return [][]answer{
-		{{"a", "stop before the next issue"}, {"n", "stop now"}, {"k", "keep going"}},
-		{{"a", "before the next issue"}, {"n", "now"}, {"k", "keep going"}},
-		{{"a", "before the next"}, {"n", "now"}, {"k", "keep going"}},
-	}
-}
-
-// answerLine is as as one line: an optional lead, then each answer's key in
-// bold with what it means, the separator between them.
-func (f Frame) answerLine(lead string, as []answer) Line {
-	var l Line
-	if lead != "" {
-		l = append(l, Span{lead, Bold})
-	}
-	for i, a := range as {
-		if i > 0 {
-			l = append(l, Span{f.Sep(), Style{}})
-		}
-		l = append(l, Span{a.key, Bold}, Span{": " + a.means, Style{}})
-	}
-	return l
-}
-
-// StopQuestion is the stop question for m in f: the row over the key bar,
-// at its longest wording that fits the room (led by `stop? ` where there is
-// room for it), else its shortest cut to the room; and the key row,
-// `a after this issue`, `n stop now`, `k keep going` (`k close` while a stop
-// after the lane is already set, since the question's k only closes it),
-// shortened and then cut to the three keys alone, filling the room in
-// reverse video as the key bar does.
+// StopQuestion is the stop question for m in f, fitted to the room.
 func (f Frame) StopQuestion(m *Model) StopQuestion {
 	if f.Plain() {
 		return StopQuestion{}
 	}
-	room := f.Room()
-	tiers := f.stopAnswers(m)
-	var over Line
-	for _, lead := range []string{"stop? ", ""} {
-		for _, as := range tiers {
-			if l := f.answerLine(lead, as); f.Width(l) <= room {
-				over = l
-				break
-			}
-		}
-		if over != nil {
-			break
-		}
-	}
-	if over == nil {
-		over = f.FitLine(f.answerLine("", tiers[len(tiers)-1]), room)
-	}
-
-	keep := "keep going"
+	f.hush = false
+	note := "Each lane stops at its next safe point; its worktree is kept."
+	keys := [][2]string{{"ESC", "keep going"}, {"y", "stop all"}}
 	if m.State.StopAfter != nil {
-		keep = "close"
+		note = "A stop after the lanes in hand is set; this stops them now, their worktrees kept."
+		keys = [][2]string{{"ESC", "back"}, {"y", "stop all"}, {"k", "keep going"}}
 	}
-	rows := [][]Key{
-		{{"a", "after this issue"}, {"n", "stop now"}, {"k", keep}},
-		{{"a", "after"}, {"n", "now"}, {"k", keep}},
-	}
-	keys := keyCells([]Key{{"a", ""}, {"n", ""}, {"k", ""}})
-	for _, r := range rows {
-		if l := keyCells(r); f.Width(l) <= room {
-			keys = l
-			break
-		}
-	}
-	return StopQuestion{Over: over, Keys: f.PadLine(keys, room, Reverse)}
+	ls := f.promptLines("Stop all lanes?", note, keys...)
+	return StopQuestion{Over: f.FitLine(ls[0], f.Room()), Keys: f.FitLine(ls[1], f.Room())}
 }
 
 // againWhat is what pressing each stop key again does, for the lines that
 // ask for it: the closed list of keys those lines name.
 var againWhat = map[string]string{
-	"a":       "to stop after this issue",
-	"n":       "to stop now",
+	"y":       "to stop all",
+	"a":       "to stop after the lanes in hand",
+	"n":       "to ask whether to stop",
 	"k":       "to keep going",
 	"q":       "to ask whether to stop",
 	"C-x C-c": "to ask whether to stop",
@@ -191,29 +102,4 @@ func (f Frame) KeysIgnored(n int) Line {
 		"keys ignored",
 		"ignored",
 	)
-}
-
-// Key is one cell of the stop question's key row: a key and what pressing it
-// does.
-type Key struct {
-	Key, Does string
-}
-
-// barGap is the blank between two cells of the key row.
-const barGap = "   "
-
-// keyCells is the cells as one line, barGap between each; a cell with no
-// words is its key alone.
-func keyCells(keys []Key) Line {
-	var l Line
-	for i, k := range keys {
-		if i > 0 {
-			l = append(l, Span{barGap, Reverse})
-		}
-		l = append(l, Span{k.Key, Reverse.And(Bold)})
-		if k.Does != "" {
-			l = append(l, Span{" " + k.Does, Reverse})
-		}
-	}
-	return l
 }

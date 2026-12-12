@@ -105,17 +105,27 @@ func listsSentence(help, name, sentence string) bool {
 	return re.MatchString(help)
 }
 
-// helpOpening is a verb's help up to its first empty line, its folds undone:
-// the sentence the help opens with, as one line.
-func helpOpening(help string) string {
-	first, _, _ := strings.Cut(help, "\n\n")
-	return strings.Join(strings.Fields(first), " ")
+// listsPhrase reports whether a rendered help lists the entry name with the
+// sentence's phrase (its words before the colon) as its summary, as a verb's
+// own help lists its sub-commands (verbhelp.go): the name, padding, then the
+// phrase, or its first words and an ellipsis where the line ran out.
+func listsPhrase(help, name, sentence string) bool {
+	phrase, _, _ := strings.Cut(sentence, ":")
+	re := regexp.MustCompile(`(?m)^ +` + regexp.QuoteMeta(name) + ` {2,}(\S.*)$`)
+	for _, m := range re.FindAllStringSubmatch(help, -1) {
+		shown := strings.TrimSuffix(strings.TrimSuffix(m[1], "…"), "...")
+		if shown != "" && strings.HasPrefix(phrase, shown) {
+			return true
+		}
+	}
+	return false
 }
 
 // sentenceDefects walks every visible command of the tree build makes and names
 // each one whose sentence is missing, malformed, or rendered differently in any
-// of its places: the manifest (form), the command list of its parent, its own
-// --help (which must open with it), and — for a verb with a plugin page — the
+// of its places: the manifest (form), the command list of its parent (the
+// whole sentence in the root's, its phrase in a verb's own help), its Short
+// (which `abcd explain` opens with), and — for a verb with a plugin page — the
 // page's description, which is the sentence followed by the page's declared
 // use-when text where useWhen holds one and the sentence alone where it does
 // not. pages maps a page name (a top-level verb, or the root's name) to the
@@ -140,13 +150,12 @@ func sentenceDefects(t *testing.T, build func() *cobra.Command, manifest func(st
 		words := strings.Fields(path)[1:]
 		if cmd.HasParent() {
 			parentHelp := helpOf(t, build, words[:len(words)-1])
-			if !listsSentence(parentHelp, cmd.Name(), sentence) {
+			if !listsSentence(parentHelp, cmd.Name(), sentence) && !listsPhrase(parentHelp, cmd.Name(), sentence) {
 				out = append(out, fmt.Sprintf("%s: the command list of %q does not show the manifest's sentence", path, cmd.Parent().CommandPath()))
 			}
 		}
-		own := helpOf(t, build, words)
-		if first := helpOpening(own); first != sentence {
-			out = append(out, fmt.Sprintf("%s: --help opens with %q, not the manifest's sentence", path, first))
+		if cmd.Short != sentence {
+			out = append(out, fmt.Sprintf("%s: its Short, which explain opens with, is %q, not the manifest's sentence", path, cmd.Short))
 		}
 		page := cmd.Name()
 		if cmd.HasParent() && cmd.Parent().HasParent() {
@@ -255,7 +264,7 @@ func TestSentenceDefectsNamesTheVerbAndTheDefect(t *testing.T) {
 		{"tool long", "over the cap"},
 		{"tool clause", "semicolon"},
 		{"tool differs", "command list"},
-		{"tool differs", "--help opens with"},
+		{"tool differs", "its Short"},
 		{"tool paged", "commands/paged.md's description differs"},
 		{"tool bare", "commands/bare.md's description differs"},
 	} {
@@ -276,19 +285,26 @@ func TestSentenceDefectsNamesTheVerbAndTheDefect(t *testing.T) {
 	}
 }
 
-// TestVerbHelpOpensWithTheSentenceThenTheLongHelp pins the help's shape on one
-// verb with a long body: the sentence is the first line, the long help follows
-// it after one blank line, and the usage comes after both.
-func TestVerbHelpOpensWithTheSentenceThenTheLongHelp(t *testing.T) {
+// TestExplainOpensWithTheSentenceAndEndsWithTheLongHelp pins where the long
+// text a verb's own --help leaves out is read, on one verb with a long body:
+// `abcd explain` opens with the path and the sentence, and its long help
+// follows under About:, folded as prose.
+func TestExplainOpensWithTheSentenceAndEndsWithTheLongHelp(t *testing.T) {
 	sentence, ok := surface.SentenceFor("abcd peers")
 	if !ok {
 		t.Fatal("abcd peers has no sentence in the manifest")
 	}
-	help := helpOf(t, NewRootCommand, []string{"peers"})
+	out := string(runCLI(t, "explain", "peers"))
 	cmd := findByPath(NewRootCommand(), []string{"peers"})
-	want := wrapProse(sentence) + "\n\n" + wrapProse(strings.TrimSpace(cmd.Long)) + "\n\nUsage:"
-	if !strings.HasPrefix(help, want) {
-		t.Fatalf("abcd peers --help does not open with the sentence and then the long help:\n%s", help)
+	if !strings.HasPrefix(out, "abcd peers — "+sentence+"\n") {
+		t.Errorf("abcd explain peers does not open with the sentence:\n%s", out)
+	}
+	if want := "\nAbout:\n" + wrapProse(strings.TrimSpace(cmd.Long)) + "\n"; !strings.HasSuffix(out, want) {
+		t.Errorf("abcd explain peers does not end with its long help under About:\n%s", out)
+	}
+	help := helpOf(t, NewRootCommand, []string{"peers"})
+	if strings.Contains(help, sentence) || strings.Contains(help, strings.TrimSpace(cmd.Long)[:60]) {
+		t.Errorf("abcd peers --help still carries the sentence or the long help:\n%s", help)
 	}
 }
 
@@ -481,8 +497,8 @@ func TestFoldedPagesCarryTheirUseWhenText(t *testing.T) {
 }
 
 // TestUseWhenTextNeverReachesTheHelp: the use-when text is the page's alone.
-// The command list and each verb's own --help still show the bare sentence,
-// byte for byte, and nothing of the use-when text.
+// The command list and each verb's explain still show the bare sentence,
+// byte for byte, and neither they nor its own --help show the use-when text.
 func TestUseWhenTextNeverReachesTheHelp(t *testing.T) {
 	if len(pageUseWhen) == 0 {
 		t.Fatal("no page declares use-when text; the check would pass vacuously")
@@ -497,9 +513,11 @@ func TestUseWhenTextNeverReachesTheHelp(t *testing.T) {
 			t.Errorf("abcd --help does not list %s with its bare sentence", page)
 		}
 		own := helpOf(t, NewRootCommand, []string{page})
-		if first := helpOpening(own); first != sentence {
-			t.Errorf("abcd %s --help opens with %q, not the bare sentence", page, first)
+		explained := string(runCLI(t, "explain", page))
+		if first, _, _ := strings.Cut(explained, "\n"); first != "abcd "+page+" — "+sentence {
+			t.Errorf("abcd explain %s opens with %q, not the bare sentence", page, first)
 		}
+		own += explained
 		if strings.Contains(rootHelp, when) || strings.Contains(strings.Join(strings.Fields(own), " "), when) {
 			t.Errorf("abcd %s: the page's use-when text reached the help", page)
 		}
