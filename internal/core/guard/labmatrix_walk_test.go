@@ -429,3 +429,41 @@ func TestAScalarDeclarationMakesNoArray(t *testing.T) {
 		})
 	}
 }
+
+// TestACdOnACommandSubstitutionLeavesThePlaceUnfixed: a cd whose operand is
+// an unquoted command substitution (`cd $(git rev-parse --show-toplevel)`,
+// `cd $(mktemp -d)`, a backtick) goes where the output leads, a place the
+// line does not fix, or, the output empty, to the home directory, as the
+// quoted operand does: a swap through it needs the command to print a blank
+// between two texts that map the shell into a lab's records, which no line
+// written by mistake does. So the everyday build, test or edit in the
+// directory the substitution names is not refused. `$_` is a scalar in both
+// shells. A substitution on a line that can turn on zsh's word splitting or
+// GLOB_SUBST, `$@`, an array, a glob and two written operands still leave
+// the shell anywhere.
+func TestACdOnACommandSubstitutionLeavesThePlaceUnfixed(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd $(git rev-parse --show-toplevel) && make > build.log`,
+			`cd $(git rev-parse --show-toplevel) && go build -o bin/abcd ./cmd/abcd`,
+			`cd $(git rev-parse --show-toplevel) && go test ./... 2>&1 | tee test.log`,
+			`cd $(git rev-parse --show-toplevel) && sed -i "" s/a/b/ f.txt`,
+			`cd $(git rev-parse --show-toplevel) && mkdir -p out && cp a.txt out/`,
+			`cd $(mktemp -d) && echo hi > notes.txt`,
+			`cd $(dirname $0) && echo hi > notes.txt`,
+			"cd `pwd` && echo hi > notes.txt",
+			`cd $(dirname $0)/.. && make > build.log`,
+			`mkdir -p build && cd $_ && cmake .. > cmake.log`,
+		})
+		wantLabBlock(t, reg, []string{
+			`setopt shwordsplit; cd $(pwd) && touch y`,
+			`setopt globsubst; cd $d && touch y`,
+			`set -o GLOB_SUBST; cd $(pwd) && touch y`,
+			`cd $@ && touch y`,
+			`a=(x y); cd $a && touch y`,
+			`cd $d* && touch y`,
+			`cd $(pwd) $d && touch y`,
+		})
+	}
+}

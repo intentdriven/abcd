@@ -211,8 +211,9 @@ type segment struct {
 	canSplit map[int]bool
 	// nameSplit records, per token index in canSplit, a word that can split
 	// or vanish only through unquoted plain names (`$REPO`, `${HOME}/src`,
-	// varSite.name): no substitution, no flag, modifier, subscript or
-	// operator, and no quoted expansion that yields several words.
+	// varSite.name) and unquoted command substitutions (`$(git rev-parse
+	// --show-toplevel)`, a backtick): no flag, modifier, subscript, operator,
+	// arithmetic or `$!`, and no quoted expansion that yields several words.
 	// oneKnownOperand reads it. nil when no word is.
 	nameSplit map[int]bool
 	// varLead records, per token index, a word that opens with a variable
@@ -849,8 +850,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		// manySplits rides with the segment (segment.canSplit).
 		curMany    bool
 		manySplits map[int]bool
-		// nameSplits rides with the segment (segment.nameSplit).
+		// nameSplits rides with the segment (segment.nameSplit); curOther
+		// marks curMany set by anything but an unquoted command
+		// substitution.
 		nameSplits map[int]bool
+		curOther   bool
 		// spells rides with the segment (segment.spelled); curVarAt records,
 		// for the word being built, where in cur each variable's mark stands
 		// and the expansion's text, "" where it is not known.
@@ -1269,7 +1273,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		curVarAt = append(curVarAt, varSite{at: len(cur), texts: paramTexts("$!"), width: 2})
 		addCur([]byte("$!"), mask)
 		if mask != 0 {
-			curSplit, curMany = true, true
+			curSplit, curMany, curOther = true, true, true
 		}
 	}
 	// markIFSSplit files the word being built under segment.ifsSplit when its
@@ -1300,7 +1304,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			for k := range n {
 				manySplits[len(toks)+k] = true
 			}
-			names := !curMany
+			names := !curOther
 			for _, site := range curVarAt {
 				names = names && (!site.split || site.name)
 			}
@@ -1426,6 +1430,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				}
 				cur, curMask, hasCur, curGlob, curBrace, curQuoted = nil, nil, false, false, false, false
 				curPieces, curFeeds, curVar, curSub, curSplit, curMany, curVarAt = nil, nil, false, false, false, false, nil
+				curOther = false
 				return
 			}
 			braceGroup = true
@@ -1446,6 +1451,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		recordSpelling(tok, tok == string(cur))
 		markFieldSplit(1)
 		curFeeds, curVar, curSub, curSplit, curMany, curVarAt = nil, false, false, false, false, nil
+		curOther = false
 		bare := !curQuoted && tok == string(cur) && allStruct(curMask)
 		if wordBegin <= pos && pos <= len(line) {
 			names, assigns := plainIFSCounts(tok, line[wordBegin:pos])
@@ -1750,7 +1756,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 	// becoming a command called `-rf`.
 	openSubstitution := func(kind parenKind, pos int, procSub bool) {
 		saved := &enclosing{
-			toks: toks, globs: globs, lits: lits, vars: vars, transforms: transforms, curVar: curVar, curSub: curSub, curSplit: curSplit, curMany: curMany,
+			toks: toks, globs: globs, lits: lits, vars: vars, transforms: transforms, curVar: curVar, curSub: curSub, curSplit: curSplit, curMany: curMany, curOther: curOther,
 			spells: spells, curVarAt: curVarAt, splits: splits, fieldSplits: fieldSplits, manySplits: manySplits, nameSplits: nameSplits, leads: leads, leadFrom: leadFrom, keywords: keywords,
 			cur: cur, curMask: curMask, hasCur: hasCur, curGlob: curGlob, curQuoted: curQuoted,
 			curBrace: curBrace, braceGroup: braceGroup, chain: chain, procSub: procSub,
@@ -1765,6 +1771,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		curQuoted = false
 		curRedirs, andNext = nil, false
 		curPieces, vars, curVar, curSub, curSplit, curMany = nil, nil, false, false, false, false
+		curOther = false
 		transforms = nil
 		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = nil, nil, nil, nil, nil, nil, nil, nil
 		nameSplits = nil
@@ -1845,6 +1852,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		curStdin, pipeNext, curDocs, curPieces = e.curStdin, e.pipeNext, e.curDocs, e.pieces
 		feeds, curFeeds, pipeFrom, braceFrom, groupIn = e.feeds, e.curFeeds, e.pipeFrom, e.braceFrom, e.groupIn
 		vars, curVar, curSub, curSplit, curMany = e.vars, e.curVar, e.curSub, e.curSplit, e.curMany
+		curOther = e.curOther
 		transforms = e.transforms
 		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.manySplits, e.leads, e.leadFrom, e.keywords
 		nameSplits = e.nameSplits
@@ -1855,7 +1863,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		argsUnread = argsUnread || readsArg
 		if !f.bare {
 			addCur([]byte(arithmeticOperand), 0)
-			curSplit, curMany = true, true
+			curSplit, curMany, curOther = true, true, true
 			// The number it prints is computed from what the substitutions
 			// inside it printed.
 			feedFrom(e.segStart)
@@ -1879,6 +1887,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 		curStdin, pipeNext, curDocs, curPieces = e.curStdin, e.pipeNext, e.curDocs, e.pieces
 		feeds, curFeeds, pipeFrom, braceFrom, groupIn = e.feeds, e.curFeeds, e.pipeFrom, e.braceFrom, e.groupIn
 		vars, curVar, curSub, curSplit, curMany = e.vars, e.curVar, e.curSub, e.curSplit, e.curMany
+		curOther = e.curOther
 		transforms = e.transforms
 		spells, curVarAt, splits, fieldSplits, manySplits, leads, leadFrom, keywords = e.spells, e.curVarAt, e.splits, e.fieldSplits, e.manySplits, e.leads, e.leadFrom, e.keywords
 		nameSplits = e.nameSplits
@@ -1937,7 +1946,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 			// Quoted, only an element or field expansion yields several
 			// words: an `@`, a leading flag (`(…)`, `=`, `^`, `~`) or one
 			// nested in the body.
-			curMany = curMany || quotedParamCanSplit(body)
+			if quotedParamCanSplit(body) {
+				curMany, curOther = true, true
+			}
 		}
 	}
 	// redirectTarget reads the redirection target word that starts at at,
@@ -2247,7 +2258,9 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 						curSplit = true
 						// A subscript or `$@` can yield several words; a
 						// modifier (`"$v:h"`) yields one.
-						curMany = curMany || strings.Contains(line[j:k], "@") || k < len(line) && line[k] == '['
+						if strings.Contains(line[j:k], "@") || k < len(line) && line[k] == '[' {
+							curMany, curOther = true, true
+						}
 					}
 					j = k
 					continue
@@ -2259,7 +2272,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					argsUnread = argsUnread || argumentName(paramText(line[j+1:k]))
 					addParam("$" + strings.TrimLeft(paramText(line[j+1:k]), zshParamFlags))
 					curVarAt[len(curVarAt)-1].transform = modifiedParam(line, k)
-					curSplit, curMany = true, true
+					curSplit, curMany, curOther = true, true, true
 					j = k
 					continue
 				}
@@ -4064,6 +4077,7 @@ type enclosing struct {
 	curSub   bool
 	curSplit bool
 	curMany  bool
+	curOther bool
 	spells   map[int][]string
 	curVarAt []varSite
 	splits   map[int]bool

@@ -1103,13 +1103,17 @@ func emulateRunsText(s segment, site int) bool {
 // line wrote it, has after its options exactly one operand that cannot split
 // into two: a literal word, a quoted word, a quoted expansion of one value,
 // or a word whose only unquoted expansions are plain names (`$REPO`,
-// `${HOME}/src`, segment.nameSplit). zsh prints such a name as one word or,
-// empty, as none, which leaves a bare cd that enters the home directory
-// (unquotedNameOperand); where bash splits it, bash 3.2's cd enters the
-// first field and bash 5's refuses the second, and neither swaps as zsh's
-// `cd old new` does. Two or more words (a brace expansion makes
-// them), any other unquoted expansion (`$@`, `$(…)`, a backtick, `$=e`,
-// `${e:-x}`, `$e:h`), a glob, `"$@"` or any other `@` or `${(…)}`
+// `${HOME}/src`) or command substitutions (`$(git rev-parse
+// --show-toplevel)`, `$(mktemp -d)`; segment.nameSplit). zsh prints such a
+// name as one word or, empty, as none, which leaves a bare cd that enters
+// the home directory (unquotedNameOperand); where bash splits it, bash 3.2's
+// cd enters the first field and bash 5's refuses the second, and neither
+// swaps as zsh's `cd old new` does. A substitution's output zsh does split,
+// but a swap through it needs the command to print a blank and two texts
+// that map the shell into a lab's records, which no line written by mistake
+// does (dcn-2612111628423022), so it leaves the place unfixed, not anywhere.
+// Two or more words (a brace expansion makes them), any other unquoted
+// expansion (`$@`, `$!`, arithmetic, `$=e`, `${e:-x}`, `$e:h`), a glob, `"$@"` or any other `@` or `${(…)}`
 // expansion, a name the line makes an array (bash expands a quoted one to
 // the first element) or that zsh keeps as one (unquotedArrayNames), and a
 // plain name on a line that can turn on zsh's word splitting
@@ -1158,11 +1162,12 @@ func (w *lineWalk) oneKnownOperand(s segment, site int) bool {
 // array of its own, which unquoted print one word per element: every
 // lower-case name of dotenvForbidden (zsh's `path`, `argv`, `pipestatus`,
 // `commands`; its few lower-case scalars are among them too, which costs a
-// cd on `$prompt` or `$status` nothing it needs).
+// cd on `$prompt` or `$status` nothing it needs) but `_`, the last word of
+// the command before, a scalar in both shells (`mkdir -p build && cd $_`).
 var unquotedArrayNames = func() map[string]bool {
 	out := map[string]bool{}
 	for n := range dotenvForbidden {
-		if strings.ToLower(n) == n {
+		if strings.ToLower(n) == n && n != "_" {
 			out[n] = true
 		}
 	}
@@ -1171,8 +1176,10 @@ var unquotedArrayNames = func() map[string]bool {
 
 // lineSplitsNames reports whether the line can turn on zsh's word
 // splitting, under which an unquoted name splits as bash splits it and a cd
-// can take a second operand: any word naming SH_WORD_SPLIT in any case or
-// spelling (`setopt shwordsplit`, `set -o sh_word_split`), an emulate, the
+// can take a second operand, or its GLOB_SUBST, under which a value holding a
+// pattern matches several names: any word naming SH_WORD_SPLIT or GLOB_SUBST
+// in any case or spelling (`setopt shwordsplit`, `set -o sh_word_split`,
+// `setopt globsubst`), an emulate, the
 // options array assigned, or a set, setopt or unsetopt with an option
 // cluster holding its letter (`set -y`) or a word the line does not fix.
 func lineSplitsNames(segs []segment) bool {
@@ -1181,7 +1188,7 @@ func lineSplitsNames(segs []segment) bool {
 			return true
 		}
 		for _, t := range s.tokens {
-			if strings.Contains(strings.ToLower(strings.ReplaceAll(t, "_", "")), "wordsplit") {
+			if f := strings.ToLower(strings.ReplaceAll(t, "_", "")); strings.Contains(f, "wordsplit") || strings.Contains(f, "globsubst") {
 				return true
 			}
 			if n, _, _, _, ok := splitAssignment(t); ok && n == "options" {
@@ -1210,8 +1217,9 @@ func lineSplitsNames(segs []segment) bool {
 }
 
 // unquotedNameOperand reports whether the operand at token i of s splits or
-// vanishes only through unquoted plain names (segment.nameSplit), which,
-// empty, leave a bare cd: one that enters the home directory.
+// vanishes only through unquoted plain names or command substitutions
+// (segment.nameSplit), which, empty, leave a bare cd: one that enters the
+// home directory.
 func unquotedNameOperand(s segment, i int) bool {
 	return i >= 0 && i < len(s.tokens) && s.canSplit[i] && s.nameSplit[i]
 }

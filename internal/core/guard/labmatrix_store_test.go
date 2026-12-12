@@ -2091,9 +2091,11 @@ func TestABundledArchiveOutputIsAWrite(t *testing.T) {
 // after a cd is known only where the cd, after its options, has exactly one
 // operand that cannot split or vanish: a literal word, a quoted word, or a
 // quoted expansion of one value, or a word whose only unquoted expansions
-// are plain names (`$d`, `${d}`). Two or more words, any other unquoted
-// expansion (`$@`, `$(…)`, a backtick, `${d:-x}`, `$d:h`, an array's name,
-// zsh's own arrays, a glob), a plain name on a line that can turn on zsh's
+// are plain names (`$d`, `${d}`) or command substitutions, which leave the
+// place unfixed: a swap through a substitution's output is no line written
+// by mistake (dcn-2612111628423022), so `cd $(echo <wt> <state>)` is read so
+// too. Two or more words, any other unquoted expansion (`$@`, `${d:-x}`,
+// `$d:h`, an array's name, zsh's own arrays, a glob), a plain name on a line that can turn on zsh's
 // word splitting, `"$@"`, a quoted name the line makes an array (bash takes
 // its first element), and a cd an eval, a source or a function body can run
 // each leave it unknown: zsh may have swapped one text of the directory for
@@ -2113,12 +2115,14 @@ func TestACdOperandThatCanSplitOrVanishLeavesTheDirectoryUnknown(t *testing.T) {
 		`eval 'cd ` + here + ` @S@' && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
 		`eval cd ` + here + ` @S@ && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
 		`a=(` + here + ` @S@); cd $a && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
-		`cd $(echo ` + here + ` @S@) && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
-		"cd `echo " + here + " @S@` && cp /tmp/run.json matrix/r/run.json",
 		`a=(@L@/state/matrix/r); cd "$a" && cp /tmp/run.json run.json`,
 		`a=(@L@/state); cd $a && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
 		`a=(@L@/state/matrix/r); cd $a; tar -xf /tmp/a.tar`,
 		`f() { cd "$1" "$2"; }; f ` + here + ` @S@; cp /tmp/run.json matrix/r/run.json`,
+	})
+	wantNotLabBlock(t, wt, []string{
+		`cd $(echo ` + here + ` @S@) && mkdir -p matrix/r && cp /tmp/run.json matrix/r/run.json`,
+		"cd `echo " + here + " @S@` && cp /tmp/run.json matrix/r/run.json",
 	})
 	_, regs := labWalkRegistries(t)
 	for _, r := range regs {
@@ -2139,7 +2143,6 @@ func TestACdOperandThatCanSplitOrVanishLeavesTheDirectoryUnknown(t *testing.T) {
 			`cd * && cp /tmp/run.json matrix/r/run.json`,
 			`cd {a,b} && cp /tmp/run.json matrix/r/run.json`,
 			`cd a b c && cp /tmp/run.json matrix/r/run.json`,
-			`cd $(cat /tmp/d) && echo x > run.json`,
 			`a=(x); cd "$a" && echo x > run.json`,
 			`eval "$c"; cp /tmp/run.json matrix/r/run.json`,
 			`source "$f"; cp /tmp/run.json matrix/r/run.json`,
@@ -2154,6 +2157,7 @@ func TestACdOperandThatCanSplitOrVanishLeavesTheDirectoryUnknown(t *testing.T) {
 			`cd "$d" && cp /tmp/run.json out.json`,
 			`cd "${d}/sub" && cp /tmp/run.json out.json`,
 			`cd "$(mktemp -d)" && tar -xf /tmp/a.tar`,
+			`cd $(cat /tmp/d) && echo x > run.json`,
 			`cd $d; ls`,
 			`eval "$c"; ls`,
 			`cd $d && cp /tmp/run.json /tmp/out/run.json`,
