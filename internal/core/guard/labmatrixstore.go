@@ -515,10 +515,18 @@ func plainPatterns(text string, nested bool) string {
 	sends := nested
 	// start is where the command being read starts.
 	start := 0
+	// braces counts the `${` open where the scan stands: their braces start
+	// no command. defines says the line defines a function (textDefinesFunction).
+	braces, defines := 0, false
 scan:
 	for i := 0; i < len(text); i++ {
 		c := text[i]
-		if strings.IndexByte(";&|(){}`", c) >= 0 || c == '\n' && len(pending) == 0 {
+		switch {
+		case c == '{' && i > 0 && text[i-1] == '$':
+			braces++
+		case c == '}' && braces > 0:
+			braces--
+		case strings.IndexByte(";&|(){}`", c) >= 0 || c == '\n' && len(pending) == 0:
 			start = i + 1
 		}
 		switch {
@@ -581,11 +589,12 @@ scan:
 			i = from - 1
 		default:
 			sends = sends || lineSendsOutput(text, i)
+			defines = defines || textDefinesFunction(text, i)
 		}
 	}
 	for _, d := range bodies {
 		from, next := d.from, d.next
-		if d.data && !nested && (!sends || d.toFile) && (d.quoted || !strings.ContainsAny(text[from:next], "$`\\")) {
+		if d.data && !nested && (!sends || d.toFile && !defines) && (d.quoted || !strings.ContainsAny(text[from:next], "$`\\")) {
 			// A body read as data alone names nothing on the line.
 			for k := from; k < next; k++ {
 				if text[k] != '\n' {
@@ -658,14 +667,17 @@ var heredocReaders = map[string]bool{
 }
 
 // heredocToFile reports whether the command around a here-document's `<<`
-// at i is the plain form a note or a script is written in: its text from
-// start and the rest of the delimiter's line from next hold one redirection
-// of its standard output (`>` or `>>`) to a target whose last component is
+// at i is the plain form a note or a script is written in: cat, after any
+// assignments and the reserved words heredocData passes, its text from start
+// and the rest of the delimiter's line from next holding one redirection of
+// its standard output (`>` or `>>`) to a target whose last component is
 // spelled out, standing last, and nothing else that could change where the
-// output goes: no quote, backslash, comment, parenthesis, `&`, backtick,
-// pipe, `;`, `<` or descriptor number, and for tee no operand of its own.
-// It fails closed: any other form reads as false. The reader's own output
-// then goes to that file and to no other command.
+// output goes: no quote, backslash, comment, parenthesis, brace, `&`,
+// backtick, pipe, `;`, `<` or descriptor number. The target alone may be one
+// double-quoted word, and may hold `${NAME}`, where it holds nothing but
+// names, letters, digits and `/._-` (plainTarget). It fails closed: any other
+// form reads as false. cat's own output then goes to that file and to no
+// other command.
 func heredocToFile(text string, start, i, next int) bool {
 	eol := strings.IndexByte(text[next:], '\n')
 	if eol < 0 {
@@ -674,16 +686,7 @@ func heredocToFile(text string, start, i, next int) bool {
 		eol += next
 	}
 	before, after := text[start:i], text[next:eol]
-	seg := before + " " + after
-	if strings.ContainsAny(seg, "'\"\\#()&`|;<{}") || strings.Count(seg, ">") > 2 {
-		return false
-	}
-	for k := 1; k < len(seg); k++ {
-		if seg[k] == '>' && seg[k-1] >= '0' && seg[k-1] <= '9' {
-			return false
-		}
-	}
-	words := strings.Fields(seg)
+	words := strings.Fields(before + " " + after)
 	at := -1
 	for k, w := range words {
 		if strings.Contains(w, ">") {
@@ -696,16 +699,27 @@ func heredocToFile(text string, start, i, next int) bool {
 	if at < 0 {
 		return false
 	}
-	target := strings.TrimLeft(words[at], ">")
-	if len(words[at])-len(target) > 2 {
+	op := words[at][:len(words[at])-len(strings.TrimLeft(words[at], ">"))]
+	target, last := words[at][len(op):], at
+	if len(op) > 2 {
 		return false
 	}
-	last := at
 	if target == "" {
 		if at+1 >= len(words) {
 			return false
 		}
 		target, last = words[at+1], at+1
+	}
+	target, ok := plainTarget(target)
+	if !ok {
+		return false
+	}
+	// Every other word, and the bytes around them, holds nothing that could
+	// change where the output goes.
+	for k, w := range words {
+		if k != at && k != last && (strings.ContainsAny(w, "'\"\\#()&`|;<>{}") || strings.Contains(w, "$")) {
+			return false
+		}
 	}
 	// The target stands last: on the delimiter's line where that line holds
 	// a word, else last before the `<<`.
@@ -716,23 +730,68 @@ func heredocToFile(text string, start, i, next int) bool {
 	} else if last != len(words)-1 {
 		return false
 	}
+	reader := ""
 	for k, w := range words {
-		if k == at || k == last || strings.HasPrefix(w, "-") || strings.Contains(w, "=") {
+		if k == at || k == last || w == "time" || w == "!" || w == "then" || w == "do" || w == "else" ||
+			assignedName(w[:max(strings.IndexByte(w, '='), 0)]) && strings.IndexByte(w, '=') > 0 {
 			continue
 		}
-		if path.Base(w) == "tee" {
-			for _, op := range words[k+1:] {
-				if op != words[at] && op != target && !strings.HasPrefix(op, "-") {
-					return false
-				}
-			}
-		}
+		reader = w
 		break
 	}
 	name := target[strings.LastIndexByte(target, '/')+1:]
-	return name != "" && !strings.ContainsAny(name, "$*?[") && strings.Trim(name, "0123456789") != "" &&
+	return path.Base(reader) == "cat" &&
+		name != "" && !strings.ContainsAny(name, "$*?[") && strings.Trim(name, "0123456789") != "" &&
 		!strings.HasPrefix(target, "/dev/") && !strings.HasPrefix(target, "/proc/") &&
 		name != "stdout" && name != "stderr" && name != "stdin" && name != "tty"
+}
+
+// plainTarget is a redirection's target with one pair of double quotes
+// round the whole word taken off and each `${NAME}` read as `$NAME`, where
+// the word holds nothing but those, `$NAME`, letters, digits and `/._-`;
+// ok is false for any other word.
+func plainTarget(word string) (string, bool) {
+	if len(word) >= 2 && word[0] == '"' && word[len(word)-1] == '"' {
+		word = word[1 : len(word)-1]
+	}
+	var b strings.Builder
+	for k := 0; k < len(word); k++ {
+		c := word[k]
+		switch {
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("/._-", c) >= 0:
+			b.WriteByte(c)
+		case c == '$' && k+1 < len(word) && word[k+1] == '{':
+			end := strings.IndexByte(word[k+2:], '}')
+			if end <= 0 || !assignedName(word[k+2:k+2+end]) {
+				return "", false
+			}
+			b.WriteString("$" + word[k+2:k+2+end])
+			k += 2 + end
+		case c == '$' && k+1 < len(word) && isNameStart(word[k+1]):
+			b.WriteByte('$')
+		default:
+			return "", false
+		}
+	}
+	return b.String(), b.Len() > 0
+}
+
+// textDefinesFunction reports whether the unquoted byte at i of a shell line
+// starts a function's definition (`name()`, `function`), which can shadow a
+// reader of the same name.
+func textDefinesFunction(text string, i int) bool {
+	switch c := text[i]; {
+	case c == '(':
+		j := i + 1
+		for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
+			j++
+		}
+		return j < len(text) && text[j] == ')'
+	case c == 'f' && (i == 0 || !isNameByte(text[i-1])) && strings.HasPrefix(text[i:], "function") &&
+		(i+len("function") == len(text) || !isNameByte(text[i+len("function")])):
+		return true
+	}
+	return false
 }
 
 // heredocData reports whether the command whose text runs up to a

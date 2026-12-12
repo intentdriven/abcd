@@ -352,7 +352,7 @@ var wordReaders = map[string]string{
 	"inPlaceScriptTargets":  "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
 	"heredocToFile":         "exempt: reads raw shell text to keep a here-document's body as data in one plain form; any byte it does not model, a value among them, reads as false, which keeps the body as written",
 	"gawkLibOption":         "exempt: reads a fixed long option's name awkInPlaceTargets already passed through isUnknown",
-	"yqInPlaceTargets":      "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
+	"yqInPlaceTargets":      "isUnknown: a word the line does not fix is read as an operand, the expression a value most often holds, and each target goes through resolveToken, which refuses an unknown word",
 	"awkInPlaceTargets":     "isUnknown: a library the line does not fix is read as inplace, so the operands are writes, each through resolveToken, which refuses an unknown word",
 	"gitOutputOption":       "exempt: reads a fixed option word gitReadsOnlyElsewhere already passed through isUnknown; a word it does not match keeps the read-only reading only for a subcommand of gitReadOnly",
 	"sedTargets":            "exempt: reads sed's literal options; each target goes through resolveToken, which refuses an unknown word",
