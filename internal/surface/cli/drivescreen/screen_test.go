@@ -246,3 +246,28 @@ func TestTheLogScrollsSearchesAndFollows(t *testing.T) {
 		t.Errorf("ESC did not go back from the log")
 	}
 }
+
+// In the log, whose hints offer no q, q does nothing: it puts no stop-all
+// question up, so a y after it stops nothing, and it is no stop key there. The
+// stop chord still asks, as it does in every view.
+func TestQInTheLogPutsNoStopQuestionUp(t *testing.T) {
+	m := boardModel()
+	var b Board
+	b.Key(m, "l", boardAt)
+	b.ShowLog([]string{"run 1048"}, []string{"2026-12-08T06:00:00Z abcd drain --drive: line 1"})
+	if b.StopKey(m, "q") {
+		t.Error("q is a stop key in the log")
+	}
+	if got := b.Key(m, "q", boardAt); got != BoardNone || b.View() != ViewLog {
+		t.Fatalf("q in the log did %v and left the view %v", got, b.View())
+	}
+	if got := b.Key(m, "y", boardAt.Add(time.Second)); got == BoardStopNow {
+		t.Fatal("y after q in the log stopped the drive")
+	}
+	if !b.StopKey(m, stopChord) {
+		t.Error("the stop chord is no stop key in the log")
+	}
+	if got := b.Key(m, stopChord, boardAt.Add(2*time.Second)); got != BoardDraw || !b.asking {
+		t.Fatalf("the stop chord in the log did %v and asked %v", got, b.asking)
+	}
+}

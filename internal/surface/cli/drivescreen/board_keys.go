@@ -7,8 +7,10 @@ package drivescreen
 // key of it: C-c reaches the drive as a signal, and the drive opens the stop
 // question with Ask, as q does.
 //
-//   - Every view but the log: q, or the stop chord C-x C-c, opens the stop
-//     question; ? opens the help.
+//   - Every view: the stop chord C-x C-c opens the stop question, short of
+//     a search being typed in the log. Every view but the log: q opens it
+//     too, and ? opens the help. The log's hints offer neither, and in the
+//     log q does nothing, so a pager's q never puts the stop-all question up.
 //   - The lanes list: up and down (C-p, C-n, k, j) move the selection over
 //     the lanes drawn; RET opens the one selected; s asks to stop it; l opens
 //     the drive's log; y shows what is yours; e every lane that ended. While a
@@ -124,7 +126,7 @@ func (b *Board) StopKey(m *Model, name string) bool {
 	case b.confirming || (b.view == ViewLog && b.log.searching):
 		return false
 	case name == "q":
-		return true
+		return b.view != ViewLog
 	case b.view != ViewBoard:
 		return false
 	}
@@ -292,7 +294,7 @@ func (b *Board) key(m *Model, name string, now time.Time) BoardAction {
 		}
 		return BoardDraw
 	}
-	if name == "q" {
+	if name == "q" && b.view != ViewLog {
 		b.asking = true
 		return BoardDraw
 	}
