@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -91,7 +92,7 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 		return nil
 	}
 	w := writerArgs{rc: rc, s: s, st: st, from: a.idx + 1}
-	switch strings.ToLower(path.Base(tok)) {
+	switch versionedName(strings.ToLower(path.Base(tok))) {
 	case "tee":
 		out = append(out, w.operands(nil, nil)...)
 	case "cp", "mv", "install":
@@ -111,13 +112,22 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 	case "wget":
 		out = append(out, w.flagValues([]string{"-O", "--output-document"})...)
 	case "sed", "gsed":
+		w.s = xargsView(s, a.idx)
 		out = append(out, w.sedTargets()...)
 	case "perl":
-		out = append(out, w.inPlaceScriptTargets("eE", "I", "MmxdDCF0")...)
+		w.s = xargsView(s, a.idx)
+		out = append(out, w.inPlaceScriptTargets("eE", "I", "MmxdDF", perlOptionBytes, true)...)
 	case "ruby":
-		out = append(out, w.inPlaceScriptTargets("e", "ICEr", "FxWT0")...)
+		w.s = xargsView(s, a.idx)
+		out = append(out, w.inPlaceScriptTargets("e", "ICEr", "FxWT", rubyOptionBytes, false)...)
 	case "awk", "gawk":
+		w.s = xargsView(s, a.idx)
 		out = append(out, w.awkInPlaceTargets()...)
+	case "sponge":
+		out = append(out, w.operands(nil, nil)...)
+	case "yq":
+		w.s = xargsView(s, a.idx)
+		out = append(out, w.yqInPlaceTargets()...)
 	case "patch":
 		out = append(out, w.patchTargets()...)
 	case "git":
@@ -715,9 +725,12 @@ func (w writerArgs) curlTargets() []writeTarget {
 // rest of its cluster as the suffix (`-pie` is -p and -i with suffix e); an
 // option of scripts or of values takes the rest of its cluster, or the next
 // word when it stands last, and an option of glued takes the rest of its
-// cluster alone (`-Mstrict`); the first word that is no option ends the
-// options. A word the line does not fix among the options can be -i.
-func (w writerArgs) inPlaceScriptTargets(scripts, values, glued string) []writeTarget {
+// cluster alone (`-Mstrict`), and an option of number reads the bytes
+// number gives it (`-0777`, `-l0`, `-CSD`, and `-0x1ff` where hexZero is
+// set) and the cluster goes on after them (`-0777pi` is -0777, -p and -i);
+// the first word that is no option ends the options. A word the line does
+// not fix among the options can be -i.
+func (w writerArgs) inPlaceScriptTargets(scripts, values, glued string, number map[byte]string, hexZero bool) []writeTarget {
 	toks := w.s.tokens
 	inPlace, scripted, opts := false, false, true
 	var idx []int
@@ -746,6 +759,14 @@ func (w writerArgs) inPlaceScriptTargets(scripts, values, glued string) []writeT
 				}
 				if strings.IndexByte(glued, c) >= 0 {
 					break
+				}
+				if set, ok := number[c]; ok {
+					if c == '0' && hexZero && k+1 < len(t) && (t[k+1] == 'x' || t[k+1] == 'X') {
+						set, k = hexDigits, k+1
+					}
+					for k+1 < len(t) && strings.IndexByte(set, t[k+1]) >= 0 {
+						k++
+					}
 				}
 			}
 		case opts && strings.HasPrefix(t, "--"):
@@ -789,8 +810,13 @@ func (w writerArgs) awkInPlaceTargets() []writeTarget {
 				inPlace = true
 			}
 			i++
-		case opts && (strings.HasPrefix(t, "--include=") || strings.HasPrefix(t, "--load=")):
+		case opts && strings.HasPrefix(t, "--") && strings.Contains(t, "=") && gawkLibOption(t[:strings.IndexByte(t, '=')]):
 			inPlace = inPlace || lib(t[strings.IndexByte(t, '=')+1:])
+		case opts && strings.HasPrefix(t, "--") && gawkLibOption(t):
+			if i+1 < len(toks) && lib(toks[i+1]) {
+				inPlace = true
+			}
+			i++
 		case opts && len(t) > 2 && (strings.HasPrefix(t, "-i") || strings.HasPrefix(t, "-l")):
 			inPlace = inPlace || lib(t[2:])
 		case opts && (t == "-f" || t == "--file" || t == "-e" || t == "--source"):
@@ -817,6 +843,105 @@ func (w writerArgs) awkInPlaceTargets() []writeTarget {
 		if t := toks[i]; !isUnknown(t) && !strings.ContainsRune(t, varMark) && awkAssignment(t) {
 			continue
 		}
+		out = append(out, w.at(i))
+	}
+	return out
+}
+
+// perlOptionBytes and rubyOptionBytes are, for each option that takes a
+// number or a list glued on and lets its cluster go on after it, the bytes
+// that number reads: perl's -0 (octal, or x and hex digits), -l (octal) and
+// -C (digits, or the letters of its layer list), and ruby's -0 (octal).
+var (
+	perlOptionBytes = map[byte]string{'0': "01234567", 'l': "01234567", 'C': "0123456789IOEioeSDALa"}
+	rubyOptionBytes = map[byte]string{'0': "01234567"}
+)
+
+// hexDigits is the bytes perl's -0x reads after the x.
+const hexDigits = "0123456789abcdefABCDEF"
+
+// versionedName is a command's base name with the version an installed
+// interpreter carries taken off (`perl5.30`, `ruby3.2` read as perl and
+// ruby), and any other name as given.
+func versionedName(name string) string {
+	for _, base := range []string{"perl", "ruby"} {
+		rest, ok := strings.CutPrefix(name, base)
+		if ok && rest != "" && strings.Trim(rest, "0123456789.") == "" {
+			return base
+		}
+	}
+	return name
+}
+
+// gawkLibOption reports whether a gawk long option's name is --include or
+// --load, or an abbreviation of one gawk accepts (`--inc`, `--lo`).
+func gawkLibOption(name string) bool {
+	for _, full := range []string{"--include", "--load"} {
+		if len(name) >= len("--in") && strings.HasPrefix(full, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// yqInPlaceTargets is the files yq writes back where -i or --inplace is
+// given (alone or in a cluster, `-iP`): every operand after the
+// expression, or every operand where --expression or --from-file carries
+// it. An option the line does not fix can be -i.
+func (w writerArgs) yqInPlaceTargets() []writeTarget {
+	toks := w.s.tokens
+	inPlace, scripted, opts := false, false, true
+	values := []string{"-o", "--output-format", "-p", "--input-format", "-I", "--indent", "--expression", "--from-file", "--front-matter", "-s", "--split-exp", "--lua-prefix", "--lua-suffix", "--properties-separator", "--xml-attribute-prefix", "--xml-content-name"}
+	var idx []int
+	for i := w.from; i < len(toks); i++ {
+		t := toks[i]
+		name := t
+		if eq := strings.IndexByte(t, '='); eq >= 0 && strings.HasPrefix(t, "-") {
+			name = t[:eq]
+		}
+		switch {
+		case opts && t == "--":
+			opts = false
+		case opts && (isUnknown(t) || strings.ContainsRune(t, varMark)):
+			inPlace = true
+			idx = append(idx, i)
+			opts = false
+		case opts && (name == "--inplace" || name == "-i"):
+			inPlace = true
+		case opts && (name == "--expression" || name == "--from-file"):
+			scripted = true
+			if name == t {
+				i++
+			}
+		case opts && slices.Contains(values, name):
+			if name == t {
+				i++
+			}
+		case opts && len(t) > 1 && t[0] == '-' && t[1] != '-':
+			for k := 1; k < len(t); k++ {
+				if t[k] == 'i' {
+					inPlace = true
+				}
+				if strings.IndexByte("opIs", t[k]) >= 0 {
+					if k == len(t)-1 {
+						i++
+					}
+					break
+				}
+			}
+		case opts && strings.HasPrefix(t, "--"):
+		default:
+			idx = append(idx, i)
+		}
+	}
+	if !inPlace {
+		return nil
+	}
+	if !scripted && len(idx) > 0 {
+		idx = idx[1:]
+	}
+	var out []writeTarget
+	for _, i := range idx {
 		out = append(out, w.at(i))
 	}
 	return out

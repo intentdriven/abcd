@@ -350,6 +350,8 @@ var wordReaders = map[string]string{
 	"linkPairs":             "exempt: reads ln's single operand through fixedToken, which refuses an unknown word, and the rest through planCopy and landingIn",
 	"landingIn":             "isUnknown: a source no line fixes lands in the destination under any name",
 	"inPlaceScriptTargets":  "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
+	"gawkLibOption":         "exempt: reads a fixed long option's name awkInPlaceTargets already passed through isUnknown",
+	"yqInPlaceTargets":      "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
 	"awkInPlaceTargets":     "isUnknown: a library the line does not fix is read as inplace, so the operands are writes, each through resolveToken, which refuses an unknown word",
 	"gitOutputOption":       "exempt: reads a fixed option word gitReadsOnlyElsewhere already passed through isUnknown; a word it does not match keeps the read-only reading only for a subcommand of gitReadOnly",
 	"sedTargets":            "exempt: reads sed's literal options; each target goes through resolveToken, which refuses an unknown word",
