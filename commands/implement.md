@@ -2686,10 +2686,13 @@ direction only and back up to the person's value, never past it
 shuts sooner than `critical`) and `load.memory_floor_linux` (a lower
 percentage shuts sooner) are floors, moved so they shut sooner. The value is
 kept in abcd's run state, `~/.abcd.noindex/run/limits.json`, owner-only and
-written whole, never in the person's file, and every reader of a limit (both
-gates, the narrow gate, the memory floor and a stage's `-p`) takes the safer of
-the two, so a value written past the person's by any means is never read past
-it, and a run state that cannot be read leaves the person's value in force.
+written whole, never in the person's file, and every gate's admission (both
+gates, the narrow gate and the memory floor) takes the safer of the two, so a
+value written past the person's by any means is never read past it, and a run
+state that cannot be read leaves the person's value in force. The disk floor
+and a stage's `-p` follow the person's own `load.preflights` and
+`load.race_runs`, never the run's: a lower count there would lower the floor
+and give the runs already admitted more of the machine.
 Each value carries when it was set (`set_at`) and lapses a day later, when the
 gate reads the person's value again, so one a session left behind does not
 hold the gate low for good; a value stamped in the future is ignored too. The

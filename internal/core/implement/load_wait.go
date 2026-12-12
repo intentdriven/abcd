@@ -722,7 +722,8 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	// race gate's shortcut judges by the same value as the rest of that look
 	// (itd-2610262127138979). A count that has become unusable refuses at the
 	// look that finds it, naming where it was set, as it does before any wait.
-	// open reports the race gate opening at once with one slot: the first gate
+	// open reports the race gate opening at once with one slot of the
+	// person's own (a run-lowered one does not count): the first gate
 	// admitted this preflight's tests alone, so its race stage follows them at
 	// once, as it did before the race gate existed. No look, no hold, no
 	// jitter, but the disk is still read.
@@ -730,8 +731,8 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	// The disk is read before anything is waited for (the first look), again
 	// just before the gate opens (atOpen, after the jitter: other work fills
 	// the disk while this waits), and before the one-slot race shortcut opens,
-	// each time against the floor the count read at that same look sizes
-	// (diskFloorFor), so a gate and its floor never judge by different counts.
+	// each time against the floor the person's count read at that same look
+	// sizes (diskFloorFor, PersonPreflightSlots), never a run-lowered one.
 	// No hold is taken yet, so a refusal leaves nothing behind.
 	//
 	// The memory floor (memoryFloorAt) is read at every look beside the count,
@@ -770,10 +771,15 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			res.WaitedS = now().Sub(start).Seconds()
 			return true, false, nil
 		}
-		n, src, note, err := PreflightSlots(getenv, home)
+		// The run's effective value lowers the count the gate admits by
+		// (PreflightSlots); the disk floor and the race-gate shortcut read
+		// the person's own, pn, since runs admitted under it may still be
+		// going.
+		pn, psrc, note, err := PersonPreflightSlots(getenv, home)
 		if err != nil {
 			return refuse(err)
 		}
+		n, src := runLowered(home, PreflightSlotsKey, pn, psrc)
 		res.Slots, res.SlotsSource, res.SlotsNote = n, src, note
 		rr, rrSrc, err := RaceRuns(getenv, home)
 		if err != nil {
@@ -798,16 +804,20 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			return refuse(err)
 		}
 		mem.floor = floor
-		first, shortcut := res.Polls == 0, req.Race && n <= 1
+		// The shortcut trusts the first gate to have admitted one preflight
+		// at a time, which holds only at the person's own count of one: under
+		// a run-lowered one, preflights admitted under the person's count may
+		// be racing, so the race gate looks.
+		first, shortcut := res.Polls == 0, req.Race && pn <= 1
 		if first || atOpen || shortcut {
-			disk := trim.at(ReadDisk(home, diskFloorFor(n)), diskFloorFor(n))
+			disk := trim.at(ReadDisk(home, diskFloorFor(pn)), diskFloorFor(pn))
 			res.DiskNote, res.DiskTrim = disk.Note(), trim.said
 			if first {
-				firstFloor = diskFloorFor(n)
+				firstFloor = diskFloorFor(pn)
 				if err := disk.Refusal(); err != nil {
 					return false, false, err
 				}
-			} else if err := disk.RefusalAtOpen(firstFloor, n, slotsSetting(src)); err != nil {
+			} else if err := disk.RefusalAtOpen(firstFloor, pn, slotsSetting(psrc)); err != nil {
 				res.WaitedS = now().Sub(start).Seconds()
 				return false, false, err
 			}
@@ -1624,8 +1634,10 @@ func releaseHoldIn(root *os.Root, h WaitHolder) error {
 // PreflightParallelism is the -p `make preflight` gives its test and race
 // stages (cmd/test-parallelism prints it), derived from the online cores and
 // the one-minute load as they are when the stage starts, the cores divided
-// among the preflights the first gate admits at once
-// (machineload.GoTestParallelism, PreflightSlots). On a CI runner the machine
+// among the preflights the person's count admits at once
+// (machineload.GoTestParallelism, PersonPreflightSlots, never the run-lowered
+// PreflightSlots, which would give runs already going more of the machine as
+// it fell). On a CI runner the machine
 // is not read and go's own default, GOMAXPROCS, stands, as it does when the
 // machine cannot be read.
 func PreflightParallelism(getenv func(string) string, read func() (machineload.Snapshot, error), slots int) int {

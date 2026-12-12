@@ -71,7 +71,9 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 	var raceGate func() error
 	if *budget > 0 {
 		afterWait = func() (string, string, error) {
-			slots, _, _, err := implement.PreflightSlots(os.Getenv, home)
+			// The person's own counts, never the run-lowered ones the gate
+			// admits by: a lower count would raise this stage's -p.
+			slots, _, _, err := implement.PersonPreflightSlots(os.Getenv, home)
 			if err != nil {
 				slots = 1
 			}
@@ -79,7 +81,7 @@ func run(ctx context.Context, args []string, wd, home string, stdout, stderr io.
 			if rest[0] == "race" {
 				// A race stage divides the cores among the live race runs
 				// too, above one race run at a time (load.race_runs).
-				raceRuns, _, err := implement.RaceRuns(os.Getenv, home)
+				raceRuns, _, err := implement.PersonRaceRuns(os.Getenv, home)
 				if err != nil {
 					raceRuns = 1
 				}

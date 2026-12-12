@@ -1,9 +1,10 @@
 // Command test-parallelism prints the -p `make preflight` gives its test and
 // race stages, so one run cannot saturate a machine other sessions share
 // (iss-2610102020442624): twice the online cores less the one-minute load,
-// never more than the cores divided among the preflights the first gate
-// admits at once (load.preflights in ~/.abcd.noindex/config.json, or
-// ABCD_LOAD_PREFLIGHTS; one by default) and
+// never more than the cores divided among the preflights the person's own
+// count admits at once (load.preflights in ~/.abcd.noindex/config.json, or
+// ABCD_LOAD_PREFLIGHTS; one by default; never a run-lowered value, which
+// would give the runs already going more of the machine as it fell) and
 // never fewer than a quarter of them (implement.PreflightParallelism,
 // machineload.GoTestParallelism). Each stage runs it as it starts, so the
 // number reflects the load at that moment. On a CI runner, or where the
@@ -82,10 +83,10 @@ func runArgs(args []string, w, errw io.Writer, getenv func(string) string, read 
 	}
 }
 
-// run prints the parallelism derived from getenv, read and the slot setting
-// under home.
+// run prints the parallelism derived from getenv, read and the person's slot
+// setting under home (implement.PersonPreflightSlots).
 func run(w, errw io.Writer, getenv func(string) string, read func() (machineload.Snapshot, error), home string) {
-	slots, _, _, err := implement.PreflightSlots(getenv, home)
+	slots, _, _, err := implement.PersonPreflightSlots(getenv, home)
 	if err != nil {
 		fmt.Fprintf(errw, "test-parallelism: %v; taking one preflight at a time\n", err)
 		slots = 1
@@ -96,14 +97,15 @@ func run(w, errw io.Writer, getenv func(string) string, read func() (machineload
 // runRace prints a race stage's parallelism: run's, and above one race run
 // (load.race_runs) at most the cores divided among the live race runs it
 // joins (implement.PreflightRaceParallelism). A race-runs setting it cannot
-// use is named on stderr and read as one, as the slot setting is.
+// use is named on stderr and read as one, as the slot setting is. Both are the
+// person's own (implement.PersonRaceRuns), never a run-lowered value.
 func runRace(w, errw io.Writer, getenv func(string) string, read func() (machineload.Snapshot, error), readArgs func([]int) (map[int][]string, error), home string) {
-	slots, _, _, err := implement.PreflightSlots(getenv, home)
+	slots, _, _, err := implement.PersonPreflightSlots(getenv, home)
 	if err != nil {
 		fmt.Fprintf(errw, "test-parallelism: %v; taking one preflight at a time\n", err)
 		slots = 1
 	}
-	raceRuns, _, err := implement.RaceRuns(getenv, home)
+	raceRuns, _, err := implement.PersonRaceRuns(getenv, home)
 	if err != nil {
 		fmt.Fprintf(errw, "test-parallelism: %v; taking one race run at a time\n", err)
 		raceRuns = 1

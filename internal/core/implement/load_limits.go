@@ -26,11 +26,15 @@ import (
 // back up to the person's value, never past it.
 //
 // The value lives in abcd's run state, RunLimitsFileRel under abcd's home,
-// owner-only and written atomically, never in the person's file. Every reader
-// of a limit takes the safer of the two (PreflightSlots, RaceRuns, narrowRuns,
+// owner-only and written atomically, never in the person's file. Every gate's
+// admission takes the safer of the two (PreflightSlots, RaceRuns, narrowRuns,
 // memoryFloorAt), so a value written past the person's by any means, a file
 // tool's included, is never read past it, and a run state that cannot be read
 // is read past as absent: the person's value applies, which is never looser.
+// A bound that grows as a count falls reads the person's own count alone (the
+// disk floor, a stage's -p and the race-gate shortcut: PersonPreflightSlots,
+// PersonRaceRuns), so lowering a ceiling admits fewer runs and never gives
+// the runs already admitted more of the machine.
 //
 // Each value carries when it was set, and one set more than RunLimitTTL ago,
 // or stamped in the future, is ignored, so a value a session left behind does
@@ -120,12 +124,12 @@ func pctRank(v string) (int, error) {
 var runLimitSpecs = []runLimitSpec{
 	{key: PreflightSlotsKey, what: "a ceiling: lower is safer", rank: countRank,
 		person: func(getenv func(string) string, home string) (string, int, error) {
-			n, _, _, err := personPreflightSlots(getenv, home)
+			n, _, _, err := PersonPreflightSlots(getenv, home)
 			return strconv.Itoa(n), n, err
 		}},
 	{key: RaceRunsKey, what: "a ceiling: lower is safer", rank: countRank,
 		person: func(getenv func(string) string, home string) (string, int, error) {
-			n, _, err := personRaceRuns(getenv, home)
+			n, _, err := PersonRaceRuns(getenv, home)
 			return strconv.Itoa(n), n, err
 		}},
 	{key: NarrowRunsKey, what: "a ceiling: lower is safer", rank: countRank,

@@ -603,9 +603,10 @@ sooner, and either back up to the person's value, never past it; a value past
 it exits 2 (`implement/limit-past-person`), and a choice or the spending cap
 exits 2 (`implement/limit-not-movable`). The value lives in abcd's run state,
 `~/.abcd.noindex/run/limits.json`, owner-only and written whole, never in the
-person's `config.json`, and every reader of a limit takes the safer of the two,
+person's `config.json`, and every gate's admission takes the safer of the two,
 so the gate reads min(the person's ceiling, the run's) and the floor that shuts
-sooner. A value written past the person's by any means is never read past it,
+sooner. The disk floor and a stage's `-p` follow the person's own count, never
+the run's, since either derived from a lower count would loosen. A value written past the person's by any means is never read past it,
 and a run state that cannot be read leaves the person's value in force. Each
 value carries when it was set and lapses a day later, and the waiting line
 names a value lowered for the run with the command that resets it

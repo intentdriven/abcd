@@ -64,14 +64,17 @@ const DiskFloorMin uint64 = 8 << 30
 // PreflightSlots): DiskPerPreflight for each, and DiskFloorMin at least. So
 // 8 GiB at the default of one and 16 GiB at four.
 // It follows only the person's own load.preflights (or its environment
-// variable), never a repository file, so no checkout can lower it.
+// variable, PersonPreflightSlots), never a repository file, so no checkout
+// can lower it, and never the run's effective value: a run that lowers the
+// count admits fewer runs, while those admitted under the person's count are
+// still writing to the volume.
 func diskFloorFor(slots int) uint64 {
 	return max(uint64(max(slots, 0))*DiskPerPreflight, DiskFloorMin)
 }
 
 // diskFloorAt is the floor for the account whose home is home, at the slots
-// its settings give; a setting that cannot be used (which the wait refuses
-// for) reads as the default of one.
+// the person's own settings give (PersonPreflightSlots); a setting that
+// cannot be used (which the wait refuses for) reads as the default of one.
 func diskFloorAt(getenv func(string) string, home string) uint64 {
 	if home == "" {
 		h, err := abcdhome.MachineHome()
@@ -80,7 +83,7 @@ func diskFloorAt(getenv func(string) string, home string) uint64 {
 		}
 		home = h
 	}
-	slots, _, _, err := PreflightSlots(getenv, home)
+	slots, _, _, err := PersonPreflightSlots(getenv, home)
 	if err != nil {
 		slots = 1
 	}
