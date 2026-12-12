@@ -237,7 +237,7 @@ func renewalRuns(root, runID string) ([]State, []RunRenewal) {
 		}
 		runs = append(runs, st)
 	}
-	slices.SortStableFunc(runs, func(a, b State) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	slices.SortStableFunc(runs, byCreation)
 	return runs, notes
 }
 

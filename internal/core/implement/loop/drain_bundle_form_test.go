@@ -381,11 +381,17 @@ func TestABundleOpensAtTheReservationCapWithoutWaiting(t *testing.T) {
 // the run.
 func openedBundleLane(t *testing.T, repo *gittest.Repo) (lead, m1, m2, runID string) {
 	t.Helper()
+	return openedBundleLaneWith(t, repo, Options{})
+}
+
+// openedBundleLaneWith is openedBundleLane with each move made under o.
+func openedBundleLaneWith(t *testing.T, repo *gittest.Repo, o Options) (lead, m1, m2, runID string) {
+	t.Helper()
 	bundleMachineConfig(t, `{"drain":{"bundle_max":3}}`)
-	res := mustDrain(t, repo, Options{}, DrainOptions{})
+	res := mustDrain(t, repo, o, DrainOptions{})
 	lead, m1, m2, _ = orderOf(t, res)
 	for range 3 {
-		res = judge(t, repo, Options{}, res, JudgementNo, "", noReason)
+		res = judge(t, repo, o, res, JudgementNo, "", noReason)
 	}
 	if res.Start == nil || res.Lane == nil || !slices.Equal(res.Lane.Bundle, []string{m1, m2}) {
 		t.Fatalf("the bundle's lane opens: %+v", res)

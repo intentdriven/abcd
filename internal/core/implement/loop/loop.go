@@ -1040,7 +1040,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 			Spec:          chk.Spec,
 			Driver:        DriverHost,
 			Profile:       o.Profile,
-			CreatedAt:     now,
+			CreatedAt:     createdAt(runs, now),
 			UpdatedAt:     now,
 			Lanes:         []Lane{},
 			Pending:       append([]PendingStep(nil), chk.steps...),
@@ -2197,10 +2197,41 @@ func readRuns(root *os.Root) ([]State, error) {
 		}
 		out = append(out, st)
 	}
-	// Oldest first is by creation: two runs minted in one second carry ids
-	// that sort by their random digits, so the id only breaks a tie.
-	slices.SortStableFunc(out, func(a, b State) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	slices.SortStableFunc(out, byCreation)
 	return out, nil
+}
+
+// byCreation orders runs oldest first, by when each was created. A run id is
+// the second it was minted in plus four random digits, so two runs minted in
+// one second carry ids that sort by chance: the order comes from CreatedAt,
+// which createdAt keeps strictly increasing across the runs a checkout mints.
+// The id breaks only a tie between runs an older abcd created in one second,
+// which nothing they carry can order.
+func byCreation(a, b State) int {
+	if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
+		return c
+	}
+	return strings.Compare(a.RunID, b.RunID)
+}
+
+// createdAt is when a run minted at now, under the run lock, is created: now,
+// the second the loop's clock reads, unless a run this checkout holds was
+// created in that same second, when it is a nanosecond after the newest of
+// them, still inside the second. Two runs minted in one second are then
+// listed in the order they started, so a run handed back is listed before
+// every run that follows it (superseded), whichever way the ids' random digits
+// fall (iss-2612121925217991). A run dated past the second (a clock that was
+// set ahead) moves nothing: the new run takes now, and no reader of its
+// creation (outages, liveness) inherits the misset date; only the misdated
+// run itself is out of order, as it always was.
+func createdAt(runs []State, now time.Time) time.Time {
+	at, next := now, now.Add(time.Second)
+	for _, r := range runs {
+		if !r.CreatedAt.Before(at) && r.CreatedAt.Before(next) {
+			at = r.CreatedAt.Add(time.Nanosecond)
+		}
+	}
+	return at
 }
 
 // Resolve names the run a call addresses. An explicit id is checked for shape

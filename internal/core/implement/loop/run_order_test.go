@@ -57,3 +57,44 @@ func TestRunsListsTwoRunsMintedInOneSecondInStartOrder(t *testing.T) {
 		t.Fatalf("Runs lists %v, want the run created first (%s) before the later one (%s)", got, older.RunID, newer.RunID)
 	}
 }
+
+// TestARunDatedAheadOfTheClockLendsNoLaterRunItsDate: a run created while the
+// clock was set hours ahead is no tie the next run must follow; the run
+// started after it is created at the clock's own time, so no reader of its
+// creation (outages, liveness) inherits the misset date.
+func TestARunDatedAheadOfTheClockLendsNoLaterRunItsDate(t *testing.T) {
+	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
+	now := time.Date(2026, 10, 26, 14, 13, 40, 0, time.UTC)
+	o := Options{Now: func() time.Time { return now }}
+	first, err := Start(repo.Root(), "itd-10", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahead, err := ReadState(repo.Root(), first.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Over, so the next build starts a run of its own, and dated hours ahead.
+	ahead.Pending, ahead.Lanes = nil, []Lane{}
+	ahead.CreatedAt = now.Add(3 * time.Hour)
+	ahead.UpdatedAt = ahead.CreatedAt
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := writeState(root, ahead); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Start(repo.Root(), "itd-10", o)
+	if err != nil || next.RunID == ahead.RunID {
+		t.Fatalf("a build after the run that is over starts a run of its own: %+v, %v", next, err)
+	}
+	st, err := ReadState(repo.Root(), next.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.CreatedAt.Equal(now) {
+		t.Fatalf("the run started at %s is created at %s, the date of the run ahead of the clock", now, st.CreatedAt)
+	}
+}
