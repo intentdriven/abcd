@@ -112,21 +112,21 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 	case "wget":
 		out = append(out, w.flagValues([]string{"-O", "--output-document"})...)
 	case "sed", "gsed":
-		w.s = xargsView(s, a.idx)
+		w.viewXargs(s, a.idx)
 		out = append(out, w.sedTargets()...)
 	case "perl":
-		w.s = xargsView(s, a.idx)
+		w.viewXargs(s, a.idx)
 		out = append(out, w.inPlaceScriptTargets("eE", "I", "MmxdDF", perlOptionBytes, true)...)
 	case "ruby":
-		w.s = xargsView(s, a.idx)
+		w.viewXargs(s, a.idx)
 		out = append(out, w.inPlaceScriptTargets("e", "ICEr", "FxWT", rubyOptionBytes, false)...)
 	case "awk", "gawk":
-		w.s = xargsView(s, a.idx)
+		w.viewXargs(s, a.idx)
 		out = append(out, w.awkInPlaceTargets()...)
 	case "sponge":
 		out = append(out, w.operands(nil, nil)...)
 	case "yq":
-		w.s = xargsView(s, a.idx)
+		w.viewXargs(s, a.idx)
 		out = append(out, w.yqInPlaceTargets()...)
 	case "patch":
 		out = append(out, w.patchTargets()...)
@@ -324,7 +324,23 @@ type writerArgs struct {
 	s    segment
 	st   *shellState
 	from int
+	// fed marks the words an xargs before the command supplies (viewXargs):
+	// names it reads from its input, never the command's own options.
+	fed []bool
 }
+
+// viewXargs sets the words the command at site receives when an xargs runs
+// it (xargsView), and marks those xargs supplies.
+func (w *writerArgs) viewXargs(s segment, site int) {
+	w.s = xargsView(s, site)
+	w.fed = make([]bool, len(w.s.tokens))
+	for i, t := range w.s.tokens {
+		w.fed[i] = i >= len(s.tokens) || t != s.tokens[i]
+	}
+}
+
+// isFed reports whether word i is one an xargs supplies.
+func (w writerArgs) isFed(i int) bool { return i < len(w.fed) && w.fed[i] }
 
 func (w writerArgs) at(i int) writeTarget {
 	tok, ok := fixedToken(w.s, i)
@@ -740,7 +756,9 @@ func (w writerArgs) inPlaceScriptTargets(scripts, values, glued string, number m
 		case opts && t == "--":
 			opts = false
 		case opts && (isUnknown(t) || strings.ContainsRune(t, varMark)):
-			inPlace = true
+			// A word the line does not fix can be -i, but for a name an
+			// xargs supplies, which is an operand.
+			inPlace = inPlace || !w.isFed(i)
 			idx = append(idx, i)
 			opts = false
 		case opts && len(t) > 1 && t[0] == '-' && t[1] != '-':
@@ -874,20 +892,18 @@ func versionedName(name string) string {
 }
 
 // gawkLibOption reports whether a gawk long option's name is --include or
-// --load, or an abbreviation of one gawk accepts (`--inc`, `--lo`).
+// --load, or an abbreviation of one gawk accepts: `--i` is --include's
+// alone, and --load needs `--lo`, as `--l` is --lint's too.
 func gawkLibOption(name string) bool {
-	for _, full := range []string{"--include", "--load"} {
-		if len(name) >= len("--in") && strings.HasPrefix(full, name) {
-			return true
-		}
-	}
-	return false
+	return len(name) >= len("--i") && strings.HasPrefix("--include", name) ||
+		len(name) >= len("--lo") && strings.HasPrefix("--load", name)
 }
 
-// yqInPlaceTargets is the files yq writes back where -i or --inplace is
-// given (alone or in a cluster, `-iP`): every operand after the
-// expression, or every operand where --expression or --from-file carries
-// it. An option the line does not fix can be -i.
+// yqInPlaceTargets is the files yq writes back where -i, --inplace or
+// --in-place (the Python yq's spelling) is given (alone or in a cluster,
+// `-iP`): every operand after the expression, or every operand where
+// --expression or --from-file carries it. A word the line does not fix is
+// read as an operand.
 func (w writerArgs) yqInPlaceTargets() []writeTarget {
 	toks := w.s.tokens
 	inPlace, scripted, opts := false, false, true
@@ -903,10 +919,10 @@ func (w writerArgs) yqInPlaceTargets() []writeTarget {
 		case opts && t == "--":
 			opts = false
 		case opts && (isUnknown(t) || strings.ContainsRune(t, varMark)):
-			inPlace = true
+			// A word the line does not fix is read as an operand: the
+			// expression yq is most often given in a value.
 			idx = append(idx, i)
-			opts = false
-		case opts && (name == "--inplace" || name == "-i"):
+		case opts && (name == "--inplace" || name == "--in-place" || name == "-i"):
 			inPlace = true
 		case opts && (name == "--expression" || name == "--from-file"):
 			scripted = true

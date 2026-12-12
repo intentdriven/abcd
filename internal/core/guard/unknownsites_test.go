@@ -350,6 +350,7 @@ var wordReaders = map[string]string{
 	"linkPairs":             "exempt: reads ln's single operand through fixedToken, which refuses an unknown word, and the rest through planCopy and landingIn",
 	"landingIn":             "isUnknown: a source no line fixes lands in the destination under any name",
 	"inPlaceScriptTargets":  "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
+	"heredocToFile":         "exempt: reads raw shell text to keep a here-document's body as data in one plain form; any byte it does not model, a value among them, reads as false, which keeps the body as written",
 	"gawkLibOption":         "exempt: reads a fixed long option's name awkInPlaceTargets already passed through isUnknown",
 	"yqInPlaceTargets":      "isUnknown: an option the line does not fix is read as -i, so the operands after it are writes, each through resolveToken, which refuses an unknown word",
 	"awkInPlaceTargets":     "isUnknown: a library the line does not fix is read as inplace, so the operands are writes, each through resolveToken, which refuses an unknown word",
