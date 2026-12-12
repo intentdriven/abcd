@@ -1949,13 +1949,14 @@ wall does not hold or no git identity resolves, when a credential variable the h
 (a drive runs on a subscription alone, for now), when the judge is routed
 to opencode, when a role is pinned to the host, when a reviewer's model in the review set is
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
-agent's own session. Its start is at most seven short lines, cut to fit a window of
-50 columns, and whole in a narrower one, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
+agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the
+window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
 runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
-check, then the question. ? there shows the full plan, wrapped at word breaks to the
+check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
+and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the
 window, with the drain it finds, when that began and last moved, the runner and the
 route, and the models and efforts the review runs, and asks again; --yes is the
-scripted answer, shows the short lines and asks nothing, and with no terminal nothing
+scripted answer, shows the tree and asks nothing, and with no terminal nothing
 else answers. A profile is a separate login and
 settings on this one account, not a boundary: a stage's shell reads what this account
 can. With one directory there it runs on that one. With several it refuses, naming them,
@@ -2002,8 +2003,8 @@ origin's default branch, never in ~/.abcd.noindex/config.json; --until <date>, a
 day here) or an RFC 3339 instant, sets one of the person's own. The start names the end and
 its source, and the full plan the one command that carries the drive on to it after a reboot, a logout
 or a crash, which nothing restarts: abcd drain --drive --until <instant>, with --max <n>
-when the drive has a cap, printed once
-after the yes; the whole plan heads the drive's log, --yes included, or prints after the yes
+when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under
+its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes
 where no log can be opened. Until the end the run waits through
 limits, outages and stuck queues at a capped interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
