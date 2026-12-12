@@ -1,0 +1,86 @@
+/* Part layers: every layer's shape. Its way out is the last control of
+   its head, at the top right, its tools just left of it; its actions in a
+   foot that stays put while its body scrolls. A pop opens beside its
+   origin, a cover over its parent, a whole-screen layer over everything,
+   the confirm in the middle over a scrim. A ripped-out layer floats. */
+.layers { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+.layers > * { pointer-events: auto; }
+.layer {
+  display: flex; flex-direction: column;
+  background: var(--surface-solid);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-inner);
+  box-shadow: var(--shadow-2);
+  max-height: calc(100% - 2 * var(--edge));
+  overflow: hidden;
+}
+.layer[hidden] { display: none; }
+.layer-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
+  flex: none;
+}
+.layer-title { flex: 1; min-width: 0; font-size: var(--text-ui); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-tools { display: flex; gap: var(--space-1); margin-left: auto; }
+.layer-tools:empty { display: none; }
+.x, .tool {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: var(--r-pill);
+  background: var(--fill-subtle); color: var(--text); cursor: pointer;
+}
+.x:hover, .tool:hover { background: var(--fill); }
+.layer-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 var(--space-2) var(--space-2); }
+.layer-foot {
+  display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2);
+  flex: none; padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+.layer-foot:empty { display: none; }
+.layer[data-kind="pop"] { position: absolute; top: calc(var(--edge) + var(--corner) + var(--space-2)); left: var(--edge); width: min(320px, calc(100% - 2 * var(--edge))); }
+.covered { position: relative; }
+.layer[data-kind="cover"] { position: absolute; inset: 0; min-height: 100%; border-radius: inherit; }
+.layer[data-kind="whole"] { position: absolute; inset: 0; max-height: none; border-radius: 0; border: 0; }
+/* A pill's overlay takes the whole width across the top, over both corner
+   groups; its own controls sit at the top right, where the corner's were
+   (dcn-2612050856425107). */
+.layer[data-kind="pill"] { position: absolute; top: var(--edge); right: var(--edge); left: var(--edge); width: auto; border-radius: var(--r-card); }
+.layer.torn { position: absolute; top: auto; right: var(--edge); bottom: calc(var(--edge) + var(--corner) + var(--space-2)); left: auto; width: min(560px, calc(100% - 2 * var(--edge))); }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.scrim[hidden] { display: none; }
+.layer.confirm {
+  position: absolute; inset: 0; margin: auto;
+  width: min(420px, calc(100% - 2 * var(--space-6))); height: max-content;
+  padding: var(--space-6);
+  border-radius: var(--r-card);
+}
+.confirm-icon {
+  display: inline-flex; align-items: center; justify-content: center; align-self: flex-start;
+  width: 44px; height: 44px; margin-bottom: var(--space-4);
+  border-radius: var(--r-inner); background: var(--accent-soft); color: var(--accent-text);
+}
+.confirm-title { font-size: var(--text-lead); font-weight: 600; line-height: 1.35; }
+.confirm-line { margin-top: var(--space-2); color: var(--text-2); font-size: var(--text-ui); line-height: 1.45; }
+.layer.confirm .layer-foot { margin-top: var(--space-5); padding: 0; border-top: 0; }
+.btn {
+  min-height: 40px; padding: 0 var(--space-5);
+  border: 0; border-radius: var(--r-pill);
+  background: var(--fill); color: var(--text);
+  font-size: var(--text-ui); font-weight: 600; cursor: pointer;
+}
+.btn:hover { background: var(--fill-subtle); box-shadow: inset 0 0 0 1px var(--border-control); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.ghost { position: absolute; pointer-events: none; z-index: 30; overflow: hidden; }
+@container app (max-width: 600px) {
+  .layer[data-kind="pop"] { width: calc(100% - 2 * var(--edge)); }
+  .layer.torn { width: calc(100% - 2 * var(--edge)); max-height: 55%; }
+  .layer.confirm { border-radius: 20px; }
+}
+@media (pointer: coarse) {
+  .x, .tool { width: 44px; height: 44px; }
+  .btn { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .layer { border: 1px solid CanvasText; }
+}

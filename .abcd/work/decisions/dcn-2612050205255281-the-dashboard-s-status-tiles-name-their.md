@@ -1,0 +1,6 @@
+---
+id: dcn-2612050205255281
+slug: the-dashboard-s-status-tiles-name-their
+date: 2026-12-05
+---
+2026-12-05 — The dashboard's status tiles name their figures in one registry, the new package internal/core/figures, which the project page's figures and the landing-cost report, planned in a sibling intent, will read too. Each entry holds an id, a name, a definition, a basis, a source in plain words, the reader that reads it, and whether a verb's record stated it or abcd derived it; the package holds no consumer's types, so a consumer pairs an entry with the value it read, and the board model carries the entry's words beside each value so the page can explain a tile, draw a derived value dashed with a legend, and draw a missing value as not recorded yet, never as zero (intent decision 95). Git's own state of the checkout is counted as stated, since abcd reads it as git keeps it and infers nothing; the launches' spend and estimate are derived, being sums. Grounds: one definition per figure keeps the dashboard, the site and the cost report from defining the same number three ways, and the figures intent asks that a new figure be added as a registry entry. To reverse: move the entries into internal/core/dashboard and drop the figure words from the board model; the site build would then define its own.

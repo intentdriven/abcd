@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/tailscale"
+	coredash "github.com/intentdriven/abcd/internal/core/dashboard"
 )
 
 // The descriptors start hands the server: the readiness pipe it reports on,
@@ -95,16 +96,28 @@ func Serve(ctx context.Context) error {
 	self := newSelfCheck([]byte(cfg.SelfCheck), addrs)
 	gl := newGatedListener(raws, newGate(tailscale.New(cfg.Tailscale).WhoIs, tailnetPrefixes, self, cfg.Owner))
 	seen := newSeenRecorder(cfg.Home, cfg.Owner)
-	srv := newHTTPServer(newHandler(handlerConfig{name: cfg.Name, port: port, self: self, seen: seen.record}))
+	// Start runs the server in the checkout the dashboard reads.
+	root, err := os.Getwd()
+	if err != nil {
+		report(readyMessage{Error: "the checkout could not be named"}, true)
+		return err
+	}
+	holder := coredash.NewHolder(coredash.Sources{Root: root, Home: cfg.Home})
+	board := newBoardServer(holder)
+	srv := newHTTPServer(newHandler(handlerConfig{name: cfg.Name, port: port, self: self, seen: seen.record, board: board}))
 
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	go holder.Run(ctx)
 	signal.Ignore(syscall.SIGHUP)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(gl) }()
 	shut := func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		// Open streams never go idle, so they are ended before the
+		// server waits for its connections to.
+		board.stop()
 		_ = srv.Shutdown(shutdown)
 		_ = gl.Close()
 	}

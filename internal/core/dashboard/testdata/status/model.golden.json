@@ -1,0 +1,42 @@
+{
+  "key": "model",
+  "kind": "says",
+  "views": [
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "quiet",
+  "words": {
+    "pt": {
+      "label": "",
+      "value": ""
+    },
+    "tf": {
+      "label": "Model",
+      "value": "Opus 4.8, high",
+      "line": "this project's newest session"
+    }
+  },
+  "how": {
+    "pt": null,
+    "tf": [
+      "Says the model and its effort in this project's newest session.",
+      "It never turns amber.",
+      "From the status line's last record for each session (statusline.ReadLastPayloads), cut to the sessions whose checkout has this project's root commit."
+    ]
+  },
+  "figures": [
+    {
+      "id": "session.model",
+      "name": "Model",
+      "definition": "The model and its effort in this project's newest session.",
+      "basis": "The last values the status line was handed for that session; a session of another project is not read.",
+      "source": "the status line's last record for each session on this computer",
+      "reader": "statusline.ReadLastPayloads",
+      "kind": "stated",
+      "recorded": true,
+      "value": "Opus 4.8, high"
+    }
+  ],
+  "at": "2026-12-05T08:00:00Z"
+}

@@ -31,7 +31,7 @@ GO_TOOLCHAIN_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
 export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
 .PHONY: build test vet clean preflight preflight-stages precheck load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
-	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
+	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check dashboard-audit
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
 # Pass VERSION=vX.Y.Z to stamp the version (release builds); omit for a dev build.
@@ -64,6 +64,15 @@ endif
 
 smoke:
 	go test -tags smoke -count=1 -timeout $(EVAL_TIMEOUT) ./evals/...
+
+# The dashboard's browser audit (spc-2610040741034208 D27): the board driven in
+# Chromium and WebKit at the phone, the tablet and three desktop widths against
+# a test-only fixture, with the report written to the main checkout's
+# .abcd/.work.local/logs/dashboard-audit/. It downloads the Playwright that
+# site-screenshots.yml pins into a temporary folder each run (adr-47), so it
+# is part of no gate: neither precheck nor preflight calls it.
+dashboard-audit:
+	scripts/dashboard-audit.sh
 
 # The cold-reading evals alone (evals/coldreading_*_test.go): the read-block eval
 # that falsifies the assembler's blindfold by planting sentinel warm content in a

@@ -248,9 +248,15 @@ func TestConnectionWithoutIdentityGetsNoBytes(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status %d for a person let in", resp.StatusCode)
 		}
+		// The page is the board's fixed page from step 10: the person let
+		// in is recorded as a device seen, and nothing the lookup gave is
+		// written into the page.
 		b := body(t, resp)
-		if !strings.Contains(b, "Product Thinker") || !strings.Contains(b, "pt@example.com") {
-			t.Errorf("the page does not name the person let in:\n%s", b)
+		if b != string(boardPage) {
+			t.Errorf("the page let in is not the board's embedded page:\n%s", b)
+		}
+		if strings.Contains(b, "Product Thinker") || strings.Contains(b, "pt@example.com") {
+			t.Errorf("the page carries what the lookup gave:\n%s", b)
 		}
 		ts.seen.mu.Lock()
 		defer ts.seen.mu.Unlock()
@@ -519,16 +525,22 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 		"Referrer-Policy":            "no-referrer",
 		"Cache-Control":              "no-store",
 		"Cross-Origin-Opener-Policy": "same-origin",
+		// From step 10, which serves the first script.
+		"Cross-Origin-Resource-Policy": "same-origin",
 	}
-	for _, req := range []string{
-		get("/", testName),
+	reqs := []string{
 		get("/no/such/page", testName),
 		get("/../etc/passwd", testName),
-		get("/self-check", testName),
 		get("/", "evil.example"),
 		"POST / HTTP/1.1\r\nHost: " + testName + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
 		"DELETE / HTTP/1.1\r\nHost: " + testName + "\r\nConnection: close\r\n\r\n",
-	} {
+	}
+	// Every route in the table, by GET and by HEAD, so a route a later step
+	// adds is held to the headers with no edit here.
+	for path := range routeTable(handlerConfig{}) {
+		reqs = append(reqs, get(path, testName), strings.Replace(get(path, testName), "GET ", "HEAD ", 1))
+	}
+	for _, req := range reqs {
 		resp := parse(t, exchange(t, ts.addr, req))
 		for k, v := range want {
 			if got := resp.Header.Get(k); got != v {

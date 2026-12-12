@@ -1,0 +1,41 @@
+{
+  "key": "checkout",
+  "kind": "says",
+  "views": [
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "quiet",
+  "words": {
+    "pt": {
+      "label": "",
+      "value": ""
+    },
+    "tf": {
+      "label": "Checkout",
+      "value": "project on main",
+      "line": "3 files with uncommitted changes"
+    }
+  },
+  "how": {
+    "pt": null,
+    "tf": [
+      "Says which repository and branch this checkout is on, and how many files hold changes not yet committed.",
+      "It never turns amber.",
+      "From git's own state of this checkout (gitutil.StatusContext), read when the board was built."
+    ]
+  },
+  "figures": [
+    {
+      "id": "checkout.state",
+      "name": "Checkout",
+      "definition": "The repository, the branch checked out, and how many files hold changes not yet committed.",
+      "basis": "This checkout as git keeps it, at the time shown; files git ignores are not counted.",
+      "source": "git's own state of this checkout",
+      "reader": "gitutil.StatusContext",
+      "kind": "stated",
+      "recorded": true,
+      "value": "project on main, 3 files with uncommitted changes"
+    }
+  ]
+}

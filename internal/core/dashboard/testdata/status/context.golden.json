@@ -1,0 +1,42 @@
+{
+  "key": "context",
+  "kind": "says",
+  "views": [
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "amber",
+  "words": {
+    "pt": {
+      "label": "",
+      "value": ""
+    },
+    "tf": {
+      "label": "Context",
+      "value": "84 %",
+      "line": "of the newest session's window"
+    }
+  },
+  "how": {
+    "pt": null,
+    "tf": [
+      "Says how much of the newest session's context window is in use.",
+      "Amber at 80 %.",
+      "From the status line's last record for this project's newest session (statusline.ReadLastPayloads)."
+    ]
+  },
+  "figures": [
+    {
+      "id": "session.context",
+      "name": "Context",
+      "definition": "The share of the newest session's context window in use.",
+      "basis": "The last share the status line was handed for this project's newest session.",
+      "source": "the status line's last record for each session on this computer",
+      "reader": "statusline.ReadLastPayloads",
+      "kind": "stated",
+      "recorded": true,
+      "value": "84 %"
+    }
+  ],
+  "at": "2026-12-05T08:00:00Z"
+}

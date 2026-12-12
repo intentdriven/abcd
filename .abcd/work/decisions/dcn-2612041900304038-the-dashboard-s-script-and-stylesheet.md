@@ -1,0 +1,6 @@
+---
+id: dcn-2612041900304038
+slug: the-dashboard-s-script-and-stylesheet
+date: 2026-12-04
+---
+2026-12-04 — The dashboard's script and stylesheet are written as ordered parts under internal/surface/dashboard/web/script and web/style, joined at embed time in one fixed list in page.go and served as one /dashboard.js and one /dashboard.css (spc-2610040741034208 step 10). Every later step's part is registered now as an empty file: status, building, record, island, window, live, agents, gates, timeline, computer, brief and exchange, so a later step fills its own file and never edits the list or a sibling's part, and two lanes building different steps do not meet in one file. There is no review part: the brief is read only on the board, per the 4 December rulings. The brief's corner is a link to the brief, drawn by the brief part. TestBoardPageIsFixedAndEmbedded holds the list, the files on disk and the served bytes to each other. Grounds: one request each for the script and the stylesheet with no build step and no bundler, a fixed order that the page can rely on (the frame's engine before the parts that use it, keys and start last), and parallel steps that do not conflict. To reverse: replace the list with a single file per asset, or a different split, and change the test and this step's note together.

@@ -1,0 +1,58 @@
+{
+  "key": "spend",
+  "kind": "says",
+  "views": [
+    "pt",
+    "tf"
+  ],
+  "waits_on": "none",
+  "state": "quiet",
+  "words": {
+    "pt": {
+      "label": "Spend",
+      "value": "$2.50",
+      "line": "the rest would have cost about $7.25, not spent"
+    },
+    "tf": {
+      "label": "Spend",
+      "value": "$2.50 on 1 key",
+      "line": "estimate $7.25, no money spent"
+    }
+  },
+  "how": {
+    "pt": [
+      "Says the money the project's own keys spent on its agents, and apart from it what the other agents' work would have cost, which is no money spent.",
+      "It does not turn amber yet: a key's share is not set.",
+      "From the record of every agent started on this computer for this project; a cost is the tool's own estimate, and the invoice is the final figure."
+    ],
+    "tf": [
+      "Says what keys spent on this project's launches, and apart from it the estimate for the rest, which is no money spent.",
+      "Orange once a key is past its share, when shares exist; until then it only says.",
+      "From the launch ledger (runner.ReadLedger), cut to the launches whose checkout is this project's."
+    ]
+  },
+  "figures": [
+    {
+      "id": "launches.key_spend",
+      "name": "Spend",
+      "definition": "The money the configured keys spent on this project's agent launches.",
+      "basis": "The sum of the cost each launch on a key recorded, for the launches still kept; a cost is the harness's own estimate at its price table, and the provider's invoice is the final figure.",
+      "source": "the launch ledger on this computer, cut to this project's checkouts",
+      "reader": "runner.ReadLedger",
+      "kind": "derived",
+      "recorded": true,
+      "value": "$2.50"
+    },
+    {
+      "id": "launches.estimate",
+      "name": "Estimate",
+      "definition": "What this project's other agent launches would have cost; no money was spent on them.",
+      "basis": "The sum of the cost each launch not on a key recorded, for the launches still kept, at the harness's price table.",
+      "source": "the launch ledger on this computer, cut to this project's checkouts",
+      "reader": "runner.ReadLedger",
+      "kind": "derived",
+      "recorded": true,
+      "value": "$7.25"
+    }
+  ]
+}

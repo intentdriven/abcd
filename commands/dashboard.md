@@ -30,8 +30,9 @@ headers a proxy adds, Tailscale's own among them, and is dropped with nothing
 served. A raw TCP relay adds no header and looks like the relaying device
 itself, so it cannot be told apart from that device opening the dashboard.
 
-In this version the dashboard serves one page naming the person it let in, and
-nothing of the project yet.
+In this version the dashboard serves the board's empty frame: one fixed page,
+its script and its stylesheet, with Contents and the switch between the two
+views, and nothing of the project yet.
 
 ## Status
 
