@@ -9,12 +9,16 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/drainrule"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // shippedDriveRunFromCopy is driveRunFromCopy as the binary ships it, kept
@@ -45,7 +49,7 @@ func fileDigestOf(t *testing.T, path string) [sha256.Size]byte {
 // to every stage: the walled hooks and the binaries it pins are the copy's,
 // not the started file's, so a relink of that file changes nothing the drive
 // holds to. A copy changed under the drive still stops it, and the copy is
-// removed as the drive ends.
+// kept as the drive ends, its hold marked ended.
 func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 	w := newDriveWorld(t)
 	w.passWalls(t)
@@ -86,9 +90,9 @@ func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
 		t.Fatalf("the drive exits %d:\n%s%s", code, out.String(), errb.String())
 	}
-	// The drive names its checkout as git does, with the temporary folder's links
-	// followed, so both sides are read that way.
-	dir := filepath.Join(w.repo, filepath.FromSlash(driveCopyRel))
+	// The home's temporary folder may be reached through a link, so both sides
+	// are read with links followed.
+	dir := filepath.Join(w.home, filepath.FromSlash(runner.DriveCopyRel))
 	if d, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = d
 	}
@@ -112,8 +116,13 @@ func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 	if !errors.As(changedErr, &wall) {
 		t.Fatalf("a copy changed under the drive was not refused: %v", changedErr)
 	}
-	if _, err := os.Stat(self); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the copy was left after the drive ended: %v", err)
+	// A stage the drive started may outlast it, and its hooks name the copy:
+	// the copy is kept, and goes a day after the drive's hold was marked ended.
+	if _, err := os.Lstat(self); err != nil {
+		t.Fatalf("the copy went as the drive ended, under any stage still running: %v", err)
+	}
+	if _, err := os.Lstat(self + ".held-" + strconv.Itoa(os.Getpid()) + ".gone"); err != nil {
+		t.Fatalf("the drive's hold on its copy was not marked ended: %v", err)
 	}
 	if runner.SelfBinary() != started {
 		t.Fatalf("after the drive SelfBinary names %s, want %s", runner.SelfBinary(), started)
@@ -125,7 +134,7 @@ func TestADriveRunsEveryStageFromAPrivateCopyOfItsBinary(t *testing.T) {
 // alone may enter.
 func TestADrivesCopyIsReadOnlyAndHoldsTheBytesItStartedFrom(t *testing.T) {
 	w := newDriveWorld(t)
-	release, err := shippedDriveRunFromCopy(w.repo)
+	release, err := shippedDriveRunFromCopy(w.home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,5 +154,57 @@ func TestADrivesCopyIsReadOnlyAndHoldsTheBytesItStartedFrom(t *testing.T) {
 	}
 	if fileDigestOf(t, self) != fileDigestOf(t, started) {
 		t.Fatal("the copy does not hold the bytes the drive started from")
+	}
+}
+
+// TestTwoDrivesOnOneProfileFromOneBuildDoNotEndEachOther: two drives started
+// from one binary in two checkouts share the account's profile, whose settings
+// name the binary the hooks run. Each drive names the copy it runs from there,
+// so a copy kept per checkout made the second drive's start rewrite the
+// settings to name its own, and the first ended on the wall at its next
+// check. A copy named by its content, in one folder of the account, is the
+// same file for both, so the first drive's check still passes after the
+// second has started.
+func TestTwoDrivesOnOneProfileFromOneBuildDoNotEndEachOther(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	was := driveRunFromCopy
+	t.Cleanup(func() { driveRunFromCopy = was })
+	driveRunFromCopy = shippedDriveRunFromCopy
+	var self string
+	var p runner.Profile
+	driveWalls.static = func(_ context.Context, prof runner.Profile) ([]string, error) {
+		self, p = runner.SelfBinary(), prof
+		_, err := runner.WriteWallSettings(prof, self)
+		return nil, err
+	}
+	start := func() string {
+		t.Helper()
+		var out, errb strings.Builder
+		if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+			t.Fatalf("the drive exits %d:\n%s%s", code, out.String(), errb.String())
+		}
+		return self
+	}
+	first := start()
+	firstProfile := p
+
+	// The second drive starts in another checkout, on the same profile.
+	other := drainRuleRepo(t, drainrule.ProposalFrontmatter())
+	for _, kv := range [][2]string{{"user.name", "Pat Example"}, {"user.email", "pat@example.invalid"}} {
+		cmd := exec.Command("git", "-C", other, "config", kv[0], kv[1])
+		cmd.Env = gittest.Env(t)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	if second := start(); second != first {
+		t.Fatalf("two drives from one build run %s and %s, not one copy", first, second)
+	}
+	if p.Dir != firstProfile.Dir {
+		t.Fatalf("the second drive took the profile %s, not the first's %s", p.Dir, firstProfile.Dir)
+	}
+	if err := runner.CheckWallSettings(firstProfile, first); err != nil {
+		t.Fatalf("the first drive's settings check fails once a second drive started on its profile: %v", err)
 	}
 }

@@ -717,23 +717,13 @@ var driveClock = time.Now
 // tests watch.
 var drivePinBuild = dogfood.Pin
 
-// driveCopyRel is the folder of the drive's own state that holds the private
-// copy of the binary it runs.
-const driveCopyRel = runner.DriveCopyRel
-
-// driveRunFromCopy makes the folder the drive's copy of its binary goes in,
-// private to this account, and runs the drive from a copy there
-// (runner.RunFromCopy), answering what removes it as the drive ends. A seam: the
-// tests stand a no-op in, so each drive a test starts does not copy the test
-// binary, and the test of the copy itself puts it back.
-var driveRunFromCopy = func(repoRoot string) (release func(), err error) {
-	if err := fsutil.EnsureRealDirAll(repoRoot, driveCopyRel, 0o700); err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(filepath.Join(repoRoot, filepath.FromSlash(driveCopyRel)), 0o700); err != nil {
-		return nil, err
-	}
-	_, release, err = runner.RunFromCopy(filepath.Join(repoRoot, filepath.FromSlash(driveCopyRel)))
+// driveRunFromCopy runs the drive from a copy of its binary in the account's
+// copy folder under home (runner.RunFromCopy), answering what ends its hold
+// as the drive ends. A seam: the tests stand a no-op in, so each drive a test
+// starts does not copy the test binary, and the test of the copy itself puts
+// it back.
+var driveRunFromCopy = func(home string) (release func(), err error) {
+	_, release, err = runner.RunFromCopy(home)
 	return release, err
 }
 
@@ -773,7 +763,7 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 	// installed file changes nothing the drive runs (iss-2612111459330396). It is
 	// made before anything names the running binary: the runner's approver is
 	// named as the configuration is read.
-	releaseCopy, copyErr := driveRunFromCopy(repoRoot)
+	releaseCopy, copyErr := driveRunFromCopy(dogfoodHome())
 	if copyErr != nil {
 		return driveRefusal("%s", copyErr.Error())
 	}

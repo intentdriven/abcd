@@ -13,14 +13,12 @@ package runner
 // folder is held as a home declaration's is (fsutil.OpenHomeDeclarationScope).
 // A record carries the drive's own start as the process table read it, and
 // names a drive only while the process holding its pid started then and its
-// copy stands in its checkout with the digest recorded: a drive killed with no
+// copy stands, held by that pid, with the digest recorded: a drive killed with no
 // chance to remove its record, whose pid another process has since taken,
 // is not named, nor is any drive while the process table cannot be read.
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -37,17 +35,14 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// DriveCopyRel is the folder of a checkout's local tier that holds its drives'
-// private copies of abcd (RunFromCopy).
-const DriveCopyRel = ".abcd/.work.local/run/drive-bin"
-
 // RunningDrive is one running drive's record.
 type RunningDrive struct {
 	PID int `json:"pid"`
 	// Checkout is the checkout the drive works in, an absolute path.
 	Checkout string `json:"checkout"`
 	// StartedFrom is the file the drive started from, and CopySHA256 the
-	// digest of the copy it runs, which stands in Checkout's DriveCopyRel.
+	// digest of the copy it runs, which stands in the home's DriveCopyRel
+	// under the name that digest gives it.
 	StartedFrom string `json:"started_from"`
 	CopySHA256  string `json:"copy_sha256"`
 	// Until, Profile and MaxLanes are what the command that starts the drive
@@ -123,7 +118,7 @@ func RecordRunningDrive(home string, d RunningDrive) (remove func(), err error) 
 // RunningDrivesFrom is every drive on record that is running and started from
 // the file at path (links followed on both sides), by process id. A drive is
 // running while the process holding its pid started when its record says and
-// its copy stands in its checkout with the digest its record names. The record
+// its copy stands, held by that pid, with the digest its record names. The record
 // of a drive whose process is gone, or whose pid another process now holds, is
 // removed as it is read. A folder that is linked or that another account could
 // write, or a process table that cannot be read, names nothing.
@@ -169,7 +164,7 @@ func RunningDrivesFrom(home, file string) []RunningDrive {
 			_ = dir.Remove(e.Name())
 			continue
 		}
-		if realPath(d.StartedFrom) != want || !d.copyStands() {
+		if realPath(d.StartedFrom) != want || !d.copyStands(home) {
 			continue
 		}
 		out = append(out, d)
@@ -198,32 +193,23 @@ func readRunningDrive(dir *os.Root, home, leaf string) (RunningDrive, bool) {
 	return d, d.StartedFrom != "" && filepath.IsAbs(d.Checkout) && d.MaxLanes >= 0
 }
 
-// copyStands reports whether the drive's copy stands in its checkout, a
-// regular file holding the bytes its record names.
-func (d RunningDrive) copyStands() bool {
-	sum, ok := copyDigest(filepath.Join(d.Checkout, filepath.FromSlash(DriveCopyRel), selfCopyPrefix+strconv.Itoa(d.PID)))
-	return ok && sum == d.CopySHA256
-}
-
-// copyDigest is the hex digest of the regular file at p, read without
-// following a link at the leaf or waiting on a pipe there (fsutil.OpenRegular)
-// and judged on the descriptor it reads: ok is false for anything else, and
-// for a file past maxDriveCopyBytes, which is not read.
-func copyDigest(p string) (string, bool) {
-	f, fi, err := fsutil.OpenRegular(p)
+// copyStands reports whether the drive's copy stands in the home's copy
+// folder, a read-only regular file holding the bytes its record names, with
+// the drive's own hold on it beside it.
+func (d RunningDrive) copyStands(home string) bool {
+	if !validDigest(d.CopySHA256) {
+		return false
+	}
+	root, err := fsutil.OpenHomeDeclarationScope(home, DriveCopyRel)
 	if err != nil {
-		return "", false
+		return false
 	}
-	defer f.Close()
-	if fi.Size() > maxDriveCopyBytes {
-		return "", false
+	defer root.Close()
+	leaf := selfCopyPrefix + d.CopySHA256
+	if fi, err := root.Lstat(selfHoldLeaf(leaf, d.PID)); err != nil || !fi.Mode().IsRegular() {
+		return false
 	}
-	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(f, maxDriveCopyBytes+1))
-	if err != nil || n > maxDriveCopyBytes {
-		return "", false
-	}
-	return hex.EncodeToString(h.Sum(nil)), true
+	return copyHolds(root, leaf, d.CopySHA256)
 }
 
 // realPath is path with its links followed, or as given where they cannot be.
