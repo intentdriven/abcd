@@ -22,15 +22,17 @@ The following are non-negotiable invariants — any architectural choice that vi
    nothing on its own: implicit checks read only disk state; a fetch happens
    only when the user invokes a verb or flag whose documented meaning is that
    fetch; provisioning fetches only a manifest-named, pinned,
-   checksum-verified artifact. No version-discovery request is made
-   implicitly ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)).
-   One verb's documented meaning includes one: an unattended drive, on the
+   checksum-verified artifact. abcd must make no version-discovery request
+   implicitly ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md));
+   shipped requests not yet reconciled with this rule, a hook's
+   latest-release lookup among them, are recorded in iss-2611251828544304.
+   Among the requests a person's yes admits: an unattended drive, on the
    yes the person gives at its start, asks the release origin for its latest
    release, as described below
    ([adr-2611062149324491](../../decisions/adrs/2611062149324491-an-unattended-process-replaces-its-own.md),
-   still proposed, which proposes to refine adr-38's second tier for that
-   verb's meaning alone, a reading a person confirms when accepting it).
-   Another is admitted, by a standing yes the person gives on their
+   still proposed, which reads that yes as the explicit ask adr-38's second
+   tier requires, a reading a person confirms when accepting it); and
+   another is admitted, by a standing yes the person gives on their
    own machine, and no code makes it yet
    ([adr-2611251808065076](../../decisions/adrs/2611251808065076-abcd-asks-for-its-newest-release-on-a.md),
    which refines adr-38 for that request alone).
@@ -248,7 +250,7 @@ The following are non-negotiable invariants — any architectural choice that vi
    ([adr-2610241101463288](../../decisions/adrs/2610241101463288-setup-asks-short-questions-and-lists-its.md)).
    The release is the one the running abcd was stamped as, or, in a source
    checkout of abcd, the newest release tag the checkout holds, read from
-   disk; no version-discovery request is made.
+   disk; provisioning makes no version-discovery request.
    A drive (`abcd drain --drive`) asks about releases only as its consent
    screen names it, on the yes the person gives to that screen or types as
    its scripted yes, and never when started with `--no-self-update`: at a
