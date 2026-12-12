@@ -367,11 +367,13 @@ branch as this checkout last fetched it; nothing is fetched for the check. A lin
 naming a pull request, a branch, a commit off that branch, or written in a
 checkout with no fetched default branch keeps its lane and its pending step as
 the run holds them, and a line on stderr names the step and why. A lane open on
-a step verified landed is dropped when it holds no work: no commit past its base,
-no receipt the run took, no review, no pull request, no hand-back, hold or sync,
-no other role awaited, no implementer's receipt standing that names a commit or
-cannot be read, and a worktree still at its base with no uncommitted, untracked
-or ignored file outside its local tier and abcd's own artefacts. The dropped lane
+a step verified landed is dropped when it holds no work: not past its implement
+stage, no commit past its base, no receipt the run took, no review, no pull
+request or landing, no hand-back, hold or sync, no pick commit, no recorded
+resolution, not an auto-plan's lane, no other role awaited, no implementer's
+receipt standing that names a commit or cannot be read, and a worktree still at
+its base with no uncommitted, untracked or ignored file outside its local tier
+and abcd's own artefacts. The dropped lane
 is done, its implementer no longer awaited, and the worktree and branch the run
 made for it are removed when the branch is the one the run names for the lane
 and the worktree is clean and as the run derived it; otherwise what is left
