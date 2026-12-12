@@ -384,21 +384,31 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 
 // TestManyUnquotedNameCdsReadTheLineOnce: whether the line can turn on
 // zsh's word splitting is read once for the walk, not once per cd, so a line
-// of unquoted-name cds near the length the guard reads costs what the same
-// line with each operand quoted does, not a reading of the whole line per cd.
+// of unquoted-name cds near the length the guard reads costs about what the
+// same line with each operand quoted does, not a reading of the whole line
+// per cd, which costs over ten times as much at this length. Each line is
+// timed several times and the fastest run kept, so a loaded machine slows
+// both alike and a pause in one run does not count.
 func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 	reg, _, _ := labWithState(t)
-	timed := func(cmd string) time.Duration {
-		start := time.Now()
-		if _, err := reg.Check(cmd); err != nil {
-			t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+	fastest := func(cmd string) time.Duration {
+		best := time.Duration(0)
+		for range 5 {
+			start := time.Now()
+			if _, err := reg.Check(cmd); err != nil {
+				t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+			}
+			if d := time.Since(start); best == 0 || d < best {
+				best = d
+			}
 		}
-		return time.Since(start)
+		return best
 	}
-	quoted := timed(strings.Repeat(`cd "$d"; `, 7000) + "cp a b")
-	bare := timed(strings.Repeat(`cd $d; `, 9000) + "cp a b")
-	if bare > 4*quoted+2*time.Second {
-		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones: the line is read again per cd", bare, quoted)
+	quoted := fastest(strings.Repeat(`cd "$d"; `, 7000) + "cp a b")
+	bare := fastest(strings.Repeat(`cd $d; `, 9000) + "cp a b")
+	t.Logf("9000 unquoted-name cds: %v; 7000 quoted: %v; ratio %.1f", bare, quoted, float64(bare)/float64(quoted))
+	if bare > 3*quoted {
+		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones, over three times as long: the line is read again per cd", bare, quoted)
 	}
 }
 
