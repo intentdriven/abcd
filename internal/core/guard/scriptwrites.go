@@ -110,8 +110,14 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 		out = append(out, w.curlTargets()...)
 	case "wget":
 		out = append(out, w.flagValues([]string{"-O", "--output-document"})...)
-	case "sed":
+	case "sed", "gsed":
 		out = append(out, w.sedTargets()...)
+	case "perl":
+		out = append(out, w.inPlaceScriptTargets("eE", "I", "MmxdDCF0")...)
+	case "ruby":
+		out = append(out, w.inPlaceScriptTargets("e", "ICEr", "FxWT0")...)
+	case "awk", "gawk":
+		out = append(out, w.awkInPlaceTargets()...)
 	case "patch":
 		out = append(out, w.patchTargets()...)
 	case "git":
@@ -700,6 +706,135 @@ func (w writerArgs) curlTargets() []writeTarget {
 		out = append(out, writeAt(w.rc, w.st, path.Base(u.Path), false))
 	}
 	return out
+}
+
+// inPlaceScriptTargets is the files perl or ruby edits in place: where an
+// option carries -i (alone, with a backup suffix glued on, -i.bak, or late
+// in a cluster, -pi, -pi.bak), every operand after the script, or every
+// operand where an option of scripts (-e) carries the script. -i takes the
+// rest of its cluster as the suffix (`-pie` is -p and -i with suffix e); an
+// option of scripts or of values takes the rest of its cluster, or the next
+// word when it stands last, and an option of glued takes the rest of its
+// cluster alone (`-Mstrict`); the first word that is no option ends the
+// options. A word the line does not fix among the options can be -i.
+func (w writerArgs) inPlaceScriptTargets(scripts, values, glued string) []writeTarget {
+	toks := w.s.tokens
+	inPlace, scripted, opts := false, false, true
+	var idx []int
+	for i := w.from; i < len(toks); i++ {
+		t := toks[i]
+		switch {
+		case opts && t == "--":
+			opts = false
+		case opts && (isUnknown(t) || strings.ContainsRune(t, varMark)):
+			inPlace = true
+			idx = append(idx, i)
+			opts = false
+		case opts && len(t) > 1 && t[0] == '-' && t[1] != '-':
+			for k := 1; k < len(t); k++ {
+				c := t[k]
+				if c == 'i' {
+					inPlace = true
+					break
+				}
+				if strings.IndexByte(scripts, c) >= 0 || strings.IndexByte(values, c) >= 0 {
+					scripted = scripted || strings.IndexByte(scripts, c) >= 0
+					if k == len(t)-1 {
+						i++
+					}
+					break
+				}
+				if strings.IndexByte(glued, c) >= 0 {
+					break
+				}
+			}
+		case opts && strings.HasPrefix(t, "--"):
+		default:
+			idx = append(idx, i)
+			opts = false
+		}
+	}
+	if !inPlace {
+		return nil
+	}
+	if !scripted && len(idx) > 0 {
+		idx = idx[1:]
+	}
+	var out []writeTarget
+	for _, i := range idx {
+		out = append(out, w.at(i))
+	}
+	return out
+}
+
+// awkInPlaceTargets is the files gawk edits in place where its inplace
+// extension is loaded (`-i inplace`, `-iinplace`, `--include=inplace`, or a
+// library the line does not fix): every operand after the program, or
+// every operand where -f, -e or --source carries the program, but an
+// assignment (`n=1`).
+func (w writerArgs) awkInPlaceTargets() []writeTarget {
+	toks := w.s.tokens
+	inPlace, scripted, opts := false, false, true
+	lib := func(v string) bool {
+		return isUnknown(v) || strings.ContainsRune(v, varMark) || strings.TrimSuffix(path.Base(v), ".awk") == "inplace"
+	}
+	var idx []int
+	for i := w.from; i < len(toks); i++ {
+		t := toks[i]
+		switch {
+		case opts && t == "--":
+			opts = false
+		case opts && (t == "-i" || t == "--include" || t == "-l" || t == "--load"):
+			if i+1 < len(toks) && lib(toks[i+1]) {
+				inPlace = true
+			}
+			i++
+		case opts && (strings.HasPrefix(t, "--include=") || strings.HasPrefix(t, "--load=")):
+			inPlace = inPlace || lib(t[strings.IndexByte(t, '=')+1:])
+		case opts && len(t) > 2 && (strings.HasPrefix(t, "-i") || strings.HasPrefix(t, "-l")):
+			inPlace = inPlace || lib(t[2:])
+		case opts && (t == "-f" || t == "--file" || t == "-e" || t == "--source"):
+			scripted = true
+			i++
+		case opts && (strings.HasPrefix(t, "-f") || strings.HasPrefix(t, "--file=") || strings.HasPrefix(t, "-e") || strings.HasPrefix(t, "--source=")):
+			scripted = true
+		case opts && (t == "-v" || t == "-F" || t == "--assign" || t == "--field-separator"):
+			i++
+		case opts && strings.HasPrefix(t, "-") && t != "-":
+		default:
+			opts = false
+			idx = append(idx, i)
+		}
+	}
+	if !inPlace {
+		return nil
+	}
+	if !scripted && len(idx) > 0 {
+		idx = idx[1:]
+	}
+	var out []writeTarget
+	for _, i := range idx {
+		if t := toks[i]; !isUnknown(t) && !strings.ContainsRune(t, varMark) && awkAssignment(t) {
+			continue
+		}
+		out = append(out, w.at(i))
+	}
+	return out
+}
+
+// awkAssignment reports whether an awk operand is an assignment (`n=1`),
+// which awk sets rather than reads as a file.
+func awkAssignment(t string) bool {
+	eq := strings.IndexByte(t, '=')
+	if eq <= 0 || !isNameStart(t[0]) {
+		return false
+	}
+	for i := 1; i < eq; i++ {
+		if !isNameByte(t[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // sedTargets is the files `sed -i` edits in place: every operand after the

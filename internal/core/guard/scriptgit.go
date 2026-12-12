@@ -419,8 +419,8 @@ var gitReadOnly = map[string]bool{
 // -C and its directory, --no-pager, -P or --no-optional-locks alone (no -c,
 // --git-dir, --work-tree or other), the subcommand is one of gitReadOnly, and
 // no word after it is one the line does not fix, names an output (an option
-// opening `--o`, archive's -o, alone or bundled with other letters, `-vo`)
-// or a command to run (`--exec`).
+// (gitOutputOption, archive's -o, alone or bundled with other letters,
+// `-vo`) or a command to run (`--exec`).
 func (w writerArgs) gitReadsOnlyElsewhere(i int) bool {
 	toks := w.s.tokens
 	if i >= len(toks) || !gitReadOnly[toks[i]] {
@@ -438,12 +438,33 @@ func (w writerArgs) gitReadsOnlyElsewhere(i int) bool {
 	for j := i + 1; j < len(toks); j++ {
 		t := toks[j]
 		if isUnknown(t) || strings.ContainsRune(t, varMark) || w.s.globAt(j) ||
-			strings.HasPrefix(t, "--o") || strings.HasPrefix(t, "--exec") ||
+			gitOutputOption(t) ||
 			toks[i] == "archive" && len(t) > 1 && t[0] == '-' && t[1] != '-' && strings.ContainsRune(t, 'o') {
 			return false
 		}
 	}
 	return true
+}
+
+// gitOutputOption reports whether t is a git long option that names an
+// output or a command to run: --output, --output-directory or --exec, or
+// an abbreviation of one git accepts (`--outp`, `--ex`), with or without
+// `=value`. A word that only shares a first letter (`--oneline`, `--ours`)
+// is none of them.
+func gitOutputOption(t string) bool {
+	name := t
+	if eq := strings.IndexByte(t, '='); eq >= 0 {
+		name = t[:eq]
+	}
+	if strings.HasPrefix(name, "--exec") {
+		return true
+	}
+	for _, full := range []string{"--output-directory", "--exec"} {
+		if len(name) >= len("--ou") && strings.HasPrefix(full, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // plainFrom reports whether every word of w's segment from index from is one
