@@ -1150,10 +1150,9 @@ func emulateRunsText(s segment, site int) bool {
 // name as one word or, empty, as none, which leaves a bare cd that enters
 // the home directory (unquotedNameOperand); where bash splits it, bash 3.2's
 // cd enters the first field and bash 5's refuses the second, and neither
-// swaps as zsh's `cd old new` does. A substitution's output zsh does split,
-// but a swap through it needs the command to print a blank and two texts
-// that map the shell into a lab's records, which no line written by mistake
-// does (dcn-2612111628423022), so it leaves the place unfixed, not anywhere.
+// swaps as zsh's `cd old new` does. A substitution's output leaves the
+// place unfixed, not anywhere (dcn-2612111628423022): the rule catches a
+// mistake.
 // Two or more words (a brace expansion makes them), any other unquoted
 // expansion (`$@`, `$!`, arithmetic, `$=e`, `${e:-x}`, `$e:h`), a glob, `"$@"` or any other `@` or `${(…)}`
 // expansion, a name the line makes an array (bash expands a quoted one to

@@ -444,9 +444,7 @@ func TestAScalarDeclarationMakesNoArray(t *testing.T) {
 // an unquoted command substitution (`cd $(git rev-parse --show-toplevel)`,
 // `cd $(mktemp -d)`, a backtick) goes where the output leads, a place the
 // line does not fix, or, the output empty, to the home directory, as the
-// quoted operand does: a swap through it needs the command to print a blank
-// between two texts that map the shell into a lab's records, which no line
-// written by mistake does. So the everyday build, test or edit in the
+// quoted operand does. So the everyday build, test or edit in the
 // directory the substitution names is not refused. `$_` is a scalar in both
 // shells. A substitution on a line that can turn on zsh's word splitting or
 // GLOB_SUBST, `$@`, an array, a glob and two written operands still leave
