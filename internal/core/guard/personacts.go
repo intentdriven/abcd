@@ -41,6 +41,14 @@ const (
 	// updateTagAnyEntryID is the reserved id an update that names a release tag
 	// is refused under when the program is not one abcd-update-tag names.
 	updateTagAnyEntryID = "abcd-update-tag-any-program"
+
+	// needsAddAnyEntryID, needsRegisterAnyEntryID and needsWaiveAnyEntryID are the
+	// reserved ids adding a tool to the list, registering where one lives and
+	// waiving one are refused under when the program is not one their registry
+	// entries name (itd-2611041815429986).
+	needsAddAnyEntryID      = "abcd-needs-add-any-program"
+	needsRegisterAnyEntryID = "abcd-needs-register-any-program"
+	needsWaiveAnyEntryID    = "abcd-needs-waive-any-program"
 )
 
 // personAct is one act only the person takes: the verbs that name it, in
@@ -98,6 +106,24 @@ var personActs = []personAct{
 		verbs: []string{"ahoy", "shared-folder"}, adjacent: true,
 		why:       "Choosing the shared folder is the person's own act: it decides where this account reads a stop from, so a choice an agent makes can put every run out of reach of the person's stop.",
 		successor: "Leave this one to the person: tell them what the folder is for and let them run `abcd ahoy shared-folder <folder>` themselves, in each account.",
+	},
+	{
+		id: needsAddAnyEntryID, entry: "abcd-needs-add", family: "needs add",
+		verbs: []string{"needs", "add"}, adjacent: true,
+		why:       "Adding a tool to the repository's list is the person's own act: the list decides which registered programs move ahead on PATH for every command abcd starts there, so a tool an agent adds is one no person decided the repository needs.",
+		successor: "Leave this one to the person: tell them which tool you need and why, and let them run `abcd needs add <tool> --why <reason>` themselves.",
+	},
+	{
+		id: needsRegisterAnyEntryID, entry: "abcd-needs-register", family: "needs register",
+		verbs: []string{"needs", "register"}, adjacent: true,
+		why:       "Registering where a tool lives is the person's own act: abcd runs the registered file for every repository that lists the tool, so a location an agent names is one no person chose.",
+		successor: "Leave this one to the person: tell them which tool is missing, and let them run `abcd needs register <tool> <path>` themselves, typing where it lives.",
+	},
+	{
+		id: needsWaiveAnyEntryID, entry: "abcd-needs-waive", family: "needs waive",
+		verbs: []string{"needs", "waive"}, adjacent: true,
+		why:       "Waiving a tool is the person's own act: a waived tool is skipped by the test before every run in that repository on this computer, so a waiver an agent records lets a run start that the person's list would stop.",
+		successor: "Leave this one to the person: tell them which tool the test stops on and why you believe this computer does not need it, and let them run `abcd needs waive <tool>` themselves.",
 	},
 	{
 		id: facilitatorAutoAnyEntryID, entry: "abcd-facilitator-auto", family: "facilitator",

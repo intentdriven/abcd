@@ -243,6 +243,14 @@ plugin surface, and a future MCP server share one engine.
   and it holds the seam a specialist link checker would later slot into — the
   baseline schema and the lint rules are the contract, the fetcher is a
   replaceable producer.
+- **`core/needs/`** — a repository's list of the outside tools it needs
+  (`.abcd/needs.json`, itd-2611041815429986) and its strict grammar, the judge
+  every copy of a program passes (the runner's admit rule, extracted, with the
+  checks a registration is held to), and the home file that records, on the
+  person's word alone, where each tool lives on this computer with its SHA-256,
+  and each tool waived for one repository. It is not `core/tools/`: nothing
+  here installs, runs or fetches anything. `abcd needs` is its front door, and
+  the shell guard holds its three acts to the person.
 - **`core/tools/`** — the explain-then-install mode (itd-63): the curated
   registry of the external tools abcd knows, the plain-language explanation a
   verb gives when one is missing, and the one place abcd runs a package

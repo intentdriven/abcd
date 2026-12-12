@@ -448,6 +448,15 @@ var sentences = map[string]string{
 	"abcd start": "Start a session on abcd alone, making its separate login where none exists: " +
 		"Writes that profile once, a copy of abcd, a ledger entry; refuses off a terminal.",
 
+	"abcd needs": "Read the repository's tool list and what this computer registered or waived for it: " +
+		"Writes nothing bare; refuses a list or registrations file it cannot read.",
+	"abcd needs add": "Put a tool on the repository's list, with why it is needed: " +
+		"Writes the list, and a typed path's registration; refuses no terminal or an entry off its grammar.",
+	"abcd needs register": "Record where a tool lives on this computer, with its fingerprint: " +
+		"Writes the registrations file on a yes; refuses no terminal, and a copy the judge refuses.",
+	"abcd needs waive": "Pass a tool for this repository on this computer: " +
+		"Writes the registrations file; refuses no terminal or a shallow checkout.",
+
 	"abcd sweep": "List the worktrees, branches, reservations and reports left lying around, or clear the spent: " +
 		"Writes a fetch and receipt bare; refuses --apply with no dry run.",
 

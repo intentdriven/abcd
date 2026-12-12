@@ -106,7 +106,7 @@ func TestARefusedListNeverRepeatsItsText(t *testing.T) {
 // never a path, an option, a hidden file or a word with a space in it.
 func TestANameFollowsTheStrictGrammar(t *testing.T) {
 	for _, ok := range []string{"go", "make", "golangci-lint", "python3", "g++", "protoc-gen-go", "clang-format", "x", "yq_4", "a.b"} {
-		if err := checkName(ok); err != nil {
+		if err := CheckName(ok); err != nil {
 			t.Errorf("%q: %v, want it accepted", ok, err)
 		}
 	}
@@ -115,11 +115,11 @@ func TestANameFollowsTheStrictGrammar(t *testing.T) {
 		"go\n", "go\x00", "gö", "a;b", "a*", "`x`", "'x'", "\"x\"", strings.Repeat("a", 65),
 	}
 	for _, name := range bad {
-		if err := checkName(name); err == nil {
+		if err := CheckName(name); err == nil {
 			t.Errorf("%q accepted, want it refused", name)
 		}
 	}
-	if err := checkName(strings.Repeat("a", 64)); err != nil {
+	if err := CheckName(strings.Repeat("a", 64)); err != nil {
 		t.Errorf("a 64-character name: %v, want it accepted", err)
 	}
 }
@@ -134,8 +134,8 @@ func TestReservedNamesAreRefusedAndGoAndMakeAreNot(t *testing.T) {
 		if !isReserved(name) {
 			t.Errorf("%s is not reserved", name)
 		}
-		if err := checkName(name); err == nil {
-			t.Errorf("%s passes checkName, want it refused as reserved", name)
+		if err := CheckName(name); err == nil {
+			t.Errorf("%s passes CheckName, want it refused as reserved", name)
 		} else if !strings.Contains(err.Error(), "reserved") {
 			t.Errorf("%s: %v, want the refusal to say it is reserved", name, err)
 		}
@@ -144,7 +144,7 @@ func TestReservedNamesAreRefusedAndGoAndMakeAreNot(t *testing.T) {
 		if isReserved(name) {
 			t.Errorf("%s is reserved, want it listable", name)
 		}
-		if err := checkName(name); err != nil {
+		if err := CheckName(name); err != nil {
 			t.Errorf("%s: %v, want it accepted", name, err)
 		}
 	}
@@ -163,23 +163,23 @@ func TestEachToolHasAClosedSetOfVersionFiles(t *testing.T) {
 		t.Fatal("versionFiles hands out the closed set itself; a caller changed it")
 	}
 	for _, f := range []string{"go.mod", "go.work"} {
-		if err := checkVersionFile("go", f); err != nil {
+		if err := CheckVersionFile("go", f); err != nil {
 			t.Errorf("go %s: %v", f, err)
 		}
 	}
 	for _, f := range []string{"", ".tool-versions", ".go-version", "mise.toml", "tools/go.mod", "./go.mod", "/go.mod", "go.sum", "GO.MOD"} {
-		if err := checkVersionFile("go", f); err == nil {
+		if err := CheckVersionFile("go", f); err == nil {
 			t.Errorf("go %q accepted, want it refused", f)
 		}
 	}
 	if len(versionFiles("make")) != 0 {
 		t.Fatalf("versionFiles(make) = %q, want none", versionFiles("make"))
 	}
-	if err := checkVersionFile("make", ""); err != nil {
+	if err := CheckVersionFile("make", ""); err != nil {
 		t.Errorf("make with no version file: %v", err)
 	}
 	for _, f := range []string{"go.mod", "Makefile", ".tool-versions"} {
-		if err := checkVersionFile("make", f); err == nil {
+		if err := CheckVersionFile("make", f); err == nil {
 			t.Errorf("make %q accepted, want it refused: abcd checks no version of make", f)
 		}
 	}
@@ -199,7 +199,7 @@ func TestAReasonHasALimitAndAnAllowlist(t *testing.T) {
 		strings.Repeat("a", MaxReasonRunes),
 		strings.Repeat("é", MaxReasonRunes),
 	} {
-		if err := checkReason(ok); err != nil {
+		if err := CheckReason(ok); err != nil {
 			t.Errorf("%q: %v, want it accepted", ok, err)
 		}
 	}
@@ -232,7 +232,7 @@ func TestAReasonHasALimitAndAnAllowlist(t *testing.T) {
 		"long stroke a\u0336 overlay",
 		"combining long vertical a\u20d2 overlay",
 	} {
-		if err := checkReason(bad); err == nil {
+		if err := CheckReason(bad); err == nil {
 			t.Errorf("%q accepted, want it refused", bad)
 		}
 	}
