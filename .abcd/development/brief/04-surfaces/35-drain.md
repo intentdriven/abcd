@@ -427,8 +427,8 @@ lanes still hold. A preflight that exits 0 and leaves no receipt runs once for a
 the lane then goes to the stuck check.
 
 The start is a short tree (itd-2611141610192096 criterion 1,
-spc-2611251805244246 step 2; the 11 Dec round of the live drive screen): the title
-`abcd drain --drive` in bold with the abcd that runs beside it in grey
+spc-2611251805244246 step 2; the 11 Dec round of the live drive screen): the title,
+the command in bold with the abcd that runs beside it in grey
 (iss-2612111525367881), and five rows under it, each a grey label, its value and why in
 grey: the lanes, with the cap and the estimate of agent runs; when the drive ends; what it
 runs on; the review, its count and its reviewers' names (that intent's decision 4); and
