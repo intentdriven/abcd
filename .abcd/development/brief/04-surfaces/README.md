@@ -49,6 +49,7 @@ it does not order the table.
 | 16 | `/abcd:lint` | shipped | Check whether this repo still conforms to the working conventions | [`16-lint.md`](16-lint.md) |
 | 37 | `/abcd:memory` | shipped | Keep short lessons an agent would otherwise relearn, stamped with who wrote them, when and in which session, and refused when they would hold a secret, a private name or a network address | [`37-memory.md`](37-memory.md) |
 | 26 | `/abcd:mode` | shipped | Say whose answer the agent loop is waiting on, so the status line and the board show it, or that you are away and sessions should work on | [`26-mode.md`](26-mode.md) |
+| 44 | `/abcd:needs` | shipped | Keep the list of outside tools a repository needs, and record, on the person's word alone, where each lives on this computer with its fingerprint | [`44-needs.md`](44-needs.md) |
 | 8 | `/abcd:peers` | shipped | See what the sibling worktrees and local branches hold before capturing, fixing or filing anything | [`08-abcd.md`](08-abcd.md) |
 | 23 | `/abcd:reading` | shipped | Assemble what a cold reading may see, prove it, and validate what comes back | [`23-reading.md`](23-reading.md) |
 | 9 | `/abcd:reflect` | shipped | Look back on a cut release in a short interview, and file what it taught as its retrospective | [`09-reflect.md`](09-reflect.md) |
@@ -159,8 +160,12 @@ flag's whole help. The two forms list the same verbs in the same groups; each
 block sizes its own name column, and asking for the expanded list any other
 way, on the bare call or through the help verb, is refused naming the one
 spelling that works.
-Every other command's help is the framework's own, except that it opens with
-the command's sentence (the section below).
+Every other command's own `--help` (and `abcd help <verb>`) is drawn in the
+same style within 80 columns: the title block, one short phrase, the usage, its
+sub-commands and flags with a short phrase each (a flag's phrase is the first
+clause of its help), and one Run line naming `abcd explain <path>`, which
+carries the command's sentence, each flag's whole help and, under About:, its
+long help (iss-2612081045144420).
 
 The table below has one row for each entry the help lists, in order of name, so
 placing a new verb adds one line where its name sorts. An entry of more than one
@@ -207,6 +212,7 @@ and `help` are the framework's own commands, filed under set-up.
 | `lint` | agents and hosts | — |
 | `memory` | agents and hosts | — |
 | `mode` | agents and hosts | — |
+| `needs` | people | set-up |
 | `peers` | agents and hosts | — |
 | `reading` | people | checks |
 | `reflect` | agents and hosts | — |
@@ -265,7 +271,7 @@ characters, under the [writing-style guide](../../../../docs/reference/writing-s
 (itd-2609212113220149). The sentence is declared once, in the surface manifest
 (`internal/core/surface/sentences.go`), and rendered from there byte for byte:
 it is the line every command list prints (a parent's list, and the root's
-groups and agents block under `abcd --help --agent`), the first line of the verb's own `--help`, and, for a
+groups and agents block under `abcd --help --agent`), the first line of `abcd explain <path>`, and, for a
 top-level verb with a plugin page, that page's `description:`. The committed
 command-tree snapshot records it, `go generate ./internal/surface/cli` writes
 the pages' descriptions from it, and the generated CLI reference carries it,
@@ -494,8 +500,8 @@ documents is then an unknown command (iss-161). One file per verb, directly unde
 `checklist`, `dashboard`, `decide`, `disembark`, `docs`, `drain`, `embargo`,
 `embark`, `explain`, `guard`, `history`, `ideate`, `identity`, `implement`,
 `inbox`, `intent`, `lab`, `land`, `landings`, `launch`, `library`, `lint`,
-`memory`, `mode`, `peers`, `reading`, `reflect`, `report`, `reserve`, `scribe`,
-`session`, `site`, `start`, `status`, `sweep`, `update`.
+`memory`, `mode`, `needs`, `peers`, `reading`, `reflect`, `report`, `reserve`,
+`scribe`, `session`, `site`, `start`, `status`, `sweep`, `update`.
 <!-- /index -->
 
 `abcd.md` is the bare `/abcd` status board; every other file is `/abcd:<verb>`.

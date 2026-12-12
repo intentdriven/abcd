@@ -217,7 +217,7 @@ record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement record [--run <run-id>] [--transcript <path>]... --json
@@ -276,7 +276,10 @@ fresh agent, the `brief` to hand it and the `receipt` path it writes; that work
 moves only when `receipt` is called with that path and the receipt verifies. A
 complete run says `complete: true`. A stage that fails leaves the state as it
 was, so the next call performs it again, and a completed stage is never
-repeated.
+repeated. Without `--json` the text is a summary for a person: what the step
+did, the lanes it found blocked, the paths of an agent's brief and receipt and
+of a discard's bundle, and the one command to run next; `--full` prints the
+whole result instead.
 
 A run works in parallel up to its ceiling, the pace's `sub_agents`: each agent
 handed work and not yet verified is a slot, implementers and validators alike,
@@ -2752,7 +2755,9 @@ authentication error (a 401), an invalid request (a 400) and a usage or rate
 limit (a 429, "usage limit") are not outages: the service answered, so report
 each as an ordinary failure and record nothing here.
 
-Bare `implement outage` is read-only and creates nothing. `outage` is null when
+Bare `implement outage` is read-only and creates nothing. Its text is a
+summary: what is down and since when, the probes, the next one due or the
+give-up, and the moves waiting on the connection. `outage` is null when
 there is none; otherwise it carries `status` (`open` or `gave_up`), `services`
 (every service the outage took) and `down` (those still down), `kinds` (what
 noticed it), `reports` (each lane and what it was doing), `probes`,
@@ -2891,7 +2896,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd implement status`.
   - What usually follows:
     - `abcd implement step`, to perform a run's next stage.
-- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
+- `abcd implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... [flags]`
   - An example call is `abcd implement step`.
   - What usually follows:
     - `abcd implement step`, to perform the stage after it.

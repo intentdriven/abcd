@@ -94,7 +94,7 @@ func TestAStepWhoseRunnerIsAbsentPausesTheLaneAndCountsIt(t *testing.T) {
 		!strings.Contains(p.Paused.Detail, "not on PATH") {
 		t.Fatalf("the step names the paused role and why: %+v", res.Paused)
 	}
-	text := mustImplement(t, "implement", "step")
+	text := mustImplement(t, "implement", "step", "--full")
 	for _, want := range []string{"PAUSED: lane-1's implementer waits for the opencode runner", "retried: lane-1's implementer on the opencode runner", "Do not start an agent"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("a later step retries the paused role once and says so (%q): %s", want, text)

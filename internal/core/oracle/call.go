@@ -37,7 +37,11 @@ import (
 // cleaned and bounded by the adapter (openaiapi's admit). Unpinned lists each
 // field of the fixed lists the call could not pin, with its reason.
 type CallRecord struct {
-	Provider      string `json:"provider"`
+	Provider string `json:"provider"`
+	// API is the provider block's kind when it names one other than the
+	// OpenAI-compatible kind (kinds.go), so a record of a block without an
+	// api member is unchanged (dcn-2612100802429818).
+	API           string `json:"api,omitempty"`
 	ModelAsked    string `json:"model_asked"`
 	ModelReported string `json:"model_reported"`
 	// Credential is the name of the credential the call used, never its
@@ -243,7 +247,7 @@ func complete(ctx context.Context, p Provider, key, model string, brief modelapi
 // call, so a kind the registry does not hold never reaches here, and would
 // read as adding nothing on a route off this machine.
 func callRecord(p Provider, brief modelapi.Brief, settings Settings, res modelapi.Result, served *LocalServed) CallRecord {
-	rec := CallRecord{Provider: p.Name, ModelAsked: res.ModelAsked, ModelReported: res.ModelReported,
+	rec := CallRecord{Provider: p.Name, API: p.API, ModelAsked: res.ModelAsked, ModelReported: res.ModelReported,
 		PromptSHA256: modelapi.PromptSHA256(brief), AdapterAdded: []string{},
 		ServedProvider: res.Provider, GenerationID: res.GenerationID, FinishReason: res.FinishReason,
 		GenerationReadback: ReadbackNotAsked}

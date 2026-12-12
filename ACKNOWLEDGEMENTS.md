@@ -240,6 +240,16 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   source of the running binary's vintage that itd-111's staleness detection
   reads (build revision and the `vcs.modified` dirty flag), with its documented
   stamping holes driving the first-class *unknown* outcome.
+- **Google's Vertex AI REST reference (generateContent and
+  streamGenerateContent)** — the protocol the vertex kind's adapter speaks
+  (`internal/adapter/vertexai`): the system instruction and user content a
+  host's brief is rendered into, the `generationConfig` fields a row may set,
+  the server-sent events of `streamGenerateContent` with `alt=sse` read back
+  until a finish reason, the express-mode `x-goog-api-key` header the key
+  travels in, and the AIP-193 error envelope quoted from a failed call
+  (adr-2612081302311943, itd-2612081243126597).
+  <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/reference/rest/v1/projects.locations.publishers.models/streamGenerateContent>
+  <https://google.aip.dev/193>
 - **GTFOBins** — the `shell` / `command` function taxonomy, which names the
   class `abcd guard` is exposed to (a binary that spawns a shell or runs a
   command) and, by its privilege-escalation inclusion criterion, demonstrates

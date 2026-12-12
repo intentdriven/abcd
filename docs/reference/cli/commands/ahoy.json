@@ -64,6 +64,14 @@
           "type": "string"
         },
         {
+          "name": "api",
+          "type": "string",
+          "allowed": [
+            "openai",
+            "vertex"
+          ]
+        },
+        {
           "name": "base-url",
           "type": "string"
         },
@@ -98,8 +106,16 @@
           "type": "string"
         },
         {
+          "name": "location",
+          "type": "string"
+        },
+        {
           "name": "model",
           "type": "list"
+        },
+        {
+          "name": "project",
+          "type": "string"
         },
         {
           "name": "resume",

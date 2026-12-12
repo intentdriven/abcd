@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/refusal"
@@ -37,7 +38,8 @@ func newExplainCommand(asJSON *bool) *cobra.Command {
 			"line, each flag with its type, its allowed values, its default and whether it is\n" +
 			"required, the flags it inherits, each filled-in input it reads with that input's\n" +
 			"schema version, its worked example, what usually follows its success and its\n" +
-			"sub-commands, in at most 40 lines.\n" +
+			"sub-commands, in at most 40 lines; each flag's line carries its whole help, and\n" +
+			"under About: follows the command's long help, which its own --help leaves out.\n" +
 			"A hidden command is answered too, marked (hidden) on its first line.\n\n" +
 			"--input <flag> prints one input's schema version, its fields and an example that\n" +
 			"passes the command's own check. --json prints the command's facts as JSON, or with\n" +
@@ -106,7 +108,11 @@ func newExplainCommand(asJSON *bool) *cobra.Command {
 				}
 				return writeDocument(cmd.OutOrStdout(), data, docOne, docStyle{indent: true})
 			}
-			for _, line := range explainLines(at, hidden, explainInherited(facts, at.Path)) {
+			lines := explainLines(at, hidden, explainInherited(facts, at.Path))
+			if target, _, ferr := cmd.Root().Find(strings.Fields(explainArgs(at.Path))); ferr == nil {
+				lines = explainWithHelp(lines, target)
+			}
+			for _, line := range lines {
 				fmt.Fprintln(cmd.OutOrStdout(), line)
 			}
 			return nil
@@ -300,6 +306,40 @@ func explainLines(f surface.Facts, hidden bool, inherited []explainInheritedFlag
 		out = append(out, flags...)
 	}
 	return append(out, tail...)
+}
+
+// explainFlagName reads the flag a facts line names: its first --name.
+var explainFlagName = regexp.MustCompile(`--([a-z0-9][a-z0-9-]*)`)
+
+// explainWithHelp adds what a command's own --help leaves out to its facts
+// lines (explainLines), from the command tree: each flag line's whole help,
+// after " — " on the same line, so the facts keep their line bound, and the
+// command's long help under About:, folded as prose.
+func explainWithHelp(lines []string, target *cobra.Command) []string {
+	out := make([]string, 0, len(lines))
+	inFlags := false
+	for _, l := range lines {
+		if !strings.HasPrefix(l, " ") {
+			inFlags = l == "Flags:"
+		}
+		if t := strings.TrimLeft(l, " "); inFlags && strings.HasPrefix(t, "-") {
+			if m := explainFlagName.FindStringSubmatch(t); m != nil {
+				fl := target.Flags().Lookup(m[1])
+				if fl == nil {
+					fl = target.InheritedFlags().Lookup(m[1])
+				}
+				if fl != nil && strings.TrimSpace(fl.Usage) != "" {
+					l += " — " + strings.Join(strings.Fields(fl.Usage), " ")
+				}
+			}
+		}
+		out = append(out, l)
+	}
+	if long := strings.TrimSpace(target.Long); long != "" {
+		out = append(out, "About:")
+		out = append(out, strings.Split(wrapProse(long), "\n")...)
+	}
+	return out
 }
 
 // explainNextLines is what usually follows the command's success, from its

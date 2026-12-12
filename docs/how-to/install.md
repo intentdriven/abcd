@@ -923,7 +923,10 @@ Setup asks whether to set them up.
 ### The questions
 
 At a terminal, in a run without `--yes`, setup asks "Set up live brief
-sessions?": `yes`, `no`, or `later`, the default. `yes` goes on to "Where may
+sessions?": `yes`, `no`, or `later`, the default. A run that also asks about
+your own account (the abcd download, the shell settings, the status line or
+who you commit as on this machine) holds the question for the next run and
+lists `sessions.offered` under `optional_skipped`. `yes` goes on to "Where may
 sessions run?": `local`, `cloud`, `both` or `later`. Each question says what
 it decides, its current setting and how to change it later. Through the
 plugin, your agent harness asks the same two questions with its own question

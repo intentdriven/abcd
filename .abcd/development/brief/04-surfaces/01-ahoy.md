@@ -137,6 +137,19 @@ flags.
   different facts (iss-2608270512210664). A policy read that fails otherwise
   than GitHub's 404 is said in a note, and an apply keeps the policy the
   mirror already records.
+  The same read measures the test jobs of the workflow named as
+  `status.scheduled_workflow` against the first time limit each would meet,
+  the job clock's watchdog or its cap (iss-2612060929398072,
+  dcn-2612070904215756). It counts only the passed runs of the last 28 days
+  that the merge queue, the schedule or a dispatch on the default branch
+  started (dcn-2612070904135095). It warns when the straight line through them
+  reaches the limit within 14 days, or when the slowest run stands above nine
+  tenths of it. Each limit's setting, margin, warning and predicted date is
+  printed, and kept in the local tier for the bare board's one line. A raise
+  inside the envelope beside the ruleset mirror (dcn-2612070904170284) is
+  printed and never applied, and the merge queue's check timeout is never
+  proposed past 120 minutes, the person's ruling of 8 December. With no
+  envelope the warning stands and no raise is proposed.
 - **The remote apply** is **the one abcd verb that mutates state outside this
   machine.** See below.
 - **The identity check** exits non-zero when the author or the committer a
@@ -249,13 +262,28 @@ terminal and writes nothing. For the same reason the walkthrough is this
 sub-verb, which the person runs, rather than a question the install pass asks:
 declining is not running it, and changes nothing.
 
-Run at a terminal with no model named, the setup lists the service's models
+Run at a terminal with no model named, an OpenAI-compatible setup lists the service's models
 with the key it holds (one request to the service's model list, which follows
 no redirect and gives up after ten seconds), offers the names abcd accepts as
 model identifiers in the plain-Terminal list, typing part of a name to narrow
 it, and verifies the model picked with one real completion before anything is
 written; a list is never taken as the verification. Off a terminal, a setup
 with no model named is refused.
+
+A setup of the `vertex` kind (Gemini on Vertex AI reached with a Vertex API
+key, itd-2612081243126597) takes the Google Cloud project and a
+location, `global` unless named, in place of the base URL, and derives the
+address from them: Vertex's global address for `global`, and the location's
+regional address otherwise. A multi-region location is refused, naming the
+base URL route that sets it up; a gateway's base URL is taken in place of
+the project and the location, never beside them. That kind lists no models, so
+its model is required wherever the setup runs and is refused before the key is
+asked; a setup with no key, one that sets stream usage either way, and the
+guided form are refused. The one verification call asks the first model
+for sixteen tokens, and the block is written with its kind, `"api": "vertex"`,
+only when it succeeds. The board names a block's kind beside its name when the
+kind is other than `openai`; a block naming `"api": "openai"` reads as one
+naming no kind.
 
 ### The guided setup
 
@@ -1166,7 +1194,9 @@ anything, in this order:
    approve-everything flag, an explicit category set and the after-update
    run are not shown the plan.
 3. **The person-only questions** (`person_only.go`): the live brief session
-   question (unless its flag answers it), the abcd download, the
+   question (unless its flag answers it, or the run also asks about the
+   person's own account, when it waits for the next run, dcn-2612111455096670),
+   the abcd download, the
    shell settings, the commit checks (`commit_checks.go`), the status line,
    the commit identity and each tool abcd offers to install, each its own
    question naming the value and where it is written, whatever the answer to
@@ -1244,7 +1274,7 @@ approvals had before they listed anything.
 | `conventions-file` | an agent tool's own conventions file at the repository root, read in place of `AGENTS.md` (itd-2610030814013772): `CLAUDE.md` and `.claude/CLAUDE.md` for Claude Code, `GEMINI.md` for Gemini CLI at its default settings, `.rules`, `.cursorrules` and `.github/copilot-instructions.md` for Zed, each classified with one guarded read inside the project and never through a link, and named as it is spelt on disk | a file holding the owner's words (or one that cannot be read whole) is never edited, moved, merged or removed and raises the warning `conventions.owner_file`, which install reports in `warnings`, printed first; a file that only repeats `AGENTS.md` (a link the system resolves to the root `AGENTS.md`, or, before there is one, a link whose target names it; that link's target saved as text, an exact copy, a lone `@AGENTS.md` line, or one blank once abcd's block is stripped; a dangling link's target, a saved target or an import counts only in its plain spelling, `AGENTS.md` or `../AGENTS.md`, never one stepping into a folder and back) raises the optional `conventions.retire_offered`, asked after the drain rule as one question per file (`retire`, `keep`, `later`, the default) and only at a terminal, as the drain rule is; on `retire` the file is classified again and removed from the working tree only if it still repeats, else left and named, and the removal takes the entry it checked, in its folder held open, so a folder swapped for a link cannot carry it elsewhere; keep and later record nothing, so the next install asks again |
 | `hooks-path` | pointing git at the committed hooks in this clone (`banlist.hooks_unarmed`, iss-2610241134315056): abcd's guard is committed and no hooks path is set at any scope | its own question at a terminal, never an approval: a yes sets `core.hooksPath` to `.githooks` in the clone's `.git/config` and reads it back; off a terminal, under the approve-everything flag or on a no, the report lists the command, and the install is never reported clean while the hooks it committed do not run; a hooks path set outside the clone, or a local one naming another directory, is never replaced |
 | `shell-path` | the `PATH` line in the person's shell settings (`path.shell_settings_offered`, itd-2610240919030303) | its own question at a terminal, never an approval (*Setup asks before it puts abcd's folder on the `PATH`*, above); off a terminal or under the approve-everything flag it is not asked and is reported under optional work it skipped |
-| `sessions` | the live brief session question, raised as the optional `sessions.offered` while `sessions.live` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after the README pair, only of a person at a terminal, in a run without the approve-everything flag, and only once `.abcd/config.json` exists; the install flag that answers it does so in any run; every other run reports it under optional work it skipped |
+| `sessions` | the live brief session question, raised as the optional `sessions.offered` while `sessions.live` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after the README pair, only of a person at a terminal, in a run without the approve-everything flag, only once `.abcd/config.json` exists, and only in a run that asks nothing about the person's own account (the download, the shell settings, the status line, the commit identity), which holds it for the next run; the install flag that answers it does so in any run; every other run reports it under optional work it skipped |
 | `readme` | the README question (itd-2610031348087517), raised as the optional `readme.offered` while `readme.parts` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after `stepMarker` and before the status-line offer, only of a person at a terminal, in a run without the approve-everything flag, and only once `.abcd/config.json` exists; every other run reports the gap under optional work it skipped and names the install flag that answers the pair, which it does in any run; the chosen parts are written into `README.md` on every setup run (below) |
 | `user-state` | the registry entry, re-founding, stale or duplicate entries | guided; never auto-edit user-scope state, report extras read-only |
 
@@ -1946,6 +1976,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--answer` | string |
+| `--api` | string |
 | `--base-url` | string |
 | `--env` | string |
 | `--field` | string |
@@ -1953,7 +1984,9 @@ Sub-verbs: none.
 | `--guide` | bool |
 | `--home` | string |
 | `--key` | string |
+| `--location` | string |
 | `--model` | stringArray |
+| `--project` | string |
 | `--resume` | string |
 | `--stream-usage` | bool |
 

@@ -545,7 +545,9 @@ it can, each on one line
    manage yet, proceed and customise also adopt it, so the plan is the one
    question that adopts.
 3. **The questions only a person can answer.** The live brief session
-   question, the abcd download, the shell settings, the commit checks (`core.hooksPath` in this clone's
+   question (only in a run that asks nothing about the person's own account;
+   otherwise it waits for the next run), the abcd download, the shell
+   settings, the commit checks (`core.hooksPath` in this clone's
    `.git/config`), the status line (one entry in the assistant's settings),
    the commit identity and each tool abcd offers to install are each their own
    question, naming the value and where it is written, whatever the answer to
@@ -582,10 +584,13 @@ it can, each on one line
    changed.`, and nothing is written. <!-- facts-lint: historical -->
 
 A first run at a terminal with the suggested answers therefore asks the plan
-and the person-only questions alone: The live brief session question, the abcd
-download, the shell settings, the commit checks and the commit identity, plus
-the status line where it can be wired and one question for each tool it offers
-to install.
+and the person-only questions alone: the abcd download, the shell settings, the
+commit checks and the commit identity, plus the status line where it can be
+wired and one question for each tool it offers to install. A run that asks about
+the person's own account (the abcd download, the shell settings, the status line
+or who they commit as on this machine) holds the live brief session question for
+a later run: its plan does not list it and the result lists `sessions.offered`
+under `optional_skipped` (dcn-2612111455096670).
 
 In a source checkout of abcd, run it as `scripts/abcd.sh ahoy install`: the script
 builds the checkout as it stands and starts that build, so its unstamped
@@ -1070,9 +1075,10 @@ stored as `sessions.live` in `.abcd/config.json`: where sessions may run, or
 `none` for a no, which is never asked again. Deciding later stores nothing,
 so the next setup run asks again, and so do `abcd session start` and
 `abcd session blueprint` at a terminal. At a terminal, in a run without
-`--yes`, the install asks them itself, after the README pair; off a terminal,
-and under `--yes`, they are never asked, and the result lists
-`sessions.offered` under `optional_skipped`.
+`--yes`, the install asks them itself, after the README pair, unless the run
+also asks about the person's own account, when they wait for the next run; off
+a terminal, and under `--yes`, they are never asked. Whenever they are not
+asked, the result lists `sessions.offered` under `optional_skipped`.
 
 Through this page, while the question is open, the bare detection
 (`ahoy --json`) carries `sessions` and `sessions_tool`, the two questions as
@@ -1416,8 +1422,9 @@ render says a repo is healthy and the user's experience says otherwise.
 ```
 
 Audits the repository this checkout's own origin remote names against abcd's
-settings baseline, and says what an apply would change. It writes nothing, on
-the remote or in the tree. The baseline follows GitHub's own hardening guidance
+settings baseline, and says what an apply would change. It writes nothing on
+the remote and nothing committed; its one write is the CI limits' reading kept
+in the gitignored local tier (below). The baseline follows GitHub's own hardening guidance
 and the OpenSSF Scorecard checks:
 
 - security: secret scanning, push protection, Dependabot alerts and Dependabot security updates on;
@@ -1525,6 +1532,42 @@ abcd does not know refuses the whole run and names the key, so a typo can never
 quietly keep nothing. A repo that sets `scan.native_secret_scanning` to `false`
 has its two secret-scanning toggles kept. The rest of the baseline is still
 audited.
+
+### The CI time limits
+
+The same read measures the repository's test jobs against their time limits
+(iss-2612060929398072). It reads the workflow `.abcd/config.json` names as
+`status.scheduled_workflow`, and takes each job with a `timeout-minutes` above
+ten minutes as a test job. A job that runs under the job clock's watchdog meets
+the watchdog first, at its cap less the workflow's
+`ABCD_CI_WATCHDOG_MARGIN_MINUTES`; any other job meets its cap. It asks the
+forge for the passed runs of the last 28 days that the merge queue, the
+schedule or a dispatch on the default branch started, and reads each job's
+start and end. A failed or cancelled run, and a pull-request run, never count.
+
+Each test job prints one `ci limit:` line: its first limit's setting, the runs
+counted, the slowest and the margin left above it, and, from five runs on, the
+trend a week and the date the trend reaches the setting. The warning holds when
+that date falls within 14 days, or when the slowest run already stands above
+nine tenths of the setting. Under a warning a `next:` line names the move:
+speed work first (a shard, or a job of its own), then the raise the envelope
+allows, or that only speed work remains.
+
+The envelope is `.abcd/work/rulesets/ci-limits-envelope.json`, a file the person
+sets beside the ruleset mirror. It names a ceiling for the merge queue's check
+timeout, at most 120 minutes, ceilings for the job caps under it, and the margin
+rule (`queue_over_job_minutes`, `room_minutes`). With no envelope the warning
+still shows and no raise is proposed. A raise restores the room at the
+horizon's end, is rounded up to five minutes, is cut at the ceiling, and is only
+printed: nothing here applies it, and abcd never writes the envelope. With no
+forge, no sign-in or no passed runs, one `ci limits:` line says so. `--json`
+carries the reading under `ci_limits`. A `ci rule:` line prints the window,
+horizon, fraction and queue ceiling in force and whether they come from the
+defaults or the envelope, and a line says when the forge held more passed runs
+than one reading pages through, so the oldest of the window went unread. A
+matrix job's legs in one run count as one run, measured by the slowest leg. The
+reading is kept in the local tier, readable by its owner alone, and the bare
+board shows one `ci limits:` line from it while a warning holds.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" ahoy remote apply --json
@@ -1743,7 +1786,9 @@ command for the person.**
 ### By hand
 
 The setup is `abcd ahoy connect <provider> --base-url <url> --model <model>
-[--model <model>…] --home <home> [--key <name>] [--stream-usage=false]`. **This writes, under
+[--model <model>…] --home <home> [--key <name>] [--stream-usage=false]`, or, for
+Gemini on Vertex AI, `--api vertex --project <project>` in place of `--base-url`
+(below). **This writes, under
 `~/.abcd.noindex/` and, for the keychain home, into the platform keychain.** Ask the
 technical facilitator which home through your question tool, under a `Tech`
 chip, after relaying `key_homes`, and offer the three without
@@ -1803,6 +1848,28 @@ A `--file` pointer is refused, naming the link, when any directory between the
 home and the tool's file is a symlink, wherever it leads (a `~/.config` linked
 elsewhere, say); `--env` stays open.
 `--home none` sets up a server that takes no key.
+
+`--api vertex` sets up Gemini on Vertex AI, reached with a Vertex API key:
+`abcd ahoy connect <provider> --api vertex --project <project> [--location
+<location>] --model <model> --home <home>`. The address is derived from the
+project and the location, `global` unless named: Vertex's global address for
+`global`, and the location's regional address otherwise. The project id is 6
+to 30 lower case letters, digits and `-`, a letter first and no `-` last; a multi-region
+location (`us`, `eu`) is refused: set it up with `--api vertex --base-url
+https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`
+in place of `--project` and `--location`, which keeps the verification call. A
+gateway in front of Vertex is given with `--base-url` in place of `--project`
+and `--location`, never beside them, and must be of a Vertex address's shape.
+`--model` is required (the kind lists no models, so no list is offered at a
+terminal) and is refused before the key is asked; `--home none`,
+`--stream-usage` and `--guide` are refused. The key is read and kept exactly
+as above; the one verification call asks the first model for sixteen tokens,
+and the block is written with `"api": "vertex"` only when it succeeds. Relay
+the `api` and the derived `base_url` beside the rest of the result. The
+verification proves only that the address and the key answered; whether a key
+works for every model and location the person means to use is theirs to
+check. The `--providers` board shows such a block with `(api vertex)` after its
+name; an OpenAI-compatible block carries no mark.
 
 Run in a terminal (stdin, stdout and stderr all terminals) with no `--model`,
 the command lists the service's models with the key it holds: the pasted key,

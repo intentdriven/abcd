@@ -357,7 +357,10 @@ func bundleNote(rel string, n int, branch string) string {
 // taken is not released again, and each is released only while it is provably
 // still the run's own (releaseOwn). An issue run's release publishes the
 // discarded lane's hand-back, where it carries one, as releaseOnHandBack would
-// have. What came of each is written to the run record, and the run's
+// have, with the kind it would have taken (wholeLaneKind): a run with members
+// handed back as a whole other than as closed is released plainly, with no
+// tombstone, since the drain splits it. What came of each is written to the
+// run record, and the run's
 // reserved_at cleared, by a second write under the same hold, as a stop's
 // release is. *said is what the releases came to, "" for none.
 func releaseOnDiscard(repoRoot string, st *State, laneID string, now time.Time, said *string) {
@@ -376,7 +379,7 @@ func releaseOnDiscard(repoRoot string, st *State, laneID string, now time.Time, 
 				return
 			}
 			if l.ID == laneID && l.HandBack != nil && s.Issue() != "" {
-				kind = tombstoneKind(*l.HandBack)
+				kind = wholeLaneKind(*s, *l.HandBack)
 			}
 		}
 		var out []string

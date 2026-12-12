@@ -286,3 +286,72 @@ func TestTheDrainJudgeIsNeverRoutedToOpencode(t *testing.T) {
 		}
 	}
 }
+
+// vertexProvider is a machine vertex block: a provider a runner agent may
+// never be pointed at, since a runner carries its own harness configuration
+// (spc-2612081304326083 step 4, dcn-2612081252049465).
+const vertexProvider = `"oracle":{"api":{"work-gemini":{"api":"vertex","base_url":"https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",` +
+	`"key":"work-gemini","models":["gemini-2.5-flash"]},"local":{"base_url":"http://localhost:11434/v1","models":["qwen3-coder"]}}}`
+
+// TestARunnerRouteToAVertexProviderIsRefused: a runner's model route to a
+// provider whose kind is not openai is refused when the configuration is
+// read, naming the kind and why.
+func TestARunnerRouteToAVertexProviderIsRefused(t *testing.T) {
+	_, err := Load(roots(t, `{`+vertexProvider+`,"runner":{"opencode":{"model":"work-gemini/gemini-2.5-flash"}}}`, ""))
+	if err == nil {
+		t.Fatal("a runner route to a vertex provider was admitted")
+	}
+	for _, want := range []string{"runner.opencode.model", "work-gemini", "vertex", "harness configuration"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%v does not name %q", err, want)
+		}
+	}
+}
+
+// TestARequestModelOnAVertexProviderIsRefused: a model a request asks of a
+// runner is refused the same way, and an openai provider's route is still
+// admitted.
+func TestARequestModelOnAVertexProviderIsRefused(t *testing.T) {
+	c := mustLoad(t, `{`+vertexProvider+`,"runner":{"opencode":{}}}`, "")
+	if err := c.admitModelFor(OpenCode, "work-gemini/gemini-2.5-flash"); err == nil || !strings.Contains(err.Error(), "vertex") ||
+		!strings.Contains(err.Error(), "harness configuration") {
+		t.Fatalf("admitModelFor = %v, want the vertex route refused", err)
+	}
+	if err := c.admitModelFor(OpenCode, "local/qwen3-coder"); err != nil {
+		t.Fatalf("an openai provider's route: %v", err)
+	}
+}
+
+// TestCanLaunchNamesTheWayPastAVertexRoute: a drive's start refuses a
+// reviewer whose model is a vertex provider's, and the way on it names is a
+// model an openai provider lists, never an edit to the vertex block, which
+// already lists the model and cannot lift the refusal, nor another runner or
+// the host, which hold the model to the same rule.
+func TestCanLaunchNamesTheWayPastAVertexRoute(t *testing.T) {
+	const model = "work-gemini/gemini-2.5-flash"
+	for name, tc := range map[string]struct {
+		cfg  *Config
+		host bool
+	}{
+		"walled claude":  {walledOn(t, `{"roles":{"ruthless-reviewer":{"runner":"claude"}},`+vertexProvider+`,"runner":{"claude":{}}}`), false},
+		"opencode route": {mustLoad(t, `{"roles":{"ruthless-reviewer":{"runner":"opencode"}},`+vertexProvider+`,"runner":{"opencode":{}}}`, ""), false},
+		"host route":     {mustLoad(t, `{`+vertexProvider+`,"runner":{"opencode":{}}}`, ""), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := tc.cfg.CanLaunch("ruthless-reviewer", model, tc.host)
+			if err == nil {
+				t.Fatal("a vertex provider's model was launchable")
+			}
+			for _, want := range []string{"ruthless-reviewer", model, "api kind vertex", "harness configuration", "models.classes", "api kind openai"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("refusal %q does not name %q", err, want)
+				}
+			}
+			for _, wrong := range []string{"set oracle.api.work-gemini", "listing gemini-2.5-flash", "to a runner that can launch it"} {
+				if strings.Contains(err.Error(), wrong) {
+					t.Errorf("refusal %q names %q, which cannot lift it", err, wrong)
+				}
+			}
+		})
+	}
+}

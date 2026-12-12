@@ -1279,12 +1279,12 @@ func TestCaptureUnreadableStatusDirectoryExits1(t *testing.T) {
 // (iss-2608301212428844). Every grounds flag names a string.
 func TestGroundsFlagUsageRendersAStringPlaceholder(t *testing.T) {
 	for _, verb := range []string{"promote", "resolve", "wontfix"} {
-		out, err := runCLIErr(t, "capture", verb, "--help")
+		out, err := runCLIErr(t, "explain", "capture", verb)
 		if err != nil {
-			t.Fatalf("capture %s --help: %v\n%s", verb, err, out)
+			t.Fatalf("explain capture %s: %v\n%s", verb, err, out)
 		}
-		if !strings.Contains(string(out), "--grounds string") {
-			t.Fatalf("capture %s --help renders no `--grounds string` placeholder:\n%s", verb, out)
+		if !strings.Contains(string(out), "--grounds <string>") {
+			t.Fatalf("explain capture %s renders no `--grounds <string>` placeholder:\n%s", verb, out)
 		}
 	}
 }

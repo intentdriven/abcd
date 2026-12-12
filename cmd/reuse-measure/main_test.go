@@ -259,19 +259,16 @@ const recordsOnlyBaseEnv = "ABCD_RECORDS_ONLY_BASE"
 
 // receiptScript runs this repository's scripts/preflight-receipt.sh in repo with
 // the clock named, and returns what it prints, which is what make preflight's log
-// holds at the run's end. A records-only base the test inherited is left out: a
-// drive passes its lane's preflight one no fixture holds (iss-2612092201442385).
+// holds at the run's end. repo's environment carries no records-only base the
+// test inherited (gittest.Env leaves it out).
 func receiptScript(t *testing.T, repo *gittest.Repo, clock string, args ...string) string {
 	t.Helper()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "preflight-receipt.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := slices.DeleteFunc(slices.Clone(repo.Env()), func(kv string) bool {
-		return strings.HasPrefix(kv, recordsOnlyBaseEnv+"=")
-	})
 	cmd := exec.Command("bash", append([]string{script}, args...)...)
-	cmd.Dir, cmd.Env = repo.Root(), append(env, "ABCD_PREFLIGHT_CLOCK="+clock)
+	cmd.Dir, cmd.Env = repo.Root(), append(slices.Clone(repo.Env()), "ABCD_PREFLIGHT_CLOCK="+clock)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("preflight-receipt.sh %v: %v\n%s", args, err, out)

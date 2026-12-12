@@ -10,7 +10,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-related_intents: [itd-2609201916056194, itd-6, itd-2609221009495079]
+related_intents: [itd-2609201916056194, itd-6, itd-2609221009495079, itd-2612100728152309]
 related_adrs: [adr-2609221009491186, adr-2609300107513982]
 ---
 

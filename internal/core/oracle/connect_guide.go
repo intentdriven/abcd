@@ -17,6 +17,12 @@ package oracle
 // one thing carried rather than re-derived (open question 2, decided (a)):
 // the look-up runs once, keyless, at most MaxCarriedBytes of its ids are
 // carried, and each carried id is checked again on the way back in.
+//
+// The guide sets up an OpenAI-compatible provider alone. A vertex setup is
+// refused before anything is asked (spc-2612081304326083 step 5): its address
+// is derived from a project and a location, and it names its model, so the
+// command itself takes it in one go. Every address the guide judges is judged
+// by its kind's own check (kinds.go), the one the configuration read applies.
 
 import (
 	"context"
@@ -155,6 +161,9 @@ type GuideRequest struct {
 	// takes them from Resume.
 	Provider string
 	BaseURL  string
+	// API is the kind the setup names: "" or KindOpenAI, the one kind the
+	// guide walks; any other is refused.
+	API string
 	// Resume is the previous turn's resume object; nil starts the guide.
 	Resume *GuideState
 	// Answer is the answer to Resume.Open; nil asks the open question again.
@@ -194,6 +203,14 @@ func Guide(ctx context.Context, req GuideRequest) (GuideTurn, error) {
 	} else if req.Answer != nil {
 		return GuideTurn{}, refuse("an answer needs the resume object of the turn it answers")
 	}
+	k, err := kindNamed(req.API)
+	if err != nil {
+		return GuideTurn{}, refuse("%v", err)
+	}
+	if k.Name != KindOpenAI {
+		return GuideTurn{}, refuse("the guide sets up an OpenAI-compatible provider alone; a block of api %s is set up by the command itself, "+
+			"`abcd ahoy connect <provider> --api %s --project <project> --model <model> --home <home>`, run in a terminal", k.Name, k.Name)
+	}
 	if req.Answer != nil && st.Open == "" {
 		return GuideTurn{}, refuse("the resume object names no open question for the answer")
 	}
@@ -212,11 +229,11 @@ func Guide(ctx context.Context, req GuideRequest) (GuideTurn, error) {
 		}
 	}
 	if st.BaseURL != "" {
-		if err := openaiapi.ValidateBaseURL(st.BaseURL); err != nil {
+		if err := k.ValidateBase(st.BaseURL); err != nil {
 			return GuideTurn{}, fmt.Errorf("oracle adapter: %w", err)
 		}
 	}
-	g := &guide{ctx: ctx, cfg: cfg, st: st, hist: st.Answers, fresh: req.Answer, env: req.EnvNames}
+	g := &guide{ctx: ctx, cfg: cfg, k: k, st: st, hist: st.Answers, fresh: req.Answer, env: req.EnvNames}
 	g.st.Answers = []GuideAnswer{}
 	return g.run()
 }
@@ -225,6 +242,7 @@ func Guide(ctx context.Context, req GuideRequest) (GuideTurn, error) {
 type guide struct {
 	ctx   context.Context
 	cfg   *APIConfig
+	k     kind          // the kind being set up: the OpenAI-compatible one
 	st    GuideState    // the resume object being rebuilt
 	hist  []GuideAnswer // the answers given before this turn
 	pos   int           // the next of hist to replay
@@ -427,7 +445,7 @@ func (g *guide) walk() (GuideTurn, *stop) {
 		}
 		v, s := g.put(q, func(ans string) (string, string, error) {
 			t := strings.TrimSpace(ans)
-			if err := openaiapi.ValidateBaseURL(t); err != nil {
+			if err := g.k.ValidateBase(t); err != nil {
 				return "", fmt.Sprintf("That address is refused: %s.", err), nil
 			}
 			return t, "", nil
@@ -617,10 +635,7 @@ func (g *guide) listed(base, host string) (*GuideListed, error) {
 	}
 	// The guide walks an OpenAI-compatible service alone, whose kind lists
 	// its models keyless.
-	k, err := kindNamed(KindOpenAI)
-	if err != nil {
-		return nil, fmt.Errorf("oracle adapter: %w", err)
-	}
+	k := g.k
 	client, err := k.Open(Provider{BaseURL: base}, "")
 	if err != nil {
 		return nil, fmt.Errorf("oracle adapter: %w", err)

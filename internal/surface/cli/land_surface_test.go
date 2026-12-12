@@ -416,7 +416,7 @@ func TestLandRefusesToRecordInADriveLanesWorktree(t *testing.T) {
 // with, each word a validator writes and the name, with an example line, and that a
 // delta's return holds no Reviewed head line.
 func TestLandHelpStatesTheVerdictLine(t *testing.T) {
-	code, stdout, stderr := reserveRun(t, t.TempDir(), "land", "--help")
+	code, stdout, stderr := reserveRun(t, t.TempDir(), "explain", "land")
 	if code != 0 {
 		t.Fatalf("land --help: exit %d: %s", code, stderr)
 	}

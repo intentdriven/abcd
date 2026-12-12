@@ -177,6 +177,7 @@ func closedSets() map[[2]string][]string {
 		{"abcd", "format"}: boardForms,
 
 		{"abcd ahoy connect", "home"}:               oracle.KeyHomes(),
+		{"abcd ahoy connect", "api"}:                oracle.Kinds(),
 		{"abcd ahoy credential", "home"}:            credential.Homes(),
 		{"abcd ahoy install", "visibility"}:         ahoy.VisibilityChoices(),
 		{"abcd ahoy install", "docs-target"}:        ahoy.DocsTargetWritable(),

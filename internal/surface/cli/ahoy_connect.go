@@ -20,6 +20,13 @@ package cli
 // the key, the person picks one in the plain-Terminal list, and a real
 // completion to it verifies the connection before anything is written. Off a
 // terminal a run with no --model is refused, naming both ways on.
+//
+// --api vertex sets up Gemini on Vertex AI (spc-2612081304326083 step 5): the
+// address is derived from --project and --location (global unless named), or
+// given as a gateway's --base-url, never both; --model is required, since the
+// kind lists no models, and is refused before the key is asked; --home none,
+// --stream-usage and --guide are refused. The key arrives as above, on stdin
+// alone, and is kept in its home; the block is written naming api vertex.
 
 import (
 	"context"
@@ -28,6 +35,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -117,6 +125,10 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 			line("providers: none configured, so every delegated step runs on the host")
 		}
 		for _, p := range b.Providers {
+			name := p.Name
+			if p.API != "" {
+				name += " (api " + p.API + ")"
+			}
 			key := "no key"
 			if p.Key != "" {
 				key = "key " + p.Key + " (" + p.KeyState + ")"
@@ -124,7 +136,7 @@ func runAhoyProviders(cmd *cobra.Command, cwd string, asJSON bool) error {
 					key = "key " + p.Key + " (" + p.KeyState + ", " + p.KeyHome + " home)"
 				}
 			}
-			line(fmt.Sprintf("provider %s: %s, %s, models %s", p.Name, p.BaseURL, key, strings.Join(p.Models, ", ")))
+			line(fmt.Sprintf("provider %s: %s, %s, models %s", name, p.BaseURL, key, strings.Join(p.Models, ", ")))
 		}
 		deny := make([]string, len(b.Denylist))
 		for i, e := range b.Denylist {
@@ -180,7 +192,7 @@ func keyState(home, name string) (state, from string) {
 
 // newAhoyConnectCommand builds `ahoy connect <provider>`.
 func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
-	var baseURL, home, keyName, resume, answer string
+	var baseURL, home, keyName, resume, answer, api, project, location string
 	var guide, streamUsage bool
 	var models []string
 	var ptr credential.Pointer
@@ -188,6 +200,16 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 		Use:  "connect [<provider>]",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if api != "" && !slices.Contains(oracle.Kinds(), api) {
+				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd ahoy connect: --api %s is not one of %s",
+					termsafe.Sanitize(layered.BoundKey(api)), strings.Join(oracle.Kinds(), " | "))}
+			}
+			vertex := api == oracle.KindVertex
+			if guide && (vertex || project != "" || location != "") {
+				return &exitError{Code: 2, Msg: "abcd ahoy connect --guide: the guide sets up an OpenAI-compatible provider alone; " +
+					"a vertex block is set up by the command itself, `abcd ahoy connect <provider> --api vertex --project <project> " +
+					"[--location <location>] --model <model> --home <home>`, run in a terminal"}
+			}
 			if guide {
 				return runConnectGuide(cmd, args, baseURL, resume, cmd.Flags().Changed("answer"), answer, *asJSON)
 			}
@@ -209,17 +231,20 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			// stream a terminal (adr-49).
 			atTerminal := connectIsTerminal(cmd.InOrStdin()) && connectIsTerminal(cmd.OutOrStdout()) &&
 				connectIsTerminal(cmd.ErrOrStderr())
-			if len(models) == 0 && !atTerminal {
+			// A vertex block lists no models, so the setup's own refusal
+			// (oracle.CheckConnect, below) names --model; no list is offered.
+			if len(models) == 0 && !atTerminal && !vertex {
 				return &exitError{Code: 2, Msg: "abcd ahoy connect: no model is named; name one with --model, " +
 					"or run the command in a terminal to pick one from the models the service lists"}
 			}
-			req := oracle.ConnectRequest{Roots: roots, Provider: args[0], BaseURL: baseURL, Models: models, Home: home, KeyName: keyName, Pointer: ptr}
+			req := oracle.ConnectRequest{Roots: roots, Provider: args[0], API: api, BaseURL: baseURL, Project: project, Location: location,
+				Models: models, Home: home, KeyName: keyName, Pointer: ptr}
 			// Unset, the setup asks for usage in the stream and settles the
 			// block's stream_usage itself when the server refuses it.
 			if cmd.Flags().Changed("stream-usage") {
 				req.StreamUsage = &streamUsage
 			}
-			if len(models) == 0 {
+			if len(models) == 0 && !vertex {
 				req.Pick = connectPick(cmd, roots, baseURL)
 			}
 			// What needs no key is refused before the key is asked for, so
@@ -253,7 +278,15 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			printConfigDiagnostics(cmd.ErrOrStderr(), res.Diagnostics)
 			return render(cmd.OutOrStdout(), *asJSON, withMember{v: res, key: "dispatch", val: dispatchNote}, func(w io.Writer) {
 				line := func(s string) { fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(s)) }
-				fmt.Fprintf(w, "abcd ahoy connect — %s verified and configured\n", termsafe.Sanitize(res.Provider))
+				if res.API == "" {
+					fmt.Fprintf(w, "abcd ahoy connect — %s verified and configured\n", termsafe.Sanitize(res.Provider))
+				} else {
+					// A block of another kind says its kind, and the address
+					// the setup derived for it.
+					f := summaryFrame(w, false)
+					fmt.Fprintf(w, "abcd ahoy connect — %s (api %s) verified and configured\n", wholeField(f, res.Provider), wholeField(f, res.API))
+					line("address: " + res.BaseURL)
+				}
 				line(fmt.Sprintf("verified: asked %s, %s reported %s", res.Verified.ModelAsked, res.Verified.Provider, res.Verified.ModelReported))
 				switch {
 				case res.StreamUsageNote != "":
@@ -282,15 +315,20 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&baseURL, "base-url", "", "the provider's OpenAI-compatible base URL: https, or http to a server on this machine")
+	enumFlag(cmd.Flags(), &api, "api", "", "the provider's API kind: ", oracle.Kinds(),
+		"; omitted, openai, an OpenAI-compatible service at --base-url; vertex is Gemini on Vertex AI with a Vertex API key, its address derived from --project and --location")
+	cmd.Flags().StringVar(&baseURL, "base-url", "", "the provider's base URL: https, or http to a server on this machine; "+
+		"for --api vertex, a gateway's address of a Vertex shape, in place of --project and --location")
+	cmd.Flags().StringVar(&project, "project", "", "with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from")
+	cmd.Flags().StringVar(&location, "location", "", "with --api vertex: the Vertex location the address is derived from, global (the default) or a region such as europe-west4")
 	cmd.Flags().StringArrayVar(&models, "model", nil, "a model the provider may serve, repeated for each (the first allowlist; the verification call asks for the first); "+
-		"omitted at a terminal, the service's models are listed with the key and you pick one")
+		"omitted at a terminal, the service's models are listed with the key and you pick one; required with --api vertex, which lists no models")
 	enumFlag(cmd.Flags(), &home, "home", "", "where the key lives: ", oracle.KeyHomes(),
 		"; external reads --env, or --file and --field; abcd reads it from stdin, hidden at a terminal, into the owner-only "+credential.StorePath+
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
-		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false")
+		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")
 	pointerFlags(cmd, &ptr)
 	cmd.Flags().BoolVar(&guide, "guide", false, "work the values out one question a turn and print the command to paste into a terminal; writes nothing, and the provider name is optional")
 	cmd.Flags().StringVar(&resume, "resume", "", "with --guide: the last turn's resume object, or - to read it from stdin")

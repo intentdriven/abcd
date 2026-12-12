@@ -129,7 +129,7 @@ func TestAnAutoPlanStepRefusesASharedMainCheckoutBeforeItPlans(t *testing.T) {
 		t.Fatalf("the refused step plans nothing: %v", err)
 	}
 	sessionNameMachine = func() (sessionname.Machine, bool) { return sessionname.Machine{}, false }
-	if out := mustImplement(t, "implement", "step"); !strings.Contains(out, "is planned") {
+	if out := mustImplement(t, "implement", "step", "--full"); !strings.Contains(out, "is planned") {
 		t.Fatalf("the same step plans once the checkout is not shared: %s", out)
 	}
 	if _, err := os.Stat(filepath.Join(repo.Root(), ".abcd", "development", "intents", "planned", "itd-11-beta.md")); err != nil {

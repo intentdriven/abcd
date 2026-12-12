@@ -195,6 +195,16 @@ plugin surface, and a future MCP server share one engine.
   those transports expose — so it is cobra-free like the rest of `core/`. The
   walk that reads the live command tree needs cobra and therefore lives in
   `surface/cli`, which hands its result in; the dependency never points back.
+- **`core/parity/`** — the parity manifest (itd-22): every command, agent,
+  skill, hook event and hook matcher token the reference host loads, read
+  through `core/launch`'s install-surface resolver, beside the reference hook
+  shim's four controls (`hook-control:*`, each naming the shim test that is its
+  oracle) and the guard-health check (`health:guard`); each entry classed a
+  control or a convenience. It is not `core/surface`, which snapshots the
+  binary's commands and flags, nor `core/launch`'s parity diff, which compares
+  a payload's files with the previous release's: it answers which functionality
+  every supported host must carry. Derived on each call and never stored
+  (adr-5).
 - **`core/site/`** — the website as a rendering of this repository (adr-47). It
   shares a word with nothing else here and is easy to mistake for a front door,
   so: it is a pure producer of files, transport-free like the rest of `core/`,
@@ -233,6 +243,14 @@ plugin surface, and a future MCP server share one engine.
   and it holds the seam a specialist link checker would later slot into — the
   baseline schema and the lint rules are the contract, the fetcher is a
   replaceable producer.
+- **`core/needs/`** — a repository's list of the outside tools it needs
+  (`.abcd/needs.json`, itd-2611041815429986) and its strict grammar, the judge
+  every copy of a program passes (the runner's admit rule, extracted, with the
+  checks a registration is held to), and the home file that records, on the
+  person's word alone, where each tool lives on this computer with its SHA-256,
+  and each tool waived for one repository. It is not `core/tools/`: nothing
+  here installs, runs or fetches anything. `abcd needs` is its front door, and
+  the shell guard holds its three acts to the person.
 - **`core/tools/`** — the explain-then-install mode (itd-63): the curated
   registry of the external tools abcd knows, the plain-language explanation a
   verb gives when one is missing, and the one place abcd runs a package
@@ -422,6 +440,17 @@ plugin surface, and a future MCP server share one engine.
   committed guard hooks, the `.gitattributes` line keeping them at LF, the public
   family, and the gitignored stub) into a repo it configures, importing this package
   for the paths and for the one canonical statement of the private layer's reach.
+- **`adapter/modelapi/`** — the model-API seam (itd-2612081243126597,
+  adr-2612081302311943), on `adapter/hosting`'s pattern and not the planned
+  `adapter/oracle/` below: the one interface a single-call step reaches a model
+  through (`Client`, whose one method `Complete` sends a brief and returns the
+  answer the output contract admits), the neutral types (brief, request,
+  result, usage, call options, the `ErrNoAnswer` and `ErrUnreachable`
+  sentinels), and what every protocol's network path shares: the key scrub,
+  the redirect-refusing client, the call limits, the wording of a call that
+  ended without an answer, and the pinned base URL. `core/oracle/kinds.go` is
+  the kind registry that opens a protocol's client behind it, while the trust
+  rules stay in `core/oracle`'s configuration read. It makes no call of its own.
 - **`adapter/repoprompt/`** — the RepoPrompt reviewer route (itd-6): a client of
   MCP's Streamable HTTP transport, spoken with the standard library, that sends
   one review request to the MCP server the person names on their own machine
@@ -446,6 +475,14 @@ plugin surface, and a future MCP server share one engine.
   byte span, so two secrets on one line cannot leak each other through the
   snippet they share. `core/launch` consumes it before a bundle is published;
   external scanners stay config-selected plug-ins behind the same seam.
+- **`adapter/vertexai/`** — the `vertex` kind's wire (itd-2612081243126597):
+  one client over Vertex AI's streamed generateContent, for a person whose
+  organisation hands out Vertex API keys. It implements `adapter/modelapi`'s
+  `Client` through the seam's shared wire, sends the key in `x-goog-api-key`
+  alone to a pinned base of one of Vertex's two path shapes, and offers none of
+  the optional capabilities (model listing, the local probe, the generation
+  readback, log probabilities). It imports the standard library, `modelapi` and
+  `termsafe`, never another adapter.
 - **`abcdhome/`** — the one place the user-level home's name is spelled: the
   folder abcd keeps in the person's home directory for its machine-scoped
   records and stores, `~/.abcd.noindex`. `Check` is the stop: while the old

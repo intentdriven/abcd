@@ -423,6 +423,68 @@ rather than skipped:
   refused: a checkout must never be able to aim the person's key at a server of
   its choosing. `abcd ahoy connect` writes the block once its verification
   succeeds (asked at most twice, below), and it is the one write abcd makes to `~/.abcd.noindex/config.json`.
+- **A block names its API kind** (adr-2612081302311943). With no `api` member a
+  block is `openai`, the chat-completions kind above, and reads exactly as
+  before; `"api": "openai"` is the same block. `"api": "vertex"` is Gemini on
+  Vertex AI with a Vertex API key (`internal/adapter/vertexai`); any other
+  value, or an empty one, is refused naming the kinds there are. Every kind is
+  held to the same trust rules: the machine layer alone, the allowlist, the
+  denylist, the skip of a repository route to a keyed block, and the pinned
+  base URL.
+
+  ```json
+  "work-gemini": {
+    "api": "vertex",
+    "base_url": "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
+    "key": "work-gemini",
+    "models": ["gemini-2.5-flash"]
+  }
+  ```
+
+  A vertex block's `base_url` passes the shared pin, and its path is `/v1`
+  (express mode's global address) or `/v1/projects/<project>/locations/<location>`,
+  each segment lower case letters, digits and `-`; on a Google regional host
+  (`<region>-aiplatform.googleapis.com`) or multi-region host
+  (`aiplatform.<location>.rep.googleapis.com`) the host's location must be the
+  path's location (dcn-2612100802417790, dcn-2612101103418448).
+  Its host is plain ASCII (an internationalised host is written in its `xn--`
+  form, since the dialler maps any other form before it connects) and ends in
+  at most one dot, so the read judges the host the call reaches.
+  A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
+  128. A vertex block reads `api`, `base_url`, `key` and `models` alone, and
+  refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
+  routing and local pins are chat-completions only), `read_generation`
+  (OpenRouter's generation record), `stream_usage` (Vertex reports usage in
+  every answer) and `logprob_models` (Vertex serves no token log
+  probabilities). A hand-edited https gateway address in front of Vertex is
+  admitted on the same terms as one in front of an OpenAI-compatible service
+  (dcn-2612081302171306). A runner's model route (`runner.<name>.model`, a
+  request's model, `runner.local_servers`) to a block whose kind is not
+  `openai` is refused before any runner is launched, naming the kind: a
+  runner's own model and a local server's when the configuration is read, and a
+  request's model when its dispatch begins and again at the launch
+  (`admitModelFor`). A runner agent carries its own harness configuration, which
+  cannot honour the block's key header and pinned address (dcn-2612081252049465).
+
+  `abcd ahoy connect <provider> --api vertex --project <project> [--location
+  <location>] --model <model> --home <home>` writes such a block. The address
+  is derived in one function (`vertexai.BaseURL`): Vertex's global host for
+  `global`, the default, and `<location>-aiplatform.googleapis.com` otherwise.
+  The derivation holds what the person typed to the strict rules the read
+  leaves to it (dcn-2612100802400449): a project id of 6 to 30 lower case
+  letters, digits and `-`, a letter first and no `-` last, and a location of
+  the same alphabet, a letter first, no `-` last and at most 52 characters, so
+  the regional host stays a DNS name; a multi-region location (`us`, `eu`),
+  served on a host of its own, is refused; it is set up instead with `--api
+  vertex --base-url
+  https://aiplatform.<us|eu>.rep.googleapis.com/v1/projects/<p>/locations/<loc>`,
+  which the read admits and which keeps the verification call.
+  `--base-url` in place of the project and location sets up a gateway, held to
+  the vertex shapes above, and the two together are refused. `--model` is
+  required, since the kind lists no models, and is refused before the key is
+  asked; `--home none`, `--stream-usage` and `--guide` are refused. The one
+  verification call asks sixteen tokens, the key in `x-goog-api-key`, and the
+  key and the block are written only when it succeeds.
 - **A call asks for its usage unless the block says not to.** The adapter sends
   `stream_options.include_usage` with every call, so the streamed answer ends
   with the token counts and the cost the call record carries (itd-166). A
@@ -2661,11 +2723,12 @@ abcd/
 │   ├── adapter/                        # the seam packages (adr-22): interface + native default
 │   │   ├── scanner/                    #   + optional plug-in. The scanner is the one capability
 │   │   ├── gitleaks/                   #   seam with a package today; gitleaks is its plug-in, and
-│   │   ├── hosting/                    #   hosting, modelapi, openaiapi, repoprompt and tailscale
-│   │   ├── modelapi/                   #   are adapters outside the capability seams;
+│   │   ├── hosting/                    #   hosting, modelapi, openaiapi, repoprompt, tailscale and
+│   │   ├── modelapi/                   #   vertexai are adapters outside the capability seams;
 │   │   ├── openaiapi/                  #   02-adapters.md is the catalogue
 │   │   ├── repoprompt/
-│   │   └── tailscale/
+│   │   ├── tailscale/
+│   │   └── vertexai/
 │   └── surface/                        # front doors: cli/, and the two network listeners,
 │                                       #   dashboard/ and session/, the brief session relay
 │                                       #   `abcd session serve` runs (adr-23's mcp/ door

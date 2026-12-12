@@ -247,6 +247,7 @@ the board (itd-2610031215002409), which reads the same facts once both exist;
    - needs: 1
    - packages: internal/surface/cli, internal/core/capture, internal/core/intent, internal/core/spec, internal/core/ideate, internal/core/claim
    - tests: internal/surface/cli/refusal_codes_test.go
+   - landed: 260345770
 4. The delivery verbs' refusals: build, implement, drain, land, launch, ship, checklist and docs
    - needs: 1
    - packages: internal/surface/cli, internal/core/implement, internal/core/landing, internal/core/launch, internal/core/release
@@ -259,3 +260,4 @@ the board (itd-2610031215002409), which reads the same facts once both exist;
    - needs: 1
    - packages: internal/core/surface/next.go, internal/surface/cli/cli.go, internal/surface/cli/explain.go
    - tests: internal/surface/cli/next_steps_test.go
+   - landed: 934d96e68

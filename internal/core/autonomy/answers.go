@@ -260,18 +260,20 @@ func RecordAnswers(cwd string, now time.Time, answers ...Answer) error {
 	if fi, err := root.Lstat(mode.TierRelPath); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%w: %s/ is not a directory in the main checkout", ErrNoLocalTier, mode.TierRelPath)
 	}
-	return appendAnswers(root, lines)
+	return appendAnswers(root, lines, answersLockTimeout)
 }
 
-// answersLockTimeout is how long a writer waits for another's append and cut.
+// answersLockTimeout is how long a verb waits for another's append and cut.
+// A verb appends once, so it waits behind at most the few verbs running
+// beside it, each holding the lock for one append and at most one cut.
 const answersLockTimeout = 5 * time.Second
 
 // appendAnswers appends lines to the log in root and cuts it, holding the
 // log's lock file throughout, so a line another verb appends cannot land in
-// the file a cut is replacing and be lost.
-func appendAnswers(root *os.Root, lines [][]byte) error {
+// the file a cut is replacing and be lost. It waits up to wait for the lock.
+func appendAnswers(root *os.Root, lines [][]byte, wait time.Duration) error {
 	lock := filepath.Join(root.Name(), filepath.FromSlash(AnswersRelPath+".lock"))
-	return fsutil.WithFileLock(lock, answersLockTimeout, func() error {
+	return fsutil.WithFileLock(lock, wait, func() error {
 		for _, l := range lines {
 			if err := fsutil.AppendLineIn(root, AnswersRelPath, l, 0o600); err != nil {
 				return fmt.Errorf("appending to %s: %w", AnswersRelPath, err)

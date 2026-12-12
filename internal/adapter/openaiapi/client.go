@@ -47,7 +47,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -197,10 +196,7 @@ func PromptSHA256(b Brief) string { return modelapi.PromptSHA256(b) }
 // IsLocal reports whether baseURL reaches a server on this machine (localhost
 // or a loopback address): a local route, whose weights and runtime only a
 // local pin names (local.go).
-func IsLocal(baseURL string) bool {
-	u, err := url.Parse(baseURL)
-	return err == nil && u.Host != "" && loopback(u.Hostname())
-}
+func IsLocal(baseURL string) bool { return modelapi.IsLocal(baseURL) }
 
 // Client is one provider connection. It holds the key; it never prints it.
 type Client struct {
@@ -368,44 +364,12 @@ func under(u *url.URL, escaped string) string {
 
 // ValidateBaseURL admits an absolute https URL, or an http URL to this machine
 // (localhost or a loopback address), with a host and no credentials, query or
-// fragment. The refusal never quotes the URL, which may carry a secret.
-func ValidateBaseURL(raw string) error {
-	if raw == "" {
-		return errors.New("base_url is empty")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return errors.New("base_url is not a URL")
-	}
-	switch {
-	case u.User != nil:
-		return errors.New("base_url carries credentials; a key is named in the provider block, never written into its URL")
-	case u.RawQuery != "" || u.ForceQuery:
-		return errors.New("base_url carries a query; a provider's base URL takes none")
-	case u.Fragment != "" || strings.Contains(raw, "#"):
-		return errors.New("base_url carries a fragment; a provider's base URL takes none")
-	case u.Host == "" || u.Hostname() == "":
-		return errors.New("base_url names no host")
-	}
-	switch u.Scheme {
-	case "https":
-		return nil
-	case "http":
-		if loopback(u.Hostname()) {
-			return nil
-		}
-		return errors.New("base_url is plain http to another machine; a key and a brief leave this machine only over https (http is admitted for a local server on localhost or a loopback address)")
-	}
-	return errors.New("base_url is not an https URL")
-}
+// fragment: the model-API seam's one pin (modelapi.ValidateBaseURL). The
+// refusal never quotes the URL, which may carry a secret.
+func ValidateBaseURL(raw string) error { return modelapi.ValidateBaseURL(raw) }
 
-func loopback(host string) bool {
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
+// loopback reports whether host names this machine (modelapi.Loopback).
+func loopback(host string) bool { return modelapi.Loopback(host) }
 
 // Complete sends one brief and returns the answer the contract admits. The
 // request is refused before any call when it names no model or carries a
@@ -761,23 +725,8 @@ func (c *Client) noChoice() error {
 func (c *Client) scrubAnswer(s string) string { return c.scrubber.Answer(s) }
 
 // unfence returns the document inside one surrounding Markdown code fence, or
-// s trimmed when it carries none. Models often wrap a JSON answer in one; the
-// contract judges what is inside.
-func unfence(s string) string {
-	t := strings.TrimSpace(s)
-	if !strings.HasPrefix(t, "```") || !strings.HasSuffix(t, "```") || len(t) < 6 {
-		return t
-	}
-	nl := strings.IndexByte(t, '\n')
-	if nl < 0 {
-		return t
-	}
-	inner := t[nl+1 : len(t)-3]
-	if strings.Contains(inner, "```") {
-		return t
-	}
-	return strings.TrimSpace(inner)
-}
+// s trimmed when it carries none (modelapi.Unfence).
+func unfence(s string) string { return modelapi.Unfence(s) }
 
 // providerSaid is a provider's own error message, bounded, sanitised and
 // scrubbed of the key: the model-API seam's one reading of it

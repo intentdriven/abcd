@@ -18,3 +18,7 @@ func foregroundGroup(int) (int, error)       { return 0, errNoKeyMode }
 func keyAttrs(a termAttrs, _ bool) termAttrs { return a }
 func sessionOf(int) (int, error)             { return 0, errNoKeyMode }
 func flushInput(int) error                   { return errNoKeyMode }
+
+// stopSelf is never reached here: sessionOf's refusal makes every stop read
+// as discarded (stopDiscarded), so nothing stops.
+func stopSelf() {}
