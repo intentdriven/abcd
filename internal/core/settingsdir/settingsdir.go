@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"sort"
@@ -121,8 +122,14 @@ func judge(k string, bv any, bok bool, av any, aok bool) Change {
 		ai, aknown := r[as]
 		return order(bok && aok && bstr && astr && bknown && aknown, ai, bi, "the floor shuts later", "the floor is set or taken out, or a value is no level, so what it was or will be cannot be told")
 	case slices.Contains(ceilings, k):
+		// Every ceiling takes a whole number of one or more: a zero, a
+		// negative or a fraction is no value the gate reads, so it is not
+		// lower, and what the reader falls back to cannot be told from here.
 		bn, bnum := bv.(float64)
 		an, anum := av.(float64)
+		if aok && anum && (an < 1 || an != math.Trunc(an)) {
+			return Change{Direction: Unknown, Why: "the value is not a whole number of one or more, so what the reader makes of it cannot be told"}
+		}
 		return order(bok && aok && bnum && anum, an, bn, "the limit is raised", "the limit is set or taken out, and the default it falls to cannot be told")
 	case slices.Contains(checks, k):
 		on := func(v any, ok bool) bool { t, _ := v.(bool); return ok && t }

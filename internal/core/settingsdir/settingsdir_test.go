@@ -33,6 +33,10 @@ func TestCompareTellsStricterFromLooser(t *testing.T) {
 		{"a check off", strings.Replace(base, `"hook": true`, `"hook": false`, 1), false, []string{"outbound.hook"}},
 		{"a reviewer removed", strings.Replace(base, `["default"]`, `[]`, 1), false, []string{"review.reviewers"}},
 		{"a limit raised", strings.Replace(base, `"preflights": 3`, `"preflights": 4`, 1), false, []string{"load.preflights"}},
+		// No ceiling takes a zero, a negative or a fraction: none is lower.
+		{"a limit set to zero", strings.Replace(base, `"preflights": 3`, `"preflights": 0`, 1), false, []string{"load.preflights"}},
+		{"a limit set negative", strings.Replace(base, `"preflights": 3`, `"preflights": -3`, 1), false, []string{"load.preflights"}},
+		{"a limit set to a fraction", strings.Replace(base, `"preflights": 3`, `"preflights": 0.5`, 1), false, []string{"load.preflights"}},
 		{"a choice", strings.Replace(base, `"mode": "auto"`, `"mode": "human"`, 1), false, []string{"facilitator.mode"}},
 		{"unknown direction", strings.Replace(base, `"project_name": "x"`, `"project_name": "y"`, 1), false, []string{"meta.project_name"}},
 		{"a limit removed", strings.Replace(base, `"preflights": 3, `, ``, 1), false, []string{"load.preflights"}},
