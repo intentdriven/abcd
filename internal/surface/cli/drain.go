@@ -210,9 +210,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"to the kept copy, which carries on and does not try that release again. --no-self-update\n" +
 			"turns all of this off. A source build, a plugin root's binary, a package manager's and\n" +
 			"the track-latest shim never self-update, and the full plan says so. A drive still\n" +
-			"compares the binary and the settings with what it started on before every stage, so a\n" +
-			"swap ends any other drive on this account, whatever flags that other drive has, and the\n" +
-			"full plan of a start that may take a release says so in a line.\n\n" +
+			"compares the binary and the settings with what it started on before every stage. Each\n" +
+			"drive runs its own copy, named by its digest, so drives from one build share it; a swap\n" +
+			"ends any other drive on the same profile, whose settings it writes anew, whatever flags\n" +
+			"that drive has, and the full plan of a start that may take a release says so in a line.\n\n" +
 			"--take-over moves your own live reservation of an issue from another copy to this one\n" +
 			"as the move reaches it, as `abcd build --take-over` does: a hosted session that\n" +
 			"restarted lost its local tier, so its new copy reads its own reservations as another\n" +

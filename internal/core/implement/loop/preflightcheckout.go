@@ -454,6 +454,20 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 	t.setCall(start)
 	t.emit(start)
 	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, log); perr != nil {
+		var after *PreflightPassedCheckFailed
+		if errors.As(perr, &after) && ctx.Err() == nil && !t.stopped() {
+			// The preflight passed and a check after it stopped the lane, which is
+			// said as its own event, never as the preflight failing
+			// (iss-2612111459402750). The lane then waits on the refusal with
+			// nothing else said, so this note is where a person may have to act:
+			// a wall or a tool changed under a passed lane is theirs to look at.
+			t.emit(DriveEvent{Kind: EventStageDone, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+				Quiet: true, Sentence: fmt.Sprintf("%s %s: the preflight exited 0 in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
+			t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Acts: true,
+				Sentence: fmt.Sprintf("%s %s: the preflight passed in the drive's own checkout of %s, and %s stopped the lane: %s",
+					runID, lane.ID, shortSHA(lane.HeadSHA), after.Check, after.Detail)})
+			return "", true, perr
+		}
 		if ctx.Err() == nil && !t.stopped() {
 			// What the drive started for the preflight it ends: a stop ends it
 			// with the drive's own outcome instead.

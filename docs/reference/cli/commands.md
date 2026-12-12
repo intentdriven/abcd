@@ -2050,9 +2050,10 @@ about three minutes, and if it still cannot, before its first move, it goes back
 to the kept copy, which carries on and does not try that release again. --no-self-update
 turns all of this off. A source build, a plugin root's binary, a package manager's and
 the track-latest shim never self-update, and the full plan says so. A drive still
-compares the binary and the settings with what it started on before every stage, so a
-swap ends any other drive on this account, whatever flags that other drive has, and the
-full plan of a start that may take a release says so in a line.
+compares the binary and the settings with what it started on before every stage. Each
+drive runs its own copy, named by its digest, so drives from one build share it; a swap
+ends any other drive on the same profile, whose settings it writes anew, whatever flags
+that drive has, and the full plan of a start that may take a release says so in a line.
 
 --take-over moves your own live reservation of an issue from another copy to this one
 as the move reaches it, as `abcd build --take-over` does: a hosted session that
@@ -8617,7 +8618,9 @@ PATH-installed copy atomically. A binary whose provenance cannot be
 verified, offline included, is refused with the way to install it by hand;
 nothing is swapped unverified. The verb is the only ask, but for a drive whose
 yes named the check (abcd drain --drive): abcd otherwise never checks for or
-applies updates on its own (adr-38). A plugin-root
+applies updates on its own (adr-38). A drive runs from its own copy, so a
+swap never stops one: after a swap the receipt names each drive still on the
+version it replaced, with the command that starts it again. A plugin-root
 binary, the dev shim, and package-manager installs are refused with the
 command that owns them. The file being replaced must be provably abcd's:
 the binary running the command, an install ~/.abcd.noindex/path-entry records, or

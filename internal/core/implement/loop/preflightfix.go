@@ -139,6 +139,23 @@ func (e *PreflightRunFailed) Error() string { return e.Err.Error() }
 
 func (e *PreflightRunFailed) Unwrap() error { return e.Err }
 
+// PreflightPassedCheckFailed is the error a drive's preflight returns when the
+// preflight program passed and a check the drive makes after it did not
+// (iss-2612111459402750): Check names that check, Detail says what it found,
+// and Err is its own error. The preflight is not what failed, so the drive
+// says it passed and names the check that stopped the lane, and nothing of it
+// opens a fix round.
+type PreflightPassedCheckFailed struct {
+	Check, Detail string
+	Err           error
+}
+
+func (e *PreflightPassedCheckFailed) Error() string {
+	return "its preflight passed, and " + e.Check + " stopped the lane: " + e.Detail
+}
+
+func (e *PreflightPassedCheckFailed) Unwrap() error { return e.Err }
+
 // NotePreflightFailed notes that the repository's preflight failed at the head
 // the run's current lane lands: the landing's records commit, made and not yet
 // pushed. log is the preflight's output; its last MaxPreflightLog bytes are
