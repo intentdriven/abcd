@@ -81,9 +81,70 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"while read f; do echo x > \"$f\"; done <<'EOF'\n@L@/state/matrix/r.json\nEOF",
 		`tmp=$(mktemp -d); tmp=@L@/state; cd "$tmp" && cp /tmp/r.json matrix/r.json`,
 		`TMPDIR=@L@/state; tmp=$(mktemp -d); cp /tmp/r.json "$tmp"/../matrix/r.json`,
+		// The record named in the body of a here-document whose output
+		// the line reads: a substitution (quoted or not), a process
+		// substitution, a pipe after a group, a function, a loop or a
+		// backslash-newline.
+		"cp /tmp/x \"$(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)\"",
+		"echo '{}' > \"$(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)\"",
+		"echo '{}' | tee \"$(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)\"",
+		"f=\"$(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)\"; cp /tmp/x \"$f\"",
+		"f=\"$(cat <<EOF\n@L@/state/matrix/r/run.json\nEOF\n)\"; cp /tmp/x \"$f\"",
+		"f=\"$(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)\"\ncp /tmp/x \"$f\"",
+		"f=\"`cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n`\"; cp /tmp/x \"$f\"",
+		"while read f; do cp /tmp/x \"$f\"; done < <(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n)",
+		"mapfile -t fs < <(cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n); cp /tmp/x \"${fs[0]}\"",
+		"{ cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"( cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n) | xargs -I{} cp /tmp/x {}",
+		"f() { cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n}; f | xargs -I{} cp /tmp/x {}",
+		"for i in 1; do cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ndone | xargs -I{} cp /tmp/x {}",
+		"cat <<'EOF' \\\n| xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		// Editors that write their files in place, as sed -i does.
+		`gsed -i 's/a/b/' @L@/state/matrix/r/run.json`,
+		`perl -i -pe 's/a/b/' @L@/state/matrix/r/run.json`,
+		`perl -pi -e 's/a/b/' @L@/state/matrix/r/run.json`,
+		`perl -i.bak -pe 's/a/b/' @L@/state/matrix/r/run.json`,
+		`perl -pi.bak -e 's/a/b/' @L@/state/matrix/r/run.json`,
+		`perl -pie 's/a/b/' @L@/state/matrix/r/run.json`,
+		`cd @L@/state && perl -pi -e 's/a/b/' matrix/r/run.json`,
+		`gawk -i inplace '{print}' @L@/state/matrix/r/run.json`,
+		`awk -i inplace '{print}' @L@/state/matrix/r/run.json`,
+		`gawk --include=inplace -f fix.awk @L@/state/matrix/r/run.json`,
+		`ruby -i -pe 'sub(/a/, "b")' @L@/state/matrix/r/run.json`,
+		`ruby -pi.bak -e 'sub(/a/, "b")' @L@/state/matrix/r/run.json`,
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
+	}
+}
+
+// TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed: a commit message
+// read from a here-document in a substitution, an in-place editor on a file
+// outside the records, and a git command that only reads, with --oneline
+// and words like it, are not refused as writes into the matrix records.
+func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, corpusLines([]string{
+			"git commit -m \"$(cat <<'EOF'\nfix: keep the state/matrix records\n\nRefs: iss-1\nEOF\n)\"",
+			`perl -pi -e 's/a/b/' src/x.go`,
+			`perl -i.bak -pe 's/a/b/' notes.md`,
+			`gsed -i 's/a/b/' notes.md`,
+			`gawk -i inplace '{print}' notes.md`,
+			`ruby -i -pe 'sub(/a/, "b")' notes.md`,
+			`git log --oneline -5 > /tmp/s/log.txt`,
+			`git -C @L@/snapshot log --oneline -5`,
+			`git -C @T@/worktrees/@R@/wt log --oneline -5; ls @L@`,
+			`git -C @L@/snapshot log --online -5`,
+			`git -C @L@/snapshot show --stat --oneline HEAD`,
+			`git -C @L@/snapshot log --ours -5`,
+		}))
+		wantLabBlock(t, reg, corpusLines([]string{
+			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
+			`git -C @L@/snapshot log --outp=@L@/state/matrix/r/log.txt`,
+			`git -C @L@/snapshot diff --output @L@/state/matrix/r/d.txt`,
+			`git -C @L@/snapshot archive -o @L@/state/matrix/r/a.tar HEAD`,
+		}))
 	}
 }
 
