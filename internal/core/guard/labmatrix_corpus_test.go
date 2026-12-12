@@ -112,6 +112,48 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		`gawk --include=inplace -f fix.awk @L@/state/matrix/r/run.json`,
 		`ruby -i -pe 'sub(/a/, "b")' @L@/state/matrix/r/run.json`,
 		`ruby -pi.bak -e 'sub(/a/, "b")' @L@/state/matrix/r/run.json`,
+		// Lines whose here-document output a later word, a pipe, a
+		// function or a descriptor can carry: any of them on the line keeps
+		// every body as written.
+		"for((i=0;i<1;i++)); do cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ndone | xargs -I{} cp /tmp/x {}",
+		"while((i<1)); do cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ni=1; done | xargs -I{} cp /tmp/x {}",
+		"{cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"f() cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ncp /tmp/x \"$(f)\"",
+		"f() cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nf | xargs -I{} cp /tmp/x {}",
+		"function f { cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n}; f | xargs -I{} cp /tmp/x {}",
+		"for i in 1; do if :; then :; fi; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ndone | xargs -I{} cp /tmp/x {}",
+		"if :; then if :; then :; fi; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nfi | xargs -I{} cp /tmp/x {}",
+		"for f in a b; do if [ -n \"$f\" ]; then echo \"$f\"; fi; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ndone | xargs -I{} cp /tmp/x {}",
+		"for i in 1; do for j in 1; do :; done; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ndone | xargs -I{} cp /tmp/x {}",
+		"{ echo } >/dev/null; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"( case a in a) ;; esac; cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n) | xargs -I{} cp /tmp/x {}",
+		"exec 3> >(xargs -I{} cp /tmp/x {}); cat <<'EOF' >&3\n@L@/state/matrix/r/run.json\nEOF",
+		"cat <<'EOF' |& xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"coproc cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nxargs -I{} cp /tmp/x {} <&\"${COPROC[0]}\"",
+		// A number glued to perl's or ruby's -0, -l or -C, a versioned
+		// interpreter, an abbreviated gawk option, sponge, yq -i, and an
+		// editor xargs runs over the records.
+		"perl -0pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -00pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -0777pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -0x1ffpi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -s -0pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -CSDpi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -Mutf8 -CSD -0pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"perl -l0pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"ruby -0pi -e 'sub(/a/, \"b\")' @L@/state/matrix/r/run.json",
+		"cd @L@/state/matrix/r && perl -0pi -e 's/a/b/' run.json",
+		"perl5.30 -pi -e 's/a/b/' @L@/state/matrix/r/run.json",
+		"ruby3.2 -pi -e 'sub(/a/, \"b\")' @L@/state/matrix/r/run.json",
+		"gawk --inc=inplace '{print}' @L@/state/matrix/r/run.json",
+		"gawk --include inplace '{print}' @L@/state/matrix/r/run.json",
+		"jq . /tmp/r.json | sponge @L@/state/matrix/r/run.json",
+		"yq -i '.a = 1' @L@/state/matrix/r/run.json",
+		"yq --inplace '.a = 1' @L@/state/matrix/r/run.json",
+		"yq -P -i '.a = 1' @L@/state/matrix/r/run.json",
+		"find @L@/state/matrix -name '*.json' | xargs perl -pi -e 's/a/b/'",
+		"find @L@/state/matrix -name '*.json' | xargs sed -i '' 's/a/b/'",
+		"find @L@/state/matrix -name '*.json' | xargs gsed -i 's/a/b/'",
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
@@ -138,6 +180,19 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			`git -C @L@/snapshot log --online -5`,
 			`git -C @L@/snapshot show --stat --oneline HEAD`,
 			`git -C @L@/snapshot log --ours -5`,
+			"git commit -F - <<'EOF'\nfix: keep the state/matrix records\nEOF",
+			"cat <<EOF > config.yml\nstore: state/matrix\nEOF",
+			"cat <<'EOF' | tee /tmp/notes.md\n@L@/state/matrix/r/run.json\nEOF",
+			"gh pr create --title t --body \"$(cat <<'EOF'\nKeeps @L@/state/matrix/r/run.json as written.\nEOF\n)\"",
+			"if true; then cat <<'EOF' > /tmp/notes.md\n@L@/state/matrix/r/run.json\nEOF\nfi",
+			"for i in 1; do cat <<'EOF' > /tmp/notes.md\n@L@/state/matrix/r/run.json\nEOF\ndone",
+			"{ cat <<'EOF' > /tmp/notes.md\n@L@/state/matrix/r/run.json\nEOF\n}",
+			"perl -0ne 'print' @L@/state/matrix/r/run.json",
+			"perl -0pi -e 's/a/b/' /tmp/x.json",
+			"perl5.30 -pi -e 's/a/b/' src/x.go",
+			"yq -i '.a = 1' config.yml",
+			"jq . a.json | sponge a.json",
+			"yq '.a' @L@/state/matrix/r/run.json",
 		}))
 		wantLabBlock(t, reg, corpusLines([]string{
 			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
