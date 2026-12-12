@@ -5,11 +5,13 @@ package cli
 
 import (
 	"context"
+	"io"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
@@ -17,7 +19,7 @@ import (
 
 // shippedDriveRecordRunning is driveRecordRunning as the binary ships it, kept
 // before TestMain stands a no-op in.
-var shippedDriveRecordRunning func(runner.RunningDrive) func()
+var shippedDriveRecordRunning func(io.Writer, runner.RunningDrive) func()
 
 // TestAnUpdateNamesEachDriveStillOnTheVersionItReplaced: after a swap, the
 // receipt names every drive still on the version it replaced, with its
@@ -81,5 +83,36 @@ func TestADriveIsOnTheRecordOfRunningDrivesWhileItRuns(t *testing.T) {
 	}
 	if after := runner.RunningDrivesFrom(w.home, started); len(after) != 0 {
 		t.Fatalf("a drive that ended is still recorded: %+v", after)
+	}
+}
+
+// TestADriveLeftOffTheRecordSaysSo: a drive whose record cannot be written
+// runs on, off the record, and says on its standard error that `abcd update`
+// will not name it, rather than leaving that unsaid.
+func TestADriveLeftOffTheRecordSaysSo(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	was := driveRecordRunning
+	t.Cleanup(func() { driveRecordRunning = was })
+	driveRecordRunning = shippedDriveRecordRunning
+	// A records folder every account could write is refused, so no record is
+	// written into it.
+	drives := abcdhome.Path(w.home, "run", "drives")
+	if err := os.MkdirAll(drives, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(drives, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+		t.Fatalf("a drive off the record did not run on: exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	if w.terminalCalls != 1 {
+		t.Fatalf("the drive's loop ran %d times, want once", w.terminalCalls)
+	}
+	got := strings.Join(strings.Fields(errb.String()), " ")
+	if !strings.Contains(got, "not on the account's record of running drives") || !strings.Contains(got, "will not name it") {
+		t.Fatalf("a drive left off the record did not say so:\n%s", errb.String())
 	}
 }

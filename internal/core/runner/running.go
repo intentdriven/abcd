@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -87,7 +88,7 @@ func RecordRunningDrive(home string, d RunningDrive) (remove func(), err error) 
 	}
 	tab, err := runningProcs()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the process table could not be read: %w", err)
 	}
 	h, found := tab.HostOf(d.PID)
 	if !found {

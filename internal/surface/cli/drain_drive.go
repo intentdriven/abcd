@@ -1272,7 +1272,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	}
 	// While it runs, the drive is on the account's record of running drives,
 	// so an update that swaps the file it started from names it.
-	defer driveRecordRunning(runner.RunningDrive{Checkout: repoRoot, CopySHA256: newer.runningSum, Until: f.until, Profile: f.profile, MaxLanes: f.maxLanes})()
+	defer driveRecordRunning(cmd.ErrOrStderr(), runner.RunningDrive{Checkout: repoRoot, CopySHA256: newer.runningSum, Until: f.until, Profile: f.profile, MaxLanes: f.maxLanes})()
 	// A run that takes no release has no check to hold, and nothing to say waits for one.
 	if !f.noSelfUpdate && f.self.Refusal == nil {
 		terminal.BoundaryCeiling, terminal.AtBoundary = driveCheckEvery, updates.atBoundary

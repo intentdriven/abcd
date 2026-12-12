@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,7 +92,7 @@ func TestMain(m *testing.M) {
 	// No drive's end sweep here is skipped for the machine's own load: a test of
 	// the skip stands its reading in (sweep_drive_end_test.go).
 	shippedDriveRecordRunning = driveRecordRunning
-	driveRecordRunning = func(runner.RunningDrive) func() { return func() {} }
+	driveRecordRunning = func(io.Writer, runner.RunningDrive) func() { return func() {} }
 	shippedSweepTooBusy = sweepTooBusy
 	sweepTooBusy = func(context.Context) string { return "" }
 	// No `ahoy install` here asks GitHub's attestations API or the Sigstore

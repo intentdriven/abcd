@@ -12,6 +12,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,12 +141,16 @@ func driveRunningRelease(f driveFlags) string {
 
 // driveRecordRunning puts the drive, d with this process and the file it
 // started from filled in, on the account's record of running drives
-// (runner.RecordRunningDrive), and answers what takes it off; a record that
-// cannot be written costs only `abcd update` naming this drive. A seam.
-var driveRecordRunning = func(d runner.RunningDrive) func() {
+// (runner.RecordRunningDrive), and answers what takes it off. A record that
+// cannot be written, a process table that cannot be read among the causes,
+// leaves the drive off the record and running, and says so on errOut: the
+// cost is that `abcd update` will not name this drive. A seam.
+var driveRecordRunning = func(errOut io.Writer, d runner.RunningDrive) func() {
 	d.PID, d.StartedFrom = os.Getpid(), runner.SelfStarted()
 	remove, err := runner.RecordRunningDrive(dogfoodHome(), d)
 	if err != nil {
+		fmt.Fprintln(errOut, termsafe.SanitizeLine(fsutil.RedactHome("abcd drain --drive: this drive is not on the account's record of running drives ("+
+			err.Error()+"), so `abcd update` will not name it if it replaces the abcd it started from; the drive runs on")))
 		return func() {}
 	}
 	return remove
