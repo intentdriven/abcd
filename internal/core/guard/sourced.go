@@ -925,6 +925,11 @@ var nameSetters = append([]string{"unset", "for", "select", "foreach", "eval", "
 // one the line does not fix that holds one of the names, or a value the
 // line does not fix, an array or an expansion that assigns.
 func setsNames(segs []segment, pick func(int) bool, names map[string]bool) bool {
+	return setsNamesBut(segs, pick, names, nil)
+}
+
+// setsNamesBut is setsNames with the command sites skip reports passed over.
+func setsNamesBut(segs []segment, pick func(int) bool, names map[string]bool, skip func(segment, int) bool) bool {
 	for j, s := range segs {
 		// The names an expansion or arithmetic assigns are recorded on a
 		// segment of their own after the line's last command, with no
@@ -948,7 +953,7 @@ func setsNames(segs []segment, pick func(int) bool, names map[string]bool) bool 
 		for _, a := range commandSites(s) {
 			tok := s.tokens[a.idx]
 			unfixed := isUnknown(tok) || strings.ContainsRune(tok, varMark)
-			if !unfixed && !nameCouldBeAny(tok, nameSetters) {
+			if !unfixed && !nameCouldBeAny(tok, nameSetters) || skip != nil && skip(s, a.idx) {
 				continue
 			}
 			words := s.tokens[a.idx+1:]
@@ -1008,9 +1013,16 @@ func holdsName(t string, names map[string]bool) bool {
 }
 
 // lineSetsCdpath reports whether the line can set CDPATH or cdpath, however
-// it spells the name, or assign a name it does not fix.
+// it spells the name, or assign a name it does not fix. An eval of one
+// command's output alone (evalsOneOutput), on a line that defines no alias,
+// is not read as setting it: a CDPATH that output sets to map a relative cd
+// into a lab's records is no line written by mistake (dcn-2612111628423022),
+// and conda's, pyenv's, direnv's and brew's own set-up is written so.
 func lineSetsCdpath(segs []segment) bool {
-	return setsNames(segs, func(int) bool { return true }, cdpathNames)
+	alias := lineDefinesAlias(segs)
+	return setsNamesBut(segs, func(int) bool { return true }, cdpathNames, func(s segment, site int) bool {
+		return !alias && s.tokens[site] == "eval" && evalsOneOutput(s, site)
+	})
 }
 
 // before is which commands of the line can run before the command at k:

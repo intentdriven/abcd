@@ -48,7 +48,7 @@ var wordReaders = map[string]string{
 	"sourcedAssignOK":       "isUnknown on each word of an assignment builtin in a sourced file: a word the file does not fix, but for a value given to a fixed name, can name any variable, so the file can cd; option letters pass only where listed",
 	"printfAssigns":         "isUnknown on printf's words: a word the file does not fix may be -v, so it is read as assigning",
 	"afterValueOption":      "isUnknown on printf's or print's words: a word the line does not fix may be -v, so every word from it on is read as a name it may assign",
-	"setsNames":             "isUnknown and nameCouldBeAny on each program commandSites places: a name the line does not fix may be one that assigns, so its words are read as names it may set",
+	"setsNamesBut":          "isUnknown and nameCouldBeAny on each program commandSites places: a name the line does not fix may be one that assigns, so its words are read as names it may set",
 	"writesBefore":          "isUnknown on each program and word before a source: a program or word the line does not fix can write the sourced file; a fixed program passes only where readsOnly lists it",
 	"sourcedRedirectOK":     "exempt: reads a redirection's operator for its `&` and a target the redirection reader fixed; a target it did not fix fails",
 	"namesFile":             "exempt: reads a fixed word's option prefix only to try the value after it as a name too; every reading it adds can only make a word name the file, never clear it",

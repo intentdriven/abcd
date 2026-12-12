@@ -512,3 +512,27 @@ func TestAOneWordExpansionCdAndAnEvalOfOneOutputLeaveThePlaceUnfixed(t *testing.
 		}
 	}
 }
+
+// TestAnEvalOfOneOutputSetsNoCdpath: an eval of one command's output alone,
+// the way conda, pyenv, direnv and brew are set up in a fresh shell, is not
+// read as setting CDPATH, so a cd on the line, before the eval or after it,
+// quoted or not, is read where it leads and the build or test after it is
+// not refused. A cd after it into a lab's records still is, and so is an
+// eval of that output on a line that defines an alias.
+func TestAnEvalOfOneOutputSetsNoCdpath(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd proj && eval "$(conda shell.bash hook)" && conda activate x && pytest > t.log`,
+			`cd "$REPO" && eval "$(pyenv init -)" && pytest > t.log`,
+			`cd $(git rev-parse --show-toplevel) && eval "$(direnv export bash)" && go test ./... > t.log`,
+			`eval "$(brew shellenv)"; cd build && cmake .. > c.log`,
+			`eval "$(cmd)" && cd "$HOME/x" && make > b.log`,
+			`eval "$(cmd)" && (cd x && make > b.log)`,
+		})
+		wantLabBlock(t, reg, []string{
+			`eval "$(cmd)"; cd @L@/state && cp /tmp/run.json matrix/r/run.json`,
+			`alias x=y; eval "$(cmd)"; cd build && cmake .. > c.log`,
+		})
+	}
+}
