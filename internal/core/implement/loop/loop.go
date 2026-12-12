@@ -2215,19 +2215,23 @@ func byCreation(a, b State) int {
 }
 
 // createdAt is when a run minted at now, under the run lock, is created: now,
-// unless a run this checkout holds was created at or after it (two runs minted
-// in one second, which the loop's clock reads to the whole second, or a clock
-// stepped back), when it is a nanosecond after the newest of them. Creation
-// order is then the order of CreatedAt, so a run handed back is listed before
+// the second the loop's clock reads, unless a run this checkout holds was
+// created in that same second, when it is a nanosecond after the newest of
+// them, still inside the second. Two runs minted in one second are then
+// listed in the order they started, so a run handed back is listed before
 // every run that follows it (superseded), whichever way the ids' random digits
-// fall (iss-2612121925217991).
+// fall (iss-2612121925217991). A run dated past the second (a clock that was
+// set ahead) moves nothing: the new run takes now, and no reader of its
+// creation (outages, liveness) inherits the misset date; only the misdated
+// run itself is out of order, as it always was.
 func createdAt(runs []State, now time.Time) time.Time {
+	at, next := now, now.Add(time.Second)
 	for _, r := range runs {
-		if !r.CreatedAt.Before(now) {
-			now = r.CreatedAt.Add(time.Nanosecond)
+		if !r.CreatedAt.Before(at) && r.CreatedAt.Before(next) {
+			at = r.CreatedAt.Add(time.Nanosecond)
 		}
 	}
-	return now
+	return at
 }
 
 // Resolve names the run a call addresses. An explicit id is checked for shape
