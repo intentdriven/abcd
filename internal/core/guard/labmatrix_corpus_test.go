@@ -154,6 +154,13 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"find @L@/state/matrix -name '*.json' | xargs perl -pi -e 's/a/b/'",
 		"find @L@/state/matrix -name '*.json' | xargs sed -i '' 's/a/b/'",
 		"find @L@/state/matrix -name '*.json' | xargs gsed -i 's/a/b/'",
+		// A reader whose output reaches a pipe as well as a file, or a
+		// descriptor or device that is no file.
+		"cat <<'EOF' > /tmp/f | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF",
+		"{ cat <<'EOF' > /dev/stdout\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat <<'EOF' >&1\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat <<'EOF' > /tmp/f > /dev/fd/1\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat <<'EOF' 1>/tmp/f \"x;\" | xargs -I{} cp /tmp/x {}\n@L@/state/matrix/r/run.json\nEOF\n}",
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
@@ -193,6 +200,10 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			"yq -i '.a = 1' config.yml",
 			"jq . a.json | sponge a.json",
 			"yq '.a' @L@/state/matrix/r/run.json",
+			"S=/tmp/s; cat > \"$S/s3.txt\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nsort \"$S/s3.txt\" | tee \"$OUT\"",
+			"D=/tmp/s; cat > $D/f2.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -c run $D/f2.txt | tee \"$OUT\"",
+			"cat <<'EOF' > /tmp/s/t.py\nL = \"@L@/state/matrix/r/run.json\"\nEOF\npython3 /tmp/s/t.py | tee \"$LOG\"",
+			"{ cat <<'EOF' > /tmp/notes.md; } && ls | wc -l > \"$OUT\"\n@L@/state/matrix/r/run.json\nEOF",
 		}))
 		wantLabBlock(t, reg, corpusLines([]string{
 			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
