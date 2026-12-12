@@ -330,6 +330,12 @@ the confirmed form of a recurrence stays the disposition's `recurs` citation.
 The match never refuses the ingest: a short finding, an unread record set or a
 refused configuration files the item unlinked and says why.
 
+The ingest, from a host's output or a provider's dispatch, writes records into the checkout, so it keeps the record writers' rule
+(iss-2612111035265445): in a repository's main checkout run by an agent's
+session, or one two or more live sessions started in, it backs off with exit
+**3** and nothing written, naming the command that makes a worktree to run it
+from.
+
 ## What this surface does not claim
 
 It never runs a reading on the host. It produces the input a reading would be

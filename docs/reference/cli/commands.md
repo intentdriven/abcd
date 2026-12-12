@@ -3049,11 +3049,14 @@ manifest hands it the shell tool, the question tool and the host's
 file-writing tools (Write, Edit, MultiEdit, NotebookEdit) and nothing else.
 A file one of those tools writes is not held to the registry: it is denied
 with the host's deny when it is the stop file or the setting naming where a
-stop is read (the person's own, by `abcd implement stop`), and when it lands
-in a main checkout two or more live sessions started in, with the refusal
-the record verbs give, naming the worktree store. The file's working tree
-is found by walking up to its .git,
-so a linked worktree, a checkout one session or none works in, a path in no
+stop is read (the person's own, by `abcd implement stop`), when it is a
+record (under a record family's folder) in a main checkout, whatever the
+count of live sessions there, since only an agent writes through these
+tools and an agent writes records only in a linked worktree, naming the
+worktree command, and when it lands in a main checkout two or more live
+sessions started in, with the refusal the record verbs give, naming the
+worktree store. The file's working tree is found by walking up to its .git,
+so a linked worktree, another file in a checkout one session or none works in, a path in no
 checkout, and a file in a checkout's own local tier (.abcd/.work.local/,
 which git ignores) are written silently. A file call naming no path, a
 relative path with no absolute session directory, or a count that cannot

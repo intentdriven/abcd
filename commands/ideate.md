@@ -328,6 +328,11 @@ Exit codes:
   refused because its decision has nowhere to land (run `ahoy install`), and a
   working directory with no repository above it — or one git will not answer
   for — is refused because there is no research store to address.
+- **3** — backed off, and **nothing was written**. A verdict always writes its
+  decision into the checkout, so the record writers' rule holds: in a
+  repository's main checkout run by an agent's session, or one two or more
+  live sessions started in, the record refuses, naming the command that makes
+  a worktree to run it from (iss-2612111035265445).
 
 ## After a verdict
 

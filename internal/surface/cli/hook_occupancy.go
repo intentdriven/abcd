@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/guard"
+	"github.com/intentdriven/abcd/internal/core/interview"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
@@ -72,14 +73,23 @@ func forgetOccupancy(in hookInput) {
 }
 
 // refuseSharedMainCheckout refuses a record write into root when root is a
-// main working tree that two or more live sessions started in
-// (iss-2610240859590333): a record written there lands under every one of
-// them, in the tree, the index and the indexes a peer regenerates. A linked
-// worktree is never refused, nor is a checkout one session or none works in,
-// so a person working alone is not held up. Exit 3 is abcd's "back off",
-// as a held reservation is. A count that cannot be made (no process table on
-// this platform) refuses nothing and says so.
+// main working tree and either an agent's session runs the writer
+// (iss-2612111035265445), whatever the count of live sessions there, or two
+// or more live sessions started in it (iss-2610240859590333): a record written
+// there lands under every one of them, in the tree, the index and the indexes
+// a peer regenerates, and agents and drains do all record writing in a linked
+// worktree (dcn-2612111200395493). A linked worktree is never refused. A
+// person's own hand use at a terminal, with no agent host's session marker and
+// no stage of a run set, is refused only where two or more live sessions
+// share the checkout, so a person working alone is not held up; no flag or
+// setting clears the refusal for a cooperating agent. An agent that clears its
+// own session markers is not told from a person (iss-2612111810450785). Exit 3 is abcd's "back off", as a
+// held reservation is. A count that cannot be made (no process table on this
+// platform) refuses nothing on its own and says so.
 func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
+	if err := RefuseAgentMainCheckout(root); err != nil {
+		return &exitError{Code: 3, Msg: verb + ": " + err.Error()}
+	}
 	m, ok := sessionNameMachine()
 	if !ok || m.Home == "" {
 		return nil
@@ -92,9 +102,52 @@ func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
 	case errors.As(err, &shared):
 		return &exitError{Code: 3, Msg: verb + ": " + shared.Error()}
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "%s: could not count the sessions working in this checkout (%s), so a shared main checkout is not refused this time\n",
-		verb, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	w := cmd.ErrOrStderr()
+	fmt.Fprintln(w, wholeField(summaryFrame(w, false), verb+": could not count the sessions working in this checkout ("+
+		fsutil.RedactHome(err.Error())+"), so a shared main checkout is not refused this time"))
 	return nil
+}
+
+// RefuseAgentMainCheckout is the record writers' judgement of an agent's
+// session (iss-2612111035265445): an *occupancy.AgentError when an agent host's
+// session marker or a stage of a run is set (agentOrStageMarker) and root is a
+// main working tree, nil otherwise. The index generator calls it too, so it
+// keeps the verbs' rule without a command of its own.
+func RefuseAgentMainCheckout(root string) error {
+	name, _ := agentOrStageMarker()
+	return occupancy.CheckAgent(root, name)
+}
+
+// interviewerOwnRecord reports whether this hook runs for the walled stage of a
+// planning interview (runner.StageRoleEnv names the planning interviewer)
+// and path is the one record that interview was launched on: a path its
+// stage declares (runner.StageDeclaredEnv), relative to the stage's working
+// tree, the first folder runner.StageWritesEnv names. A person starts the
+// interview, often from their own main checkout, and the interviewer's
+// contract is to edit that intent record after each answer, so the record
+// rule lets that one file through and no other (iss-2612111035265445).
+func interviewerOwnRecord(path string) bool {
+	if !stageActive() || os.Getenv(runner.StageRoleEnv) != interview.RolePlanningInterviewer {
+		return false
+	}
+	writes := filepath.SplitList(os.Getenv(runner.StageWritesEnv))
+	if len(writes) == 0 || !filepath.IsAbs(writes[0]) || !filepath.IsAbs(path) {
+		return false
+	}
+	got, err := os.Stat(path)
+	for _, d := range filepath.SplitList(os.Getenv(runner.StageDeclaredEnv)) {
+		if d == "" || filepath.IsAbs(d) {
+			continue
+		}
+		want := filepath.Join(writes[0], filepath.FromSlash(d))
+		if filepath.Clean(path) == want {
+			return true
+		}
+		if w, werr := os.Stat(want); err == nil && werr == nil && os.SameFile(got, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageFilesFromEnv is f reading a line as this hook's walled stage runs it; f as
@@ -482,7 +535,10 @@ func volumeReading(p string, b *readingBudget) (string, string) {
 // fileWriteGate is the guard hook's judgement of a file the host's own tools
 // are about to write (iss-2610280051498465): the record verbs refuse a main
 // checkout two or more live sessions share, and a file written there through
-// Write or Edit lands under all of them just the same. The file's working
+// Write or Edit lands under all of them just the same. A record's path, under
+// a record family's folder, in a main working tree is refused whatever the
+// count, since only an agent writes through these tools and an agent writes
+// records only in a linked worktree (iss-2612111035265445). The file's working
 // tree is found by walking up to its .git, with no git subprocess, and judged
 // by occupancy.Check, so a linked worktree, a checkout one session or none
 // works in, and a path in no checkout are allowed silently. A shared one is
@@ -564,6 +620,13 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 	}
 	if err := storeWriteRefusal(tool, readings...); err != nil {
 		return err
+	}
+	// Only an agent writes through the host's file tools, so a record's path in
+	// a main working tree is refused whatever the count of live sessions there,
+	// as the record verbs refuse an agent's session (iss-2612111035265445).
+	if err := occupancy.CheckRecordPath(path); err != nil && !interviewerOwnRecord(path) {
+		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a record in a main checkout): " +
+			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	m, ok := sessionNameMachine()
 	if !ok || m.Home == "" {

@@ -36,6 +36,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 )
 
 // abcdBin is the freshly-built binary under test, set once by TestMain.
@@ -67,6 +69,21 @@ func TestMain(m *testing.M) {
 	_ = check.Run()
 	cancel()
 	closeOut()
+
+	// No verb here runs as an agent's session: the record writers refuse an
+	// agent's write in a main working tree (iss-2612111035265445), and every
+	// scratch repository here is one, so a run from an agent host's shell
+	// would otherwise be refused where CI's is not. These are the agent hosts'
+	// session markers the binary reads, from the one list it reads them from,
+	// and every stage variable a run sets.
+	for _, name := range occupancy.AgentSessionMarkers {
+		os.Unsetenv(name)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ABCD_STAGE_") {
+			os.Unsetenv(k)
+		}
+	}
 
 	os.Exit(m.Run())
 }

@@ -111,7 +111,10 @@ shared tier `.abcd/work/` (naming ahoy's install, which lays it; the writer
 creates `decisions/` inside an existing tier and never the tier itself), and for
 a text with nothing slug-able in it. Both writes, a decision and an ADR, back off
 with exit **3** and nothing written in a main checkout two or more live sessions
-started in, and the refusal names the worktree store (iss-2610240859590333).
+started in, and the refusal names the worktree store (iss-2610240859590333), and
+so they do in any main checkout an agent's session runs them in (an agent host's
+session marker or a stage of a run set), whatever the count, the refusal naming
+the command that makes a worktree (iss-2612111035265445).
 
 ## Listing the decisions
 
@@ -221,7 +224,8 @@ refusal, and each carries its code: `decide/unknown-adr`, `decide/not-proposed`,
 `decide/no-acceptor` and `decide/malformed-adr`. A record that cannot be read or
 written is a fault at exit **1**. The JSON form emits `{ "id", "path", "status",
 "accepted_by", "accepted_at" }`. Like the two writes above, it backs off with
-exit **3** in a main checkout two or more live sessions started in.
+exit **3** in a main checkout two or more live sessions started in, or one an
+agent's session runs it in.
 
 An agent may run it as well as a person (the product thinker's ruling of
 2026-10-09, dcn-2610090000000001). The stamp names the checkout's git author,

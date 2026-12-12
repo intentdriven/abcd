@@ -59,7 +59,12 @@ func run() error {
 	}
 	// The generated regions are records too: the 2026-10-24 incident folded a
 	// peer's untracked draft into them from a shared main checkout
-	// (iss-2610240859590333). A count that cannot be made writes past.
+	// (iss-2610240859590333). A count that cannot be made writes past. An
+	// agent's session is refused a main working tree whatever the count
+	// (iss-2612111035265445).
+	if err := cli.RefuseAgentMainCheckout(root); err != nil {
+		return err
+	}
 	if m := sessionname.Live(); m.Home != "" {
 		var shared *occupancy.SharedError
 		if err := occupancy.Check(m.Home, root, m.ReadTable); errors.As(err, &shared) {

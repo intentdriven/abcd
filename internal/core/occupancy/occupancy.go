@@ -37,6 +37,8 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/abcdrepo"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/localtier"
@@ -586,4 +588,153 @@ func CheckPath(home, path string, readTable func() (sessionname.Table, error)) e
 		}
 	}
 	return failed
+}
+
+// worktreeCommand is the command that makes a worktree of one's own for the
+// repository whose working tree root is: abcd's own script in a source
+// checkout of abcd, whose plugin binary is stale by construction, and the
+// installed abcd anywhere else.
+func worktreeCommand(root string) string {
+	if abcdrepo.LooksLikeSourceTree(root) {
+		return "scripts/abcd.sh ahoy worktree add <name>"
+	}
+	return "abcd ahoy worktree add <name>"
+}
+
+// AgentSessionMarkers are the variables whose presence says an agent's session
+// runs a command, whoever's terminal it holds: a harness's own markers, and
+// those other agent hosts set for the commands they run. The record writers
+// read them (through the CLI's agent test), and every test harness that runs
+// a writer in a main-tree fixture clears them, from this one list. They filter
+// a cooperating agent's mistakes; an agent that clears them is not told apart
+// by any check a process can make.
+var AgentSessionMarkers = []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT",
+	"AI_AGENT", "OPENCODE", "GEMINI_CLI", "CODEX_SANDBOX", "CURSOR_AGENT"}
+
+// AgentError is the refusal of an agent session's record write into a main
+// working tree, whatever the count of live sessions there
+// (iss-2612111035265445, dcn-2612111200395493): agents and drains do all
+// record writing in a linked worktree. Marker names the variable that says an
+// agent's session runs the writer, "" for a write through the host's own file
+// tools, which only an agent makes; Record is the record's path under the
+// working tree, "" for a verb, which names no one file before it writes.
+type AgentError struct {
+	Marker  string
+	Record  string
+	Command string
+}
+
+func (e *AgentError) Error() string {
+	who := "an agent's session makes this write"
+	if e.Marker != "" {
+		who = "an agent's session runs this (" + e.Marker + " is set)"
+	}
+	what := ""
+	if e.Record != "" {
+		what = ", and " + e.Record + " is a record in one"
+	}
+	then := "run this from the path it prints"
+	if e.Record != "" {
+		then = "write the record there"
+	}
+	return who + ", and an agent writes records only in a linked worktree, never in a repository's main checkout" + what +
+		" (dcn-2612111200395493). Make a worktree of your own with `" + e.Command +
+		"` and " + then + ". Nothing was written."
+}
+
+// personsMainTree reports whether root, a working-tree top, is a main working
+// tree a person works in: a main working tree that is not a lab's snapshot. A
+// lab's snapshot is a standalone clone under the lab store
+// (~/.abcd.noindex/lab/), made for an agent to probe a pinned build in, and is
+// not the person's checkout (dcn-2612111810220872).
+func personsMainTree(root string) bool {
+	return mainWorkingTree(root) && !inLabStore(root)
+}
+
+// inLabStore reports whether root lies under the lab store of the account's
+// home, symlinks resolved on both sides.
+func inLabStore(root string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return false
+	}
+	rel, err := filepath.Rel(canonical(abcdhome.Path(home, "lab")), canonical(root))
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// CheckAgent is the judgement every record writer makes for an agent's
+// session before it writes into root: an *AgentError when root is a person's
+// main working tree, nil when it is a linked worktree, a lab's snapshot or no
+// checkout. marker is the variable that says an agent runs the writer; "" is
+// a person's own hand use, which is never refused here, so a person working
+// alone is never held up.
+func CheckAgent(root, marker string) error {
+	if marker == "" || !personsMainTree(root) {
+		return nil
+	}
+	return &AgentError{Marker: marker, Command: worktreeCommand(root)}
+}
+
+// CheckRecordPath is the judgement of a file the host's own tools are about
+// to write, which only an agent writes: an *AgentError when, on either
+// reading CheckPath takes of the path, it lands under a record family's
+// folder (recordid.FamilyRootDirs) in a person's main working tree, new or
+// tracked, whatever the count of live sessions there. A family's folder is
+// matched by identity where it exists (os.SameFile) and otherwise by each
+// path component folded rune by rune, so no spelling a case-insensitive
+// volume resolves to the folder (a long s for an s, a Kelvin sign for a k)
+// passes. A relative path and one in no checkout are nil.
+func CheckRecordPath(path string) error {
+	if !filepath.IsAbs(path) {
+		return nil
+	}
+	readings := []string{landing(filepath.Clean(path))}
+	if raw := landing(path); raw != readings[0] {
+		readings = append(readings, raw)
+	}
+	for _, at := range readings {
+		root, ok := treeAt(at)
+		if !ok || !personsMainTree(root) {
+			continue
+		}
+		rel, err := filepath.Rel(root, at)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		for _, dir := range recordid.FamilyRootDirs() {
+			if underFamily(root, parts, dir) {
+				return &AgentError{Record: filepath.ToSlash(rel), Command: worktreeCommand(root)}
+			}
+		}
+	}
+	return nil
+}
+
+// underFamily reports whether the path parts, relative to the working tree
+// root, lie at or under the family folder dir (slash-separated): each of
+// dir's components matches the part at its place folded rune by rune
+// (strings.EqualFold, which folds a long s to s and a Kelvin sign to k), or
+// the leading parts name the very folder root/dir names.
+func underFamily(root string, parts []string, dir string) bool {
+	want := strings.Split(dir, "/")
+	if len(parts) < len(want) {
+		return false
+	}
+	folded := true
+	for i, w := range want {
+		if !strings.EqualFold(parts[i], w) {
+			folded = false
+			break
+		}
+	}
+	if folded {
+		return true
+	}
+	fam, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir)))
+	if err != nil {
+		return false
+	}
+	got, err := os.Stat(filepath.Join(append([]string{root}, parts[:len(want)]...)...))
+	return err == nil && os.SameFile(fam, got)
 }

@@ -342,7 +342,13 @@ check for a reason other than its absence. Migration takes no input to refuse,
 so past the refusal outside a git checkout every verb shares (§ 2), each of its
 failures is a fault. Exit 3 is the back-off code: in a main checkout two or
 more live sessions started in, every write is refused with nothing written, and
-the refusal names the worktree store (iss-2610240859590333). That covers the
+the refusal names the worktree store (iss-2610240859590333); in a main checkout
+an agent's session runs the verb in (an agent host's session marker or a stage
+of a run set), whatever the count of live sessions there, every write is
+refused the same way and the refusal names the command that makes a worktree,
+since agents and drains do all record writing in a linked worktree
+(iss-2612111035265445, dcn-2612111200395493). A person typing at a terminal,
+with no such marker set, is held only to the count. That covers the
 capture itself, resolving, marking wontfix, promoting, deferring, linking, a
 remedy, a migration's applied run and each reading-ledger write. A session count
 that cannot be made refuses nothing and says so on stderr.

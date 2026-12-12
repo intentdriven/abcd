@@ -403,11 +403,17 @@ read, `~/.abcd.noindex/config.json`, or a working copy's
 `.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
 `abcd checklist` verbs write those); on a drive's stage, when it lies outside
 what the stage may write; when the guard cannot read its path to the end; and
-when it lands in a main checkout two or more live sessions started in, with the
-refusal the record verbs give, naming the worktree store (iss-2610280051498465).
+when it is a record, under a record family's folder (`.abcd/work/issues/`,
+`.abcd/work/decisions/`, `.abcd/development/intents/`, `.abcd/development/specs/`
+or `.abcd/development/decisions/adrs/`), new or tracked, in a main checkout,
+whatever the count of live sessions there: only an agent writes through these
+tools, and an agent writes records only in a linked worktree, so the deny names
+`abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
+main checkout two or more live sessions started in, with the refusal the record
+verbs give, naming the worktree store (iss-2610280051498465).
 The file's working tree is found by walking up to its `.git`, with no git
-subprocess, so otherwise a linked worktree, a checkout one session or none works
-in, a path in no checkout, and the rest of a checkout's own local tier
+subprocess, so otherwise a linked worktree, another file in a checkout one
+session or none works in, a path in no checkout, and the rest of a checkout's own local tier
 (`.abcd/.work.local/`, which git ignores) are written silently. A file call
 naming no path, a relative path with no absolute session directory, or a count
 that cannot be made, lets the write run and warns loudly, except on a drive's

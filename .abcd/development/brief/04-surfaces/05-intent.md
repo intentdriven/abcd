@@ -37,15 +37,18 @@ front door leaves behind, reported to the person standing over it rather than
 stepped over in silence. The note states what is there; moving a record is a
 judgement no verb makes.
 
-**A write in a shared main checkout backs off.** Every `intent` verb that
-writes a record (the create, plan, link, edge, hold, unhold, target and
-reclassify verbs, the readiness gate with grounds, a condition disposition, the
-audit's emit and its owed drain, audit ingest, consistency ingest and the
-interview) exits **3**, writing nothing and naming the command, when the
-checkout is a main working tree two or more live sessions started in; the
-caller works from a worktree of its own in the machine-scoped store instead. A
-linked worktree, a checkout one session or none works in, and every read are
-never refused.
+**A write in a shared main checkout, or an agent's in any main checkout, backs
+off.** Every `intent` verb that writes a record (the create, plan, link, edge,
+hold, unhold, target and reclassify verbs, the readiness gate with grounds, a
+condition disposition, the audit's emit and its owed drain, audit ingest,
+consistency ingest and the interview) exits **3**, writing nothing and naming
+the command, when the checkout is a main working tree two or more live sessions
+started in, or a main working tree an agent's session runs the verb in (an
+agent host's session marker or a stage of a run set), whatever the count
+(iss-2612111035265445); the caller works from a worktree of its own in the
+machine-scoped store instead, made with the worktree command it names. A
+linked worktree, a person's own hand use in a checkout one session or none
+works in, and every read are never refused.
 
 ## Sub-verbs
 

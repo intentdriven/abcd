@@ -339,6 +339,9 @@ func newInboxCommand(asJSON *bool) *cobra.Command {
 			// The filing-time match (itd-2609212137116617), configured as the
 			// capture verb's is and never a refusal.
 			mc, matchRefused := resolveMatch(cmd.ErrOrStderr(), "inbox promote", ledger)
+			if err := refuseSharedMainCheckout(cmd, "abcd inbox promote", ledger); err != nil {
+				return err
+			}
 			p, err := report.Promote(ledger, args[0], mc)
 			if err != nil {
 				return reportRefusal("inbox promote", err, "nothing written")

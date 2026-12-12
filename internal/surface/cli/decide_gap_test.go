@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -165,41 +166,83 @@ func TestDecideFileTakesRepositoryPathsOnly(t *testing.T) {
 // the checkout carries the run, its intent and the agent (the host session
 // here); one recorded in the run's lane worktree carries the lane as its
 // agent; one recorded with no run carries none.
+//
+// The host session marker is set, so every recording is an agent's, and the
+// record writers refuse an agent's write in a main working tree
+// (dcn-2612111200395493): each decision here is recorded from a linked
+// worktree of the fixture, never from its main checkout.
 func TestDecideStampsTheRunAndIntent(t *testing.T) {
-	repo := buildRepo(t)
-	repo.Write(".abcd/work/CONTEXT.md", "# Context\n")
-	repo.Write("AGENTS.md", "# AGENTS.md\n\n- Run make check.\n")
-	repo.Commit("tiers")
+	// A run live in a linked worktree stamps a decision recorded there; the
+	// run is started in that worktree, since a run's state is the local tier
+	// of the checkout that started it.
+	repo := stampRepo(t)
 	t.Setenv(hostSessionIDEnv, "s-decide-7f3a")
+	t.Chdir(stampWorktree(t, repo, "decide-here"))
 
 	none := decideJSON(t, "Before any run")
 	if none.Run != "" || none.Intent != "" || none.Agent != "" {
 		t.Errorf("a decision with no run live was stamped: %+v", none)
 	}
 
+	start := startBuild(t)
+	d := decideJSON(t, "Inside the run")
+	if d.Run != start || d.Intent != "itd-10" || d.Agent != "s-decide-7f3a" {
+		t.Errorf("the decision was not stamped from the live run: %+v (run %s)", d, start)
+	}
+
+	// A lane names its run from the main checkout that started it, so this
+	// case starts the run in a second fixture's main checkout (starting a run
+	// is no record write) and records only in the lane's linked worktree.
+	repo = stampRepo(t)
+	start = startBuild(t)
+	if res := mustStep(t, "implement", "step", "--json"); res.PerformedStage != "worktree" {
+		t.Fatalf("step = %+v, want worktree", res)
+	}
+	st, err := loop.ReadState(repo.Root(), start)
+	if err != nil || len(st.Lanes) == 0 || st.Lanes[0].Worktree == "" {
+		t.Fatalf("the run has no lane worktree: %v %+v", err, st.Lanes)
+	}
+	t.Chdir(st.Lanes[0].Worktree)
+	lane := decideJSON(t, "Inside the lane")
+	if lane.Run != start || lane.Intent != "itd-10" || lane.Agent != st.Lanes[0].ID {
+		t.Errorf("the lane's decision was not stamped with its run, intent and lane: %+v", lane)
+	}
+}
+
+// stampRepo is buildRepo with the shared tier and an AGENTS.md committed,
+// chdir'd into its main checkout.
+func stampRepo(t *testing.T) *gittest.Repo {
+	t.Helper()
+	repo := buildRepo(t)
+	repo.Write(".abcd/work/CONTEXT.md", "# Context\n")
+	repo.Write("AGENTS.md", "# AGENTS.md\n\n- Run make check.\n")
+	repo.Commit("tiers")
+	return repo
+}
+
+// stampWorktree adds a linked worktree of repo on a branch of its own, with
+// the local tier made, and returns its path.
+func stampWorktree(t *testing.T, repo *gittest.Repo, name string) string {
+	t.Helper()
+	wt := filepath.Join(t.TempDir(), name)
+	repo.Git("worktree", "add", "-q", "-b", name, wt)
+	if err := os.MkdirAll(filepath.Join(wt, ".abcd", ".work.local"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return wt
+}
+
+// startBuild starts the build of itd-10 in the working directory and returns
+// its run.
+func startBuild(t *testing.T) string {
+	t.Helper()
 	var start struct {
 		RunID string `json:"run_id"`
 	}
 	if err := json.Unmarshal([]byte(mustImplement(t, "build", "itd-10", "--json")), &start); err != nil || start.RunID == "" {
 		t.Fatalf("start: %v %+v", err, start)
 	}
-	d := decideJSON(t, "Inside the run")
-	if d.Run != start.RunID || d.Intent != "itd-10" || d.Agent != "s-decide-7f3a" {
-		t.Errorf("the decision was not stamped from the live run: %+v (run %s)", d, start.RunID)
-	}
-
-	if res := mustStep(t, "implement", "step", "--json"); res.PerformedStage != "worktree" {
-		t.Fatalf("step = %+v, want worktree", res)
-	}
-	st, err := loop.ReadState(repo.Root(), start.RunID)
-	if err != nil || len(st.Lanes) == 0 || st.Lanes[0].Worktree == "" {
-		t.Fatalf("the run has no lane worktree: %v %+v", err, st.Lanes)
-	}
-	t.Chdir(st.Lanes[0].Worktree)
-	lane := decideJSON(t, "Inside the lane")
-	if lane.Run != start.RunID || lane.Intent != "itd-10" || lane.Agent != st.Lanes[0].ID {
-		t.Errorf("the lane's decision was not stamped with its run, intent and lane: %+v", lane)
-	}
+	return start.RunID
 }
 
 // TestDecideMarksDecisionsTakenOnAuto: with facilitator.mode auto on the
