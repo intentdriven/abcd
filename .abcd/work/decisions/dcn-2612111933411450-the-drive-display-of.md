@@ -1,0 +1,10 @@
+---
+id: dcn-2612111933411450
+slug: the-drive-display-of
+date: 2026-12-11
+door: two-way
+risk: low
+reverse: "A decision restoring any of decisions 3, 5 or 6 of itd-2611150636498012 as given on 25 Nov; each changes one function of the drive."
+on_auto: true
+---
+2026-12-11 — The drive display of itd-2611150636498012 follows the approved display mock, version 2, wherever it differs from the planning rulings of 25 Nov, decided by the technical facilitator on auto. This confirms the person's own ruling of 2 Dec (dcn-2612022147121907), which the intent already carries under each decision, so no record changes. The three differences. Decision 3 let the menu show detail but never act on the run; the mock lets the stop question stop the drive now and withdraw a stop set for after the lane in hand, while the windows and the full-screen view still act on nothing and setting a lane aside or holding new lanes stay off the keys. Decision 5 built nothing extra in the terminal and left accessibility to the future app; the mock builds a high-contrast look and a plain look that keeps the keys and writes one line per change without redrawing, and a pipe still gets plain lines and reads no key. Decision 6 made the first interrupt stop after the lane; where the drive reads keys the first Ctrl-C now opens the stop question and sets nothing and a second within two seconds stops now, and where it reads no key (a pipe, headless) the answer of 25 Nov stands. This confirmation holds as amended on main since: the 8 Dec board (dcn-2612080855587672) stands wherever it differs from mock version 2, the plain look now reads no key either (decision 15, dcn-2612111606591165), and the windows and the full-screen view moved to itd-2612111629101711. Grounds: the person approved the mock after trying it in three terminals and asked for it to be built, which is later and more specific than the interview answers it replaces; the costs those answers named, a third way of drawing to build and test and a first Ctrl-C nobody answers leaving the drive running, are accepted. Reverse by a decision restoring any of the three as given on 25 Nov.
