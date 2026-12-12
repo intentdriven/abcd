@@ -185,7 +185,7 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"gawk --i=inplace '{print}' @L@/state/matrix/r/run.json",
 		"yq -y --in-place '.a = 1' @L@/state/matrix/r/run.json",
 		// A reader other than cat, a reader that prints to standard error,
-		// a cat a function on the line shadows, and a quoted target that
+		// a cat the line itself redefines, and a quoted target that
 		// holds a substitution, a backtick, a `>` or a value alone.
 		"{ time tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
 		"{ ! tee /dev/stderr <<'EOF' > /tmp/log\n@L@/state/matrix/r/run.json\nEOF\n} 2>&1 | xargs -I{} cp /tmp/x {}",
@@ -201,6 +201,18 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"{ cat > \"`echo /dev/stdout`\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat > \"a>/dev/stdout\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat > \"$X\" <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		// A cat the line itself redefines, under any spelling of the
+		// definition, and a target a shell expands at its first byte or
+		// reads a modifier in.
+		"cat () { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"cat ( ) { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"function cat() { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"cat() { xargs -I{} cp /tmp/x {}; }\ncat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"cat <<'EOF' > /tmp/f; cat() { xargs -I{} cp /tmp/x {}; }\n@L@/state/matrix/r/run.json\nEOF",
+		"if true; then function cat { xargs -I{} cp /tmp/x {}; }; fi; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"{ cat > ~/../../dev/stdout <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat > =cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
+		"{ cat > $X:s/a/t <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 	})
 	for _, reg := range regs {
 		wantLabBlock(t, reg, lines)
@@ -258,6 +270,23 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			"D=/tmp/s; cat > $D/f2.txt <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -c run $D/f2.txt | tee \"$OUT\"",
 			"cat <<'EOF' > /tmp/s/t.py\nL = \"@L@/state/matrix/r/run.json\"\nEOF\npython3 /tmp/s/t.py | tee \"$LOG\"",
 			"cat > notes.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | wc -l > \"$OUT\"",
+			// A note to a home path or a name holding plain bytes, and a
+			// line naming a function without redefining cat.
+			"cat > ~/notes/x.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/notes-2026:12.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/a+b.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/x@y.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/n_1,2.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/n=1.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/50%.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat <<'EOF' > ~/x.md\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -n function foo.go | tee \"$LOG\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngrep -rn function src | head > \"$OUT\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngit diff --function-context | tee \"$LOG\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls src/function/ | tee \"$LOG\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngo doc function | tee \"$LOG\"",
+			"names=(); cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"log() { echo \"$1\"; }; cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
 		}))
 		wantLabBlock(t, reg, corpusLines([]string{
 			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
