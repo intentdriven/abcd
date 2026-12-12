@@ -452,8 +452,9 @@ tree, and outside a checkout they exit 2 with nothing read and nothing written.
   rewrite and write it would make, changing nothing; the close then refuses
   (exit 2, `dry-run/required`) unless that dry run ran within the last 30
   minutes over the same HEAD and the same files. In a main checkout two or more
-  live sessions started in, the close refuses (exit 3) and names the worktree
-  store.
+  live sessions started in, or one an agent's session runs it in whatever the
+  count (iss-2612111035265445), the close refuses (exit 3) and names the
+  worktree store or the worktree command.
 - **The close is gated first.** The close asks issue-drift's question of every
   intent it would ship, before anything moves: an issue its `related_issues`
   names that is not in `resolved/` exits 1, naming each one and the ways out

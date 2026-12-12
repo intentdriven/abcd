@@ -89,6 +89,9 @@ func newIdeateCommand(asJSON *bool) *cobra.Command {
 				}
 				return renderDryRun(cmd.OutOrStdout(), *asJSON, "abcd ideate record", plan.Result, plan.Plan, nil)
 			}
+			if err := refuseSharedMainCheckout(cmd, "abcd ideate record", repoRoot); err != nil {
+				return err
+			}
 			res, err := ideate.Record(repoRoot, args[0], store, raw, time.Now())
 			if err != nil {
 				return refused(2, refusal.IdeateInvalidVerdict, "ideate record: "+scrubPaths(err))

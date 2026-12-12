@@ -1118,8 +1118,16 @@ does not answer keep the bundle forming; a drain that ends, or a drive that
 lets go, releases every forming hold with no tombstone. A member the lane's
 receipt hands back alone is routed as a lane's hand-back of its kind, a pull
 request closed unmerged hands back every issue the lane still holds as
-`closed`, and a merged one finishes every member. `abcd build <member-id>` in
-the copy that holds the bundle resumes the bundle's run and names its lead.
+`closed`, and a merged one finishes every member. A lane holding members
+that is handed back as a whole for any other reason (its fix rounds spent or
+stuck, among them) publishes no tombstone: the step releases every issue the
+lane still holds plainly, and the drain splits the bundle, taking each of
+those issues up again in the drain order as a lane of one issue that this
+drain never bundles again. Every judgement is kept, so none is asked again,
+and an issue another copy reserves before its take-up is passed over as held.
+A lane whose receipt hands every issue back is routed, not split.
+`abcd build <member-id>` in the copy that holds the bundle resumes the
+bundle's run and names its lead.
 With the default of 1, every lane takes one issue.
 
 ## Loosened floors
@@ -1420,7 +1428,9 @@ what it did in `next`:
   handed back instead, the step that hands it back pushes the tombstone,
   publishing the hand-back with its kind (`unachievable` for a lane stopped
   after its fix rounds), and the route's `wrote` says so as the drain routes
-  the hand-back; a tombstone
+  the hand-back (a lane holding a bundle's members releases its issues
+  plainly instead, unless its pull request closed unmerged, and the drain
+  splits it, as under "Bundles" above); a tombstone
   that step could not push (`origin` not answering) the drain pushes then. Without `origin` there
   is nowhere to reserve, and nothing is.
 - **It opens a lane.** The next eligible issue in the order, once judged `no`
@@ -1451,7 +1461,9 @@ what it did in `next`:
   afresh, and the quiet after the last refusal never counts), the next drain
   hands the lane, one `abcd drain --drive` is driving included,
   back as `stuck`, naming the refusal, releases its reservation with a
-  tombstone marking it `stuck`, and takes up the next issue in the same move.
+  tombstone marking it `stuck` (a lane holding a bundle's members releases
+  each issue plainly instead, and the drain splits it, as under "Bundles"
+  above), and takes up the next issue in the same move.
   A refusal that cannot change hands the lane back at once: its issue finished
   at the lane's base or on `origin`'s default branch, its reservation now
   another person's, or its sync's merge conflicting in a file not declared
@@ -1924,7 +1936,14 @@ a flagged decision: those are a person's.
   a repository `drain.in_work_max` outside 1 to 10 and a machine one at all;
   a drain state it cannot read as its own is refused,
   naming the file. Another drain moving in the checkout exits 3: back off and
-  retry. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
+  retry. A bare move run by an agent's session in a repository's main checkout,
+  or by anyone in one two or more live sessions started in, exits 3 before it
+  reads or writes anything, as every record writer does: a move writes records
+  in the checkout (the notes it takes in become draft intents and marked
+  issues), and agents and drains do all record writing in a linked worktree
+  (iss-2612111035265445). Run the move from a worktree of your own, made with
+  the command the refusal names; a drive, which a person types, is not judged
+  by it. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
   `--unskip`, and so do `--list` and `--show`.
 - `--list` with `--show`, a `--show` naming no kind (the refusal lists the

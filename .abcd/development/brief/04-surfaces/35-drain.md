@@ -243,8 +243,8 @@ repository's file is whatever its last committer wrote and the cap bounds how
 many of the person's own reservations one lane holds. A repository figure
 above the cap is ignored and named, in the dry run's `bundle_max_ignored` and
 in the move that starts a drain. The default is 1 for
-now, so a drain bundles only where a person sets the key; it rises once a
-failed bundle can be split and the drain's figures exist. The namespace is
+now, so a drain bundles only where a person sets the key; it rises once the
+drain's figures exist. The namespace is
 claimed, so a misspelt key is refused naming the file that holds it, as 0 and
 11 are. The cap is read once, when a drain starts, and kept on the drain's
 state as `bundle_max` with its layer and origin, as the pace is; a running
@@ -2067,7 +2067,11 @@ records, naming both, and a store or record that cannot be read safely. The run
 also refuses a checkout without the local tier, a cap that is not a whole
 number, a cap other than the one a drain in progress began with, and a
 drain state it cannot read as its own; another drain moving in the checkout is
-a contention (exit 3). It refuses a judgement's answer when the drain awaits
+a contention (exit 3). A bare move run by an agent's session in a repository's
+main checkout, or by anyone in one two or more live sessions started in, backs
+off with exit 3 before it reads or writes anything, since the notes it takes in
+become draft intents and marked issues there (iss-2612111035265445); a drive,
+which a person types, is not judged by it. It refuses a judgement's answer when the drain awaits
 none, when it is given at another path than the one the request names, when it
 cannot be read or is not exactly the request's shape, and when the remedy it
 judges has been rewritten since; each refusal writes nothing. It refuses a

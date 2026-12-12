@@ -106,6 +106,11 @@ context.
 "${CLAUDE_PLUGIN_ROOT}/abcd" scribe ingest --scribe-json ./scribe-output.json --dispositions ./dispositions.md --json
 ```
 
+The ingest writes records into the checkout, so it keeps the record writers'
+rule: in a repository's main checkout run by an agent's session, or one two or
+more live sessions started in, it backs off with exit 3 and nothing written,
+naming the command that makes a worktree to run it from (iss-2612111035265445).
+
 **Practise before it counts.** Add `--dry-run` to make every check below and
 write nothing: it prints each record the capture verbs would write, its id
 shown as `<id>`, and the manifest it would promote, or the real run's refusal

@@ -7,9 +7,9 @@ import (
 )
 
 // Release is the one build of a tool abcd installs, fixed in abcd's own
-// release (brief invariant 7: "provisioning fetches only a manifest-named,
-// pinned, checksum-verified artifact. No version-discovery request exists
-// anywhere in abcd"). Every field is compiled in: the download URL is spelled
+// release (brief invariant 7: provisioning fetches only a manifest-named,
+// pinned, checksum-verified artifact, and never discovers a version). Every
+// field is compiled in: the download URL is spelled
 // out in full, the asset's sha256 is pinned beside it, and nothing about it is
 // read from the network, a flag, a repository file or the environment. A tool
 // therefore updates only when abcd does (dcn-2610240845548776, and the

@@ -75,6 +75,14 @@ block into the file the probe named — **never** foreign prose, only the canoni
 block, and never through a link. Summarise the result: `written` / `unchanged`, the per-`families` counts,
 and the `marker` action.
 
+`from` writes records into the target's main checkout even when an agent's
+session runs it. Every other record writer refuses an agent's session there
+(iss-2612111035265445); embark is exempt, because unpacking a lifeboat into a
+target repository is the adoption act the person asks for, often through an
+agent, and the target is by its nature that repository's main checkout
+(dcn-2612111810228277). The probe and the all-or-nothing conflict refusal
+still hold.
+
 ## Predecessor lessons (the press-release interview)
 
 When the lifeboat carries release retrospectives (`retrospectives/<release-tag>/README.md`,

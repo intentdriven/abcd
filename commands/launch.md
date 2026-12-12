@@ -996,6 +996,13 @@ ignored. The whole verdict is on the cut's `findings` JSON key.
    it was written. Downgrading a finding to get past the gate is the failure the
    gate exists to catch, and the record's history shows the edit.
 
+Routes 2 and 3 write records, so a cutting session run by an agent makes them
+from a worktree of its own and lands them before the cut, never on the default
+branch in the main checkout: there `capture wontfix` and `capture defer` refuse
+an agent's session with exit 3 and name the command that makes a worktree, as
+every record writer does (iss-2612111035265445). The cut then reads the
+records from the default branch once they have landed.
+
 Never delete the record to clear the gate — the cut refuses under
 `deleted-finding` when you do — and never hand-edit `CHANGELOG.md` to route
 around a refusal.

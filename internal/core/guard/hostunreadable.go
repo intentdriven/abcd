@@ -37,6 +37,41 @@ import "strings"
 // shell, so the guard refuses the form wherever a shell expands it and names
 // `$(…)` in its place. It is refused at the `${` itself, read as bash reads
 // it past a backslash-newline, and none of its body is read for that.
+//
+// A second such shape is an ANSI-C string, `$'…'`, one of whose escapes
+// decodes to NUL (`\0`, `\x00`, `\u0000`, `\U00000000`). bash ends
+// the string at the NUL and goes on with the word after the closing quote;
+// zsh keeps the NUL in the word, and a command it runs receives the word cut
+// at the NUL: `/bin/echo /$'\0'tmp` prints `/tmp` in bash and `/` in zsh. No
+// prefix tells it: the tokenizer reports it as it decodes the string
+// (decodeAnsiCQuote), in a word, a redirection's target and a parameter's
+// default, and the refusal names the word without the escape.
+//
+// A NUL that ends its word is refused as well. An external command does
+// receive the same bytes from both shells there, since its argument ends at
+// the NUL, but zsh keeps the NUL in its own copy of the word: a builtin sees
+// it (`echo x$'\0'` prints the NUL in zsh), and a parameter assigned it holds
+// it, so `v=$'\0'; echo "$v"x` hands on `x` in bash and an empty word in zsh.
+// The guard reads a parameter's value from the line, so it would judge the
+// bash word, and the two shells do not agree.
+//
+// A third is an ANSI-C string holding any escape off the list bash 5.3, bash
+// 3.2 and zsh 5.9 all decode alike in every locale (ansiCEscapeAlike):
+// `\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, and an
+// octal or `\x` escape whose value is below 0x80. The guard accepts only what
+// it can show the shells read alike, rather than listing what they read apart
+// (dcn-2612111827590586, corrected by dcn-2612111956572203, widening
+// dcn-2612100107381500 and dcn-2612100008022246): bash decodes `\cX` to a
+// control byte where zsh keeps `cX`, zsh decodes an unknown escape such as
+// `\-` to its character where bash keeps the backslash, zsh reads `\x` with no
+// digit as a NUL, bash alone reads `\x{2d}`, bash 3.2 keeps every `\u` and
+// `\U` as text, and a byte of 0x80 or more reads by the locale. It is told the
+// same way, and refused under an id of its own rather than the NUL's: the two
+// differ in the form to write instead (the character itself or printf's
+// octal escape here, the word without the escape there), and one id would
+// name a single rewrite for both. A `\c@` is refused under this id, since
+// zsh never decodes it to a NUL; any other escape off the list whose value
+// bash reads as a NUL (`\u0`) is refused as a NUL.
 
 // hostUnreadableEntryID is the reserved id the refusal is reported under. No
 // registry entry may claim it.
@@ -49,6 +84,38 @@ const familyHostUnreadable = "host-unreadable shape"
 const braceSubstitutionEntryID = "brace-command-substitution"
 
 const familyBraceSubstitution = "brace command substitution"
+
+// ansiCNulEntryID is the reserved id an ANSI-C string whose escape decodes a
+// NUL is refused under. No registry entry may claim it.
+const ansiCNulEntryID = "ansi-c-decoded-nul"
+
+const familyAnsiCNul = "ANSI-C string decoding a NUL"
+
+// ansiCControlEntryID is the reserved id an ANSI-C string holding an escape
+// off the list both shells decode alike is refused under. No registry entry
+// may claim it.
+const ansiCControlEntryID = "ansi-c-control-escape"
+
+const familyAnsiCControl = "ANSI-C string with an escape the shells decode apart"
+
+// pidQuoteEntryID is the reserved id a quote straight after `$$` is refused
+// under (pidQuoteAt). No registry entry may claim it.
+const pidQuoteEntryID = "pid-before-quote"
+
+const familyPidQuote = "quote straight after the shell's pid"
+
+// ansiCKind is what decodeAnsiCQuote found in an ANSI-C string that bash and
+// zsh read differently.
+type ansiCKind int
+
+const (
+	ansiCPlain ansiCKind = iota
+	ansiCNul
+	ansiCControl
+	// ansiCPidQuote is a `'` straight after `$$` (pidQuoteAt), which the
+	// shells read as a plain string or as an ANSI-C one by shell and place.
+	ansiCPidQuote
+)
 
 // hostUnreadableShape is one shape the guard refuses where a shell expands it.
 type hostUnreadableShape struct {
@@ -68,8 +135,13 @@ type hostUnreadableShape struct {
 	// id, when set, is the reserved id of a shape refused on grounds of its
 	// own, which why gives, in place of the host's checker's: the words that
 	// follow name in the refusal. Such a shape is looked for in a script the
-	// line runs as well (ownGroundsShapeSignals).
-	id, why string
+	// line runs as well (ownGroundsShapeSignals). family is its refusal's
+	// family.
+	id, why, family string
+	// decoded, when set, marks the shape the tokenizer tells as it decodes
+	// an ANSI-C string (ansiCShape), which has no prefix; hostUnreadableIn
+	// passes it by.
+	decoded ansiCKind
 }
 
 // label is the shape's form as a refusal quotes it.
@@ -112,7 +184,82 @@ var hostUnreadableShapes = []hostUnreadableShape{
 		posix:   "`$(…)`, which runs the same commands in every shell",
 		example: `echo "${ date; }"`,
 		id:      braceSubstitutionEntryID,
+		family:  familyBraceSubstitution,
 		why:     "runs its body as commands only in bash 5.3, ksh93 and mksh; every other shell refuses it as a bad substitution."},
+	{decoded: ansiCNul, form: "$'…'", name: "`$'…'` string whose escape decodes to NUL (`\\0`, `\\x00`, `\\u0000`)",
+		posix:   "the word without the escape, which bash and zsh read alike (`''` for an empty delimiter, as in `read -d ''`)",
+		example: `/bin/echo /$'\0'tmp/scratch`,
+		id:      ansiCNulEntryID,
+		family:  familyAnsiCNul,
+		why: "is read differently by bash, which ends the string at the NUL and goes on with the word after the closing quote, " +
+			"and by zsh, which keeps the NUL in the word, so a command it runs receives the word cut at the NUL."},
+	{decoded: ansiCControl, form: "$'…'", name: "`$'…'` string with an escape off the list bash and zsh decode alike (such as `\\cX`, `\\-` or `\\u…`)",
+		posix: "the character itself where the escape stands for one (`-` for `\\-`, a non-ASCII character as itself), or `printf` with an octal escape " +
+			"for a control byte (`printf '\\001'` for `\\cA`), which reads the same in both shells",
+		example: `/bin/echo /$'\cA'tmp`,
+		id:      ansiCControlEntryID,
+		family:  familyAnsiCControl,
+		why: "may be read differently by bash and zsh: the escapes both decode alike in every locale are `\\a \\b \\e \\E \\f \\n \\r \\t \\v`, " +
+			"an escaped backslash, quote or `?`, and an octal or `\\x` escape below 0x80, " +
+			"and any other (`\\cX`, an unknown one such as `\\-`, `\\x` with no digit, `\\u` and `\\U`, a byte of 0x80 or more) " +
+			"is decoded by one shell and kept, cut at a NUL or read by the locale in another, so the shells hand on different words."},
+	{decoded: ansiCPidQuote, form: "$$'…'", name: "quote straight after `$$`, the shell's pid,",
+		posix:   "`\"$$\"'…'`, the pid in double quotes and then the string, which every shell reads alike",
+		example: `/bin/echo $$'x'`,
+		id:      pidQuoteEntryID,
+		family:  familyPidQuote,
+		why: "is read differently by the shells: bash 5.3 reads the pid and then a plain single-quoted string, " +
+			"zsh 5.9 the pid and then an ANSI-C string, whose `\\'` does not end it, and bash 3.2 one or the other by where it stands, " +
+			"so text one shell reads as quoted another runs as commands."},
+}
+
+// ansiCShape is one more than the index in hostUnreadableShapes of the
+// shape an ANSI-C string of kind is, and 0 for a plain one.
+func ansiCShape(kind ansiCKind) int {
+	for k, sh := range hostUnreadableShapes {
+		if kind != ansiCPlain && sh.decoded == kind {
+			return k + 1
+		}
+	}
+	return 0
+}
+
+// ansiCShapeIn is ansiCShape of the first ANSI-C string in text, a word or
+// a parameter expansion's body as the line writes it, that bash and zsh read
+// differently, and 0 when it holds none. The text of a single-quoted string
+// is not looked at, nor a `$'` inside double quotes unless inDouble says a
+// shell decodes it there (bash does in a parameter's default).
+func ansiCShapeIn(text string, inDouble bool) int {
+	if !strings.Contains(text, "'") {
+		return 0
+	}
+	dq := false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			dq = !dq
+		case c == '$' && (!dq || inDouble) && pidQuoteAt(text, i):
+			return ansiCShape(ansiCPidQuote)
+		case c == '$' && (!dq || inDouble) && dollarThen(text, i, '\'') >= 0:
+			_, _, next, kind, err := decodeAnsiCQuote(text, dollarThen(text, i, '\'')+1)
+			if err != nil {
+				return 0
+			}
+			if shape := ansiCShape(kind); shape > 0 {
+				return shape
+			}
+			i = next - 1
+		case c == '\'' && !dq:
+			j := strings.IndexByte(text[i+1:], '\'')
+			if j < 0 {
+				return 0
+			}
+			i += j + 1
+		}
+	}
+	return 0
 }
 
 // hostUnreadableShapesOfTheHost are the shapes refused because the host's
@@ -147,7 +294,7 @@ func hostUnreadableIn(text string) int {
 			i++
 		case text[i] == '$':
 			for k, sh := range hostUnreadableShapes {
-				if !strings.HasPrefix(text[i:], sh.prefix) {
+				if sh.decoded != ansiCPlain || !strings.HasPrefix(text[i:], sh.prefix) {
 					continue
 				}
 				if j := i + len(sh.prefix); sh.next != "" && (j >= len(text) || strings.IndexByte(sh.next, text[j]) < 0) {
@@ -196,16 +343,53 @@ func dollarBraceAt(line string, i int) int {
 
 // dollarThen is the index of the byte b that follows the `$` at line[i] as
 // bash reads it, past the backslash-newlines it drops (`$\⏎(` is `$(`), or
-// -1 when line[i] is not a `$` or b does not follow it.
+// -1 when line[i] is not a `$` or b does not follow it. A `$` that closes a
+// `$$` opens nothing (pidSecond).
 func dollarThen(line string, i int, b byte) int {
 	if i >= len(line) || line[i] != '$' {
 		return -1
 	}
 	k := pastJoins(line, i+1)
-	if k < len(line) && line[k] == b {
+	if k < len(line) && line[k] == b && !pidSecond(line, i) {
 		return k
 	}
 	return -1
+}
+
+// pidSecond reports whether the `$` at line[i] is the second of a `$$`, the
+// shell's pid, which bash and zsh read before a `(`, `{`, `"`, `!` or `[`
+// after it: `$${X}` is the pid and the text `{X}` in every shell, so such a
+// `$` opens nothing there (dcn-2612111956572203). A `'` after it is not read
+// alike: zsh, and bash 3.2 inside `$(…)` and `${…}`, read the pid and an
+// ANSI-C string where bash 5.3 reads a plain one, so pidQuoteAt refuses it
+// (dcn-2612112130439811). The `$`s before it, past the backslash-newlines bash
+// drops, pair from the first one no backslash escapes: `\$$'…'` is a `$` and
+// an ANSI-C string, `$$$'…'` the pid and one. It is asked only where the
+// byte after the `$` already matched, so a run of `$`s is walked once for
+// each byte that ends one.
+func pidSecond(line string, i int) bool {
+	n := 0
+	for p := i - 1; ; p-- {
+		for p >= 1 && line[p] == '\n' && line[p-1] == '\\' && !escapedAt(line, p-1) {
+			p -= 2
+		}
+		if p < 0 || line[p] != '$' || escapedAt(line, p) {
+			return n%2 == 1
+		}
+		n++
+	}
+}
+
+// pidQuoteAt reports whether the `$` at line[i] closes a `$$` and a `'`
+// follows it, past the backslash-newlines bash drops: a quote the shells
+// read apart (pidSecond), refused under pidQuoteEntryID wherever an ANSI-C
+// string would be read. `"$$"'…'` is the pid and a plain string in each.
+func pidQuoteAt(line string, i int) bool {
+	if i >= len(line) || line[i] != '$' {
+		return false
+	}
+	k := pastJoins(line, i+1)
+	return k < len(line) && line[k] == '\'' && pidSecond(line, i)
 }
 
 // dollarArithAt is the index of the first `(` of a `$((` whose `$` is
@@ -295,6 +479,9 @@ func hostUnreadableInWord(word string) int {
 		case c == '"':
 			inDouble = !inDouble
 		case c == '\'' && !inDouble:
+			if i > 0 && pidQuoteAt(word, i-1) {
+				return ansiCShape(ansiCPidQuote)
+			}
 			ansi := i > 0 && b[i-1] == '$'
 			j := i + 1
 			for ; j < len(b) && b[j] != '\''; j++ {
@@ -328,7 +515,7 @@ func hostUnreadableSignal(sh hostUnreadableShape) payloadSignal {
 		return payloadSignal{
 			id:        sh.id,
 			verdict:   VerdictBlock,
-			family:    familyBraceSubstitution,
+			family:    sh.family,
 			reason:    "A " + sh.name + " " + sh.why,
 			successor: "In its place, write " + sh.posix + ".",
 		}

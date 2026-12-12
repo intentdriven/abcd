@@ -188,7 +188,9 @@ format_decl="# abcd-banlist: keyed"
 # per-file escape but an off switch.
 example_marker="# abcd-banlist-example"
 tab=$'\t'
-bom=$'\xef\xbb\xbf'
+# A UTF-8 byte-order mark, written with printf's octal escapes, which bash
+# and zsh read alike in every locale.
+bom=$(printf '\357\273\277')
 
 # --- the linked-worktree fallback -------------------------------------------
 # The local tier is PER-WORKTREE and gitignored, so a checkout made with

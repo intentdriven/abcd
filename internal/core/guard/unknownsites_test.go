@@ -72,6 +72,12 @@ var wordReaders = map[string]string{
 	"FileAtCommit":          "exempt: reads git's listing of a commit, not a word of the line",
 	"stopsListOnFailure":    "exempt: reads the program arrivalsOf places by its literal name, cd, pushd or chdir, and a `!` before it; a name the line does not fix is none of them, which keeps where the shell stayed in the && list, so a word it misreads makes the reading stricter, never laxer",
 	"caseLead":              "exempt: steps the reserved words and time's options by their fixed text, which a word no line fixes never is, to find a case at a command's start; it only keeps a case arm's `)` from closing a group, so a cd before it still holds where the group does",
+	"assignmentPositions":   "isUnknown and nameCouldBeAny on the words the walk arrives at: a word no line fixes is read as a command whose operands assign",
+	"printsOnly":            "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is no printer, so its operands stay assigned",
+	"localeSignals":         "exempt: reads a glued -vNAME by its fixed text, and a word a substitution helps to write is never a locale name; the -v before a bare name is read by printerAssigns",
+	"canPrint":              "nameCouldBe on the words commandSites places as the program: a word no line fixes can be print",
+	"printerAssigns":        "flagCouldBe and clusterCouldCarry for -v: a word no line fixes that can carry v keeps the name after it assigned",
+	"declaresOnly":          "isUnknown and nameCouldBeAny on the words commandSites places as the program: a word no line fixes is read as a command that assigns its operands",
 	"assignmentStart":       "exempt: steps the opening keywords and time's -p and -- by their fixed text, which a word no line fixes never is, and repeat's count whatever it is; a step only adds the assignments read after it, so a word it misreads makes the reading stricter, never laxer",
 	// unknown.go: the rule and the walks that apply it.
 	"unknownFlagCouldBe":   "the rule itself",

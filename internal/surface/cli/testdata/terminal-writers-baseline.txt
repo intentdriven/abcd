@@ -130,7 +130,6 @@ hook_checklist.go recordCompaction 1
 hook_dogfood.go newDogfoodBinaryCommand 2
 hook_dogfood.go newDogfoodBuildCommand 1
 hook_notification.go newNotificationCommand 2
-hook_occupancy.go refuseSharedMainCheckout 1
 hook_permission_request.go awayForPrompt 1
 hook_permission_request.go newPermissionRequestCommand 3
 hook_permission_request.go recordPrompt 1

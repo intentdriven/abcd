@@ -311,6 +311,9 @@ func newReadingCommand(asJSON *bool) *cobra.Command {
 					renderReceiptLine(w, route, payload)
 				})
 			}
+			if err := refuseSharedMainCheckout(cmd, "abcd reading ingest", req.RepoRoot); err != nil {
+				return err
+			}
 			res, err := reading.Ingest(req)
 			if err == nil && mc == nil && matchRefused != nil {
 				for _, r := range res.Records {
@@ -732,6 +735,11 @@ func runReadingDispatch(cmd *cobra.Command, rf *routeFlag, runID string, asJSON 
 	input, err := parked.DispatchInput(def, target.Model)
 	if err != nil {
 		return readingRefusal(verb, err)
+	}
+	// What returns is ingested into the ledger here, so the record writers'
+	// rule is kept before anything is sent (iss-2612111035265445).
+	if err := refuseSharedMainCheckout(cmd, verb, root); err != nil {
+		return err
 	}
 	// The send says how much of the bundle the exclusion floor never examined
 	// before it leaves under the person's key (review-providerDispatch2 point

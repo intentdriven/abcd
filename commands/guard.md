@@ -399,15 +399,22 @@ hands it the shell tool, the question tool and the host's file-writing tools
 (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) and nothing else. A file one of
 those tools writes is not held to the registry. It is **denied**, wherever it
 stands, when it is one of the stop's files or the setting naming where a stop is
-read, `~/.abcd.noindex/config.json`, or a working copy's
+read, `~/.abcd.noindex/config.json`, the person's tool registrations,
+`~/.abcd.noindex/needs.json`, or a working copy's
 `.abcd/.work.local/checklist.json` or `checklist.last-good.json` (only the
 `abcd checklist` verbs write those); on a drive's stage, when it lies outside
 what the stage may write; when the guard cannot read its path to the end; and
-when it lands in a main checkout two or more live sessions started in, with the
-refusal the record verbs give, naming the worktree store (iss-2610280051498465).
+when it is a record, under a record family's folder (`.abcd/work/issues/`,
+`.abcd/work/decisions/`, `.abcd/development/intents/`, `.abcd/development/specs/`
+or `.abcd/development/decisions/adrs/`), new or tracked, in a main checkout,
+whatever the count of live sessions there: only an agent writes through these
+tools, and an agent writes records only in a linked worktree, so the deny names
+`abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
+main checkout two or more live sessions started in, with the refusal the record
+verbs give, naming the worktree store (iss-2610280051498465).
 The file's working tree is found by walking up to its `.git`, with no git
-subprocess, so otherwise a linked worktree, a checkout one session or none works
-in, a path in no checkout, and the rest of a checkout's own local tier
+subprocess, so otherwise a linked worktree, another file in a checkout one
+session or none works in, a path in no checkout, and the rest of a checkout's own local tier
 (`.abcd/.work.local/`, which git ignores) are written silently. A file call
 naming no path, a relative path with no absolute session directory, or a count
 that cannot be made, lets the write run and warns loudly, except on a drive's
@@ -2056,6 +2063,51 @@ the `${` itself, whatever its body holds. It names the
 shape; write `$(…)` in its place, which runs the same commands in every shell.
 Text no shell expands (single quotes, an escaped `$`, a quoted here-document's
 body) is not refused.
+
+An ANSI-C string, `$'…'`, one of whose escapes decodes to NUL (`\0`, `\x00`,
+`\u0000`, `\U00000000`), is a **block** in every mode
+(`ansi-c-decoded-nul`), wherever a shell decodes it: bash ends the string at the
+NUL and goes on with the word, while zsh keeps the NUL and a command it runs
+receives the word cut there, so the two shells hand on different words. Write
+the word without the escape (`''` for an empty delimiter, as in `read -d ''`).
+One holding any other escape off the list both shells decode alike is a
+**block** too (`ansi-c-control-escape`). The guard accepts only
+`\a \b \e \E \f \n \r \t \v`, an escaped backslash, quote or `?`, and an octal
+or `\x` escape whose value is below 0x80, which bash 5.3, bash 3.2 and zsh read
+alike in every locale; every other escape, such as `\cX`, `\-`, `\x` with no
+digit, any `\u` or `\U`, or a byte of 0x80 or more, is decoded by one shell
+and kept as text, cut at a NUL or read by the locale in another. Write the
+character itself in its place (`-` for `\-`, a non-ASCII character as itself),
+or the byte with `printf` and an octal escape (`printf '\001'` for `\cA`),
+which reads the same in both shells.
+
+A `'` straight after `$$`, the shell's pid, is a **block** in every mode
+(`pid-before-quote`), in the same places: bash 5.3 reads the pid and a plain
+single-quoted string, zsh the pid and an ANSI-C string whose `\'` does not end
+it, and bash 3.2 either by where it stands, so text one shell reads as quoted
+another runs as commands. Write `"$$"'…'`, the pid in double quotes and then
+the string, which every shell reads alike.
+
+A command line that sets `LC_ALL`, `LC_CTYPE` or `LANG` to a locale whose
+character set is not UTF-8, or to a value the line does not fix, is a
+**block** in every mode (`locale-not-utf8`), wherever the shell takes the word
+as an assignment: before a command, as a plain assignment, or after `export`,
+`declare`, `env`, `sudo` and the like. A line that names one of them to
+`read`, `printf -v`, `mapfile`, a `for` loop or `${LC_ALL:=…}` is a **block**
+too, since the guard cannot read the value it gets. A word that only looks
+like an assignment, such as a `-c` string or `echo "LANG=$LANG"`, is an
+argument and is not read. A name the line reaches only through an expansion
+(`read "$n"`) or a nameref (`declare -n R=LC_ALL`), and a wrapper or
+`export` named by a glob (`e?v LC_ALL=…`), are not followed, as a script's
+text is not: the check is a filter for a mistake, not for a line built to
+pass it. Under a
+character set such as Shift-JIS bash reads a byte of
+0x80 or more and the backslash or quote after it as one character (zsh 5.9
+does not), so a string the guard read as quoted can end early. Leave the
+locale as it is, or set it with an assignment word to a UTF-8 locale
+(`C.UTF-8`, `en_US.UTF-8`), `C` or `POSIX`. A script that saves the locale
+and later restores it from a variable is refused when it runs, since the
+restored value is one the guard does not fix.
 
 So that such shapes can be counted, every approval prompt for a shell command
 that reaches the plugin's `PermissionRequest` hook, whatever the hook decides,

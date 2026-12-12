@@ -63,6 +63,19 @@ func TestMain(m *testing.M) {
 		runner.StageDeclaredEnv, runner.StageProtectEnv, runner.StageHarnessEnv} {
 		os.Unsetenv(name)
 	}
+	// Nor is any fixture an agent's session: the record writers refuse an
+	// agent's write in a main working tree (iss-2612111035265445), and the
+	// fixtures here are main working trees, so a run of these tests from an
+	// agent host's shell would otherwise be refused where CI's is not. A test
+	// of an agent's session sets its marker with t.Setenv.
+	for _, name := range owedSessionMarkers {
+		os.Unsetenv(name)
+	}
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ABCD_STAGE_") {
+			os.Unsetenv(k)
+		}
+	}
 	// The verbs here read a stop from the fixture home each test names, and the
 	// machine's own shared folder stops no test.
 	runstop.AccountHome = os.UserHomeDir

@@ -27,7 +27,7 @@ import (
 
 // BundledBundleMax is the most issues one drain lane takes when nothing sets
 // drain.bundle_max: 1, so a drain bundles only where a person sets the key,
-// until the split and the drain's figures exist (decision 12).
+// until the drain's figures exist (decision 12).
 const BundledBundleMax = 1
 
 // maxBundleMax bounds drain.bundle_max: a bundle past ten issues is no longer

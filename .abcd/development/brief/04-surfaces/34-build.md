@@ -744,7 +744,14 @@ judges the merge head. A conflicting merge is aborted with the branch unchanged
 and goes to a fresh implementer with a sync brief; its receipt must carry the
 merged sha as an ancestor of its head, read by the parents the commits store
 (no replace ref, graft file or commit-graph in force), as every ancestry check
-of the sync and the receipt is. A sync counts no fix round. The closing
+of the sync and the receipt is. A sync counts no fix round. A preflight that
+fails at the landing head, the landing's own records commit, opens a preflight
+fix round on the lane (iss-2612090850190295): a fresh implementer is handed the
+failure's output and the head, the fix is committed on top of the records
+commit, which is kept, and a round judges it as a sync's round does, counting
+none of the run's fix rounds and taking no audit. A landing opens at most two
+such rounds; a failure past them is refused for good, and the lane goes to a
+person. The closing
 lane reaches its landing with no step pending, no other lane open and none handed
 back; its audit reads each of the run's lanes' own diff. After a hand-back the
 siblings finish, no new lane opens, no lane closes the spec, and a lane whose

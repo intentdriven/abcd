@@ -323,8 +323,7 @@ holds, so a repository figure above the machine's, or above the bundled 1
 where the machine sets none, is ignored and named, as a repository's
 `ledger.retention_days` below the machine's is. It is the most issues one drain lane
 takes, a whole number from 1 to 10; the default stays 1 for now, so a drain
-bundles only where a person sets the key, until a failed bundle can be split
-and the drain's figures exist. The reader claims the `drain` namespace, so a
+bundles only where a person sets the key, until the drain's figures exist. The reader claims the `drain` namespace, so a
 misspelt key under it is refused naming the file, and a value outside 1 to 10
 in any layer is refused naming its origin, never replaced by another layer. A drain reads
 it once, when it starts, and keeps it on its state with the layer and origin
