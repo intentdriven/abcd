@@ -754,9 +754,24 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 	// in place changes directory, the split reading's operands are not
 	// read.
 	byValue := false
+	// A command word the line gives a value is judged by the value, as an
+	// operand is: where a reading with the line's values in place names the
+	// command, the split reading's unknown word is not read as a cd, and
+	// each reading that names one is read as the command it names.
+	cmdByValue := false
 	for _, j := range w.readings[k] {
 		if w.segs[j].valuesPlaced && changesDirectory(w.segs[j]) {
 			byValue = true
+		}
+		if !w.segs[j].valuesPlaced {
+			continue
+		}
+		for _, a := range arrivalsOf(w.segs[j]) {
+			if a.wrapper {
+				continue
+			}
+			cmdByValue = cmdByValue || !isUnknown(w.segs[j].tokens[a.idx])
+			break
 		}
 	}
 	// A relative operand is joined to every directory the shell may stand
@@ -803,7 +818,7 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 				continue
 			}
 			switch {
-			case isUnknown(tok) && nameCouldBeAny(tok, append([]string{"chdir", "eval", "source", ".", "emulate", "builtin", "command", "exec"}, directoryChanges...)):
+			case isUnknown(tok) && !(split && cmdByValue) && nameCouldBeAny(tok, append([]string{"chdir", "eval", "source", ".", "emulate", "builtin", "command", "exec"}, directoryChanges...)):
 				// A word that may be a cd, an eval or a source runs a cd
 				// whose operands the line does not give.
 				unfixed, swapped = true, true
@@ -854,9 +869,13 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 					entered = append(entered, from.dirs...)
 				}
 				for _, e := range c.enters {
-					if unquotedNameOperand(s, e.i) && w.home != "" {
+					if unquotedNameOperand(s, e.i) && w.home != "" && !(split && byValue) && (isUnknown(s.tokens[e.i]) || strings.ContainsRune(s.tokens[e.i], varMark)) {
 						// An unquoted name that is empty leaves a bare
-						// cd, which enters the home directory.
+						// cd, which enters the home directory. Where the
+						// line gives the name a value, the reading with
+						// that value in place says where the cd goes,
+						// the home directory where it is empty, as it
+						// does for a quoted name.
 						entered = append(entered, filepath.Clean(w.home))
 						unfixed = true
 					}
@@ -867,10 +886,13 @@ func (w *lineWalk) effect(k int, cur walkState) walkState {
 						unfixed, swapped = true, true
 					}
 				}
-				if (w.searched || w.cdable) && cdpathSearched(s, c) {
+				if (w.searched || w.cdable) && !(split && byValue) && cdpathSearched(s, c) {
 					// On a line that sets CDPATH, or in a session that has
 					// one, a relative operand is searched through it: the
 					// cd can enter a directory of any folder it names.
+					// Where the line gives the operand a value, the
+					// reading with the value in place says whether it is
+					// relative.
 					unfixed, swapped = true, true
 				}
 				if split && byValue {
@@ -1591,6 +1613,69 @@ func (w *lineWalk) lineSubstRelative() bool {
 // folder mktemp makes: its options and a plain template, no folder named.
 var mktempSubst = regexp.MustCompile(`^\$\(\s*mktemp(\s+-[dqu]+)*(\s+(-t\s+)?[A-Za-z0-9_.X-]+)?\s*\)$`)
 
+// mktempFolder reports whether the cd operand at s.tokens[i] is a new folder
+// mktemp makes, never abcd's home folder or one on the way to a lab's
+// records: the operand is wholly one value, either a substitution or a plain
+// use of a variable the line sets, by assignments alone, only to one
+// (mktempSetsOnly); every substitution the line holds is mktemp's with no
+// folder named (lineMktempOnly); and the line names no TMPDIR, which says
+// where mktemp makes it, and holds no word that can set a variable another
+// way (lineRuns).
+func (w *lineWalk) mktempFolder(s segment, i int) bool {
+	if i < 0 || i >= len(s.tokens) || s.tokens[i] != string(rune(unknownMark)) || !w.lineMktempOnly() ||
+		strings.Contains(w.command, "TMPDIR") || w.lineRuns() {
+		return false
+	}
+	for _, t := range s.spelled[i] {
+		name := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(t, "$"), "{"), "}")
+		if name == "" || name == t || t != "$"+name && t != "${"+name+"}" || !w.mktempSetsOnly(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// mktempSetsOnly reports whether the line names the variable name only
+// where it assigns it a mktemp substitution (`name=$(mktemp -d)`, the
+// substitution quoted or not), at least once, and every other use of it
+// reads it (`$name`, `${name}`) and sets nothing (`${name:=…}`).
+func (w *lineWalk) mktempSetsOnly(name string) bool {
+	identByte := func(c byte) bool {
+		return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	}
+	text, set := w.command, false
+	for at := 0; at < len(text); {
+		k := strings.Index(text[at:], name)
+		if k < 0 {
+			break
+		}
+		k += at
+		end := k + len(name)
+		at = end
+		if k > 0 && identByte(text[k-1]) || end < len(text) && identByte(text[end]) {
+			continue
+		}
+		rest := text[end:]
+		switch {
+		case k > 0 && text[k-1] == '$':
+			continue
+		case k > 0 && text[k-1] == '{' && k > 1 && text[k-2] == '$':
+			if strings.HasPrefix(rest, "}") {
+				continue
+			}
+			return false
+		case strings.HasPrefix(rest, "=$(mktemp") || strings.HasPrefix(rest, "=\"$(mktemp"):
+			if k > 0 && strings.IndexByte(" \t\n;&|(", text[k-1]) < 0 {
+				return false
+			}
+			set = true
+		default:
+			return false
+		}
+	}
+	return set
+}
+
 // lineMktempOnly reports whether every command substitution the line holds
 // is mktemp's (mktempSubst) and it holds no backtick, so a cd operand's
 // command output is a folder mktemp made, never one above where the line
@@ -2004,7 +2089,7 @@ func (w *lineWalk) target(s segment, i int, bare bool, from dirPlace) ([]string,
 		if len(pwd) == 0 && spellsStoreName(text) && len(newStoreView(w.rc, nil).labWordRests(text)) > 0 {
 			return out, from.fixed
 		}
-		if w.homeNamed && w.home != "" {
+		if w.homeNamed && w.home != "" && !w.mktempFolder(s, i) {
 			out = append(out, abcdhome.Path(w.home))
 		}
 		return out, false
@@ -2151,7 +2236,12 @@ func (w *lineWalk) lineView() storeView {
 // parts is the line's text cut where each command of its own text starts
 // (linePlace), each piece read in the place its command runs in. A piece
 // whose place is not fixed is read also in the directories it names in full.
-func (w *lineWalk) parts() []linePart {
+// The pieces are cut from text, the line as the rule reads it, byte for byte
+// the line's length (literalPatternsPlain).
+func (w *lineWalk) parts(text string) []linePart {
+	if len(text) != len(w.command) {
+		text = w.command
+	}
 	var parts []linePart
 	add := func(text string, p dirPlace) {
 		if strings.TrimSpace(text) == "" {
@@ -2254,12 +2344,12 @@ func (w *lineWalk) parts() []linePart {
 	}
 	for i, k := range starts {
 		if a := at[k]; a > prev {
-			add(w.command[prev:a], place)
+			add(text[prev:a], place)
 			prev = a
 		}
 		place = widen(w.places[k], i, at[k])
 	}
-	add(w.command[prev:], place)
+	add(text[prev:], place)
 	return parts
 }
 
@@ -2292,6 +2382,12 @@ func (w *lineWalk) valueParts() []linePart {
 			continue
 		}
 		text := strings.Join(s.tokens, " ")
+		if c := s.carrier - 1; (s.valuesPlaced || s.fromFixedOutput) && c >= 0 && c < j && len(s.tokens) > 0 &&
+			len(w.segs[c].tokens) > 0 && w.segs[c].tokens[0] == s.tokens[0] {
+			// A reading of the command itself with the line's values in
+			// place, not a command of a string it runs.
+			text = strings.Join(literalTokens(s), " ")
+		}
 		for _, r := range s.redirects {
 			text += " " + r.target.raw
 		}
@@ -2301,6 +2397,30 @@ func (w *lineWalk) valueParts() []linePart {
 		add(rv.text, w.places[rv.at], true)
 	}
 	return parts
+}
+
+// literalTokens is the words of a reading with the line's values in place,
+// each pattern or expansion byte a word holds made plain where the shell
+// reads none in it: the word carried no unquoted glob and no value placed as
+// one (valueGlob). A word's quoted text is data, as literalPatternsPlain
+// reads the line's own text; the commands of a string the reading runs are
+// readings of their own, read as they are.
+func literalTokens(s segment) []string {
+	out := make([]string, len(s.tokens))
+	for i, t := range s.tokens {
+		if s.globAt(i) || s.valueGlob[i] || !strings.ContainsAny(t, literalPatternBytes) {
+			out[i] = t
+			continue
+		}
+		b := []byte(t)
+		for k, c := range b {
+			if strings.IndexByte(literalPatternBytes, c) >= 0 {
+				b[k] = '_'
+			}
+		}
+		out[i] = string(b)
+	}
+	return out
 }
 
 // fromValue reports whether the command at j is a reading with the line's

@@ -724,6 +724,12 @@ func (w writerArgs) sedTargets() []writeTarget {
 		return nil
 	}
 	idx := w.operandIdx([]string{"-e", "-f", "--expression", "--file", "-l"})
+	if len(idx) > 0 && toks[idx[0]] == "" && idx[0] > w.from && (toks[idx[0]-1] == "-i" || toks[idx[0]-1] == "-I") {
+		// BSD sed's `-i ''`: the empty word is the backup suffix, no file.
+		// GNU sed reads it as the script instead, an empty one, which
+		// leaves every file it names as it was.
+		idx = idx[1:]
+	}
 	if !scripted && len(idx) > 0 {
 		idx = idx[1:]
 	}

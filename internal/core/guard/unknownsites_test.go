@@ -22,6 +22,8 @@ var wordReaders = map[string]string{
 	"labMatrixStoreSignal":  "exempt: reads the last name of a directory the walk placed the shell in, to see the home folder named by a cd; a directory the line does not fix is never among them",
 	"labMatrixStoreUse":     "exempt: reads the last name of a directory a tree is placed in, to see the home folder itself; that directory is one the line fixes, and a word it does not fix is judged on the branch before it",
 	"metadataOnly":          "isUnknown on the program commandSites places: a name the line does not fix is never one that only reads or changes metadata, so the tree rule holds for it",
+	"plainDelimiter":        "exempt: reads a here-document's delimiter as spelled only to let the placed values treat its body as input; a delimiter it cannot read as one plain word keeps the line unread by them, as before",
+	"heredocData":           "exempt: reads the command word before a here-document only to blank a body a listed reader takes as data from the lab store rule's names; a word it cannot read (a quote, a value, a pattern) keeps the body read as before",
 	"namesShellDir":         "exempt: reads the line's text for a name of the shell's own directory only to read more cd operands as leading anywhere; one it misses leaves the walk reading the line as before",
 	"placeUse":              "exempt: reads the last name of a directory the walk placed a use in, to see abcd's home folder itself, and keeps the tree rule there unless metadataOnly read the program as one that places nothing",
 	"placedLiteral":         "exempt: reads the command word of a line the placed-value reader takes only to drop the line's values where it is not a plain literal; a word it cannot read drops them",

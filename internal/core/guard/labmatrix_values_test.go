@@ -369,13 +369,15 @@ func TestAPlacedValueIsLeftByWhatAssignsNothing(t *testing.T) {
 			`v=harvest; echo "a (b) c"; cp notes.md @L@/$v/notes.md`,
 			`v=harvest; print -r -- copying $v; cp notes.md @L@/$v/notes.md`,
 			`v=harvest; mkdir -p /tmp/{a,b}; cp notes.md @L@/$v/notes.md`,
+			"v=harvest; cat > /tmp/n.md <<'EOF'\n(x) `y` ${z:=w}\nEOF\ncp /tmp/n.md @L@/$v/notes.md",
 		})
-		// A comment, a backslash-newline and a here-document are not
-		// modelled, so on a line holding one no value is placed.
+		// A comment and a backslash-newline are not modelled, so on a line
+		// holding one no value is placed; a here-document whose body cannot
+		// expand is input and is (above).
 		wantLabBlock(t, r, []string{
 			`v=harvest; cp notes.md @L@/$v/notes.md # copy the notes`,
 			"for v in v1 v2; do \\\ncp out.html @L@/$v/index.html; \\\ndone",
-			"v=harvest; cat > /tmp/n.md <<'EOF'\n(x) `y` ${z:=w}\nEOF\ncp /tmp/n.md @L@/$v/notes.md",
+			"v=harvest; cat > /tmp/n.md <<EOF\n(x) `y` ${z:=w}\nEOF\ncp /tmp/n.md @L@/$v/notes.md",
 		})
 	}
 	for _, line := range []string{
@@ -422,10 +424,12 @@ func TestAPlacedValueIsLeftByWhatAssignsNothing(t *testing.T) {
 // double-quoted `${…}` holds a `'`, could hide a command from the reading that places
 // values, so it places none: every value is read as any value, and a write
 // through one into the records is refused from a repository, a worktree in
-// the store or the temporary folder. The reading models no here-document
-// and no `$'…'` string at all, so the plain and quoted
-// delimiters and the `$'…'` with no backslash place nothing either
-// (TestTheValueReaderPlacesValuesOnlyOnALineItFullyModels).
+// the store or the temporary folder. The reading models no `$'…'` string at
+// all, so the `$'…'` with no backslash places nothing either
+// (TestTheValueReaderPlacesValuesOnlyOnALineItFullyModels). A here-document
+// whose delimiter is one plain word, alone, quoted or after one backslash,
+// and whose body cannot expand (its delimiter quoted, or no `$`, backtick or
+// backslash in it) is input, so the values around it are placed.
 func TestADelimiterOrQuotingTheLexerCannotReadPlacesNothing(t *testing.T) {
 	hidden := []string{
 		"v=harvest; cat <<true\\ x\nx\ntrue x\nread v < f\ntrue\ncp r.json @L@/$v/run.json",
@@ -452,12 +456,6 @@ func TestADelimiterOrQuotingTheLexerCannotReadPlacesNothing(t *testing.T) {
 		`v=harvest; echo "${x:-'a'}"; cp a $v`,
 		`v=harvest; echo $(echo ${x:-$'\''}); cp a $v`,
 		"v=harvest; \\\ncp a $v",
-		"v=harvest; cat <<'E'\n${v:=x} $(read v)\nE\ncp a $v",
-		"v=harvest; cat <<EOF\nx\nEOF\ncp a $v",
-		"v=harvest; cat <<'EOF'\n$(read v)\nEOF\ncp a $v",
-		"v=harvest; cat <<\"EOF\"\nx\nEOF\ncp a $v",
-		"v=harvest; cat <<\\EOF\nx\nEOF\ncp a $v",
-		"v=harvest; cat <<-END_1\n\tx\n\tEND_1\ncp a $v",
 		`v=harvest; echo $'a b'; cp a $v`,
 	} {
 		if got := linePlacedValues(line); got["v"] != nil {
@@ -466,6 +464,12 @@ func TestADelimiterOrQuotingTheLexerCannotReadPlacesNothing(t *testing.T) {
 	}
 	for _, line := range []string{
 		`v=harvest; echo "it's ${x:-y}"; cp a $v`,
+		"v=harvest; cat <<'E'\n${v:=x} $(read v)\nE\ncp a $v",
+		"v=harvest; cat <<EOF\nx\nEOF\ncp a $v",
+		"v=harvest; cat <<'EOF'\n$(read v)\nEOF\ncp a $v",
+		"v=harvest; cat <<\"EOF\"\nx\nEOF\ncp a $v",
+		"v=harvest; cat <<\\EOF\nx\nEOF\ncp a $v",
+		"v=harvest; cat <<-END_1\n\tx\n\tEND_1\ncp a $v",
 	} {
 		if got := linePlacedValues(line)["v"]; !slices.Equal(got, []string{"harvest"}) {
 			t.Errorf("linePlacedValues(%q)[v] = %q; want [harvest]", line, got)
@@ -474,8 +478,9 @@ func TestADelimiterOrQuotingTheLexerCannotReadPlacesNothing(t *testing.T) {
 }
 
 // TestTheValueReaderPlacesValuesOnlyOnALineItFullyModels: the reading that
-// places a variable's values is an allow-list. A here-document of any kind,
-// a `#` that begins a word (at the top, inside a `$(…)`, a backtick or a
+// places a variable's values is an allow-list. A here-document whose body
+// can expand (an unquoted delimiter and a `$`, a backtick or a backslash in
+// it) or whose delimiter is not one plain word, a `#` that begins a word (at the top, inside a `$(…)`, a backtick or a
 // `${…}`), a carriage return, a backslash-newline, eval, source or `.`, a
 // `$'…'` or `$"…"` string, a quote inside a `${…}`, and a `$(…)` or backtick
 // body holding a quote, a `$(`, a backtick, a `#`, a `<<` or a newline each
@@ -516,9 +521,10 @@ func TestTheValueReaderPlacesValuesOnlyOnALineItFullyModels(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		"v=harvest; cat <<EOF\nx\nEOF\ncp a $v",
-		"v=harvest; cat <<'EOF'\nx\nEOF\ncp a $v",
-		"v=harvest; cat <<-EOF\n\tx\n\tEOF\ncp a $v",
+		"v=harvest; cat <<EOF\n$x\nEOF\ncp a $v",
+		"v=harvest; cat <<EOF\n`x`\nEOF\ncp a $v",
+		"v=harvest; cat <<EOF\nx\\\nEOF\nv=x\nEOF\ncp a $v",
+		"v=harvest; cat <<\"E\"F\nx\nEF\ncp a $v",
 		"v=harvest; cp a $v # copy",
 		"v=harvest; echo $(echo x #y); cp a $v",
 		"v=harvest; echo `echo x #y`; cp a $v",

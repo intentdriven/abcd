@@ -123,7 +123,14 @@ func (r Registry) labMatrixStoreSignal(command string, rc *readCtx, v verdicts) 
 	if rc == nil {
 		return payloadSignal{}, false
 	}
-	folded := fsutil.FoldPath(command, true)
+	// The line's names are read from its text with the pattern and
+	// expansion bytes no shell reads as such made plain: quoted text and a
+	// here-document's body are data, so a sed script, a Python body or a
+	// quoted message names no folder by a group or a glob it holds. A
+	// string the line runs as commands is read as its own commands too
+	// (valueParts).
+	plain := literalPatternsPlain(command)
+	folded := fsutil.FoldPath(plain, true)
 	// Every word is read in the place its command runs in (walkLine): the
 	// line's text cut where each of its commands starts, and each reading
 	// and string run, where it runs.
@@ -138,7 +145,7 @@ func (r Registry) labMatrixStoreSignal(command string, rc *readCtx, v verdicts) 
 			}
 		}
 	}
-	names := labMatrixLineNames(folded, walk.parts())
+	names := labMatrixLineNames(folded, walk.parts(plain))
 	// A value read where it is used names the store where it spells the lab
 	// store, state/matrix or abcd's home folder there, as the same text
 	// written there does; a value that could only be abcd's home folder by a
@@ -294,9 +301,20 @@ func labMatrixLineNames(folded string, parts []linePart) labLineNames {
 	for _, part := range parts {
 		inHome = inHome || part.view.dirsInHome()
 	}
-	if !n.home && !n.named && !strings.ContainsAny(text, linePatternBytes) && !strings.Contains(text, labMatrixRecordDir) &&
-		!(inHome && strings.Contains(text, labStoreDir)) {
-		return n
+	// A part's text is read too: a string the line runs or a reading with
+	// its values in place can spell what the line's own text does not.
+	plain := func(text string) bool {
+		return !strings.ContainsAny(text, linePatternBytes) && !strings.Contains(text, labMatrixRecordDir) &&
+			!(inHome && strings.Contains(text, labStoreDir))
+	}
+	if !n.home && !n.named && plain(text) {
+		quiet := true
+		for _, part := range parts {
+			quiet = quiet && plain(lineText(part.text))
+		}
+		if quiet {
+			return n
+		}
 	}
 	matrix := false
 	for _, part := range parts {
@@ -362,6 +380,296 @@ func (n *labLineNames) read(reads []storeWord, matrix *bool) {
 			*matrix = *matrix || r.parts[i] == labMatrixRecordDir || r.canBe(i, labMatrixRecordDir, true) && (r.free[i] || i > 0 && r.stateAt(i-1, true))
 		}
 	}
+}
+
+// literalPatternBytes are the bytes the shell reads as pattern or
+// expansion syntax where it reads them at all (linePatternBytes, with the
+// brackets that close them).
+const literalPatternBytes = "*?[]{}()$`#^"
+
+// literalPatternsPlain is text, byte for byte its length, with each pattern
+// or expansion byte the shell reads as data made plain (an underscore):
+// every one in single quotes, the pattern bytes in double quotes outside a
+// $(…), ${…} or backtick substitution, and those in a here-document's body,
+// all of them where its delimiter is quoted and the pattern bytes outside a
+// substitution where it is not. A shell never reads a group or a glob in
+// that text where it stands, so a sed script, an inline script or a
+// here-document's body names no folder by one. A quoted text or a body that
+// spells one of the store's names by a glob (globSpellsStore) is kept as
+// written: a value the line expands unquoted later is matched as that
+// pattern. A comment, a backslash's byte and the text outside quotes are
+// kept as written, and so is a body whose delimiter line never comes. The
+// body of a here-document a listed reader takes as data (heredocData) is
+// blanked whole where its delimiter is quoted or it holds no `$`, backtick
+// or backslash: it is input, and names nothing on the line.
+func literalPatternsPlain(text string) string {
+	b := []byte(text)
+	// plain makes plain the bytes at each of at, unless the text from
+	// start to end spells one of the store's names by a glob.
+	plain := func(at []int, start, end int, all bool) {
+		if len(at) == 0 || globSpellsStore(text[start:end]) {
+			return
+		}
+		for _, i := range at {
+			if c := b[i]; all || c != '$' && c != '`' {
+				b[i] = '_'
+			}
+		}
+	}
+	// live is the pattern bytes from i to the first stop byte outside a
+	// substitution (end where stop is 0), each substitution kept as
+	// written, and where it stopped.
+	live := func(i, end int, stop byte) ([]int, int) {
+		var at []int
+		for i < end {
+			c := text[i]
+			switch {
+			case stop != 0 && c == stop:
+				return at, i
+			case c == '\\':
+				i += 2
+				continue
+			case c == '$' && i+1 < end && (text[i+1] == '(' || text[i+1] == '{'):
+				open, shut, depth := text[i+1], byte(')'), 0
+				if open == '{' {
+					shut = '}'
+				}
+				j := i + 1
+				for ; j < end; j++ {
+					if text[j] == open {
+						depth++
+					} else if text[j] == shut {
+						depth--
+						if depth == 0 {
+							break
+						}
+					}
+				}
+				if open == '(' && i+2 < j {
+					// A substitution's commands, read as the line's are.
+					copy(b[i+2:j], literalPatternsPlain(text[i+2:j]))
+				}
+				i = j + 1
+				if open == '{' && i < end && text[i] == '[' {
+					i = keepSubscript(text, i, end)
+				}
+				continue
+			case c == '$' && i+1 < end:
+				// A value: its name, or one special parameter's byte, and a
+				// subscript zsh reads after it (`$m[1]`), kept as written.
+				j := i + 1
+				if isNameByte(text[j]) {
+					for j < end && isNameByte(text[j]) {
+						j++
+					}
+				} else if strings.IndexByte("#?*@!$-", text[j]) >= 0 {
+					j++
+				}
+				if j < end && text[j] == '[' {
+					j = keepSubscript(text, j, end)
+				}
+				i = j
+				continue
+			case c == '`':
+				j := i + 1
+				for j < end && text[j] != '`' {
+					j++
+				}
+				if i+1 < j {
+					copy(b[i+1:j], literalPatternsPlain(text[i+1:j]))
+				}
+				i = j + 1
+				continue
+			case c != '$' && strings.IndexByte(literalPatternBytes, c) >= 0:
+				at = append(at, i)
+			}
+			i++
+		}
+		return at, min(i, end)
+	}
+	type document struct {
+		heredoc
+		// data says the command reads the body as data alone
+		// (heredocData).
+		data bool
+	}
+	var pending []document
+	// start is where the command being read starts, and sub says a
+	// substitution's opening began it.
+	start, sub := 0, false
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if strings.IndexByte(";&|(){}`", c) >= 0 || c == '\n' && len(pending) == 0 {
+			start, sub = i+1, c == '`' || c == '(' && i > 0 && text[i-1] == '$'
+		}
+		switch {
+		case c == '\\':
+			i++
+		case c == '#' && (i == 0 || strings.IndexByte(" \t\n;&|(", text[i-1]) >= 0):
+			for i+1 < len(text) && text[i+1] != '\n' {
+				i++
+			}
+		case c == '$' && i+2 < len(text) && text[i+1] == '(' && text[i+2] == '(':
+			// Arithmetic, where << shifts: kept as written.
+			depth := 0
+			for j := i + 1; j < len(text); j++ {
+				i = j
+				if text[j] == '(' {
+					depth++
+				} else if text[j] == ')' {
+					depth--
+				}
+				if depth == 0 {
+					break
+				}
+			}
+		case c == '\'':
+			j := i + 1
+			var at []int
+			for j < len(text) && text[j] != '\'' {
+				if strings.IndexByte(literalPatternBytes, text[j]) >= 0 {
+					at = append(at, j)
+				}
+				j++
+			}
+			plain(at, i+1, j, true)
+			i = j
+		case c == '"':
+			at, stop := live(i+1, len(text), '"')
+			plain(at, i+1, stop, false)
+			i = stop
+		case c == '<' && i+1 < len(text) && text[i+1] == '<' && (i+2 >= len(text) || text[i+2] != '<') && (i == 0 || text[i-1] != '<'):
+			hd, next, err := readHeredocDelim(text, i+2)
+			if err == nil && (hd.quoted || isDelimStart(hd.delim)) {
+				rest := text[next:]
+				if k := strings.IndexByte(rest, '\n'); k >= 0 {
+					rest = rest[:k]
+				}
+				pending = append(pending, document{heredoc: hd,
+					data: !sub && !strings.Contains(rest, "|") && heredocData(text[start:i])})
+				i = next - 1
+			} else {
+				i++
+			}
+		case c == '\n' && len(pending) > 0:
+			from := i + 1
+			for _, hd := range pending {
+				next, _, found := readHeredocBody(text, from, hd.heredoc, false)
+				if !found {
+					return string(b)
+				}
+				if body := text[from:next]; hd.data && (hd.quoted || !strings.ContainsAny(body, "$`\\")) {
+					// A body read as data alone names nothing on the line.
+					for k := from; k < next; k++ {
+						if text[k] != '\n' {
+							b[k] = ' '
+						}
+					}
+				} else if hd.quoted {
+					var at []int
+					for k := from; k < next; k++ {
+						if strings.IndexByte(literalPatternBytes, text[k]) >= 0 {
+							at = append(at, k)
+						}
+					}
+					plain(at, from, next, true)
+				} else {
+					at, _ := live(from, next, 0)
+					plain(at, from, next, false)
+				}
+				from = next
+			}
+			pending = pending[:0]
+			i = from - 1
+		}
+	}
+	return string(b)
+}
+
+// heredocReaders are the commands that read a here-document's body as data
+// or as a script of their own, never as names of files to write or
+// commands for this shell: the body names nothing the line writes.
+var heredocReaders = map[string]bool{
+	"cat": true, "tee": true, "python": true, "python3": true, "node": true, "ruby": true, "perl": true,
+	"gh": true, "jq": true, "grep": true, "sort": true, "uniq": true, "wc": true, "head": true, "tail": true,
+	"diff": true, "pbcopy": true, "base64": true,
+}
+
+// heredocData reports whether the command whose text runs up to a
+// here-document's `<<` reads the body as data alone: its first word after
+// any assignments and reserved words is plain and one of heredocReaders, or
+// git committing with the body as its message.
+func heredocData(cmd string) bool {
+	words := strings.Fields(cmd)
+	for k, w := range words {
+		switch {
+		case w == "!" || w == "then" || w == "do" || w == "else" || w == "time":
+			continue
+		case assignedName(w[:max(strings.IndexByte(w, '='), 0)]) && strings.IndexByte(w, '=') > 0:
+			continue
+		}
+		if strings.ContainsAny(w, "'\"$`\\*?[{(") {
+			return false
+		}
+		head := path.Base(w)
+		if head == "git" {
+			return k+1 < len(words) && words[k+1] == "commit"
+		}
+		return heredocReaders[head] || strings.HasPrefix(head, "python3.")
+	}
+	return false
+}
+
+// globSpellsStore reports whether a word of text, read as a plain glob,
+// spells abcd's home folder or one of the lab store's folders in one of its
+// components: a glob that matches the name and holds bytes of its own,
+// outside a bracket, for at least half of it (`.abcd.noinde[x]`, `st?te`),
+// where a regular expression's `.*?` or `[0-9]*m`, or a slice's
+// `s[:i]+s[j:]`, holds fewer.
+func globSpellsStore(text string) bool {
+	if !strings.ContainsAny(text, "*?[") {
+		return false
+	}
+	names := []string{fsutil.FoldPath(abcdhome.Rel(), true), labStoreDir, labMatrixStateDir, labMatrixRecordDir}
+	for _, w := range strings.FieldsFunc(fsutil.FoldPath(text, true), func(r rune) bool {
+		return strings.ContainsRune(" \t\n'\"=;&|<>(){}", r)
+	}) {
+		for _, c := range strings.Split(w, "/") {
+			if !strings.ContainsAny(c, "*?[") || !globHasLiteral(c) {
+				continue
+			}
+			// Its literal bytes are counted as globMatches reads it: two
+			// bracket sets or more as one *.
+			read := c
+			if !plainBrackets(read) {
+				read = bracketsAsStar(read)
+			}
+			for _, n := range names {
+				if 2*globLiterals(read) >= len(n) && globCanBe(c, n) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// globLiterals is how many bytes of a plain glob match only themselves: those
+// outside a bracket that are not * or ?.
+func globLiterals(c string) int {
+	n := 0
+	for i := 0; i < len(c); i++ {
+		switch c[i] {
+		case '*', '?':
+		case '[':
+			if j := strings.IndexByte(c[i+1:], ']'); j >= 0 {
+				i += j + 1
+			}
+		default:
+			n++
+		}
+	}
+	return n
 }
 
 // linePatternBytes are the bytes of the pattern and expansion syntax the
@@ -455,6 +763,13 @@ func lineWords(text string) []string {
 			}
 		}
 		l := &levels[len(levels)-1]
+		if len(l.open) > 0 && c == '\n' {
+			// No pattern group holds a line break the shell reads: the
+			// group stands open only in text no shell reads as a word (a
+			// quoted string, a here-document's body), so the word ends
+			// with its line, as the group would.
+			l.open = l.open[:0]
+		}
 		if len(l.open) > 0 {
 			switch {
 			case c == l.open[len(l.open)-1]:
@@ -999,6 +1314,120 @@ func namesWord(text, needle string) bool {
 	}
 }
 
+// keepSubscript is where the subscript opening at text[i] (a `[`) closes,
+// one past its `]`, nested brackets counted, or end where it never does.
+func keepSubscript(text string, i, end int) int {
+	depth := 0
+	for ; i < end; i++ {
+		switch text[i] {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return end
+}
+
+// heredocsAsInput is command with each here-document that can set no
+// variable of the shell read as an input redirection from /dev/null: its
+// operator and delimiter word become `</dev/null` and its body and
+// delimiter line go. A body is such where its delimiter is quoted, so the
+// shell expands nothing in it, or where it holds no `$`, backtick or
+// backslash (a backslash-newline would join lines and move where it ends).
+// A line with any other here-document, a delimiter not spelled as one plain
+// word, or one whose delimiter line never comes, is returned as it is, which
+// the placed-value reader does not read.
+func heredocsAsInput(command string) string {
+	if !strings.Contains(command, "<<") {
+		return command
+	}
+	var out strings.Builder
+	var pending []heredoc
+	last := 0
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		switch {
+		case c == '\\':
+			i++
+		case c == '\'':
+			if j := strings.IndexByte(command[i+1:], '\''); j >= 0 {
+				i += j + 1
+			} else {
+				return command
+			}
+		case c == '"':
+			j := i + 1
+			for j < len(command) && command[j] != '"' {
+				if command[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			i = j
+		case c == '#' && (i == 0 || strings.IndexByte(" \t\n;&|(", command[i-1]) >= 0):
+			for i+1 < len(command) && command[i+1] != '\n' {
+				i++
+			}
+		case c == '<' && i+1 < len(command) && command[i+1] == '<' && (i+2 >= len(command) || command[i+2] != '<') && (i == 0 || command[i-1] != '<'):
+			hd, next, err := readHeredocDelim(command, i+2)
+			if err != nil || !hd.quoted && !isDelimStart(hd.delim) || !plainDelimiter(command[i+2:next]) {
+				return command
+			}
+			out.WriteString(command[last:i])
+			out.WriteString("</dev/null")
+			pending = append(pending, hd)
+			last = next
+			i = next - 1
+		case c == '\n' && len(pending) > 0:
+			out.WriteString(command[last : i+1])
+			from := i + 1
+			for _, hd := range pending {
+				next, _, found := readHeredocBody(command, from, hd, true)
+				if !found || !hd.quoted && strings.ContainsAny(command[from:next], "$`\\") {
+					return command
+				}
+				from = next
+			}
+			pending = pending[:0]
+			last = from
+			i = from - 1
+		}
+	}
+	if len(pending) > 0 {
+		return command
+	}
+	out.WriteString(command[last:])
+	return out.String()
+}
+
+// plainDelimiter reports whether a here-document's delimiter is spelled as
+// one plain word (`EOF`, `'EOF'`, `"EOF"`, `\EOF`, after an optional `-`),
+// so where its body ends is beyond doubt. A delimiter spelled any other way
+// (a quote or an escape inside it, a space, a quoted half) keeps the line
+// read as one the placed values do not model.
+func plainDelimiter(spelled string) bool {
+	w := strings.TrimLeft(strings.TrimPrefix(spelled, "-"), " \t")
+	if len(w) >= 2 && (w[0] == '\'' || w[0] == '"') && w[len(w)-1] == w[0] {
+		w = w[1 : len(w)-1]
+	} else {
+		w = strings.TrimPrefix(w, "\\")
+	}
+	if w == "" {
+		return false
+	}
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		if !(c == '_' || c == '-' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
 // fileNameByte reports whether c continues a file name's word.
 func fileNameByte(c byte) bool {
 	return c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
@@ -1049,6 +1478,12 @@ func (v storeView) labMatrixStoreUse(u pathUse, loose, anyGone bool, gone []gone
 				return labMatrixAncestorReason
 			}
 		}
+		if len(rests) == 0 && placed && allRooted(texts) {
+			// Each value in place, the word is an absolute path the line
+			// fixes, as the same text written there is, and none of them
+			// is in a lab store.
+			return ""
+		}
 		if len(rests) == 0 && (loose || v.spellsStateMatrixAny(texts[:max(1, len(texts)*boolInt(placed))])) {
 			return labMatrixUnfixedReason
 		}
@@ -1080,6 +1515,23 @@ func (v storeView) labMatrixStoreUse(u pathUse, loose, anyGone bool, gone []gone
 		}
 	}
 	return ""
+}
+
+// allRooted reports whether every text is an absolute path with no climb
+// (`..`), so where it lands does not turn on the directory a command runs
+// in.
+func allRooted(texts []string) bool {
+	for _, t := range texts {
+		if !strings.HasPrefix(t, "/") {
+			return false
+		}
+		for _, c := range strings.Split(t, "/") {
+			if c == ".." {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // boolInt is 1 for true and 0 for false.
@@ -1878,8 +2330,10 @@ var placedNameKill = map[string]bool{
 // joined by `;`, a newline, `&&`, `||` and `|`, if/then/elif/
 // else/fi, and the bodies of for, while and until loops, nested. A
 // variable qualifies where every value the line gives it anywhere (an
-// assignment, a prefix to a command, a for's words) is a plain name, made of
-// the bytes of a file name alone, so no `/`, pattern or expansion; where it
+// assignment, a prefix to a command, a for's words) is a plain name or a
+// fixed path, made of the bytes of a file name and slashes alone, so no
+// `..`, pattern or expansion (an unquoted `~` opening it is the home
+// directory, as the shell reads it there); where it
 // is no name the shell or a tie sets (placedNameKill); and where each use is
 // `$NAME` or `${NAME}` with nothing zsh reads as part of the value glued
 // after it, outside single quotes, at a point the line has surely set it:
@@ -1892,7 +2346,7 @@ var placedNameKill = map[string]bool{
 // Any other line places nothing, and a write's word with such a value is
 // read as written, as any value it can hold.
 func linePlacedValues(command string) map[string][]string {
-	cmds, ok := lexPlacedCommands(command)
+	cmds, ok := lexPlacedCommands(heredocsAsInput(command))
 	if !ok {
 		return nil
 	}
@@ -1940,12 +2394,21 @@ func linePlacedValues(command string) map[string][]string {
 		f.kind, f.sure, f.chain = kind, copySet(f.entry), map[string]bool{}
 	}
 	plain := func(v string) bool {
-		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
+		quoted := len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0]
+		if quoted {
 			v = v[1 : len(v)-1]
+		} else if v == "~" || strings.HasPrefix(v, "~/") {
+			// An unquoted ~ that opens the value is the home directory.
+			v = v[1:]
 		}
-		for i := 0; i < len(v); i++ {
-			if !fileNameByte(v[i]) {
+		for _, c := range strings.Split(v, "/") {
+			if c == ".." {
 				return false
+			}
+			for i := 0; i < len(c); i++ {
+				if !fileNameByte(c[i]) {
+					return false
+				}
 			}
 		}
 		return true
