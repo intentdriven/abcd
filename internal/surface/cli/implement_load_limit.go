@@ -41,8 +41,10 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 			"the gate until the value lapses or is reset.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			switch {
-			case reset && len(args) != 1:
-				return refused(2, argCountCode(len(args), 1), "abcd implement load limit: --reset takes one key and no value")
+			case reset && len(args) == 0:
+				return refused(2, refusal.UsageMissingArgument, "abcd implement load limit: --reset takes one key and no value")
+			case reset && len(args) > 1:
+				return refused(2, refusal.UsageExtraArgument, "abcd implement load limit: --reset takes one key and no value")
 			case !reset && len(args) == 1:
 				return refused(2, refusal.UsageMissingArgument, "abcd implement load limit: name the value after the key, or pass --reset")
 			case len(args) > 2:
@@ -71,7 +73,13 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				var bad *implement.RunLimitError
 				if errors.As(err, &bad) {
-					return refused(2, refusal.CodeOf(err), "abcd implement load limit: "+termsafe.Sanitize(err.Error()))
+					// Every run-limit refusal carries one of the two codes:
+					// a key no agent moves, or a value past the person's.
+					msg := "abcd implement load limit: " + termsafe.Sanitize(err.Error())
+					if refusal.CodeOf(err) == refusal.ImplementLimitNotMovable {
+						return refused(2, refusal.ImplementLimitNotMovable, msg)
+					}
+					return refused(2, refusal.ImplementLimitPastPerson, msg)
 				}
 				return fmt.Errorf("abcd implement load limit: %s", scrubPaths(err))
 			}
