@@ -18,6 +18,7 @@ package gittest
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,7 +65,24 @@ func Env(t *testing.T) []string {
 		t.Setenv("GIT_TERMINAL_PROMPT", "0")
 		t.Setenv(isolatedSentinel, "1")
 	}
-	return gitutil.IsolatedEnv()
+	return withoutRecordsOnlyBase(gitutil.IsolatedEnv())
+}
+
+// recordsOnlyBaseEnv is the base scripts/records-only.sh takes its merge base
+// with in place of the local origin/main. A drive's preflight exports it,
+// origin's tip, to every step (internal/surface/cli's withRecordsOnlyBase).
+const recordsOnlyBaseEnv = "ABCD_RECORDS_ONLY_BASE"
+
+// withoutRecordsOnlyBase is env less an inherited recordsOnlyBaseEnv. A test
+// under a drive's preflight would otherwise hand the drive's base to the
+// classifier it runs in a fixture, which holds no such commit, and the
+// classifier would take the full run (iss-2612100549034514). A test that
+// means a base passes its own after Env.
+func withoutRecordsOnlyBase(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return k == recordsOnlyBaseEnv
+	})
 }
 
 // testOwnedHome reports whether home already points inside the OS temp area — the

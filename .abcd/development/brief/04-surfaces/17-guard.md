@@ -308,7 +308,15 @@ flipping a sources ledger line (`abcd-source-ledger-flip-any-program`, and
 or lifting a stop (`abcd-implement-stop-any-program`), choosing the folder a
 stop is read from (`abcd-ahoy-shared-folder-any-program`) and approving a lab
 matrix plan or its re-run (`abcd-lab-matrix-approve`, and
-`abcd-lab-matrix-approve-any-program` under another program name). An update that names
+`abcd-lab-matrix-approve-any-program` under another program name). Adding a tool to a
+repository's list, registering where one lives on this computer and waiving one
+are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
+`abcd-needs-waive`, and under any other program name as
+`abcd-needs-add-any-program`, `abcd-needs-register-any-program` and
+`abcd-needs-waive-any-program` ([`44-needs.md`](44-needs.md)); a shell line or a
+host file tool that writes, moves or removes the registrations file
+`~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
+not. An update that names
 a release tag is refused through the binary as `abcd-update-tag`, and as
 `abcd-update-tag-any-program` under a program whose basename carries abcd's or
 holds a part the line does not fix, or a `go run` of a Go file or an unnamed
@@ -438,8 +446,8 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the eleven any-program ids, `implement-stop-store-write`,
-`facilitator-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
+five merge ids, the fourteen any-program ids, `implement-stop-store-write`,
+`facilitator-store-write`, `needs-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
 The guard holds against an agent merging or approving by mistake, not against
@@ -968,7 +976,12 @@ the conventions ("The hold on a sub-agent's writes"); past that, a file those
 tools write is judged by what it is and where it lands: The stop's files and
 the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
 working copy's checklist and its last good copy are denied wherever they stand;
-on a drive's walled stage, a file outside what the stage may write is denied;
+on a drive's walled stage, a file outside what the stage may write is denied,
+its path judged collapsed and as the kernel walks it, a `..` after a link
+stepping up from where the link leads, and denied too where the two forms name
+different files or the path holds a NUL byte (`StageWriteRefusal`;
+iss-2612090408201257), though the guard reads the tree once, before the host's
+tool runs, so a directory swapped for a link after that judgement is not caught;
 a file whose path the guard cannot read to its end is denied; in a main checkout two or more live sessions started in, outside
 that checkout's own local tier (`.abcd/.work.local/`, which git ignores), it is
 denied with the record verbs' refusal (`occupancy.CheckPath`, which walks up to

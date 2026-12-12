@@ -1,0 +1,64 @@
+{
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of the roll b273f39e06fe with the binary built from it, by an Opus 5.5 agent in two passes: (1) every user-facing line changed since v0.18.2 in commands/, docs/, README.md and agents/; (2) every line of the composed 0.18.3 changelog section and RELEASE.md against the records they cite and the code. It raised 4 minor findings; each was re-verified: two in README.md and agents/intent-auditor.md fixed in c39b9a5ef, and two changelog lines replaced by the composer before the roll was made again. A Sonnet 5.5 delta review confirmed the document fixes. Carried from b273f39e06fe to the content commit c413924dea98be8a7178957127fc48c1e6557dca: the paths that changed were re-read; CHANGELOG.md differs only in the two replaced lines.",
+  "carriedFrom": "b273f39e06feed785473a61baa24afc6eae273bb",
+  "categories": {
+    "false-claim": 4
+  },
+  "failing": [
+    {
+      "id": "dc-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "README.md:168",
+      "summary": "README.md:168 (raised by opus in DC): \"`abcd --view facilitator` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest.\" Reality: in a terminal with no `--format`, the facilitator view draws the summary, not the rows: internal/surface/cli/cli.go:479-481 (`case view == board.Facilitator: writeSummary(w, facilitatorSummary(st, bo), noColor)`); internal/surface/cli/board_summary.go:220-260 (counts, model roles, what waits on someone, the copy in use, `abcd build <id>`); commands/abcd.md:165 says the same (\"`abcd --view facilitator` with no `--format` draws a summary\"). The full rows come only with `--format` (cli.go:478, board.Render). This line has been wrong since v0.18.2 (the facilitator summary already existed there), and it sits directly under this release's rewritten README board block, which now contradicts it. Suggested correction: \"`abcd --view facilitator` draws the facilitator's summary: the same counts, the model roles, what waits on someone and the build of the next intent up; `abcd --view facilitator --format text` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest.\"",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "dc-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "agents/intent-auditor.md:89-91",
+      "summary": "agents/intent-auditor.md:89-91 (raised by opus in DC): \"in the build loop a stated `unmeetable` ends the lane's fix rounds and hands the intent back to be replanned\". Reality: the loop hands the lane back as unachievable and starts nothing further (internal/core/implement/loop/validate.go:40-43, :1105-1116; handback.go:132-134). Nothing hands the intent back for a replan: .abcd/development/intents/shipped/itd-50-loop-toward-acceptance.md:58 says \"The replan hand-back to `drafts/` moved to itd-2612090409554137 (dcn-2612090409472166); here an unachievable lane stops and starts nothing further\", and that intent is still a draft. Suggested correction: \"in the build loop a stated `unmeetable` ends the lane's fix rounds and hands the lane back as unachievable, so it is never a way to say \\\"hard\\\" or \\\"not done yet\\\".\" Bump prompt_version if the project counts this as a prompt change.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in c39b9a5ef (brief chapters, README, the intent auditor prompt, the review flag and the README pin test); a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA-sonnet.md)"
+    },
+    {
+      "id": "dc-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md:29",
+      "summary": "CHANGELOG.md:29 (raised by opus in DC): \"... `memory`, `mode`, `dashboard`, `inbox`, `site`, `implement`, `reading`, `library` ... draw a short summary in the same style, with the full rows behind `--list` or `--full`\". Reality: four of the verbs it names have neither flag. `bin/abcd memory --help`, `bin/abcd site --help`, `bin/abcd reading --help` and `bin/abcd banlist --help` list no `--list` or `--full`. memory's rows are the sub-verb `abcd memory list` (internal/surface/cli/memory_summary.go:14, :32). banlist's rows are `abcd banlist list` (internal/surface/cli/banlist_summary.go:5). reading's names are in `--json` only (internal/surface/cli/reading_summary.go:17-18: \"so no --list\"). site's detail is in `--json` (internal/surface/cli/site_summary.go:16). Suggested correction: \"... with the full rows behind `--list`, `--full` or a `list` sub-verb (`--json` alone for `site` and `reading`); ...\"",
+      "disposition": "fixed",
+      "note": "fixed by the composer replacing the payload line before the roll (c413924de's CHANGELOG.md differs from b273f39e0's in these two lines only); the corrected wording was checked against the cited records and drain_notes.go:131"
+    },
+    {
+      "id": "dc-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md:48",
+      "summary": "CHANGELOG.md:48 (raised by opus in DC): \"and the drive keeps a note for every hand-back, which the person's next drain folds into the issue record\". Reality: only four kinds of hand-back get a note. internal/core/implement/loop/drain_notes.go:131 has `handBackNoteKinds = []string{HandBackUserVisible, HandBackTrustRule, HandBackStuck, HandBackClosed}`, and drain_notes.go:214 says \"Any other kind is not a note's\". Design-finding, second-package and unachievable hand-backs are flags in the summary only and write nothing anywhere (internal/core/implement/loop/drain.go:2629-2645). commands/drain.md states the four kinds correctly. The resolution line of iss-2612100701545475, which this line was composed from, says \"every kind it hands back\", but the code's own header (drain_notes.go:6-7) limits it to \"every kind a drive hands back and a person must act on\". Suggested correction: \"and the drive keeps a note for each user-visible, trust-rule, stuck or closed hand-back, which the person's next drain folds into the issue record.\"",
+      "disposition": "fixed",
+      "note": "fixed by the composer replacing the payload line before the roll (c413924de's CHANGELOG.md differs from b273f39e0's in these two lines only); the corrected wording was checked against the cited records and drain_notes.go:131"
+    }
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:8a9533f19f3a4d955afe8c6516fbe476d63b1dc489bf41ed319117cac91877a7",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.18.3"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "c413924dea98be8a7178957127fc48c1e6557dca"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-11T05:24:40Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  }
+}

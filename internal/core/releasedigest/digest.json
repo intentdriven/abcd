@@ -2,6 +2,413 @@
   "schema_version": 1,
   "releases": [
     {
+      "tag": "v0.18.3",
+      "base_tag": "v0.18.2",
+      "entries": [
+        {
+          "line": "**`abcd drain --drive` works through the ledger from a plain terminal.** With no host session it says what it will do and asks once, then judges each eligible issue, opens its lane, runs its checks behind the load gate and lands it, one line per step, on the person's own subscription login walled off from their own setup; it stops at the cap, when nothing eligible is left, or on Ctrl-C, says what it left and how to resume, and hands back what it cannot finish with the reason.",
+          "records": [
+            {
+              "id": "itd-2610222215485265",
+              "impact": "additive"
+            },
+            {
+              "id": "iss-2610222000271964",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**The fidelity audit loops toward acceptance.** When a build's audit returns not met or undecided on a criterion, a fix round starts with a fresh implementer briefed on those criteria and the audit runs again, bounded by the pace rule's fix-round count; when the rounds run out, or the auditor judges a criterion unmeetable as written, the lane stops with the verdict unachievable, and an audit with no readable verdict starts no fix round and is named in the run's summary.",
+          "records": [
+            {
+              "id": "itd-50",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**Short summaries at a terminal.** `abcd --help` fits in 52 columns with a short phrase per verb and flag (the full sentences stay behind `--help --agent`), and bare `abcd`, `abcd rules`, `abcd rules <DOMAIN>`, `abcd lint docs`, `checklist`, `lab`, `embargo`, `banlist`, `agents`, `memory`, `mode`, `dashboard`, `inbox`, `site`, `implement`, `reading`, `library` and a plain `abcd drain` move draw a short summary in the same style, with the full rows behind `--list`, `--full` or a `list` sub-verb (`abcd memory list`, `abcd banlist list`), or in `--json` alone for `site` and `reading`, as each verb's help says; `abcd decide --list` counts first and shows 20, with `--all` for the rest, and every `--json` output is unchanged.",
+          "records": [
+            {
+              "id": "iss-2612071542595793",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071607334301",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071603575916",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071607166174",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071609249001",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071558494607",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd mode --list` prints the steps queued for the person, with their times, under their own heading, and `--json` carries them as `away.steps` beside the count.",
+          "records": [
+            {
+              "id": "iss-2612080930513119",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A waiting mode set by an agent's question is reset to managed at the next session start once the asking session is gone or is the one starting, so the status line no longer claims a question is owed after a crash; a question another live session holds and a mode set by hand survive, and the status line shows how long the answer has waited.",
+          "records": [
+            {
+              "id": "iss-2609291032194222",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "The prompt router's `--json` envelope carries `recalled_layers` beside `recalled`, naming whether each recalled note came from the project or the machine layer.",
+          "records": [
+            {
+              "id": "iss-2610142220581750",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "A stage write through an in-tree link followed by `..` is now judged as the kernel walks the path, not only as the collapsed path reads, and is refused where the two name different files; the approver's critical-removal check judges it the same way.",
+          "records": [
+            {
+              "id": "iss-2612090408201257",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Each walled stage now judges the plugins its own start-up report names, through the same check the drive's proof uses, and fails on one that is not the harness's own, so a plugin synced into the drive login after the proof can no longer shape a stage unjudged.",
+          "records": [
+            {
+              "id": "iss-2612081442561075",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive no longer refuses to start when the account syncs plugins into its login: every walled launch and `abcd start` session turns each account-synced plugin off by name before it starts, and one synced during the launch is named as synced from the account with the restart that turns it off.",
+          "records": [
+            {
+              "id": "iss-2612081401038761",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd capture resolve --commit` refuses a sha that names no commit in the repository, or one HEAD does not reach, naming the branches that hold it, instead of writing a stamp the resolution gates reject later.",
+          "records": [
+            {
+              "id": "iss-2612061106219727",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive no longer stops mid-lane on an edit of the class map or review set in `~/.abcd.noindex/config.json`, which it takes at the next run start as its plan says; an edit of any other member stops it before its next stage, naming every key that changed, and the lane in hand is kept and taken up by the next start.",
+          "records": [
+            {
+              "id": "iss-2612092119094959",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive whose separate login has expired now ends at once on one line naming the profile, the login step and the command to restart, instead of reading the failure as an outage and waiting until its end time.",
+          "records": [
+            {
+              "id": "iss-2612071552382466",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive checks its login before it asks to start and refuses a logged-out profile there, on one prefix; its login refusals name the profile's own directory rather than a placeholder and give the steps in order: run the harness on the profile, type /login and choose the subscription account (a session already showing API Usage Billing is not that login), then /exit.",
+          "records": [
+            {
+              "id": "iss-2612071554438056",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071554421797",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071555493218",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A suspended drive now stops every agent and preflight it leads and continues them on `fg`, instead of leaving its lane running unwatched, and a start against a paused drive names its pid and says `fg` there resumes it.",
+          "records": [
+            {
+              "id": "iss-2612080850202953",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A long-running drive no longer accumulates defunct child processes: the cache trim each lane's start kicks off is now waited on.",
+          "records": [
+            {
+              "id": "iss-2612080850213227",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The Go build cache is now trimmed at a lane's start on an account whose `go` lives under its home, where the trim used to refuse that `go` and never run.",
+          "records": [
+            {
+              "id": "iss-2612092210441243",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive started from a dogfood build survives the next merge: it pins the build it runs from, and prune keeps a build a live drive holds instead of deleting it and stopping the drive mid-lane.",
+          "records": [
+            {
+              "id": "iss-2612091906228672",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A preflight that fails on a lane's own landing commit now opens a fix round on the lane, with a fresh implementer briefed on the failure's output, instead of dead-ending the run so the lane had to be landed by hand.",
+          "records": [
+            {
+              "id": "iss-2612090850190295",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lane handed back as stuck or closed now says in its own words how it stopped and what the person can do (finish it by hand in the kept worktree and branch, change the issue's record so a drain opens a new lane, or discard the run), and the drive keeps a note for each user-visible, trust-rule, stuck or closed hand-back, which the person's next drain folds into the issue record.",
+          "records": [
+            {
+              "id": "iss-2612092210544262",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612100701545475",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A build's code reviewer never steps down to the small model class when the machine's class map collides with the writer's model: the walk stops at default, and a lane no class at or above default can review is handed back naming the classes that collided.",
+          "records": [
+            {
+              "id": "iss-2612092109501194",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A reviewer return whose model line holds more than a plain model id is refused for that, saying the line names the model alone, instead of being blamed on the writer's model.",
+          "records": [
+            {
+              "id": "iss-2612081036121053",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "On a machine that runs agents on a subscription alone, `runner.claude.model` naming the harness's own vendor is kept when the configuration is read, so a drive's implementer model can be chosen there.",
+          "records": [
+            {
+              "id": "iss-2612081002083867",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The drive screen says what the drive is doing: each judge names the issue it judges and what it answered, on the screen and in the log; until the first lane is taken the status bar names the stage in place of a bare 0/0; and the header labels its issue count as eligible, so it no longer reads as the whole ledger.",
+          "records": [
+            {
+              "id": "iss-2612071601127378",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071558445690",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071554256792",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The drive's opening lines are short: after the yes it gives the drain in short facts with local day and clock and the approval-prompt notice in one line; the plan's cap line names the cap of the drain in progress with its lanes left; and the first Ctrl-C's notice comes before the stop takes effect, in one or two short lines.",
+          "records": [
+            {
+              "id": "iss-2612071558432120",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071552396111",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071556025819",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The drive's evidence lines say in plain words what each kept file holds, and a harness installed under its version number reads as harness and that version instead of a garbled error.",
+          "records": [
+            {
+              "id": "iss-2612071554240041",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071554233459",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The drive screen's redraw timer stops when the screen closes, including when the drive's loop panics, so no draw outlives the drive.",
+          "records": [
+            {
+              "id": "iss-2612081134254672",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612090343325344",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "When copies of abcd differ, the board, the ahoy copies list and the session-start line say it once: which copy is behind, `abcd update` as the one step, what the host's /plugin update reaches, and that a new session loads it; and no copy the committed settings enable is named as a gap to uninstall.",
+          "records": [
+            {
+              "id": "iss-2612071545176474",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612071545165317",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The record page and the board for a ready intent and its open spec name the first step not marked landed and give `abcd build <itd-N>` while one is left, offering `spec close` only once every step is landed; a bundle's shared spec still gives `spec close` whatever its steps say.",
+          "records": [
+            {
+              "id": "iss-2612071605438809",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`build next --until-empty` moves past a pick waiting only on a person's merge, reading that state the same way the drain does, instead of stopping after one pick.",
+          "records": [
+            {
+              "id": "iss-2610111014218303",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "With the facilitator on auto, the away route says auto grants landing the agent's own finished work once the landing gates pass, instead of listing it as waiting for the person, and the off-profile warning says it is not a stop and the session carries on.",
+          "records": [
+            {
+              "id": "iss-2612080902589719",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612081019440872",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd land`'s refusal of a review receipt's verdict line names the accepted form and quotes the line it read, and the verdict written with at and the sha now counts as the same verdict.",
+          "records": [
+            {
+              "id": "iss-2612080930497114",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The sweep's listing keeps the origin row of a branch under a reservation prefix that the reservations half does not list, instead of dropping it from both the text and `--json` output.",
+          "records": [
+            {
+              "id": "iss-2612061251459532",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd ahoy connect` given a key now reports a 401 or 403 from the provider's model list as the service refusing that key, naming the usual causes, instead of saying the list needs a key.",
+          "records": [
+            {
+              "id": "iss-2612081237070593",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lifeboat's per-file size cap now covers every regular file, the manifest-excluded layer included, so `abcd embark probe` refuses an oversize file anywhere in the lifeboat as documented.",
+          "records": [
+            {
+              "id": "iss-2611060809535371",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`ideate record` refuses a verdict composed under another `prompt_version`, the written verdict states its version, and the ideate page's version moves to 1.1.0 to match the protocol it describes.",
+          "records": [
+            {
+              "id": "iss-2611211025072947",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Bare `abcd reading` says each manifest carries its own position's exclusion rows, instead of claiming all 40 rows are asserted into every manifest.",
+          "records": [
+            {
+              "id": "iss-2611040555387360",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The release runbook names v0.15.0 as the first release the pinned provenance checks accept, and says what to do for an older one.",
+          "records": [
+            {
+              "id": "iss-2610161411595610",
+              "impact": "fix"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v0.18.2",
       "base_tag": "v0.18.1",
       "entries": [

@@ -826,7 +826,7 @@ func TestDrainHelpNamesEveryWayADriveEnds(t *testing.T) {
 // flag (spc-2610161044461448 step 15), listed in its help and in the
 // generated CLI reference, and the dry run refuses it.
 func TestDrainListsTakeOverInItsHelpAndTheReference(t *testing.T) {
-	help := string(runCLI(t, "drain", "--help"))
+	help := string(runCLI(t, "explain", "drain"))
 	if !strings.Contains(help, "--take-over") {
 		t.Fatalf("drain --help lists --take-over:\n%s", help)
 	}
@@ -1222,7 +1222,7 @@ func TestDrainTakesInWork(t *testing.T) {
 			t.Errorf("%v exited %d, want 2:\n%s%s", args, code, stdout.String(), stderr.String())
 		}
 	}
-	help := string(runCLI(t, "drain", "--help"))
+	help := string(runCLI(t, "explain", "drain"))
 	if !strings.Contains(help, "--in-work") || !strings.Contains(strings.Join(strings.Fields(help), " "), "drain.in_work_max") {
 		t.Fatalf("drain --help lists --in-work and drain.in_work_max:\n%s", help)
 	}

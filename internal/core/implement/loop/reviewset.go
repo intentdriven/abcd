@@ -53,10 +53,14 @@ package loop
 // security-reviewer; the intent-auditor keeps its single run (decision 6).
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -654,7 +658,150 @@ func resolveReviewSet(roots layered.Roots, o Options) (ReviewSet, []string, erro
 		diags = append(diags, d)
 	}
 	rs.Unlaunchable = unlaunchable(o, rs)
+	if drivenBy(o) {
+		drivenReviews.LoadOrStore(o.Runners, rs)
+	}
 	return rs, diags, nil
+}
+
+// drivenReviews holds, by a drive's walled runner configuration, the first review set
+// resolved under the drive's profile: the one read as the drive put its question,
+// which its yes shows (EstimateRuns and ReviewSetFor, together, just before it), or
+// the first run's where nothing read one before. A run the drive starts on another
+// is said (reviewDrift): the class map and the review set are taken at each run start
+// and stop nothing (dcn-2612100004130262), so a change to them, a weaker review
+// included, is at least seen (dcn-2612100207502352). A drive that re-executes itself
+// asks no question, so it carries the set it holds across the move (CarriedReviewSet)
+// and the new process holds that one before any run reads another
+// (HoldCarriedReviewSet): an edit made before the move is said after it too.
+var drivenReviews sync.Map
+
+// maxCarriedReviewSet bounds a carried review set: one a drive writes is a few
+// kilobytes, the routes and origins in it each bounded.
+const maxCarriedReviewSet = 32 << 10
+
+// CarriedReviewSet is the review set o's drive holds as the one its question showed,
+// written as its re-execution carries it to the process it becomes; "" when o is no
+// drive's or it holds none yet.
+func CarriedReviewSet(o Options) string {
+	if !drivenBy(o) {
+		return ""
+	}
+	v, ok := drivenReviews.Load(o.Runners)
+	if !ok {
+		return ""
+	}
+	raw, err := json.Marshal(v.(ReviewSet))
+	if err != nil || len(raw) > maxCarriedReviewSet {
+		return ""
+	}
+	return string(raw)
+}
+
+// ReadCarriedReviewSet reads a review set CarriedReviewSet wrote: one JSON object,
+// bounded, with no field it does not write, that passes the check a run's stored set
+// is read back through (written). Anything else is refused whole, its value not
+// repeated.
+func ReadCarriedReviewSet(value string) (ReviewSet, error) {
+	refused := errors.New("not a review set a drive carries")
+	if value == "" || len(value) > maxCarriedReviewSet {
+		return ReviewSet{}, refused
+	}
+	dec := json.NewDecoder(strings.NewReader(value))
+	dec.DisallowUnknownFields()
+	var rs ReviewSet
+	if err := dec.Decode(&rs); err != nil || dec.More() || !rs.written() {
+		return ReviewSet{}, refused
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return ReviewSet{}, refused
+	}
+	return rs, nil
+}
+
+// HoldCarriedReviewSet holds rs, the set a re-executed drive was carried
+// (ReadCarriedReviewSet), as the one its question showed, in place of any held for
+// o's runners, so each run it starts is compared with it (reviewDrift). It holds
+// nothing where o is no drive's.
+func HoldCarriedReviewSet(o Options, rs ReviewSet) {
+	if drivenBy(o) {
+		drivenReviews.Store(o.Runners, rs)
+	}
+}
+
+// drivenBy reports whether o is a drive's: a profile, and runners on its walled login.
+func drivenBy(o Options) bool {
+	return o.Profile != "" && o.Runners != nil && o.Runners.OnWalledLogin()
+}
+
+// reviewDrift is one line naming how rs differs from the review set the drive held
+// first (drivenReviews), old -> new, in class names, model routes and effort words
+// only; "" when it does not, or when o is no drive's.
+func reviewDrift(o Options, rs ReviewSet) string {
+	if !drivenBy(o) {
+		return ""
+	}
+	v, ok := drivenReviews.Load(o.Runners)
+	if !ok {
+		return ""
+	}
+	was := v.(ReviewSet)
+	var changes []string
+	for _, c := range rs.Classes {
+		i := slices.IndexFunc(was.Classes, func(w ReviewClass) bool { return w.Class == c.Class })
+		if i < 0 {
+			continue
+		}
+		if w := was.Classes[i]; w.Model != c.Model || w.Effort != c.Effort {
+			changes = append(changes, fmt.Sprintf("class %s %s -> %s", c.Class, w.driftWords(), c.driftWords()))
+		}
+	}
+	for _, r := range rs.Roles {
+		i := slices.IndexFunc(was.Roles, func(w RoleReviewers) bool { return w.Role == r.Role })
+		if i < 0 {
+			continue
+		}
+		if w, n := reviewerClasses(was.Roles[i]), reviewerClasses(r); w != n {
+			changes = append(changes, fmt.Sprintf("the %s's reviewers %s -> %s", r.Role, w, n))
+		}
+	}
+	if was.MaxReviewers.Value != rs.MaxReviewers.Value {
+		changes = append(changes, fmt.Sprintf("at most %d reviewers per role -> %d", was.MaxReviewers.Value, rs.MaxReviewers.Value))
+	}
+	if w, n := judgeWords(was.Judge), judgeWords(rs.Judge); w != n {
+		changes = append(changes, fmt.Sprintf("the judge %s -> %s", w, n))
+	}
+	if len(changes) == 0 {
+		return ""
+	}
+	return "the review set differs from the one the drive's question showed: " + strings.Join(changes, "; ")
+}
+
+// driftWords are a class's model and effort as reviewDrift says them.
+func (c ReviewClass) driftWords() string {
+	w := termsafe.SanitizeLine(layered.BoundKey(c.Model))
+	if c.Effort != "" {
+		w += " at " + termsafe.SanitizeLine(c.Effort)
+	}
+	return w
+}
+
+// reviewerClasses are a role's reviewers' classes, joined with "and".
+func reviewerClasses(r RoleReviewers) string {
+	cs := make([]string, 0, len(r.Reviewers))
+	for _, c := range r.Reviewers {
+		cs = append(cs, termsafe.SanitizeLine(c.Class))
+	}
+	return strings.Join(cs, " and ")
+}
+
+// judgeWords are a judge's class and status as reviewDrift says them, "none" for no
+// judge.
+func judgeWords(j *ReviewJudge) string {
+	if j == nil {
+		return "none"
+	}
+	return termsafe.SanitizeLine(j.Class) + ", " + termsafe.SanitizeLine(j.Status)
 }
 
 // unlaunchable is, for a run a drive starts (one with a profile and the
@@ -1080,8 +1227,12 @@ func reviewersFor(s *layered.Stack, role string) ([]string, layered.Layer, strin
 // lanes will launch on, a drive's walled one. A drive asks it before it takes
 // its checkout or opens a lane, so a reviewer no route on this machine can run
 // is refused there, naming the role, the model and the configuration to set,
-// rather than waiting at review for ever. A review set that does not resolve
-// is refused in the review stage's own words.
+// rather than waiting at review for ever, and each run a drive starts asks it
+// again of the review set it resolved (reviewersLaunch), since the class map and
+// the review set are read again as each run starts: that run is refused before it
+// writes or reserves anything of its own, and the drain's move that opened it
+// stops there, the reservation it took for the issue's judgement released. A
+// review set that does not resolve is refused in the review stage's own words.
 func CheckReviewersLaunch(o Options, repoRoot string) error {
 	if o.Runners == nil {
 		return nil
@@ -1090,12 +1241,22 @@ func CheckReviewersLaunch(o Options, repoRoot string) error {
 	if err != nil {
 		return err
 	}
+	return reviewersLaunch(o, review, "nothing was written")
+}
+
+// reviewersLaunch refuses review where o.Runners cannot launch one of its
+// reviewers, as CheckReviewersLaunch says, its remedy ending on done, what the
+// refusal left as it was; nil when o carries no runners.
+func reviewersLaunch(o Options, review ReviewSet, done string) error {
+	if o.Runners == nil {
+		return nil
+	}
 	for _, r := range review.Roles {
 		for _, c := range r.Reviewers {
 			if err := o.Runners.CanLaunch(r.Role, c.Model, false); err != nil {
 				return refuse(StageReview, "", "", fmt.Sprintf("the review set's %s reviewer for %s cannot be launched on this machine: %v",
 					c.phrase(), r.Role, err), "set what the reason names in "+layered.Config.MachineOrigin()+
-					", or a class map (models.classes) whose models a route here can launch; nothing was written")
+					", or a class map (models.classes) whose models a route here can launch; "+done)
 			}
 		}
 	}

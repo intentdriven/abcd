@@ -661,17 +661,22 @@ func criticalTarget(op string, globbed bool, st *shellState, f approveFacts, cri
 		if st == nil || !st.dirOK || st.dir == "" {
 			return false, true
 		}
-		p = filepath.Join(st.dir, p)
+		// Joined as a string: filepath.Join cleans, and the raw spelling is
+		// what the kernel walks.
+		p = st.dir + string(filepath.Separator) + p
 	}
+	// raw is the operand as the kernel receives it, walked below where a `..`
+	// after a link steps up from where the link leads; p is it collapsed.
+	raw := p
 	p = filepath.Clean(p)
 	if globbed {
 		// The directory the glob lists: the path up to its first globbed
-		// component.
+		// component, collapsed and as the kernel walks it.
 		parts := strings.Split(p, string(filepath.Separator))
 		for i, c := range parts {
 			if strings.ContainsAny(c, "*?[") {
 				p = filepath.Clean(string(filepath.Separator) + filepath.Join(parts[:i]...))
-				return critical(p) || critical(fsutil.RealExistingPath(p)) || p == filepath.Clean(dir), false
+				return critical(p) || critical(fsutil.RealExistingPath(p)) || p == filepath.Clean(dir) || walkedCritical(globDir(raw), false, critical), false
 			}
 		}
 	}
@@ -681,9 +686,33 @@ func criticalTarget(op string, globbed bool, st *shellState, f approveFacts, cri
 	// its last part are resolved, so removing a link that reaches a critical
 	// path is not removing that path.
 	if ownLink {
-		return critical(p) || critical(filepath.Join(fsutil.RealExistingPath(filepath.Dir(p)), filepath.Base(p))), false
+		return critical(p) || critical(filepath.Join(fsutil.RealExistingPath(filepath.Dir(p)), filepath.Base(p))) || walkedCritical(raw, true, critical), false
 	}
-	return critical(p) || critical(fsutil.RealExistingPath(p)), false
+	return critical(p) || critical(fsutil.RealExistingPath(p)) || walkedCritical(raw, false, critical), false
+}
+
+// walkedCritical reports whether the absolute path raw, walked as the kernel walks
+// it (kernelWalk, or kernelWalkOwn for a command that acts on a link itself), is
+// critical. A walk through more links than the kernel follows is one no command
+// completes, and is judged critical rather than guessed at.
+func walkedCritical(raw string, ownLink bool, critical func(string) bool) bool {
+	walk := kernelWalk
+	if ownLink {
+		walk = kernelWalkOwn
+	}
+	walked, ok := walk(raw)
+	return !ok || critical(walked)
+}
+
+// globDir is the absolute path raw up to its first globbed component, uncollapsed.
+func globDir(raw string) string {
+	parts := strings.Split(raw, string(filepath.Separator))
+	for i, c := range parts {
+		if strings.ContainsAny(c, "*?[") {
+			return string(filepath.Separator) + strings.Join(parts[:i], string(filepath.Separator))
+		}
+	}
+	return raw
 }
 
 // criticalDir reports whether p, a clean absolute path, is the root, a

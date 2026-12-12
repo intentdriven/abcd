@@ -551,8 +551,8 @@ func modeResetLines(stderr string) int {
 func TestModeVerbSetsTheLine(t *testing.T) {
 	root := managedCheckout(t)
 	for _, tc := range []struct{ word, label string }{
-		{"product-thinker", "waiting on the product thinker"},
-		{"facilitator", "waiting on the technical facilitator"},
+		{"product-thinker", "product thinker"},
+		{"facilitator", "technical facilitator"},
 		{"managed", "abcd-managed"},
 	} {
 		if _, stderr, err := runSplit(t, "", "mode", tc.word); err != nil {
@@ -568,18 +568,18 @@ func TestModeVerbSetsTheLine(t *testing.T) {
 	}
 }
 
-// TestBadgeAndNoticeNameTheSamePerson (iss-2609260100396332): the badge and the
+// TestBadgeAndNoticeNameTheSamePerson (iss-2609260100396332): the chip and the
 // one-line notice `abcd mode` prints where no status surface exists are two
 // renderings of one fact, so they name the owed person in the same words. The
-// notice's "waiting on the …" must appear, whole, as the badge the line renders
-// for the same state.
+// role the notice names must appear, whole, as the chip the line renders for
+// the same state, with `waiting` beside it (spc-2611281205023617 step 2).
 func TestBadgeAndNoticeNameTheSamePerson(t *testing.T) {
 	root := managedCheckout(t)
 	for _, st := range []mode.State{mode.Facilitator, mode.ProductThinker} {
 		notice := answerOwedNotice(st)
-		words := strings.TrimSuffix(strings.TrimPrefix(notice, "abcd: "), " — an answer is owed")
-		if words == notice || !strings.HasPrefix(words, "waiting on the ") {
-			t.Fatalf("%s: the notice %q does not have the expected shape", st, notice)
+		words := st.Addressee()
+		if !strings.Contains(notice, "waiting on the "+words+" ") {
+			t.Fatalf("%s: the notice %q does not name %q", st, notice, words)
 		}
 		if err := mode.SetAt(root, st); err != nil {
 			t.Fatal(err)
@@ -591,5 +591,25 @@ func TestBadgeAndNoticeNameTheSamePerson(t *testing.T) {
 		if !strings.Contains(stdout, " "+words+" ") {
 			t.Errorf("%s: the notice says %q but the badge reads %q", st, words, stdout)
 		}
+	}
+}
+
+// TestAnAdmittedQuestionNamesItsSession (spc-2611281205023617 decision 36):
+// the guard writes the one-word marker as it always did and, after it, the
+// file beside it naming the asking session, so the session-start reset can
+// tell a question a live session holds from one its asker left.
+func TestAnAdmittedQuestionNamesItsSession(t *testing.T) {
+	root := managedCheckout(t)
+	stdout, stderr, code := runGuard(chipCall(t, root, "Product Q1"), "guard", "hook")
+	if code != 0 || stdout != "" || stderr != "" {
+		t.Fatalf("the question must be admitted silently; code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	marker, err := os.ReadFile(questionMarker(root))
+	if err != nil || string(marker) != "product-thinker\n" {
+		t.Fatalf("marker = %q (%v); want the one word it always held", marker, err)
+	}
+	session, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(mode.QuestionSessionRelPath)))
+	if err != nil || string(session) != "s1\n" {
+		t.Fatalf("session file = %q (%v); want the payload's session id", session, err)
 	}
 }

@@ -58,7 +58,6 @@ internal/core/launch.PluginArchiveName
 internal/core/launch.ReadArchivePin
 internal/core/launch.ResolveArchiveBundle
 internal/core/launch.ResolveBundle
-internal/core/launch.ResolveInstallSurface
 internal/core/launch.Ship
 internal/core/launch.SmokeDeep
 internal/core/launch.SmokeLight

@@ -668,6 +668,9 @@ func verifyLaneReceipt(c Context, lane *Lane, receiptRel, want string) error {
 	if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
 		return err
 	}
+	if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
+		return err
+	}
 	dir, err := root.OpenRoot(dirRel)
 	if err != nil {
 		return fmt.Errorf("opening the lane's directory %s: %w", dirRel, err)
@@ -906,6 +909,29 @@ func pickKept(repoRoot string, lane *Lane, receiptRel string) error {
 			lane.Branch, shortSHA(lane.PickSHA)),
 		fmt.Sprintf("in the lane's worktree, rebuild %s as %s followed by the implementer's own commits (e.g. `git reset --hard %s`, then cherry-pick them onto it), name those commits in the receipt, then hand it back to `abcd implement receipt %s`",
 			lane.Branch, lane.PickSHA, lane.PickSHA, receiptRel))
+}
+
+// recordsKept refuses a receipt over a lane branch that no longer carries the
+// landing's records commit, once one is made: a fix past it (a preflight's
+// fix round, and every round after it) goes on top, and a rewrite that drops
+// it drops the records the landing files. The branch is read as stored, as
+// pickKept reads it.
+func recordsKept(repoRoot string, lane *Lane, receiptRel string) error {
+	if !lane.pastRecords() {
+		return nil
+	}
+	rec := lane.Landing.Records
+	kept, err := gitutil.IsAncestorAsStored(repoRoot, rec, "refs/heads/"+lane.Branch)
+	if err != nil {
+		return fmt.Errorf("placing the records commit %s on %s: %v", shortSHA(rec), lane.Branch, err)
+	}
+	if kept {
+		return nil
+	}
+	return refuse("receipt", "", lane.ID,
+		fmt.Sprintf("%s no longer carries the landing's records commit %s: a rewrite, rebase, reset or amend dropped it, and with it the records the landing files", lane.Branch, shortSHA(rec)),
+		fmt.Sprintf("in the lane's worktree, rebuild %s as %s followed by the fix's own commits (e.g. `git reset --hard %s`, then cherry-pick them onto it), name those commits in the receipt, then hand it back to `abcd implement receipt %s`",
+			lane.Branch, rec, rec, receiptRel))
 }
 
 // commitGaps names what is wrong with the commits a receipt names: none named,

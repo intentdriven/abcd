@@ -188,7 +188,7 @@ func (c *Client) usableID(id string) bool {
 // before its scrub: JSON escapes and HTML character references, alone and
 // together. A keyless client carries no key.
 func (c *Client) carriesKey(s string) bool {
-	if len(c.forms) == 0 {
+	if !c.scrubber.Keyed() {
 		return false
 	}
 	unescaped := unescapeJSONText(s)
@@ -219,7 +219,7 @@ func (c *Client) listCallError(parent, lctx context.Context, err error) error {
 }
 
 // listFail is every listing failure: the reason scrubbed, and the error's
-// text built through fail, so the key, in every form keyForms knows, is
+// text built through fail, so the key, in every form the scrub knows, is
 // removed from both whatever built them.
 func (c *Client) listFail(needsKey bool, reason string) error {
 	reason = termsafe.Sanitize(c.scrub(reason))

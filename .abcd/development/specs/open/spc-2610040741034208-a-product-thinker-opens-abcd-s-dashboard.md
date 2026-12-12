@@ -1558,6 +1558,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/adapter/tailscale, internal/surface/dashboard, internal/surface/cli
    - tests: TestWhoIsReportsTheStableUserID (the lookup's user profile id), TestSelfReportsThisComputersUser (the status report's own user id), TestOwnerCheckUsesTheStableUserIDNotTheLogin (two people sharing a login name, one id each; a tagged or shared-in node is never the owner), TestStatusMarksTheOwnersDevices (`internal/surface/cli`), each against the fake `tailscale` on PATH and watched fail first
    - needs: 1
+   - landed: e03cc90b4
 3. Gap: the status line's last payload, kept by `abcd statusline`
    - criteria: the source of the Model, Context and Usage tiles (D25)
    - adds: beside the context share in the session's fill file under abcd's home, the payload's model, effort, the five-hour and seven-day windows with when each starts again, the root commit of the session's checkout, and the time; every new field optional
@@ -1565,6 +1566,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/surface/cli, internal/core/statusline
    - tests: TestStatuslineKeepsTheLastPayload, TestStatuslineReadsAnOlderFillFile
    - needs: none
+   - landed: 165c3311a
 4. Gap: the release cut in the dry run's report, kept by `abcd launch --dry-run`
    - criteria: the source of the Next release and Next release cut tiles (D25)
    - adds: to the dry run's report in the local tier, the next tag, the base tag and the findings the guard names, each by its record id and severity
@@ -1572,6 +1574,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/core/launch, internal/surface/cli
    - tests: TestDryRunReportCarriesTheCut (the tags and the guard's findings, against a fixture ledger)
    - needs: none
+   - landed: 165c3311a
 5. Gap: the merge queue and the open pull requests, kept by `abcd implement heartbeat`
    - criteria: the source of the This branch, Pull requests and merge queue panels (D25)
    - adds: to the heartbeat's file in the local tier, under a key of its own outside the file's items and changes (D38), the merge queue's entries in order with their checks' states, and the open pull requests, drafts included, the person's own marked, with the time the forge answered; each title cut to a fixed length and passed through `termsafe` before it is stored; the verb prints only their counts
@@ -1579,6 +1582,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/core/autonomy, internal/core/landing, internal/surface/cli, commands/implement.md
    - tests: TestHeartbeatRecordsTheMergeQueue, TestHeartbeatRecordsOpenPullRequests (against a fake `gh`), TestHeartbeatPrintsNoForgeText (the plain lines, the `--json` shape's summary, changes and items, and the notices on standard error, D38), TestReadHeartbeatAcceptsAnOlderFile
    - needs: none
+   - landed: 9019772fd
 6. Gap: a decision's door, risk, reversal, origin and review, kept by `abcd decide`
    - criteria: the source of the decisions timeline and its tiles (decision 53, D25)
    - adds: `--door one-way|two-way`, `--risk high|low`, `--reverse <steps>` and `--file <path>` (repeatable, a repository-relative path only) on a recording; the run, the agent and the intent stamped from the live run when there is one; a mark on a decision recorded while the facilitator's mode is auto, and on auto a one-way door recorded as held for the facilitator, as decision 53 rules, with a line telling the agent it waits; and `abcd decide --reviewed <dcn-id>`, which marks one reviewed only when the away record does not hold, no run, launched agent or host session runs it, standard input and output are a terminal and the person types the id back, and records who marked it, the checkout's git author name, and when (D39). `decisions.ReadListing` reads every new field as optional
@@ -1587,6 +1591,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/core/decisions, internal/core/autonomy, internal/surface/cli, commands/decide.md, docs/reference
    - tests: TestDecideRecordsDoorRiskAndReversal, TestDecideStampsTheRunAndIntent, TestDecideMarksDecisionsTakenOnAuto, TestDecideHoldsAOneWayDoorOnAuto, TestDecideMarksReviewed, TestDecideReviewedIsAPersonsAct (each case D39 names: a host session with the away record holding and no live run, the away record holding or unreadable, a run's stage, a host session marker, input or output not a terminal, the id typed wrong or empty or input ended, a `--yes` flag, each refused with nothing written; and the mark written with the git author name and the instant once the id is typed back at a terminal), TestDecideFileTakesRepositoryPathsOnly, TestReadListingAcceptsTheOlderShape; the surface parity test; the command reference regenerated
    - needs: none
+   - landed: 0e5061007
 7. Gap: a request's agent and its end, kept by `abcd hook permission-request`
    - criteria: P9's which agent and whether it still waits (D25)
    - adds: the prompt log already carries the agent's type, so the new fields are the agent's type in the away store, and the run and lane in both when abcd launched the agent; a waiting entry closed, with how it ended, when the same session's next hook event shows the tool ran or was refused, or the session ends
@@ -1601,6 +1606,7 @@ dcn-2612021650339711), each theirs to reverse._
    - packages: internal/core/autonomy, internal/core/implement/loop, internal/surface/cli, commands/drain.md
    - tests: TestAnswersLogRecordsModeBack, TestAnswersLogRecordsAHandBackAnswer, TestHandBackKeepsCandidateWordings
    - needs: none
+   - landed: 4719d3217
 9. Gap: the ideas judged in private, listed by `abcd ideate list`
    - criteria: the source of the ideas store on this computer (decision 34, D25)
    - adds: `abcd ideate record --private` keeps the verdict's fields as JSON beside its Markdown (the idea, the verdict, each leg's outcome, the alternatives turned down with their reasons, the reframing); `abcd ideate list [--json]` lists this project's private verdicts newest first; one recorded before the step lists by its title and date alone

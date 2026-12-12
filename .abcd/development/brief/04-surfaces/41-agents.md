@@ -18,8 +18,12 @@ it runs in the process, touching no network.
 | Verb | Bucket | Status |
 |---|---|---|
 
-Bare, the verb lists the launches of the session the command runs under; a flag
-names one run, another session or every launch instead. With no session to name
+Bare, the verb adds up the launches of the session the command runs under: how
+many, by how they ended, the money spent per key, the estimate, the tokens and
+the API time; a flag names one run, another session or every launch instead.
+Its full listing shows, over the same scope, one row per launch: its id, how it
+ended, the session or run that asked for it, its work, billing route, model and
+figures, and the JSON carries that listing whichever form is asked. With no session to name
 and no scope given it says so in one line when nothing is on record, and refuses at
 exit 2 when launches are, as it does for two scopes at once.
 

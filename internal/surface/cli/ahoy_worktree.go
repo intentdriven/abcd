@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -38,10 +40,16 @@ var worktreeForge worktree.GH = landing.GH
 // and the notes archive is stamped with it. A test moves it on.
 var worktreeNow = time.Now
 
-// worktreeTrimCache is the trim of the Go build cache prune and trim-cache run.
-// TestMain stands in for it across this package's tests, so none trims the
-// machine's own cache.
+// worktreeTrimCache is the trim of the Go build cache prune and trim-cache run,
+// holding the go it asks outside each checkout it is handed as well. TestMain
+// stands in for it across this package's tests, so none trims the machine's own
+// cache.
 var worktreeTrimCache = worktree.TrimGoCache
+
+// pruneTrimCache is the trim prune runs, from the checkout it prunes.
+func pruneTrimCache(dryRun bool, now time.Time) worktree.CacheTrim {
+	return worktreeTrimCache(nil, dryRun, now)
+}
 
 // worktreeAddTimeout bounds add's `git worktree add`: gitutil.CheckoutBound,
 // the bound the build loop's lane checkout has, since a checkout's time scales
@@ -274,7 +282,7 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 				QuietDays: days, Yes: yes,
 			}
 			if dryRun {
-				opts.TrimCache = worktreeTrimCache
+				opts.TrimCache = pruneTrimCache
 			}
 			got, err := worktree.Prune(root, opts)
 			if err != nil {
@@ -306,7 +314,7 @@ func newAhoyWorktreePruneCommand(asJSON *bool) *cobra.Command {
 						opts.Admitted[r.Name] = r.Digest()
 					}
 				}
-				opts.DryRun, opts.TrimCache = false, worktreeTrimCache
+				opts.DryRun, opts.TrimCache = false, pruneTrimCache
 				if got, err = worktree.Prune(root, opts); err != nil {
 					return worktreeFault("prune", err)
 				}
@@ -387,6 +395,7 @@ func renderPruned(w io.Writer, got worktree.Pruned) {
 // or an entry could not be read or removed.
 func newAhoyWorktreeTrimCacheCommand(asJSON *bool) *cobra.Command {
 	var dryRun bool
+	var held []string
 	cmd := &cobra.Command{
 		Use:   "trim-cache",
 		Short: "Keep the Go build cache under its limit, oldest entries first",
@@ -410,8 +419,15 @@ func newAhoyWorktreeTrimCacheCommand(asJSON *bool) *cobra.Command {
 			"nothing refused, 1 when it was skipped or an entry could not be read or removed.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A relative checkout would hold nothing (tools.LookPath takes only
+			// an absolute one), so it is refused rather than dropped.
+			for _, h := range held {
+				if !filepath.IsAbs(h) {
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy worktree trim-cache: --"+laneCheckoutFlag+" takes an absolute path (nothing trimmed)")
+				}
+			}
 			started := worktreeNow()
-			got := worktreeTrimCache(dryRun, started)
+			got := worktreeTrimCache(held, dryRun, started)
 			if !dryRun {
 				home, err := abcdhome.MachineHome()
 				if err == nil {
@@ -431,6 +447,10 @@ func newAhoyWorktreeTrimCacheCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "delete nothing; report what a real run would")
+	cmd.Flags().StringArrayVar(&held, laneCheckoutFlag, nil, "a lane's own, passed when its start runs this detached: the checkout the lane was opened from and the lane's worktree, once each, whose working trees no go is asked from")
+	if err := cmd.Flags().MarkHidden(laneCheckoutFlag); err != nil {
+		panic(err)
+	}
 	return cmd
 }
 

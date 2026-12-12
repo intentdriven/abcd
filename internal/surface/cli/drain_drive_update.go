@@ -65,6 +65,13 @@ const (
 // start a person typed, and written only when a count is above zero.
 const driveCountsFlag = "--drive-counts"
 
+// driveReviewSetFlag carries the review set a drive holds as the one its question
+// showed across its re-execution (loop.CarriedReviewSet), so the process it becomes
+// compares each run with that set rather than with the first one it reads after the
+// move. Hidden, refused on a start a person typed, and refused whole when it is not
+// a set a drive writes.
+const driveReviewSetFlag = "--drive-review-set"
+
 // maxDriveCount bounds each carried count, and maxDriveCountsLen the flag's value:
 // a drive that runs for weeks counts far below either, so a value past them is not
 // one a drive wrote.
@@ -139,6 +146,24 @@ func withDriveCounts(args []string, c loop.DrainCounts) []string {
 		out = append(out, driveCountsFlag, v)
 	}
 	return out
+}
+
+// withDriveReviewSet is args with carried as their one --drive-review-set, in place of
+// any they held, and none where carried is "".
+func withDriveReviewSet(args []string, carried string) []string {
+	out := withoutFlag(args, driveReviewSetFlag)
+	if carried != "" {
+		out = append(out, driveReviewSetFlag, carried)
+	}
+	return out
+}
+
+// carriedReviews is the review set a re-execution carries, "" for none.
+func (u *driveUpdate) carriedReviews() string {
+	if u.reviews == nil {
+		return ""
+	}
+	return u.reviews()
 }
 
 // driveLine is the opening of every line a drive says.
@@ -244,6 +269,9 @@ type driveUpdate struct {
 	// carried is the counts of the drains the drive went on past, as the loop
 	// last handed them (folded), which a re-execution passes on.
 	carried loop.DrainCounts
+	// reviews is the review set the drive holds as the one its question showed, as a
+	// re-execution carries it (loop.CarriedReviewSet); nil carries none.
+	reviews func() string
 }
 
 func newDriveUpdate(repoRoot string, p runner.Profile, f driveFlags, stop <-chan struct{}, say func(string), detail io.Writer) *driveUpdate {
@@ -366,6 +394,7 @@ func (u *driveUpdate) take(ctx context.Context, tag string) {
 		}
 	}()
 	args := withDriveCounts(driveReexecArgs(driveArgs(), u.p, u.f.until, u.f.maxLanes, u.opened, u.drain, from, tag), u.carried)
+	args = withDriveReviewSet(args, u.carriedReviews())
 	if u.halted(ctx) {
 		return
 	}
@@ -782,6 +811,12 @@ func driveResumeRefused(repoRoot string, f driveFlags) error {
 	}
 	if _, err := parseDriveCounts(f.counts); f.countsGiven && err != nil {
 		return refuse(driveCountsFlag, "its value is not a list of a drive's counts, each given once as a number up to "+strconv.Itoa(maxDriveCount))
+	}
+	if f.reviewSetGiven && !f.resuming() {
+		return refuse(driveReviewSetFlag, "this start is not one, so the review set is the one its question shows")
+	}
+	if _, err := loop.ReadCarriedReviewSet(f.reviewSet); f.reviewSetGiven && err != nil {
+		return refuse(driveReviewSetFlag, "its value is not a review set a drive carries")
 	}
 	if !f.resuming() {
 		return nil

@@ -86,22 +86,35 @@ func MarkDecisionNeeded(req DecisionNeededRequest) (DecisionNeededResult, error)
 	if question == "" {
 		return DecisionNeededResult{}, refused(fmt.Errorf("decision_needed: the question is empty — state the question the decision record answers, one line; nothing written"))
 	}
-	if err := requireHeld(issuesRoot, req.ID); err != nil {
+	path, previous, unchanged, err := setOneLine(repoRoot, issuesRoot, req.ID, issueschema.DecisionNeededKey, question, "the decision-record marker")
+	if err != nil {
 		return DecisionNeededResult{}, err
+	}
+	return DecisionNeededResult{ID: req.ID, Path: path, Status: StateOpen, Question: question, Previous: previous,
+		Unchanged: unchanged, Redacted: redacted, Degraded: degraded}, nil
+}
+
+// setOneLine writes or replaces the one-line frontmatter field key of id's
+// open record with value, already redacted and folded, and changes nothing
+// else in it: every other line, the body included, is kept byte for byte. It
+// returns the record's path, the value it replaced and whether the record
+// already carried value, when nothing is written. A record that is not open
+// is refused as ErrTransitionConflict, naming what, and nothing is written.
+func setOneLine(repoRoot, issuesRoot, id, key, value, what string) (path, previous string, unchanged bool, err error) {
+	if err := requireHeld(issuesRoot, id); err != nil {
+		return "", "", false, err
 	}
 	if err := mutationPreamble(repoRoot, issuesRoot); err != nil {
-		return DecisionNeededResult{}, err
+		return "", "", false, err
 	}
-
-	var result DecisionNeededResult
 	err = withLedgerLock(repoRoot, issuesRoot, func() error {
-		src, status, err := findIssue(issuesRoot, req.ID)
+		src, status, err := findIssue(issuesRoot, id)
 		if err != nil {
 			return err
 		}
 		if status != StateOpen {
-			return fmt.Errorf("%w: %s is not open (it is in %s) — the decision-record marker is written on an open issue; nothing written",
-				ErrTransitionConflict, req.ID, status)
+			return fmt.Errorf("%w: %s is not open (it is in %s) — %s is written on an open issue; nothing written",
+				ErrTransitionConflict, id, status, what)
 		}
 		content, checksum, err := readWithChecksum(src)
 		if err != nil {
@@ -111,15 +124,13 @@ func MarkDecisionNeeded(req DecisionNeededRequest) (DecisionNeededResult, error)
 		if err != nil {
 			return err
 		}
-		previous, _ := fm[issueschema.DecisionNeededKey].(string)
-		result = DecisionNeededResult{ID: req.ID, Path: fsutil.RepoRel(repoRoot, src), Status: StateOpen,
-			Question: question, Redacted: redacted, Degraded: degraded}
-		if previous == question {
-			result.Unchanged = true
+		path = fsutil.RepoRel(repoRoot, src)
+		previous, _ = fm[key].(string)
+		if previous == value {
+			unchanged, previous = true, ""
 			return nil
 		}
-		result.Previous = previous
-		newContent, err := setScalarField(content, issueschema.DecisionNeededKey, question)
+		newContent, err := setScalarField(content, key, value)
 		if err != nil {
 			return err
 		}
@@ -143,9 +154,9 @@ func MarkDecisionNeeded(req DecisionNeededRequest) (DecisionNeededResult, error)
 		return writeLedgerFile(repoRoot, issuesRoot, src, []byte(newContent))
 	})
 	if err != nil {
-		return DecisionNeededResult{}, err
+		return "", "", false, err
 	}
-	return result, nil
+	return path, previous, unchanged, nil
 }
 
 // DecisionNeededHolds reports whether this checkout's open record of id

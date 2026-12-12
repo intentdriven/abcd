@@ -147,8 +147,8 @@ const (
 	worktreeListCap = 1 << 20
 
 	// keepBuilds is how many commit builds a repository keeps beyond those a
-	// verified-tip record names; older ones are removed after each successful
-	// build.
+	// verified-tip record names and those a live pin holds (pin.go); older ones
+	// are removed after each successful build.
 	keepBuilds = 3
 
 	// recheckAfter is how old the record of the last check may grow before a
@@ -1196,17 +1196,16 @@ func goBuild(ctx context.Context, src, dst string, log io.Writer) error {
 // export left behind by a build that was killed. keep is never removed. Each
 // declaration keeps its own tip, so a cap over named builds too would evict a
 // build another declaration still runs, whose next check rebuilds it and
-// evicts another, without end.
+// evicts another, without end. A build a running process has pinned (pin.go)
+// is kept outside the cap as well, so a drive started from it outlives the
+// next reviewed tip (iss-2612091906228672); the pin of a process that ended
+// goes, and its build is capped like any other.
 func prune(storeAbs, keep string) {
 	entries, err := os.ReadDir(storeAbs)
 	if err != nil {
 		return
 	}
-	type build struct {
-		name string
-		mod  time.Time
-	}
-	var builds []build
+	var builds []storeEntry
 	for _, e := range entries {
 		name := e.Name()
 		fi, err := e.Info()
@@ -1215,17 +1214,37 @@ func prune(storeAbs, keep string) {
 		}
 		switch {
 		case e.IsDir() && gitutil.IsFullSHA(name):
-			builds = append(builds, build{name, fi.ModTime()})
+			builds = append(builds, storeEntry{name, fi.ModTime()})
 		case e.IsDir() && strings.HasPrefix(name, tmpPrefix) && now().Sub(fi.ModTime()) > buildTimeout:
 			_ = os.RemoveAll(filepath.Join(storeAbs, name))
 		}
 	}
 	sort.Slice(builds, func(i, j int) bool { return builds[i].mod.After(builds[j].mod) })
+	// The pins are judged and the builds removed under the pins lock, which Pin
+	// writes under too: a pin written once prune has read the pins waits until
+	// prune is done, then finds whether its build still stands. A lock not had
+	// in time removes nothing this round.
+	_ = fsutil.WithFileLock(filepath.Join(storeAbs, pinsLockName), pinLockWait, func() error {
+		removeBuilds(storeAbs, keep, entries, builds)
+		return nil
+	})
+}
+
+// storeEntry is a commit build in the store and when it was made.
+type storeEntry struct {
+	name string
+	mod  time.Time
+}
+
+// removeBuilds is prune's removal, run under the pins lock: builds, newest
+// first, are the store's commit builds.
+func removeBuilds(storeAbs, keep string, entries []os.DirEntry, builds []storeEntry) {
 	named := namedTips(storeAbs, entries)
+	pinned := livePins(storeAbs)
 	kept, held := 0, map[string]bool{keep: true}
 	for _, b := range builds {
-		if b.name == keep || named[b.name] || kept < keepBuilds-1 {
-			if b.name != keep && !named[b.name] {
+		if b.name == keep || named[b.name] || pinned[b.name] || kept < keepBuilds-1 {
+			if b.name != keep && !named[b.name] && !pinned[b.name] {
 				kept++
 			}
 			held[b.name] = true

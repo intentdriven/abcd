@@ -126,8 +126,11 @@ that is another program, is removed with nothing signalled. Nothing stops a
 process by name or pattern, and abcd installs no login item, launch agent or
 service unit, so the dashboard never starts by itself.
 
-Status reads whether the server runs, where and since when, and the devices
-that opened a page in this run, each by its Tailscale device name and person.
+Status, which is also the bare verb, reads whether the server runs, its
+address and since when, and how many devices opened a page in this run. Its
+full listing adds the addresses it listens on and one row per device that
+opened it, each by its Tailscale device name and person, the owner's marked,
+with when it last did.
 The run file and the devices list live in `~/.abcd.noindex/dashboard/` and name
 no project content. A device is shut out by removing it from the Tailscale
 network; abcd keeps no device list of its own on the tailnet.

@@ -163,6 +163,9 @@ func (c *ClaudeCLI) args(req Request, synced []byte) []string {
 		"--print", "--bare",
 		"--output-format", "stream-json", "--verbose",
 		"--no-session-persistence",
+		// The person's own settings alone: the working tree's project and
+		// local layers are left out, as the walled profile leaves them out.
+		userSettingsOnly,
 		"--permission-mode", mode,
 	}
 	// A refusal is the harness's deny rule, which it judges before any grant.

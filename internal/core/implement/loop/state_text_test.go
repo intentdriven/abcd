@@ -27,8 +27,8 @@ const schemaVersionPrevious = SchemaVersion - 1
 // migrates from name that earlier version as schemaVersionPrevious, never a
 // fixed older version a later bump leaves behind (iss-2610142134346602).
 func TestTheStoredTextTestsReadTheVersionJustBeforeTheCurrent(t *testing.T) {
-	if schemaVersionPrevious != schemaVersionUnmeetable {
-		t.Fatalf("the version before %d is the newest version read but never written: %d, %d", SchemaVersion, schemaVersionPrevious, schemaVersionUnmeetable)
+	if schemaVersionPrevious != schemaVersionUnfixed {
+		t.Fatalf("the version before %d is the newest version read but never written: %d, %d", SchemaVersion, schemaVersionPrevious, schemaVersionUnfixed)
 	}
 	// The needles are joined at run time so this file's own source matches
 	// only where a test passes the version, not where this test names it.
@@ -56,7 +56,7 @@ var capHandBack = map[string]any{
 
 // unmeetableCapHandBack is capHandBack as a round whose audit judged a
 // criterion unmeetable as written hands the lane back (itd-50, criterion 2),
-// a field only SchemaVersion and later keep.
+// a field only the version after schemaVersionUnmeetable and later keep.
 var unmeetableCapHandBack = func() map[string]any {
 	hb := map[string]any{"unmeetable": []any{"ac-1: it asks for a write the record forbids"}}
 	for k, v := range capHandBack {
@@ -125,11 +125,12 @@ func withHandBack(t *testing.T, state []byte, hb map[string]any, field, bad stri
 }
 
 // TestARunStateRefusesHandBackTextItNeverWrites: a hand-back a lane's
-// receipt wrote, one shaped as the fix-round cap writes it, and one naming a
-// criterion an audit judged unmeetable (at the current version alone), read back at
+// receipt wrote and one shaped as the fix-round cap writes it, each read back at
 // three versions: the current one, the one just before it (schemaVersionPrevious)
 // and the last that names the classes the old way (schemaVersionUnrenamed), which
-// the read migrates; each with one text
+// the read migrates; and one naming a criterion an audit judged unmeetable, read
+// back at two: the current one and the first that carries it
+// (schemaVersionUnmeetable + 1). Each with one text
 // forged with U+202E or U+009B is refused as the run's state by the read, the record and the
 // drain's call that routes the lane's hand-back, none echoing the rune.
 func TestARunStateRefusesHandBackTextItNeverWrites(t *testing.T) {
@@ -161,7 +162,7 @@ func TestARunStateRefusesHandBackTextItNeverWrites(t *testing.T) {
 	}{
 		"the receipt's": {receiptHandBack, every}, "the cap's": {capHandBack, every},
 		// An earlier version that carries it is refused for that alone.
-		"the unmeetable audit's": {unmeetableCapHandBack, []int{SchemaVersion}},
+		"the unmeetable audit's": {unmeetableCapHandBack, []int{SchemaVersion, schemaVersionUnmeetable + 1}},
 	} {
 		hb := fixture.hb
 		for _, version := range fixture.versions {

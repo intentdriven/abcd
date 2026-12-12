@@ -22,6 +22,7 @@ const CacheTrimInterval = time.Hour
 const (
 	cacheTrimRunFile  = "go-cache-trim.json"
 	cacheTrimLockFile = "go-cache-trim.lock"
+	cacheTrimDirName  = "go-cache-trim.d"
 	// cacheTrimClaimWait bounds how long a lane waits on another's claim, which
 	// holds the lock only to read and write one small file.
 	cacheTrimClaimWait = 2 * time.Second
@@ -62,6 +63,22 @@ func ClaimCacheTrim(home string, now time.Time) (last CacheTrimRun, due bool, er
 		return CacheTrimRun{}, false, err
 	}
 	return last, due, nil
+}
+
+// CacheTrimDir is the directory a lane's detached trim runs from, made when
+// missing: its own, in the abcd home, empty, so it holds no program and no
+// checkout. The home itself would not do: a go installed under it lies inside
+// the directory the trim runs from, which the in-checkout rule
+// (tools.LookPath) never runs a program from, so every trim skipped
+// (iss-2612092210441243). It is made through the walk that proves the abcd
+// home (fsutil.EnsureHomeScope), so a linked level is refused.
+func CacheTrimDir(home string) (string, error) {
+	root, err := fsutil.EnsureHomeScope(home, abcdhome.Rel(cacheTrimDirName), abcdhome.DirMode)
+	if err != nil {
+		return "", err
+	}
+	root.Close()
+	return abcdhome.Path(home, cacheTrimDirName), nil
 }
 
 // SaveCacheTrim records what a real trim, started at started, answered, under the

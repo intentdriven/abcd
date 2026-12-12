@@ -85,7 +85,12 @@ back yourself. The reset applies only while the state is still the one the
 question was asked under: a state set again since, by this verb or by hand,
 is left as set, and setting a state with this verb clears a question still
 marked open under another state, keeping one marked under the state it sets,
-which the answer then still resets. A question you abandon after the question writer refused it
+which the answer then still resets. A session start resets it too, where the
+session that asked is the one starting or has ended, so a question a crash or
+a cleared session left open does not keep the state parked; a question
+another live session holds stays, and so does a state you set by hand. The
+status line shows how long the state has waited (`waiting 2h`), counted from
+when its word last changed, so setting the same state again keeps its age. A question you abandon after the question writer refused it
 reached nobody, so set the state back yourself with `abcd mode managed`. While the away mode below holds, the guard refuses every
 question instead, whatever its chip, and sets nothing: its reason says which
 acts to queue and that every other question is decided with `abcd decide`.
@@ -291,10 +296,10 @@ To read what is queued without ending the mode, run it bare:
 "${CLAUDE_PLUGIN_ROOT}/abcd" mode queue --json
 ```
 
-It lists the steps queued in a record not yet ended, oldest first (one per
-line in the plain form; `queued` and `steps` in the JSON), and writes
-nothing: it takes no lock, and the away mode holds as before. With no record,
-or one already ended, it lists nothing and exits 0.
+It counts and lists the steps queued in a record not yet ended, oldest first
+(a summary in the plain form, each step on its own line; `queued` and `steps`
+in the JSON), and writes nothing: it takes no lock, and the away mode holds as
+before. With no record, or one already ended, it counts none and exits 0.
 
 A queue with no away record holding is refused (exit 2): ask the person
 instead, the product thinker or the technical facilitator, whichever the

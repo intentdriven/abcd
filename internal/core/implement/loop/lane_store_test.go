@@ -60,12 +60,20 @@ func TestTheLaneGoesThroughTheStorePackage(t *testing.T) {
 
 // TestAMadeLaneTellsTheFrontDoor: the worktree stage says when it has made a lane,
 // which is when a front door asks for the Go cache's trim, and the same stage
-// adopting what it made says nothing.
+// adopting what it made says nothing. It names the checkout the lane was opened
+// from and the lane's worktree, which the trim's go is held outside of.
 func TestAMadeLaneTellsTheFrontDoor(t *testing.T) {
 	repo := loopRepo(t, readyIntent("", settledQuestions), specWithSteps(""))
 	opened := 0
 	was := LaneOpened
-	LaneOpened = func() { opened++ }
+	var lane string
+	LaneOpened = func(checkout, worktree string) {
+		opened++
+		lane = worktree
+		if checkout != repo.Root() {
+			t.Errorf("the lane names the checkout it was opened from, %s, not %s", repo.Root(), checkout)
+		}
+	}
 	t.Cleanup(func() { LaneOpened = was })
 
 	start, err := Start(repo.Root(), "itd-10", Options{})
@@ -86,6 +94,9 @@ func TestAMadeLaneTellsTheFrontDoor(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := st.Lanes[0]
+	if lane == "" || lane != again.Worktree {
+		t.Errorf("the lane names its own worktree, %s, not %q", again.Worktree, lane)
+	}
 	c := Context{RepoRoot: repo.Root(), RunDir: runRel(st.RunID), State: st}
 	if _, err := worktreeStage(c, &again); err != nil {
 		t.Fatal(err)

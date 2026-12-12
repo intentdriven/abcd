@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -207,8 +208,10 @@ type TerminalOptions struct {
 	Review *ReviewRoute
 	// Preflight runs the repository's preflight behind the load gate in
 	// checkout, the drive's own checkout of a lane's head, whose full commit
-	// id is head (preflightcheckout.go), never the lane's worktree.
-	Preflight func(ctx context.Context, checkout, head string) error
+	// id is head (preflightcheckout.go), never the lane's worktree. The
+	// preflight's own output is written to log too, which a failure hands to
+	// the lane's fix round (preflightfix.go).
+	Preflight func(ctx context.Context, checkout, head string, log io.Writer) error
 	// PreflightAllowed says whether a lane's preflight may run, given its
 	// worktree, base and head: the head its landing lands, the judged head or
 	// the landing's records commit on it, never what the worktree has checked
@@ -2681,6 +2684,11 @@ func (t *terminal) sayMove(res DrainResult) {
 		if host {
 			said = fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, hostReason)
 		}
+		// A lane stuck or closed is said and asked in the drive's own words
+		// (handback_lane.go), whatever its home names.
+		if a, why, ok := t.laneBack(r, run); ok {
+			ask, said = a, fmt.Sprintf("%s (%s, %s): %s", r.Issue, from, kind, why)
+		}
 		t.emit(DriveEvent{Kind: EventHandedBack, Issue: r.Issue, Run: run, Title: planTitle(res, r.Issue),
 			Cause: fmt.Sprintf("handed back from the %s (%s)", from, kind), Ask: ask, Command: cmd, Acts: true,
 			Detail: detail, Host: host, Sentence: "handed back: " + said})
@@ -3534,7 +3542,7 @@ func (t *terminal) peerTook(runID string) bool {
 		return false
 	}
 	r := refuse(StageReservation, "", "", lost, "see the reason")
-	r.final = "the issue is no longer this lane's to work on"
+	r.final = finalNotThisLanes
 	t.stayAsItIs(runID, run.Key, r)
 	return true
 }
@@ -3764,7 +3772,8 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 	// The preflight runs in the drive's own checkout of the lane's stored head,
 	// never in the lane's worktree (preflightcheckout.go), and a receipt is the
 	// drive's own only for a head it saw pass there.
-	held, passed, perr := t.ownPreflight(ctx, runID, lane)
+	out := &tailBuffer{max: MaxPreflightLog}
+	held, passed, perr := t.ownPreflight(ctx, runID, lane, out)
 	switch {
 	case ctx.Err() != nil || t.stopped() || t.stopHolds():
 		return false, "", nil
@@ -3778,13 +3787,50 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		t.minted[lane.HeadSHA] = true
 		return true, "", nil
 	default:
-		return t.laneRefused(ctx, runID, lane.ID, "its preflight failed: "+perr.Error(), "")
+		// A preflight that ran and failed at the landing head opens a fix round
+		// on the lane (preflightfix.go): the failure is noted with its output
+		// and the lane is stepped again, which opens it. Any other error (one
+		// that is no PreflightRunFailed) says nothing of the head's content and
+		// goes to the stuck check, as before; so does a failure that cannot be
+		// noted, and one past its fix rounds goes at once.
+		why, final := "", ""
+		var ran *PreflightRunFailed
+		if errors.As(perr, &ran) {
+			var noted bool
+			if why, final, noted = t.notePreflightFailed(runID, lane, out.Bytes()); noted {
+				return true, "", nil
+			}
+		}
+		if why == "" {
+			why = "its preflight failed: " + perr.Error()
+		}
+		return t.laneRefused(ctx, runID, lane.ID, why, final)
 	}
+}
+
+// notePreflightFailed notes the lane's preflight as failed at its landing
+// head, with out, its output, and reports whether it did. A failure already
+// noted at that head, which the step after it did not take up, is not noted
+// again. A refusal says why in why, and final says why the lane cannot go on
+// when the landing's fix rounds are spent.
+func (t *terminal) notePreflightFailed(runID string, lane Lane, out []byte) (why, final string, noted bool) {
+	if ld := lane.Landing; ld != nil && ld.PreflightFailed != nil && ld.PreflightFailed.Head == lane.HeadSHA {
+		return "", "", false
+	}
+	rel, err := NotePreflightFailed(t.repoRoot, runID, out, t.o.Options)
+	if err != nil {
+		if r, ok := AsRefusal(err); ok && r.final != "" {
+			return r.Reason, r.final, false
+		}
+		return "", "", false
+	}
+	t.say("%s %s: the preflight failed at the landing head %s; its output is kept at %s, and a fix round opens on the lane", runID, lane.ID, shortSHA(lane.HeadSHA), rel)
+	return "", "", true
 }
 
 // preflight runs a lane's preflight on a context a stop also ends, this terminal's or one
 // set from outside it, so one queued at the load gate or running does not outlast it.
-func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
+func (t *terminal) preflight(ctx context.Context, checkout, head string, log io.Writer) error {
 	pctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	looked := make(chan struct{})
@@ -3813,7 +3859,7 @@ func (t *terminal) preflight(ctx context.Context, checkout, head string) error {
 	var err error
 	t.beginCall("the preflight")
 	t.showWorking(t.onLane)
-	t.renewing(func() { err = t.o.Preflight(pctx, checkout, head) })
+	t.renewing(func() { err = t.o.Preflight(pctx, checkout, head, log) })
 	cancel()
 	<-looked
 	return err
@@ -4109,7 +4155,7 @@ func recordComparedOn(repoRoot, id, noted string) recordSince {
 // In a run with members each issue's own let-go release that did not reach origin is
 // tried again, read by the issue on its lines, and only that issue's: one whose release
 // reached origin is left as it stands.
-func dropMovedRun(repoRoot string, run State, why string, now time.Time, o Options) (string, error) {
+func dropMovedRun(repoRoot string, run State, why, issue string, now time.Time, o Options) (string, error) {
 	issues := []string{run.Key}
 	if run.hasMembers() {
 		issues = run.Issues()
@@ -4120,7 +4166,7 @@ func dropMovedRun(repoRoot string, run State, why string, now time.Time, o Optio
 			return why, err
 		}
 	}
-	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, now, o)
+	return why, dropRun(repoRoot, run.RunID, why, recordMovedOnWith, issue, nil, now, o)
 }
 
 // retryLetGoRelease is dropMovedRun's retry of id's own let-go release, its reason why
@@ -4964,7 +5010,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.recordMoved {
-		reason, derr := dropMovedRun(t.repoRoot, run, r.Reason, t.now(), t.o.Options)
+		reason, derr := dropMovedRun(t.repoRoot, run, r.Reason, r.takeUpIssue, t.now(), t.o.Options)
 		t.sayDropped(run, reason, derr)
 		return true, ""
 	}
@@ -4985,7 +5031,7 @@ func (t *terminal) tookUp(ctx context.Context, run State, err error) (bool, stri
 		return true, ""
 	}
 	if r.final == "" && r.Contention {
-		r.final = "another drive took the issue up after this lane stopped"
+		r.final = notThisLanes("another drive took the issue up after this lane stopped")
 	}
 	if r.final == "" {
 		if t.blocked(runID, blockTakeUp, r.Reason) {
@@ -5144,7 +5190,11 @@ func limitKeepsHold(st State, c control, now time.Time) string {
 
 // dropLane ends a lane whose reservation backed off, naming who the issue is with now.
 func (t *terminal) dropLane(run State, r *Refusal) {
-	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(run.Key), t.now(), t.o.Options))
+	on := run.Key
+	if r.takeUpIssue != "" {
+		on = r.takeUpIssue
+	}
+	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(on), r.takeUpIssue, r.takeUpLeft, t.now(), t.o.Options))
 }
 
 // sayDropped says what became of dropping run's lane for reason.
@@ -5187,7 +5237,18 @@ func (t *terminal) issueIsWith(key string) string {
 // release is pushed and no hand-back is published over an issue that is no person's
 // question, and the next move routes it and takes the next issue. What the lane left stays
 // where the hand-back says.
-func dropRun(repoRoot, runID, why, whose string, now time.Time, o Options) error {
+//
+// In a run with members whose take-up stopped at issue, the drop is recorded on that issue
+// alone first, as the lead's or its member's own hand-back, with the kind, reason and home a
+// dropped lane carries, and a line naming it; every member's reservation is cleared with the
+// run's, since the take-up released what it had held again before it refused, but for each
+// hold in left, one the take-up made fresh whose release did not reach origin: that one is
+// kept on the run with its reservation line and its failed release's, so the release the
+// drain makes as it splits the lane (releaseMembersHandedBack) tries it again. The drain then
+// routes that issue alone, as a dropped lane of one issue, and splits the rest, taking each up
+// again on its own (spc-2611201455051897 step 5, dcn-2611201534051375). A run without
+// members, or an issue the run no longer carries, is dropped as before.
+func dropRun(repoRoot, runID, why, whose, issue string, left []takeUpHold, now time.Time, o Options) error {
 	reason := termsafe.Sanitize(fsutil.RedactHome(why))
 	return saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
 		i := st.current()
@@ -5200,9 +5261,36 @@ func dropRun(repoRoot, runID, why, whose string, now time.Time, o Options) error
 			home += ", and what the lane left under " + rel + "/" + AsideDirName
 		}
 		home += ", until `abcd implement step --run " + st.RunID + " --discard " + lane.ID + "` discards them"
-		handBackLane(st, &lane, HandBack{Kind: HandBackStuck, Reason: reason, Home: home}, "", now)
+		hb := HandBack{Kind: HandBackStuck, Reason: reason, Home: home}
+		if st.hasMembers() && issue != "" && st.covers(issue) {
+			alone := hb
+			alone.At = now
+			if m := st.member(issue); m >= 0 {
+				st.Bundle[m].HandBack = &alone
+			} else {
+				st.LeadHandBack = &alone
+			}
+			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Issue: issue,
+				Note: fmt.Sprintf("%s is dropped alone as %s: %s; its home: %s; the drain takes the run's other issues up again on their own", issue, hb.Kind, hb.Reason, hb.Home)})
+		}
+		handBackLane(st, &lane, hb, "", now)
 		st.Lanes[i] = lane
 		st.ReservedAt = nil
+		for m := range st.Bundle {
+			st.Bundle[m].ReservedAt = nil
+		}
+		for _, h := range left {
+			if h.at == nil || !st.hasMembers() || !st.covers(h.id) {
+				continue
+			}
+			if m := st.member(h.id); m >= 0 {
+				st.Bundle[m].ReservedAt = h.at
+			} else {
+				st.ReservedAt = h.at
+			}
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReservation, Note: h.held, Issue: h.id},
+				Entry{At: now, Stage: StageReservationReleaseFailed, Note: h.failed, Issue: h.id})
+		}
 		st.UpdatedAt = now
 		return true, nil
 	})

@@ -781,8 +781,9 @@ func TestTheCheckComparesWhatALaunchReads(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		// Only what a drive holds of config.json is compared (wall_declared_test.go).
 		"a machine declaration": func(t *testing.T, p Profile) {
-			if err := os.WriteFile(abcdhome.Path(p.PersonHome, "config.json"), []byte(`{"x":1}`), 0o600); err != nil {
+			if err := os.WriteFile(abcdhome.Path(p.PersonHome, "config.json"), []byte(`{"runner":{"claude":{}}}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		},

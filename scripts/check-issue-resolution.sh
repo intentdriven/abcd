@@ -512,7 +512,7 @@ check_mentions() {
 
 # mixed_family_keyword names the near-miss DECLARE_RE passes over in silence: a
 # line in the vocabulary's own spelling, `Resolves:` or `Refs:`, that names the
-# undeclared id beside an id of another record family (itd-, adr-, spc-), such
+# undeclared id beside an id of another record family (itd-, adr-, spc-, dcn-), such
 # as `Refs: itd-146, iss-999`. It prints the keyword the line was written with,
 # or nothing. The rule is unchanged — the id list widens over issue ids only, so
 # such a line declares nothing (iss-2610090849280432) — but without this the
@@ -524,7 +524,7 @@ mixed_family_keyword() {
 	printf '%s\n' "$text" |
 		grep -E '^(Resolves|Refs):[[:space:]]' |
 		grep -E "(^|[^A-Za-z0-9])$id([^0-9]|\$)" |
-		grep -E '(^|[^A-Za-z0-9])(itd|adr|spc)-[0-9]+' |
+		grep -E '(^|[^A-Za-z0-9])(itd|adr|spc|dcn)-[0-9]+' |
 		head -n 1 | sed -E 's/^(Resolves|Refs):.*/\1/' || true
 }
 

@@ -54,5 +54,12 @@ func termIoctl(fd int, req uintptr, arg unsafe.Pointer) error {
 	return nil
 }
 
+// stopSelf stops this process with SIGSTOP and returns only once it has been
+// continued. On macOS kill(2) suffices: the kernel suspends the whole task
+// before the call returns to the calling thread, so no code after the stop
+// runs until a SIGCONT. (Linux needs the thread-directed signal; see
+// keymode_linux.go.)
+func stopSelf() { _ = syscall.Kill(syscall.Getpid(), syscall.SIGSTOP) }
+
 // sessionOf is the session pid belongs to (0: this process), as getsid(2).
 func sessionOf(pid int) (int, error) { return syscall.Getsid(pid) }

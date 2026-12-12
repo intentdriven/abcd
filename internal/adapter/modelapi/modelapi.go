@@ -13,7 +13,13 @@
 // routing object, usage in the stream), reached by the caller through a type
 // assertion on the adapter, never through Client.
 //
-// It uses the standard library alone and makes no call.
+// What every protocol's network path shares is here too, stated once so no
+// adapter keeps a copy that can drift (spc-2612081304326083 step 3): the
+// key scrub (scrub.go), and the redirect-refusing client, the call limits and
+// the wording of a call that ended without an answer (wire.go).
+//
+// It uses the standard library and abcd's own termsafe and jsonstrict
+// packages, and makes no call of its own.
 package modelapi
 
 import (

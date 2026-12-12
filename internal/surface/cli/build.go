@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -158,7 +159,18 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			"the other unlanded steps pending, and the run record's first line. The tier itself is\n" +
 			"never created: only a repository abcd manages has one. Starting again while the run is\n" +
 			"in progress creates nothing and names the run without judging the checks again (the\n" +
-			"run's own lanes change what they read), so a killed process resumes where it stopped.\n\n" +
+			"run's own lanes change what they read), so a killed process resumes where it stopped.\n" +
+			"A resumed run of an intent reads its spec again. A step's landed line counts only when every\n" +
+			"commit id it names is on origin's default branch as last fetched (nothing is fetched); any\n" +
+			"other line keeps the step as the run holds it, and a line says why. A lane on a step since\n" +
+			"verified landed that holds no work (no commit past its base, no receipt the run took, no\n" +
+			"review or pull request, no uncommitted, untracked or ignored file in its worktree) is\n" +
+			"dropped, the worktree and branch the run made for it removed when clean and left, with the\n" +
+			"reason, otherwise; a pending step verified landed is skipped; and the next unlanded step\n" +
+			"whose needs are met opens. A drop does not stop an implementer still running for the lane.\n" +
+			"The result names each in `dropped` and `skipped`, and a run left with no step to build is\n" +
+			"finished, releasing the reservation only while this copy holds it. A lane holding any of\n" +
+			"that work is kept, with a line naming it.\n\n" +
 			"--session names the host session's id in the shared run state (`abcd implement join`):\n" +
 			"a new run then claims the intent there for that session, the run id as its lane, so a\n" +
 			"build of the same intent from any other checkout of the repository is refused as held\n" +
@@ -632,6 +644,28 @@ func renderStartHead(w io.Writer, key string, res loop.StartResult) {
 	fmt.Fprintf(w, "build %s: %s run %s\n", termsafe.Sanitize(key), verb, res.RunID)
 	fmt.Fprintf(w, "  state:   %s\n", res.State)
 	renderClosed(w, res.Closed)
+	renderDropped(w, res.Dropped, res.Skipped)
+}
+
+// renderDropped renders each lane a resumed build dropped because the spec
+// now marks its step landed and the lane held no work, and each pending step
+// it took off the run's list for the same reason (iss-2612111527169883).
+func renderDropped(w io.Writer, dropped []loop.DroppedLane, skipped []loop.SkippedStep) {
+	wf := summaryFrame(w, false)
+	for _, d := range dropped {
+		fmt.Fprintf(w, "  dropped: %s, spec step %d is marked landed (landed: %s) and the lane held no work",
+			wholeField(wf, d.Lane), d.Step, wholeField(wf, d.Landed))
+		switch {
+		case d.Removed:
+			fmt.Fprint(w, "; its worktree and branch were removed")
+		case d.Kept != "":
+			fmt.Fprintf(w, "; %s: %s", loop.LeftClause(d.Left), wholeField(wf, fsutil.RedactHome(d.Kept)))
+		}
+		fmt.Fprintln(w)
+	}
+	for _, s := range skipped {
+		fmt.Fprintf(w, "  skipped: spec step %d, marked landed (landed: %s)\n", s.Step, wholeField(wf, s.Landed))
+	}
 }
 
 // renderClosed renders each lane a resumed build closed because its pull
@@ -788,7 +822,7 @@ type implementStatusRuns struct {
 }
 
 // renderStatusOutage renders the outage in force above the runs, as
-// `abcd implement outage` renders it; nothing when there is none.
+// renderOutage writes it; nothing when there is none.
 func renderStatusOutage(w io.Writer, o *implement.Outage) {
 	if o != nil {
 		renderOutage(w, o)
@@ -1114,11 +1148,11 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 }
 
 func newImplementStepCommand(asJSON *bool) *cobra.Command {
-	var runID, release, discard, restart, yielded string
-	var acceptConfig bool
+	var runID, release, discard, restart, yielded, preflightFailed string
+	var acceptConfig, full bool
 	var stepRoute *routeFlag
 	cmd := &cobra.Command{
-		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>]] [--accept-config-change] [--route <role>=runner:<name>[@<provider>/<model>]]...",
+		Use: "step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]...",
 		Long: "Perform the run's next move, write the state, and exit. At a stage that hands work to\n" +
 			"an agent, the result names the agent to start, the brief it is handed and the path its\n" +
 			"receipt goes to; that work advances on `abcd implement receipt`. One thing is taken\n" +
@@ -1366,8 +1400,24 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"in the run record, and takes the step. With --release, --discard or --restart the\n" +
 			"acceptance is written in the move's own write, so a move that is refused writes nothing,\n" +
 			"the acceptance included.\n\n" +
-			"--run names the run; without it, the one run in progress in this checkout. Exit 2 on a\n" +
-			"refusal, exit 3 on a pause or a locked run state.",
+			"--preflight-failed <log> says the repository's preflight failed at the head the\n" +
+			"current lane's landing lands, its records commit made and not yet pushed, with the\n" +
+			"file holding the preflight's output. The step keeps the output's last 256 KiB in the\n" +
+			"lane's directory and opens a fix round on the lane: a fresh implementer is handed a\n" +
+			"brief naming the output and the landing head, commits the fix on top of the records\n" +
+			"commit, a round of its own judges it, and the landing then asks for a preflight\n" +
+			"receipt at the new head. An empty output, a branch moved off the landing head and a\n" +
+			"records commit still owed its own round are refused, with nothing written; a records\n" +
+			"commit whose own round did not pass, or that went to a person, is refused for good,\n" +
+			"the lane being that person's. The note goes to the run's current lane. The cap\n" +
+			"counts per lane: a lane's landing opens at most two fix rounds; a third failure is\n" +
+			"refused for a person. The drive notes its own preflight's failures the same way, but\n" +
+			"only a preflight that ran and failed.\n\n" +
+			"--run names the run; without it, the one run in progress in this checkout. The text is a\n" +
+			"summary: what the step did, the lanes it found blocked, the paths an agent's brief,\n" +
+			"receipt and a discard's bundle are at, and the command to run next; --full prints the\n" +
+			"whole result instead (the routes, fallbacks, retries, checkpoints and next steps), and\n" +
+			"--json the result itself. Exit 2 on a refusal, exit 3 on a pause or a locked run state.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd implement step"
@@ -1434,6 +1484,9 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			case yieldedSet && yielded == "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: "restart",
 					Reason: "--yielded is blank, so it names no line the agent yielded with", Remedy: "pass the agent's own `NETWORK: <cmd>` line, or leave --yielded out for an agent that died; nothing was changed"})
+			case preflightFailed != "" && (release != "" || discard != "" || restart != ""):
+				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageLand),
+					Reason: "--preflight-failed opens a fix round on the landing, and --release, --discard and --restart name another decision", Remedy: "run `abcd implement step --preflight-failed <log>` alone; nothing was changed"})
 			case release != "" && discard != "":
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, &loop.Refusal{Stage: string(loop.StageHeld),
 					Reason: "--release and --discard name one decision each; give one", Remedy: "run `abcd implement step --release <lane-id>` or `--discard <lane-id>`, one lane per invocation"})
@@ -1466,6 +1519,16 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				res, err = loop.Discard(root, id, discard, loop.Options{AcceptConfig: acceptConfig})
 				accepted = acceptedBy(cmd, res, err)
 			default:
+				// The failed preflight's output is read and judged first, and
+				// noted only once the step's own configuration has loaded, so a
+				// step refused before it drives leaves no note behind.
+				var failedLog []byte
+				if preflightFailed != "" {
+					var lerr error
+					if failedLog, lerr = readPreflightLog(preflightFailed); lerr != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, lerr)
+					}
+				}
 				roots, notes := layered.RootsFor(root)
 				for _, n := range notes {
 					fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
@@ -1489,6 +1552,15 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				}
 				for _, d := range diags {
 					fmt.Fprintln(cmd.ErrOrStderr(), termsafe.Sanitize(fsutil.RedactHome(d)))
+				}
+				if preflightFailed != "" {
+					// The failure is noted just before the step, which opens the
+					// fix round over it (preflightfix.go).
+					rel, nerr := loop.NotePreflightFailed(root, id, failedLog, loop.Options{})
+					if nerr != nil {
+						return loopFail(cmd.OutOrStdout(), *asJSON, prefix, nerr)
+					}
+					fmt.Fprintln(cmd.ErrOrStderr(), "abcd implement step: the failed preflight's output is kept at "+wholeField(summaryFrame(cmd.ErrOrStderr(), false), rel)+"; the step opens a fix round over it")
 				}
 				// An interrupt or a termination ends the context, and the runner
 				// kills the process group it started through its own handle: a
@@ -1526,17 +1598,58 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "%s: warning: --route %s was not used: a landing ahead of its role moved first; the run record says so\n",
 					prefix, termsafe.Sanitize(text))
 			}
-			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderStepResult(w, "step", res) })
+			return renderFinal(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
+				if full {
+					renderStepResult(w, "step", res)
+					return
+				}
+				writeSummary(w, stepSummary(stepMode(release, discard), res, time.Now()), false)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&runID, "run", "", "the run to step (run-<16 digits>); the one run in progress when omitted")
+	cmd.Flags().BoolVar(&full, stepFullFlag, false, "print the whole result instead of the summary")
 	cmd.Flags().StringVar(&release, "release", "", "land a held lane as it is (lane-<n>), once no lane has work left")
 	cmd.Flags().StringVar(&discard, "discard", "", "discard a held lane (lane-<n>), one handed back, or one at work in a run nothing drives: save its own commits to a bundle in the run's directory, remove its worktree and branch, then close its pull request")
 	cmd.Flags().StringVar(&restart, "restart", "", "restart a lane whose implementer died (lane-<n>) as a fresh agent from its last commit, its uncommitted work saved aside")
 	cmd.Flags().StringVar(&yielded, "yielded", "", "with --restart: the line the agent yielded with, NETWORK: <cmd>, when a network failure stopped it rather than it dying")
+	cmd.Flags().StringVar(&preflightFailed, "preflight-failed", "", "the file holding the output of a preflight that failed at the landing head: open a fix round on the lane before the step")
 	cmd.Flags().BoolVar(&acceptConfig, "accept-config-change", false, "accept, once you have looked, a change to the repository's git settings that the run tripwire stopped, then take the step")
 	stepRoute = addRunnerRouteFlag(cmd, loop.RoleImplementer, loop.RoleRuthless, loop.RoleSecurity, loop.RoleAuditor)
 	return cmd
+}
+
+// readPreflightLog reads, for `implement step --preflight-failed <log>`, the
+// last loop.MaxPreflightLog bytes of the regular file at path, the output of a
+// preflight that failed at the run's landing head. A path that is no regular
+// file, or whose output is empty, is refused, and nothing is written.
+func readPreflightLog(path string) ([]byte, error) {
+	refused := func(why string) error {
+		return &loop.Refusal{Stage: string(loop.StageLand), Reason: "--preflight-failed names " + termsafe.Sanitize(fsutil.RedactHome(path)) + ", which " + why,
+			Remedy: "name the regular file the failed preflight's output was written to; nothing was changed"}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, refused("cannot be opened: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, refused("is not a regular file")
+	}
+	if over := info.Size() - loop.MaxPreflightLog; over > 0 {
+		if _, err := f.Seek(over, io.SeekStart); err != nil {
+			return nil, refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, loop.MaxPreflightLog))
+	if err != nil {
+		return nil, refused("cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, refused("is empty, so it names no failure for a fix round to diagnose")
+	}
+	return data, nil
 }
 
 // acceptedBy is what a --release or --discard given --accept-config-change

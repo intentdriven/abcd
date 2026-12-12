@@ -114,7 +114,12 @@ type Issue struct {
 	// itd-82 decision 10): the question a drain's trust-rule hand-back
 	// stated, written onto the open issue by MarkDecisionNeeded. A drain
 	// hands a record carrying it back by the rule decision-needed.
-	DecisionNeeded string   `json:"decision_needed,omitempty"`
+	DecisionNeeded string `json:"decision_needed,omitempty"`
+	// HandedBack is what a drive's hand-back that is not a judgement's
+	// needs (`handed_back:`, iss-2612100701545475), written onto the open
+	// issue by MarkHandedBack when a person's drain takes the drive's note
+	// in. No rule of the drain reads it.
+	HandedBack     string   `json:"handed_back,omitempty"`
 	RelatedIntents []string `json:"related_intents,omitempty"`
 	RelatedSpecs   []string `json:"related_specs,omitempty"`
 	RelatedIssues  []string `json:"related_issues,omitempty"`

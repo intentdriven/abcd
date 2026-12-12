@@ -409,7 +409,12 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 33. Version 33
+under a run id it does not name. The state is schema version 34. Version 34
+let a landing open a fix round over a preflight that failed at its head
+(iss-2612090850190295): a landing's `preflight_failed` and a sync's
+`preflight_log`; a file of version 33 reads as a run whose landings noted no
+preflight failure, and one of version 33 or lower carrying either is refused.
+Version 33
 kept what an audit judged unmeetable as written (itd-50, criterion 2): an
 audit's and a hand-back's `unmeetable`; a file of version 32 reads as a run
 whose audits judged nothing unmeetable, and one of version 32 or lower carrying
@@ -545,7 +550,7 @@ added the fix-round cap (ruling DR1): the pace's `fix_rounds` and a lane's
 `validation`). Each earlier version is the next one's strict subset, read as a
 run that predates the addition (a version-5 run runs on the bundled cap, a
 version-7 run is one the host ran every agent of) and
-written back at the current version, 32, by its next mutation; an earlier version carrying what
+written back at the current version, 34, by its next mutation; an earlier version carrying what
 only a later one writes is refused. Version 4
 renamed the lane's stage (BU1, iss-2609291313276243): a lane's and a record
 line's `step` became `stage`, so "step" names only the spec's steps (`spec_step`,
@@ -649,6 +654,41 @@ released after, the result says the run finished and names the lanes closed,
 the text says the lane was closed and the run finished, no late admission is
 recorded, and the invocation starts nothing more. A drain's start and a trial's
 close nothing here: the drain finishes its merged lanes on its own move.
+
+A resumed run of an intent then reads its spec again (iss-2612111527169883): a
+step marked landed since the run planned it is built no further by the run. A
+step's landed line counts only when it is verified: it names one or more commits
+by id, and each resolves, as stored, to a commit on origin's default branch as
+the checkout last fetched it; nothing is fetched for the check. A line that
+names a pull request, a branch or anything else, a commit off that branch, or
+that is read in a checkout with no fetched default branch changes nothing: the
+lane on that step is kept, a pending step stays pending, the run is not
+finished and no reservation is released, and a line names the step and why. A
+lane open on a verified landed step is dropped when it holds no work: it is
+still at its worktree, brief or implement stage, holds no receipt the run took,
+no review, no pull request or landing, no hand-back, hold, sync, pick commit or
+resolution, awaits no role but its implementer, has no implementer's receipt
+standing that names a commit or cannot be read (one naming none, from an
+implementer that found the step already built, is no work), and its branch's tip
+and its worktree's HEAD are its base with no uncommitted, untracked or ignored
+file in the worktree outside its local tier and abcd's artefacts. The dropped
+lane is done and its implementer no longer awaited, and the worktree and branch
+the run made for it go as the land stage retires a lane, against the lane's
+base: only the branch the run names for the lane from its run and lane ids,
+whether or not its worktree still stands, only the worktree the run derived for
+the lane, only as its dry run showed it, and never a branch checked out
+elsewhere; what cannot go is left where it stands and the result says what was
+left and why. The drop does not stop an implementer still running for the lane,
+which loses its worktree if it has written nothing yet. A pending step verified
+landed is taken off the run's list. The run then opens the next unlanded step
+whose needs are met, as a fresh build plans it; the result names each lane
+dropped, with its step and its landed line, and each step taken off. A run left
+with no step to build is finished, the reservation released when this copy
+still holds it and left as it stands otherwise, and its next move says every
+step is marked landed rather than opening nothing. A lane on a landed step that
+holds work is kept, with a line naming the work. Under the run's lock the checks
+are made again immediately before anything is removed, and a run another driver
+or a stop has the say over is left as it stands.
 
 ## The step interface
 
@@ -763,8 +803,12 @@ the role on the host, and enabled there, and the model one its provider's
 allowlist admits (adr-2609221009491186), or the step is refused at exit 2 before
 anything is written, naming the fix; a route to a runner the file does not
 assign the role names that key in the machine's file
-(dcn-2612100830190800). A tier route there is refused too, as a
-runner route is on a verb that sends its agent to the harness or a provider. The
+(dcn-2612100830190800). A tier route in the step verb's override
+is refused too, as a runner route is on a verb that sends its agent to the
+harness or a provider. A runner or class route to a provider whose kind is not
+`openai` is refused before any runner launches, naming the provider and its
+kind, since a runner agent carries its own harness configuration and cannot
+honour that block's key header and pinned address (adr-2612081302311943). The
 model is held to the pins the machine sets for it, as the machine's own model
 is: opencode is held to its provider pin or, after a probe, its local pin. The
 claude runner holds neither, so the route override naming it for a model the machine

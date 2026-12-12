@@ -3194,6 +3194,21 @@ Verdict: SPLIT. Typed links: builds on itd-2609201916056194; related to itd-2612
 
 Grade: the draft was filed for a runner set up for Vertex; the person's direction moved it to the Antigravity CLI before planning (dcn-2612081326217796), and the plan's probes of 2026-12-08 moved the sign-in row from a shared keychain sign-in to one the person makes once on an abcd profile, in a drive or not (dcn-2612081327556565). The trust-rule and later-capability rows were added by the plan's read of agy's documentation; the trust rule's failure policy then moved from ask to strict on probes S1 and S2 (dcn-2612081418271920), and its name match to case-insensitive on probe P5 (dcn-2612090125546186); after the reviews of 7dbebd4 the trust rule's live run became a committed probe script on a home kept for it, before which no role launches (dcn-2612090159354705, dcn-2612081345251927), and its hook judges paths where they really land (dcn-2612090159369077); after the review of 985c937 the trust rule admits an agy version only with a committed passing log of that live run for it (dcn-2612090233571704), counts a negative probe only with the hook input for its call (dcn-2612090233400539), and keeps a failing log apart (dcn-2612090233577143); the security review of the same head moved the trust rule's tree search to the directories a launch adds (dcn-2612090246555449) and its hook to deny a walking tool where a link leads out (dcn-2612090246554117). No row was dropped. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
 
+## 2026-12-09: a person names their model vendor once, and code review never falls to the small class (planned with the technical facilitator on auto)
+
+The proposal: a person names the model vendor they use once, every class runs that vendor's current model through its alias, a code reviewer is never moved down to the small class, a repository may require that floor, and an optional lookup says when an alias has gone stale.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| reviews never fall to small; the bundled aliases; the repository floor; the vendor table and the lookup | capability | itd-2612092118041024, three ordered steps of spc-2612092144538198 |
+| a repository never picks which model, effort or route a class runs, and may only restrict | trust rule | the restriction class of adr-2611011332427073 (proposed), and brief invariant 31 |
+| the vendor table's shape, the state's floor field, the floor predicate | plumbing | the brief's configuration page, at the spec's steps |
+| OpenAI and Gemini rows; tier words in the model comparison | later capability | iss-2612092138550090 |
+
+Verdict: SPLIT. The four capability parts stay one intent because the person ruled them three ordered deliveries of one plan (dcn-2612092130585221). Typed links: builds on itd-2611101419006280 and revises its decision 9 (dcn-2612092117521242, the person's ruling, flagged as a partial reversal). No new ADR: the trust rule is the restriction class an existing proposed ADR already states.
+
+Grade: the filed draft promised one table per vendor; the plan's primary-source read of the vendors' model pages and of the comparison moved OpenAI and Gemini to a later-capability row (dcn-2612092139262664), so the person's ruling is delivered in part. The two plan reviews moved the denylist guard from a check after launch to a match before it (dcn-2612092139106219), admitted aliases on a drive whatever a provider block lists (dcn-2612092139092397), and joined the warning and the refusal into one predicate (dcn-2612092139255462); the trust-rule row survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+
 ## 2026-12-09: abcd vouches that every harness it supports does the same things (planned with the technical facilitator on auto)
 
 The proposal, from the product thinker's direction (dcn-2612090322126851): abcd's plugin reaches Antigravity and opencode first, then Codex and DeepSeek's own harness; the Antigravity plugin carries exactly the reference host's functionality by the end of the surge, and from then on a change to one host that the other lacks is a parity failure. itd-22, a draft since the rebuild, was planned to carry the shared machinery.
@@ -3213,3 +3228,37 @@ The product thinker's rulings that came with the proposal (runners first, dcn-26
 Verdict: SPLIT, four parts out to drafts. Typed links: itd-22 refines adr-39 through the new ADR; the drafts are `blocked_by` itd-22, and the Antigravity draft's edge to its runner waited on iss-2612090324565967 while that intent was not yet on the default branch; it reached the default branch before this plan landed, and the edge is now recorded as `blocked_by`, which resolved the issue. No reversal is flagged.
 
 Grade: pending, the product thinker is away; the routing of the per-host parts follows adr-39 rule 6 and the product thinker's ordering. The lexical match at filing linked the opencode draft to the Antigravity draft and the DeepSeek draft to the Codex draft as duplicates; both links were wrong (distinct hosts sharing a template) and were removed. The two plan reviews moved the routing once: the first table typed the parity rule a trust rule with no invariant and carried the rulings as rows of a fifth type; the rule now takes its invariant when its gate lands.
+
+## 2026-12-09: one account asks another, through the shared remote, to release or narrow a reservation (planned with the technical facilitator on auto)
+
+The proposal: an account blocked by another's reservation asks the holder, through the shared remote alone, to release or narrow it, with a fixed-form request abcd proves true before it is sent; the holder's session answers it.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| asking, showing the request to the holder, answering, showing the answer to the requester | capability | itd-2612092137574573 |
+| a request asks and never takes: only the holder's own act gives a hold up, judged true before it is sent and again before it is shown, nothing private, embargoed or a release hold asked about, requests bounded | trust rule | adr-2612092147248131 and brief invariant 32 |
+| a reservation act's fetch reads the status branches too | trust rule | brief invariant 7 and adr-38 as they stand, the reservation clause amended in the building change |
+| a message from a peer informs and never authorises | stance | already held, itd-2609151838312703 decision 4 |
+| the two kinds, their trailers, the reserve forms, the intake and the lines | plumbing | brief 37-reserve, 38-announce and 39-status, at the spec's steps |
+
+Verdict: SPLIT. Typed links: builds on itd-2609151838312703 and itd-2609091034175565. No reversal is flagged: decision 14 of itd-2609151838312703, that only a verb whose job is a fetch fetches announcements, stands, and the fetch is added to a verb's meaning rather than to a hook.
+
+Grade: the filed draft named the hooks as the carrier that would bring the request to the holder; the plan's read of the record (itd-2609151838312703 decision 14, invariant 7, `PromptNotes` reading from disk) moved that to the fetch every reservation act already makes, so the first routing's implied hook change did not survive. The trust-rule row was added by the plan; the capability row survived unchanged. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+## 2026-12-10: a person assigns each role to any route and model class, per context (confirmed by the person)
+
+The proposal: a person places the builder, the reviewers and every other role on any subscription harness or API provider, at any model class, separately for the drive, `abcd build` and a session's own sub-agents, with abcd coordinating.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| each role takes a route and a class per context, and a read view shows the effective table | capability | itd-2612100728152309 |
+| only the person's own layer may make a route spend money | trust rule | adr-2612100728170293 and brief invariant 33 |
+| every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | trust rule | adr-2612100728177286, extending adr-2612081326465073 |
+| the budget, the cap raise and spend metrics | capability | itd-2611011230226453, itd-2611012123486967 and the draft itd-2612100702043707, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| Antigravity, Vertex and Codex runners and kinds | capability | itd-2612081252093459, itd-2612081243126597, Codex owed |
+| a builder on an API-only model | capability | the draft itd-2612100707088457, on the unmerged branch records-1210a <!-- record-lint: forward-looking --> |
+| roles name a need, never a vendor; a fallback is evidence | stance | held |
+| one resolver section for roles, routes, classes and contexts | plumbing | the brief's configuration chapter, at planning |
+
+Verdict: SPLIT. Typed links: builds on itd-2609081951381895, itd-166 and itd-2611101419006280, with an advisory reversal flag on the last one's decision 7; related to itd-2609170822093401, whose tier half this may supersede, for the product thinker to confirm.
+
+Grade: the routing survey of 2026-12-10 proposed the table with a third trust rule for reviewer independence, a key-route budget amendment and two stance principles. The person confirmed one umbrella intent, the spend ADR with its invariant and the guard ADR (dcn-2612100728080195); the reviewer-independence rule and the stances were held, and the budget stayed with itd-2611011230226453. The guard rule's invariant was not asked for. The capability row survived unchanged.

@@ -1385,7 +1385,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// routed judge's (drain_judge.go), and records it.
 	take := func(j DrainJudgement) error {
 		if j.Applied && j.Answer == JudgementYes {
-			r, err := hr.route(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, origin, now)
+			r, err := hr.route(repoRoot, j.Issue, DrainFromJudgement, HandBack{Kind: j.Kind, Reason: j.Reason}, nil, origin, now)
 			if err != nil {
 				// Nothing is taken: the answer waits on disk, with its hold.
 				if rf, ok := AsRefusal(err); ok {
@@ -1693,9 +1693,28 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 			working = append(working, inWorkLane{lane: *l, run: run})
 			continue
 		case DrainLaneHandedBack:
+			// A bundle that failed as a whole is split, not routed: the issues
+			// it still held, released plainly by the step that handed it
+			// back, are taken up again each on its own, and only the issues
+			// handed back alone are routed (drain_split.go).
+			if splits(run, *hb) {
+				routes, note, err := splitLane(repoRoot, hr, st, *l, run, *hb, origin, blobs, now, o.laneSave(true))
+				if left, ok := leftAtVersion(err); ok {
+					res.Next = leftToItsDriver(*l, left)
+					return finish(true)
+				}
+				if err != nil {
+					return refuseMoved(err)
+				}
+				st.HandBacks = append(st.HandBacks, routes...)
+				res.Routed = append(res.Routed, routes...)
+				leaseNotes = append(leaseNotes, note)
+				l.Split = true
+				break
+			}
 			// The issue is a person's again: its reservation is released
-			// rather than left to hold others off until it lapses. A
-			// bundle's every member is routed with its lead (drain_form.go).
+			// rather than left to hold others off until it lapses. A lane
+			// whose receipt handed every issue back routes each by its own.
 			routes, err := routeLaneHandBack(repoRoot, hr, st, *l, run, *hb, origin, blobs, now)
 			if err != nil {
 				return refuseMoved(err)
@@ -2178,6 +2197,19 @@ walk:
 			// here) stops the drain's move; another's hold passes over the
 			// issue. Either way the judgement taken above is kept.
 			if !ok || (r.Stage == StageReservation && !r.Contention) {
+				return refuseMoved(err)
+			}
+			// A review set the start refused (one that does not resolve, or a
+			// reviewer a drive's runners cannot launch) is the machine's or the
+			// repository's, not this issue's: it would refuse every issue after
+			// this one, each reserved and judged first, so it stops the move,
+			// the judgement's reservation released, and a drive ends on its
+			// reason and remedy.
+			if r.Stage == StageReview {
+				reviewStopped(r)
+				if clause, _, _ := holds.release(v.ID, ""); clause != "" {
+					r.Reason += "; " + clause
+				}
 				return refuseMoved(err)
 			}
 			// A peer the start's own check could not read, there since the
@@ -2977,4 +3009,13 @@ func syncRouted(res *DrainResult, st DrainState) {
 			}
 		}
 	}
+}
+
+// reviewStopped is a review-stage refusal of a start as a drain's move stops on it.
+// Its remedy was written for a start that writes nothing, and the move reserved and
+// judged before the start, so the remedy no longer says nothing was written; what
+// became of the move's reservation is said in the reason once its release has run
+// (a lane's), or as the move ends (a bundle's).
+func reviewStopped(r *Refusal) {
+	r.Remedy = strings.TrimSuffix(r.Remedy, "; nothing was written")
 }

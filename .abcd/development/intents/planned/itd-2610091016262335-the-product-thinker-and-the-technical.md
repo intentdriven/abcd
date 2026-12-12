@@ -93,6 +93,7 @@ Questions this pass raised for the fit-challenge before the build. They are kept
 ## Typed Links
 
 - **built on by `itd-2610161733316518`** (one task done across a model matrix): Its judging step waits on this intent's session, as a session kind beside brief editing; verdicts stay in the host's run record.
+- **built on by `itd-2612090653342817`** (the product thinker shapes the brief and judges mock rounds on abcdesign.app): It widens this intent's session page into a standing authoring surface, still static, still landing every change as a pull request or an issue.
 
 ## Audit Notes
 

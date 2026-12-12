@@ -262,8 +262,26 @@ func (rs ReviewSet) choosable() []ReviewClass {
 // and wrapping round, among those rs may choose, whose model is, and which the
 // run's runners can launch for role (rs.Unlaunchable), passing over one whose
 // model is the same as a sibling's (another reviewer of the role) while a
-// further class qualifies; false when none does.
+// further class qualifies; false when none does. The walk never steps to the
+// small class (iss-2612092109501194): a reviewer is moved only to a class at
+// or above default, so a lane whose writers share every stronger class's
+// model is handed back rather than reviewed by the weakest model. A reviewer
+// sits on small only where the set itself asked small of it (entry), which
+// the walk never revisits.
 func otherClass(rs ReviewSet, role string, entry ReviewClass, writers, siblings []string) (ReviewClass, bool) {
+	return classWalk(rs, role, entry, writers, siblings, true)
+}
+
+// unflooredClass is the class the walk took before the floor: the same walk
+// as otherClass, small included. Only the stored-state check reads it, so a
+// run whose reviewers were handed out at small before the fix still reads;
+// nothing hands a reviewer out on it.
+func unflooredClass(rs ReviewSet, role string, entry ReviewClass, writers, siblings []string) (ReviewClass, bool) {
+	return classWalk(rs, role, entry, writers, siblings, false)
+}
+
+// classWalk is otherClass's walk; floored passes over the small class.
+func classWalk(rs ReviewSet, role string, entry ReviewClass, writers, siblings []string, floored bool) (ReviewClass, bool) {
 	if differsFromAll(writers, entry.Model) {
 		return entry, true
 	}
@@ -272,6 +290,9 @@ func otherClass(rs ReviewSet, role string, entry ReviewClass, writers, siblings 
 	var shared *ReviewClass
 	for k := 1; k < len(Classes); k++ {
 		next := Classes[(from+k+len(Classes))%len(Classes)]
+		if floored && next == ClassSmall {
+			continue
+		}
 		i := slices.IndexFunc(choosable, func(c ReviewClass) bool { return c.Class == next })
 		if i < 0 || !differsFromAll(writers, choosable[i].Model) || slices.Contains(rs.unlaunchableFor(role), next) {
 			continue
@@ -288,6 +309,47 @@ func otherClass(rs ReviewSet, role string, entry ReviewClass, writers, siblings 
 		return *shared, true
 	}
 	return ReviewClass{}, false
+}
+
+// noOtherClassReason is why no class takes a reviewer of role set at entry
+// when writers wrote the lane: the classes at or above default the run may
+// choose, each with its model (and marked where the run's runners cannot
+// launch it for role), and, where small holds another model, that a moved
+// reviewer never steps down to it.
+func noOtherClassReason(rs ReviewSet, role string, entry ReviewClass, writers []string) string {
+	var above []string
+	small := ""
+	for _, c := range rs.choosable() {
+		if c.Class == ClassSmall {
+			if entry.Class != ClassSmall && differsFromAll(writers, c.Model) && !slices.Contains(rs.unlaunchableFor(role), c.Class) {
+				small = spannedModel(c.Model)
+			}
+			continue
+		}
+		at := c.Class + "'s " + spannedModel(c.Model)
+		if slices.Contains(rs.unlaunchableFor(role), c.Class) {
+			at += " (which the run's runners cannot launch for the " + role + ")"
+		}
+		above = append(above, at)
+	}
+	why := fmt.Sprintf("the lane was written by %s, and the %s's class %s and every class at or above default the run may choose and launch resolve to one of them",
+		writersPhrase(writers), role, classPhrase(entry.Class, spannedModel(entry.Model), entry.Effort))
+	if len(above) > 0 {
+		why += " (" + strings.Join(above, ", ") + ")"
+	}
+	if small != "" {
+		why += "; small's " + small + " is another model, but a moved reviewer never steps down to small"
+	}
+	var unread []string
+	for _, c := range rs.choosable() {
+		if !matrix.KnownModel(c.Model) {
+			unread = append(unread, c.Class+"'s "+spannedModel(c.Model))
+		}
+	}
+	if len(unread) > 0 {
+		why += "; " + strings.Join(unread, " and ") + " " + noFamily + ", so it counts as a writer's"
+	}
+	return why
 }
 
 // siblingModels are the models v's siblings hold, the other reviewers of its
@@ -338,17 +400,7 @@ func chooseReviewerModel(st State, l Lane, r ValidationRound, v *ValidatorRun) *
 	}
 	got, ok := otherClass(*st.Review, v.Role, entry, writers, siblingModels(*st.Review, r, *v))
 	if !ok {
-		why := fmt.Sprintf("the lane was written by %s, and the %s's class %s and every other class the run may choose and launch resolve to one of them",
-			writersPhrase(writers), v.Role, classPhrase(v.Class, spannedModel(v.Model), v.Effort))
-		var unread []string
-		for _, c := range st.Review.choosable() {
-			if !matrix.KnownModel(c.Model) {
-				unread = append(unread, c.Class+"'s "+spannedModel(c.Model))
-			}
-		}
-		if len(unread) > 0 {
-			why += "; " + strings.Join(unread, " and ") + " " + noFamily + ", so it counts as a writer's"
-		}
+		why := noOtherClassReason(*st.Review, v.Role, entry, writers)
 		return noOtherModelHandBack(st, l, v.Role, why)
 	}
 	v.Class, v.Model, v.Effort = got.Class, got.Model, got.Effort
@@ -797,8 +849,15 @@ func (s State) modelsWritten(l Lane, ri int, v ValidatorRun) bool {
 	if !ok || v.Reviewer >= len(set.Reviewers) {
 		return false
 	}
-	want, ok := otherClass(*s.Review, v.Role, set.Reviewers[v.Reviewer], v.WriterModels, siblingModels(*s.Review, r, v))
-	if !ok || v.Class != want.Class || v.Model != want.Model || v.Effort != want.Effort {
+	// A reviewer is at the class the walk gives now, or at the one it gave
+	// before the floor (unflooredClass), so a run handed a small reviewer
+	// before the fix still reads; a new hand-out never takes the latter.
+	entry, siblings := set.Reviewers[v.Reviewer], siblingModels(*s.Review, r, v)
+	at := func(want ReviewClass, ok bool) bool {
+		return ok && v.Class == want.Class && v.Model == want.Model && v.Effort == want.Effort
+	}
+	if !at(otherClass(*s.Review, v.Role, entry, v.WriterModels, siblings)) &&
+		!at(unflooredClass(*s.Review, v.Role, entry, v.WriterModels, siblings)) {
 		return false
 	}
 	switch {

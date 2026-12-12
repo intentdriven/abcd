@@ -122,7 +122,7 @@ darwin internal/core/landing.storedAncestor -> gitutil.RunCappedExitOneAsStored 
 darwin internal/core/landing.storedBytes -> gitutil.RunCappedBytesAsStoredContext(Background) x1
 darwin internal/core/landing.trackedDefault -> gitutil.DefaultRef x1
 darwin internal/core/layered.Load -> internal/core/layered.LoadContext(Background) x1
-darwin internal/core/mode.ReadAt -> internal/core/mode.ReadAtContext(Background) x1
+darwin internal/core/mode.ReadAt -> internal/core/mode.readAtContext(Background) x1
 darwin internal/core/mode.ResetOnAnswer -> localtier.LstatInRoot x1
 darwin internal/core/mode.Root -> gitutil.CheckoutRoot x1
 darwin internal/core/peers.scanTree -> gitutil.RunCapped x1
@@ -292,7 +292,7 @@ linux internal/core/landing.storedAncestor -> gitutil.RunCappedExitOneAsStored x
 linux internal/core/landing.storedBytes -> gitutil.RunCappedBytesAsStoredContext(Background) x1
 linux internal/core/landing.trackedDefault -> gitutil.DefaultRef x1
 linux internal/core/layered.Load -> internal/core/layered.LoadContext(Background) x1
-linux internal/core/mode.ReadAt -> internal/core/mode.ReadAtContext(Background) x1
+linux internal/core/mode.ReadAt -> internal/core/mode.readAtContext(Background) x1
 linux internal/core/mode.ResetOnAnswer -> localtier.LstatInRoot x1
 linux internal/core/mode.Root -> gitutil.CheckoutRoot x1
 linux internal/core/peers.scanTree -> gitutil.RunCapped x1

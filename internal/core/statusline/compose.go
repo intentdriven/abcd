@@ -7,10 +7,11 @@ package statusline
 // board cannot disagree about a single element.
 //
 // It reads, and that is the whole of what separates it from renderRow: the mode
-// store, git's answer for the branch, one directory listing for each of the
-// two counts, and, through the front door's reader, the away store's prompt
-// record. It writes nothing, and it never touches the network. It also
-// never asks whether the repository is MANAGED: that decision belongs to the
+// store and its file's time, the clock, git's answer for the branch, one
+// directory listing for each of the two counts, and, through the front door's
+// readers, the facilitator.mode reading and the away store's prompt record. It
+// writes nothing, and it never touches the network. It also never asks
+// whether the repository is MANAGED: that decision belongs to the
 // caller, because the package that can answer it (ahoy) is a consumer of this
 // one, and a composition that imported its own consumer would be a cycle.
 //
@@ -34,6 +35,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
@@ -73,11 +75,13 @@ const RecordRelDir = ".abcd/development"
 // parked stop the badge exists to show.
 //
 // The table is the bundled table with the machine's and the repository's
-// config.json over it (loadTableHome), read as two files with no git question;
-// the row draws the facilitator's view working by hand, the view step 1 of
-// spc-2611281205023617 draws for every state (the view follows the chip from
-// its step 2). The merging reader, the prompt reader (PromptsRecorded) and the
-// two counts are asked only for an element that shows.
+// config.json over it (loadTableHome), read as two files with no git question.
+// The chip is chosen from the mode store's block, dated by the store file's
+// modification time, and the sources behind its seams (readChipSources), and
+// the view follows it (viewFor). The merging reader is asked whatever shows,
+// since `waiting` turns on the mode it reads; the prompt reader
+// (PromptsRecorded) and the two counts are asked only for an element that
+// shows.
 //
 // The branch comes from git: the symbolic ref's short name, or the short sha
 // on a detached HEAD, or nothing (the element drops) when git will not answer.
@@ -98,28 +102,33 @@ const RecordRelDir = ".abcd/development"
 // live, as its own line does, where the status verb reads the kept reading
 // (ComposeContext, through MergingMode); nil reads nothing.
 func Compose(ctx context.Context, root string, p Payload, set Settings, read func(context.Context, string) (Merging, string)) (Result, error) {
-	state, err := mode.ReadAtContext(ctx, root)
+	state, since, err := mode.ReadSinceAtContext(ctx, root)
 	if err != nil {
 		return Result{}, err
 	}
 	table, notes := loadTableHome(ctx, root)
 	in := Input{
-		State:   state,
-		Repo:    Repo{Name: filepath.Base(root), Branch: branch(ctx, root)},
-		Payload: p,
-		Table:   table,
-		View:    ViewFacilitatorHuman,
+		State:      state,
+		StateSince: since,
+		Now:        composeNow(),
+		Repo:       Repo{Name: filepath.Base(root), Branch: branch(ctx, root)},
+		Payload:    p,
+		Table:      table,
 	}
-	shown := func(k ElementKey) bool { return isShown(table, set, k, in.View) }
-
-	set = clone(set)
-	if shown(KeyMerging) && read != nil {
+	// The chip reads the mode whether or not any element that names it shows
+	// (criterion 22): `waiting` turns on it.
+	if read != nil {
 		m, note := read(ctx, root)
 		in.Merging = m
 		if note != "" {
 			notes = append(notes, note)
 		}
 	}
+	notes = append(notes, readChipSources(ctx, root, &in)...)
+	in.View = viewFor(chooseChip(in), in.Merging.State)
+	shown := func(k ElementKey) bool { return isShown(table, set, k, in.View) }
+
+	set = clone(set)
 	if shown(KeyPrompts) && PromptsRecorded != nil {
 		c, note := PromptsRecorded(ctx, root)
 		in.Prompts = c
@@ -153,6 +162,47 @@ func Compose(ctx context.Context, root string, p Payload, set Settings, read fun
 	}
 
 	return Result{State: state, Row: renderRow(in, set), Notes: notes}, nil
+}
+
+// composeNow is the clock a block's age is counted to; a test replaces it.
+var composeNow = time.Now
+
+// readChipSources asks each source of the chip's rungs beyond the mode store
+// (the block seam, the review rung, the builds rung) and puts what it answers
+// in in. A source that has not shipped is nil and asked nothing; one that
+// fails takes no part in the choice, and its failure is a note.
+func readChipSources(ctx context.Context, root string, in *Input) []string {
+	var notes []string
+	unread := func(what string, err error) {
+		notes = append(notes, "statusline: the chip left out "+what+", which could not be read ("+
+			termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 200)+")")
+	}
+	for _, src := range BlockSources {
+		if src == nil {
+			continue
+		}
+		bs, err := src(ctx, root)
+		if err != nil {
+			unread("a block source", err)
+			continue
+		}
+		in.Blocks = append(in.Blocks, bs...)
+	}
+	if ReviewSource != nil {
+		if rs, err := ReviewSource(ctx, root); err != nil {
+			unread("the reviews owed", err)
+		} else {
+			in.Reviews = rs
+		}
+	}
+	if BuildsSource != nil {
+		if b, err := BuildsSource(ctx, root); err != nil {
+			unread("the builds running", err)
+		} else {
+			in.Building = b
+		}
+	}
+	return notes
 }
 
 // ComposeContext is Compose with the status verb's reader, the kept reading

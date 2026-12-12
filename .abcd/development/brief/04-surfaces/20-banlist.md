@@ -189,9 +189,10 @@ opted in, and silence must never impersonate protection.
 
 A checkout is not always the only store in play. Inside a linked git worktree both
 the guard and the read surface resolve the primary checkout's store as a read-side
-fallback (itd-150): the guard reads it alongside the local store, and `abcd
-banlist` renders it under an `inherited from the primary checkout` heading,
-entries by key as ever. So an `INACTIVE` local store in a linked worktree does not
+fallback (itd-150): the guard reads it alongside the local store, bare `abcd
+banlist` counts its keys as inherited from the primary checkout, and the full
+listing shows them by key under an Inherited heading that says they are enforced
+here and edited in the primary checkout. So an `INACTIVE` local store in a linked worktree does not
 mean the commit goes through unchecked, and the render says so on the same screen.
 
 The fallback is **read-side only**, and that asymmetry is the thing to hold on to.

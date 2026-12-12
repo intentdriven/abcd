@@ -3,8 +3,11 @@
 `/abcd:mode` holds two facts the agent loop is judged by. The first is the
 waiting-on state behind the status line's badge: `managed`, `facilitator` or
 `product-thinker`, stored per checkout at `.abcd/.work.local/mode`, printed by
-bare `abcd mode` and set by `abcd mode <state>` (itd-200, spc-70). The badge,
-who sets it and when it resets are described with the board that shows it, in
+bare `abcd mode` and set by `abcd mode <state>` (itd-200, spc-70); the file's
+modification time dates the wait, and setting the word already stored writes
+nothing, so its age holds. The badge,
+who sets it and when it resets (on the answer, and at a session start once
+the asking session has ended) are described with the board that shows it, in
 [`08-abcd.md`](08-abcd.md) ("The presence line" and "The badge is true at
 every stop"). The second is the away mode, below: the person's word that they
 are away and sessions should work on (itd-2610180912189125,
@@ -190,9 +193,11 @@ waiting prompt, the host's message is kept only in its known shape, `<name>
 needs your permission to use <tool>` with the tool one plain word, and the
 tool is recorded from it; a message of any other shape is not kept, leaving
 the summary empty and only a tool name the hook was given. The
-newest 50 within seven days are kept. Bare `abcd mode` lists those of the last
-24 hours under the badge's state, newest first, one plain line each, and its
-JSON carries them under `prompts`. abcd does not see a waiting prompt being
+newest 50 within seven days are kept. Bare `abcd mode` counts those of the last
+24 hours under the badge's state, by whether they waited for an answer or were
+refused, and names its full listing as the next move; the full listing shows
+them newest first, one plain line each, and the JSON carries them under
+`prompts`. abcd does not see a waiting prompt being
 answered, so the line says it is still waiting unless someone answered it.
 Every waiting notification is recorded, so a prompt the hook refused may also
 be listed as waiting when the host announces it. The status line counts the

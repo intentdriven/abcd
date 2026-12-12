@@ -165,7 +165,7 @@ $ abcd
 
 `abcd --list` lists what is building and what is ready to build, one item each.
 
-`abcd --view facilitator` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest.
+`abcd --view facilitator` draws the facilitator's summary: the same counts, the model roles and the facilitator mode, a count for each thing waiting on someone, the copy in use, and `abcd build <id>` for the next intent up. `abcd --view facilitator --format text` shows the full board: the repository, the record, the work tiers, the presence line, and the intents being built or ready to build, each with its spec, then a count of the rest.
 
 
 ### Recording your first issue

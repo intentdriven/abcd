@@ -299,8 +299,20 @@ sets the key.
 
 The lane carries its members on its run and records them on the drain's
 state as the lane's `bundle`. A member the receipt hands back alone is routed
-as a lane's hand-back of its kind while the others go on; a hand-back of the
-whole lane routes every member's. A pull request closed unmerged is a
+as a lane's hand-back of its kind while the others go on. A bundle that fails
+as a whole, its fix rounds spent, stuck, or its receipt standing past a late
+writer, is split, not routed
+(spc-2611201455051897 step 5): the step that hands it back releases every
+issue it still holds plainly, with no tombstone, and the drain marks the
+lane's `split`, keeps every judgement, so none is asked again for the same
+remedy, and takes each of those issues up again in the drain's order as a lane
+of one issue that it never bundles again. Only an issue that then fails its own
+fix rounds is handed back. A member handed back alone before stays a
+person's, a lane whose receipt handed every issue back is routed, not split,
+and an issue a peer reserves between the plain release and the take-up is
+passed over as held, with nothing routed for it. After a split the bundle's
+run carries no issue, so a build of any of them resumes or opens that issue's
+own run, never the bundle's. A pull request closed unmerged is a
 person's word on the whole lane: every issue still held is handed back as
 `closed`, as a single lane's is. A merged pull request finishes the lane for
 every member. Each move's summary names every lane's lead and members, and
@@ -529,9 +541,13 @@ clock, the newest twenty kept, and no copy is added to a folder holding more tha
 4096 entries (`drain_archive.go`). The drive's own cap ends it with
 `TerminalCap`; at that cap it opens no lane and its drain ends at its cap once nothing
 is in work (`DrainOptions.driveCapped`). No release is taken between two drains, and a
-re-execution passes on the drive's cap and the pace flags it was given, and, in two
+re-execution passes on the drive's cap and the pace flags it was given, and, in four
 hidden flags a typed start refuses, its count of lanes opened and its drain's number,
-so neither begins again. A bounded drive waits on an empty ledger (spc-2611251810508418
+so neither begins again, the counts of the drains it went on past
+(`TerminalOptions.Carried`), and the review set its question showed
+(`loop.CarriedReviewSet`), so the process it becomes compares each run with that set
+rather than with the first one it reads after the move; a carried value that is not one
+a drive writes is refused whole. A bounded drive waits on an empty ledger (spc-2611251810508418
 step 5): a drain that stops `empty` is followed by one wait of `drainWaitMinutes`
 (`terminal.awaitEmpty`), said once as "nothing is eligible; looking again at <time>", and
 the next move begins a drain that reads origin afresh and takes the ended drain's skip list
@@ -694,7 +710,10 @@ hand-back, a tip no one can read, this person's other copy, a peer, or the holde
 overlap the refusal names. The lane is handed back as stuck with no reservation left on its
 run, so no release is pushed and no hand-back is published over the issue, and later drains
 may still take it. Its worktree, branch and asides stay until a discard, the hand-back naming
-each, and the move goes on to the next issue. Nothing about the release is a stop:
+each, and the move goes on to the next issue. A bundle's take-up stops at the one issue whose
+reservation backed off or whose record moved, having released plainly what it held again, and
+the drop is recorded on that issue alone: the drain routes it alone, as a dropped lane of one
+issue, and splits the rest, taking each up again on its own. Nothing about the release is a stop:
 `waitsUntakenTo` does not read it, and a later drive takes the lane up rather than passing it
 over. A run lock another invocation holds at the take-up is waited out, with nothing written on
 the lane. The listing's `reserved` is false for a lane let go, since the run's `reserved_at`
@@ -744,7 +763,11 @@ kind, a stage and a check; judgement, rule and reservation hand-backs neither co
 it, and a lane that reaches its pull request clears it. The drive keeps opening lanes either
 way. One function composes the line every surface shows (`loop.DriveLine`):
 `<state> <elapsed> · on <what> · you: <act>`, reading `nothing to do` while working or waiting
-and `needs a look` while stalled or stopped where no act is named. The drive writes the value
+and `needs a look` while stalled or stopped where no act is named. While a stop after the
+lane in hand is set, the value carries it as `stop_after`, where it was set (at the keys, by
+an interrupt or by the app) and when, and the line gains a segment before the act:
+`· stops after this lane, set at the keys 09:17`, the time in the reader's zone; a stopped
+value carries none. The drive writes the value
 whole, by rename, mode 0600, to `.abcd/.work.local/logs/drive-state.json` each time a field
 changes and at each renewal tick while an agent is in its call, with a version of its own, the
 drive's process id and start time, when it was written and when it will have written again,
@@ -785,9 +808,11 @@ person's. `loop.DriveLine` does not read the block, so the state line is the sam
 set or unset; the implement verb's status render prints it on a line of its own under the
 state line ([`27-implement.md`](27-implement.md)), and the board's views do not draw it,
 though the board's machine-readable form carries it in the value under `drive`. The block
-raised the file's version to 2. The version rule: a field added raises the version by one,
+raised the file's version to 2, and the stop after the lane in hand raised it to 3,
+the version a drive writes. The version rule: a field added raises the version by one,
 and a reader takes a field only from a file of a version that writes it, so a file of
-version 1 reads as a drive with no block, whatever it carries there. A block naming a kind
+version 1 reads as a drive with no block, and one of version 2 as a drive with no stop
+after the lane set, whatever it carries there. A block naming a kind
 outside this abcd's list costs the block alone: the rest of the value reads as stored and
 the status prints `checkout: not shown: <why>`, the kind masked, where the block's line
 would stand (iss-2612051000577109). That drop is a defence against a file edited by hand or
@@ -935,7 +960,21 @@ run with the harness's own updates off. The launch runs in a repository of one e
 commit, the base the approver judges against, and a refusal from it says the harness's
 version. Before each stage and each preflight the settings, the files a stage's shell
 reads, the machine declarations, abcd's binary and the harness are compared with the
-start, and a difference stops the drive.
+start, and a difference stops the drive, naming everything that changed, up to five parts
+and then how many more, so one edit never hides another: each file, or in the machine's
+`config.json` each key that changed, the deepest whose value changed, in quotes. That file is
+compared member by member, every top-level member but two: `models` (the class map and the
+effort) and `review` (the review set) are read again as each run starts, so an edit of either
+is taken by the next run and stops nothing. An edit of any other member stops the drive, the
+runner settings, the provider blocks, the denylist, the facilitator's mode, the landing's
+switches and the drain's and pace settings among them, since a lane's own code runs as the
+person and could otherwise change what runs after it; a file that no longer reads as one JSON
+object is named by the file. The two exempt members are open to that same code, and the
+exception is accepted because the person ruled that class and review changes are taken at the
+next run: both review roles still run, only models the drive's separate login admits launch, the
+denylist holds, and a run that starts on a review set other than the one the drive's question
+showed says how in its record. A run whose reviewer the drive cannot launch is refused as it
+starts, and the drive ends on that refusal, no further issue reserved or judged.
 
 The harness is the one exception, and only where the file a run proved is gone or a release check finds its name now leads to another file the run's team admits. The start
 reads that file's code-signing team with the system's own tool and keeps it where the system
@@ -1300,7 +1339,33 @@ on origin's default branch backs off, with a tip or without one
    its worktree and branch until the person discards it through the step verb,
    which ends the run. The run ended so still reads as handed back, never as a
    run whose landing settles the issue, so once the record changes on origin
-   the issue is re-admitted as any hand-back is.
+   the issue is re-admitted as any hand-back is. A drive says a lane handed
+   back as stuck, or as closed, in its own words, since the hand-back's home
+   names the step verb's discard, a host session's command: its line names
+   what stopped the lane from the lane's own record (a preflight that failed
+   the bound's count of times in a row at land, the last exit status, the
+   head, and that each failure's output is in the drive's log; a preflight
+   that cannot pass, its fix rounds spent or its records commit failed or
+   left to a person, or another refusal that cannot change; a hold
+   waited on past the minutes
+   bound, with its minutes; refusals of changing kinds at one stage past the
+   minutes bound, with their minutes and the last refusal; a pull request
+   closed unmerged). The lane's last refusal is read only where the
+   hand-back was made from it, so a lane handed back for another cause, a
+   peer's reservation among them, is said by its own reason. Its ask, in one
+   of the drive's own wordings, says how the lane stopped and then the acts
+   the person has, since a handed-back lane is never resumed: finish its work
+   by hand in the worktree and branch its run keeps, change the issue's record
+   on origin's default branch so a drain judges it afresh and opens a new
+   lane (above), or discard the run. Where the issue is finished or with
+   someone else, those two acts are not the person's, and the ask offers the
+   discard alone: a hand-back whose home names no person (the peer who holds
+   the issue, no one once it has finished, another copy) and a refusal that
+   cannot change because the issue finished at the lane's base or on origin's
+   default branch, its reservation became another's, or another drive took
+   it up. The route whole, with its discard
+   command, stays in the run's record
+   (iss-2612092210544262; dcn-2612092250406197).
 5. It reads what that lane has come to: its pull request opened (armed, or left
    open while the merge gate does not arm it), the run complete, or the lane
    handed back, which it routes (below). A pull request the forge reports
@@ -1649,7 +1714,19 @@ default, the request above is the host's. A decision adapter turned on for this
 judgement (`eligibility-residual`,
 [`../05-internals/02-adapters.md`](../05-internals/02-adapters.md)) is asked
 first, once per request, and an answer from it is taken in that move with no
-runner started. When the person's own layer routes
+runner started. A Vertex block (`"api": "vertex"`, Gemini on Vertex AI with a
+Vertex API key, set up as [`01-ahoy.md`](01-ahoy.md) describes) serves the
+drain's judgements, not its builder or its reviewers: the person's own
+`~/.abcd.noindex/config.json` may route this judgement to it
+(`oracle.judgements.eligibility-residual`), and the answer is taken as any
+provider's is, its receipt naming the model Vertex reports and its tokens with
+cost not reported. The builder and the reviewers run as runner agents, which
+carry their own harness configuration and cannot honour a Vertex block's key
+header and pinned address, so a runner's model route or a review class whose
+model is a Vertex provider's is refused before any runner is launched, naming
+the provider's kind
+([adr-2612081302311943](../../decisions/adrs/2612081302311943-a-provider-block-names-its-api-kind-and.md)).
+When the person's own layer routes
 `roles.drain-judge.runner` to the claude runner, the move that writes the host's
 request also writes the runner a brief of its own, the same question over the
 same quoted record with an answer shape that carries no digest, and starts the
@@ -1747,22 +1824,33 @@ issue until then. The drain
 that wrote it counts it once, as its own decision-record hand-back, not again
 as the rule's flag, as a drain counts an issue it promoted once, as its promotion.
 
-A drive keeps both writes out of the checkout (spc-2611251808377435 step 3;
+A drive keeps every write out of the checkout (spc-2611251808377435 step 3;
 itd-2611141610201875 decision 2), where the checkout has a remote named
 origin; with none, no later move could judge a note, so it writes them as
 above. Its front door sets the drain's
-`RecordsOutside`, and each user-moment or trust-rule hand-back is written as
-one note under `~/.abcd.noindex/handbacks/<root-sha>/`, the account's alone,
-carrying the issue, the kind, the reason and question, where it came from, the
-record's judged blob and origin's commit, and routed home. A move of `abcd
-drain` made without a drive reads the store once it has its plan and before it
-judges or opens anything, and takes in each note whose record the checkout
-holds as origin's default branch does at the judged blob, making the write
-above and removing the note. Every move that plans clears a note the ledger no
-longer needs, in one line. A note is read as untrusted: a real directory of
-this account, a regular file within a bound, named for an issue id of the
-right shape, of a kind a drive writes, its texts masked; any other is left
-and named on stderr. No note ever stops a move.
+`RecordsOutside`, and each user-moment, trust-rule, stuck or closed hand-back
+is written as one note under `~/.abcd.noindex/handbacks/<root-sha>/`, the
+account's alone, carrying the issue, the kind, the reason and question, where
+it came from, the record's judged blob and origin's commit, and routed home
+(dcn-2612100722567241). A stuck or closed lane's note also carries the stage
+the lane stopped at and its run, and its reason is the drive's own words for
+the stop, the ones its end summary says (iss-2612092210544262). A move of
+`abcd drain` made without a drive reads the store once it has its plan and
+before it judges or opens anything, and takes in each note whose record the
+checkout holds as origin's default branch does at the judged blob, folding it
+into the issue's record and removing the note: a trust rule's question as the
+marker above; a user moment promoted as above, with what to look at written as
+the issue's `handed_back:` line and never a marker; a stuck or closed lane's
+stage, refusal and the command that shows its run's log written as
+`handed_back:`. That line is a record of what is needed, one line added to the
+open issue with every other line kept, and no rule of the drain reads it
+(iss-2612100701545475). The records commit a lane makes files a lane's own
+findings and never takes a note in, so a person's drain is the one fold. Every
+move that plans clears a note the ledger no longer needs, in one line. A note
+is read as untrusted: a real directory of this account, a regular file within
+a bound, named for an issue id of the right shape, of a kind a drive writes, a
+stopped lane's naming its run, its texts masked; any other is left and named on
+stderr. No note ever stops a move.
 
 Every issue the rule itself hands back (by an intent it names, category,
 severity, security, a decision-record marker, a ruling or a deferral) is flagged in the summary naming the rule. Every route is
@@ -2018,6 +2106,7 @@ Sub-verbs: none.
 | `--drain-number` (hidden) | int |
 | `--drive` | bool |
 | `--drive-counts` (hidden) | string |
+| `--drive-review-set` (hidden) | string |
 | `--dry-run` | bool |
 | `--fix-rounds` | string |
 | `--full` | bool |

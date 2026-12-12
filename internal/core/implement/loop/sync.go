@@ -547,7 +547,11 @@ func verifySync(c Context, lane *Lane, receiptRel string) error {
 		return err
 	}
 	on, err := gitutil.IsAncestorAsStored(c.RepoRoot, s.Merged, lane.HeadSHA)
-	if err != nil || !on {
+	if s.isPreflightFix() {
+		if err := verifyPreflightFix(*lane, *s, err == nil && on); err != nil {
+			return err
+		}
+	} else if err != nil || !on {
 		return refuse("receipt", "", lane.ID,
 			fmt.Sprintf("%s's head %s does not contain %s, the default branch's sha the sync merges in", lane.Branch, shortSHA(lane.HeadSHA), shortSHA(s.Merged)),
 			"merge "+s.Merged+" into "+lane.Branch+" with a merge commit (never a rebase), then hand the receipt back")

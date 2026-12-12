@@ -119,7 +119,7 @@ func readIssueAtBase(at baseTree, base string, lane *Lane, id string, read func(
 		// finished for good: the lane's base never moves, so a drain hands
 		// the lane back at once (stuck.go).
 		if slices.ContainsFunc(found, func(e baseEntry) bool { return e.folder == "resolved" || e.folder == "wontfix" }) {
-			r.final = id + " is finished at the lane's base"
+			r.final = notThisLanes(id + " is finished at the lane's base")
 		}
 		return memberSource{}, r
 	}

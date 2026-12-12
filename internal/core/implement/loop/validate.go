@@ -163,8 +163,11 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if s := lane.pendingSync(); s != nil {
-		return Outcome{Await: &Await{Role: RoleImplementer, Brief: s.Brief, Receipt: s.Receipt},
-			Note: fmt.Sprintf("the sync of %s with the default branch conflicted; a fresh implementer resolves it from the brief %s", lane.ID, s.Brief)}, nil
+		note := fmt.Sprintf("the sync of %s with the default branch conflicted; a fresh implementer resolves it from the brief %s", lane.ID, s.Brief)
+		if s.isPreflightFix() {
+			note = fmt.Sprintf("the preflight of %s failed at its landing head %s; a fresh implementer fixes it from the brief %s", lane.ID, shortSHA(s.Merged), s.Brief)
+		}
+		return Outcome{Await: &Await{Role: RoleImplementer, Brief: s.Brief, Receipt: s.Receipt}, Note: note}, nil
 	}
 	n := len(lane.Validation)
 	if n == 0 || lane.Validation[n-1].Fix != "" || lane.syncRoundDue() || lane.recordsRoundDue() {
@@ -257,6 +260,14 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 				return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d, which the landing's sync opened over a merged default branch, did not pass after the round the lane went to its landing from at the cap, "+
 					"and the cap files one round's findings, not one round's in place of another's", cur.Round)), nil
 			}
+			if lane.pastRecords() {
+				// The records commit is made, so a landing past it files
+				// nothing: its findings would reach no record while the pull
+				// request said the records commit files them.
+				return capHandBackOutcome(c.State, *cur, fmt.Sprintf("round %d did not pass at %s (%s) after %s, the run's cap, over a head past the landing's records commit %s, "+
+					"which is made and files nothing more, so its findings are the person's to take", cur.Round, shortSHA(cur.HeadSHA), verdictsLine(*cur),
+					fixRoundsPhrase(limit), shortSHA(lane.Landing.Records))), nil
+			}
 			filing, why, err := capFilingFor(c, *lane, *cur)
 			if err != nil {
 				return Outcome{}, err
@@ -313,7 +324,10 @@ func validateStage(c Context, lane *Lane) (Outcome, error) {
 func openRound(c Context, lane Lane, n int) (ValidationRound, error) {
 	roles := []string{RoleRuthless, RoleSecurity}
 	// A round over the records commit takes no audit: the verdict is on that record.
-	if !lane.recordsRoundDue() {
+	// Nor does a round over a head past it (a preflight's fix round, a sync after
+	// the records): the audit was taken before the close, which ingested it, and
+	// the intent is shipped at such a head, so there is no delivery to audit.
+	if !lane.recordsRoundDue() && !lane.pastRecords() {
 		audits, err := auditsHere(c, lane)
 		if err != nil {
 			return ValidationRound{}, err
@@ -671,6 +685,8 @@ func writeValidatorBrief(c Context, lane Lane, r ValidationRound, v *ValidatorRu
 	if lane.readsRecords(r) {
 		p("\n%s", recordsRoundScope(lane.recordsBase(r), r.HeadSHA))
 		p("%s", capFilingScope(lane))
+	} else if lane.pastRecords() {
+		p("\n%s", pastRecordsScope(lane.Landing.Records))
 	}
 	if s := resolutionsSection(lane, r); s != "" {
 		p("\n%s", s)
@@ -779,10 +795,11 @@ func composeAudit(c Context, lane Lane) (intent.DeliveryAudit, string, error) {
 
 // diffBase is where a lane's own changes start: the default-branch sha its
 // last sync merged in, or its base when it never synced. Each is an ancestor of
-// the lane's head.
+// the lane's head. A preflight's fix round merged nothing in, so it moves no
+// base: its fix is the lane's own change (preflightfix.go).
 func diffBase(l Lane) string {
 	for k := len(l.Syncs) - 1; k >= 0; k-- {
-		if l.Syncs[k].Head != "" {
+		if l.Syncs[k].Head != "" && !l.Syncs[k].isPreflightFix() {
 			return l.Syncs[k].Merged
 		}
 	}
@@ -2165,6 +2182,8 @@ func reviewRequest(repoRoot, runID, laneID string, aw Await, agentPrompt func(st
 	if lane.readsRecords(r) {
 		p("%s", recordsRoundScope(base, r.HeadSHA))
 		p("%s", capFilingScope(lane))
+	} else if lane.pastRecords() {
+		p("%s", pastRecordsScope(lane.Landing.Records))
 	}
 	p("%s", resolutionsSection(lane, r))
 	p("## The record: the lane's brief\n\n%s\n\n", fenced("markdown", string(brief)))

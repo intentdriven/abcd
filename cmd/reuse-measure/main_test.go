@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -251,9 +252,15 @@ func TestABaselineThatReusedIsRefused(t *testing.T) {
 	}
 }
 
+// recordsOnlyBaseEnv names the base scripts/records-only.sh, which the mint
+// runs for a records-only scope, takes its merge base with in place of
+// origin's default branch.
+const recordsOnlyBaseEnv = "ABCD_RECORDS_ONLY_BASE"
+
 // receiptScript runs this repository's scripts/preflight-receipt.sh in repo with
 // the clock named, and returns what it prints, which is what make preflight's log
-// holds at the run's end.
+// holds at the run's end. repo's environment carries no records-only base the
+// test inherited (gittest.Env leaves it out).
 func receiptScript(t *testing.T, repo *gittest.Repo, clock string, args ...string) string {
 	t.Helper()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "preflight-receipt.sh"))
@@ -261,7 +268,7 @@ func receiptScript(t *testing.T, repo *gittest.Repo, clock string, args ...strin
 		t.Fatal(err)
 	}
 	cmd := exec.Command("bash", append([]string{script}, args...)...)
-	cmd.Dir, cmd.Env = repo.Root(), append(repo.Env(), "ABCD_PREFLIGHT_CLOCK="+clock)
+	cmd.Dir, cmd.Env = repo.Root(), append(slices.Clone(repo.Env()), "ABCD_PREFLIGHT_CLOCK="+clock)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("preflight-receipt.sh %v: %v\n%s", args, err, out)
@@ -372,6 +379,10 @@ func TestARefusedRunAfterAGoodOneLeavesTheGoodRunsReport(t *testing.T) {
 // refused run, so a change to what the script prints fails here rather than
 // leaving the measure reading no report.
 func TestTheScriptsOwnLinesAreTheOnesRead(t *testing.T) {
+	// The base a drive passes its lane's preflight names a commit no fixture
+	// holds, and the script never inherits it (iss-2612092201442385,
+	// iss-2612100549034514).
+	t.Setenv(recordsOnlyBaseEnv, "0123456789abcdef0123456789abcdef01234567")
 	dir := t.TempDir()
 	logOf := func(name, out string) string {
 		path := filepath.Join(dir, name)

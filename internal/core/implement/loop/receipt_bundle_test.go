@@ -275,13 +275,15 @@ func TestAMemberReleasedAloneIsNotReleasedAgain(t *testing.T) {
 	if !releasedThisHoldFor(st, bundleThree) || releasedThisHoldFor(st, bundleLead) || releasedThisHoldFor(st, bundleTwo) || releasedThisHold(st) {
 		t.Fatal("the member's release is its own: the run's hold is not released while the lead and the other member are held")
 	}
-	releaseOnHandBack(repo.Root(), &st, HandBack{Kind: HandBackStuck}, time.Now().UTC())
+	// Closed, the whole-lane hand-back that still tombstones a run with
+	// members (step 5 releases any other plainly).
+	releaseOnHandBack(repo.Root(), &st, HandBack{Kind: HandBackClosed}, time.Now().UTC())
 	got := issuesOf(linesAt(st, StageReservationReleased))
 	if !slices.Equal(got, []string{bundleThree, bundleLead, bundleTwo}) {
 		t.Fatalf("each issue is released once, the member never again: %v", got)
 	}
 	for _, id := range []string{bundleLead, bundleTwo} {
-		if kind, _ := tombstoneTrailers(t, bare, id); kind != HandBackStuck {
+		if kind, _ := tombstoneTrailers(t, bare, id); kind != HandBackClosed {
 			t.Fatalf("%s is tombstoned with the lane's kind: %q", id, kind)
 		}
 	}
@@ -388,12 +390,12 @@ func TestTheGatesReadTheMembersWithTheLeadHandedBackAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	releaseOnHandBack(repo2.Root(), &st2, HandBack{Kind: HandBackStuck}, now)
+	releaseOnHandBack(repo2.Root(), &st2, HandBack{Kind: HandBackClosed}, now)
 	if got := issuesOf(linesAt(st2, StageReservationReleased)); !slices.Equal(got, []string{bundleTwo, bundleThree}) {
 		t.Fatalf("the release on hand-back releases each member: %v", got)
 	}
 	for _, id := range []string{bundleTwo, bundleThree} {
-		if kind, _ := tombstoneTrailers(t, bare2, id); kind != HandBackStuck {
+		if kind, _ := tombstoneTrailers(t, bare2, id); kind != HandBackClosed {
 			t.Fatalf("%s is tombstoned with the lane's kind: %q", id, kind)
 		}
 	}

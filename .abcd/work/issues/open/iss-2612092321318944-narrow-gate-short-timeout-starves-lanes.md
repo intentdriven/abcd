@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612092321318944"
+slug: "narrow-gate-short-timeout-starves-lanes"
+severity: "minor"
+category: "documentation"
+source: "agent-observation"
+found_during: "autonomous surge after the 2026-12-09 power cut"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "AGENTS.md"
+remedy: "State in AGENTS.md and the lane brief template that the narrow gate's --timeout is the wait for a place, not the run's cap, and use a long one (the brief's 6h form); or make the gate keep a waiter's place across a timeout and retry."
+---
+
+The lane brief's narrow-gate form (implement load --wait --narrow --timeout 2m) makes a lane's test run time out and rejoin the back of the queue when the gate is saturated, so on 2026-12-09 a lane waited over two hours without its test ever starting while ten narrow runs sat ahead; a 6h timeout holds the run's place. The two-minute form is copied from AGENTS.md's drain-lane definition of done into every hand-written lane brief.

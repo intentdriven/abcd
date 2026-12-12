@@ -78,6 +78,10 @@ func TestPrecheckAuditPatternCatchesTheLateFailures(t *testing.T) {
 		// on 5 December after a clean precheck (iss-2612052215167256).
 		"TestEnumFlagAnnotationsAreTheReadersSlices",
 		"TestListFlagAnnotationsAreTheReadersSlices",
+		// The ratchet on the command package's termsafe writers, held to
+		// testdata/terminal-writers-baseline.txt, which failed the cut bundle's
+		// race preflight on 10 December after a clean precheck.
+		"TestTerminalWritersDrawWholeTextThroughTheSummary",
 	} {
 		if !re.MatchString(name) {
 			t.Errorf("PRECHECK_AUDIT_TESTS does not match %s", name)

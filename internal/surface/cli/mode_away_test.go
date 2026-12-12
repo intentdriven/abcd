@@ -358,11 +358,11 @@ func TestBareModeShowsTheAwayRecord(t *testing.T) {
 // TestBareModeQueueListsTheSteps — iss-2611220942578412. Bare `abcd mode
 // queue` prints each step queued in the record, one per line, oldest first,
 // and writes nothing: the record is unchanged and the away mode still holds.
-// With no record it prints nothing and exits 0.
+// With no record it counts none and exits 0.
 func TestBareModeQueueListsTheSteps(t *testing.T) {
 	root := awayCheckout(t)
 	stdout, stderr, err := runSplit(t, "", "mode", "queue")
-	if err != nil || stdout != "" {
+	if err != nil || !strings.Contains(stdout, "0 queued steps") {
 		t.Fatalf("mode queue with no record: stdout %q, err %v\n%s", stdout, err, stderr)
 	}
 	if _, err := runCLIErr(t, "mode", "autonomous"); err != nil {
@@ -383,7 +383,7 @@ func TestBareModeQueueListsTheSteps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode queue: %v\n%s", err, stderr)
 	}
-	if want := strings.Join(steps, "\n") + "\n"; stdout != want {
+	if want := "\n  " + strings.Join(steps, "\n  ") + "\n"; !strings.HasSuffix(stdout, want) {
 		t.Errorf("mode queue printed %q, want %q", stdout, want)
 	}
 	var got struct {

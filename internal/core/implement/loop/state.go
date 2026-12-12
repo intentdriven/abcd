@@ -407,13 +407,28 @@ const lockFileName = ".lock"
 // wrote, and is refused naming it. Releases that write version 32 refuse a
 // version-33 file as a newer abcd's before any strict decode.
 //
+// Version 34 let a landing open a fix round over a preflight that failed at
+// its head (iss-2612090850190295): a landing's `preflight_failed`, the head
+// the failure was noted at, when, and where its output is kept; and a sync's
+// `preflight_log`, the output a fix round's brief names, which marks the sync
+// as that fix round. Version 33 is its strict subset, read as a run whose
+// landings noted no preflight failure, and written back at version 34; a file
+// of version 33 or lower carrying either is not one its version wrote, and is
+// refused naming it. Releases that write version 33 refuse a version-34 file
+// as a newer abcd's before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 33
+const SchemaVersion = 34
+
+// schemaVersionUnfixed is the last version before a landing noted a failed
+// preflight and a sync kept the output of the fix round it opened: read,
+// never written.
+const schemaVersionUnfixed = 33
 
 // schemaVersionUnmeetable is the last version before an audit and a hand-back
-// kept the criteria judged unmeetable as written.
+// kept the criteria judged unmeetable as written: read, never written.
 const schemaVersionUnmeetable = 32
 
 // schemaVersionUnrearmed is the last version before a landing kept its
@@ -753,6 +768,11 @@ type Sync struct {
 	Head string `json:"head,omitempty"`
 	// Round is the fresh round that judges Head, once it has opened.
 	Round int `json:"round,omitempty"`
+	// PreflightLog is set on the fix round a landing opens when the preflight
+	// failed at its landing head (preflightfix.go): the failed preflight's
+	// output as kept, relative to the checkout root. Merged is then that
+	// landing head, which the fix's head must carry, and nothing is merged.
+	PreflightLog string `json:"preflight_log,omitempty"`
 }
 
 // Hold is a lane held after a sibling's hand-back (ruling DR6c): when, the
@@ -1309,6 +1329,23 @@ func (s State) unmeetable() string {
 	return ""
 }
 
+// preflightFixed reports the first lane, in a state, whose landing noted a
+// failed preflight or that keeps a fix round's preflight output on a sync,
+// which only version 34 and later write, or "".
+func (s State) preflightFixed() string {
+	for _, l := range s.Lanes {
+		if l.Landing != nil && l.Landing.PreflightFailed != nil {
+			return "`preflight_failed` on " + l.ID + "'s landing"
+		}
+		for _, y := range l.Syncs {
+			if y.PreflightLog != "" {
+				return "`preflight_log` on " + l.ID + "'s sync"
+			}
+		}
+	}
+	return ""
+}
+
 // returnDigestsWritten reports whether every validator's digest of its return
 // is one the loop writes: absent, or a SHA-256 in lower-case hex.
 func (s State) returnDigestsWritten() bool {
@@ -1798,6 +1835,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUndigested, carries: State.digested},
 	{highest: schemaVersionUnrearmed, carries: State.rearmed},
 	{highest: schemaVersionUnmeetable, carries: State.unmeetable},
+	{highest: schemaVersionUnfixed, carries: State.preflightFixed},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -2010,11 +2048,12 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnmeetable:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnfixed:
 		// Read as the current version, a run with no members at version 29, no
 		// digest of a validator's return before version 31, no re-arm or
-		// arming time on a landing before version 32, and nothing judged
-		// unmeetable at any of them. The next write carries it, and this read
+		// arming time on a landing before version 32, nothing judged
+		// unmeetable before version 33, and no preflight failure noted or
+		// fixed at any of them. The next write carries it, and this read
 		// writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:

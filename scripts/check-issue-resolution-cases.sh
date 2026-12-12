@@ -1019,6 +1019,14 @@ Resolves: iss-999, adr-12"
 expect_refusal_naming "$d" "RS004 a Resolves: line mixing an issue with an ADR names why it is passed over" \
 	"RS004.*a Resolves: line naming iss-999 beside an id of another family is not a declaration; put the issue ids on a Resolves: line of their own" -- commits main HEAD
 
+# A decision id is company too: a `Refs:` line naming issues beside a dcn- id
+# is passed over like one beside an intent, and the refusal says so rather than
+# asking for a declaration the line appears to make.
+d="$(newrepo rs004-refs-mixed-decision)"
+printf '%s\n' "chore: restore records" "" "Refs: iss-999, dcn-2612100711599321" >"$d/msg.txt"
+expect_refusal_naming "$d" "RS004 a Refs: line mixing an issue with a decision names why it is passed over" \
+	"RS004.*a Refs: line naming iss-999 beside an id of another family is not a declaration" -- message msg.txt
+
 # The diagnosis is the mixed line's alone: a near-miss spelling has no company
 # to blame, and a refusal blaming one would send its reader to the wrong fix.
 d="$(newrepo rs004-near-miss-not-mixed)"

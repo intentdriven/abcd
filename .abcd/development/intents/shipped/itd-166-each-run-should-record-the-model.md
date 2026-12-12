@@ -78,6 +78,7 @@ None. The one open question was decided on delegation (decision 1).
 - **blocks `itd-2610161733316518`** (one feature built across a model matrix): the run's manifest is this record, and nothing it compares is interpretable without it.
 - **resolves `iss-2610161709506207`** (the opencode runner stamps the asked model): decision 6.
 - **refined later by `iss-2610161734413178` and `iss-2610161734428291`**: the OpenRouter and local pins fill fields this record marks unpinned.
+- **built on by `itd-2612100728152309`** (a person assigns each role to any route and class, per context): its read view and sub-agent hook show the model asked for and the model served that this record keeps.
 
 ## Audit Notes
 

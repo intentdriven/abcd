@@ -19,7 +19,7 @@ import (
 	"os"
 	"sort"
 
-	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -86,7 +86,7 @@ func newAhoyCredentialCommand(asJSON *bool) *cobra.Command {
 			fail := func(err error, secret string) error {
 				msg := err.Error()
 				if secret != "" {
-					msg = openaiapi.Scrub(msg, secret)
+					msg = modelapi.Scrub(msg, secret)
 				}
 				return &exitError{Code: 2, Msg: "abcd ahoy credential: " + termsafe.Sanitize(fsutil.RedactHome(msg))}
 			}

@@ -324,9 +324,10 @@ func (l Lane) awaitsRole(role string) bool {
 }
 
 // pendingSync is the lane's conflicting sync whose resolution has not been
-// verified, or nil.
+// verified, or its preflight's fix round whose fix has not been
+// (preflightfix.go), or nil.
 func (l Lane) pendingSync() *Sync {
-	if n := len(l.Syncs); n > 0 && l.Syncs[n-1].Conflicted && l.Syncs[n-1].Head == "" {
+	if n := len(l.Syncs); n > 0 && (l.Syncs[n-1].Conflicted || l.Syncs[n-1].isPreflightFix()) && l.Syncs[n-1].Head == "" {
 		return &l.Syncs[n-1]
 	}
 	return nil

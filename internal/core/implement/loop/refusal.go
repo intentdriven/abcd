@@ -129,6 +129,19 @@ type Refusal struct {
 	// the run let it go: the caller drops the lane (dropMovedRun), since asking again
 	// meets the same record.
 	recordMoved bool
+	// takeUpIssue is the issue a take-up of a run with members stopped at: the
+	// member or the lead whose reservation backed off to another holder, or
+	// whose record moved while the run was let go (reserveTaken). A drive that
+	// drops the lane records the drop on that issue alone (dropRun), so the
+	// drain routes it alone and splits the rest (spc-2611201455051897 step 5);
+	// "" for a run without members and for every other refusal.
+	takeUpIssue string
+	// takeUpLeft is each hold a take-up of a run with members made fresh and
+	// whose plain release did not reach origin before it refused
+	// (stoppedTakeUp). A drive that drops the lane keeps each on the run
+	// (dropRun), so the release the drain makes as it splits the lane
+	// (releaseHandedBack) tries it again rather than leaving it to lapse.
+	takeUpLeft []takeUpHold
 	// recordAbsent marks runFootprint's refusal of an issue whose record is in no
 	// status folder of the checkout, nor of origin's default branch as last fetched,
 	// which the landing meets as it reserves the lane's whole found_at again

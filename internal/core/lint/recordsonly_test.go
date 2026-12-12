@@ -19,7 +19,9 @@ func recordsOnly(t *testing.T, r *gittest.Repo) (string, bool) {
 	return recordsOnlyEnv(t, r)
 }
 
-// recordsOnlyEnv is recordsOnly with env added to r's environment.
+// recordsOnlyEnv is recordsOnly with env added to r's environment, which
+// carries no records-only base the test inherited (gittest.Env leaves it out),
+// so a case sees only the base it passes itself.
 func recordsOnlyEnv(t *testing.T, r *gittest.Repo, env ...string) (string, bool) {
 	t.Helper()
 	script, err := filepath.Abs(filepath.Join("..", "..", "..", "scripts", "records-only.sh"))
@@ -183,6 +185,25 @@ func TestRecordsOnlyTakesTheBaseItIsGiven(t *testing.T) {
 	base := r.Git("rev-parse", "HEAD~2")
 	if out, ok := recordsOnlyEnv(t, r, "ABCD_RECORDS_ONLY_BASE="+base); ok || !strings.HasPrefix(out, "full run: internal/x/x.go is outside") {
 		t.Fatalf("against a given base behind the code = %v, %q; want the full run naming the code", ok, out)
+	}
+}
+
+// TestRecordsOnlyIgnoresAnInheritedBase (iss-2612092201442385,
+// iss-2612100549034514): abcd drain --drive runs a lane's preflight with
+// ABCD_RECORDS_ONLY_BASE set to origin's tip, a commit no fixture holds, so a
+// case sees only the base it passes itself: one inherited from the test's own
+// environment decides nothing.
+func TestRecordsOnlyIgnoresAnInheritedBase(t *testing.T) {
+	t.Setenv("ABCD_RECORDS_ONLY_BASE", "0123456789abcdef0123456789abcdef01234567")
+	r := recordsRepo(t)
+	base := r.Git("rev-parse", "origin/main")
+	r.Write(".abcd/work/issues/open/iss-2.md", "two\n")
+	r.Commit("records")
+	if out, ok := recordsOnly(t, r); !ok || !strings.Contains(out, "merge base with origin/main, "+base+",") {
+		t.Fatalf("under an inherited base = %v, %q; want records-only against origin/main", ok, out)
+	}
+	if out, ok := recordsOnlyEnv(t, r, "ABCD_RECORDS_ONLY_BASE="+base); !ok || !strings.Contains(out, "merge base with the given base "+base+", "+base+",") {
+		t.Fatalf("given its own base under an inherited one = %v, %q; want records-only against the base it gave", ok, out)
 	}
 }
 

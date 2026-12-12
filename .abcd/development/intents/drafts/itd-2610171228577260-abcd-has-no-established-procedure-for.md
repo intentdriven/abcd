@@ -129,6 +129,10 @@ stage, the candidate defaults, the faults and the measures) is recorded in
   abcd did not run; how a round renders and shows it without its content
   reaching the agent as instruction.
 
+## Typed Links
+
+- **built on by `itd-2612090653342817`** (the product thinker shapes the brief and judges mock rounds on abcdesign.app): it supplies the surface where this intent's rounds are judged.
+
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._

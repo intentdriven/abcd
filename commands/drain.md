@@ -174,13 +174,48 @@ map changed runs at the new routes. A run keeps the models it started with: one 
 progress whose model no map read during the drive names is refused at its next reviewer,
 naming the model. Map a class to it in `models.classes` and start the drive again. The
 runner settings, each `oracle.api.<provider>` block and the `oracle.denylist` are read once, at
-the drive's start, and hold until the drive ends: a change to one of those takes effect at the
-next start, and the start says so. The review set (`review.*` and `models.effort`) is read
-again as each run starts, as the class map is. By default it is one reviewer per review
-role, at the `research` class; `review.reviewers` runs two (`commands/build.md`). A review set with a reviewer
-no route on this machine can launch refuses the start, before anything is reserved, naming
-the role, the model and what to set: the denylist entry or `models.classes` for a model an
-entry refuses, `oracle.api.<provider>` otherwise.
+the drive's start, and hold until the drive ends. The review set (`review.*` and
+`models.effort`) is read again as each run starts, as the class map is. By default it is one
+reviewer per review role, at the `research` class; `review.reviewers` runs two
+(`commands/build.md`). A review set with a reviewer no route on this machine can launch
+refuses the start, before anything is reserved, naming the role, the model and what to set:
+the denylist entry or `models.classes` for a model an entry refuses, `models.classes` set to
+a model an `openai`-kind provider lists for a model of a provider of another kind,
+`oracle.api.<provider>` otherwise; a run the drive starts after the class map or the review set changed asks the
+same again. One whose reviewer cannot launch is refused as it starts, before the run writes
+or reserves anything of its own, and the drive ends on that refusal: the issue the lane was
+for was reserved and judged first, and that reservation is released, but no other issue is
+reserved or judged on the refused set. A run that starts on a review set other than the one
+the drive's question showed says how in its record, old -> new, as in `class research
+anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`. A drive that moves
+onto a newer release takes that set with it, so a change made before the move is said after it.
+
+**Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
+taken as the next run starts and stop nothing: `models` (the class map and the effort) and
+`review` (the review set). Every other member is held for the whole drive, whether it is read
+once or where it is used: the runner settings, `roles`, `ledger`, every `oracle.*` setting,
+`facilitator.mode`, `land.*`, the drain's and the pace's settings and any member added
+later. An edit of one ends the run before its next stage, and the line names every key
+that changed, each the deepest whose value changed and each in quotes, up to five and then how
+many more, as in `~/.abcd.noindex/config.json ("drain.bundle_max", "facilitator.mode") changed
+while the drive ran`; a file that no longer reads as one JSON object is named by the file.
+Each of the other machine declarations (`rules.json`, `oracle-routing.json`, `dogfood-roots`,
+`trusted-roots`, `local-transcript-roots`) is compared whole, and a change to one ends the run
+the same way, named in the same line. The lane in hand is left where it stood, its run and
+branch kept, and the next start takes it up, reading the edit. The two members taken per run
+stay open to an edit by anything running as you, a lane's own tests included: both review
+roles still run, only models the separate login admits launch and the denylist holds, and a
+run started on another review set says so in its record.
+
+A Vertex block (`"api": "vertex"`, Gemini on Vertex AI with a Vertex API key, set up with
+`abcd ahoy connect --api vertex`, `commands/ahoy.md`) serves the drain's judgements, not its
+builder or its reviewers. The person's own `~/.abcd.noindex/config.json` may route the
+eligibility judgement to it (`oracle.judgements.eligibility-residual`), and the answer is
+taken as any provider's is, its receipt naming the model Vertex reports and its tokens with
+cost not reported. The builder and the reviewers run as runner agents, which carry their own
+harness configuration and cannot honour a Vertex block's key header and pinned address, so a
+runner's model route or a review class whose model is a Vertex provider's is refused before
+any runner is launched, naming the provider's kind.
 
 **Two subscriptions, two directories.** With one directory there the drive runs on it.
 With several it refuses, naming them, until `--profile <name>` names the one to run on:
@@ -1726,25 +1761,33 @@ drain, and the dry run, once the ledger they read carries it, flag it by the rul
 question as its reason. Once the decision record is written, take the
 `decision_needed:` line out of the issue; the next drain judges it afresh.
 
-A drive (`--drive`) in a checkout with a remote named `origin` writes neither
-the promotion nor the marker in the checkout (with no such remote it routes
-them as above, since no later move could judge a note). It keeps each such hand-back as a note in the account's own abcd
+A drive (`--drive`) in a checkout with a remote named `origin` writes nothing
+in the checkout for a hand-back (with no such remote it routes them as above,
+since no later move could judge a note). It keeps each user-visible,
+trust-rule, stuck and closed hand-back as a note in the account's own abcd
 folder, `~/.abcd.noindex/handbacks/<root-sha>/<iss-N>.json`, keyed on the
 repository's root commit (mode 0600 in folders of mode 0700, written whole by
 rename), and routes it `home`, its `wrote` saying the note was kept and nothing
 in this checkout was written; the tombstone still publishes it on origin. The
 next `abcd drain` you run without `--drive` takes each note in before it judges
 or opens anything: where this checkout holds the issue's record as origin's
-default branch does, at the blob the judgement read, it makes the promotion or
-writes the marker with the note's question, names it under "taken in from the
-notes a drive kept outside this checkout" (and among `routed` in `--json`),
-and removes the note; any other note is kept. `abcd capture promote <iss-N>`
+default branch does, at the blob the judgement read, it folds the note into the
+issue's record, names it under "taken in from the notes a drive kept outside
+this checkout" (and among `routed` in `--json`), and removes the note; any
+other note is kept. A trust rule's note writes the marker with its question. A
+user-visible note makes the promotion and writes what to look at as the
+issue's `handed_back:` line, never a marker. A stuck or closed lane's note
+writes `handed_back:` holding the stage the lane stopped at, its refusal in the
+words the drive's end summary uses, and the run's log command (`abcd implement
+status --run <run>`). `handed_back:` is a record of what is needed, one line
+added to the open issue's frontmatter with every other line kept; no rule of
+the drain reads it, so take it out once it is settled. `abcd capture promote <iss-N>`
 promotes one by hand. Every move that plans, a drive's included, removes a note
 whose issue is no longer open on origin's default branch, whose record there
 changed, or which origin shows promoted or marked, in one line of `next`. A
 note that is not a regular file of this account within 64 KiB, that is not
-named for its issue's id, that does not parse, or that is of a newer version
-or another kind is left where it is and named on stderr by `abcd drain`
+named for its issue's id, that does not parse, that is of a newer version
+or another kind, or a stuck or closed lane's that names no run, is left where it is and named on stderr by `abcd drain`
 without `--drive`, a refused move's included, and nothing is written for it. A
 take-in that fails is said in `next` and never refuses the move, and a move
 refused after its take-in names what it took in. The store is shared by every

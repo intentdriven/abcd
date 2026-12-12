@@ -23,15 +23,19 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
+	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
+	"github.com/intentdriven/abcd/internal/termsafe"
 	"os/exec"
 )
 
@@ -296,7 +300,7 @@ func WriteWallSettings(p Profile, bin string) (replaced bool, _ error) {
 // in the person's machine declarations, each compared before every stage.
 type stageWritten struct {
 	env, gitConfig []byte
-	declared       map[string][sha256.Size]byte
+	declared       map[declaredPart]string
 	// exports are what the shell file sets beside its home, as KEY=value.
 	exports []string
 	// goNote says why a Go on PATH left the Go caches out of exports, "" when it
@@ -324,8 +328,35 @@ type stageWritten struct {
 var stagesWritten sync.Map
 
 // personDeclarations are the machine files that decide what abcd runs. A person
-// who edits one stops a drive running: the next start reads the edit.
-var personDeclarations = []string{"config.json", "rules.json", "oracle-routing.json", "dogfood-roots", "trusted-roots", "local-transcript-roots"}
+// who edits what a drive holds of one stops it running: the next start reads the
+// edit. Each is held whole but configDeclaration, held member by member, all but
+// takenPerRun.
+var personDeclarations = []string{configDeclaration, "rules.json", "oracle-routing.json", "dogfood-roots", "trusted-roots", "local-transcript-roots"}
+
+// configDeclaration is the machine's configuration file, held by its members.
+const configDeclaration = "config.json"
+
+// takenPerRun are the top-level members of the machine's config.json a recorded
+// decision names as taken at the next run start, which an edit of under a running
+// drive stops nothing (dcn-2612100004130262, revising dcn-2612092123283539): models,
+// the class map (models.classes) and the effort (models.effort), and review, the
+// review set (review.reviewers, review.judge, review.max_reviewers), each read
+// again as a run starts.
+//
+// Every other member is held, whether the drive reads it once (runner, roles,
+// ledger and the oracle.* settings, read before its first stage) or where it is
+// used (facilitator.mode at each arming, land.* at each landing, drain and pace as
+// a drain begins): a lane's own code runs as the person and could otherwise change
+// what runs after it with no stop, and a member added later is held without anyone
+// remembering a list. A member a person wants to edit under a running drive joins
+// this list only by a recorded decision, and so does a key added under models or
+// review, which rides this exemption unheld.
+//
+// The exemption is accepted knowing a lane's own code can change these two for
+// later runs with no stop (dcn-2612100207502352): both review roles still run, only
+// models the walled login admits launch and the denylist holds, and a run that
+// starts on a review set other than the one the drive's question showed says so.
+var takenPerRun = []string{"models", "review"}
 
 // wallLoaded are what a launch would load from the walled directory beside its
 // settings. Each must stay absent or empty.
@@ -559,16 +590,205 @@ const syncedRefusal = ", a plugin synced from the account into the drive's login
 	"start the drive again, which turns off every account-synced plugin it finds in the login, " +
 	"and if the check still refuses it, turn the plugin off in the account, which syncs it into every login"
 
-// declaredNow reads the person's machine declarations, by hash; an absent one is
-// the zero hash.
-func declaredNow(p Profile) map[string][sha256.Size]byte {
-	out := map[string][sha256.Size]byte{}
+// declaredPart is one part of the person's machine declarations a drive holds: a
+// file whole, key "", or a top-level member of configDeclaration.
+type declaredPart struct{ file, key string }
+
+// declaredNow reads what a drive holds of the person's machine declarations: each
+// file's hash, but configDeclaration's members, all but takenPerRun, each by its
+// value in a canonical form, so an edit of a member taken per run, or a rewrite that
+// keeps the held values, leaves them as they were. A configDeclaration that does not
+// read as one JSON object with no key twice is held whole, as the other files are.
+// An absent part has no entry.
+func declaredNow(p Profile) map[declaredPart]string {
+	out := map[declaredPart]string{}
 	for _, name := range personDeclarations {
-		var sum [sha256.Size]byte
-		if raw, err := os.ReadFile(abcdhome.Path(p.PersonHome, name)); err == nil {
-			sum = sha256.Sum256(raw)
+		raw, err := os.ReadFile(abcdhome.Path(p.PersonHome, name))
+		if err != nil {
+			continue
 		}
-		out[name] = sum
+		if name == configDeclaration {
+			if held, ok := heldConfigParts(raw); ok {
+				for k, v := range held {
+					out[declaredPart{file: name, key: k}] = v
+				}
+				continue
+			}
+		}
+		sum := sha256.Sum256(raw)
+		out[declaredPart{file: name}] = string(sum[:])
+	}
+	return out
+}
+
+// heldConfigParts is the canonical JSON of each top-level member raw holds but
+// takenPerRun, by name; false when raw is not one JSON object with no key twice.
+func heldConfigParts(raw []byte) (map[string]string, bool) {
+	if jsonstrict.NoDuplicateKeys(raw) != nil {
+		return nil, false
+	}
+	root, ok := decodeHeld(raw)
+	if !ok {
+		return nil, false
+	}
+	doc, isObject := root.(map[string]any)
+	if !isObject {
+		return nil, false
+	}
+	out := map[string]string{}
+	for k, v := range doc {
+		if slices.Contains(takenPerRun, k) {
+			continue
+		}
+		canon, err := json.Marshal(v)
+		if err != nil {
+			return nil, false
+		}
+		out[k] = string(canon)
+	}
+	return out, true
+}
+
+// decodeHeld decodes raw as one JSON value with nothing after it, its numbers kept as
+// written.
+func decodeHeld(raw []byte) (any, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return nil, false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, false
+	}
+	return v, true
+}
+
+// changesNamed is how many changed parts a stop line names before it counts the
+// rest: one edit never hides another made with it (dcn-2612100207502352).
+const changesNamed = 5
+
+// declaredChange names what differs between was and now in the person's machine
+// declarations, as the stop line says it, "" when nothing does: every file held whole
+// that changed, and in configDeclaration every changed key, each the deepest whose
+// value changed and each quoted, up to changesNamed parts and then how many more. A
+// file that changed between reading as one object and not is named whole, its keys
+// not. Files are taken in the order of personDeclarations, keys by name.
+func declaredChange(was, now map[declaredPart]string) string {
+	parts := slices.Collect(maps.Keys(was))
+	for part := range now {
+		if _, both := was[part]; !both {
+			parts = append(parts, part)
+		}
+	}
+	slices.SortFunc(parts, func(a, b declaredPart) int {
+		if c := cmp.Compare(slices.Index(personDeclarations, a.file), slices.Index(personDeclarations, b.file)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.key, b.key)
+	})
+	whole := map[string]bool{}
+	for _, part := range parts {
+		if part.key == "" && was[part] != now[part] {
+			whole[part.file] = true
+		}
+	}
+	var files []string
+	keys := map[string][]string{}
+	named, more := 0, 0
+	for _, part := range parts {
+		if was[part] == now[part] || (part.key != "" && whole[part.file]) {
+			continue
+		}
+		var changed []string
+		if part.key != "" {
+			changed = changedKeys(part.key, was[part], now[part])
+		}
+		if !slices.Contains(files, part.file) {
+			if named == changesNamed {
+				more += max(1, len(changed))
+				continue
+			}
+			files = append(files, part.file)
+			if part.key == "" {
+				named++
+			}
+		}
+		for _, k := range changed {
+			if named == changesNamed {
+				more++
+				continue
+			}
+			keys[part.file] = append(keys[part.file], strconv.Quote(termsafe.SanitizeLine(layered.BoundKey(k))))
+			named++
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	said := make([]string, 0, len(files))
+	for _, f := range files {
+		if ks := keys[f]; len(ks) > 0 {
+			said = append(said, abcdhome.Display(f)+" ("+strings.Join(ks, ", ")+")")
+		} else {
+			said = append(said, abcdhome.Display(f))
+		}
+	}
+	line := strings.Join(said, " and ")
+	if more > 0 {
+		line += fmt.Sprintf(" and %d more", more)
+	}
+	return line
+}
+
+// changedKeys are key, or below it every member whose value differs between the
+// canonical JSON values was and now ("" for absent), each followed down while both
+// sides are objects, in sorted order.
+func changedKeys(key, was, now string) []string {
+	a, b := canonicalObject(was), canonicalObject(now)
+	if a == nil || b == nil {
+		return []string{key}
+	}
+	members := slices.Sorted(maps.Keys(a))
+	for k := range b {
+		if _, both := a[k]; !both {
+			members = append(members, k)
+		}
+	}
+	slices.Sort(members)
+	var out []string
+	for _, m := range members {
+		if a[m] != b[m] {
+			out = append(out, changedKeys(key+"."+m, a[m], b[m])...)
+		}
+	}
+	if len(out) == 0 {
+		return []string{key}
+	}
+	return out
+}
+
+// canonicalObject is the canonical JSON of each member of the object canon holds, nil
+// when it holds no object.
+func canonicalObject(canon string) map[string]string {
+	if canon == "" {
+		return nil
+	}
+	v, ok := decodeHeld([]byte(canon))
+	if !ok {
+		return nil
+	}
+	m, isObject := v.(map[string]any)
+	if !isObject {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, member := range m {
+		raw, err := json.Marshal(member)
+		if err != nil {
+			return nil
+		}
+		out[k] = string(raw)
 	}
 	return out
 }
@@ -933,10 +1153,8 @@ func checkStageFiles(p Profile, harnessToo bool) error {
 			return &WallError{WallSettingsFile, f.name + " differs from what abcd wrote"}
 		}
 	}
-	for name, sum := range declaredNow(p) {
-		if sum != written.declared[name] {
-			return &WallError{WallSettingsFile, abcdhome.Display(name) + " changed while the drive ran"}
-		}
+	if changed := declaredChange(written.declared, declaredNow(p)); changed != "" {
+		return &WallError{WallSettingsFile, changed + " changed while the drive ran"}
 	}
 	for path, sum := range written.binaries {
 		// A harness that went is the proof's to answer. New bytes at its path are not.
@@ -1042,7 +1260,7 @@ func PinnedBinary(p Profile, path string) ([sha256.Size]byte, bool) {
 // an update of it is proved, not refused.
 type StartPins struct {
 	home     string
-	declared map[string][sha256.Size]byte
+	declared map[declaredPart]string
 	binaries map[string][sha256.Size]byte
 	// harness is the file claude resolved to, "" when it resolved to none, harnessSum its
 	// content and team the signing team verified on it: what a start tried again holds a
@@ -1064,10 +1282,8 @@ func PinStart(home string) StartPins {
 // Check holds what stands now to them, by resolved path as well as by content: a name that
 // came to resolve to another file is a change.
 func (s StartPins) Check() error {
-	for name, sum := range declaredNow(Profile{PersonHome: s.home}) {
-		if sum != s.declared[name] {
-			return &WallError{WallSettingsFile, abcdhome.Display(name) + " changed while the start waited to try again"}
-		}
+	if changed := declaredChange(s.declared, declaredNow(Profile{PersonHome: s.home})); changed != "" {
+		return &WallError{WallSettingsFile, changed + " changed while the start waited to try again"}
 	}
 	now := binariesNow(SelfBinary(), "")
 	for _, path := range slices.Sorted(maps.Keys(now)) {

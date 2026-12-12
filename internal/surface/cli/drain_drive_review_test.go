@@ -1146,6 +1146,35 @@ func TestATeamThatDoesNotHoldEndsARetriedStart(t *testing.T) {
 	}
 }
 
+// editHeldConfig edits a part of the machine's config.json a drive holds for its whole
+// length: it adds an oracle.denylist entry. A drive compares only the parts it holds, so
+// a rewrite that keeps them, a new line at the end among them, changes nothing it holds.
+func editHeldConfig(t *testing.T, home string) {
+	t.Helper()
+	path := abcdhome.Path(home, "config.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	oracle, _ := doc["oracle"].(map[string]any)
+	if oracle == nil {
+		oracle = map[string]any{}
+	}
+	deny, _ := oracle["denylist"].([]any)
+	oracle["denylist"] = append(deny, "othervendor/*")
+	doc["oracle"] = oracle
+	if raw, err = json.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestARetriedStartHoldsWhatTheProcessBeganOn: the likeliest first attempt fails before it
 // pins anything, so what is compared is what stood as the process began, with nothing of
 // what the second attempt would write in as its baseline.
@@ -1157,14 +1186,7 @@ func TestARetriedStartHoldsWhatTheProcessBeganOn(t *testing.T) {
 	changes := map[string]func(*testing.T, *world){
 		"a machine declaration": func(t *testing.T, w *world) {
 			t.Helper()
-			path := abcdhome.Path(w.home, "config.json")
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			editHeldConfig(t, w.home)
 		},
 		"a program": func(t *testing.T, w *world) {
 			t.Helper()
@@ -1309,14 +1331,7 @@ func TestNothingChangedDuringTheCheckIsSwappedPast(t *testing.T) {
 		},
 		"a machine declaration": func(t *testing.T, w *updateWorld, _ string) {
 			t.Helper()
-			path := abcdhome.Path(w.home, "config.json")
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			editHeldConfig(t, w.home)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

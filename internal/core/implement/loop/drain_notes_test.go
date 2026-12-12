@@ -156,7 +156,7 @@ func pushed(t *testing.T, repo *gittest.Repo, msg string) {
 func TestADrivesUserMomentIsANoteOutsideTheCheckout(t *testing.T) {
 	repo, bare, home, origin := notesRepo(t)
 	before := checkoutSnapshot(t, repo.Root())
-	r, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag a person sees"}, origin, noteClock)
+	r, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag a person sees"}, nil, origin, noteClock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestADrivesUserMomentIsANoteOutsideTheCheckout(t *testing.T) {
 		t.Fatalf("the note's directory is a directory of mode 0700: %v %v", di, err)
 	}
 	m := noteFields(t, path)
-	for k, want := range map[string]any{"version": float64(1), "issue": secondIssue, "kind": HandBackUserVisible,
+	for k, want := range map[string]any{"version": float64(handBackNoteVersion), "issue": secondIssue, "kind": HandBackUserVisible,
 		"reason": "the page gains a flag a person sees", "from": "lane", "judged_blob": originBlob(t, bare, secondIssue), "origin_commit": origin.Commit} {
 		if m[k] != want {
 			t.Fatalf("the note's %s is %v; want %v (%v)", k, m[k], want, m)
@@ -194,7 +194,7 @@ func TestADrivesUserMomentIsANoteOutsideTheCheckout(t *testing.T) {
 func TestADrivesTrustRuleNoteHoldsTheQuestion(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	before := checkoutSnapshot(t, repo.Root())
-	r, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, origin, noteClock)
+	r, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, nil, origin, noteClock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,10 +219,10 @@ func TestADrivesTrustRuleNoteHoldsTheQuestion(t *testing.T) {
 // checkout is no note's.
 func TestANoteSaysWhetherALaneOrTheJudgementHandedItBack(t *testing.T) {
 	repo, _, _, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), eligibleIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a lane found a user moment"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), eligibleIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a lane found a user moment"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackUserVisible, Reason: "the judgement found one"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackUserVisible, Reason: "the judgement found one"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, left := readHandBackNotes(repo.Root())
@@ -233,7 +233,7 @@ func TestANoteSaysWhetherALaneOrTheJudgementHandedItBack(t *testing.T) {
 	if got[eligibleIssue] != "lane" || got[secondIssue] != DrainFromJudgement {
 		t.Fatalf("each note names where it came from: %v", got)
 	}
-	if _, err := noteHandBack(repo.Root(), eligibleIssue, "lane", HandBack{Kind: HandBackDesignFinding, Reason: "x", Home: "the brief"}, origin, noteClock); err == nil {
+	if _, err := noteHandBack(repo.Root(), eligibleIssue, "lane", HandBack{Kind: HandBackDesignFinding, Reason: "x", Home: "the brief"}, nil, origin, noteClock); err == nil {
 		t.Fatal("a design finding's hand-back is kept as a note")
 	}
 }
@@ -244,7 +244,7 @@ func TestANoteSaysWhetherALaneOrTheJudgementHandedItBack(t *testing.T) {
 func TestANoteMasksAControlCodeAndAHomePath(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	reason := "see " + home + "/notes.txt \x1b[31mred‮ and   more"
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: reason}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: reason}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	m := noteFields(t, notePathOf(t, home, repo, secondIssue))
@@ -261,7 +261,7 @@ func TestANoteMasksAControlCodeAndAHomePath(t *testing.T) {
 // no other file in the store.
 func TestALaterHandBackReplacesTheNoteByRename(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the first reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the first reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	path := notePathOf(t, home, repo, secondIssue)
@@ -269,7 +269,7 @@ func TestALaterHandBackReplacesTheNoteByRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the second question?"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the second question?"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	second, err := os.Lstat(path)
@@ -299,7 +299,7 @@ func TestASymlinkedStoreTakesNoNote(t *testing.T) {
 	if err := os.Symlink(elsewhere, abcdhome.Path(home, "handbacks")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err == nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err == nil {
 		t.Fatal("a note was written through a symlinked store")
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
@@ -313,7 +313,7 @@ func TestASymlinkedStoreTakesNoNote(t *testing.T) {
 // route for the move to name, and removes the note.
 func TestTakingInAUserMomentsNotePromotesTheIssue(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, left := readHandBackNotes(repo.Root())
@@ -343,7 +343,7 @@ func TestTakingInAUserMomentsNotePromotesTheIssue(t *testing.T) {
 // and removes the note.
 func TestTakingInATrustRulesNoteWritesItsQuestion(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
@@ -366,7 +366,7 @@ func TestTakingInATrustRulesNoteWritesItsQuestion(t *testing.T) {
 // the issue is not origin's keeps the note and writes nothing.
 func TestANoteTheCheckoutDoesNotHoldAsOriginIsKept(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	rec := noteRecordOf(t, repo.Root(), secondIssue)
@@ -421,7 +421,7 @@ func TestANoteThatCannotBeTrustedIsLeftAndNamed(t *testing.T) {
 		name, file, content, why string
 		link                     bool
 	}{
-		{"a newer version", secondIssue + ".json", with("version", 2), "a newer abcd wrote", false},
+		{"a newer version", secondIssue + ".json", with("version", handBackNoteVersion+1), "a newer abcd wrote", false},
 		{"one that does not parse", secondIssue + ".json", "{not a note", "does not parse", false},
 		{"an unknown field", secondIssue + ".json", with("path", "/etc/passwd"), "does not parse", false},
 		{"a symbolic link", secondIssue + ".json", encode(good(secondIssue)), "not a regular file", true},
@@ -484,7 +484,7 @@ func TestANoteThatCannotBeTrustedIsLeftAndNamed(t *testing.T) {
 // symbolic link is named in one line and nothing in it is read or taken in.
 func TestAStoreDirectoryThatIsASymlinkIsNotRead(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	dir := storeDir(t, home, repo)
@@ -509,7 +509,7 @@ func TestAStoreDirectoryThatIsASymlinkIsNotRead(t *testing.T) {
 // with one line.
 func TestClearingRemovesANoteWhoseIssueIsResolvedOnOrigin(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	rec := noteRecordOf(t, repo.Root(), secondIssue)
@@ -525,7 +525,7 @@ func TestClearingRemovesANoteWhoseIssueIsResolvedOnOrigin(t *testing.T) {
 // record on origin is no longer the blob judged is removed.
 func TestClearingRemovesANoteWhoseRecordChangedOnOrigin(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	rec := noteRecordOf(t, repo.Root(), secondIssue)
@@ -548,7 +548,7 @@ func TestClearingRemovesANoteOriginShowsPromoted(t *testing.T) {
 		t.Fatal(err)
 	}
 	pushed(t, repo, "promote the second issue")
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, originNow(t, repo), noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, originNow(t, repo), noteClock); err != nil {
 		t.Fatal(err)
 	}
 	assertCleared(t, repo, home, secondIssue, "already promoted")
@@ -559,7 +559,7 @@ func TestClearingRemovesANoteOriginShowsPromoted(t *testing.T) {
 // move says nothing of it.
 func TestClearingKeepsANoteTheLedgerStillNeeds(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
@@ -603,7 +603,7 @@ func assertCleared(t *testing.T, repo *gittest.Repo, home, issue, why string) {
 // waits for the clearing.
 func TestANoteJudgedOverAnotherBlobIsNotTakenIn(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	rec := noteRecordOf(t, repo.Root(), secondIssue)
@@ -652,7 +652,7 @@ func TestANoteOfAForgeSizedReasonIsKeptWhereverTheCutLands(t *testing.T) {
 		"on the home directory, at the cut": strings.Repeat("a", 4096-len(home)-1) + " " + home + "zzz" + tail,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: reason}, origin, noteClock); err != nil {
+			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: reason}, nil, origin, noteClock); err != nil {
 				t.Fatalf("the hand-back is not kept: %v", err)
 			}
 			notes, left := readHandBackNotes(repo.Root())
@@ -694,11 +694,11 @@ func swapForLink(t *testing.T, path string) {
 // and the route says the note was kept.
 func TestANoteChangedBetweenItsReadAndItsRemovalIsKept(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
-	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	taken, _, err := takeInHandBackNotes(repo.Root(), notes, origin, noteClock)
@@ -719,7 +719,7 @@ func TestANoteChangedBetweenItsReadAndItsRemovalIsKept(t *testing.T) {
 func TestANoteThatCannotBeReadAgainAtItsRemovalIsKept(t *testing.T) {
 	t.Run("taking in", func(t *testing.T) {
 		repo, _, home, origin := notesRepo(t)
-		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 		notes, _ := readHandBackNotes(repo.Root())
@@ -738,7 +738,7 @@ func TestANoteThatCannotBeReadAgainAtItsRemovalIsKept(t *testing.T) {
 	})
 	t.Run("clearing", func(t *testing.T) {
 		repo, _, home, origin := notesRepo(t)
-		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 		notes, _ := readHandBackNotes(repo.Root())
@@ -770,7 +770,7 @@ func TestANoteThatCannotBeReadAgainAtItsRemovalIsKept(t *testing.T) {
 func TestTakingInStopsAtTheFirstError(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	for _, id := range []string{eligibleIssue, secondIssue} {
-		if _, err := noteHandBack(repo.Root(), id, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), id, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -806,7 +806,7 @@ func TestTakingInStopsAtTheFirstError(t *testing.T) {
 // note and writes nothing in the checkout.
 func TestANilOriginTakesInNothing(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	before := checkoutSnapshot(t, repo.Root())
@@ -830,7 +830,7 @@ func TestANilOriginTakesInNothing(t *testing.T) {
 // the rule alone during an outage, removes no note and says why in one line.
 func TestANilOriginClearsNothing(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
@@ -858,7 +858,7 @@ func TestClearingRemovesANoteOriginShowsMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 	pushed(t, repo, "mark the second issue")
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, originNow(t, repo), noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, nil, originNow(t, repo), noteClock); err != nil {
 		t.Fatal(err)
 	}
 	assertCleared(t, repo, home, secondIssue, "already marked decision_needed:")
@@ -965,7 +965,7 @@ func TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn(t *testing.T) {
 // one line of its next step.
 func TestADrivesMoveClearsANoteTheLedgerNoLongerNeeds(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	rec := noteRecordOf(t, repo.Root(), secondIssue)
@@ -991,7 +991,7 @@ func TestADrivesMoveClearsANoteTheLedgerNoLongerNeeds(t *testing.T) {
 // stderr rather than its next step.
 func TestAMoveNamesANoteItLeavesForStderr(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	junk := filepath.Join(storeDir(t, home, repo), eligibleIssue+".json")
@@ -1016,7 +1016,7 @@ func TestAMoveNamesANoteItLeavesForStderr(t *testing.T) {
 // and goes on to plan.
 func TestATakeInThatFailsIsSaidAndTheMoveGoesOn(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	drafts := filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")
@@ -1051,7 +1051,7 @@ func TestATakeInThatFailsIsSaidAndTheMoveGoesOn(t *testing.T) {
 func TestANoViewLineIsSaidOnceADrain(t *testing.T) {
 	repo := drainRepo(t)
 	t.Setenv("HOME", t.TempDir())
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, nil, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	first, err := Drain(repo.Root(), Options{}, DrainOptions{})
@@ -1077,7 +1077,7 @@ func TestARemovalThatFailsNamesNoHome(t *testing.T) {
 	for _, step := range []string{"taking in", "clearing"} {
 		t.Run(step, func(t *testing.T) {
 			repo, _, home, origin := notesRepo(t)
-			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+			if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 				t.Fatal(err)
 			}
 			notes, _ := readHandBackNotes(repo.Root())
@@ -1245,7 +1245,7 @@ func TestARepositoryWithNoCommitHasNoNotesToRead(t *testing.T) {
 // the earlier note is gone and no other file is left in the store.
 func TestANoteRenamedInWhileOneIsTakenInIsKept(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, left := readHandBackNotes(repo.Root())
@@ -1258,7 +1258,7 @@ func TestANoteRenamedInWhileOneIsTakenInIsKept(t *testing.T) {
 			return
 		}
 		renamedIn = true
-		if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, nil, origin, noteClock); err != nil {
 			t.Error(err)
 		}
 	}
@@ -1283,7 +1283,7 @@ func TestANoteRenamedInWhileOneIsTakenInIsKept(t *testing.T) {
 // removal's own left behind.
 func TestTakingAnUnchangedNoteRemovesIt(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
@@ -1307,11 +1307,11 @@ func TestTakingAnUnchangedNoteRemovesIt(t *testing.T) {
 // it was kept.
 func TestANoteChangedAtItsRemovalIsPutBack(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the earlier reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
-	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "the later question?"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	err := removeHandBackNote(repo.Root(), notes[0])
@@ -1342,7 +1342,7 @@ func noteClaimOf(issue string, at time.Time) string {
 // neither taken as a note nor named as one left, and stays.
 func TestALeftoverClaimIsNotReadAsANote(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	dir := storeDir(t, home, repo)
@@ -1441,7 +1441,7 @@ func leftClaim(t *testing.T, home string, repo *gittest.Repo, issue string, at t
 // the same listing, and no claim is left.
 func TestAStaleClaimIsPutBackUnderAFreeName(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
-	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the claimed reason"}, origin, noteClock); err != nil {
+	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the claimed reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
 	claimed, data := leftClaim(t, home, repo, secondIssue, time.Now().Add(-2*time.Hour))
@@ -1465,7 +1465,7 @@ func TestAStaleClaimIsDroppedWhereANewerNoteHoldsTheName(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	write := func(reason string) {
 		t.Helper()
-		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: reason}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: reason}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1500,7 +1500,7 @@ func TestAStaleClaimIsDroppedWhereANewerNoteHoldsTheName(t *testing.T) {
 func TestAClaimDatedADayAheadIsStale(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	for _, issue := range []string{secondIssue, eligibleIssue} {
-		if _, err := noteHandBack(repo.Root(), issue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), issue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1600,7 +1600,7 @@ func TestAStaleClaimDatedAheadGoesAfterOneDatedInThePast(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	write := func(reason string) {
 		t.Helper()
-		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: reason}, origin, noteClock); err != nil {
+		if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: reason}, nil, origin, noteClock); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1616,5 +1616,186 @@ func TestAStaleClaimDatedAheadGoesAfterOneDatedInThePast(t *testing.T) {
 		if _, err := os.Lstat(p); !os.IsNotExist(err) {
 			t.Fatalf("no claim is left: %s %v", filepath.Base(p), err)
 		}
+	}
+}
+
+// stoppedLaneRun is a run whose one lane was handed back as kind with reason,
+// its last refusal ref (nil for none), and whose pull request was pr.
+func stoppedLaneRun(runID, kind, reason string, ref *LaneRefused, pr int) State {
+	hb := HandBack{Kind: kind, Reason: reason, At: noteClock,
+		Home: "a person: the issue stays open, and the lane's run " + runID + " keeps its worktree and branch until `abcd implement step --run " +
+			runID + " --discard lane-1` discards them"}
+	return State{RunID: runID, Lanes: []Lane{{ID: "lane-1", Stage: StageHandedBack, HandBack: &hb, Refused: ref, PR: pr}}}
+}
+
+// TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord
+// (iss-2612100701545475; dcn-2612100722567241): a drive that keeps its records
+// outside the checkout hands back one issue of each kind, a judgement's trust
+// rule, a lane's user moment, a stuck lane and a closed one; each is kept as a
+// note in the account's store and nothing is written in the checkout. The
+// stuck and closed notes carry the stage the lane stopped at, the refusal in
+// the drive's own words and the run. A person's next drain takes every note
+// in: the trust rule's question as decision_needed:, the user moment promoted
+// with what to look at as handed_back: and no marker, and each lane's stage,
+// refusal and the run's log command as handed_back:.
+func TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord(t *testing.T) {
+	repo, _, home, _ := notesRepo(t)
+	const stuckIssue, closedIssue = "iss-2612100000000001", "iss-2612100000000002"
+	const stuckRun, closedRun = "run-2612100000000011", "run-2612100000000012"
+	fileIssueAt(t, repo, stuckIssue, capture.SeverityMinor, capture.Category("bug"), issueRemedy, "AGENTS.md:3")
+	fileIssueAt(t, repo, closedIssue, capture.SeverityMinor, capture.Category("bug"), issueRemedy, "AGENTS.md:3")
+	pushed(t, repo, "two more issues")
+	origin := originNow(t, repo)
+	before := checkoutSnapshot(t, repo.Root())
+
+	refusal := "its preflight failed: exit 2 in go vet"
+	stuck := stoppedLaneRun(stuckRun, HandBackStuck, "its step was refused the same way 3 times in a row at validate: "+refusal,
+		&LaneRefused{Stage: "validate", Check: "preflight", Reason: refusal, Count: 3, Since: noteClock.Add(-time.Hour), Last: noteClock}, 0)
+	closed := stoppedLaneRun(closedRun, HandBackClosed, "pull request #7 was closed without merging", nil, 7)
+	hr := handBackRouter{outside: true}
+	for _, c := range []struct {
+		issue, from string
+		hb          HandBack
+		run         *State
+	}{
+		{secondIssue, DrainFromJudgement, HandBack{Kind: HandBackTrustRule, Reason: "may the page name a token?"}, nil},
+		{eligibleIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag a person sees"}, &State{RunID: "run-2612100000000010"}},
+		{stuckIssue, "lane", *stuck.Lanes[0].HandBack, &stuck},
+		{closedIssue, "lane", *closed.Lanes[0].HandBack, &closed},
+	} {
+		r, err := hr.route(repo.Root(), c.issue, c.from, c.hb, c.run, origin, noteClock)
+		if err != nil {
+			t.Fatalf("routing %s's %s hand-back: %v", c.issue, c.hb.Kind, err)
+		}
+		if r.Route != RouteHome || r.Wrote != handBackNoteWrote {
+			t.Fatalf("%s's %s hand-back is kept as a note and routed home: %+v", c.issue, c.hb.Kind, r)
+		}
+	}
+	if after := checkoutSnapshot(t, repo.Root()); after != before {
+		t.Fatalf("a note wrote in the checkout:\nbefore %s\nafter %s", before, after)
+	}
+
+	m := noteFields(t, notePathOf(t, home, repo, stuckIssue))
+	if m["kind"] != HandBackStuck || m["stage"] != "validate (preflight)" || m["run"] != stuckRun ||
+		!strings.Contains(m["reason"].(string), "its preflight failed 3 times in a row at validate (preflight)") ||
+		!strings.Contains(m["reason"].(string), "exit 2 in go vet") {
+		t.Fatalf("the stuck lane's note carries its stage, its refusal in the drive's words and its run: %v", m)
+	}
+	m = noteFields(t, notePathOf(t, home, repo, closedIssue))
+	if m["kind"] != HandBackClosed || m["stage"] != string(StageLand) || m["run"] != closedRun ||
+		!strings.Contains(m["reason"].(string), "pull request #7 was closed without merging") {
+		t.Fatalf("the closed lane's note carries its stage, its reason and its run: %v", m)
+	}
+	for _, id := range []string{secondIssue, eligibleIssue} {
+		if m := noteFields(t, notePathOf(t, home, repo, id)); m["stage"] != nil || m["run"] != nil {
+			t.Fatalf("%s's note names a stage or a run, which only a stopped lane's does: %v", id, m)
+		}
+	}
+
+	notes, left := readHandBackNotes(repo.Root())
+	if len(left) != 0 || len(notes) != 4 {
+		t.Fatalf("the four notes are read back: %+v %q", notes, left)
+	}
+	taken, kept, err := takeInHandBackNotes(repo.Root(), notes, origin, noteClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept) != 0 || len(taken) != 4 {
+		t.Fatalf("every note is taken in: taken %+v kept %+v", taken, kept)
+	}
+	for _, id := range []string{secondIssue, eligibleIssue, stuckIssue, closedIssue} {
+		if _, err := os.Lstat(notePathOf(t, home, repo, id)); !os.IsNotExist(err) {
+			t.Fatalf("%s's note taken in is removed: %v", id, err)
+		}
+	}
+
+	if iss := openIssueOf(t, repo.Root(), secondIssue); iss.DecisionNeeded != "may the page name a token?" || iss.HandedBack != "" {
+		t.Fatalf("the judgement's record holds its question as decision_needed: alone: %+v", iss)
+	}
+	if iss := openIssueOf(t, repo.Root(), eligibleIssue); iss.DecisionNeeded != "" || len(iss.RelatedIntents) != 1 ||
+		!strings.Contains(iss.HandedBack, "the page gains a flag a person sees") {
+		t.Fatalf("the user moment's record is promoted and says what to look at, with no marker: %+v", iss)
+	}
+	iss := openIssueOf(t, repo.Root(), stuckIssue)
+	for _, want := range []string{"stuck", "validate (preflight)", "its preflight failed 3 times in a row", "exit 2 in go vet", "abcd implement status --run " + stuckRun} {
+		if !strings.Contains(iss.HandedBack, want) {
+			t.Errorf("the stuck lane's record does not say %q: %q", want, iss.HandedBack)
+		}
+	}
+	if iss.DecisionNeeded != "" || len(iss.RelatedIntents) != 0 {
+		t.Errorf("the stuck lane's record gains only its handed_back: %+v", iss)
+	}
+	iss = openIssueOf(t, repo.Root(), closedIssue)
+	for _, want := range []string{"closed", "at land", "pull request #7 was closed without merging", "abcd implement status --run " + closedRun} {
+		if !strings.Contains(iss.HandedBack, want) {
+			t.Errorf("the closed lane's record does not say %q: %q", want, iss.HandedBack)
+		}
+	}
+	if iss.DecisionNeeded != "" || len(iss.RelatedIntents) != 0 {
+		t.Errorf("the closed lane's record gains only its handed_back: %+v", iss)
+	}
+}
+
+// TestAStoppedLanesNoteNamesItsRun: a stuck or closed lane's note without the
+// run it was handed back in, or naming a stage or a run on a kind that names
+// neither, is left and named, and nothing is written for it.
+func TestAStoppedLanesNoteNamesItsRun(t *testing.T) {
+	repo, bare, _, origin := notesRepo(t)
+	note := func(kind, stage, run string) string {
+		data, err := json.Marshal(map[string]any{"version": handBackNoteVersion, "issue": secondIssue, "kind": kind, "reason": "a reason",
+			"stage": stage, "run": run, "from": "lane", "judged_blob": originBlob(t, bare, secondIssue), "origin_commit": origin.Commit, "at": noteClock})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for _, c := range []struct{ name, content, why string }{
+		{"a stuck note with no run", note(HandBackStuck, "validate", ""), "names no run"},
+		{"a closed note naming a path for its run", note(HandBackClosed, "land", "../../x"), "names no run"},
+		{"a user moment naming a run", note(HandBackUserVisible, "", "run-2612100000000011"), "only a stuck or closed lane's note"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			dir := storeDir(t, home, repo)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, secondIssue+".json"), []byte(c.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			notes, left := readHandBackNotes(repo.Root())
+			if len(notes) != 0 || len(left) != 1 || !strings.Contains(left[0], c.why) {
+				t.Fatalf("the note is left and named: notes %+v left %q", notes, left)
+			}
+		})
+	}
+}
+
+// TestAVersionOneNoteIsStillTakenIn: a note an earlier abcd wrote, of version
+// 1, is read and taken in as before.
+func TestAVersionOneNoteIsStillTakenIn(t *testing.T) {
+	repo, bare, home, origin := notesRepo(t)
+	data, err := json.Marshal(map[string]any{"version": 1, "issue": secondIssue, "kind": HandBackTrustRule, "reason": "may it?", "question": "may it?",
+		"from": "lane", "judged_blob": originBlob(t, bare, secondIssue), "origin_commit": origin.Commit, "at": noteClock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := storeDir(t, home, repo)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, secondIssue+".json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes, left := readHandBackNotes(repo.Root())
+	if len(notes) != 1 || len(left) != 0 {
+		t.Fatalf("the version 1 note is read: %+v %q", notes, left)
+	}
+	if _, _, err := takeInHandBackNotes(repo.Root(), notes, origin, noteClock); err != nil {
+		t.Fatal(err)
+	}
+	if iss := openIssueOf(t, repo.Root(), secondIssue); iss.DecisionNeeded != "may it?" {
+		t.Fatalf("the version 1 note is taken in: %+v", iss)
 	}
 }

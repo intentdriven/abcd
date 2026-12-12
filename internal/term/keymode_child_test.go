@@ -244,14 +244,21 @@ func childSuspend() int {
 // childSuspendHook holds the suspend hook (OnSuspend): it runs before the
 // stop, and what it returns runs once the process continues, with a key
 // session standing or, plain, with only the watcher (WatchStops) and the
-// terminal left cooked.
+// terminal left cooked. "Once the process continues" is checked against the
+// shell, not taken on trust: the resume must find the byte the shell writes
+// after its wait has collected the stop (stopCollected). A resume that runs
+// before the stop has taken hold is the fault, not a timing to wait out.
 func childSuspendHook(plain bool) int {
 	var order []string
 	done := make(chan struct{})
 	OnSuspend(func() func() {
 		order = append(order, "suspending")
 		return func() {
-			order = append(order, "resumed")
+			if stopCollected() {
+				order = append(order, "resumed")
+			} else {
+				order = append(order, "resumed before the shell collected the stop")
+			}
 			close(done)
 		}
 	})
@@ -279,6 +286,17 @@ func childSuspendHook(plain bool) int {
 	}
 	say("HOOK AROUND THE STOP")
 	return 0
+}
+
+// stopCollected reports, without waiting, whether the stand-in shell has
+// collected this job's stop: it writes one byte on descriptor 3 once its
+// wait has reported the job stopped, before it continues the job.
+func stopCollected() bool {
+	if err := syscall.SetNonblock(3, true); err != nil {
+		return false
+	}
+	n, err := syscall.Read(3, make([]byte, 1))
+	return err == nil && n == 1
 }
 
 // childReadInBackground enters key mode in the foreground, waits until the
@@ -382,6 +400,9 @@ func childShell(inner string) int {
 			return 3
 		}
 		say("STOPPED RESTORED")
+		// Tell the job its stop was collected, before continuing it
+		// (stopCollected).
+		_, _ = goneW.Write([]byte{1})
 		if inner != "suspend-bg-fg" {
 			_ = syscall.Kill(pid, syscall.SIGCONT)
 			break

@@ -1,6 +1,7 @@
 package mode_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -639,7 +641,7 @@ func TestAQuestionMarkerACommitCarriesResetsNothing(t *testing.T) {
 	if err := mode.SetAt(root, mode.Facilitator); err != nil {
 		t.Fatal(err)
 	}
-	if err := mode.MarkQuestionOpen(root, mode.Facilitator); err != nil {
+	if err := mode.MarkQuestionOpen(root, mode.Facilitator, ""); err != nil {
 		t.Fatal(err)
 	}
 	mustGit(t, root, "add", "-f", "--", mode.QuestionOpenRelPath)
@@ -656,5 +658,49 @@ func TestAQuestionMarkerACommitCarriesResetsNothing(t *testing.T) {
 	}
 	if _, err := os.Lstat(markerPath(root)); err != nil {
 		t.Fatalf("the refused reset removed the marker: %v", err)
+	}
+}
+
+// TestSettingTheStoredWordAgainKeepsItsTime is spc-2611281205023617 decision
+// 26: a block is dated by the mode file's modification time, so setting the
+// word already stored writes nothing and the age holds, while setting another
+// word dates the new block; ReadSinceAtContext reports that time, and the
+// zero time for managed.
+func TestSettingTheStoredWordAgainKeepsItsTime(t *testing.T) {
+	root := newRepo(t)
+	makeTier(t, root)
+	if err := mode.SetAt(root, mode.ProductThinker); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(storePath(root), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := mode.SetAt(root, mode.ProductThinker); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(storePath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fi.ModTime().Equal(old) {
+		t.Errorf("setting the stored word again moved the file's time from %v to %v", old, fi.ModTime())
+	}
+	s, since, err := mode.ReadSinceAtContext(context.Background(), root)
+	if err != nil || s != mode.ProductThinker || !since.Equal(old) {
+		t.Errorf("ReadSinceAtContext = %q, %v, %v; want product-thinker since %v", s, since, err, old)
+	}
+
+	if err := mode.SetAt(root, mode.Facilitator); err != nil {
+		t.Fatal(err)
+	}
+	if _, since, _ := mode.ReadSinceAtContext(context.Background(), root); !since.After(old) {
+		t.Errorf("a new word kept the old word's time %v", since)
+	}
+	if err := mode.SetAt(root, mode.Managed); err != nil {
+		t.Fatal(err)
+	}
+	if s, since, err := mode.ReadSinceAtContext(context.Background(), root); err != nil || s != mode.Managed || !since.IsZero() {
+		t.Errorf("managed reads %q since %v (%v); want the zero time", s, since, err)
 	}
 }

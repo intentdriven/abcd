@@ -151,7 +151,7 @@ func TestImplementStatusRenewsTheRunsItShows(t *testing.T) {
 			t.Fatalf("status renewed the runs of %q; want the checkout %q", c.root, root)
 		}
 	}
-	help := mustImplement(t, "implement", "status", "--help")
+	help := mustImplement(t, "explain", "implement", "status")
 	if strings.Contains(help, "Read-only") || strings.Contains(help, "Writes nothing;") || !strings.Contains(help, "renews the") {
 		t.Fatalf("the help says what status writes:\n%s", help)
 	}

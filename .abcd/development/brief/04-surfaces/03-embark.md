@@ -71,9 +71,11 @@ Bare `/abcd:embark` lists its sub-verbs, each with one command, and mutates noth
   directly), over a state made of the brief's framing, cut to fit the decision
   model's window, and the one lesson, quoted as data. Each question carries the
   lesson's number and the hash of its state. The agent running the embark page
-  scores them and hands the scores back in a scores file: one document, at most
-  128 KiB, read as every other untrusted input file is (a regular file, never
-  through a link), in which every lesson asked is scored exactly once, over the
+  scores them and hands the scores back in a scores file, or on standard input
+  when the file is named as a dash: one document, at most 128 KiB, read as
+  every other untrusted input is (a file must be a regular file, never reached
+  through a link, and standard input is held to the same cap), in which every
+  lesson asked is scored exactly once, over the
   state its question named, with a whole number on the scale. Anything else is
   refused and nothing is ranked. The lessons are then ranked by the host's
   scores, highest first, term overlap breaking ties. Until the scores come

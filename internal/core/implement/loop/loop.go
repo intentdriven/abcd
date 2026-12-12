@@ -515,8 +515,15 @@ type StartResult struct {
 	// Closed is each lane a resumed build closed because its pull request had
 	// merged (closeOnResume); empty when it closed none.
 	Closed []ClosedLane `json:"closed,omitempty"`
-	// Finished is true when that closing left the run nothing to build: the
-	// run is complete, and the invocation started nothing more.
+	// Dropped is each lane a resumed build dropped because the spec now marks
+	// its step landed and the lane held no work (dropLandedOnResume); empty
+	// when it dropped none.
+	Dropped []DroppedLane `json:"dropped,omitempty"`
+	// Skipped is each pending step a resumed build took off the run's list
+	// because the spec now marks it landed; empty when it took none.
+	Skipped []SkippedStep `json:"skipped,omitempty"`
+	// Finished is true when that closing or dropping left the run nothing to
+	// build: the run is complete, and the invocation started nothing more.
 	Finished bool   `json:"finished,omitempty"`
 	Next     string `json:"next"`
 }
@@ -825,6 +832,11 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 				err = unreserved
 			}
 		}
+		// A lane on a step the spec has since marked landed, holding no work,
+		// is dropped and the next unlanded step opens (iss-2612111527169883).
+		if err == nil && unreserved == nil {
+			res, err = dropLandedOnResume(repoRoot, res, o)
+		}
 		// A run the closing finished admits nothing late: it is complete.
 		if err == nil && !res.Finished {
 			err = admitResumed(repoRoot, res.RunID, o)
@@ -832,7 +844,7 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		if err != nil {
 			if rf, ok := AsRefusal(err); ok && rf.recordMoved {
 				if st, rerr := ReadState(repoRoot, res.RunID); rerr == nil {
-					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, o.now(), o); derr != nil {
+					if _, derr := dropMovedRun(repoRoot, st, rf.Reason, rf.takeUpIssue, o.now(), o); derr != nil {
 						return StartResult{}, derr
 					}
 				}
@@ -859,6 +871,25 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 	review, reviewNotes, err := resolveReviewSet(o.roots(repoRoot), o)
 	if err != nil {
 		return StartResult{}, err
+	}
+	// A drive admitted its review set at its start, and each run reads the class
+	// map and the review set again: a run whose reviewer the drive's walled runners
+	// cannot launch is refused here, before the run writes or reserves anything of
+	// its own, rather than at its first review (CheckReviewersLaunch). The drain's
+	// move that opened the lane reserved the issue and judged it first; a
+	// review-stage refusal stops that move, its reservation released, so no other
+	// issue is reserved or judged on it (drain.go). Runners on no walled login are
+	// not the drive's launch, and admit nothing to ask.
+	if drivenBy(o) {
+		if err := reviewersLaunch(o, review, "the run wrote and reserved nothing of its own"); err != nil {
+			return StartResult{}, err
+		}
+	}
+	// A run a drive starts on a review set other than the one its question showed
+	// says so, in its record and its result (reviewDrift).
+	drift := reviewDrift(o, review)
+	if drift != "" {
+		reviewNotes = append(reviewNotes, drift)
 	}
 	var shared *implement.Run
 	if o.Session != "" && !o.Trial {
@@ -1044,6 +1075,9 @@ func startChecked(repoRoot, key string, o Options, pick *RunPick) (StartResult, 
 		st.Record = append(st.Record, Entry{At: now, Stage: StagePace,
 			Note: "pace " + pace.String() + "; the first window opens now"})
 		st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: "review set " + review.String()})
+		if drift != "" {
+			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: drift})
+		}
 		if review.Judge != nil {
 			st.Record = append(st.Record, Entry{At: now, Stage: StageReview, Note: review.Judge.note()})
 		}

@@ -176,6 +176,33 @@
       "code": "launch/pin-refused"
     },
     {
+      "code": "needs/already-listed"
+    },
+    {
+      "code": "needs/home-refused"
+    },
+    {
+      "code": "needs/invalid-entry"
+    },
+    {
+      "code": "needs/list-refused"
+    },
+    {
+      "code": "needs/missing-root-commit"
+    },
+    {
+      "code": "needs/not-registered"
+    },
+    {
+      "code": "needs/outside-checkout"
+    },
+    {
+      "code": "needs/person-only"
+    },
+    {
+      "code": "needs/refused-copy"
+    },
+    {
       "code": "peers/outside-checkout"
     },
     {

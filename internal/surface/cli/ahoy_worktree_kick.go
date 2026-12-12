@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -20,20 +21,22 @@ import (
 // large cache, so `ahoy worktree trim-cache` runs detached and the lane does not
 // wait; the marker holds it to once an hour (worktree.ClaimCacheTrim).
 func init() {
-	loop.LaneOpened = func() {
+	loop.LaneOpened = func(checkout, lane string) {
 		home, err := abcdhome.MachineHome()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "abcd: the Go build cache was not trimmed at this lane's start: %s\n", shownCacheTrimText(err.Error()))
 			return
 		}
-		kickCacheTrim(os.Stderr, home, time.Now(), spawnCacheTrim)
+		kickCacheTrim(os.Stderr, home, []string{checkout, lane}, time.Now(), spawnCacheTrim)
 	}
 }
 
 // kickCacheTrim starts a trim when one is due, first saying on errw what the last
 // one could not do, which had no terminal of its own to say it on. Nothing it
-// meets stops the lane: every failure is one line on errw.
-func kickCacheTrim(errw io.Writer, home string, now time.Time, spawn func(dir string) error) {
+// meets stops the lane: every failure is one line on errw. held is the checkout
+// the lane was opened from and the lane's own worktree, which the trim's go is
+// held outside of.
+func kickCacheTrim(errw io.Writer, home string, held []string, now time.Time, spawn func(dir string, held []string) error) {
 	last, due, err := worktree.ClaimCacheTrim(home, now)
 	if err != nil {
 		fmt.Fprintf(errw, "abcd: the Go build cache was not trimmed at this lane's start: %s\n", shownCacheTrimText(err.Error()))
@@ -45,14 +48,41 @@ func kickCacheTrim(errw io.Writer, home string, now time.Time, spawn func(dir st
 	if said := lastCacheTrimProblem(last); said != "" {
 		fmt.Fprintf(errw, "abcd: the last trim of the Go build cache: %s\n", shownCacheTrimText(said))
 	}
-	if err := spawn(home); err != nil {
-		said := "the trim could not start: " + shownCacheTrimText(err.Error())
-		fmt.Fprintf(errw, "abcd: the Go build cache's %s\n", said)
-		// The claim stands, so the next lane an hour on says this rather than
-		// that a run which never started did not finish.
-		if serr := worktree.SaveCacheTrim(home, now, worktree.CacheTrim{Skipped: said}); serr != nil {
-			fmt.Fprintf(errw, "abcd: the Go build cache's trim could not be recorded: %s\n", shownCacheTrimText(serr.Error()))
+	// The trim runs from a directory that holds no checkout, so a lane that
+	// names none to hold its go outside of would run whatever go PATH finds
+	// in it: none, or one that is no absolute path, starts no trim
+	// (tools.LookPath drops such a guard).
+	if !heldAbsolute(held) {
+		noTrimStarted(errw, home, now, "the trim did not start: the lane named no checkout to hold its go outside of")
+		return
+	}
+	dir, err := worktree.CacheTrimDir(home)
+	if err == nil {
+		err = spawn(dir, held)
+	}
+	if err != nil {
+		noTrimStarted(errw, home, now, "the trim could not start: "+shownCacheTrimText(err.Error()))
+	}
+}
+
+// heldAbsolute reports whether held names at least one checkout and every one
+// of them is an absolute path.
+func heldAbsolute(held []string) bool {
+	for _, h := range held {
+		if !filepath.IsAbs(h) {
+			return false
 		}
+	}
+	return len(held) > 0
+}
+
+// noTrimStarted says on errw why the claimed trim did not start, and records it.
+// The claim stands, so the next lane an hour on says this rather than that a
+// run which never started did not finish.
+func noTrimStarted(errw io.Writer, home string, now time.Time, said string) {
+	fmt.Fprintf(errw, "abcd: the Go build cache's %s\n", said)
+	if serr := worktree.SaveCacheTrim(home, now, worktree.CacheTrim{Skipped: said}); serr != nil {
+		fmt.Fprintf(errw, "abcd: the Go build cache's trim could not be recorded: %s\n", shownCacheTrimText(serr.Error()))
 	}
 }
 
@@ -74,9 +104,10 @@ func lastCacheTrimProblem(r worktree.CacheTrimRun) string {
 // Its own session, so it outlives the step that started it and the host's ending
 // of that step does not reach it; nothing of the caller's held open, so a caller
 // reading the step's output through a pipe is not kept waiting for its end, and it
-// says what it found through the marker instead. dir is the home, so it holds no
-// checkout a prune may remove.
-var spawnCacheTrim = func(dir string) error {
+// says what it found through the marker instead. dir is the trim's own directory
+// (worktree.CacheTrimDir), so it holds no checkout a prune may remove and no
+// program; held is handed on, so the go it asks is held outside each.
+var spawnCacheTrim = func(dir string, held []string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -86,12 +117,26 @@ var spawnCacheTrim = func(dir string) error {
 		return err
 	}
 	defer devnull.Close()
-	cmd := exec.Command(self, "ahoy", "worktree", "trim-cache")
+	cmd := exec.Command(self, cacheTrimArgs(held)...)
 	cmd.Dir = dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, devnull, devnull
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	_, err = startDetached(cmd)
 	return err
+}
+
+// laneCheckoutFlag hands the detached trim a checkout its go is held outside of,
+// once for each. It is a lane's own, so it is hidden.
+const laneCheckoutFlag = "lane-checkout"
+
+// cacheTrimArgs is the argv a lane's start runs the trim's verb with: each of
+// held, held as well as the directory the verb runs from.
+func cacheTrimArgs(held []string) []string {
+	args := []string{"ahoy", "worktree", "trim-cache"}
+	for _, h := range held {
+		args = append(args, "--"+laneCheckoutFlag, h)
+	}
+	return args
 }
 
 // startDetached starts cmd and does not wait for it, returning its pid. It is

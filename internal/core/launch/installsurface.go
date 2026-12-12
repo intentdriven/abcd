@@ -173,6 +173,11 @@ type InstallSurface struct {
 	PluginName  string             `json:"plugin_name"`
 	Marketplace []MarketplaceEntry `json:"marketplace"`
 	Entries     []SurfaceEntry     `json:"entries"`
+	// HookWiring is what the hooks configs wire: one entry per event and one
+	// per token of each event's matcher, sorted by event then token. It sits
+	// beside Entries rather than in it, so every consumer of Entries (the
+	// smoke tiers, the gates) reads exactly what it read before (itd-22).
+	HookWiring []HookWiring `json:"hook_wiring,omitempty"`
 
 	// hookExecuted is the union, over EVERY hook command the payload declares,
 	// of the plugin-root paths some hook text executes (hookExecutedRefs). It
@@ -180,6 +185,15 @@ type InstallSurface struct {
 	// file into a single entry, so a file one command hands to sh and another
 	// runs directly still reads as executed (iss-2610160608456302).
 	hookExecuted map[string]struct{}
+}
+
+// HookWiring is one element a hooks config wires: an event (Token empty) or one
+// token of that event's matcher. Config is the payload-relative hooks config
+// that first wires it, in the resolver's order.
+type HookWiring struct {
+	Event  string `json:"event"`
+	Token  string `json:"token,omitempty"`
+	Config string `json:"config"`
 }
 
 // conventionRules are the auto-discovery roots a harness loads without any
@@ -254,12 +268,14 @@ func ResolveInstallSurface(tree PayloadTree) (InstallSurface, error) {
 
 	entries := conventionEntries(tree)
 	entries = append(entries, manifestEntries(tree, plugin)...)
-	hookEntries, executed, err := hookCommandEntries(tree, plugin, surface.PluginName, entries)
+	docs, err := hookConfigDocs(tree, plugin, entries)
 	if err != nil {
 		return surface, err
 	}
+	hookEntries, executed := hookCommandEntries(tree, docs, surface.PluginName)
 	entries = append(entries, hookEntries...)
 	surface.Entries = dedupeEntries(entries)
+	surface.HookWiring = hookWiring(docs)
 	surface.hookExecuted = executed
 	return surface, nil
 }
@@ -448,34 +464,14 @@ func normaliseDeclared(decl string) string {
 // resolvable — anything else is a PATH lookup on the user's machine, which no
 // release gate can assert.
 //
-// A hooks config the payload carries and that cannot be read or parsed is an
-// error, exactly as an unparseable plugin manifest is: the host registers no
-// hook from it on any install, so skipping it would let the loudest hook
-// failure read as a payload that declares no hooks (iss-2609251827104081).
-//
-// It also returns the union of hookExecutedRefs over every command string it
+// It reads the documents hookConfigDocs decoded, and also returns the union of hookExecutedRefs over every command string it
 // reads, so the executed set covers each command, not just the one whose
 // entry survives deduplication.
-func hookCommandEntries(tree PayloadTree, plugin map[string]any, pluginName string, found []SurfaceEntry) ([]SurfaceEntry, map[string]struct{}, error) {
-	var docs []any
-	if len(plugin) > 0 {
-		docs = append(docs, plugin["hooks"])
-	}
-	for _, e := range found {
-		if !isHookConfig(e) || !tree.Has(e.Path) {
-			continue // absence is the existence check's finding, not this one's
-		}
-		doc, err := readHookConfig(tree, e.Path)
-		if err != nil {
-			return nil, nil, err
-		}
-		docs = append(docs, doc)
-	}
-
+func hookCommandEntries(tree PayloadTree, docs []hookConfigDoc, pluginName string) ([]SurfaceEntry, map[string]struct{}) {
 	var out []SurfaceEntry
 	executed := map[string]struct{}{}
-	for _, doc := range docs {
-		for _, command := range collectCommandStrings(doc) {
+	for _, d := range docs {
+		for _, command := range collectCommandStrings(d.doc) {
 			for ref := range hookExecutedRefs(tree, command) {
 				executed[ref] = struct{}{}
 			}
@@ -492,7 +488,99 @@ func hookCommandEntries(tree PayloadTree, plugin map[string]any, pluginName stri
 			}
 		}
 	}
-	return out, executed, nil
+	return out, executed
+}
+
+// hookConfigDoc is one decoded hooks document and the payload path it came
+// from: a hooks config file, or the plugin manifest's inline hooks value.
+type hookConfigDoc struct {
+	config string
+	doc    any
+}
+
+// hookConfigDocs decodes every hooks document the payload declares: the plugin
+// manifest's own hooks value first, then each hooks config file found, in
+// entry order.
+//
+// A hooks config the payload carries and that cannot be read or parsed is an
+// error, exactly as an unparseable plugin manifest is: the host registers no
+// hook from it on any install, so skipping it would let the loudest hook
+// failure read as a payload that declares no hooks (iss-2609251827104081).
+func hookConfigDocs(tree PayloadTree, plugin map[string]any, found []SurfaceEntry) ([]hookConfigDoc, error) {
+	var docs []hookConfigDoc
+	if len(plugin) > 0 {
+		docs = append(docs, hookConfigDoc{config: pluginManifestFile, doc: plugin["hooks"]})
+	}
+	for _, e := range found {
+		if !isHookConfig(e) || !tree.Has(e.Path) {
+			continue // absence is the existence check's finding, not this one's
+		}
+		doc, err := readHookConfig(tree, e.Path)
+		if err != nil {
+			return nil, err
+		}
+		docs = append(docs, hookConfigDoc{config: e.Path, doc: doc})
+	}
+	return docs, nil
+}
+
+// hookWiring reads the events each hooks document wires under its "hooks" key,
+// and the tokens of each event's matcher, split on "|" (itd-22). An event is
+// wired when its value is a non-empty list of hook groups; a matcher token is
+// trimmed and an empty one dropped. An event or token two documents, or two
+// groups, wire is one entry, carrying the first document that wires it. The
+// result is sorted by event, the event's own entry before its tokens.
+//
+// Unlike collectCommandStrings this follows the hooks schema, because an event
+// name and a matcher are read nowhere else: they are what the parity manifest
+// counts, not paths a gate asserts.
+func hookWiring(docs []hookConfigDoc) []HookWiring {
+	seen := map[[2]string]bool{}
+	var out []HookWiring
+	add := func(event, token, config string) {
+		key := [2]string{event, token}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, HookWiring{Event: event, Token: token, Config: config})
+	}
+	for _, d := range docs {
+		top, ok := d.doc.(map[string]any)
+		if !ok {
+			continue
+		}
+		events, ok := top["hooks"].(map[string]any)
+		if !ok {
+			continue
+		}
+		for event, v := range events {
+			groups, ok := v.([]any)
+			if !ok || len(groups) == 0 {
+				continue
+			}
+			add(event, "", d.config)
+			for _, g := range groups {
+				group, ok := g.(map[string]any)
+				if !ok {
+					continue
+				}
+				matcher, _ := group["matcher"].(string)
+				for _, token := range strings.Split(matcher, "|") {
+					if token = strings.TrimSpace(token); token != "" {
+						add(event, token, d.config)
+					}
+				}
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Event != out[j].Event {
+			return out[i].Event < out[j].Event
+		}
+		return out[i].Token < out[j].Token
+	})
+	return out
 }
 
 // hookCommandRefs returns the plugin-root paths a hook command reads: the ones

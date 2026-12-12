@@ -21,12 +21,16 @@ inbox files itself.
 
 ## Reading
 
-Bare `abcd inbox` lists the waiting reports newest first — by the received
-second, then by when each file was written — with each report's id, received
-time, sender repository named plainly, kind, severity and title. It reads the
-inbox's file names first and then whole only the newest 200 reports, ending
-with a line that counts the older ones it leaves unlisted, so no more than 200
-are read whole however many wait. Where reports share the oldest second it
+Bare `abcd inbox` counts the waiting reports by kind (defects, enhancements,
+other and unreadable, with the older ones it did not read on a row of their
+own) and the repositories that sent them, and prints no word a report wrote.
+Its full listing lists the waiting reports newest first — by the received
+second, then by when each file was written — with each report's id, severity
+and title, and its sender repository named plainly and its kind beneath; the
+received time is in the JSON alone. Both read the inbox's file names first and
+then whole only the newest 200 reports, and the listing ends with a line that
+counts the older ones it leaves unlisted, so no more than 200 are read whole
+however many wait. Where reports share the oldest second it
 reaches, it orders them by their file information alone before it cuts. Every
 name is still listed and sorted, and the tally counts them all from their
 names. Showing one report by its id renders it

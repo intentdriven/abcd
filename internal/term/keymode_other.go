@@ -17,3 +17,7 @@ func setAttrs(int, termAttrs) error          { return errNoKeyMode }
 func foregroundGroup(int) (int, error)       { return 0, errNoKeyMode }
 func keyAttrs(a termAttrs, _ bool) termAttrs { return a }
 func sessionOf(int) (int, error)             { return 0, errNoKeyMode }
+
+// stopSelf is never reached here: sessionOf's refusal makes every stop read
+// as discarded (stopDiscarded), so nothing stops.
+func stopSelf() {}
