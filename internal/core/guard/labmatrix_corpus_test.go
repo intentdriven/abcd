@@ -122,6 +122,8 @@ func TestOrdinaryLabWorkIsAllowedAndTheMatrixRecordsAreNot(t *testing.T) {
 // expansions are kept, and so is quoted text that spells a store folder as a
 // pattern a later expansion could match. The text keeps its length.
 func TestPatternBytesNoShellReadsArePlain(t *testing.T) {
+	// abcd's home folder from `~`, its last byte a `?`.
+	homeGlob := homeDir[:len(homeDir)-1] + "?"
 	for _, c := range []struct{ in, want string }{
 		{`sed 's/a*b/c/' f`, `sed 's/a_b/c/' f`},
 		{`echo "a[1]" > x`, `echo "a_1_" > x`},
@@ -132,7 +134,7 @@ func TestPatternBytesNoShellReadsArePlain(t *testing.T) {
 		{"cat > f <<'EOF'\na*b\nEOF", "cat > f <<'EOF'\n   \n   "},
 		{"cat > f <<EOF\n$a*b\nEOF", "cat > f <<EOF\n$a_b\nEOF"},
 		{"cat > f <<EOF\n$(ls *)\nEOF", "cat > f <<EOF\n$(ls *)\nEOF"},
-		{`sh -c 'cp x ~/.abcd.noinde?/lab'`, `sh -c 'cp x ~/.abcd.noinde?/lab'`},
+		{"sh -c 'cp x " + homeGlob + "/lab'", "sh -c 'cp x " + homeGlob + "/lab'"},
 	} {
 		got := literalPatternsPlain(c.in)
 		if got != c.want || len(got) != len(c.in) {
