@@ -1051,11 +1051,11 @@ and its pages are never touched.
 **The drive's own copy of abcd.** A drive does not run the file it started from. As it starts,
 before the runner's configuration names an approver, it copies that file, by digest, into a
 read-only file named by that digest in the account's `~/.abcd.noindex/run/drive-bin/`
-(`runner.RunFromCopy`), and
-from then on `runner.SelfBinary` names the copy: the walled hooks, the approver, each lane's
-preflight, the lane opening's cache trim and the binaries the comparison pins are all the
-copy's. A relink of a source checkout's build, a newer dogfood build or an update of the
-installed file changes nothing the drive runs. Drives started from one build, in any
+(`runner.RunFromCopy`), and from then on `runner.SelfBinary` names the copy: the hooks the
+profile's settings name, the approver, each lane's preflight, the lane opening's cache trim
+and the binaries the comparison pins are all the copy's. A relink of a source checkout's
+build, a newer dogfood build or an update of the installed file changes nothing the drive
+runs. Drives started from one build, in any
 checkout, run the one copy, so the settings two of them write to one profile name the same
 file and neither start ends the other. At a swap the drive that took the release re-executes
 onto it and writes its profile's settings anew, naming the new release's copy: another drive
