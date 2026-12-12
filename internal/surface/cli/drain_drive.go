@@ -600,7 +600,7 @@ func driveConsent(cmd *cobra.Command, w io.Writer, f driveFlags, runs int, revie
 		drivescreen.Row{Label: "updates", Text: "a harness update during the run carries on only where the new file has the same signing team and passes one more such launch; elsewhere the run stops"},
 		drivescreen.Row{Label: "releases", Text: fsutil.RedactHome(driveReleaseLine(f))})
 	if !f.noSelfUpdate && f.self.Refusal == nil {
-		rows = append(rows, drivescreen.Row{Label: "others", Text: "any other drive on this account ends when this one moves to a new release, whatever flags it has"})
+		rows = append(rows, drivescreen.Row{Label: "others", Text: "any other drive on this profile ends when this one moves to a new release, whatever flags it has"})
 	}
 	// What an interrupt and the keys do, in both cases, so the plan and the
 	// log say it whichever way the drive reads its terminal.

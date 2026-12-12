@@ -50,7 +50,7 @@ func planRows() []Row {
 		{"settings", "this machine's runner settings, provider blocks and denylist are read now and hold until the drive ends"},
 		{"updates", "a harness update during the run carries on only where the new file has the same signing team"},
 		{"releases", "asks the release origin about once an hour, at a lane boundary (--no-self-update turns it off)"},
-		{"others", "any other drive on this account ends when this one moves to a new release, whatever flags it has"},
+		{"others", "any other drive on this profile ends when this one moves to a new release, whatever flags it has"},
 	}
 }
 

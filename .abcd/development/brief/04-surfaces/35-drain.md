@@ -1050,16 +1050,22 @@ and its pages are never touched.
 
 **The drive's own copy of abcd.** A drive does not run the file it started from. As it starts,
 before the runner's configuration names an approver, it copies that file, by digest, into a
-read-only file of its own under `.abcd/.work.local/run/drive-bin/` (`runner.RunFromCopy`), and
+read-only file named by that digest in the account's `~/.abcd.noindex/run/drive-bin/`
+(`runner.RunFromCopy`), and
 from then on `runner.SelfBinary` names the copy: the walled hooks, the approver, each lane's
 preflight, the lane opening's cache trim and the binaries the comparison pins are all the
 copy's. A relink of a source checkout's build, a newer dogfood build or an update of the
-installed file changes nothing the drive runs, so two drives that started from one installed
-binary no longer end each other at a swap: the one that took the release re-executes onto it,
-and the other carries on with its copy. A change to the copy itself still ends the run at the
-next comparison, which names the file the drive started from. The copy is removed as the
-drive ends; a copy whose drive was killed is marked when a later start finds its process gone
-and removed a day after, since a stage it left may still run hooks that name it.
+installed file changes nothing the drive runs. Drives started from one build, in any
+checkout, run the one copy, so the settings two of them write to one profile name the same
+file and neither start ends the other. At a swap the drive that took the release re-executes
+onto it and writes its profile's settings anew, naming the new release's copy: another drive
+on that profile ends at its next comparison, and a drive on another profile carries on with
+its copy. A change to the copy itself still ends the run at the next comparison, which names
+the file the drive started from. Each drive holds its copy with a file of its own beside it
+while it runs, and every change to the folder is made under one lock; a drive's end, or a
+later start finding its process gone, marks its hold, which goes a day after, since a stage
+it started may still run hooks that name the copy, and a copy no hold names goes
+(dcn-2612120719577712).
 
 While it runs the drive is on the account's record of running drives,
 `~/.abcd.noindex/run/drives/<pid>.json`, naming its checkout, the file it started from, its
@@ -1109,8 +1115,9 @@ run that names no profile goes on, says so, and takes the profile that drove it 
 holds it, so a drive that only waited on another driver leaves it as it was.
 
 Two drives on two profiles at once take two checkouts, since one drive holds a checkout
-whatever its profile, and one that moves to a new release ends the other whatever flags that
-other has: one drive to an account is the supported shape while a drive may take a release (dcn-2611070019463013), and a start that may take one says so in a line. Each checkout's drain and runs are its own, each profile and
+whatever its profile, and one that moves to a new release leaves the other running on its
+own copy, since it writes only its own profile's settings anew; a drive that moves ends
+another only on its own profile, whatever flags that one has. One drive to an account is the supported shape while a drive may take a release (dcn-2611070019463013), and a start that may take one says so in a line. Each checkout's drain and runs are its own, each profile and
 checkout its own stage's files, and a stage writes only under its own directories, so
 neither reaches the other's login or settings by a file tool or a line the guard can read,
 though its shell reads what the account can. They share what any two drives on one

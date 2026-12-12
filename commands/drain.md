@@ -245,8 +245,11 @@ another checkout, whose runs are its own, or take the run over from a session of
 (`abcd implement resume --take <run-id>`). A run that names no profile goes on, says so,
 and takes the profile that drove it. One drive holds a checkout at a time, so two at once
 take two checkouts; each reserves on origin as any drive does, so they never hold the same
-issue, and their preflights queue at the one load gate. One that moves to a new release
-ends the other, as the drive's release section says.
+issue, and their preflights queue at the one load gate. Two drives started from one build
+run one copy of it and leave each other running, on one profile or two. One that moves to a
+new release writes its profile's settings anew, so it ends another drive on the same profile
+at that drive's next comparison, and leaves a drive on the other profile running, as the
+drive's release section says.
 
 A session started by hand with `CLAUDE_CONFIG_DIR` set to either directory reads as on a
 profile. `abcd start`, the person's to type (`/abcd:start`), starts one; its settings are
@@ -443,12 +446,14 @@ pinned directly before the preflight starts, and a preflight that passed is comp
 more as it ends, so a change made while it ran and left in place refuses it; the drive
 says that the preflight passed and names the check that stopped the lane, never that the
 preflight failed. That binary is a private, read-only copy the drive makes of the file it
-started from as it starts, under `.abcd/.work.local/run/drive-bin/`, and removes as it
-ends: every stage, hook and abcd call the drive makes runs from the copy and the drive
+started from as it starts, in the account's `~/.abcd.noindex/run/drive-bin/`, named by its
+digest: every stage, hook and abcd call the drive makes runs from the copy and the drive
 pins the copy, so a relink of a source checkout's own build (any `scripts/abcd.sh` call
-there) or an update of the installed file changes nothing the drive runs. A copy whose
-drive was killed is kept a day after a later start finds it gone, since a stage it left may
-still run hooks that name it. While it runs, the drive is on the account's record of running
+there) or an update of the installed file changes nothing the drive runs. Drives started
+from one build, in any checkout, run the one copy, so the settings two of them write to one
+profile name the same file. Each drive holds the copy while it runs; a copy goes once no
+drive holds it, and a drive's hold outlasts it by a day, whether the drive ended or was
+killed, since a stage it started may still run hooks that name the copy. While it runs, the drive is on the account's record of running
 drives (`~/.abcd.noindex/run/drives/<pid>.json`: its checkout, the file it started from, its
 copy's digest, its end, its profile, its lane cap and its own start), which `abcd update`
 reads after a swap to name each drive still on the version it replaced whose process started
@@ -720,8 +725,10 @@ configuration key, variable or repository file turns it on or off. A source buil
 root's binary, a package manager's and the track-latest shim never self-update, and the
 question says why. The plugin root and its pages are never touched. A failed read-only run keeps that
 release out and never brings one in. The binary and the settings are still compared with
-the start before every stage, so a swap ends any other drive on this account at its next
-comparison, whatever flags that other drive has, and a next start runs the new release. One
+the start before every stage. Each drive runs its own copy, so a swap changes no other
+drive's binary, but the drive that moves writes its profile's settings anew: a swap ends any
+other drive on the same profile at its next comparison, whatever flags that drive has, a
+drive on another profile runs on, and a next start runs the new release. One
 drive to an account is the supported shape while a drive may take a release
 (dcn-2611070019463013), and a start that may take one says so in a line. A second drive on another checkout is not
 refused. `--after-update` and
