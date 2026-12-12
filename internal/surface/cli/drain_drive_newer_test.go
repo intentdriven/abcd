@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/dogfood"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 )
 
@@ -19,6 +20,10 @@ import (
 // the file holds what it runs.
 func TestADriveSaysOnceInGreyThatANewerAbcdStandsWhereItStarted(t *testing.T) {
 	dir := t.TempDir()
+	// The line names the file as a person sees it, with the home as ~: the
+	// home is set above the test's folder, as a runner's cache under its home
+	// is, so the redacted case is the one held on every machine.
+	t.Setenv("HOME", filepath.Dir(dir))
 	started, running := filepath.Join(dir, "abcd"), filepath.Join(dir, "abcd-copy")
 	for _, p := range []string{started, running} {
 		if err := os.WriteFile(p, []byte("the build it started on"), 0o500); err != nil {
@@ -57,7 +62,11 @@ func TestADriveSaysOnceInGreyThatANewerAbcdStandsWhereItStarted(t *testing.T) {
 	if strings.Contains(said[0], "newer") {
 		t.Fatalf("a changed file of no checked release is called newer: %q", said[0])
 	}
-	for _, want := range []string{"the abcd at " + started + " has changed", "v0.18.2", resume, "carries on"} {
+	shown := fsutil.RedactHome(started)
+	if !strings.HasPrefix(shown, "~") {
+		t.Fatalf("the home above the test's folder is not shown as ~: %q", shown)
+	}
+	for _, want := range []string{"the abcd at " + shown + " has changed", "v0.18.2", resume, "carries on"} {
 		if !strings.Contains(said[0], want) {
 			t.Fatalf("the line does not name %q: %q", want, said[0])
 		}
