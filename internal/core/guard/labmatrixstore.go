@@ -3,6 +3,7 @@ package guard
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -516,11 +517,13 @@ func plainPatterns(text string, nested bool) string {
 	// start is where the command being read starts.
 	start := 0
 	// braces counts the `${` open where the scan stands: their braces start
-	// no command. defines says the line defines a function (textDefinesFunction).
-	braces, defines := 0, false
+	// no command. defines says the line itself redefines cat (textDefinesFunction).
+	// after is where the last here-document body read ends: a command starts
+	// there too.
+	braces, defines, after := 0, false, 0
 scan:
 	for i := 0; i < len(text); i++ {
-		c := text[i]
+		c, cmd := text[i], max(start, after)
 		switch {
 		case c == '{' && i > 0 && text[i-1] == '$':
 			braces++
@@ -586,10 +589,10 @@ scan:
 				from = next
 			}
 			pending = pending[:0]
-			i = from - 1
+			i, after = from-1, from
 		default:
 			sends = sends || lineSendsOutput(text, i)
-			defines = defines || textDefinesFunction(text, i)
+			defines = defines || textDefinesFunction(text, cmd, i)
 		}
 	}
 	for _, d := range bodies {
@@ -748,17 +751,29 @@ func heredocToFile(text string, start, i, next int) bool {
 
 // plainTarget is a redirection's target with one pair of double quotes
 // round the whole word taken off and each `${NAME}` read as `$NAME`, where
-// the word holds nothing but those, `$NAME`, letters, digits and `/._-`;
-// ok is false for any other word.
+// the word holds nothing but those, `$NAME`, a leading `~/`, letters,
+// digits and the plain file-name bytes `/._-+@:,=%` (`=` not first, which
+// zsh expands, and `:` not straight after a `$NAME`, where zsh reads a
+// modifier); ok is false for any other word.
 func plainTarget(word string) (string, bool) {
 	if len(word) >= 2 && word[0] == '"' && word[len(word)-1] == '"' {
 		word = word[1 : len(word)-1]
 	}
 	var b strings.Builder
+	// name says the bytes read last are an unbraced `$NAME`'s name.
+	name := false
 	for k := 0; k < len(word); k++ {
 		c := word[k]
+		afterName := name
+		name = name && isNameByte(c)
 		switch {
-		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("/._-", c) >= 0:
+		case c == ':' && afterName:
+			return "", false
+		case k == 0 && strings.HasPrefix(word, "~/"):
+			b.WriteString("~/")
+			k++
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("/._-+@:,%", c) >= 0 ||
+			c == '=' && k > 0:
 			b.WriteByte(c)
 		case c == '$' && k+1 < len(word) && word[k+1] == '{':
 			end := strings.IndexByte(word[k+2:], '}')
@@ -769,6 +784,7 @@ func plainTarget(word string) (string, bool) {
 			k += 2 + end
 		case c == '$' && k+1 < len(word) && isNameStart(word[k+1]):
 			b.WriteByte('$')
+			name = true
 		default:
 			return "", false
 		}
@@ -776,20 +792,35 @@ func plainTarget(word string) (string, bool) {
 	return b.String(), b.Len() > 0
 }
 
-// textDefinesFunction reports whether the unquoted byte at i of a shell line
-// starts a function's definition (`name()`, `function`), which can shadow a
-// reader of the same name.
-func textDefinesFunction(text string, i int) bool {
+// textDefinesFunction reports whether the unquoted byte at i of a shell line,
+// in the command starting at cmd, starts a definition of a function named cat,
+// so that the line itself redefines cat: an empty `( )` after the word cat
+// (zsh takes several names before it, and quotes round a name), or the word
+// function with cat among the names after it. A function word with no cat
+// after it, as in a grep for it, defines nothing read here.
+func textDefinesFunction(text string, cmd, i int) bool {
+	blank := func(c byte) bool { return c == ' ' || c == '\t' }
+	names := func(part string) []string {
+		var out []string
+		for _, w := range strings.Fields(part) {
+			out = append(out, strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(w))
+		}
+		return out
+	}
 	switch c := text[i]; {
 	case c == '(':
 		j := i + 1
-		for j < len(text) && (text[j] == ' ' || text[j] == '\t') {
+		for j < len(text) && blank(text[j]) {
 			j++
 		}
-		return j < len(text) && text[j] == ')'
-	case c == 'f' && (i == 0 || !isNameByte(text[i-1])) && strings.HasPrefix(text[i:], "function") &&
-		(i+len("function") == len(text) || !isNameByte(text[i+len("function")])):
-		return true
+		return j < len(text) && text[j] == ')' && slices.Contains(names(text[cmd:i]), "cat")
+	case c == 'f' && strings.HasPrefix(text[i:], "function") && (i == 0 || !isNameByte(text[i-1])) &&
+		i+len("function") < len(text) && blank(text[i+len("function")]):
+		rest := text[i+len("function"):]
+		if k := strings.IndexAny(rest, "(){};&|\n"); k >= 0 {
+			rest = rest[:k]
+		}
+		return slices.Contains(names(rest), "cat")
 	}
 	return false
 }
