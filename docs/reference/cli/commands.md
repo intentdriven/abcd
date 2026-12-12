@@ -625,6 +625,17 @@ the other unlanded steps pending, and the run record's first line. The tier itse
 never created: only a repository abcd manages has one. Starting again while the run is
 in progress creates nothing and names the run without judging the checks again (the
 run's own lanes change what they read), so a killed process resumes where it stopped.
+A resumed run of an intent reads its spec again. A step's landed line counts only when every
+commit id it names is on origin's default branch as last fetched (nothing is fetched); any
+other line keeps the step as the run holds it, and a line says why. A lane on a step since
+verified landed that holds no work (no commit past its base, no receipt the run took, no
+review or pull request, no uncommitted, untracked or ignored file in its worktree) is
+dropped, the worktree and branch the run made for it removed when clean and left, with the
+reason, otherwise; a pending step verified landed is skipped; and the next unlanded step
+whose needs are met opens. A drop does not stop an implementer still running for the lane.
+The result names each in `dropped` and `skipped`, and a run left with no step to build is
+finished, releasing the reservation only while this copy holds it. A lane holding any of
+that work is kept, with a line naming it.
 
 --session names the host session's id in the shared run state (`abcd implement join`):
 a new run then claims the intent there for that session, the run id as its lane, so a
