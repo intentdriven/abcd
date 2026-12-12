@@ -26,6 +26,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -644,9 +645,9 @@ func (w *connectWizard) pasteKey() (string, error) {
 	case errors.Is(err, term.ErrBack):
 		return "", ask.ErrBack
 	case errors.Is(err, term.ErrInterrupted):
-		return "", &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted while the key was pasted; nothing was written"}
+		return "", exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted while the key was pasted; nothing was written")
 	case err != nil:
-		return "", &exitError{Code: 2, Msg: "abcd ahoy connect: " + err.Error()}
+		return "", refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+err.Error())
 	}
 	w.r.trimmed = trimmed
 	w.keyShown = fmt.Sprintf("pasted · %d characters", len([]rune(key)))
@@ -682,8 +683,8 @@ func (w *connectWizard) refusedSaved() error {
 
 // keptSavedRefusal ends a run whose saved key the person chose to keep.
 func keptSavedRefusal(name string) error {
-	return &exitError{Code: 2, Msg: "abcd ahoy connect: the key saved as " + name + " was kept, so nothing was set up and nothing was written; " +
-		"`abcd ahoy credential " + name + "` says where it lives and how to change it"}
+	return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: the key saved as "+name+" was kept, so nothing was set up and nothing was written; "+
+		"`abcd ahoy credential "+name+"` says where it lives and how to change it")
 }
 
 // connectConfirm asks a yes-or-no question at the terminal, no unless the
@@ -712,7 +713,7 @@ func terminalConfirm(cmd *cobra.Command, question string) (bool, error) {
 	fmt.Fprint(errOut, "\r\n")
 	switch {
 	case n > 0 && buf[0] == 0x03:
-		return false, &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted; nothing was written"}
+		return false, exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted; nothing was written")
 	case n > 0 && (buf[0] == 'y' || buf[0] == 'Y'):
 		return true, nil
 	}

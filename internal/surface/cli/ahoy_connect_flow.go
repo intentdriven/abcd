@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
@@ -106,12 +107,12 @@ func (r *connectRun) runSetup() error {
 		// is refused off a terminal: a mistake filter (adr-42), not a wall,
 		// since a pseudo-terminal passes it.
 		if !r.atTerminal {
-			return &exitError{Code: 2, Msg: "abcd ahoy connect: --use chooses which work goes to a provider, and that is the person's own choice; " +
-				"run the command in your own terminal. Nothing was written"}
+			return refused(2, refusal.AhoyUseOutsideATerminal, "abcd ahoy connect: --use chooses which work goes to a provider, and that is the person's own choice; "+
+				"run the command in your own terminal. Nothing was written")
 		}
 		var err error
 		if uses, err = oracle.ParseUses(r.use); err != nil {
-			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(err.Error())}
+			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: "+termsafe.Sanitize(err.Error()))
 		}
 		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil && r.req.Provider != "" {
 			if _, ok := cfg.Provider(r.req.Provider); ok {
@@ -122,7 +123,7 @@ func (r *connectRun) runSetup() error {
 	if r.atTerminal && !r.asJSON {
 		r.wiz = newConnectWizard(r, r.args, r.apiGiven)
 	} else if r.req.Provider == "" {
-		return &exitError{Code: 2, Msg: "abcd ahoy connect: name the provider to set up; `abcd ahoy --providers` explains the adapter and where its key can live"}
+		return refused(2, refusal.UsageMissingArgument, "abcd ahoy connect: name the provider to set up; `abcd ahoy --providers` explains the adapter and where its key can live")
 	}
 	models := r.req.Models
 	// checkFirst refuses, before the key is read or any call made, what the
@@ -135,14 +136,14 @@ func (r *connectRun) runSetup() error {
 			req.Pick = connectPick(r.cmd, r.req.Roots, r.req.BaseURL, nil)
 		}
 		if err := oracle.CheckConnect(req); err != nil {
-			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+			return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		}
 		if r.useGiven && req.Home != "" {
 			offered := oracle.UsesFor(req.Home != oracle.KeyHomeNone)
 			for _, u := range uses {
 				if !slices.ContainsFunc(offered, func(o oracle.Use) bool { return o.Name == u }) {
-					return &exitError{Code: 2, Msg: fmt.Sprintf("abcd ahoy connect: --use %s: a provider that holds a key takes only %s, "+
-						"since ruling DR5 keeps the agents that read files off it; nothing was read, sent or written", u, usesFlag(useNamesOf(offered)))}
+					return refused(2, refusal.UsageInvalidFlagValue, fmt.Sprintf("abcd ahoy connect: --use %s: a provider that holds a key takes only %s, "+
+						"since ruling DR5 keeps the agents that read files off it; nothing was read, sent or written", u, usesFlag(useNamesOf(offered))))
 				}
 			}
 		}
@@ -226,7 +227,7 @@ func (r *connectRun) runSetup() error {
 				routes = r.usesSet.Routes
 			}
 			if err := oracle.UndoConnect(r.req.Roots, res.Provider, routes); err != nil {
-				return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+				return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 			}
 			r.undone, r.usesSet = true, nil
 			delete(r.wiz.vals, stepUse)
@@ -285,8 +286,8 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 	setUses := func(uses []string) error {
 		set, err := oracle.SetUses(r.req.Roots, res.Provider, uses)
 		if err != nil {
-			return &exitError{Code: 2, Msg: "abcd ahoy connect: " + res.Provider + " is set up, and its uses were not written: " +
-				termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+			return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+res.Provider+" is set up, and its uses were not written: "+
+				termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		}
 		out.UsesSet = &set
 		r.usesSet = &set
@@ -311,7 +312,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 				if errors.Is(err, ask.ErrInterrupted) {
 					break
 				}
-				return true, &exitError{Code: 2, Msg: "abcd ahoy connect: " + res.Provider + " is set up, and its uses were not asked: " + termsafe.Sanitize(err.Error())}
+				return true, refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+res.Provider+" is set up, and its uses were not asked: "+termsafe.Sanitize(err.Error()))
 			}
 			*ticked = picked
 			r.wiz.vals[stepUse] = wizardAnswer{usesFlag(picked), fromAsked}
@@ -367,7 +368,7 @@ const trimmedNote = "trimmed white space from the pasted key"
 func (r *connectRun) setUsesOnly(uses []string) error {
 	set, err := oracle.SetUses(r.req.Roots, r.req.Provider, uses)
 	if err != nil {
-		return &exitError{Code: 2, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+		return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	return render(r.cmd.OutOrStdout(), r.asJSON, set, func(w io.Writer) {
 		writeConnectEnd(w, summaryFrame(w, false), nil, set.Provider, set.Keyed, []string{set.Model}, &set)
@@ -386,13 +387,13 @@ func (r *connectRun) readKey() error {
 	key, trimmed, err := readConnectKey(r.cmd, r.req.Provider)
 	if errors.Is(err, term.ErrBack) {
 		// Off the setup's own steps there is no step to go back to.
-		return &exitError{Code: 2, Msg: "abcd ahoy connect: the key was not pasted; nothing was written"}
+		return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: the key was not pasted; nothing was written")
 	}
 	if errors.Is(err, term.ErrInterrupted) {
-		return &exitError{Code: ask.ExitInterrupted, Msg: "abcd ahoy connect: interrupted while the key was pasted; nothing was written"}
+		return exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted while the key was pasted; nothing was written")
 	}
 	if err != nil {
-		return &exitError{Code: 2, Msg: "abcd ahoy connect: " + err.Error()}
+		return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+err.Error())
 	}
 	if trimmed {
 		errOut := r.cmd.ErrOrStderr()
@@ -476,11 +477,11 @@ func (r *connectRun) connect() (oracle.ConnectResult, error) {
 		if isVerify && ve.ModelNotFound() {
 			msg = fmt.Sprintf("model %s was not found at %s: %s", ve.Model, r.where(ve.BaseURL), msg)
 		}
-		code := 2
+		code, ref := 2, refusal.AhoyConnectRefused
 		if errors.Is(err, ask.ErrInterrupted) {
-			code = ask.ExitInterrupted
+			code, ref = ask.ExitInterrupted, refusal.None
 		}
-		return oracle.ConnectResult{}, &exitError{Code: code, Msg: "abcd ahoy connect: " + termsafe.Sanitize(fsutil.RedactHome(msg))}
+		return oracle.ConnectResult{}, exitWith(code, ref, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(msg)))
 	}
 }
 
