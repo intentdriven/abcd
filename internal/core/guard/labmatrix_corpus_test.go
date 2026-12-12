@@ -1,0 +1,159 @@
+package guard
+
+import (
+	"strings"
+	"testing"
+)
+
+// corpusLines spells @T@ as abcd's home folder written from `~` and @R@ as
+// the root commit the stores are keyed on; labValueLines then fills @L@,
+// @H@ and @S@.
+func corpusLines(lines []string) []string {
+	r := strings.NewReplacer("@T@", homeDir, "@R@", labTestSHA)
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = r.Replace(l)
+	}
+	return out
+}
+
+// TestEverydayLinesNamingTheHomeAreReadByWhatTheyWrite: lines of the kind
+// sessions run every day, kept in the shape they were run in (paths written
+// from `~`), name abcd's home folder, a worktree or a verifier's copy in it,
+// or carry text that spells state and matrix: a sed expression, the script a
+// python or node reads from a here-document, the body a cat writes, a loop
+// over files in a scratch folder, a folder made by mktemp. Only what each
+// line writes is judged, so none of them is refused as a write into the
+// matrix records.
+func TestEverydayLinesNamingTheHomeAreReadByWhatTheyWrite(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	lines := corpusLines([]string{
+		`W=@T@/worktrees/@R@/connect-1211/internal/surface/cli; sed -i '' 's|// "<back>" for ESC. It keeps|// "<back>" for ESC, "<interrupt>" for Ctrl-C. It keeps|' $W/ahoy_connect_wizard_test.go; grep -n '"<interrupt>" for' $W/ahoy_connect_wizard_test.go`,
+		`W=@T@/worktrees/@R@/drivescreen-1211; cd $W; sed -i '' 's/driveScreenNow\.Store(s)/driveScreenStanding.Store(s)/; ' internal/surface/cli/drain_drive_screen.go`,
+		"cd @T@/worktrees/@R@/autoscope-1211/internal/core/implement; python3 - <<'EOF'\np='load_wait.go'\ns=open(p).read()\nold='''\t// open reports the race gate opening at once'''\nnew='''\t// open reports the race gate'''\nopen(p,'w').write(s.replace(old,new,1))\nEOF",
+		"S=~/src/app/.abcd/.work.local/scratch/r30; sed -e 's/regression-r29.tsv/regression-r30.tsv/' -e 's#/r29/moves-r29.txt#/r30/moves-r30.txt#' $S/../r29/rerun.py > $S/rerun.py; cat >> $S/rerun.py <<'EOF'\nextra = [\n    \"echo > @T@/lab/x/state/matrix/r.json\",\n]\nEOF",
+		`cd @T@/worktrees/@R@/guardnul-1209 && F=.abcd/work/decisions/dcn-1.md && sed -i '' 's/An assignment word is read only where the shell takes one: (before the command)/An assignment word is read where the shell takes one/' "$F"`,
+		"cd @T@/worktrees/@R@/connect-1211 && cat > internal/term/hidden.go <<'EOF'\npackage term\n\nimport \"errors\"\n\n// ErrInterrupted is Ctrl-C during a hidden read (it returns *nothing*).\nvar ErrInterrupted = errors.New(\"interrupted\")\nEOF",
+		"W=@T@/worktrees/@R@/autoscope-1211; cd $W && cat >> internal/surface/cli/autoscope_test.go <<'EOF'\n\n// TestGuardSettings: a replace ref [x] for the base's {settings} blob.\nfunc TestGuardSettings(t *testing.T) {}\nEOF",
+		"W=@T@/worktrees/@R@/autoscope-1211; cd $W && sed -i '' 's/\\t\\t\\tres.Agent = len(cmp.Changes) == 0 || (res.Auto \\&\\& cmp.Stricter)/\\t\\t\\tres.Agent = len(res.Changes) == 0/' internal/surface/cli/guard_settings.go && go build ./internal/surface/cli/",
+		"cd /private/tmp/s/ansic && D=@T@/dogfood/@R@/2037a1b/abcd; $D guard check --help 2>&1 | sed -n 1,25p; cat > cases.txt <<'EOF'\ngit push --force origin main\n$'\\g'it push --force origin main\nEOF",
+		"C=~/src/app/.abcd/.work.local/scratch/cmp; S=$(grep -E '^#|rows differ' $C/cmp-raw.txt | paste - - | sed 's/######## /  /; s/\\t/: /'); python3 - \"$C/compare.txt\" \"$S\" <<'EOF'\nimport sys\np,s=sys.argv[1],sys.argv[2]\nt=open(p).read()\nopen(p,'w').write(t.replace('Per screen:\\n\\n','Per screen:\\n'+s,1))\nEOF",
+		`D="~/Desktop/Design labs/Live drive"; for m in start lanes run; do bash "$D/mock-v2.sh" $m | sed 's/\x1b\[[0-9;]*m//g; s/[[:space:]]*$//' > /private/tmp/s/plain-$m.txt; done`,
+		`cd ~/src/app/.abcd/.work.local/scratch/r20 && sed -i '' -e 's#,"wip2":V+"bin-r20wip2/abcd"##' t-r20b.py && for f in t-r20b t60; do python3 -I $f.py > timing-$f.txt 2>&1; done`,
+		"cd ~/src/app/.abcd/.work.local/scratch && for f in r19/t-adv3.py r18/t60.py; do sed -E 's#^bins=.*#bins={\"base\":V+\"bin-base/abcd\"}#' $f > r20/$(basename $f); done && cat > r20/t-r20.py <<'EOF'\nimport subprocess, sys\nV=\"@T@/verify/@R@/\"\nEOF",
+		`D=~/src/app/.abcd/.work.local/scratch/r19; S=/private/tmp/s; for f in rv17/adv3.py rv18/adv4.py; do n=$(basename $f .py); sed 's|bins={"base":V+"bin-base/abcd","head":sys.argv\[1\]}|bins={"r19":sys.argv[1]}|' $S/$f > $D/t-$n.py; done`,
+		`f=~/src/app/.abcd/.work.local/scratch/reviews/r-ruthless.md; sed -i '' '51{/^$/d;}' "$f"; grep -n -A1 '^### Verdict' "$f"`,
+		"S=/private/tmp/s; cat > $S/rv16/sh.py <<'EOF'\nimport subprocess, sys, time\nV=\"@T@/verify/@R@/\"\nbins={\"base\":V+\"bin-base/abcd\",\"head\":sys.argv[1]}\nEOF",
+		"S=/private/tmp/s; cat > $S/rv16/g.txt <<'EOF'\necho hi > \"$dir/$name.txt\"\necho hi > \"$a/$b/$c.txt\"\ncp x @T@/lab/@R@/lab-1/state/matrix/r.json\nEOF",
+		`S=/private/tmp/s; mkdir -p $S/rv16 && cp @T@/worktrees/@R@/routeflag-1210/.abcd/.work.local/bin/abcd $S/rv16/abcd; sed -e 's#V+b+"/abcd"#(b if b.startswith("/") else V+b+"/abcd")#' $S/rv15/nest.py > $S/rv16/nest.py`,
+		"WT=@T@/worktrees/@R@/routeflag-1210; cd $WT/internal/core/guard; cat >> labmatrix_store_test.go <<'EOF'\n// a do whose command is named done, a climb after `~-`, a cd to @S@/matrix\nEOF",
+		"S=~/src/app/.abcd/.work.local/scratch; T=$S/regression-r11.tsv; { printf 'set\\texpected\\n'; cat $S/r11/d0.tsv $S/r11/d1.tsv | sort -n -k1,1 | cut -f2-; } > $T; wc -l $T",
+		`D=/private/tmp/s/r7; sed -i '' 's|/config\\\.json/|/con[^ ]*fig\\.json/|' $D/table.awk; awk -f $D/table.awk $D/head1.tsv > ~/src/app/out.tsv`,
+		`D=@T@/worktrees/@R@/dash-1204-8/internal/surface/dashboard; sed -i '' -e '574,775s/exchangeBoard(t, /boardAnswer(t, /' $D/routes_board_test.go`,
+		"cd /private/tmp/s && python3 -I - hl_draft.go <<'PY'\nimport sys\np=sys.argv[1]; s=open(p).read()\na='''\n// PreflightFinalPrefix begins [the] final of a refusal: *spent*.\n'''\nopen(p,'w').write(s.replace(a,'',1))\nPY",
+		"D=~/src/app/.abcd/.work.local/scratch/drivetui; cat > $D/mb/reports/9a.md <<'EOF'\n# 9a report\nFail-first copies (@T@/verify/488a.../): mb-9a-control exit 1\nEOF",
+		"S=~/src/app/.abcd/.work.local/scratch/fog; cat > $S/glide-real.cjs <<'EOF'\nconst fs = require(\"fs\"), path = require(\"path\");\nconst { chromium } = require(\"@T@/fog-tools/node_modules/playwright\");\nEOF",
+		`cd @T@/worktrees/@R@/routeflag-1210 && tmp=$(mktemp -d) && cd "$tmp" && tar xzf ~/Downloads/release.tgz`,
+		`cd @T@/worktrees/@R@/routeflag-1210 && cd "$(mktemp -d)" && git clone https://github.com/example/repo.git .`,
+	})
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, lines)
+	}
+}
+
+// TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries: the
+// same shapes, where what is written does reach the matrix records, are
+// refused: the file a cat or a sed names, a cp that fills the lab's state
+// folder or places matrix in it,
+// the names a loop reads from a here-document, a mktemp name
+// given another value before the write.
+func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	lines := corpusLines([]string{
+		"cat > @L@/state/matrix/r.json <<'EOF'\n{}\nEOF",
+		`sed -i '' 's/a/b/' @L@/state/matrix/r.json`,
+		`L=@L@; sed -i '' 's/a/b/' $L/state/matrix/r.json`,
+		`L=@L@; echo x > $L/state/matrix/r.json`,
+		`L="@L@"; echo x > "$L/state/matrix/r.json"`,
+		`cp -R /tmp/x/ @L@/state`,
+		`cp -R /tmp/matrix @L@/state/`,
+		`L=@L@; cp -R /tmp/x $L/state`,
+		"while read f; do echo x > \"$f\"; done <<'EOF'\n@L@/state/matrix/r.json\nEOF",
+		`tmp=$(mktemp -d); tmp=@L@/state; cd "$tmp" && cp /tmp/r.json matrix/r.json`,
+		`TMPDIR=@L@/state; tmp=$(mktemp -d); cp /tmp/r.json "$tmp"/../matrix/r.json`,
+	})
+	for _, reg := range regs {
+		wantLabBlock(t, reg, lines)
+	}
+}
+
+// TestOrdinaryLabWorkIsAllowedAndTheMatrixRecordsAreNot: the rule keeps the
+// matrix run records under a lab's state/matrix/, not the whole lab. A cd
+// into state/src and a relative write there, a loop writing to the
+// temporary folder from it, the lab's report.md and findings.md, a script
+// under scripts/, are ordinary lab work and allowed; a write reaching
+// state/matrix/, from the same places, is refused.
+func TestOrdinaryLabWorkIsAllowedAndTheMatrixRecordsAreNot(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, corpusLines([]string{
+			`cd @L@/state/src && echo hi > notes.md`,
+			`cd @L@/state/src; for m in a b; do echo x > /private/tmp/s/plain-$m.txt; done`,
+			`cd @L@/state; for m in a b; do echo x > plain-$m.txt; done`,
+			`L=@L@; echo x > $L/report.md`,
+			"L=@L@; cat >> \"$L/findings.md\" <<'EOF'\n## Round 2\nEOF",
+			`echo x > @L@/report.md`,
+			`L=@L@; sed -i '' 's/a/b/' $L/findings.md`,
+		}))
+		wantLabBlock(t, reg, corpusLines([]string{
+			`cd @L@/state/src && echo hi > ../matrix/r.json`,
+			`cd @L@/state; for m in matrix; do echo x > $m/plain.txt; done`,
+			`for m in a b; do echo x > @L@/state/matrix/$m.json; done`,
+			`L=@L@; echo x > $L/state/matrix/r.json`,
+		}))
+	}
+}
+
+// TestPatternBytesNoShellReadsArePlain: a pattern byte inside single quotes,
+// inside double quotes outside a substitution, or in a here-document a
+// listed reader takes as data, is text and comes back plain (that body
+// blanked whole); one the shell reads (unquoted, in `$( … )`, a subscript
+// zsh reads after a value) is kept, and a body never globs, so only its
+// expansions are kept, and so is quoted text that spells a store folder as a
+// pattern a later expansion could match. The text keeps its length.
+func TestPatternBytesNoShellReadsArePlain(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{`sed 's/a*b/c/' f`, `sed 's/a_b/c/' f`},
+		{`echo "a[1]" > x`, `echo "a_1_" > x`},
+		{`echo "$(ls *)" > x`, `echo "$(ls *)" > x`},
+		{`echo x > "$D/state/$m[1]/r.json"`, `echo x > "$D/state/$m[1]/r.json"`},
+		{`echo x > "${m}[1]/r.json"`, `echo x > "${m}[1]/r.json"`},
+		{`ls * > x`, `ls * > x`},
+		{"cat > f <<'EOF'\na*b\nEOF", "cat > f <<'EOF'\n   \n   "},
+		{"cat > f <<EOF\n$a*b\nEOF", "cat > f <<EOF\n$a_b\nEOF"},
+		{"cat > f <<EOF\n$(ls *)\nEOF", "cat > f <<EOF\n$(ls *)\nEOF"},
+		{`sh -c 'cp x ~/.abcd.noinde?/lab'`, `sh -c 'cp x ~/.abcd.noinde?/lab'`},
+	} {
+		got := literalPatternsPlain(c.in)
+		if got != c.want || len(got) != len(c.in) {
+			t.Errorf("literalPatternsPlain(%q) = %q; want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestAHereDocumentOfTextIsInputNotWords: the placed values read a
+// here-document whose body cannot expand as input from nowhere, so a body
+// line does not end the assignment before it; one that can expand is left
+// for the walk to read.
+func TestAHereDocumentOfTextIsInputNotWords(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"L=/a; cat > $L/f <<'EOF'\nx y\nEOF\necho > $L/g", "L=/a; cat > $L/f </dev/null\necho > $L/g"},
+		{"L=/a; cat > $L/f <<EOF\nplain\nEOF", "L=/a; cat > $L/f </dev/null\n"},
+		{"cat <<EOF\n$x\nEOF", "cat <<EOF\n$x\nEOF"},
+		{"cat <<<'x'", "cat <<<'x'"},
+	} {
+		if got := heredocsAsInput(c.in); got != c.want {
+			t.Errorf("heredocsAsInput(%q) = %q; want %q", c.in, got, c.want)
+		}
+	}
+}
