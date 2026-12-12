@@ -1,7 +1,7 @@
 ---
 name: guard
 description: "Judge a shell command, fetching origin only for merges: Writes branch records, a question's mode, a sub-agent's facts; refuses a hazard or unknown sub-verb."
-argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
+argument-hint: "[check [--command <command>] | question [<file>|-] [--ask] | settings | hook | approve --dir <dir> --base <commit> [--run-dir <dir>]... | allow --once --command <line>]"
 block: agents
 user-invocable: false
 ---
@@ -198,6 +198,42 @@ the hook would let through unchecked as not abcd's (`admit-unchecked`) also
 exits `0`; head it with the question's number, such as `Q1`, if it is abcd's
 question.
 
+## `settings` — may an agent commit this settings change
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" guard settings --json
+```
+
+Run it before committing any change to the repository's `.abcd/config.json`.
+It judges the staged file, or the working tree's when nothing is staged (both,
+reporting the less strict, when the two differ, and the copy `HEAD` holds too
+when the branch already committed one that differs from both), against the one the default branch held where this branch left it: the
+merge-base of `HEAD` with origin's default branch, fetched at the time as the
+merge gate fetches it. It reads `facilitator.mode` there too, never from a ref
+this checkout holds, and origin that cannot be asked leaves the change the
+person's. It changes no file, though its fetch moves origin's remote-tracking
+ref as any fetch does. It reads history as stored, so no replace ref or graft
+stands in for a commit or a blob, and a file past 256 KiB, or one naming a key
+twice (which the settings loader refuses), is the person's, as is any change
+in a shallow checkout, whose cut history moves the merge-base. Under `facilitator.mode` auto an agent may commit
+the change when every change in it is stricter (dcn-2612111730178396,
+dcn-2612112016461400): a check turned on (`outbound.forge`, `outbound.hook`,
+`outbound.declare_mentions`) or a load limit lowered (`load.*`). A change that
+loosens anything, touches a choice (`facilitator`, `oracle`, providers, keys,
+`review`, whose reviewers are model classes, dogfood, trusted roots, `github`,
+`repo`, `sessions`) or whose direction abcd cannot tell (a key it does not
+know, such as `consistency.max_request_bytes`, whose lowering narrows what the
+audit reads; a limit set or taken out; a key holding a dot) is the person's,
+and so is every change while the mode is not auto: it exits 3
+(`guard/settings-person`), and `changes` names each with its `direction` and
+`why`. No change, or one an agent may commit (`agent_may_commit`), exits 0.
+Take the person's changes out of the commit, or queue them for the person.
+
+The check advises; it does not enforce. Nothing at land runs it, so an agent
+that skips it is not stopped there (iss-2612112016576942). A ruleset and
+GitHub's own settings are not judged here: `ahoy remote apply` stays the
+person's.
+
 ## `hook` — the host adapter
 
 ```bash
@@ -347,7 +383,10 @@ with `/abcd:decide`. With `facilitator.mode` on auto, as the default
 branch's committed `.abcd/config.json` and the machine layer resolve it, the
 list drops the landing line and says that auto grants landing the agent's own
 finished work (push, open, arm and merge) once the landing gates pass: the
-review receipts and a passing preflight. The list is chosen from this copy's
+review receipts and a passing preflight. It drops the embargo triage verdict
+and the drain's hand-back too, and says auto grants both: the triage verdict is
+recorded with `--by technical-facilitator` and a hand-back's question answered
+with `/abcd:decide` (dcn-2612111730178396). The list is chosen from this copy's
 last fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
 their reading stands and the step is queued. Nothing detects the act: the agent classifies its own
@@ -2154,6 +2193,9 @@ quoted-delimiter heredoc shown above.
 - `abcd guard question [<file>|-] [flags]`
   - An example call is `abcd guard question draft.json`.
   - Nothing usually follows: a clean draft is handed to the host's question tool; no abcd command follows it.
+- `abcd guard settings [flags]`
+  - An example call is `abcd guard settings`.
+  - Nothing usually follows: an agent commits the change only when the check exits 0; otherwise it is the person's, and no abcd command follows.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

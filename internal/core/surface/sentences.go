@@ -175,6 +175,8 @@ var sentences = map[string]string{
 		"Writes only a fetch from origin for a merge; refuses with exit 1 on a hazard, exit 2 when it cannot judge.",
 	"abcd guard question": "Check a draft question as the hook will judge it: " +
 		"Writes nothing; refuses an unreadable draft, a store it cannot read, and any finding.",
+	"abcd guard settings": "Say whether an agent may commit the change to .abcd/config.json: " +
+		"Writes no file, only a fetch; refuses with exit 3 a loosening, or any change off auto.",
 	"abcd guard approve": "Answer a headless agent's permission prompts over MCP: " +
 		"Writes nothing; refuses every prompt but a shell command the guard reads whole and clears.",
 	"abcd guard allow": "Let one exact unproven delete through the hook, once: " +
@@ -233,6 +235,8 @@ var sentences = map[string]string{
 		"Writes renewals and its state file; refuses an operand naming no branch.",
 	"abcd implement load": "Check the load before abcd's tests start, or wait for capacity: " +
 		"Writes a run-log event, the wait's hold and reservation renewals; refuses an unknown --site.",
+	"abcd implement load limit": "List the load gate's limits, or move one at run time the safer way: " +
+		"Writes only the run state; refuses a value past the person's own and any choice.",
 	"abcd implement log": "Append one of the run's events to today's run log: " +
 		"Writes one line; refuses the claim, window, session, load and outage events their own verbs write.",
 	"abcd implement mode": "Open a window by logging its division mode: " +

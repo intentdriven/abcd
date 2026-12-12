@@ -417,7 +417,31 @@ func ReadFetchedFacilitator(cwd string) (Facilitator, error) {
 	return readFetchedFacilitator(ctx, cwd)
 }
 
+// FetchedDefault is the default branch as ReadFetchedDefault just fetched it:
+// its name, the commit origin named as its tip, and the facilitator's mode
+// read there.
+type FetchedDefault struct {
+	Branch      string
+	Tip         string
+	Facilitator Facilitator
+}
+
+// ReadFetchedDefault is ReadFetchedFacilitator that also says which commit it
+// read the mode at, for a caller that judges a change against the default
+// branch as origin holds it (abcd guard settings), never as a ref this
+// checkout holds names it.
+func ReadFetchedDefault(cwd string) (FetchedDefault, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), FetchedReadTimeout)
+	defer cancel()
+	return readFetchedDefault(ctx, cwd)
+}
+
 func readFetchedFacilitator(ctx context.Context, cwd string) (Facilitator, error) {
+	d, err := readFetchedDefault(ctx, cwd)
+	return d.Facilitator, err
+}
+
+func readFetchedDefault(ctx context.Context, cwd string) (FetchedDefault, error) {
 	r, _ := layered.HomeRoots()
 	fresh := func(what string, err error) error {
 		why := ""
@@ -428,35 +452,39 @@ func readFetchedFacilitator(ctx context.Context, cwd string) (Facilitator, error
 	}
 	root, err := gitutil.ToplevelContext(ctx, cwd)
 	if err != nil {
-		return Facilitator{}, fmt.Errorf("%s is not inside a git checkout, so the default branch's %s cannot be read", fsutil.RedactHome(cwd), KeyFacilitatorMode)
+		return FetchedDefault{}, fmt.Errorf("%s is not inside a git checkout, so the default branch's %s cannot be read", fsutil.RedactHome(cwd), KeyFacilitatorMode)
 	}
 	if other, err := forgeRemote(ctx, root); err != nil {
-		return Facilitator{}, fresh("this checkout's remotes cannot be read", err)
+		return FetchedDefault{}, fresh("this checkout's remotes cannot be read", err)
 	} else if other != "" {
-		return Facilitator{}, fresh("the forge client would act on the remote "+other+" here, not on "+Remote, nil)
+		return FetchedDefault{}, fresh("the forge client would act on the remote "+other+" here, not on "+Remote, nil)
 	}
 	// The listing also names every branch whose name ends in /HEAD, however
 	// many origin holds, so it is read line by line and only the lines whose
 	// ref is HEAD itself are kept (gitutil.RefListing).
 	head := gitutil.RefListing{Ref: "HEAD"}
 	if err := gitutil.NetEachContext(ctx, root, gitutil.RefLineMax, head.Line, "ls-remote", "--symref", Remote, "HEAD"); err != nil {
-		return Facilitator{}, fresh(Remote+" could not say which branch is its default", err)
+		return FetchedDefault{}, fresh(Remote+" could not say which branch is its default", err)
 	}
 	def, _ := strings.CutPrefix(head.Target, "refs/heads/")
 	tip := head.Tip
 	if def == "" || def == "HEAD" || !gitutil.IsFullSHA(tip) {
-		return Facilitator{}, fresh(Remote+" did not name a default branch and its tip", nil)
+		return FetchedDefault{}, fresh(Remote+" did not name a default branch and its tip", nil)
 	}
 	if _, err := gitutil.RunLimitedContext(ctx, root, 4096, "check-ref-format", "refs/heads/"+def); err != nil {
-		return Facilitator{}, fresh(Remote+"'s HEAD names a branch whose name is not a valid ref", nil)
+		return FetchedDefault{}, fresh(Remote+"'s HEAD names a branch whose name is not a valid ref", nil)
 	}
 	if _, err := gitutil.NetContext(ctx, root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", Remote, "refs/heads/"+def); err != nil {
-		return Facilitator{}, fresh("fetching "+Remote+"'s "+def+" failed", err)
+		return FetchedDefault{}, fresh("fetching "+Remote+"'s "+def+" failed", err)
 	}
 	if _, err := gitutil.RunLimitedContext(ctx, root, 4096, "cat-file", "-e", tip+"^{commit}"); err != nil {
-		return Facilitator{}, fresh(Remote+"'s "+def+" moved while it was fetched", nil)
+		return FetchedDefault{}, fresh(Remote+"'s "+def+" moved while it was fetched", nil)
 	}
-	return readFacilitatorAt(r, root, tip, Remote+"/"+def)
+	f, err := readFacilitatorAt(r, root, tip, Remote+"/"+def)
+	if err != nil {
+		return FetchedDefault{}, err
+	}
+	return FetchedDefault{Branch: def, Tip: tip, Facilitator: f}, nil
 }
 
 // forgeRemote names the remote the forge client would act on in the checkout

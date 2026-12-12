@@ -2589,12 +2589,16 @@ unknown verdict, or one missing its reason, is refused with nothing written.
 A verdict is recorded only after `abcd embargo triage <iss-N|GHSA-id> <verdict> ... --dry-run` of the
 same call: the dry run makes every check the triage makes and names the record's move, the draft
 and the saved state, changing nothing, and the triage refuses (dry-run/required) unless it ran
-within the last 30 minutes over the same files. The verdict stays yours.
+within the last 30 minutes over the same files. The verdict stays yours, unless
+facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records
+it with --by technical-facilitator, a name refused (exit 3) while the mode is not auto.
+That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious
+spellings (any case, spaces or underscores for the hyphen) are caught.
 
 **Flags:**
 
 ```
-      --by string               who decided the verdict (required)
+      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
       --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd
@@ -3197,6 +3201,43 @@ finding.
 
 ```
 abcd guard question draft.json
+```
+
+#### `abcd guard settings`
+
+Say whether an agent may commit the change to .abcd/config.json: Writes no file, only a fetch; refuses with exit 3 a loosening, or any change off auto.
+
+**Usage:** `abcd guard settings`
+
+Say whether an agent may commit the change to this checkout's .abcd/config.json.
+
+It judges the staged file, or the working tree's when nothing is staged, against
+the one the default branch held where this branch left it: the merge-base of
+HEAD with origin's default branch, fetched now as the merge gate fetches it,
+and it reads facilitator.mode there too. Origin that cannot be asked leaves
+the change the person's. Under facilitator.mode auto an agent may commit a
+change in which every change is stricter: a check turned on (outbound.forge,
+outbound.hook, outbound.declare_mentions) or a load limit lowered (load.*). A
+change that loosens anything, touches a choice (facilitator, oracle,
+providers, keys, review, dogfood, trusted roots, github, repo, sessions) or
+whose direction cannot be told is the person's, and so is every change while
+the mode is not auto: exit 3 (guard/settings-person), naming each change and
+why. No change, or one an agent may commit, exits 0. When the staged file and
+the working tree's differ, it judges both, and HEAD's copy too where the
+branch committed one that differs, and reports the less strict. It
+changes no file, though the fetch moves origin's remote-tracking ref as any
+fetch does. History is read as stored, never through a replace ref or a
+graft, and a file past 256 KiB or naming a key twice is the person's, as
+is any change in a shallow checkout, whose cut history moves the base.
+
+It advises an agent that asks; nothing at land runs it, so it does not
+enforce. Rulesets and GitHub's own settings are not judged here: they stay
+the person's.
+
+**Example:**
+
+```
+abcd guard settings
 ```
 
 ### `abcd help`
@@ -4075,6 +4116,44 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
 abcd implement load --site preflight
+```
+
+##### `abcd implement load limit`
+
+List the load gate's limits, or move one at run time the safer way: Writes only the run state; refuses a value past the person's own and any choice.
+
+**Usage:** `abcd implement load limit [<key> <value> | <key> --reset] [flags]`
+
+List the load gate's limits, or move one at run time, only the safer way.
+
+A limit is your own machine setting in ~/.abcd.noindex/config.json, which no agent
+writes. Its effective value lives in abcd's run state, ~/.abcd.noindex/run/limits.json,
+owner-only and written whole, and the gate reads the safer of the two: a ceiling
+(load.preflights, load.race_runs, load.narrow_runs) the lower, a floor
+(load.memory_floor_macos, load.memory_floor_linux) the one that shuts sooner.
+So an agent may lower a ceiling or tighten a floor, and move it back up to your
+value, never past it: a value past yours, or not one the limit takes, is refused
+with exit 2 (implement/limit-past-person), writing nothing. A choice is never
+moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted
+roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).
+--reset takes the key out of the run state, so your value applies.
+
+A run value lapses a day after it was set, and the gate then reads yours again,
+so one a session left behind does not hold the gate low for good; the waiting
+line names a value lowered for the run. The verb is open in every
+facilitator.mode: it moves only the safer way, so the worst it does is slow
+the gate until the value lapses or is reset.
+
+**Flags:**
+
+```
+      --reset[=true|false]   take the key out of the run state, so your own value applies
+```
+
+**Example:**
+
+```
+abcd implement load limit load.race_runs 1
 ```
 
 #### `abcd implement log`

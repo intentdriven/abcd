@@ -1956,7 +1956,7 @@ checkouts a driver has worked in, listed in `run-checkouts`, a drive's stop on a
 state changed or could not be read in `drive-stops/`, the drain's hand-back
 notes in `handbacks/<root-sha>/`, the spot-check's high-water mark in
 `spotcheck/<root-sha>/`, the status line's kept reading of `facilitator.mode`
-in `facilitator-mode/`, the harness's synced skills a walled profile moved
+in `facilitator-mode/`, the load gate's limits an agent moved the safer way at run time in `run/limits.json` (`abcd implement load limit`; each value stamped with its `set_at` and lapsing a day later), the harness's synced skills a walled profile moved
 aside in `profile-moved/`, the separate logins in `profiles/`, whose first directory `abcd start` makes and the person logs in,
 the copies of abcd an open session's hooks run in `session-bin/`, the copies of the conventions text it reads in `session-conventions/`,
 the folder this account shares with another in `shared-folder.json`, the context

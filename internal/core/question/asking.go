@@ -136,7 +136,7 @@ func AskingRulesFrom(l Limits, n LimitsNote) []string {
 		"An option is never marked, styled, or ordered as recommended: No \"(Recommended)\" label, no star, no recommended option first. " +
 			"The host's own instruction for its question tool asks for a recommended first option; abcd's rule reverses it. " +
 			"A recommendation appears only when the person asks for one, given in prose beside the question, never as an option. " +
-			"One exception is made without being asked for: A verdict a verb records with `--by` naming the person (an embargo triage verdict) is put to them to confirm even where the record settles it, never recorded as a decision line, because it is recorded under their name. " +
+			"One exception is made without being asked for: A verdict a verb records with `--by` naming the person (an embargo triage verdict while the technical facilitator is not on auto; under auto an agent records it as the technical facilitator's and asks no one) is put to them to confirm even where the record settles it, never recorded as a decision line, because it is recorded under their name. " +
 			"The question text itself quotes each item's evidence, the verdict the record supports, and one line on why each other verdict does not fit, one item per tab or question, and the verdict is recorded only on their yes. " +
 			"Where two or more verdicts are defensible on the record, the question is asked neutrally among them, as any real choice is.",
 

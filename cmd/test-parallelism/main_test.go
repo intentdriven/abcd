@@ -83,8 +83,9 @@ func TestAnUnreadableMachineConfigTakesOneSlot(t *testing.T) {
 
 // TestDividesTheCoresAmongTheSlotsSetOnTheMachine: the count the load gate
 // judges by, load.preflights in the machine's config.json, is the count the
-// stage divides the cores by, read through the same reader
-// (implement.PreflightSlots), so the gate and -p never disagree.
+// stage divides the cores by, read through the person's own reader
+// (implement.PersonPreflightSlots), the count the gate admits by unless a run
+// lowers it.
 func TestDividesTheCoresAmongTheSlotsSetOnTheMachine(t *testing.T) {
 	home := t.TempDir()
 	dir := abcdhome.Path(home)

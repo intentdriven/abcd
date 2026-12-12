@@ -33,6 +33,7 @@ own state lives in the checkout's local tier, not in the shared run state below;
 | `log` | — | shipped |
 | `report` | — | shipped |
 | `load` | — | shipped |
+| `load limit` | — | shipped |
 | `status` | — | shipped |
 | `step` | — | shipped |
 | `receipt` | — | shipped |
@@ -593,6 +594,25 @@ and new HEAD, or the first differing path, and says the run could not mint a
 receipt. A run that began dirty is not watched, and a narrow run or another
 command ignores the state.
 
+The gate's limits are the person's own figures, and an agent moves one at run
+time only the safer way, through a sub-verb of the load check
+(dcn-2612111730178396). A
+ceiling (`load.preflights`, `load.race_runs`, `load.narrow_runs`) goes lower, a
+floor (`load.memory_floor_macos`, `load.memory_floor_linux`) so it shuts
+sooner, and either back up to the person's value, never past it; a value past
+it exits 2 (`implement/limit-past-person`), and a choice or the spending cap
+exits 2 (`implement/limit-not-movable`). The value lives in abcd's run state,
+`~/.abcd.noindex/run/limits.json`, owner-only and written whole, never in the
+person's `config.json`, and every gate's admission takes the safer of the two,
+so the gate reads min(the person's ceiling, the run's) and the floor that shuts
+sooner. The disk floor and a stage's `-p` follow the person's own count, never
+the run's, since either derived from a lower count would loosen. A value written past the person's by any means is never read past it,
+and a run state that cannot be read leaves the person's value in force. Each
+value carries when it was set and lapses a day later, and the waiting line
+names a value lowered for the run with the command that resets it
+(dcn-2612112016475223). The sub-verb is open in every facilitator mode, since
+it moves a limit only the safer way.
+
 ## The implement loop
 
 Five sub-verbs drive the loop a build starts, the status, step, receipt, widen
@@ -1142,7 +1162,7 @@ Sub-verbs: none.
 
 ### `abcd implement load`
 
-Sub-verbs: none.
+Sub-verbs: `abcd implement load limit`.
 
 | Flag | Type |
 |---|---|
@@ -1152,6 +1172,14 @@ Sub-verbs: none.
 | `--site` | string |
 | `--timeout` | duration |
 | `--wait` | bool |
+
+### `abcd implement load limit`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--reset` | bool |
 
 ### `abcd implement log`
 

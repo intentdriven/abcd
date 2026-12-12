@@ -113,6 +113,9 @@
       "code": "embargo/not-away"
     },
     {
+      "code": "embargo/not-on-auto"
+    },
+    {
       "code": "embargo/outside-checkout"
     },
     {
@@ -128,6 +131,9 @@
       "code": "explain/unrecognized-input"
     },
     {
+      "code": "guard/settings-person"
+    },
+    {
       "code": "ideate/invalid-verdict"
     },
     {
@@ -138,6 +144,12 @@
     },
     {
       "code": "ideate/shallow-checkout"
+    },
+    {
+      "code": "implement/limit-not-movable"
+    },
+    {
+      "code": "implement/limit-past-person"
     },
     {
       "code": "intent/held-by-peer"
