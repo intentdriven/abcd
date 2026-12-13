@@ -80,6 +80,7 @@ refuses to stage one and the archive render refuses outright.
 | `manifests` | gate | shipped |
 | `pin` | — | shipped |
 | `receipts` | gate | shipped |
+| `receipts write` | — | shipped |
 | `reland` | — | shipped |
 | `scaffold` | — | shipped |
 | `ship` | gate | shipped |
