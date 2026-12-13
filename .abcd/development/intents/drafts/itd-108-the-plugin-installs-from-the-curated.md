@@ -283,6 +283,9 @@ independent fit-challenge runs at plan time.
   its tag to be deleted, but the tag name can never be reused and a published
   release's assets cannot be changed or removed; does the record keep
   itd-70's prune under that constraint, or retire it (itd-70)?
+  Answered 2026-12-13: itd-70 is superseded by itd-2612131024461127, which
+  keeps a prune that deletes whole Releases only, keeps every tag, and never
+  touches a release the catalog pin names (dcn-2612131024392849).
 - (SOTA 2026-10-23) Does the bootstrap's cold start resolve the tag from the
   pinned catalog or the release mark rather than from `releases/latest`, so a
   hotfix cut from an older commit is not skipped?
