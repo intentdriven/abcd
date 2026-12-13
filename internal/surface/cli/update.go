@@ -19,6 +19,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -28,6 +29,11 @@ import (
 // refuses BEFORE anything network-capable exists and that no other verb ever
 // constructs it (the adr-38 seam extended to the update verb, spc-32 AC8).
 var newUpdater = func() updater { return update.NewGitHubUpdater() }
+
+// catalogueHold reads the host plugin catalogues abcd publishes to and says
+// why a release is not offered yet, or nil when every one names it
+// (iss-2612131157019899). A variable so tests stand in for the network.
+var catalogueHold = update.CatalogueHold
 
 // ahoyReleaseProvenance is the build-provenance check `ahoy install` hands
 // core for promoting the plugin's cached release binary to the PATH copy
@@ -86,6 +92,10 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"(" + abcdhome.Display("release-mark") + "). A bare update whose latest release is older\n" +
 			"than that is refused, since the newer one may have been withdrawn; naming\n" +
 			"the older tag installs it and records it, which is the one way back.\n\n" +
+			"A release is offered only once every host plugin catalogue abcd publishes\n" +
+			"to, read from the release repository's default branch, names its plugin\n" +
+			"archive and checksum; until then the run is held: it installs nothing,\n" +
+			"says what it waits on, and exits 0. --check reports the same hold.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
@@ -179,6 +189,17 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				res.head.name(installedVersion(rep))
 			}
 			if !settled {
+				// A release is offered only once every host plugin catalogue
+				// abcd publishes to names it, a named one too: until then the
+				// host's plugin update installs the previous release, and the
+				// binary and the plugin would part. Held installs nothing and
+				// exits 0, as an up-to-date run does (iss-2612131157019899).
+				if h := catalogueHold(tag, requested != ""); h != nil {
+					rep.Action, rep.Hold = update.ActionHeld, h
+					res.Report = rep
+					renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
+					return nil
+				}
 				// Name both versions before acting. On a TTY the bare form
 				// asks; an explicit tag was already the user's own naming.
 				if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
@@ -439,6 +460,8 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 				fmt.Fprintf(w, "%s%s Refused: %s\n", updateMargin, st.red("✗"), st.bold(termsafe.SanitizeLine(rep.Refusal.Shape)))
 				fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, rep.Refusal.Detail)))
 			}
+		case update.ActionHeld:
+			drawHold(w, st, wf, rep.Hold)
 		}
 		if len(rep.EnvIgnored) > 0 {
 			fmt.Fprintln(w, updateIndent+st.grey("ignored from the environment: "+wholeField(wf, strings.Join(rep.EnvIgnored, ", "))))
@@ -463,8 +486,23 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 			fmt.Fprintln(w)
 			updatePlain(w, termsafe.SanitizeLine(rep.Refusal.Remedy))
 		}
+		if rep.Action == update.ActionHeld && rep.Hold != nil {
+			fmt.Fprintln(w)
+			updatePlain(w, termsafe.SanitizeLine(rep.Hold.Remedy))
+		}
 		fmt.Fprintln(w)
 	})
+}
+
+// drawHold draws a held release: what is out and why it is not offered, then
+// what it waits on in grey. The detail carries text read off the catalogue, so
+// it is a field drawn whole on its line, as a refusal's detail is.
+func drawHold(w io.Writer, st updateStyle, wf summary.Frame, h *update.Hold) {
+	if h == nil {
+		return
+	}
+	fmt.Fprintf(w, "%s%s Held: %s\n", updateMargin, st.amber("…"), st.bold(termsafe.SanitizeLine(h.Summary)))
+	fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, h.Detail)))
 }
 
 // drivesOnReplaced is every drive still running that started from the file at
@@ -515,6 +553,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	case checkDevBuild:
 		fmt.Fprintf(w, "%s%s Latest: %s\n", updateMargin, st.amber("↑"), st.bold(res.Latest))
 		updateSub(w, st, "this is an unversioned (dev) build, so there is nothing to compare")
+	case checkHeld:
+		drawHold(w, st, summaryFrame(w, false), res.Hold)
 	default:
 		fmt.Fprintf(w, "%s%s Latest release unknown\n", updateMargin, st.red("✗"))
 		updateSub(w, st, strings.TrimPrefix(res.Verdict, "the latest release "))
@@ -547,6 +587,10 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	if res.NextStep != "" {
 		fmt.Fprintln(w)
 		updatePlain(w, termsafe.SanitizeLine(res.NextStep))
+	}
+	if res.Hold != nil {
+		fmt.Fprintln(w)
+		updatePlain(w, termsafe.SanitizeLine(res.Hold.Remedy))
 	}
 	fmt.Fprintln(w)
 	return nil

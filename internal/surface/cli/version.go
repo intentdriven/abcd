@@ -99,6 +99,10 @@ type checkResult struct {
 	// swappable copy, the host's plugin update for a plugin root, brew for a
 	// Cellar install). Set only when an update is available.
 	NextStep string `json:"next_step,omitempty"`
+	// Hold is why a newer release is out but not offered yet: a host plugin
+	// catalogue abcd publishes to does not name it (iss-2612131157019899).
+	// NextStep is empty then, since abcd update would hold it too.
+	Hold *update.Hold `json:"hold,omitempty"`
 	// state is the outcome as update --check's plain output draws it: one of
 	// the checkState values. Never serialised; Verdict is the JSON's.
 	state checkState
@@ -112,6 +116,7 @@ const (
 	checkCurrent
 	checkBehind
 	checkDevBuild
+	checkHeld
 )
 
 // runVersion prints abcd's version, install mode and vintage — `abcd
@@ -140,7 +145,7 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
 		out.Copies = &inv
 	}
-	if out.Check != nil && out.Check.Latest != "" {
+	if out.Check != nil && out.Check.Latest != "" && out.Check.Hold == nil {
 		_, out.Level = planLevel(cwd, out.Check.Latest)
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
@@ -210,6 +215,14 @@ func runReleaseCheck(currentVersion string) *checkResult {
 		res.Verdict = "up to date"
 		res.state = checkCurrent
 	} else {
+		// A newer release is offered only once its plugin catalogue names
+		// it, as abcd update offers it (iss-2612131157019899).
+		if h := catalogueHold(exp.Revision, false); h != nil {
+			res.state = checkHeld
+			res.Hold = h
+			res.Verdict = "update held: " + h.Summary + "; " + h.Detail
+			return res
+		}
 		res.state = checkBehind
 		res.Verdict = "update available: " + currentVersion + " -> " + res.Latest
 		// The next line is the verb (itd-130): classify the install on disk —

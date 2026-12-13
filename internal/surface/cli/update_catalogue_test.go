@@ -1,0 +1,249 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/core"
+	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/update"
+	"github.com/intentdriven/abcd/internal/core/vintage"
+)
+
+// iss-2612131157019899: abcd update offers a release only once the host plugin
+// catalogue abcd publishes to names it. Until then it installs nothing, says
+// the release is out but its catalogue is not, names what it waits on, and
+// exits 0, as an up-to-date run does.
+
+// shippedCatalogueHold is the shipping catalogue check, kept by TestMain before
+// it stands in one that holds nothing, so the wiring stays asserted.
+var shippedCatalogueHold func(string, bool) *update.Hold
+
+func TestCatalogueHoldIsWiredToTheCore(t *testing.T) {
+	if reflect.ValueOf(shippedCatalogueHold).Pointer() != reflect.ValueOf(update.CatalogueHold).Pointer() {
+		t.Error("abcd update does not read the catalogue through update.CatalogueHold")
+	}
+}
+
+// heldBehind is the hold iss-2612131157019899 met: v0.19.0 out, its catalogue
+// still naming v0.18.3.
+func heldBehind() *update.Hold {
+	return &update.Hold{
+		Shape:   update.HoldCatalogueBehind,
+		Source:  "https://github.com/intentdriven/abcd/raw/HEAD/.claude-plugin/marketplace.json",
+		Names:   "v0.18.3",
+		Summary: "v0.19.0 is out, but its plugin catalogue is not yet",
+		Detail:  "the abcd entry in .claude-plugin/marketplace.json on the default branch still names v0.18.3",
+		Remedy:  "run `abcd update` again once the catalogue names v0.19.0",
+	}
+}
+
+func heldUnreadable() *update.Hold {
+	return &update.Hold{
+		Shape:   update.HoldCatalogueUnreadable,
+		Summary: "v0.19.0 is out, but its plugin catalogue could not be read",
+		Detail:  "reading .claude-plugin/marketplace.json on the default branch: not found",
+		Remedy:  "run `abcd update` again once the catalogue can be read",
+	}
+}
+
+func heldMismatch() *update.Hold {
+	return &update.Hold{
+		Shape:   update.HoldCatalogueMismatch,
+		Summary: "v0.19.0 is out, but its plugin catalogue does not match it",
+		Detail:  "the abcd entry names v0.19.0's archive with sha256 22, where the release's checksums.txt names 11",
+		Remedy:  "run `abcd update` again once the catalogue names v0.19.0's checksum",
+	}
+}
+
+// standCatalogue stands hold in for the catalogue check, recording each call.
+func standCatalogue(t *testing.T, hold *update.Hold) *[]string {
+	t.Helper()
+	var calls []string
+	orig := catalogueHold
+	catalogueHold = func(tag string, named bool) *update.Hold {
+		if named {
+			tag += " named"
+		}
+		calls = append(calls, tag)
+		return hold
+	}
+	t.Cleanup(func() { catalogueHold = orig })
+	return &calls
+}
+
+// runUpdateArgs drives `abcd update args...` at a terminal over fake.
+func runUpdateArgs(t *testing.T, fake *checkingUpdater, answer string, args ...string) (string, string, int) {
+	t.Helper()
+	home := t.TempDir()
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "abcd"), []byte("\x7fELFfake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ABCD_PLUGIN_ROOT", "")
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	t.Setenv("ABCD_BIN_TARGET", "")
+	t.Setenv("PATH", binDir)
+	prevTTY := isTTY
+	isTTY = func(*os.File) bool { return true }
+	t.Cleanup(func() { isTTY = prevTTY })
+	orig := newUpdater
+	newUpdater = func() updater { return fake }
+	t.Cleanup(func() { newUpdater = orig })
+	var stdout, stderr bytes.Buffer
+	code := run(append([]string{"update"}, args...), strings.NewReader(answer), &stdout, &stderr)
+	return stdout.String(), stderr.String(), code
+}
+
+// behindFake is an installed v0.18.3 that v0.19.0 would replace.
+func behindFake() *checkingUpdater {
+	return &checkingUpdater{latest: "v0.19.0", check: update.Report{
+		TargetPath: "~/.local/bin/abcd",
+		OldVersion: "v0.18.3",
+		Ownership:  update.OwnedByManifest,
+	}}
+}
+
+// TestUpdateOfferedWhenTheCatalogueNamesTheRelease: a catalogue naming the
+// release holds nothing, and the update is offered as before.
+func TestUpdateOfferedWhenTheCatalogueNamesTheRelease(t *testing.T) {
+	calls := standCatalogue(t, nil)
+	fake := behindFake()
+	_, stderr, code := runUpdateArgs(t, fake, "n\n")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0", code)
+	}
+	if !strings.Contains(stderr, "Update v0.18.3 to v0.19.0? [y/N]") {
+		t.Errorf("the update was not offered:\n%s", stderr)
+	}
+	if strings.Join(*calls, ",") != "v0.19.0" {
+		t.Errorf("catalogue checks = %v, want one for v0.19.0", *calls)
+	}
+}
+
+// TestUpdateHeldWhileTheCatalogueLags: each hold installs nothing, asks
+// nothing, exits 0, and says what it waits on and the way on.
+func TestUpdateHeldWhileTheCatalogueLags(t *testing.T) {
+	for name, tc := range map[string]struct {
+		hold *update.Hold
+		says string
+	}{
+		"behind":     {heldBehind(), "still names v0.18.3"},
+		"unreadable": {heldUnreadable(), "could not be read"},
+		"mismatch":   {heldMismatch(), "does not match it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			standCatalogue(t, tc.hold)
+			fake := behindFake()
+			stdout, stderr, code := runUpdateArgs(t, fake, "y\n")
+			if code != 0 {
+				t.Fatalf("exit = %d, want 0; stdout %q stderr %q", code, stdout, stderr)
+			}
+			if fake.applied {
+				t.Error("a held update was applied")
+			}
+			if strings.Contains(stderr, "[y/N]") {
+				t.Errorf("a held update was offered:\n%s", stderr)
+			}
+			flat := strings.Join(strings.Fields(stdout), " ")
+			for _, want := range []string{"Held: " + tc.hold.Summary, tc.says, tc.hold.Remedy} {
+				if !strings.Contains(flat, want) {
+					t.Errorf("stdout does not say %q:\n%s", want, stdout)
+				}
+			}
+		})
+	}
+}
+
+// TestUpdateNamedReleaseFollowsTheSameRule: a release named on the command
+// line is held the same way, and the core is told it was named.
+func TestUpdateNamedReleaseFollowsTheSameRule(t *testing.T) {
+	calls := standCatalogue(t, heldBehind())
+	fake := behindFake()
+	stdout, _, code := runUpdateArgs(t, fake, "", "v0.19.0", "--yes")
+	if code != 0 || fake.applied {
+		t.Fatalf("exit = %d, applied = %v; want a held 0 that installs nothing:\n%s", code, fake.applied, stdout)
+	}
+	if strings.Join(*calls, ",") != "v0.19.0 named" {
+		t.Errorf("catalogue checks = %v, want one for the named v0.19.0", *calls)
+	}
+}
+
+// TestUpdateHeldJSON: --json carries action held and the hold, exit 0.
+func TestUpdateHeldJSON(t *testing.T) {
+	standCatalogue(t, heldBehind())
+	stdout, _, code := runUpdateArgs(t, behindFake(), "", "--json", "--yes")
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0:\n%s", code, stdout)
+	}
+	var got struct {
+		Action string       `json:"action"`
+		Hold   *update.Hold `json:"hold"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("%v:\n%s", err, stdout)
+	}
+	if got.Action != string(update.ActionHeld) || got.Hold == nil || got.Hold.Names != "v0.18.3" {
+		t.Errorf("--json = %+v, want action held naming v0.18.3", got)
+	}
+}
+
+// TestUpdateCheckReportsTheHold: --check reports the same held state, in text
+// and --json, and points nowhere a swap would happen.
+func TestUpdateCheckReportsTheHold(t *testing.T) {
+	var fetches int32
+	origFetcher := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.19.0"} }
+	origVersion := core.Version
+	core.Version = "v0.18.3"
+	origResolve := resolveUpdateTarget
+	resolveUpdateTarget = func() ahoy.UpdateTarget {
+		return ahoy.UpdateTarget{Path: "/x/abcd", ResolvedPath: "/x/abcd", Kind: ahoy.UpdateTargetFile}
+	}
+	t.Cleanup(func() {
+		newReleaseFetcher = origFetcher
+		core.Version = origVersion
+		resolveUpdateTarget = origResolve
+	})
+	calls := standCatalogue(t, heldBehind())
+
+	out := string(runCLI(t, "update", "--check"))
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{"Held: v0.19.0 is out, but its plugin catalogue is not yet", "still names v0.18.3", "run `abcd update` again once the catalogue names v0.19.0"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("--check does not say %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Update available") {
+		t.Errorf("--check offered a held update:\n%s", out)
+	}
+
+	var got struct {
+		Check struct {
+			Verdict  string       `json:"verdict"`
+			NextStep string       `json:"next_step"`
+			Hold     *update.Hold `json:"hold"`
+		} `json:"check"`
+	}
+	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Check.Hold == nil || got.Check.Hold.Shape != update.HoldCatalogueBehind || !strings.Contains(got.Check.Verdict, "held") {
+		t.Errorf("--check --json = %+v, want the hold", got.Check)
+	}
+	if got.Check.NextStep != "" {
+		t.Errorf("a held check named a next step that takes the update: %q", got.Check.NextStep)
+	}
+	if strings.Join(*calls, ",") != "v0.19.0,v0.19.0" {
+		t.Errorf("catalogue checks = %v, want one per check", *calls)
+	}
+}

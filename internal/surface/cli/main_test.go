@@ -22,6 +22,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/runstop"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
+	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/surface/cli/testdata/interviewstub/stub"
@@ -115,6 +116,12 @@ func TestMain(m *testing.M) {
 	// check back over recorded bundles (ahoy_provenance_test.go). The shipping
 	// value is kept so the wiring itself stays asserted.
 	shippedAhoyReleaseProvenance = ahoyReleaseProvenance
+	// No update here reads the plugin catalogue off the default branch: the
+	// stand-in holds nothing, and the hold's own tests stand one in
+	// (update_catalogue_test.go). The shipping value is kept so the wiring
+	// itself stays asserted.
+	shippedCatalogueHold = catalogueHold
+	catalogueHold = func(string, bool) *update.Hold { return nil }
 	// No install here downloads abcd: the download question is offered only
 	// with a downloader wired, and the download's own tests stand one in.
 	ahoyDownloadRelease = nil

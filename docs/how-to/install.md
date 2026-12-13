@@ -240,6 +240,13 @@ replaced on the line beneath. If the new
 release was installed by a hook that shows no output, the next session start
 prints that line instead, once.
 
+A release is published before the plugin catalogue names it: the catalogue is
+moved to the new release by a change of its own, shortly after. Until it is,
+`abcd update` and `abcd update --check` say `Held: <release> is out, but its
+plugin catalogue is not yet`, name the release the catalogue still points at,
+and install nothing, so the binary and the plugin never stand on different
+releases. Run `abcd update` again once the catalogue has moved.
+
 The agent's first reply in that session then says what the update changed:
 one line per release this computer has not been shown, naming how many
 changes it made and which of them need you to act. Where the update brings

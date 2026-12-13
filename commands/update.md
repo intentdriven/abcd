@@ -109,6 +109,32 @@ new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the
 inventory as `copies`.
 
+**A release waits for its plugin catalogue** (iss-2612131157019899). The
+host plugin catalogue a release is installed from,
+`.claude-plugin/marketplace.json`, is repointed on its own pull request after
+the release publishes, and until that lands a host's plugin update installs
+the previous release. So a release is offered only once every host plugin
+catalogue abcd publishes to names it: the catalogue is read from the release
+repository's default branch (`https://github.com/intentdriven/abcd/raw/HEAD/…`,
+which GitHub serves from `raw.githubusercontent.com`) over the same pinned
+transport, and its `abcd` entry must name the release's own plugin archive,
+with the sha256 the release's `checksums.txt` publishes for it. Until then,
+when a swap would otherwise happen, the run installs nothing and asks nothing,
+and exits 0, as an up-to-date run does: it draws `… Held: <release> is out,
+but its plugin catalogue is not yet` over what it waits on in grey (`the abcd
+entry in .claude-plugin/marketplace.json on the default branch still names
+<older>`), then the way on. A catalogue that cannot be read, or that names the
+archive with another digest, holds the release too, said as such: the check
+fails closed. `--json` carries `"action": "held"` and a `hold` object: its
+`shape` (`catalogue-behind`, `catalogue-mismatch` or `catalogue-unreadable`),
+`source`, `names` (the release the catalogue names instead), `summary`,
+`detail` and `remedy`. A named release is held the same way, and no flag
+overrides it, but a catalogue that has already moved past a release the person
+named does not hold it, since naming an older release is the one way back.
+`update --check` reports the same hold, and its `check` object carries `hold`
+and no `next_step`. A binary already at the release is reported up to date as
+before.
+
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
 and swaps nothing:
@@ -119,7 +145,9 @@ and swaps nothing:
 
 Relay `version`, `vintage` and the `check` object: its `verdict`, the `latest`
 tag and its `source`, and — when an update is available — `next_step`, verbatim,
-which names the command that takes the update for this install's shape.
+which names the command that takes the update for this install's shape. When
+the `check` object carries `hold`, the release is out but not offered yet:
+relay its `summary`, `detail` and `remedy`, and do not offer the update.
 
 `update --check` and `update` also run the host's own
 `claude plugin update --help` once, when a plugin copy stands behind, to read
@@ -130,7 +158,8 @@ caller runs a command whose documented job includes a remote call. The release
 origin is reached by `update --check`, `update`, a drive (`drain --drive`) on
 the yes its question asks, `ahoy install` on a yes to its question naming the
 abcd download, and `launch --dry-run --fetch-baseline` or `launch ship
---fetch-baseline`; GitHub's attestations API and Sigstore's TUF repository by
+--fetch-baseline`; the release repository's default branch, for its plugin
+catalogue, by `update --check` and `update`; GitHub's attestations API and Sigstore's TUF repository by
 `update`, the drive and `ahoy install`, to verify the build provenance; a
 cited source by `docs
 cite refresh`; a URL by `library ingest <url>`; a provider's verification call by
@@ -175,7 +204,9 @@ is the person's own act: the shell guard refuses it to an agent
 (`abcd-update-tag`). When the person asks for a named release, give them that
 command to run themselves.
 
-Report the receipt's `action`, `tag`, `digest`, `attested_by` (the verified
+An `action` of `held` installed nothing and is no error: relay the `hold`
+object's `summary`, `detail` and `remedy`,
+as the paragraph on the plugin catalogue above says. Otherwise report the receipt's `action`, `tag`, `digest`, `attested_by` (the verified
 provenance signer), `target_path`, and `old_version` → `new_version` from the
 JSON. If `env_ignored` is present,
 relay it — it names proxy/CA environment overrides the fetch deliberately
