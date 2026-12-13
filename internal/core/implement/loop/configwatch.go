@@ -43,6 +43,7 @@ import (
 	"hash"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -1392,26 +1393,86 @@ func lanesBranch(c Context, laneID string) string {
 // hooksTreeAt is the object a commit records at rel, "" when it records
 // nothing there. It is read as stored (gitutil.RunCappedAsStored): a replace
 // ref or a graft file cannot stand another commit or tree in for the one the
-// commit stores. It lists rel from the commit's root (`ls-tree --full-tree`,
-// whose paths git matches literally), so git listing nothing is nothing
-// recorded, and git failing to answer (no such commit, an object it cannot
-// read) is an error, never read as nothing recorded.
+// commit stores. It walks rel from the commit's root one tree at a time,
+// each named by its object (storedTreeAt), so every tree on the way is one
+// whose bytes git checked against its name, and git failing to answer (no
+// such commit, an object it cannot read) is an error, never read as nothing
+// recorded.
 func hooksTreeAt(repoRoot, commit, rel string) (string, error) {
-	out, err := gitutil.RunCappedAsStored(repoRoot, maxHookTreeBytes, "ls-tree", "-z", "--full-tree", commit, "--", rel)
-	if err != nil {
-		return "", fmt.Errorf("git ls-tree %s -- %s: %v", commit, rel, err)
+	e, ok, err := storedTreeAt(repoRoot, commit, rel)
+	if err != nil || !ok {
+		return "", err
 	}
+	return e.oid, nil
+}
+
+// storedTreeAt is the entry a commit records at rel, slash-separated from
+// its root, found by naming each tree on the way by its object and listing
+// it alone (storedTreeEntries): git checks the bytes of an object it is
+// asked for by name against that name, and does not check a tree it reaches
+// through another (a path under a commit, a recursive listing), whose bytes
+// anyone who can write the object store could otherwise replace with a
+// listing of their own. ok is false when the commit records nothing there.
+func storedTreeAt(repoRoot, commit, rel string) (hookTreeEntry, bool, error) {
+	root, err := gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--end-of-options", commit+"^{tree}")
+	if err != nil {
+		return hookTreeEntry{}, false, fmt.Errorf("git rev-parse %s^{tree}: %v", commit, err)
+	}
+	if !gitutil.IsFullSHA(root) {
+		return hookTreeEntry{}, false, errors.New("git rev-parse named the commit's tree in a form it does not document")
+	}
+	tree := root
+	parts := strings.Split(rel, "/")
+	for i, part := range parts {
+		entries, err := storedTreeEntries(repoRoot, tree)
+		if err != nil {
+			return hookTreeEntry{}, false, err
+		}
+		e, ok := entries[part]
+		if !ok {
+			return hookTreeEntry{}, false, nil
+		}
+		if i == len(parts)-1 {
+			return e, true, nil
+		}
+		if e.mode != "040000" {
+			return hookTreeEntry{}, false, nil
+		}
+		tree = e.oid
+	}
+	return hookTreeEntry{}, false, nil
+}
+
+// storedTreeEntries lists the one tree tree names, by name, as stored, the
+// tree itself named by its object so git checks its bytes against that name
+// (storedTreeAt): each entry's mode, object and a blob's stored size. A
+// listing past its cap, or a record git does not document, is an error.
+func storedTreeEntries(repoRoot, tree string) (map[string]hookTreeEntry, error) {
+	out, err := gitutil.RunCappedAsStored(repoRoot, maxHookTreeBytes, "ls-tree", "-z", "-l", "--end-of-options", tree)
+	if err != nil {
+		return nil, fmt.Errorf("git ls-tree %s: %v", tree, err)
+	}
+	entries := map[string]hookTreeEntry{}
 	for _, rec := range strings.Split(out, "\x00") {
-		meta, name, ok := strings.Cut(rec, "\t")
-		if !ok || name != rel {
+		if rec == "" {
 			continue
 		}
-		if f := strings.Fields(meta); len(f) == 3 && gitutil.IsFullSHA(f[2]) {
-			return f[2], nil
+		meta, name, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 4 || name == "" || strings.Contains(name, "/") || !gitutil.IsFullSHA(f[2]) {
+			return nil, errors.New("git ls-tree listed a tree in a form it does not document")
 		}
-		return "", errors.New("git ls-tree listed the hooks directory in a form it does not document")
+		size := int64(-1)
+		if f[1] == "blob" {
+			n, err := strconv.ParseInt(f[3], 10, 64)
+			if err != nil || n < 0 {
+				return nil, errors.New("git ls-tree listed a size in a form it does not document")
+			}
+			size = n
+		}
+		entries[name] = hookTreeEntry{mode: f[0], oid: f[2], size: size}
 	}
-	return "", nil
+	return entries, nil
 }
 
 // hookTreeEntries lists the tree tree at every depth (`ls-tree -r -t`), by
@@ -1424,30 +1485,24 @@ func hookTreeEntries(repoRoot, tree string) (map[string]hookTreeEntry, error) {
 	if tree == "" {
 		return want, nil
 	}
-	out, err := gitutil.RunCappedAsStored(repoRoot, maxHookTreeBytes, "ls-tree", "-r", "-t", "-z", "-l", tree)
-	if err != nil {
-		return nil, fmt.Errorf("the commit's hooks directory is not a directory git can list: %v", err)
-	}
-	for _, rec := range strings.Split(out, "\x00") {
-		if rec == "" {
-			continue
+	// Each tree is listed by its own object, never through its parent's
+	// recursive listing, so git checks every tree's bytes (storedTreeAt).
+	type dir struct{ prefix, tree string }
+	for queue := []dir{{"", tree}}; len(queue) > 0; queue = queue[1:] {
+		entries, err := storedTreeEntries(repoRoot, queue[0].tree)
+		if err != nil {
+			return nil, fmt.Errorf("the commit's hooks directory is not a directory git can list: %v", err)
 		}
-		meta, name, ok := strings.Cut(rec, "\t")
-		f := strings.Fields(meta)
-		if !ok || len(f) != 4 || name == "" || !gitutil.IsFullSHA(f[2]) {
-			return nil, errors.New("git ls-tree listed the hooks directory in a form it does not document")
-		}
-		size := int64(-1)
-		if f[1] == "blob" {
-			n, err := strconv.ParseInt(f[3], 10, 64)
-			if err != nil || n < 0 {
-				return nil, errors.New("git ls-tree listed a hook's size in a form it does not document")
+		for _, name := range slices.Sorted(maps.Keys(entries)) {
+			e := entries[name]
+			at := queue[0].prefix + name
+			want[at] = e
+			if len(want) > maxHookEntries {
+				return nil, fmt.Errorf("the commit's hooks directory holds more than %d entries", maxHookEntries)
 			}
-			size = n
-		}
-		want[name] = hookTreeEntry{mode: f[0], oid: f[2], size: size}
-		if len(want) > maxHookEntries {
-			return nil, fmt.Errorf("the commit's hooks directory holds more than %d entries", maxHookEntries)
+			if e.mode == "040000" {
+				queue = append(queue, dir{at + "/", e.oid})
+			}
 		}
 	}
 	return want, nil
@@ -1764,33 +1819,11 @@ func (p *hookProof) linkedDir(at, to, oid string) error {
 }
 
 // treeEntryAt is the entry a commit records at rel, slash-separated from its
-// root, as stored (gitutil.RunCappedAsStored): its mode, object and a blob's
-// size; ok is false when it records nothing there.
+// root, as stored, every tree on the way checked by git against its name
+// (storedTreeAt): its mode, object and a blob's size; ok is false when it
+// records nothing there.
 func treeEntryAt(repoRoot, commit, rel string) (hookTreeEntry, bool, error) {
-	out, err := gitutil.RunCappedAsStored(repoRoot, maxHookTreeBytes, "ls-tree", "-z", "-l", "--full-tree", commit, "--", rel)
-	if err != nil {
-		return hookTreeEntry{}, false, fmt.Errorf("git ls-tree: %v", err)
-	}
-	for _, rec := range strings.Split(out, "\x00") {
-		meta, name, ok := strings.Cut(rec, "\t")
-		if !ok || name != rel {
-			continue
-		}
-		f := strings.Fields(meta)
-		if len(f) != 4 || !gitutil.IsFullSHA(f[2]) {
-			return hookTreeEntry{}, false, errors.New("git ls-tree listed the entry in a form it does not document")
-		}
-		size := int64(-1)
-		if f[1] == "blob" {
-			n, err := strconv.ParseInt(f[3], 10, 64)
-			if err != nil || n < 0 {
-				return hookTreeEntry{}, false, errors.New("git ls-tree listed a size in a form it does not document")
-			}
-			size = n
-		}
-		return hookTreeEntry{mode: f[0], oid: f[2], size: size}, true, nil
-	}
-	return hookTreeEntry{}, false, nil
+	return storedTreeAt(repoRoot, commit, rel)
 }
 
 // provenEntry proves the entry at path is e and returns its record and, for a

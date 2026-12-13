@@ -16,8 +16,10 @@ import (
 )
 
 // TestADriveEndedByAHeldChangeSaysWhatItLeftAndHowToReleaseIt: a
-// core.sshCommand in the person's global settings changed during a lane ends
-// the drive at the config stage. Its release of what it holds is a push, so
+// core.sshCommand in the person's global settings changed during a lane
+// keeps the drive waiting until its bound, which ends it (half an hour here,
+// inside the lane's lease, since no renewal is pushed while it waits). Its
+// release of what it holds is a push, so
 // none is tried: the person is told nothing was released and why, each
 // reservation left by its record id, when its lease lapses, and that once the
 // setting is put back they release it with `abcd reserve <id> --release` or
@@ -33,7 +35,7 @@ func TestADriveEndedByAHeldChangeSaysWhatItLeftAndHowToReleaseIt(t *testing.T) {
 	landed, before := w.changedDuringTheLane(t, func() {
 		writeMode(t, global, "[core]\n\tsshCommand = /bin/true\n", 0o644)
 	})
-	res, err := RunTerminal(context.Background(), w.repo.Root(), w.bounded(t, 3*time.Hour))
+	res, err := RunTerminal(context.Background(), w.repo.Root(), w.bounded(t, 30*time.Minute))
 	w.heldStop(t, res, err, *landed, *before, "core.sshcommand")
 	said := w.said()
 	if !strings.Contains(said, "nothing this drive holds was released: releasing is a push, and the drive runs none while what the drive holds changed since it started (core.sshcommand") {

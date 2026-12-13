@@ -1083,11 +1083,13 @@ func TestABoundaryOverAChangeTheHoldReadsTakesTheNewHold(t *testing.T) {
 	})
 }
 
-// TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison: a setting of
-// git's own configuration changed after a boundary that fast-forwarded ends
-// the drive at the comparison that opens the next pass, and the fast-forward
-// to the tip origin moved to since is never made.
-func TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison(t *testing.T) {
+// TestASettingChangedBeforeABoundaryKeepsTheDriveWaitingAtTheComparison: a
+// setting of git's own configuration changed after a boundary that
+// fast-forwarded stops the drive at the comparison that opens the next pass:
+// it waits there, naming the setting, until its own end, and the
+// fast-forward to the tip origin moved to since is never made
+// (iss-2612131638030281; before it, the drive ended there refused).
+func TestASettingChangedBeforeABoundaryKeepsTheDriveWaitingAtTheComparison(t *testing.T) {
 	w, o := newFFWorld(t)
 	var tip, later string
 	reads := countHoldReads(t, nil)
@@ -1100,9 +1102,9 @@ func TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison(t *testing.T)
 			w.repo.Git("config", "filter.x.clean", "cat")
 		}
 	})
-	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "what the drive holds changed since it started") {
-		t.Fatalf("the comparison ends the drive: %+v\n%s", r, w.said())
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if said := w.said(); err != nil || res.Ended != TerminalWaited || !strings.Contains(said, "what the drive holds changed since it started (filter.x.clean") {
+		t.Fatalf("the drive waits at the comparison, naming the setting: %+v %v\n%s", res, err, said)
 	}
 	headIs(t, w.repo, tip, "the first boundary fast-forwarded and no later one did")
 	if *reads != 1 || w.count(movedLine(later, 1)) != 0 {
@@ -1110,11 +1112,13 @@ func TestASettingChangedBeforeABoundaryEndsTheDriveAtTheComparison(t *testing.T)
 	}
 }
 
-// TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive: a hook
-// outside the tree, which no commit of the default branch changes, that
-// differs when the hold is read again ends the drive with the refusal of a
-// held value that changed, saying the checkout was fast-forwarded.
-func TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive(t *testing.T) {
+// TestAHookOutsideTheTreeThatDiffersAtTheNewReadingKeepsTheDriveWaiting: a
+// hook outside the tree, which no commit of the default branch changes, that
+// differs when the hold is read again is not taken: the drive keeps its old
+// hold, says the checkout was fast-forwarded and what changed, and waits,
+// opening no lane, until its own end (iss-2612131638030281; before it, the
+// drive ended with the refusal of a held value that changed).
+func TestAHookOutsideTheTreeThatDiffersAtTheNewReadingKeepsTheDriveWaiting(t *testing.T) {
 	w, o := newFFWorld(t)
 	outside := filepath.Join(t.TempDir(), "hooks")
 	if err := os.MkdirAll(outside, 0o755); err != nil {
@@ -1129,34 +1133,28 @@ func TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive(t *testing.T)
 			writeMode(t, filepath.Join(outside, "pre-commit"), hookV2, 0o755)
 		}
 	}
-	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	r := mustRefusal(t, err)
-	for _, want := range []string{"once it fast-forwarded the checkout to " + tip[:12], "what the drive holds changed since it started", "pre-commit"} {
-		if !strings.Contains(r.Reason, want) {
-			t.Fatalf("the refusal names %q: %+v\n%s", want, r, w.said())
-		}
-	}
-	if !strings.Contains(r.Remedy, "the drive had fast-forwarded the checkout to "+tip[:12]) {
-		t.Fatalf("the remedy says the checkout moved: %+v", r)
-	}
-	if len(w.lanesSeen()) != 1 {
-		t.Fatalf("no lane opens after the refusal: %v", w.lanesSeen())
-	}
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	w.heldChangedAfterMove(res, err, tip, "pre-commit")
 }
 
-// heldChangedAfterMove fails the test unless err is the refusal of a held
-// value that changed, made once the boundary fast-forwarded the checkout to
-// tip, naming want, with no lane opened after it.
-func (w *ffWorld) heldChangedAfterMove(err error, tip, want string) {
+// heldChangedAfterMove fails the test unless the drive, once the boundary
+// fast-forwarded the checkout to tip and found a held value changed beyond
+// the move, kept its old hold and waited on the change, naming want, until
+// its own end, with no refusal and no lane opened after it
+// (iss-2612131638030281: a held change no longer ends the drive).
+func (w *ffWorld) heldChangedAfterMove(res TerminalResult, err error, tip, want string) {
 	w.t.Helper()
-	r := mustRefusal(w.t, err)
-	for _, s := range []string{"once it fast-forwarded the checkout to " + tip[:12], "what the drive holds changed since it started", want} {
-		if !strings.Contains(r.Reason, s) {
-			w.t.Fatalf("the refusal names %q: %+v\n%s", s, r, w.said())
+	said := w.said()
+	if err != nil || res.Ended != TerminalWaited {
+		w.t.Fatalf("the drive waits on the change until its own end: %+v %v\n%s", res, err, said)
+	}
+	for _, s := range []string{"once it fast-forwarded the checkout to " + tip[:12], "what the drive holds changed since it started", want, "the drive waits and looks again"} {
+		if !strings.Contains(said, s) {
+			w.t.Fatalf("the drive says %q:\n%s", s, said)
 		}
 	}
 	if len(w.lanesSeen()) != 1 {
-		w.t.Fatalf("no lane opens after the refusal: %v", w.lanesSeen())
+		w.t.Fatalf("no lane opens while the drive waits on the change: %v", w.lanesSeen())
 	}
 }
 
@@ -1180,8 +1178,8 @@ func TestAPathTheRangeExcusedStandsAsTheTipHoldsIt(t *testing.T) {
 				w.repo.Write("held.attributes", "* text eol=crlf\n")
 			}
 		}
-		_, err := RunTerminal(context.Background(), w.repo.Root(), o)
-		w.heldChangedAfterMove(err, tip, "held.attributes")
+		res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+		w.heldChangedAfterMove(res, err, tip, "held.attributes")
 	})
 }
 
@@ -1220,8 +1218,8 @@ func TestALinkTheRangePointsElsewhereIsTakenOnlyWithWhereItPoints(t *testing.T) 
 		peer.Git("push", "-q", "origin", "main")
 		tip = peer.Git("rev-parse", "main")
 	})
-	_, err := RunTerminal(context.Background(), w.repo.Root(), o)
-	w.heldChangedAfterMove(err, tip, ".cache/x.attrs")
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	w.heldChangedAfterMove(res, err, tip, ".cache/x.attrs")
 }
 
 // boundaryRefused fails the test unless err is the refusal of the hold read
@@ -1790,7 +1788,11 @@ func TestARunParkedOnItsPullRequestKeepsItsTripwireOverTheBoundary(t *testing.T)
 			t.Fatalf("the parked run's next step is refused over info/attributes alone: %+v", r)
 		}
 	})
-	t.Run("nor a hook file the range does not change", func(t *testing.T) {
+	// A hook file the range does not change, put back as the tip holds it
+	// before the drive starts, is brought up by the start itself, which
+	// brings every run it holds up to the tip it proved (rebaseHeld,
+	// iss-2612131638030281), so the run is not refused over it.
+	t.Run("a hook file the range does not change, as the start proved it", func(t *testing.T) {
 		repo, bare, _ := hookedOrigin(t)
 		hook := filepath.Join(repo.Root(), ".githooks", "pre-commit")
 		writeMode(t, hook, "#!/bin/sh\n# as the run recorded it\nexit 0\n", 0o755)
@@ -1802,9 +1804,8 @@ func TestARunParkedOnItsPullRequestKeepsItsTripwireOverTheBoundary(t *testing.T)
 		}
 		repo.Git("checkout", "--", ".githooks/pre-commit")
 		boundary(t, repo, bare)
-		r := mustRefusal(t, configTripwire(repo.Root(), runID))
-		if !strings.Contains(r.Reason, "pre-commit") || strings.Contains(r.Reason, "common.sh") {
-			t.Fatalf("the parked run's next step is refused over the hook the range does not change alone: %+v", r)
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("the parked run's next step: %v", err)
 		}
 	})
 	t.Run("and nothing else", func(t *testing.T) {
