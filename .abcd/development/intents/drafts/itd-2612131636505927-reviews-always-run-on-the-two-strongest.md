@@ -5,9 +5,9 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: [itd-2611101419006280, itd-2610240922461281]
+builds_on: [itd-2611101419006280, itd-2610240922461281, itd-2612100728152309]
 refines: [itd-2611150636483483]
-related_intents: [itd-2612100728152309, itd-2612100707088457]
+related_intents: [itd-2612100707088457]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -32,20 +32,20 @@ production_mode: hand-written
 
 - The classes and their order are those of `models.classes` (itd-2611101419006280); the rule speaks of classes, and the models behind them are the person's map.
 - The offer needs the builder to be launched at a class. The implementer is launched with no class today; giving it one is step 2 of itd-2612100728152309, which this intent depends on and does not duplicate.
-- Where the self-review rule is on (dcn-2612100550191154; abcd's own repository turns it on), a reviewer whose model wrote the change is moved to another class, so with the builder at top the top seat today goes to default (dcn-2612100540285995). What the top seat does then is open question 6; until it is settled, the rule this intent guarantees is that the research review runs above a builder at top, and that no review is moved below the builder's class by this intent.
+- The refusal of a review by the model that wrote the change is fixed and applies in every repository today; it becomes a repository setting only once itd-2612100550191217 ships (dcn-2612100550191154). Under it a reviewer whose model wrote the change is moved to another class, so with the builder at top the top seat today goes to default (dcn-2612100540285995). What the top seat does then is open question 6; until it is settled, the rule this intent guarantees is that the research review runs above a builder at top, and that no review is moved below the builder's class by this intent.
 - The offer is made only where a person can answer it, and is never taken for them; with no answer the run waits as it does today. How it reaches a person who is away is open question 3.
 - The review set and the offer's setting are read from the person's own machine layer, as the class map is. Whether a repository may still lower the review classes, as point 3 of adr-2612100728170293 allows on a spending route, is open question 5.
-- The offer helps only where the top class still has budget when the research class does not: a plan that counts classes apart, or two providers. Where one usage window covers every class (itd-2611101419006280's scope conditions), the run waits as it does today and makes no offer.
+- The offer helps only where the top class still has budget when the research class does not. That is observed, never assumed from the plan's type: on 10 December research was out of credit while top went on building and reviewing (dcn-2612100540285995), though itd-2611101419006280 expects a subscription's classes to share one window. Where top is found refused together with research, the run waits as it does today and makes no offer.
 - The rule acts on reviews abcd launches at a class through a runner; a review a host session runs is only asked for a class.
 
 ## Acceptance Criteria
 
 - **Given** a run on a machine whose review set is the research and top classes and a lane built at default, **when** the lane's work is reviewed, **then** one review runs at research and one at top, and the record names each reviewer's class and model.
-- **Given** a lane built at top with the self-review rule on, **when** the lane's work is reviewed, **then** the research review runs, and the top seat is handled as open question 6 decides, the record saying which.
+- **Given** a lane built at top, under the refusal of a review by the model that wrote the change, **when** the lane's work is reviewed, **then** the research review runs, and the top seat is handled as open question 6 decides, the record saying which.
 - **Given** a run whose research class is found exhausted, **when** a lane's builder is next due, **then** the run says in one line that research is out and offers to lower the builder from top to default, and nothing changes until the person answers.
 - **Given** the person takes the offer, **when** the builder next runs, **then** it runs at default, the review at top goes on, and the run's record, the receipt and the commit trailer each name the class asked for and the model that ran.
 - **Given** the person leaves the offer, or nobody answers it, **when** the builder is due, **then** the builder stays at its class and the run waits for research as it does today, saying so in one line.
-- **Given** a provider whose one usage window covers every class, **when** research is found exhausted, **then** no offer is made and the run waits as it does today, saying why in one line.
+- **Given** research found exhausted and top found refused in the same window, **when** the builder is next due, **then** no offer is made and the run waits as it does today, saying why in one line.
 - **Given** research exhausted, **when** a review is due, **then** no review runs below top: the review is never moved to default or small.
 - **Given** a builder lowered by the offer and research available again, **when** the builder is next due, **then** it runs at its own class, and the record says the lowering has ended.
 
@@ -56,13 +56,13 @@ production_mode: hand-written
 3. **How the offer is put when nobody is at the terminal.** A queued step under away mode, a standing answer the person sets ahead of time, or neither.
 4. **How a reviewer the person routes to a model outside the class map** (itd-2612100707088457) meets the rule.
 5. **Whether a repository may lower the review classes below the two strongest** for a person who set this rule. Point 3 of adr-2612100728170293 lets a repository's `review.reviewers` lower a class on a spending route; keeping the two-class rule whole would amend that point, and leaving it lets a repository weaken a review the person asked for.
-6. **What the top seat does when the builder is at top and the self-review rule is on.** It may go to default as today (the review set then holds a review below the build), wait for another top-class model, or the builder's own class may be default whenever research is available, so the top review never meets its own work.
+6. **What the top seat does when the builder is at top.** It may go to default as today while research runs (the review set then holds a review below the build; never while research is out, when no review runs below top), wait for another top-class model, or the builder's own class may be default whenever research is available, so the top review never meets its own work.
 
 ## Typed Links
 
 - refines: itd-2611150636483483 (fallback to a smaller model when a budget is exhausted): this intent settles that no review role falls back, and lowers the builder by offer instead (dcn-2612131637299397).
-- builds_on: itd-2611101419006280 (the class map and its order) and itd-2610240922461281 (how many models review).
-- related: itd-2612100728152309 (each role on any route and class), itd-2612100707088457 (reviewers on a harness-less model).
+- builds_on: itd-2611101419006280 (the class map and its order), itd-2610240922461281 (how many models review) and itd-2612100728152309 (a class per role, the implementer included).
+- related: itd-2612100707088457 (reviewers on a harness-less model).
 
 ## Audit Notes
 
