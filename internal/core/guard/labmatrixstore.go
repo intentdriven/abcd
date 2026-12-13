@@ -677,10 +677,11 @@ var heredocReaders = map[string]bool{
 // spelled out, standing last, and nothing else that could change where the
 // output goes: no quote, backslash, comment, parenthesis, brace, `&`,
 // backtick, pipe, `;`, `<` or descriptor number. The target alone may be one
-// double-quoted word, and may hold `${NAME}`, where it holds nothing but
-// names, letters, digits and `/._-` (plainTarget). It fails closed: any other
-// form reads as false. cat's own output then goes to that file and to no
-// other command.
+// double-quoted word, and may hold `$NAME` and `${NAME}`, where it holds
+// nothing but those, a leading `~/`, letters, digits and the plain file-name
+// bytes `/._-+@:,=%`, as plainTarget reads them (`=` not first, `:` not
+// straight after a `$NAME`). It fails closed: any other form reads as false.
+// cat's own output then goes to that file and to no other command.
 func heredocToFile(text string, start, i, next int) bool {
 	eol := strings.IndexByte(text[next:], '\n')
 	if eol < 0 {
