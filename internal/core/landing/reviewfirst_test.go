@@ -1,7 +1,12 @@
 package landing
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // TestAutoAsksForTheReviewPairBeforeThePush (iss-2612130843513687): in auto
@@ -82,5 +87,78 @@ func TestTheReviewIsNotAskedForBeforeThePushWhereTheGateWouldNotAskForIt(t *test
 			t.Fatal(err)
 		}
 		wantLeft(t, f, step(t, res, "enqueue"), "no review receipt names")
+	})
+}
+
+// olderPR is a pull request from feat/x into base, open at the default
+// branch's head, which the push moves on.
+func olderPR(f *fixture, base string) string {
+	return `[{"number":7,"url":"https://example.com/o/r/pull/7","isCrossRepository":false,"headRefOid":"` +
+		f.repo.Git("rev-parse", "main") + `","baseRefName":"` + base + `"}]`
+}
+
+// landsUnrefused lands f and holds that the head was pushed with no refusal
+// for a missing review receipt, returning the result.
+func landsUnrefused(t *testing.T, f *fixture, o Options) Result {
+	t.Helper()
+	res, err := f.land(o)
+	if err != nil && strings.Contains(err.Error(), "abcd land --record-review <return>") {
+		t.Fatalf("refused before the push for want of a receipt: %v", err)
+	}
+	if f.onOrigin(res.Branch) != f.head() {
+		t.Fatalf("the head was not pushed (err %v, steps %+v)", err, res.Steps)
+	}
+	return res
+}
+
+// TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks: each case the
+// merge gate decides without a review receipt, or cannot read one in, is
+// pushed and left to the enqueue step as before: a person's own machine-wide auto, a head
+// that changes the facilitator.mode line, receipts that cannot be read and a
+// drive lane's worktree.
+func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
+	t.Run("a person's own machine-wide auto", func(t *testing.T) {
+		f := newFixture(t, queueRuleset)
+		t.Setenv("HOME", f.home)
+		dir := abcdhome.Path(f.home)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(autoConfig), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f.forge.prs = olderPR(f, "main")
+		landsUnrefused(t, f, f.options())
+	})
+	t.Run("a head that changes the facilitator.mode line", func(t *testing.T) {
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		f.repo.Write(".abcd/config.json", humanConfig)
+		f.repo.Commit("the branch says human")
+		f.forge.prs = olderPR(f, "main")
+		landsUnrefused(t, f, f.options())
+	})
+	t.Run("receipts the gate cannot judge", func(t *testing.T) {
+		// A delta resting on a base git cannot answer for: the gate reads
+		// it as unread, never as a refusal of the head.
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		const base = "0123456789abcdef0123456789abcdef01234567"
+		writeReceiptAt(t, f.repo.Root(), base, fullPairBody(base), 0o600)
+		writeReceiptAt(t, f.repo.Root(), f.head(), `{"commit":"`+f.head()+`","verdict_rule":2,"delta":{"base":"`+base+`"},"reviews":[{"name":"a","verdict":"SHIP","sha256":"x"},{"name":"b","verdict":"APPROVE","sha256":"y"}]}`, 0o600)
+		f.forge.prs = olderPR(f, "main")
+		landsUnrefused(t, f, f.options())
+	})
+	t.Run("a drive lane's worktree", func(t *testing.T) {
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		lane := filepath.Join(t.TempDir(), driveLaneDir)
+		f.repo.Git("worktree", "add", "-q", "-b", "lane/x", lane, "feat/x")
+		f.forge.prs = olderPR(f, "main")
+		f.forge.head = f.head()
+		res, err := Land(lane, f.options())
+		if err != nil && strings.Contains(err.Error(), "abcd land --record-review <return>") {
+			t.Fatalf("refused before the push for want of a receipt: %v", err)
+		}
+		if f.onOrigin("lane/x") != f.head() {
+			t.Fatalf("the lane's head was not pushed (err %v, steps %+v)", err, res.Steps)
+		}
 	})
 }
