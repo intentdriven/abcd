@@ -1057,11 +1057,14 @@ func (w *lineWalk) before(k int) func(int) bool {
 // archive's members, find's actions, xargs's input), or any other but
 // readsOnly with a word that can name it (namesFile). A command that names
 // none of them (`git pull`, `npm ci`) writes none of them. A shell whose
-// string the command at k comes from (`bash -c '…'`, at any depth) is not
-// read as one of writesUnnamed: it runs that string once, and what the
-// string writes before k is its own commands', each read here as one of the
-// line's. Its redirections are still read, since they open their files
-// before the string runs.
+// string the command at k comes from, at any depth, is not read as one of
+// writesUnnamed when it is that command's whole program (plainStringShell):
+// such a shell runs the string once and runs no file before it, so what it
+// writes before k is what the string's own commands write, each read here
+// as one of the line's. Its redirections are still read, since they open
+// their files before the string runs. Any other shell carrying the string
+// (one xargs runs, one with an assignment or a startup file, or any on a
+// line that can set startupNames before k) is counted as before.
 func (w *lineWalk) writesBefore(k int, files []string) bool {
 	names := map[string]bool{}
 	for _, f := range files {
@@ -1073,7 +1076,9 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 	}
 	pick := w.before(k)
 	carriers := map[int]bool{}
-	if k >= 0 && k < len(w.segs) {
+	// A line that can set a startup file's name before k hands it to the
+	// shell that runs the string, which runs it first.
+	if k >= 0 && k < len(w.segs) && !setsNames(w.segs, pick, startupNames) {
 		for c := w.segs[k].carrier; c > 0 && c <= len(w.segs) && !carriers[c-1]; c = w.segs[c-1].carrier {
 			carriers[c-1] = true
 		}
@@ -1102,7 +1107,7 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 				return true
 			}
 			base := strings.ToLower(path.Base(tok))
-			if carriers[j] && stringShells[base] {
+			if carriers[j] && a.idx == 0 && plainStringShell(s) {
 				continue
 			}
 			if writesUnnamed[base] {
@@ -1173,8 +1178,51 @@ var writesUnnamed = map[string]bool{
 }
 
 // stringShells are the shells of writesUnnamed that run a string they are
-// handed (`-c`) once, so the string's commands are what they write.
+// handed (`-c`).
 var stringShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
+
+// startupNames are the variables that name a file a shell runs before the
+// string it is handed: bash's BASH_ENV, sh's and ksh's ENV, and the folder
+// zsh reads .zshenv from (ZDOTDIR, or HOME without it).
+var startupNames = map[string]bool{"BASH_ENV": true, "ENV": true, "ZDOTDIR": true, "HOME": true}
+
+// plainShellFlags are the option letters plainStringShell lets stand with
+// `-c`: errexit, nounset, xtrace, verbose, noexec, and noglob (bash) or
+// NO_RCS (zsh). None makes the shell read a startup file or its input.
+const plainShellFlags = "euxvnf"
+
+// plainStringShell reports whether s is one of stringShells running the
+// string it is handed and nothing first: the segment's own and only
+// program, with no assignment or wrapper before it, only plainShellFlags
+// before the string (in one or more words, `-c` among them), and after the
+// string at most one fixed word, the name it gives $0.
+func plainStringShell(s segment) bool {
+	sites := arrivalsOf(s)
+	t := s.tokens
+	if len(sites) != 1 || sites[0].idx != 0 || len(t) < 3 || !stringShells[strings.ToLower(path.Base(t[0]))] {
+		return false
+	}
+	i, c := 1, false
+	for ; i < len(t) && len(t[i]) > 1 && t[i][0] == '-'; i++ {
+		for _, r := range t[i][1:] {
+			switch {
+			case r == 'c':
+				c = true
+			case !strings.ContainsRune(plainShellFlags, r):
+				return false
+			}
+		}
+	}
+	if !c || i >= len(t) || len(t)-i > 2 {
+		return false
+	}
+	for j := 1; j < len(t); j++ {
+		if j != i && (isUnknown(t[j]) || strings.ContainsRune(t[j], varMark) || s.globAt(j)) {
+			return false
+		}
+	}
+	return true
+}
 
 // cdpathSearched reports whether a reading of the cd c enters a relative
 // operand both shells search through CDPATH: one that is not absolute and

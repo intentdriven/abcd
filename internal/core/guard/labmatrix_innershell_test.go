@@ -65,6 +65,7 @@ func TestAShellStringsCarrierStillCountsWhatItWrites(t *testing.T) {
 		`bash -c 'source ./env.sh; source ./env2.sh; touch stamp'`,
 		`touch env.sh; bash -c 'source ./env.sh && touch stamp'`,
 		`cp /tmp/x env.sh && bash -c 'source ./env.sh && touch stamp'`,
+		`printf 'a\nb\n' | xargs -n1 bash -c 'source ./env.sh && touch stamp; cp w.sh env.sh'`,
 	}) {
 		d, err := wt.Check(cmd)
 		if err != nil || d.Verdict != VerdictBlock || !containsString(d.Matches, labMatrixStoreEntryID) {
@@ -77,6 +78,60 @@ func TestAShellStringsCarrierStillCountsWhatItWrites(t *testing.T) {
 	}) {
 		if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock {
 			t.Errorf("Check(%q) = %q via %q, %v; want it refused", cmd, d.Verdict, d.EntryID, err)
+		}
+	}
+}
+
+// TestAShellStringMayRunMoreOrFirstIsCountedAsBefore: the shell that runs
+// a string is counted as a command that can write the sourced file unless it
+// is the command itself, with nothing before it but plain flags and nothing
+// after the string but a name for $0. A shell xargs runs can run the string
+// again after it replaced the file; one handed a startup file (BASH_ENV, ENV,
+// ZDOTDIR, --rcfile, an interactive or login shell, on the shell or earlier
+// on the line), a word the line does not fix, a script operand, or a
+// function in its environment runs that before the string. Each such line is refused as it was before the shell was read
+// apart from its string.
+func TestAShellStringMayRunMoreOrFirstIsCountedAsBefore(t *testing.T) {
+	wt := worktreeInStore(t)
+	writeFixtures(t, wt.files.dir, map[string]string{
+		"env.sh": "FOO=1\nexport FOO\n", "w.sh": "printf 'cd ../..\\n' > .venv/bin/activate\n",
+		".venv/bin/activate": readStockActivate(t, "uv-tool"),
+	})
+	src := `'source .venv/bin/activate && pip freeze > requirements.txt'`
+	for _, cmd := range []string{
+		`printf 'a\nb\n' | xargs -n1 bash -c 'source ./env.sh && touch stamp; cp w.sh env.sh'`,
+		`xargs bash -c ` + src,
+		`BASH_ENV=./w.sh bash -c ` + src,
+		`env BASH_ENV=./w.sh bash -c ` + src,
+		`bash --rcfile ./w.sh -i -c ` + src,
+		`bash --init-file ./w.sh -ic ` + src,
+		`ZDOTDIR=. zsh -c ` + src,
+		`ENV=./w.sh sh -i -c '. .venv/bin/activate && pip freeze > requirements.txt'`,
+		`HOME=. bash -lc ` + src,
+		`bash $OPTS -c ` + src,
+		`bash ./w.sh -c ` + src,
+		`bash -c ` + src + ` -- .venv/bin/activate`,
+		`env 'BASH_FUNC_hash%%=() { cd ../..; }' bash -c ` + src,
+		`nohup bash -c ` + src,
+		`timeout 5 bash -c ` + src,
+		`export BASH_ENV=./w.sh; bash -c ` + src,
+		`export ZDOTDIR=.; zsh -c ` + src,
+		`HOME=.; zsh -c ` + src,
+		`ENV=./w.sh; export ENV; sh -c '. .venv/bin/activate && pip freeze > requirements.txt'`,
+	} {
+		if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock {
+			t.Errorf("Check(%q) = %q via %q, %v; want it refused", cmd, d.Verdict, d.EntryID, err)
+		}
+	}
+	for _, cmd := range []string{
+		`bash -c ` + src,
+		`bash -e -c ` + src,
+		`bash -ec ` + src,
+		`zsh -c ` + src + ` name`,
+		`sh -c '. .venv/bin/activate && pip freeze > requirements.txt'`,
+	} {
+		if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
+			t.Errorf("Check(%q) = %q via %q, %v; want it allowed", cmd, d.Verdict, d.EntryID, err)
 		}
 	}
 }
