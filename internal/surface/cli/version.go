@@ -217,7 +217,7 @@ func runReleaseCheck(currentVersion string) *checkResult {
 	} else {
 		// A newer release is offered only once its plugin catalogue names
 		// it, as abcd update offers it (iss-2612131157019899).
-		if h := catalogueHold(exp.Revision, false); h != nil {
+		if h := holdFor(exp.Revision, false, update.NextStep(resolveUpdateTarget()), ""); h != nil {
 			res.state = checkHeld
 			res.Hold = h
 			res.Verdict = "update held: " + h.Summary + "; " + h.Detail

@@ -34,7 +34,28 @@ type Hold struct {
 	Names   string `json:"names,omitempty"`
 	Summary string `json:"summary"`
 	Detail  string `json:"detail"`
-	Remedy  string `json:"remedy"`
+	// Wait is what the release waits on, as a clause the remedy opens with:
+	// "once <catalogue> names <release>".
+	Wait string `json:"wait"`
+	// Remedy is the way on: SetRemedy composes it from Wait and the next step
+	// for the install's shape.
+	Remedy string `json:"remedy"`
+}
+
+// SetRemedy composes the hold's remedy from what the run left undone (done,
+// "" when it says nothing, as under --check), why a catalogue lags when it
+// lags, what the release waits on, and next, the step for this install's shape
+// (NextStep).
+func (h *Hold) SetRemedy(next, done string) {
+	var parts []string
+	if done != "" {
+		parts = append(parts, done)
+	}
+	if h.Shape == HoldCatalogueBehind {
+		parts = append(parts, "the catalogue is repointed on its own pull request after a release publishes")
+	}
+	parts = append(parts, h.Wait+", "+next)
+	h.Remedy = strings.Join(parts, "; ")
 }
 
 // The three shapes of a hold.
@@ -117,15 +138,14 @@ func (u *Updater) catalogueHold(c hostCatalogue, tag string, named bool) *Hold {
 		case names == "":
 			still = "an archive that is not " + tag + "'s (" + pin.URL + ")"
 		}
-		return &Hold{
+		return finished(&Hold{
 			Shape:   HoldCatalogueBehind,
 			Source:  src,
 			Names:   names,
 			Summary: tag + " is out, but its plugin catalogue is not yet",
 			Detail:  "the " + c.plugin + " entry in " + c.path + " on the default branch still names " + still,
-			Remedy: "nothing was installed; the catalogue is repointed on its own pull request after a release publishes; " +
-				"run `abcd update` again once " + c.path + " names " + tag,
-		}
+			Wait:    "once " + c.path + " names " + tag,
+		})
 	}
 	sums, found, err := u.fetchChecksums(tag)
 	if err != nil {
@@ -136,15 +156,15 @@ func (u *Updater) catalogueHold(c hostCatalogue, tag string, named bool) *Hold {
 		want = sums[archive]
 	}
 	if want != "" && !strings.EqualFold(pin.SHA256, want) {
-		return &Hold{
+		return finished(&Hold{
 			Shape:   HoldCatalogueMismatch,
 			Source:  src,
 			Names:   tag,
 			Summary: tag + " is out, but its plugin catalogue does not match it",
 			Detail: "the " + c.plugin + " entry in " + c.path + " names " + tag + "'s archive with sha256 " + pin.SHA256 +
 				", where the release's checksums.txt names " + want,
-			Remedy: "nothing was installed; run `abcd update` again once " + c.path + " names " + tag + "'s checksum",
-		}
+			Wait: "once " + c.path + " names " + tag + "'s checksum",
+		})
 	}
 	return nil
 }
@@ -193,13 +213,20 @@ func (u *Updater) readCataloguePin(src, plugin string) (cataloguePin, error) {
 }
 
 func unreadableHold(tag, src string, err error) *Hold {
-	return &Hold{
+	return finished(&Hold{
 		Shape:   HoldCatalogueUnreadable,
 		Source:  src,
 		Summary: tag + " is out, but its plugin catalogue could not be read",
 		Detail:  err.Error() + "; nothing proves the catalogue names " + tag,
-		Remedy:  "nothing was installed; run `abcd update` again once the catalogue can be read",
-	}
+		Wait:    "once the catalogue can be read",
+	})
+}
+
+// finished gives h the remedy a caller that says nothing else gets: the wait
+// and the update verb. A front door composes its own with SetRemedy.
+func finished(h *Hold) *Hold {
+	h.SetRemedy("run `abcd update`", "")
+	return h
 }
 
 // catalogueDownload is the catalogue read's own download over dl's transport:

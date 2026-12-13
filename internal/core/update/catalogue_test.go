@@ -152,3 +152,18 @@ func TestCatalogueAheadOfANamedReleaseHoldsNothing(t *testing.T) {
 		t.Error("a bare update to a release its catalogue does not name was offered")
 	}
 }
+
+// TestHoldRemedyNamesTheWayOn: the remedy is the wait and the install's own
+// next step, after what the run left undone when it says so; a behind hold
+// says why the catalogue lags.
+func TestHoldRemedyNamesTheWayOn(t *testing.T) {
+	behind := &Hold{Shape: HoldCatalogueBehind, Wait: "once x names v0.19.0"}
+	behind.SetRemedy("take a plugin update in the host", "nothing was installed")
+	if want := "nothing was installed; the catalogue is repointed on its own pull request after a release publishes; once x names v0.19.0, take a plugin update in the host"; behind.Remedy != want {
+		t.Errorf("remedy = %q, want %q", behind.Remedy, want)
+	}
+	behind.SetRemedy("run `abcd update`", "")
+	if strings.HasPrefix(behind.Remedy, "nothing") || !strings.HasSuffix(behind.Remedy, "once x names v0.19.0, run `abcd update`") {
+		t.Errorf("remedy with nothing undone = %q", behind.Remedy)
+	}
+}

@@ -39,7 +39,7 @@ func heldBehind() *update.Hold {
 		Names:   "v0.18.3",
 		Summary: "v0.19.0 is out, but its plugin catalogue is not yet",
 		Detail:  "the abcd entry in .claude-plugin/marketplace.json on the default branch still names v0.18.3",
-		Remedy:  "run `abcd update` again once the catalogue names v0.19.0",
+		Wait:    "once .claude-plugin/marketplace.json names v0.19.0",
 	}
 }
 
@@ -48,7 +48,7 @@ func heldUnreadable() *update.Hold {
 		Shape:   update.HoldCatalogueUnreadable,
 		Summary: "v0.19.0 is out, but its plugin catalogue could not be read",
 		Detail:  "reading .claude-plugin/marketplace.json on the default branch: not found",
-		Remedy:  "run `abcd update` again once the catalogue can be read",
+		Wait:    "once the catalogue can be read",
 	}
 }
 
@@ -57,7 +57,7 @@ func heldMismatch() *update.Hold {
 		Shape:   update.HoldCatalogueMismatch,
 		Summary: "v0.19.0 is out, but its plugin catalogue does not match it",
 		Detail:  "the abcd entry names v0.19.0's archive with sha256 22, where the release's checksums.txt names 11",
-		Remedy:  "run `abcd update` again once the catalogue names v0.19.0's checksum",
+		Wait:    "once .claude-plugin/marketplace.json names v0.19.0's checksum",
 	}
 }
 
@@ -135,11 +135,11 @@ func TestUpdateOfferedWhenTheCatalogueNamesTheRelease(t *testing.T) {
 func TestUpdateHeldWhileTheCatalogueLags(t *testing.T) {
 	for name, tc := range map[string]struct {
 		hold *update.Hold
-		says string
+		says []string
 	}{
-		"behind":     {heldBehind(), "still names v0.18.3"},
-		"unreadable": {heldUnreadable(), "could not be read"},
-		"mismatch":   {heldMismatch(), "does not match it"},
+		"behind":     {heldBehind(), []string{"still names v0.18.3", "once .claude-plugin/marketplace.json names v0.19.0, run `abcd update`"}},
+		"unreadable": {heldUnreadable(), []string{"could not be read", "once the catalogue can be read, run `abcd update`"}},
+		"mismatch":   {heldMismatch(), []string{"does not match it", "names v0.19.0's checksum, run `abcd update`"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			standCatalogue(t, tc.hold)
@@ -155,7 +155,7 @@ func TestUpdateHeldWhileTheCatalogueLags(t *testing.T) {
 				t.Errorf("a held update was offered:\n%s", stderr)
 			}
 			flat := strings.Join(strings.Fields(stdout), " ")
-			for _, want := range []string{"Held: " + tc.hold.Summary, tc.says, tc.hold.Remedy} {
+			for _, want := range append([]string{"Held: " + tc.hold.Summary, "nothing was installed;"}, tc.says...) {
 				if !strings.Contains(flat, want) {
 					t.Errorf("stdout does not say %q:\n%s", want, stdout)
 				}
@@ -218,13 +218,16 @@ func TestUpdateCheckReportsTheHold(t *testing.T) {
 
 	out := string(runCLI(t, "update", "--check"))
 	flat := strings.Join(strings.Fields(out), " ")
-	for _, want := range []string{"Held: v0.19.0 is out, but its plugin catalogue is not yet", "still names v0.18.3", "run `abcd update` again once the catalogue names v0.19.0"} {
+	for _, want := range []string{"Held: v0.19.0 is out, but its plugin catalogue is not yet", "still names v0.18.3", "once .claude-plugin/marketplace.json names v0.19.0, run `abcd update`"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("--check does not say %q:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "Update available") {
 		t.Errorf("--check offered a held update:\n%s", out)
+	}
+	if strings.Contains(out, "nothing was installed") {
+		t.Errorf("--check, which installs nothing by its nature, says nothing was installed:\n%s", out)
 	}
 
 	var got struct {
@@ -245,5 +248,29 @@ func TestUpdateCheckReportsTheHold(t *testing.T) {
 	}
 	if strings.Join(*calls, ",") != "v0.19.0,v0.19.0" {
 		t.Errorf("catalogue checks = %v, want one per check", *calls)
+	}
+}
+
+// TestUpdateCheckHoldNamesTheInstallsNextStep: the way on is the next step
+// for this install's shape, as the check names it when nothing holds.
+func TestUpdateCheckHoldNamesTheInstallsNextStep(t *testing.T) {
+	var fetches int32
+	origFetcher := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.19.0"} }
+	origVersion := core.Version
+	core.Version = "v0.18.3"
+	origResolve := resolveUpdateTarget
+	resolveUpdateTarget = func() ahoy.UpdateTarget {
+		return ahoy.UpdateTarget{Path: "/x/abcd", Kind: ahoy.UpdateTargetPluginRoot}
+	}
+	t.Cleanup(func() {
+		newReleaseFetcher = origFetcher
+		core.Version = origVersion
+		resolveUpdateTarget = origResolve
+	})
+	standCatalogue(t, heldBehind())
+	flat := strings.Join(strings.Fields(string(runCLI(t, "update", "--check"))), " ")
+	if !strings.Contains(flat, "names v0.19.0, take a plugin update in the host") {
+		t.Errorf("a plugin-root install is not pointed at the host's plugin update:\n%s", flat)
 	}
 }

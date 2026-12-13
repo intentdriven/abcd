@@ -35,6 +35,17 @@ var newUpdater = func() updater { return update.NewGitHubUpdater() }
 // (iss-2612131157019899). A variable so tests stand in for the network.
 var catalogueHold = update.CatalogueHold
 
+// holdFor is the catalogue's hold on tag, with its remedy naming next, the
+// step for this install's shape, after done, what the run left undone ("" for
+// a run that does nothing by its nature, as --check); nil when nothing holds.
+func holdFor(tag string, named bool, next, done string) *update.Hold {
+	h := catalogueHold(tag, named)
+	if h != nil {
+		h.SetRemedy(next, done)
+	}
+	return h
+}
+
 // ahoyReleaseProvenance is the build-provenance check `ahoy install` hands
 // core for promoting the plugin's cached release binary to the PATH copy
 // (iss-2610120617515834): abcd update's own in-process check, so both verbs
@@ -194,7 +205,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// host's plugin update installs the previous release, and the
 				// binary and the plugin would part. Held installs nothing and
 				// exits 0, as an up-to-date run does (iss-2612131157019899).
-				if h := catalogueHold(tag, requested != ""); h != nil {
+				if h := holdFor(tag, requested != "", update.NextStep(tgt), "nothing was installed"); h != nil {
 					rep.Action, rep.Hold = update.ActionHeld, h
 					res.Report = rep
 					renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
