@@ -1,8 +1,10 @@
 // Command precheck-audits runs, in every package `make precheck` does not
-// already cover, the tests that audit the committed tree, so that a lane meets
-// them in minutes rather than most of an hour into a preflight
-// (iss-2611061656036069, iss-2610230048490215). There is no list of tests to
-// keep: a new audit is chosen by what it does.
+// already cover, the tests that audit the committed tree, so that they fail
+// before a preflight is queued, or early in one, rather than most of an hour
+// into it (iss-2611061656036069, iss-2610230048490215). Gated, precheck takes
+// about half an hour on an idle machine (dcn-2612132142279984), so a drive lane
+// runs make precheck-gates and its own packages' narrow tests instead. There is
+// no list of tests to keep: a new audit is chosen by what it does.
 //
 // A test is an audit here by testreuse.Audits: it reaches the repository tree
 // from its package directory, in its own body, in a same-package helper it names

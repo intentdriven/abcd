@@ -12,8 +12,9 @@ import (
 	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
-// `make precheck` is the minutes-long pass a lane runs before it queues a
-// preflight (iss-2610230016523625): preflight's gates and the audit tests that
+// `make precheck` is the pass run before queuing a preflight
+// (iss-2610230016523625; a drive lane runs make precheck-gates instead,
+// dcn-2612132142279984): preflight's gates and the audit tests that
 // read the committed tree, without the full unit and race stages. On 2026-10-22 two lanes
 // each lost a preflight slot, queued for over an hour, to a sentence in the
 // build brief that TestSurfaceChapterProseStatesNoShape refuses; the precheck

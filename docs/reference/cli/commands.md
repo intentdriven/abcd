@@ -3820,7 +3820,7 @@ value out of range, is reported loudly and every default is used.
 With --wait it waits for capacity instead of warning, and it is the one waiter
 concurrent sessions gate a preflight or a race run with, in place of a hand-written
 loop; `make preflight` waits at it once, as one whole run (a records-only change
-waits at no gate). It blocks until the
+waits at no whole-run gate). It blocks until the
 one-minute load average is below the wait limit (`wait-load <load>` in the same
 file; by default twice the online core count), no other `go test -race` run is
 live, no other `make preflight` is running and no other waiter is ahead of it in

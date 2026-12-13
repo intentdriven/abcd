@@ -575,8 +575,9 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # each shut by the other (TestPreflightStagesHaveNoGateOfTheirOwn). Run alone it
 # is ungated and mints no receipt; run `make preflight`. The variables exported
 # for `preflight` below reach it through the environment. It is the full
-# rule's alone: the records-only rule below waits at no gate and runs no stages
-# make, and TestPreflightRecordsRuleRunsPrechecksTests holds its gates to these.
+# rule's alone: the records-only rule below waits at no whole-run gate (its
+# tests wait at the narrow gate) and runs no stages make, and
+# TestPreflightRecordsRuleRunsPrechecksTests holds its gates to these.
 #
 # A run whose checkout's HEAD moved, or whose tree went dirty, since it began
 # can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
@@ -613,9 +614,12 @@ preflight: load-check fmt-check lint-reviews lint-issues record-lint issue-drift
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
 endif
 
-# The precheck (iss-2610230016523625): the minutes-long pass a lane runs before
-# it queues a preflight, so a test that reads the whole tree fails before the
-# queue rather than after it. It runs preflight's gates (all but the load check,
+# The precheck (iss-2610230016523625): the pass run before queuing a preflight,
+# so a test that reads the whole tree fails before the queue rather than after
+# it. Its tests wait at the narrow gate, so it takes about half an hour on an
+# idle machine and longer beside whole runs (dcn-2612132142279984); a drive
+# lane runs precheck-gates and its own packages' narrow tests instead. It runs
+# preflight's gates (all but the load check,
 # which reads the machine and only warns), build and vet, the packages whose
 # tests audit the record, the generated pages and the agent definitions, in full,
 # and the packages whose tests read the committed record tree whole (record ids
@@ -779,8 +783,9 @@ preflight precheck: export ABCD_TEST_PART :=
 # `go run ./cmd/precheck-audits` on the preflight line, which starts the load
 # gate's own, before any stage, so a machine that lacks the declared release and cannot fetch it
 # (offline) sees that go run fail with go's own toolchain download error, before
-# anything is waited for or gated. The records-only rule waits at no gate: its
-# first Go step is the load check's, whose failure is ignored, so offline its
+# anything is waited for or gated. The records-only rule waits at no whole-run
+# gate (its tests wait at the narrow gate, after its gates): its first Go step
+# is the load check's, whose failure is ignored, so offline its
 # `fmt-check` refuses first. Once the release is cached, `fmt-check` runs first
 # among the stages, straight after the load check, and its resolver
 # (scripts/pinned-toolchain.sh) refuses, naming the skew, whenever the release

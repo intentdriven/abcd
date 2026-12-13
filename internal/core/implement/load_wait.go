@@ -1713,7 +1713,7 @@ func PreflightTimeout(getenv func(string) string, read func() (machineload.Snaps
 // While the person is away, the stop check holds an unchanged set of owed
 // items to two wakes in a row, which is wrong for an item whose next step is
 // its preflight, queued at this gate or running for an hour. Every full
-// preflight (a records-only preflight waits at no gate and writes no marker)
+// preflight (a records-only preflight waits at no whole-run gate and writes no marker)
 // runs its whole run through this waiter's command form, which lives until
 // its command exits and knows its checkout and its command, so that waiter
 // records itself: ~/.abcd.noindex/whole-runs/<pid>.json, written

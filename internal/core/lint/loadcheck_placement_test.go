@@ -265,7 +265,7 @@ const mergeCheckCall = "@go run ./cmd/merge-check"
 func TestPreflightWaitsAsOneWholeRun(t *testing.T) {
 	makefile := readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile")
 	// The first `preflight:` rule is the full run's; the records-only rule,
-	// the else branch after it, waits at no gate and runs the same gates as
+	// the else branch after it, waits at no whole-run gate and runs the same gates as
 	// prerequisites (TestPreflightRecordsRuleRunsPrechecksTests).
 	for _, l := range strings.Split(makefile, "\n") {
 		rest, ok := strings.CutPrefix(l, "preflight:")

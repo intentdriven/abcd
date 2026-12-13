@@ -203,7 +203,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"With --wait it waits for capacity instead of warning, and it is the one waiter\n" +
 			"concurrent sessions gate a preflight or a race run with, in place of a hand-written\n" +
 			"loop; `make preflight` waits at it once, as one whole run (a records-only change\n" +
-			"waits at no gate). It blocks until the\n" +
+			"waits at no whole-run gate). It blocks until the\n" +
 			"one-minute load average is below the wait limit (`wait-load <load>` in the same\n" +
 			"file; by default twice the online core count), no other `go test -race` run is\n" +
 			"live, no other `make preflight` is running and no other waiter is ahead of it in\n" +
