@@ -200,9 +200,9 @@ type Cut struct {
 	// another commit with the same tree, "" where it names HEAD itself.
 	FidelityNote string `json:"fidelity_note,omitempty"`
 	// DocsReview says whether the docs-currency review and the brief-surface
-	// cross-check are owed on the tree being cut: a commit since the last pair
-	// of their receipts changed the brief, the command pages or the public
-	// docs (iss-2612130843507901). Nil where no pair of docs receipts arms the
+	// cross-check are owed on the tree being cut, gate by gate: the brief, the
+	// command pages or the public docs differ from what the gate's last
+	// committed receipt read (iss-2612130843507901, dcn-2612131008543286). Nil where no committed docs receipt arms the
 	// check. A report, never a refusal: the release job's receipt gate is
 	// what refuses a cut without them, and saying so here, ahead of the cut,
 	// lets the reviews run before cut day. DocsReviewError is why it could not

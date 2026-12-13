@@ -573,13 +573,14 @@ stays past the threshold for good. The line gives how many receipts there are,
 how far behind the default branch the oldest release gated is, and how many
 receipt pins this history does not hold, and points to the JSON, which lists
 each. The docs-currency review and the brief cross-check run ahead of the cut
-(dcn-2612130920522867): the receipt directory holding both nearest the default
-branch's tip is the commit they last read, and once a merge on the default
-branch has touched `.abcd/development/brief/`, `commands/` or `docs/` since it
-(`git rev-list --count --first-parent <pin>..<default> -- <those paths>`), the
-row adds a `docs review owed:` line marked `!` naming the receipts carry from
-that pin, the facilitator's summary warns of it, and the JSON carries it as
-`reviews.docs_review`; a repository with no such pair is not told. A review of a spec carries the spec's id in its folder name,
+(dcn-2612130920522867), each judged on its own: its committed receipt nearest
+the default branch's tip, read from the tree the branch commits, is the commit
+it last read, and once `.abcd/development/brief/`, `commands/` or `docs/` on
+the default branch differ from it (`git diff <pin> <default> -- <those
+paths>`), the row adds a `docs review owed:` line marked `!` naming the gates
+and the receipts carry from that pin, the facilitator's summary warns of it,
+and the JSON carries it as `reviews.docs_review`; a repository with no
+committed docs receipt is not told. A review of a spec carries the spec's id in its folder name,
 `<YYYY-MM-DD>-<spc-N>-<slug>/`, and the row reads it from there. A pin this
 history does not hold (a sha a squash or a rewrite left behind) is
 `unreachable` and a folder from before the pin rule is `unpinned`; neither is

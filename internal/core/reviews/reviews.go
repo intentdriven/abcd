@@ -105,7 +105,7 @@ type Board struct {
 	DefaultRef string `json:"default_ref"`
 	Rows       []Row  `json:"rows"`
 	// Docs says whether the docs reviews are owed on the default branch
-	// (DocsReviewOwed); nil where no pair of docs receipts arms the check.
+	// (DocsReviewOwed); nil where no committed docs receipt arms the check.
 	Docs *DocsReview `json:"docs_review,omitempty"`
 }
 

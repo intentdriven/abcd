@@ -231,7 +231,7 @@ func TestBoardNamesTheDocsReviewOwedOnceAMergeTouchesTheDocs(t *testing.T) {
 	}
 	found := false
 	for _, l := range reviewLines(stdout) {
-		if strings.Contains(l, "docs review owed: 1 merge on main touched the brief, commands or docs since "+pin[:7]) && strings.Contains(l, command) {
+		if strings.Contains(l, "docs review owed: docs-currency-reviewer, iss35-brief-surface-crosscheck — the brief, commands or docs changed since "+pin[:7]+", which their reviews read (1 commit on main touched them)") && strings.Contains(l, command) {
 			found = true
 		}
 	}
@@ -241,17 +241,26 @@ func TestBoardNamesTheDocsReviewOwedOnceAMergeTouchesTheDocs(t *testing.T) {
 	var got struct {
 		Reviews struct {
 			Docs struct {
-				Reviewed string `json:"reviewed"`
-				Merges   int    `json:"merges"`
-				Owed     bool   `json:"owed"`
-				Command  string `json:"command"`
+				Owed  bool `json:"owed"`
+				Gates []struct {
+					Gate     string `json:"gate"`
+					Reviewed string `json:"reviewed"`
+					Owed     bool   `json:"owed"`
+					Merges   int    `json:"merges"`
+				} `json:"gates"`
 			} `json:"docs_review"`
 		} `json:"reviews"`
 	}
 	if err := json.Unmarshal(runCLI(t, "--json"), &got); err != nil {
 		t.Fatal(err)
 	}
-	if d := got.Reviews.Docs; d.Reviewed != pin || d.Merges != 1 || !d.Owed || d.Command != command {
+	d := got.Reviews.Docs
+	if !d.Owed || len(d.Gates) != 2 {
 		t.Fatalf("--json docs_review = %+v", d)
+	}
+	for _, g := range d.Gates {
+		if g.Reviewed != pin || !g.Owed || g.Merges != 1 {
+			t.Fatalf("--json docs_review gate = %+v", g)
+		}
 	}
 }

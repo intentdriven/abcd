@@ -43,20 +43,35 @@ func boardReviews(cwd string, stderr io.Writer) *reviews.Board {
 	return &b
 }
 
-// docsOwedLine is the reviews row's line for a docs review owed on the
-// default branch (iss-2612130843507901), "" when none is.
-func docsOwedLine(b *reviews.Board) string {
-	d := b.Docs
-	if d == nil || !d.Owed {
-		return ""
+// docsOwedLines are the reviews row's lines for the docs reviews owed on the
+// default branch (iss-2612130843507901), one per commit the owed reviews
+// last read, none when no review is owed.
+func docsOwedLines(b *reviews.Board) []string {
+	if b.Docs == nil {
+		return nil
 	}
-	return fmt.Sprintf("docs review owed: %s on %s touched the brief, commands or docs since %s, which the last docs reviews read; run %s  !",
-		countOf(d.Merges, "merge"), termsafe.Sanitize(d.Ref), d.Reviewed[:7], carryCommand(d.Reviewed))
+	var out []string
+	for _, p := range b.Docs.OwedPins() {
+		out = append(out, "docs review owed: "+docsOwedText(p, b.Docs.Ref)+"  !")
+	}
+	return out
+}
+
+// docsOwedText says which docs gates' reviews are owed against the commit
+// they last read, how many commits on ref since then touched the docs, and
+// the command that starts them; the board and the cut's report share it.
+func docsOwedText(p reviews.OwedPin, ref string) string {
+	whose := "their reviews"
+	if len(p.Gates) == 1 {
+		whose = "its review"
+	}
+	return fmt.Sprintf("%s — the brief, commands or docs changed since %s, which %s read (%s on %s touched them); run %s",
+		strings.Join(p.Gates, ", "), p.Reviewed[:7], whose, countOf(p.Merges, "commit"), ref, carryCommand(p.Reviewed))
 }
 
 // carryCommand is the command that starts the docs reviews owed since pin,
-// the commit the last of them read: the receipts carry, which names what each
-// reviewer reads again (reviews.DocsReview.Command).
+// the commit they last read: the receipts carry, which names what each
+// reviewer reads again (reviews.CarryCommand).
 func carryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
 
 // reviewsRow is the reviews row of the facilitator's view: the heading, one line per dated review,
@@ -121,8 +136,8 @@ func reviewsRow(b *reviews.Board) *board.Row {
 		// (iss-2610031207397996).
 		row.Items = append(row.Items, fmt.Sprintf("%-5s  %-8s  %s%s", since, pin, termsafe.Sanitize(what), flag))
 	}
-	if line := docsOwedLine(b); line != "" {
-		row.Items = append(row.Items, line)
+	for _, line := range docsOwedLines(b) {
+		row.Items = append(row.Items, termsafe.Sanitize(line))
 	}
 	if receipts == 0 {
 		return row

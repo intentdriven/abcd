@@ -285,74 +285,42 @@ func TestReadShowsUnpinnedWhatTheGateRefuses(t *testing.T) {
 	}
 }
 
-// TestTheDocsReviewIsOwedOnceAMergeTouchesTheDocs: the commit the last docs
-// reviews read is the nearest receipt directory holding both docs gates that
-// the branch reaches, and the review is owed once a merge on the branch has
-// touched the brief, the command pages or the public docs since it, never for
-// a merge that touched none of them, and no longer once a newer pair of
-// receipts reads past that merge (iss-2612130843507901).
+// TestTheDocsReviewIsOwedOnceAMergeTouchesTheDocs: each docs gate's review
+// is judged against its committed receipt nearest the branch's tip, and is
+// owed once the brief, the command pages or the public docs differ from what
+// it read, never for a merge that touched none of them, and no longer once a
+// newer receipt reads past that merge (iss-2612130843507901).
 func TestTheDocsReviewIsOwedOnceAMergeTouchesTheDocs(t *testing.T) {
-	r := gittest.NewRepo(t)
-	r.Write(".abcd/development/brief/04-surfaces/01-x.md", "x\n")
-	r.Write("commands/x.md", "x\n")
-	r.Commit("c0")
+	r := docsFixture(t)
 	pin := r.Git("rev-parse", "HEAD")
-	receipts := func(sha string, gates ...string) {
-		for _, g := range gates {
-			r.Write(Dir+"/"+sha+"/"+g+".json", "{}\n")
-		}
-		r.Commit("receipts for " + sha[:7])
-	}
-	merge := func(branch, rel string) {
-		r.Git("checkout", "-q", "-b", branch)
-		r.Write(rel, branch+"\n")
-		r.Commit(branch)
-		r.Git("checkout", "-q", "main")
-		r.Git("merge", "-q", "--no-ff", "-m", "merge "+branch, branch)
-	}
-	owed := func(ref string) DocsReview {
-		t.Helper()
-		d, err := DocsReviewOwed(r.Root(), ref)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
-
-	if d := owed(""); d.Armed {
+	if d := docsOwed(t, r); d.Armed {
 		t.Fatalf("with no docs receipts: %+v, want the check unarmed", d)
 	}
-	receipts(pin, DocsGates...)
-	merge("code", "internal/x.go")
-	if d := owed(""); !d.Armed || d.Reviewed != pin || d.Merges != 0 || d.Owed || d.Ref != "main" {
-		t.Fatalf("after a merge touching no docs: %+v, want armed at %s on main and not owed", d, pin)
+	commitReceipts(r, pin, DocsGates...)
+	mergeBranch(r, "code", "internal/x.go")
+	if d := docsOwed(t, r); !d.Armed || d.Owed || d.Ref != "main" {
+		t.Fatalf("after a merge touching no docs: %+v, want armed on main and not owed", d)
 	}
-	merge("guide", "docs/guide.md")
-	merge("page", "commands/x.md")
-	d := owed("")
-	if !d.Owed || d.Merges != 2 || d.Reviewed != pin {
-		t.Fatalf("after two merges touching the docs: %+v, want owed with 2 merges since %s", d, pin)
+	mergeBranch(r, "guide", "docs/guide.md")
+	mergeBranch(r, "page", "commands/x.md")
+	d := docsOwed(t, r)
+	assertGates(t, d, map[string]gateWant{DocsGates[0]: {pin, true}, DocsGates[1]: {pin, true}})
+	owed := d.OwedPins()
+	if len(owed) != 1 || owed[0].Reviewed != pin || owed[0].Merges != 2 || len(owed[0].Gates) != 2 || owed[0].Command != "abcd launch receipts --carry "+pin {
+		t.Fatalf("owed pins %+v, want one at %s naming both gates, 2 merges and the carry", owed, pin)
 	}
-	if want := "abcd launch receipts --carry " + pin; d.Command != want {
-		t.Fatalf("command %q, want %q", d.Command, want)
-	}
-	if d := owed("HEAD"); !d.Owed || d.Ref != "HEAD" {
-		t.Fatalf("against HEAD: %+v, want owed", d)
+	if d, err := DocsReviewOwed(r.Root(), "HEAD"); err != nil || !d.Owed || d.Ref != "HEAD" {
+		t.Fatalf("against HEAD: %+v, %v, want owed", d, err)
 	}
 
-	// One gate's receipt alone is not a docs review read past the merges.
 	head := r.Git("rev-parse", "HEAD")
-	receipts(head, DocsGates[0])
-	if d := owed(""); !d.Owed || d.Reviewed != pin {
-		t.Fatalf("with one gate's receipt at %s: %+v, want still owed since %s", head, d, pin)
-	}
+	commitReceipts(r, head, DocsGates[0])
+	assertGates(t, docsOwed(t, r), map[string]gateWant{DocsGates[0]: {head, false}, DocsGates[1]: {pin, true}})
 	// A pin this history does not hold is passed over.
-	receipts(strings.Repeat("e", 40), DocsGates...)
-	if d := owed(""); !d.Owed || d.Reviewed != pin {
-		t.Fatalf("with a pin not in the history: %+v, want still owed since %s", d, pin)
-	}
-	receipts(head, DocsGates[1])
-	if d := owed(""); d.Owed || d.Reviewed != head || d.Merges != 0 {
+	commitReceipts(r, strings.Repeat("e", 40), DocsGates...)
+	assertGates(t, docsOwed(t, r), map[string]gateWant{DocsGates[0]: {head, false}, DocsGates[1]: {pin, true}})
+	commitReceipts(r, head, DocsGates[1])
+	if d := docsOwed(t, r); d.Owed {
 		t.Fatalf("with both receipts at %s: %+v, want not owed", head, d)
 	}
 }

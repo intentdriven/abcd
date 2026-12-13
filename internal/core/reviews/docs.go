@@ -20,39 +20,78 @@ var DocsGates = []string{lint.DocsCurrencyGate, lint.BriefCrosscheckGate}
 // the command pages and the public docs.
 var DocsPaths = []string{".abcd/development/brief", "commands", "docs"}
 
-// DocsReview says whether the docs reviews are owed on a branch.
+// DocsReview says whether the docs reviews are owed on a branch, gate by
+// gate: each docs gate is judged against its own receipt, since the carry
+// moves one gate's receipt and leaves the other's where it was.
 type DocsReview struct {
-	// Armed is true when the reviews tree holds a receipt directory with a
-	// receipt for every one of DocsGates that the branch reaches: a repository
+	// Armed is true when the tree the branch commits holds a receipt for at
+	// least one of DocsGates under a commit the branch reaches: a repository
 	// whose release reads no such receipts is never told a review is owed.
 	Armed bool `json:"armed"`
-	// Ref is the branch the merges are counted on, as a person names it.
+	// Ref is the branch judged, as a person names it.
 	Ref string `json:"ref"`
-	// Reviewed is the commit the last docs reviews read: the receipt directory
-	// holding every docs gate nearest the branch's tip.
-	Reviewed string `json:"reviewed,omitempty"`
-	// Merges is how many commits on the branch's first-parent line since
-	// Reviewed changed DocsPaths: on a branch that takes changes by merge, the
-	// merges that touched the docs.
-	Merges int `json:"merges"`
-	// Owed is true when Merges is above zero.
+	// Owed is true when any gate's review is owed.
 	Owed bool `json:"owed"`
-	// Command starts the review when it is owed: it names, for each gate,
-	// what its reviewer reads again since Reviewed, and carries a receipt
-	// whose reads did not change.
-	Command string `json:"command,omitempty"`
+	// Gates is each docs gate with a receipt the branch reaches, in
+	// DocsGates' order.
+	Gates []GateReview `json:"gates,omitempty"`
 }
 
-// DocsReviewOwed reads the reviews tree in root's working tree and says
-// whether the docs reviews are owed on ref: the default branch when ref is ""
-// (gitutil.DefaultRef, or HEAD where none resolves). It is owed once a commit
-// on ref's first-parent line since the last pair of docs receipts changed the
-// brief, the command pages or the public docs. It writes nothing.
-func DocsReviewOwed(root, ref string) (DocsReview, error) {
-	folders, err := readEntries(root)
-	if err != nil {
-		return DocsReview{}, err
+// GateReview is one docs gate's standing on the branch.
+type GateReview struct {
+	Gate string `json:"gate"`
+	// Reviewed is the commit the gate's last review read: the receipt for the
+	// gate nearest the branch's tip.
+	Reviewed string `json:"reviewed"`
+	// Owed is true when the brief, the command pages or the public docs differ
+	// between Reviewed and the branch's tip: what the review read is no
+	// longer what the branch holds. The tree difference decides it, so the
+	// merge that lands the reviewed commit owes nothing.
+	Owed bool `json:"owed"`
+	// Merges is, for display, how many commits on the branch's first-parent
+	// line since Reviewed touched those paths.
+	Merges int `json:"merges"`
+}
+
+// OwedPin is one commit owed reviews were last read at, with the gates owed
+// against it and the command that starts them.
+type OwedPin struct {
+	Reviewed string   `json:"reviewed"`
+	Gates    []string `json:"gates"`
+	Merges   int      `json:"merges"`
+	// Command names, for each gate, what its reviewer reads again since
+	// Reviewed, and carries a receipt whose reads did not change.
+	Command string `json:"command"`
+}
+
+// OwedPins groups the owed gates by the commit their reviews read, in
+// DocsGates' order.
+func (d DocsReview) OwedPins() []OwedPin {
+	var out []OwedPin
+	for _, g := range d.Gates {
+		if !g.Owed {
+			continue
+		}
+		if i := slices.IndexFunc(out, func(p OwedPin) bool { return p.Reviewed == g.Reviewed }); i >= 0 {
+			out[i].Gates = append(out[i].Gates, g.Gate)
+			continue
+		}
+		out = append(out, OwedPin{Reviewed: g.Reviewed, Gates: []string{g.Gate}, Merges: g.Merges, Command: CarryCommand(g.Reviewed)})
 	}
+	return out
+}
+
+// CarryCommand is the command that starts the docs reviews owed since pin.
+func CarryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
+
+// DocsReviewOwed says whether the docs reviews are owed on ref: the default
+// branch when ref is "" (gitutil.DefaultRef, or HEAD where none resolves).
+// The receipts are read from the tree ref commits, never the working tree,
+// so a file nobody committed stands for no review. Each docs gate is judged
+// against the receipt for it nearest ref's tip, and is owed once the brief,
+// the command pages or the public docs differ between that commit and ref.
+// It writes nothing.
+func DocsReviewOwed(root, ref string) (DocsReview, error) {
 	d := DocsReview{Ref: ref}
 	if ref == "" {
 		d.Ref, ref = "HEAD", "HEAD"
@@ -60,54 +99,69 @@ func DocsReviewOwed(root, ref string) (DocsReview, error) {
 			d.Ref, ref = gitutil.ShortRef(def), def
 		}
 	}
-	pins := map[string]bool{}
-	for _, f := range folders {
-		if f.Kind == KindReceipt && holdsDocsGates(f) {
-			pins[f.ReviewOfCommit] = true
+	// The ref is git's own name for a commit it resolved or the caller's
+	// fixed one, and every pin is a full object name git printed.
+	listed, err := gitutil.Run(root, "ls-tree", "-r", "-z", "--full-tree", ref, "--", Dir)
+	if err != nil {
+		return DocsReview{}, err
+	}
+	pins := map[string][]string{} // gate -> the pins holding a committed receipt for it
+	for _, entry := range strings.Split(listed, "\x00") {
+		meta, path, ok := strings.Cut(entry, "\t")
+		if !ok || len(strings.Fields(meta)) < 2 || strings.Fields(meta)[1] != "blob" {
+			continue
+		}
+		rest, ok := strings.CutPrefix(path, Dir+"/")
+		pin, file, two := strings.Cut(rest, "/")
+		if !ok || !two || !receiptRe.MatchString(pin) {
+			continue
+		}
+		if gate, ok := strings.CutSuffix(file, ".json"); ok && slices.Contains(DocsGates, gate) {
+			pins[gate] = append(pins[gate], pin)
 		}
 	}
 	if len(pins) == 0 {
 		return d, nil
 	}
 	// One walk of the branch, a commit before every commit it descends from,
-	// finds the review nearest its tip: the first pin the walk meets. A pin
-	// the branch does not reach is never met. The ref is git's own name for a
-	// commit it resolved or the caller's fixed one.
+	// finds each gate's receipt nearest the tip: the first of its pins the
+	// walk meets. A pin the branch does not reach is never met.
 	walk, err := gitutil.Run(root, "rev-list", "--topo-order", ref, "--")
 	if err != nil {
 		return DocsReview{}, err
 	}
+	nearest := map[string]string{}
 	for _, c := range strings.Fields(walk) {
-		if pins[c] {
-			d.Reviewed = c
+		for gate, ps := range pins {
+			if nearest[gate] == "" && slices.Contains(ps, c) {
+				nearest[gate] = c
+			}
+		}
+		if len(nearest) == len(pins) {
 			break
 		}
 	}
-	if d.Reviewed == "" {
-		return d, nil
-	}
-	d.Armed = true
-	out, err := gitutil.Run(root, append([]string{"rev-list", "--count", "--first-parent", d.Reviewed + ".." + ref, "--"}, DocsPaths...)...)
-	if err != nil {
-		return DocsReview{}, err
-	}
-	if d.Merges, err = strconv.Atoi(out); err != nil {
-		return DocsReview{}, err
-	}
-	if d.Owed = d.Merges > 0; d.Owed {
-		d.Command = "abcd launch receipts --carry " + d.Reviewed
+	for _, gate := range DocsGates {
+		pin := nearest[gate]
+		if pin == "" {
+			continue
+		}
+		g := GateReview{Gate: gate, Reviewed: pin}
+		changed, err := gitutil.Run(root, append([]string{"diff", "--name-only", "--no-ext-diff", "--no-renames", pin, ref, "--"}, DocsPaths...)...)
+		if err != nil {
+			return DocsReview{}, err
+		}
+		if g.Owed = changed != ""; g.Owed {
+			out, err := gitutil.Run(root, append([]string{"rev-list", "--count", "--first-parent", pin + ".." + ref, "--"}, DocsPaths...)...)
+			if err != nil {
+				return DocsReview{}, err
+			}
+			if g.Merges, err = strconv.Atoi(out); err != nil {
+				return DocsReview{}, err
+			}
+		}
+		d.Armed, d.Owed = true, d.Owed || g.Owed
+		d.Gates = append(d.Gates, g)
 	}
 	return d, nil
-}
-
-// holdsDocsGates reports whether a receipt directory, whose Scope lists the
-// gates it holds receipts for, holds one for every one of DocsGates.
-func holdsDocsGates(f Entry) bool {
-	gates := strings.Split(f.Scope, ", ")
-	for _, g := range DocsGates {
-		if !slices.Contains(gates, g) {
-			return false
-		}
-	}
-	return true
 }
