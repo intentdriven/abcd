@@ -22,20 +22,10 @@ var bareRenderExceptions = map[string]string{
 	"drain": "bare is the run itself, one move per invocation, so it is not a render; " +
 		"without the repository's eligibility record it refuses (exit 2) naming how to " +
 		"add it, and writes nothing; what a drain would do renders with --dry-run",
-	"docs": "a parent holding the citation-baseline writer alone; the documentation's " +
-		"state is `abcd lint docs`, so bare prints its sub-verb",
 	"embark": "a parent whose sub-verbs act on a named lifeboat; with no operand there " +
 		"is no state to render, so bare prints its sub-verbs",
 	"explain": "its operand is the command it explains, and it keeps no state of its own, " +
 		"so bare prints its help and writes nothing (spc-2610301431075964)",
-	"guard": "it judges one command handed to it and keeps no standing state to " +
-		"render, so bare prints its usage",
-	"history": "not yet conformant: its store's state renders through `history list` and " +
-		"`history staged`, the shape the naming rule forbids, while bare prints its sub-verbs",
-	"ideate": "the gauntlet runs in the host on a named idea, and the verb keeps no " +
-		"standing state beyond the records it writes, so bare prints its usage and sub-verbs",
-	"identity": "a parent of its init and render sub-verbs; its report is `abcd lint " +
-		"identity`, so bare prints its sub-verbs",
 	"land": "bare is the landing itself, of the checkout's current branch: it gates, " +
 		"pushes and arms rather than rendering, and on the default branch, a detached HEAD " +
 		"or uncommitted work it refuses (exit 2) and pushes nothing; --no-push --no-enqueue " +
@@ -54,12 +44,6 @@ var bareRenderExceptions = map[string]string{
 		"through `abcd peers`",
 	"report": "it files a report from a file or the editor, so bare opens the editor on " +
 		"a terminal and refuses (exit 2) anywhere else",
-	"scribe": "a parent whose sub-verbs act on a named reading run or on a scribe's " +
-		"returned output; with no operand it has no state of its own to render, so bare prints its sub-verbs",
-	"session": "a parent of serve, which runs the relay in the foreground, blueprint, " +
-		"which writes the team relay's files, and page, which writes the session's static " +
-		"page; a running relay's sessions live in that " +
-		"process's memory alone, so there is no state to render and bare prints its sub-verbs",
 	"start": "bare is the start itself: it makes the account's first profile or hands the terminal " +
 		"to the host, so it is not a render; anywhere but a person's terminal it refuses (exit 2) and writes nothing",
 	"statusline": "its row belongs to a managed repository: there bare renders it with or " +

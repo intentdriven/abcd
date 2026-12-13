@@ -49,7 +49,7 @@ a tree by severity with the command that lists each, the resolved and wontfix
 counted, the reading items nobody has answered counted, and the drain's dry run
 as the next move. The three-way routing hint (capture it, shape it as an intent,
 or, for a big unproven idea, run the optional `abcd ideate` admission gauntlet)
-is in its `--help`. It creates, moves and mutates nothing. A file that claims to
+is in its long help, which `/abcd:explain` prints. It creates, moves and mutates nothing. A file that claims to
 be a record and that the reader refuses is counted in none of the three totals,
 so the plain form warns of it and the machine-readable form names, for each
 one, the reader layer that refused it: the filename, the guarded read, the

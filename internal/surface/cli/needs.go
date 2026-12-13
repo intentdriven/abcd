@@ -97,9 +97,9 @@ func newNeedsCommand(asJSON *bool) *cobra.Command {
 			"for this repository. The list holds a tool's name, why it is needed and, for Go, the file\n" +
 			"that declares its version, and never where a copy lives: only a person says that, on\n" +
 			"each computer, with `abcd needs register`.\n\n" +
-			"Bare it reads and writes nothing else, runs no program and makes no network request; a\n" +
-			"reason is shown as data. It checks no fingerprint: a registered copy is named as it was\n" +
-			"registered.\n\n" +
+			"Bare it reads and writes nothing else. The only program it runs is git, to find the\n" +
+			"checkout and its first commit, and it makes no network request; a reason is shown as\n" +
+			"data. It checks no fingerprint: a registered copy is named as it was registered.\n\n" +
 			"Exit 0, or 2 when the list or the registrations cannot be read.",
 		Example: "  abcd needs\n  abcd needs --json\n  abcd needs register go /usr/local/go/bin/go",
 		Args:    cobra.NoArgs,

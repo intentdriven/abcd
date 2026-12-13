@@ -16,6 +16,10 @@ it is skipped, and ideate adds no friction to capture. The routing help in the
 pointer, not a precondition. Ideate mints no intent of its own — a survivor is
 promoted by hand.
 
+Bare, `/abcd:ideate` writes nothing: it counts the verdicts recorded about the
+repository, those kept private in the home folder and those public in its
+research store.
+
 ## Sub-verbs
 
 > _Machine-checked (`surface_coverage`, spc-27): each row records the verb's
@@ -100,6 +104,9 @@ word, never on an inference. The recorder refuses a run that names both stores,
 writing nothing. A store left unnamed keeps an idea private, the failure that
 costs nothing; a guessed public store publishes an idea before its time.
 
+The recorder has a practice run. It makes every check the write makes and
+reports the files it would write, and writes nothing.
+
 The verdict is **required**. There is no evidence-only fallback, as there is
 for three of `disembark`'s four synthesis verbs, because there is no evidence-only
 verdict an idea could have: a binary that invented one would be doing the judging.
@@ -122,8 +129,9 @@ research outcome, and the research directory is where a session looks before
 re-proposing one.
 
 Exit codes are the release-cut shape without the middle state: `0` recorded, `2`
-refused with nothing written. There is no exit 1, because a verdict is either
-recordable or it is not.
+refused with nothing written, and `3` when the write backs off a shared main
+checkout (below). There is no exit 1, because a verdict is either recordable or
+it is not.
 
 ## Every write is redacted first
 
@@ -218,7 +226,8 @@ landed, the verdict is removed again, so a run does not leave a verdict nothing
 points at; if that removal fails too, the refusal says so and names the file to
 remove by hand.
 
-Recording a verdict always writes its decision pointer into the checkout, so it keeps the record writers' rule
+A public verdict writes its decision pointer into the checkout; a private one
+writes no decision. Recording either keeps the record writers' rule
 (iss-2612111035265445): in a repository's main checkout run by an agent's
 session, or one two or more live sessions started in, it backs off with exit
 **3** and nothing written, naming the command that makes a worktree to run it

@@ -1124,7 +1124,11 @@ recognised:` line. A release's acts add `withdrew` and `withdrawals` (each
 (`act: admitted`), `stranded`, `unpaired` (each unpaired declared id among
 the stranded), `settles` (`subject`, `commit`, `settled`,
 `failures`, `failed`), `forge_failures` (`number`, `act`, `reason`) and
-`forge_unchecked`; the text form warns of every failure on stderr. An
+`forge_unchecked`; the text form warns of every failure on stderr. A release
+reservation also carries its freeze: `freeze` (`release`, `commit`, `branch`,
+`at`) when this copy holds one, `freeze_kept` when that note was kept from an
+earlier act rather than taken now, and `freeze_unnoted`, why this copy holds
+none. An
 admission refused exits 2.
 
 ## Where this sits

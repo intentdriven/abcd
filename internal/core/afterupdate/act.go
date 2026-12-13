@@ -155,6 +155,7 @@ var (
 	reAbcdJSON      = regexp.MustCompile(abcdCall + `.*--json\b`)
 	reReadingIngest = regexp.MustCompile(abcdCall + `reading\s+ingest\b`)
 	rePromoted      = regexp.MustCompile(`(?m)^promoted_(?:to|from):`)
+	reApproveID     = regexp.MustCompile(`\bapprove\.([a-z][a-z0-9-]*)`)
 )
 
 // acts is every breaking entry's action, keyed by the sorted record ids the
@@ -162,6 +163,14 @@ var (
 // holds the digest to it: a release cut that adds a breaking entry adds its
 // action here in the same change.
 var acts = map[string]act{
+	// v0.19.0
+	"itd-2610240823055889": {
+		what:  "the plan screen's one approval in setup answers",
+		do:    "answer approve.plan with proceed, customise or cancel in place of each approve.<category> id in %s",
+		clean: "no " + automationNames + " file here answers an approve.<category> setup question",
+		reads: automationReads,
+		match: oldApproveID,
+	},
 	// v0.18.0
 	"iss-2611291649315321": {
 		what:  "dry runs first for the verbs that move, rewrite or delete",
@@ -813,4 +822,16 @@ func refusedRoot(e env) ([]string, error) {
 		return []string{abcdhome.Display("trusted-roots")}, nil
 	}
 	return nil, nil
+}
+
+// oldApproveID reports a line that names a setup approval id other than
+// approve.plan, the one approval the plan screen takes since v0.19.0; an
+// answers file that still names a per-category id is refused with exit 2.
+func oldApproveID(l string) bool {
+	for _, m := range reApproveID.FindAllStringSubmatch(l, -1) {
+		if m[1] != "plan" {
+			return true
+		}
+	}
+	return false
 }

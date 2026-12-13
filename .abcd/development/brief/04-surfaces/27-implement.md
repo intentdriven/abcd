@@ -64,8 +64,9 @@ worktrees of one repository share one directory and write no repository file.
 Every level is created one directory at a time and proved real, never through a
 symlink; outside a checkout, or in a repository with no commit, every sub-verb
 refuses and nothing is created, with three exceptions that need no run and one
-that needs no commit. The load check, its wait included, is a machine check with
-no checkout precondition and runs anywhere; the report given a log file to read
+that needs no commit. The load check, its wait included, and the listing or
+moving of the load gate's limits are machine checks with no checkout
+precondition and run anywhere; the report given a log file to read
 reads that file and nothing else; the stop, the person's own act on their
 account, runs anywhere; and the heartbeat needs a checkout but not a commit.
 Bare `abcd implement` is a read-only summary: the window's division mode, the

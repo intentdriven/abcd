@@ -1736,8 +1736,12 @@ The host writes its answer to `.abcd/.work.local/run/drain-judgement.json` and
 hands it back to the run, naming the answer's path. The answer is strict JSON:
 `schema_version` 1, the `issue` and the `remedy_sha256` the request names,
 `answer` `yes` or `no`, a `kind` with a yes (`user-visible`, or `trust-rule`,
-which a remedy that changes both takes) and none with a no, and a `reason`; any
-other field refuses it. The request tells the host to answer yes when the
+which a remedy that changes both takes) and none with a no, and a `reason`. A
+yes may also carry `wordings`: up to three candidate wordings, each one line of
+at most 200 bytes, for what the hand-back needs a person to word. A no that
+carries any is refused. The drain keeps them beside its state, in
+`.abcd/.work.local/run/drain-wordings.json`, and never with the judgement. Any
+other field refuses the answer. The request tells the host to answer yes when the
 remedy does not let it tell, since the failure the judgement guards runs one
 way.
 
@@ -1764,7 +1768,12 @@ way.
 Every answer taken is kept in the drain's state with whether it decided the issue's
 disposition, and is in the summary in text and in the machine-readable payload.
 The answer itself is written nowhere on the issue (decision 8); a yes's route
-makes only the record change the table below names.
+makes only the record change the table below names. A move handed the host's
+answer also adds one line to the answers log, `.abcd/.work.local/answers.jsonl`
+in the main checkout: the verb, the issue, the facilitator's role and the
+outcome (handed back, not handed back, or decided nothing), never the reason. A
+routed judge's answer is not logged there. A log that cannot be written is
+named on stderr and fails nothing.
 
 The judge is a role, `drain-judge`, on the runner routing the build roles take
 (spc-2610161044461448 step 14, dcn-2610161040390001). With no route, the

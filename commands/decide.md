@@ -106,8 +106,10 @@ session in it. An agent's session is one with an agent host's session marker
 set, or a variable a stage of a run sets (iss-2612111035265445). Work in a
 worktree of your own in the machine-scoped store
 (`~/.abcd.noindex/worktrees/<root-sha>/<name>/`), made with `abcd ahoy worktree
-add <name>`, and run the verb from the path it prints; the refusal names the
-command. A linked worktree is never refused. A person typing at a terminal,
+add <name>`, and run the verb from the path it prints. An agent's session is
+refused naming that command; the refusal in a checkout two or more live
+sessions share names the `git worktree add` line that makes one in that store.
+A linked worktree is never refused. A person typing at a terminal,
 with no agent host's session marker set, is refused only in a checkout two or
 more live sessions share, so a person working alone is not held up; no flag or
 setting clears the refusal for a cooperating agent. An agent that clears its own

@@ -23,8 +23,9 @@ agent, nor from a copy it finds on the PATH.
 "${CLAUDE_PLUGIN_ROOT}/abcd" needs --json   # the same as JSON
 ```
 
-Bare, it reads the list and `~/.abcd.noindex/needs.json` and writes nothing, runs
-no program and makes no network request. A reason is the repository's text and is
+Bare, it reads the list and `~/.abcd.noindex/needs.json` and writes nothing. The
+only program it runs is git, to find the checkout and its first commit, and it
+makes no network request. A reason is the repository's text and is
 shown as data. It checks no fingerprint: a registered copy is named as it was
 registered.
 

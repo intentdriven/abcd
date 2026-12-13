@@ -1,0 +1,173 @@
+{
+  "_reviewProvenance": "Full tier for a breaking release, both directions, over an exact export of the roll 0f21929b1286 (on 132304fe84, main after the other account's last pre-cut merge) with the binary built from it; each checker read the manifest's pinned context and direction template from files filled for its items. The manifest's only change since v0.18.3 adds the needs chapter and command, which this run read. Direction A ran on the 20 pinned chapters changed since v0.18.3, in four groups, by Opus 5.5 agents; the 31 unchanged pinned chapters stand on the v0.18.3 run (dcn-2612130609166206, as dcn-2612110448462605 did). Direction B ran once by a Sonnet 5.5 agent over the five surfaces and found nothing. The 16 findings were each re-verified against the code and fixed in a3fc7b6ccd and 48aa7aa07d (two sibling sentences in f53396d812) before the roll was made again; Sonnet 5.5 delta reviews confirmed every fix. Carried from 0f21929b1286 to the content commit af9a62fc3c8aa6c6550ccd23453162a8fbffc705: the paths that changed are those fixes, the scope decision record, three replaced changelog and release-page lines and the release digest, each re-read. After the receipts were first written, preflight found the setup break had no update-news action; it was added in 9ac3238eff (a Sonnet 5.5 review: SHIP) and the roll made again, so the carry also covers act.go, its test and the release digest, which differ from the earlier content commit by that action alone.",
+  "carriedFrom": "0f21929b128672a5db420d1bbd81dab247d93b7b",
+  "categories": {
+    "false-claim": 10,
+    "undocumented-surface": 6
+  },
+  "failing": [
+    {
+      "id": "x-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/02-constraints/04-naming.md:232",
+      "summary": ".abcd/development/brief/02-constraints/04-naming.md:232 (raised by opus in A1): The managed-repo row said an in-tree .abcd/ makes a folder managed and that a .git/ directory is required; classify (internal/core/ahoy/detect.go:238-270) takes a registry entry or a marker block, ignores a bare .abcd/ (iss-88, detect.go:259-261) and does not consult .git once a strong marker fires.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d; a Sonnet 5.5 delta review read a3fc7b6ccd..f53396d812 and confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "x-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/README.md:342",
+      "summary": ".abcd/development/brief/04-surfaces/README.md:342 (raised by opus in A1): The exception count omitted seven group parents (docs, guard, history, ideate, identity, scribe, session) still listed in bareRenderExceptions (internal/surface/cli/barerender.go) with stale reasons though each now renders state, so the bare-render test skipped them; the seven entries were removed from the table, the test passes for each, and the README states the result.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d; a Sonnet 5.5 delta review read a3fc7b6ccd..f53396d812 and confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "x-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/35-drain.md:1736",
+      "summary": ".abcd/development/brief/04-surfaces/35-drain.md:1736 (raised by opus in A2): The judgement answer's field list omitted the optional wordings a yes may carry (internal/core/implement/loop/judgement.go:147-158, drain_wordings.go:35-44), kept in .abcd/.work.local/run/drain-wordings.json.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d; a Sonnet 5.5 delta review read a3fc7b6ccd..f53396d812 and confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "x-004",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/35-drain.md:1764",
+      "summary": ".abcd/development/brief/04-surfaces/35-drain.md:1764 (raised by opus in A2): A move given the host's judgement also appends one line to the answers log (internal/surface/cli/answers_log.go:49-62), which the chapter did not say.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d; a Sonnet 5.5 delta review read a3fc7b6ccd..f53396d812 and confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "x-005",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/37-reserve.md:1103",
+      "summary": ".abcd/development/brief/04-surfaces/37-reserve.md:1103 (raised by opus in A2): A release reservation's JSON also carries freeze, freeze_kept and freeze_unnoted (internal/surface/cli/reserve.go:161-170), which the field list omitted.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d; a Sonnet 5.5 delta review read a3fc7b6ccd..f53396d812 and confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "x-006",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:1970",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:1970 (raised by opus in A3): The user-scope inventory named tools.json but not needs.json (internal/core/needs/register.go:45).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-007",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2375",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:2375 (raised by opus in A3): The router envelope table omitted recalled_layers (internal/surface/cli/cli.go:1945) and that recalled names memory pages as page:<filename> (cli.go:2008-2013).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-008",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/05-internals/03-configuration.md:2130",
+      "summary": ".abcd/development/brief/05-internals/03-configuration.md:2130 (raised by opus in A3): The tier row called the decisions an append-only log (they are one file each, internal/core/decisions/record.go:65) and omitted three committed files the code reads.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-009",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/27-implement.md:65",
+      "summary": ".abcd/development/brief/04-surfaces/27-implement.md:65 (raised by opus in A3): The outside-a-checkout exceptions omitted the load gate's limit listing, which runs anywhere (internal/surface/cli/implement_load_limit.go:56).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-010",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/18-ideate.md:124",
+      "summary": ".abcd/development/brief/04-surfaces/18-ideate.md:124 (raised by opus in A3): The exit codes omitted 3, which recording returns when it backs off a shared main checkout (internal/surface/cli/ideate.go:93).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-011",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/18-ideate.md:93",
+      "summary": ".abcd/development/brief/04-surfaces/18-ideate.md:93 (raised by opus in A3): The recorder's practice run (internal/surface/cli/ideate.go:83-90) was undescribed in prose.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-012",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/18-ideate.md:19",
+      "summary": ".abcd/development/brief/04-surfaces/18-ideate.md:19 (raised by opus in A3): The bare form, which counts the public and private verdicts and writes nothing (internal/surface/cli/barestate.go:419-433), was undescribed.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-013",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/06-capture.md:50",
+      "summary": ".abcd/development/brief/04-surfaces/06-capture.md:50 (raised by opus in A4): The routing hint was said to be in --help; it is in the long help that explain prints (internal/surface/cli/cli.go:4024,6153).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-014",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/05-intent.md:3",
+      "summary": ".abcd/development/brief/04-surfaces/05-intent.md:3 (raised by opus in A4): itd-50 was named as a remaining planned backing intent; it has shipped.",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-015",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/05-intent.md:334",
+      "summary": ".abcd/development/brief/04-surfaces/05-intent.md:334 (raised by opus in A4): The ledger and ideate routing lines were said to be in --help; they are in the long help that explain prints (internal/surface/cli/cli.go:3416,4024).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    },
+    {
+      "id": "x-016",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/05-intent.md:361",
+      "summary": ".abcd/development/brief/04-surfaces/05-intent.md:361 (raised by opus in A4): The docs, history and disembark parents were said to print help with no board; each renders a summary board (internal/surface/cli/cli.go:942,1133; history.go:40).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in a3fc7b6ccd; a Sonnet 5.5 delta review read that diff and confirmed every fix and no new false claim (semantic/DELTA1-sonnet.md)"
+    }
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:dbf8298d9a95ce0e2ed7839af1623380051baa1cf1c488a001a8f061f523cd14",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.19.0"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "af9a62fc3c8aa6c6550ccd23453162a8fbffc705"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-13T07:25:42Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  }
+}

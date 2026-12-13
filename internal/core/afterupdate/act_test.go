@@ -456,3 +456,22 @@ func TestTheRootCheckIsBoundByTheDeadline(t *testing.T) {
 		t.Fatalf("%+v", it)
 	}
 }
+
+// TestOldApproveIDMatchesOnlyPerCategoryApprovals pins the v0.19.0 setup
+// action's matcher: a per-category approval id is named, approve.plan is not.
+func TestOldApproveIDMatchesOnlyPerCategoryApprovals(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want bool
+	}{
+		{`{"id": "approve.config-change", "value": "yes"}`, true},
+		{`{"id": "approve.plan", "value": "proceed"}`, false},
+		{`answers: approve.plan, approve.hooks`, true},
+		{`approve.planning`, true},
+		{`no approval here`, false},
+	} {
+		if got := oldApproveID(c.line); got != c.want {
+			t.Errorf("oldApproveID(%q) = %v, want %v", c.line, got, c.want)
+		}
+	}
+}

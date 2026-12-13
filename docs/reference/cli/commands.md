@@ -7152,9 +7152,9 @@ for this repository. The list holds a tool's name, why it is needed and, for Go,
 that declares its version, and never where a copy lives: only a person says that, on
 each computer, with `abcd needs register`.
 
-Bare it reads and writes nothing else, runs no program and makes no network request; a
-reason is shown as data. It checks no fingerprint: a registered copy is named as it was
-registered.
+Bare it reads and writes nothing else. The only program it runs is git, to find the
+checkout and its first commit, and it makes no network request; a reason is shown as
+data. It checks no fingerprint: a registered copy is named as it was registered.
 
 Exit 0, or 2 when the list or the registrations cannot be read.
 

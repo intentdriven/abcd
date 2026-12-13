@@ -31,8 +31,9 @@ listed in the set-up group.
 Bare, it reads the list in the working tree and the registrations file, and for
 each listed tool says why it is needed, where this computer registered it, or that
 it is waived for this repository, or that it is not registered and the command a
-person types to register it. It writes nothing, runs no program and makes no
-network request, and it checks no fingerprint. A reason is the repository's text
+person types to register it. It writes nothing. The only program it runs is
+git, to find the checkout and its first commit, and it makes no network
+request. It checks no fingerprint. A reason is the repository's text
 and is shown as data, quoted.
 
 ## The person's acts
