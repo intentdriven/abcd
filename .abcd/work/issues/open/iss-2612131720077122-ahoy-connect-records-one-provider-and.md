@@ -10,6 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/config.go"
 remedy: "Make ahoy connect keep a list of models per provider, each probed at connect (it loads and answers) and pinned for a local server (runtime, version, weights checksum, quantisation, context length), and let lab matrix, drain, build and review take a recorded model as provider/model; add an end-to-end test proving --use readings,drain sends a real call to the provider."
+related_intents: [itd-2612131718202044]
 ---
 
 ahoy connect records one provider and prints how to put it to use (--use readings,drain), but nothing shows that route reaches the provider end to end, and there is no easy record of several models: the person wants to keep several local models, and API models such as one on OpenRouter, recorded side by side, have abcd check that each one loads and answers before offering it, and then pick any recorded model by name for a matrix cell, a drain lane, a build or a review, with no hand edits to the settings file.

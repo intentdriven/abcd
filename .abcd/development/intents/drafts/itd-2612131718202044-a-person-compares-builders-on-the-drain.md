@@ -7,7 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610161733316518]
 related_intents: [itd-2612100707088457, itd-2612100728152309]
-related_issues: [iss-2612131720077122, iss-2610161734428291, iss-2610240932215918, iss-2610230716454430]
+related_issues: [iss-2612131720077122, iss-2610240932215918]
 severity: minor
 impact: additive
 origin: researcher-authored
