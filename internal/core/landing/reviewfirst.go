@@ -22,6 +22,9 @@ package landing
 // holds, or one the forge already lists the branch's pull request at, is
 // decided at the withdraw and enqueue steps, as before). Anything it cannot
 // read lets the landing go on to the gate, which says what it found.
+//
+// It needs nothing the preflight makes, so it runs before the preflight: an
+// unreviewed head is refused without waiting out a whole preflight first.
 
 import (
 	"encoding/json"

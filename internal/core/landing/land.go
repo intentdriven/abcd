@@ -386,6 +386,12 @@ func Land(cwd string, o Options) (Result, error) {
 	} else if len(paths) > 0 {
 		return res, refuse(ConflictText(def, head, paths), ConflictFix(def)+"; nothing was gated or pushed")
 	}
+	// In auto, a head the merge gate would leave unarmed for want of a review
+	// receipt is refused here, before the preflight runs and before anything
+	// is announced or pushed (reviewfirst.go).
+	if err := reviewBeforePush(&res, o, dir, tracking); err != nil {
+		return res, err
+	}
 	rcp, err := gate(&res, o, dir, head)
 	if err != nil {
 		return res, err
@@ -412,12 +418,6 @@ func Land(cwd string, o Options) (Result, error) {
 		res.Notices = append(res.Notices, notice)
 	}
 	if err != nil {
-		return res, err
-	}
-	// In auto, a head the merge gate would leave unarmed for want of a review
-	// receipt is refused here, before anything is announced or pushed
-	// (reviewfirst.go).
-	if err := reviewBeforePush(&res, o, dir, tracking); err != nil {
 		return res, err
 	}
 	if err := announceStep(&res, o, root, dir, tracking); err != nil {

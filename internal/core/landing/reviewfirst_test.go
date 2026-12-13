@@ -21,6 +21,10 @@ func TestAutoAsksForTheReviewPairBeforeThePush(t *testing.T) {
 	_, err := f.land(f.options())
 	wantRefusal(t, err, "abcd land --record-review")
 	wantRefusal(t, err, "nothing was pushed")
+	// The receipt needs nothing the preflight makes, so it is read first.
+	if len(f.gates) != 0 {
+		t.Fatalf("the preflight ran %d time(s) before the refusal", len(f.gates))
+	}
 	if len(f.pushes()) != 0 || f.onOrigin("feat/x") != "" {
 		t.Fatalf("pushes %v: the unreviewed head reached origin", f.pushes())
 	}
