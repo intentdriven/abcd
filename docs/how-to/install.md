@@ -250,6 +250,14 @@ update, the install script or `abcd ahoy install` can put it there) is reported
 up to date, and its plugin copies wait the same way: no plugin update runs until
 the catalogue has moved. Run `abcd update` again once it has.
 
+When `abcd update` levels a plugin copy from abcd's marketplace, it first has
+the harness refresh its own copy of that marketplace, with the harness's
+marketplace update command, and only then runs its plugin update: the plugin
+update reads that local copy, and a stale one would report the previous release
+as the latest beside abcd's own receipt. Both commands are named before the one
+question, and `--yes` runs both. If the refresh fails, abcd says so and leaves
+the plugin copy as it is.
+
 The agent's first reply in that session then says what the update changed:
 one line per release this computer has not been shown, naming how many
 changes it made and which of them need you to act. Where the update brings

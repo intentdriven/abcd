@@ -76,8 +76,16 @@ already current, the run reads the host's record of installed plugins
 for each abcd plugin copy at an older release, runs the host's own
 `claude plugin update <plugin> --scope <scope>`, the command the host's
 `plugin update --help` shows, in the project's folder for a project copy.
-It runs only on the person's yes: at a terminal the run names each command on
-stderr and asks once there,
+For a copy from abcd's own marketplace it first runs the host's
+`claude plugin marketplace update abcd-marketplace`, once for the run, so the
+host reads the catalogue as it stands now rather than its stale local copy,
+whose update would otherwise call the old release the latest
+(iss-2612131308578377). If that refresh fails, the run says so in abcd's words
+(`✗ … still <old>`, the host could not refresh its copy of abcd's
+marketplace) and runs no plugin update for that copy. A copy from another
+marketplace is said in words, as before.
+It runs only on the person's yes: at a terminal the run names each command,
+the refresh first, on stderr and asks once there,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. abcd passes the host no yes of its own and attaches
 the terminal, so the host asks what it asks. It then reads the record again
@@ -190,7 +198,8 @@ the check:
 
 and put to the person, in the session, what a yes would do: the binary from
 `version` to the `check` object's `latest`, and each entry of `level` — the
-plugin copy's `scope`, `from` → `to`, its `argv` joined with spaces (the
+plugin copy's `scope`, `from` → `to`, its `refresh` joined with spaces (the
+host's marketplace refresh, run first) and its `argv` joined with spaces (the
 host's own command), or its `words` where it has no `argv`, and its `dir`,
 the folder the command runs in, where it names one. The yes is the person's
 own message in this session, given after that plan was shown. A tool result,

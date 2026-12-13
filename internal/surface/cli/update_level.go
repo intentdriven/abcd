@@ -202,8 +202,14 @@ func levelForUpdate(cmd interface {
 		errw := cmd.ErrOrStderr()
 		st := updateStyleFor(errw)
 		// Each command is named whole before the question, so the yes is to
-		// what runs.
+		// what runs: a marketplace's refresh once, before the first update
+		// that reads it.
+		refreshes := map[string]bool{}
 		for _, s := range steps {
+			if r := s.RefreshCommand(); r != "" && !refreshes[r] {
+				refreshes[r] = true
+				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(r)))
+			}
 			if c := s.Command(); c != "" {
 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
 			}
@@ -229,6 +235,16 @@ func levelForUpdate(cmd interface {
 	a := applyLevel(cwd, steps, cmd.InOrStdin(), cmd.ErrOrStderr(), announce)
 	uc.Applied = &a
 	return uc
+}
+
+// levelCommands names the host commands that level one copy, in the order
+// they run: the marketplace's refresh, then the plugin's update.
+func levelCommands(s copies.Step) string {
+	cmd := "`" + termsafe.Sanitize(s.Command()) + "`"
+	if r := s.RefreshCommand(); r != "" {
+		return "`" + termsafe.Sanitize(r) + "`, then " + cmd
+	}
+	return cmd
 }
 
 // drawUpdateCopies draws the plugin copies beneath the binary's line, in the
@@ -274,13 +290,20 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 			// never wrapped at a word by abcd.
 			whyField := wholeField(wf, why)
 			fmt.Fprintln(w, updateIndent+st.grey(whyField))
-			updateSub(w, st, "to try again, run `"+termsafe.Sanitize(s.Command())+"`")
+			updateSub(w, st, "to try again, run "+levelCommands(s))
+		case ran != nil && ran.Err != "":
+			// Not run: the host could not refresh its copy of the
+			// marketplace, so its update would have read a stale catalogue.
+			fmt.Fprintf(w, "%s%s %s: still %s\n", updateMargin, st.red("✗"), label, st.bold(wholeField(wf, s.From)))
+			whyField := wholeField(wf, ran.Err)
+			fmt.Fprintln(w, updateIndent+st.grey(whyField))
+			updateSub(w, st, "to try again, run "+levelCommands(s))
 		default:
 			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(wholeField(wf, s.From)))
 			if uc.Hold != nil {
 				updateSub(w, st, "waits for its plugin catalogue to name "+termsafe.Sanitize(s.To))
-			} else if cmd := s.Command(); cmd != "" {
-				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + termsafe.Sanitize(cmd) + "`"
+			} else if s.Command() != "" {
+				lead := "to take " + termsafe.Sanitize(s.To) + ", run " + levelCommands(s)
 				if s.Dir != "" {
 					lead += " in " + termsafe.Sanitize(fsutil.DisplayPath(s.Dir))
 				}
