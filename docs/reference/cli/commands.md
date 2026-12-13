@@ -3612,16 +3612,20 @@ Adopt a pull request opened outside the loop as a lane's landing: Writes the run
 Adopt a pull request opened outside the loop as a lane's landing, for a lane whose
 work was finished by hand, on the lane's branch or another one built on it. The forge
 is asked for the pull request, and it is adopted only when it is this repository's,
-merges into the default branch, is open or merged, and its head carries the lane's
-head and holds the lane's work recorded: each issue an issue's lane carries resolved
-(or won't-fixed) there, or, in an intent's lane, the loop's own records commit.
+merges into the default branch, is open or merged (and then its head is on the default
+branch, which a squash or a rebase leaves it off), its head carries the lane's head,
+and that head holds the lane's work recorded: each issue an issue's lane carries
+resolved (or won't-fixed) there, or, in an intent's lane, the loop's own records
+commit. A lane with no commit of its own yet adopts only a pull request from its own
+branch. A run a stop holds or something still drives is not adopted under it.
 
 The lane then waits at its landing for the pull request's merge, as a lane whose own
 pull request is open does: a drain reads it there and opens its next lane, and the
 lane's next step (`abcd implement step`) removes its worktree and branch once the pull
 request has merged. The loop never arms, syncs or pushes to a pull request it
 adopted: its merge is yours, on the forge's own gates. To give a lane up instead, end
-it with `abcd implement step --discard <lane-id>`.
+it with `abcd implement step --discard <lane-id>`, which leaves an adopted pull request
+open.
 
 Run it from the checkout the run lives in. --run names the run; without it, the one run
 in progress in this checkout. --lane names the lane; without it, the run's current lane,

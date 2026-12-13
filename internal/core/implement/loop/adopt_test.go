@@ -1,13 +1,16 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -106,7 +109,7 @@ func TestALaneFinishedByHandIsAdoptedAndTheDrainMovesOn(t *testing.T) {
 		t.Fatalf("premise: the lane finished by hand still reads as in progress: %s", outcome)
 	}
 
-	res, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, Options{})
+	res, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, pastTheLease(t, f.repo, f.runID))
 	if err != nil {
 		t.Fatalf("a pull request on the lane's own branch carrying its head and its resolved issue is adopted: %v", err)
 	}
@@ -122,8 +125,12 @@ func TestALaneFinishedByHandIsAdoptedAndTheDrainMovesOn(t *testing.T) {
 		t.Fatalf("the drain reads an adopted lane at its pull request, so its next move opens the next lane: %s #%d", outcome, pr)
 	}
 	got := run.Lanes[0]
-	if got.Stage != StageLand || len(got.Awaits) != 0 || got.Landing == nil || !got.Landing.Adopted || got.Landing.Pushed != head {
+	if got.Stage != StageLand || len(got.Awaits) != 0 || got.Landing == nil || got.Landing.AdoptedFrom != l.Branch || got.Landing.Pushed != head {
 		t.Fatalf("the lane waits at its landing for the adopted pull request's merge, its implementer's slot freed: %+v", got)
+	}
+	_, err = Adopt(f.repo.Root(), f.runID, l.ID, 7, Options{})
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "already lands through pull request #7") {
+		t.Fatalf("a lane already landing is not adopted twice: %+v", r)
 	}
 
 	// Not merged yet: the loop waits, and neither arms nor pushes anything.
@@ -197,22 +204,30 @@ func TestAnAdoptionIsRefusedForAPullRequestThatIsNotTheLanes(t *testing.T) {
 	tree := strings.TrimSpace(f.repo.Git("rev-parse", unresolved+"^{tree}"))
 	orphan := strings.TrimSpace(f.repo.Git("commit-tree", tree, "-m", "unrelated"))
 	resolved := finishedByHand(t, f, currentLane(t, f.repo, f.runID), true)
+	f.repo.Git("push", "-q", "origin", resolved+":refs/heads/squashed-away")
+	o := pastTheLease(t, f.repo, f.runID)
 
 	cases := []struct {
-		name, state, head, base string
-		cross                   bool
-		want                    string
+		name, state, branch, head, base string
+		cross                           bool
+		want                            string
 	}{
-		{"the issue open at its head", "OPEN", unresolved, "main", false, f.issue},
-		{"closed", "CLOSED", resolved, "main", false, "closed"},
-		{"from another repository", "OPEN", resolved, "main", true, "another repository"},
-		{"into another base", "OPEN", resolved, "release", false, "release"},
-		{"not carrying the lane's head", "OPEN", orphan, "main", false, "does not carry"},
+		{"the issue open at its head", "OPEN", l.Branch, unresolved, "main", false, f.issue},
+		{"closed", "CLOSED", l.Branch, resolved, "main", false, "closed"},
+		{"from another repository", "OPEN", l.Branch, resolved, "main", true, "another repository"},
+		{"into another base", "OPEN", l.Branch, resolved, "release", false, "release"},
+		{"not carrying the lane's head", "OPEN", l.Branch, orphan, "main", false, "does not carry"},
+		// The lane has no commit of its own yet, so any pull request built
+		// on main carries its head: only its own branch proves the work.
+		{"from another branch before the lane has a commit", "OPEN", "someone-elses", resolved, "main", false, "no commit of its own"},
+		// Merged by a squash: its head never reaches main, so the landing
+		// could never prove the merge.
+		{"merged off the default branch", "MERGED", l.Branch, resolved, "main", false, "squash"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			f.forgeHolds(t, 7, c.state, l.Branch, c.head, c.base, c.cross)
-			_, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, Options{})
+			f.forgeHolds(t, 7, c.state, c.branch, c.head, c.base, c.cross)
+			_, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, o)
 			if r := mustRefusal(t, err); r.Contention || !strings.Contains(r.Reason, c.want) {
 				t.Fatalf("the adoption is refused naming %q: %+v", c.want, r)
 			}
@@ -221,7 +236,7 @@ func TestAnAdoptionIsRefusedForAPullRequestThatIsNotTheLanes(t *testing.T) {
 			}
 		})
 	}
-	_, err := Adopt(f.repo.Root(), f.runID, "lane-9", 7, Options{})
+	_, err := Adopt(f.repo.Root(), f.runID, "lane-9", 7, o)
 	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "lane-9") {
 		t.Fatalf("a lane the run does not have is refused naming it: %+v", r)
 	}
@@ -244,5 +259,144 @@ func TestADrainsNextSaysHowToAdoptOrRetireALaneInWork(t *testing.T) {
 				t.Errorf("the drain's next names %s:\n%s", want, next)
 			}
 		}
+	}
+}
+
+// adoptedOpen is adoptIssueFixture's lane finished by hand on its own branch
+// with its issue resolved, pushed, and adopted at open pull request #7.
+func adoptedOpen(t *testing.T) (*landFixture, Lane) {
+	t.Helper()
+	f := adoptIssueFixture(t)
+	l := currentLane(t, f.repo, f.runID)
+	head := finishedByHand(t, f, l, true)
+	f.repo.Git("-C", l.Worktree, "push", "-q", "origin", "HEAD:refs/heads/"+l.Branch)
+	f.forgeHolds(t, 7, "OPEN", l.Branch, head, "main", false)
+	if _, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, pastTheLease(t, f.repo, f.runID)); err != nil {
+		t.Fatal(err)
+	}
+	return f, currentLane(t, f.repo, f.runID)
+}
+
+// TestAnAdoptedLandingIsTheVersionAfterUnadopted: a landing's adopted_from
+// joined the state at version 35. A file of version 34 carrying it is not one
+// its version wrote, and is refused naming it.
+func TestAnAdoptedLandingIsTheVersionAfterUnadopted(t *testing.T) {
+	if schemaVersionUnadopted+1 != 35 {
+		t.Fatalf("an adopted landing raises the state to version 35, not %d", schemaVersionUnadopted+1)
+	}
+	f, _ := adoptedOpen(t)
+	good := stateBytes(t, f.repo.Root(), f.runID)
+	older := bytes.Replace(good, []byte(fmt.Sprintf(`"schema_version": %d,`, SchemaVersion)), []byte(`"schema_version": 34,`), 1)
+	if bytes.Equal(older, good) {
+		t.Fatal("premise: the version changed")
+	}
+	if err := os.WriteFile(runStatePath(f.repo.Root(), f.runID), older, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := ReadState(f.repo.Root(), f.runID)
+	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Reason, "`adopted_from`") || !strings.Contains(r.Reason, "which version 34 never wrote") {
+		t.Fatalf("the read refuses naming adopted_from: %v", err)
+	}
+}
+
+// TestAnAdoptedLandingIsNeverHeld: a hold after a sibling's hand-back clears a
+// landing's merge rule, after which its next step would arm the pull request;
+// an adopted landing is the person's, so it is not held and only waits for
+// its merge, nothing armed.
+func TestAnAdoptedLandingIsNeverHeld(t *testing.T) {
+	f, l := adoptedOpen(t)
+	st, err := ReadState(f.repo.Root(), f.runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lane := l
+	_, err = holdLane(Context{RepoRoot: f.repo.Root(), State: st, Now: time.Now().UTC()}, &lane)
+	if r := mustRefusal(t, err); !r.Contention || !strings.Contains(r.Reason, "not merged") {
+		t.Fatalf("an adopted landing waits for its merge rather than being held: %+v", r)
+	}
+	if lane.Hold != nil || lane.Landing.Merge == "" || lane.Landing.Armed {
+		t.Fatalf("the adopted landing keeps its merge rule and is not held: %+v %+v", lane.Hold, lane.Landing)
+	}
+	if log := f.ghLog(t); strings.Contains(log, "pr merge") {
+		t.Fatalf("nothing is armed:\n%s", log)
+	}
+}
+
+// TestAnIntentLaneIsAdoptedOnlyOnceItsRecordsAreMade: an intent's lane lands
+// the records its landing commits, so a pull request is adopted for it only
+// once that commit is made.
+func TestAnIntentLaneIsAdoptedOnlyOnceItsRecordsAreMade(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	l := f.validatedOnce(t)
+	f.repo.Git("push", "-q", "origin", l.HeadSHA+":refs/heads/by-hand")
+	f.forgeHolds(t, 9, "OPEN", "by-hand", l.HeadSHA, "main", false)
+	_, err := Adopt(f.repo.Root(), f.runID, "", 9, Options{})
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "records commit") {
+		t.Fatalf("an intent's lane with no records commit is not adopted: %+v", r)
+	}
+}
+
+// TestADrainReadsAnAdoptedPullRequestFromAnotherBranch: an issue lane with
+// its own commit, landed by hand from another branch and adopted, is read by
+// the drain's parked listing at that branch (or, where the listing of the
+// person's own does not show it, by its number): closed, it is handed back as
+// closed; conflicting, it is left to the person and never synced.
+func TestADrainReadsAnAdoptedPullRequestFromAnotherBranch(t *testing.T) {
+	adopted := func(t *testing.T) *landFixture {
+		t.Helper()
+		f := syncFixture(t)
+		l := f.passToLandOnce(t, "fix.txt")
+		head := finishedByHand(t, f, l, true)
+		f.repo.Git("-C", l.Worktree, "reset", "-q", "--hard", l.HeadSHA)
+		f.repo.Git("push", "-q", "origin", head+":refs/heads/by-hand")
+		f.forgeHolds(t, 7, "OPEN", "by-hand", head, "main", false)
+		if _, err := Adopt(f.repo.Root(), f.runID, "", 7, Options{}); err != nil {
+			t.Fatalf("a pull request from another branch carrying the lane's own commit is adopted: %v", err)
+		}
+		return f
+	}
+	for _, c := range []struct {
+		name   string
+		listed bool
+		state  string
+		want   string
+	}{
+		{"closed, listed", true, "CLOSED", ParkedClosed},
+		{"closed, viewed by its number", false, "CLOSED", ParkedClosed},
+		{"conflicting", true, "OPEN", ParkedConflicting},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := adopted(t)
+			pr := stubPR{Number: 7, HeadRefName: "by-hand", State: c.state}
+			if c.want == ParkedConflicting {
+				pr.Mergeable, pr.MergeStateStatus = MergeableConflicting, "DIRTY"
+			}
+			if c.listed {
+				f.listPRs(t, pr)
+			} else {
+				f.listPRs(t)
+				b, err := json.Marshal(pr)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(f.gh, "view.json"), b, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			byHand := f.remoteBranch(t, "by-hand")
+			res, err := Drain(f.repo.Root(), Options{}, DrainOptions{})
+			if err != nil {
+				t.Fatalf("a drain move over an adopted pull request does not fail: %v", err)
+			}
+			if p := parkedOf(t, res, f.runID); p.State != c.want {
+				t.Fatalf("the drain reads the adopted pull request as %s: %+v", c.want, p)
+			}
+			if got := f.remoteBranch(t, "by-hand"); got != byHand {
+				t.Fatalf("nothing is pushed to the adopted pull request's branch: %s, was %s", got, byHand)
+			}
+			if log := f.ghLog(t); strings.Contains(log, "pr merge") {
+				t.Fatalf("nothing is armed:\n%s", log)
+			}
+		})
 	}
 }

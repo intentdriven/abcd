@@ -155,10 +155,25 @@ type Landing struct {
 	// (NotePreflightFailed), set until the landing's next step opens its fix
 	// round (openPreflightFix) or finds the head moved past it.
 	PreflightFailed *PreflightFailure `json:"preflight_failed,omitempty"`
-	// Adopted says the landing is a pull request opened outside the loop and
-	// adopted as the lane's (adopt.go): Pushed is its head as the forge
-	// reported it, and the loop never arms, syncs or pushes to it.
-	Adopted bool `json:"adopted,omitempty"`
+	// AdoptedFrom is set when the landing is a pull request opened outside
+	// the loop and adopted as the lane's (adopt.go): the pull request's head
+	// branch, which may be another than the lane's. Pushed is then its head
+	// as the forge reported it, and the loop never arms, syncs, holds or
+	// pushes to it.
+	AdoptedFrom string `json:"adopted_from,omitempty"`
+}
+
+// adopted reports whether the landing is a pull request adopted from outside
+// the loop (AdoptedFrom).
+func (ld *Landing) adopted() bool { return ld != nil && ld.AdoptedFrom != "" }
+
+// prBranch is the head branch of lane's pull request: the adopted one's, or
+// the lane's own.
+func (l Lane) prBranch() string {
+	if l.Landing.adopted() {
+		return l.Landing.AdoptedFrom
+	}
+	return l.Branch
 }
 
 // The landing's fixed names.
@@ -3279,7 +3294,7 @@ func landMerged(c Context, lane *Lane) (Outcome, error) {
 		// A pull request adopted from outside the loop (adopt.go) merges on
 		// the forge's own gates: the loop never arms, syncs or pushes to it,
 		// and waits for its merge.
-		if ld.Adopted {
+		if ld.adopted() {
 			return Outcome{}, contend(string(StageLand), "", lane.ID,
 				"pull request #"+n+", adopted from outside the loop, is not merged yet: "+shortSHA(ld.Pushed)+" is not on "+Remote+"/"+def,
 				"run `abcd implement step` again once it has merged; the loop arms nothing of it")

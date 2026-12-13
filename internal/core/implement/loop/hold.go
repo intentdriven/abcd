@@ -55,7 +55,7 @@ func holdLane(c Context, lane *Lane) (Outcome, error) {
 	before := HoldBeforePush
 	if ld := lane.Landing; ld != nil && ld.Pushed != "" {
 		before = HoldBeforeArm
-		if ld.Adopted {
+		if ld.adopted() {
 			// A pull request adopted from outside the loop (adopt.go) was never
 			// the loop's to arm or hold: its landing only waits for its merge.
 			return landStage(c, lane)
@@ -383,7 +383,13 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 				}
 			}
 		}
-		if pr > 0 && !closed && (lane.HandBack == nil || lane.HandBack.Kind != HandBackClosed) {
+		adopted := lane.Landing.adopted()
+		if pr > 0 && adopted {
+			// A pull request adopted from outside the loop (adopt.go) is the
+			// person's: the discard ends the lane and leaves it open.
+			did = append(did, "left pull request #"+strconv.Itoa(pr)+", adopted from outside the loop, to the person")
+		}
+		if pr > 0 && !closed && !adopted && (lane.HandBack == nil || lane.HandBack.Kind != HandBackClosed) {
 			n := strconv.Itoa(pr)
 			if _, err := forge(c, lane, "pr", "close", n); err != nil {
 				if r, ok := AsRefusal(err); ok {

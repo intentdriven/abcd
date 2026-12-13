@@ -419,7 +419,7 @@ const lockFileName = ".lock"
 //
 // Version 35 let a landing be a pull request opened outside the loop and
 // adopted as the lane's (iss-2610261739363732, adopt.go): a landing's
-// `adopted`. Version 34 is its strict subset, read as a run whose landings
+// `adopted_from`. Version 34 is its strict subset, read as a run whose landings
 // adopted nothing, and written back at version 35; a file of version 34 or
 // lower carrying it is not one its version wrote, and is refused naming it.
 // Releases that write version 34 refuse a version-35 file as a newer abcd's
@@ -1344,17 +1344,6 @@ func (s State) unmeetable() string {
 // preflightFixed reports the first lane, in a state, whose landing noted a
 // failed preflight or that keeps a fix round's preflight output on a sync,
 // which only version 34 and later write, or "".
-// adoptedLanding names the first landing that adopted a pull request opened
-// outside the loop (adopt.go), or "".
-func (s State) adoptedLanding() string {
-	for _, l := range s.Lanes {
-		if l.Landing != nil && l.Landing.Adopted {
-			return "`adopted` on " + l.ID + "'s landing"
-		}
-	}
-	return ""
-}
-
 func (s State) preflightFixed() string {
 	for _, l := range s.Lanes {
 		if l.Landing != nil && l.Landing.PreflightFailed != nil {
@@ -1364,6 +1353,17 @@ func (s State) preflightFixed() string {
 			if y.PreflightLog != "" {
 				return "`preflight_log` on " + l.ID + "'s sync"
 			}
+		}
+	}
+	return ""
+}
+
+// adoptedLanding names the first landing that adopted a pull request opened
+// outside the loop (adopt.go), or "".
+func (s State) adoptedLanding() string {
+	for _, l := range s.Lanes {
+		if l.Landing.adopted() {
+			return "`adopted_from` on " + l.ID + "'s landing"
 		}
 	}
 	return ""

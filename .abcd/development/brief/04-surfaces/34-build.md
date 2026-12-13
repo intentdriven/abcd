@@ -411,7 +411,7 @@ replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
 under a run id it does not name. The state is schema version 35. Version 35
 let a landing be a pull request opened outside the loop and adopted as the
-lane's (iss-2610261739363732): a landing's `adopted`; a file of version 34
+lane's (iss-2610261739363732): a landing's `adopted_from`, the adopted pull request's head branch; a file of version 34
 reads as a run whose landings adopted nothing, and one of version 34 or lower
 carrying it is refused. Version 34
 let a landing open a fix round over a preflight that failed at its head

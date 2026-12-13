@@ -359,17 +359,22 @@ or already merged. Without it the run waits where the loop left it (for an
 implementer's receipt, or a preflight receipt at a head no one will push),
 and every `abcd drain` says to drive the lane. It asks the forge for the pull
 request `--pr` names and records it as the lane's landing only when it is
-this repository's, merges into the default branch, is open or merged, its head
-carries the lane's head, and that head holds the lane's work recorded: each
-issue an issue's lane carries resolved (or won't-fixed) there, or, in an
-intent's lane, the loop's own records commit. Anything else is refused, exit
-2, and the run is left as it was. Only the run's current lane adopts;
-`--lane` defaults to it. The lane then waits at its landing for the merge:
+this repository's, merges into the default branch, is open or merged (and
+then its head is on the default branch: a squash or a rebase leaves it off,
+and the lane is ended with `--discard` instead), its head carries the lane's
+head, and that head holds the lane's work recorded: each issue an issue's lane
+carries resolved (or won't-fixed) there, or, in an intent's lane, the loop's
+own records commit. A lane with no commit of its own yet adopts only a pull
+request from its own branch. Anything else is refused, exit 2, and the run is
+left as it was; a run a stop holds, or that something still drives, is
+refused too. Only the run's current lane adopts; `--lane` defaults to it. The lane then waits at its landing for the merge:
 the drain reads it at its pull request and opens its next lane, and `step`
 removes the lane's worktree and branch once the pull request has merged. The
 loop never arms, syncs or pushes to an adopted pull request; its merge is
-the person's, on the forge's own gates. To give a lane up instead, end it
-with `step --discard <lane-id>`.
+the person's, on the forge's own gates, and a drain reads it by its number
+where the listing of your own pull requests does not show it. To give a lane
+up instead, end it with `step --discard <lane-id>`, which leaves an adopted
+pull request open.
 
 When the stage hands the lane to a role that `roles.<role>.runner` in
 `~/.abcd.noindex/config.json` routes to a command-line runner (`claude` or `opencode`,

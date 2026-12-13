@@ -89,10 +89,15 @@ func mayEndUnheld(c Context, root *os.Root, lane Lane, g *outageGate, o Options)
 // holds, or halted and no take-over has cleared, is refused as well: the stop
 // settles its lanes, and its take-over is how the run moves on.
 func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options, now time.Time) error {
-	again := "run `abcd implement step --run " + st.RunID + " --discard " + laneID + "` again"
+	return runLiveFor(repoRoot, root, st, laneID, string(StageHeld), "run `abcd implement step --run "+st.RunID+" --discard "+laneID+"` again", o, now)
+}
+
+// runLiveFor is runLive for a verb whose refusals are labelled stage and say
+// again to run it once more.
+func runLiveFor(repoRoot string, root *os.Root, st State, laneID, stage, again string, o Options, now time.Time) error {
 	tab, err := readProcs()
 	if err != nil {
-		return contend(string(StageHeld), "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told",
+		return contend(stage, "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told",
 			again+" once it can be read; nothing was changed")
 	}
 	c, err := readControl(root, st.RunID)
@@ -100,12 +105,12 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 		return err
 	}
 	if c.Stop != nil || o.stopRead(c.Shared).Stop != nil {
-		return refuse(string(StageHeld), "", laneID, "a stop holds "+st.RunID+" or halted it, and its lanes are the stop's to settle",
+		return refuse(stage, "", laneID, "a stop holds "+st.RunID+" or halted it, and its lanes are the stop's to settle",
 			"once the stop is lifted, take the run over with `abcd implement resume --take "+st.RunID+"`, then "+again+"; nothing was changed")
 	}
 	if d := c.Driver; d != nil && tab.Alive(d.host()) {
 		if here, _, herr := o.driverHere(tab); herr != nil || here.PID != d.PID {
-			return contend(string(StageHeld), "", laneID, fmt.Sprintf("%s is live: it is driven by %s, which is alive", st.RunID, driverName(*d)),
+			return contend(stage, "", laneID, fmt.Sprintf("%s is live: it is driven by %s, which is alive", st.RunID, driverName(*d)),
 				"back off: only a run nothing drives has its lanes ended this way; once that driver is gone, "+again+"; nothing was changed")
 		}
 		c.Driver = nil
@@ -126,7 +131,7 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 		}
 	}
 	if len(live) > 0 {
-		return contend(string(StageHeld), "", laneID, st.RunID+" is live: "+strings.Join(live, "; "),
+		return contend(stage, "", laneID, st.RunID+" is live: "+strings.Join(live, "; "),
 			"let the agent finish and hand its receipt in; an agent that is gone counts as gone once its runner's claim ends or, for a host's agent, a reservation lease after it was handed out, and then "+
 				again+"; nothing was changed")
 	}

@@ -805,15 +805,22 @@ built on it, with a pull request opened or already merged. Left alone, such a
 run waits where the loop left it, and every drain move says to drive the lane
 and opens nothing more. The verb asks the forge for the pull request named and
 records it as the lane's landing only when it is this repository's, merges
-into the default branch, is open or merged, its head carries the lane's head,
-and that head holds the lane's work recorded: each issue an issue's lane
-carries resolved or won't-fixed there, or, in an intent's lane, the loop's own
-records commit. Anything else is refused and the run is left as it was. Only
-the run's current lane adopts. The lane then waits at its landing as one whose
+into the default branch, is open or merged (and then its head is on the
+default branch, which a squash or a rebase leaves it off), its head carries the
+lane's head, and that head holds the lane's work recorded: each issue an
+issue's lane carries resolved or won't-fixed there, or, in an intent's lane,
+the loop's own records commit. A lane with no commit of its own yet adopts only
+a pull request from its own branch, since any pull request built on the
+default branch carries the base it was cut from. Anything else is refused and
+the run is left as it was, and so is a run a stop holds or something still
+drives. Only the run's current lane adopts, and the landing keeps the adopted
+pull request's branch, by which a drain reads it, or by its number where the
+listing of the person's own does not show it. The lane then waits at its landing as one whose
 own pull request is open: a drain reads it there and opens its next lane, and
 the landing's next step removes the lane's worktree and branch once the pull
 request has merged. The loop never arms, syncs, holds or pushes to an adopted
-pull request; its merge is the person's, on the forge's own gates. The drain's
+pull request, and a discard of the lane leaves it open; its merge is the
+person's, on the forge's own gates. The drain's
 line for a lane in work names the adoption, and the discard that ends a lane
 to be given up, beside the step that drives it.
 

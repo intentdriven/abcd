@@ -21,15 +21,19 @@ func newImplementAdoptCommand(asJSON *bool) *cobra.Command {
 		Long: "Adopt a pull request opened outside the loop as a lane's landing, for a lane whose\n" +
 			"work was finished by hand, on the lane's branch or another one built on it. The forge\n" +
 			"is asked for the pull request, and it is adopted only when it is this repository's,\n" +
-			"merges into the default branch, is open or merged, and its head carries the lane's\n" +
-			"head and holds the lane's work recorded: each issue an issue's lane carries resolved\n" +
-			"(or won't-fixed) there, or, in an intent's lane, the loop's own records commit.\n\n" +
+			"merges into the default branch, is open or merged (and then its head is on the default\n" +
+			"branch, which a squash or a rebase leaves it off), its head carries the lane's head,\n" +
+			"and that head holds the lane's work recorded: each issue an issue's lane carries\n" +
+			"resolved (or won't-fixed) there, or, in an intent's lane, the loop's own records\n" +
+			"commit. A lane with no commit of its own yet adopts only a pull request from its own\n" +
+			"branch. A run a stop holds or something still drives is not adopted under it.\n\n" +
 			"The lane then waits at its landing for the pull request's merge, as a lane whose own\n" +
 			"pull request is open does: a drain reads it there and opens its next lane, and the\n" +
 			"lane's next step (`abcd implement step`) removes its worktree and branch once the pull\n" +
 			"request has merged. The loop never arms, syncs or pushes to a pull request it\n" +
 			"adopted: its merge is yours, on the forge's own gates. To give a lane up instead, end\n" +
-			"it with `abcd implement step --discard <lane-id>`.\n\n" +
+			"it with `abcd implement step --discard <lane-id>`, which leaves an adopted pull request\n" +
+			"open.\n\n" +
 			"Run it from the checkout the run lives in. --run names the run; without it, the one run\n" +
 			"in progress in this checkout. --lane names the lane; without it, the run's current lane,\n" +
 			"the only one that adopts. Exit 2 on a refusal, which leaves the run as it was; exit 3\n" +

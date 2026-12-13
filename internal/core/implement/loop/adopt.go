@@ -22,11 +22,14 @@ package loop
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -57,6 +60,9 @@ type adoptedPR struct {
 	IsCrossRepository bool   `json:"isCrossRepository"`
 }
 
+// maxAdoptedBranch bounds the head branch name an adoption keeps.
+const maxAdoptedBranch = 255
+
 // adoptedMerge is what an adopted landing's Merge says.
 func adoptedMerge(pr int) string {
 	return fmt.Sprintf("adopted: pull request #%d was opened outside the loop and merges on the forge's own gates; the loop arms nothing", pr)
@@ -71,14 +77,24 @@ func Adopt(repoRoot, runID, laneID string, pr int, o Options) (AdoptResult, erro
 		return AdoptResult{}, refuse(string(StageLand), "", laneID, "no pull request is named to adopt",
 			"name the pull request with --pr <number>")
 	}
+	// A run a drive stopped on, or that a stop holds, or that something
+	// still drives, is not moved under it: the adoption ends the lane's wait
+	// as a receipt or a discard would, and is refused where they are.
+	if err := driveStopRefusal(runID); err != nil {
+		return AdoptResult{}, err
+	}
 	var res AdoptResult
-	err := saveRun(repoRoot, runID, o, func(_ *os.Root, st *State) (bool, error) {
+	err := saveRun(repoRoot, runID, o, func(root *os.Root, st *State) (bool, error) {
 		i, err := adoptLane(*st, laneID)
 		if err != nil {
 			return false, err
 		}
 		lane := st.Lanes[i]
 		c := Context{RepoRoot: repoRoot, State: *st, Now: o.now()}
+		again := "run `abcd implement adopt --run " + st.RunID + " --pr " + strconv.Itoa(pr) + "` again"
+		if err := runLiveFor(repoRoot, root, *st, lane.ID, string(StageLand), again, o, c.Now); err != nil {
+			return false, err
+		}
 		def, err := defaultBranch(c, lane)
 		if err != nil {
 			return false, err
@@ -103,7 +119,7 @@ func Adopt(repoRoot, runID, laneID string, pr int, o Options) (AdoptResult, erro
 		}
 		ld.RecordsDone = true
 		ld.Pushed, ld.PRURL, ld.BodyChecked = v.HeadRefOid, v.URL, true
-		ld.Merge, ld.Armed, ld.Adopted = adoptedMerge(pr), false, true
+		ld.Merge, ld.Armed, ld.AdoptedFrom = adoptedMerge(pr), false, v.HeadRefName
 		ld.CheckWaitSince, ld.PreflightFailed = nil, nil
 		lane.Landing = &ld
 		lane.PR = pr
@@ -193,6 +209,8 @@ func judgeAdopted(c Context, lane Lane, v adoptedPR, pr int, def string) error {
 		return bad("is in the state "+strconv.Quote(v.State)+", neither open nor merged", "check the forge client, then run the adoption again")
 	case !gitutil.IsFullSHA(v.HeadRefOid):
 		return bad("reports no head commit", "check the forge client, then run the adoption again")
+	case v.HeadRefName == "" || len(v.HeadRefName) > maxAdoptedBranch || strings.ContainsFunc(v.HeadRefName, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }):
+		return bad("reports no head branch the loop can keep", "check the forge client, then run the adoption again")
 	}
 	if err := haveCommit(c, lane, v.HeadRefOid, pr); err != nil {
 		return err
@@ -204,6 +222,30 @@ func judgeAdopted(c Context, lane Lane, v adoptedPR, pr int, def string) error {
 	if !carries {
 		return bad("has the head "+shortSHA(v.HeadRefOid)+", which does not carry "+lane.ID+"'s head "+shortSHA(lane.HeadSHA)+", so it is not built on the lane's work",
 			"adopt the pull request built on "+lane.Branch+", or end the lane with `abcd implement step --discard "+lane.ID+"`")
+	}
+	// A lane whose head is still the base it was cut from (or the pick's
+	// record-only commit on it) has no work of its own for a head to carry:
+	// any pull request built on the default branch since carries that base.
+	// Its work is then proved by the branch alone, the loop's own branch
+	// for the lane, which only this run names.
+	if !ownHead(lane) && v.HeadRefName != lane.Branch {
+		return bad("comes from the branch "+strconv.Quote(v.HeadRefName)+", and "+lane.ID+" has no commit of its own yet for its head to carry, so only a pull request from the lane's own branch "+lane.Branch+" is its work",
+			"adopt the pull request opened from "+lane.Branch+", or end the lane with `abcd implement step --discard "+lane.ID+"`")
+	}
+	// A merged pull request is adopted only where its head is on the default
+	// branch, as the landing's last step proves a merge (landMerged); a squash
+	// or a rebase leaves it off, and the lane could then never be cleaned up.
+	if v.State == "MERGED" {
+		tracking, on, err := landing.Landed(gitutil.Net, c.RepoRoot, def, v.HeadRefOid)
+		if fe := (*landing.FetchError)(nil); errors.As(err, &fe) {
+			return fetchRefusal(lane, def, fe.Err)
+		} else if err != nil {
+			return fmt.Errorf("placing %s on %s: %v", shortSHA(v.HeadRefOid), tracking, err)
+		}
+		if !on {
+			return bad("merged, but its head "+shortSHA(v.HeadRefOid)+" is not on "+tracking+" (a squash or a rebase rewrote it), so the landing could never prove the merge and clean the lane up",
+				"confirm the change is on "+def+", then end the lane with `abcd implement step --discard "+lane.ID+"`")
+		}
 	}
 	if c.State.Issue() == "" {
 		// An intent's lane lands the records its landing commits (the spec
@@ -235,6 +277,12 @@ func judgeAdopted(c Context, lane Lane, v adoptedPR, pr int, def string) error {
 	return nil
 }
 
+// ownHead reports whether lane's head is a commit of the lane's own: neither
+// the base it was cut from nor the pick's record-only commit on it.
+func ownHead(lane Lane) bool {
+	return lane.HeadSHA != lane.BaseSHA && lane.HeadSHA != lane.PickSHA
+}
+
 // haveCommit makes sure the checkout holds the pull request's head commit,
 // fetching the forge's ref for it when it does not.
 func haveCommit(c Context, lane Lane, sha string, pr int) error {
@@ -256,11 +304,14 @@ func haveCommit(c Context, lane Lane, sha string, pr int) error {
 	return nil
 }
 
+// maxIssueListing bounds one ledger folder's listing an adoption reads.
+const maxIssueListing = 8 << 20
+
 // issueClosedAt reports whether the commit at sha holds issue id's record in
 // the ledger's resolved or wontfix folder.
 func issueClosedAt(repoRoot, sha, id string) (bool, error) {
 	for _, dir := range []string{".abcd/work/issues/resolved/", ".abcd/work/issues/wontfix/"} {
-		out, err := gitutil.Run(repoRoot, "ls-tree", "--name-only", sha, "--", dir)
+		out, err := gitutil.RunCappedAsStored(repoRoot, maxIssueListing, "ls-tree", "--name-only", sha, "--", dir)
 		if err != nil {
 			return false, fmt.Errorf("listing %s at %s: %v", dir, shortSHA(sha), err)
 		}

@@ -129,6 +129,7 @@ func (l Lane) masked() Lane {
 	})
 	l.Landing = maskPtr(l.Landing, func(ld Landing) Landing {
 		ld.Records, ld.PreflightReceipt, ld.Pushed = line(ld.Records), line(ld.PreflightReceipt), line(ld.Pushed)
+		ld.AdoptedFrom = line(ld.AdoptedFrom)
 		ld.Body, ld.PRURL, ld.Merge, ld.Merged = line(ld.Body), line(ld.PRURL), line(ld.Merge), line(ld.Merged)
 		ld.PreflightFailed = maskPtr(ld.PreflightFailed, func(f PreflightFailure) PreflightFailure {
 			f.Head, f.Log = line(f.Head), line(f.Log)
