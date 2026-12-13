@@ -191,7 +191,16 @@
       "code": "interview/unreachable-role"
     },
     {
+      "code": "launch/invalid-return"
+    },
+    {
+      "code": "launch/outside-checkout"
+    },
+    {
       "code": "launch/pin-refused"
+    },
+    {
+      "code": "launch/receipts-refused"
     },
     {
       "code": "needs/already-listed"

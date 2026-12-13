@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/lint"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/release"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -71,18 +72,18 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 			}
 			root, err := gitutil.CheckoutRoot(cwd, "the release receipts")
 			if err != nil {
-				return &exitError{Code: 2, Msg: verb + ": " + scrubPaths(err)}
+				return refused(2, refusal.LaunchOutsideCheckout, verb+": "+scrubPaths(err))
 			}
 			raw, err := readReceiptReturns(cwd, returns)
 			if err != nil {
-				return &exitError{Code: 2, Msg: verb + ": " + termsafe.Sanitize(scrubPaths(err)) + " (nothing was written)"}
+				return refused(2, refusal.LaunchInvalidReturn, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing was written)")
 			}
 			req := lint.ReceiptWriteRequest{Returns: raw, Read: read, Fixes: fixes, Now: time.Now()}
 			planned, err := lint.PlanReceiptWrite(root, req, func(commit string) ([]string, error) {
 				return release.CutOutputsAt(root, commit)
 			})
 			if err != nil {
-				return &exitError{Code: 2, Msg: verb + ": " + termsafe.Sanitize(scrubPaths(err)) + " (nothing was written)"}
+				return refused(2, refusal.LaunchReceiptsRefused, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing was written)")
 			}
 			if len(planned.Problems) > 0 {
 				if rerr := render(cmd.OutOrStdout(), *asJSON, planned, func(w io.Writer) {
@@ -90,7 +91,7 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 				}); rerr != nil {
 					return rerr
 				}
-				return &exitError{Code: 1}
+				return exitWith(1, refusal.None, "")
 			}
 			plan := dryrun.Plan{}
 			for _, p := range planned.Receipts {
@@ -103,7 +104,7 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 			}
 			done, err := lint.WriteReceipts(root, planned)
 			if err != nil {
-				return &exitError{Code: 2, Msg: verb + ": " + termsafe.Sanitize(scrubPaths(err)) + " (nothing was kept)"}
+				return refused(2, refusal.LaunchReceiptsRefused, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing was kept)")
 			}
 			if rerr := render(cmd.OutOrStdout(), *asJSON, done, func(w io.Writer) {
 				renderReceiptWrite(w, verb, done)
@@ -111,7 +112,7 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 				return rerr
 			}
 			if !done.Written {
-				return &exitError{Code: 1}
+				return exitWith(1, refusal.None, "")
 			}
 			return nil
 		},
