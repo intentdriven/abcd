@@ -11,6 +11,7 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/05-intent.md:327"
 remedy: "Edit 08-abcd.md line 100 so an ingested review whose verdict left a check owed reports the owed check and its re-emit; make shippedReviewMove in internal/core/record/record.go name it (ReviewEntry already carries AuditOwed and the re-emit)."
 finding_ref: cfk-54033ef1764f0f97
+related_intents: [itd-2612090654143393]
 ---
 
 05-intent keeps a re-run owed on an ingested review that left a check owed, but 08-abcd says an ingested review leaves nothing to do.
