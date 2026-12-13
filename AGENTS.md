@@ -356,7 +356,7 @@ with `*CONCURRENCY` to force it).
   under `-timeout $(EVAL_TIMEOUT)`, 20m by default.
 - **A lane of `abcd drain --drive` has a shorter definition of done**: its
   harness ends each command after about ten minutes, and the drive runs `make
-  preflight` itself before landing. A lane runs `make precheck`, then
+  preflight` itself before landing. A lane runs `make precheck-gates`, then
   `scripts/abcd.sh implement load --wait --narrow --timeout 2m -- go test
   -trimpath -count=1 -timeout 7m` on up to three changed packages,
   `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`.

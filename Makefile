@@ -30,7 +30,7 @@ GO_TOOLCHAIN_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
 # code may read its own source path, which -trimpath breaks (sourcepath_test.go).
 export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
-.PHONY: build test vet clean preflight preflight-stages precheck load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+.PHONY: build test vet clean preflight preflight-stages precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -663,9 +663,18 @@ PRECHECK_NAMED_PACKAGES := ./internal/surface/cli ./internal/core/site
 PRECHECK_LONG_PACKAGES := ./internal/surface/cli ./internal/core/site ./internal/core/claim ./internal/core/implement/loop ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/interview ./internal/core/capture ./internal/core/ahoy
 PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Appendices|Paragraph|Vocabulary|Scope|Relay|Chapter|Baseline|Domain|Definitions|Committed|Docs|Identity|InstallBlock|InstallCommand|Sentence|HookEvent|SalvageEntry|FilledInInput|SeparateLogin|StartsASession|AreThe|Annotation|ClosedSet|ListSet|CommandFacts|WorkedExample|ExplainAnswersEvery|ExplainCutsNoReal|InputRegistry|JSONInputFlag|NextCommandAndRaiser|FactsCarry|ReviewAnswers|TerminalWriters
 
-precheck: fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+# precheck's gates, build and vet, which run no test (dcn-2612132002106797): the
+# one list of them, so precheck depends on it rather than naming them again, and
+# a drive lane, whose harness ends each command after about ten minutes, runs it
+# in place of make precheck, beside its own changed packages' narrow tests.
+# TestPrecheckGatesRunNoTest holds it, and its prerequisites, to no go test.
+precheck-gates: fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render
 	go build ./...
 	go vet ./...
+
+precheck-gates: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
+
+precheck: precheck-gates smoke evals-cold-reading
 	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'
 
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)

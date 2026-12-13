@@ -33,6 +33,20 @@ func precheckPrereqs(t *testing.T, root string) []string {
 	return nil
 }
 
+// targetPrereqs reads one Makefile target's prerequisites from its rule line.
+func targetPrereqs(t *testing.T, root, target string) []string {
+	t.Helper()
+	for _, line := range strings.Split(readRepoFile(t, root, "Makefile"), "\n") {
+		rest, ok := strings.CutPrefix(line, target+":")
+		if !ok || strings.HasPrefix(strings.TrimSpace(rest), "export ") {
+			continue
+		}
+		return strings.Fields(rest)
+	}
+	t.Fatalf("Makefile declares no `%s:` recipe", target)
+	return nil
+}
+
 // TestPrecheckRunsEveryPreflightGateButTheLoadCheck: a gate preflight gains is
 // a gate precheck runs, so a lane's precheck never passes a tree a preflight
 // will refuse at a gate. The load check alone is left out: it reads the
@@ -45,7 +59,15 @@ func TestPrecheckRunsEveryPreflightGateButTheLoadCheck(t *testing.T) {
 			want = append(want, g)
 		}
 	}
-	got := precheckPrereqs(t, root)
+	// precheck-gates is the one list of precheck's gates, so it stands for them.
+	var got []string
+	for _, g := range precheckPrereqs(t, root) {
+		if g == "precheck-gates" {
+			got = append(got, targetPrereqs(t, root, "precheck-gates")...)
+			continue
+		}
+		got = append(got, g)
+	}
 	slices.Sort(want)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
@@ -97,10 +119,16 @@ func TestPrecheckAuditPatternCatchesTheLateFailures(t *testing.T) {
 // line fails here rather than leaving a precheck that passes on gates alone.
 func TestPrecheckRunsTheAuditTests(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	recipe, ok := makeRecipe(readRepoFile(t, root, "Makefile"), "precheck")
+	makefile := readRepoFile(t, root, "Makefile")
+	recipe, ok := makeRecipe(makefile, "precheck")
 	if !ok {
 		t.Fatal("Makefile declares no `precheck:` recipe")
 	}
+	gates, ok := makeRecipe(makefile, "precheck-gates")
+	if !ok || !slices.Contains(precheckPrereqs(t, root), "precheck-gates") {
+		t.Fatal("precheck does not run precheck-gates, where its build and vet are")
+	}
+	recipe = gates + "\n" + recipe
 	for _, want := range []string{
 		"go build ./...",
 		"go vet ./...",
@@ -179,6 +207,34 @@ func TestPrecheckRunsNoTestOutsideTheNarrowGate(t *testing.T) {
 	}
 	if gated == 0 {
 		t.Error("no prerequisite of precheck runs a gated go test; the parser or the recipes changed shape")
+	}
+}
+
+// TestPrecheckGatesRunNoTest (dcn-2612132002106797): make precheck-gates is
+// what a drive lane runs inside a harness that ends each command after about ten
+// minutes, so it runs precheck's gates, build and vet and no test: no go test
+// and no cmd/precheck-audits, in its recipe or any prerequisite's. It runs on the
+// declared toolchain run alone, as precheck does, and precheck runs it.
+func TestPrecheckGatesRunNoTest(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	makefile := readRepoFile(t, root, "Makefile")
+	if !slices.Contains(precheckPrereqs(t, root), "precheck-gates") {
+		t.Error("make precheck does not run precheck-gates, so its gates are listed twice or not at all")
+	}
+	if !regexp.MustCompile(`(?m)^precheck-gates: export GOTOOLCHAIN := go\$\(GO_TOOLCHAIN_VERSION\)$`).MatchString(makefile) {
+		t.Error("precheck-gates run alone does not run on the toolchain go.mod declares")
+	}
+	for _, target := range append([]string{"precheck-gates"}, targetPrereqs(t, root, "precheck-gates")...) {
+		recipe, ok := makeRecipe(makefile, target)
+		if !ok {
+			t.Errorf("Makefile declares no `%s:` recipe", target)
+			continue
+		}
+		for _, l := range strings.Split(recipe, "\n") {
+			if strings.Contains(l, "go test") || strings.Contains(l, "precheck-audits") || strings.Contains(l, "PRECHECK_GATE") {
+				t.Errorf("precheck-gates runs a test through %s: %s", target, strings.TrimSpace(l))
+			}
+		}
 	}
 }
 

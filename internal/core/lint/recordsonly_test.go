@@ -405,6 +405,10 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	if !ok {
 		t.Fatal("Makefile declares no `precheck:` recipe")
 	}
+	// precheck's build and vet are its precheck-gates prerequisite's.
+	if gates, ok := makeRecipe(makefile, "precheck-gates"); ok {
+		precheck = gates + "\n" + precheck
+	}
 	var want []string
 	for _, l := range strings.Split(precheck, "\n") {
 		want = append(want, strings.TrimPrefix(l, "\t"))
