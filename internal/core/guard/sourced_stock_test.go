@@ -3,6 +3,8 @@ package guard
 import (
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // TestStockActivateScriptsAreReadWhole: the activate script uv or virtualenv
@@ -19,7 +21,7 @@ func TestStockActivateScriptsAreReadWhole(t *testing.T) {
 		if can, setsPath := sourcedTextCanCd(text); can || !setsPath {
 			t.Errorf("%s: sourcedTextCanCd = %v, %v; want false, true", name, can, setsPath)
 		}
-		for how, tampered := range stockActivateTampered(text, "/h/.abcd.noindex/lab/s/lab-1") {
+		for how, tampered := range stockActivateTampered(text, abcdhome.Path("/h", "lab", "s", "lab-1")) {
 			if tampered == text {
 				t.Fatalf("%s %s: the edit changed nothing", name, how)
 			}
