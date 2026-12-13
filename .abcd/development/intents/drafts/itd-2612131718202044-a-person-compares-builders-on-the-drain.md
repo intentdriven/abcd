@@ -7,7 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610161733316518]
 related_intents: [itd-2612100707088457, itd-2612100728152309]
-related_issues: [iss-2612131720077122, iss-2610240932215918]
+related_issues: [iss-2612131720077122]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -56,7 +56,7 @@ Seen by the person:
 Technical, as one list:
 
 - **Given** a subscription runner cell whose isolation cannot be shown at launch (anything loaded outside the expected set), **when** it would start, **then** it is refused as that cell's failure and never falls back to the host.
-- **Given** an issue task's copy whose hidden tests fail to build against it, **when** the copy is scored, **then** it is reported apart as unscored, with the build error, and never counted as a failed fix.
+- **Given** an issue task's copy, **when** it is scored, **then** a copy that does not build on its own (the frozen commit's build command, without the hidden tests) is a failed fix; a copy that builds on its own and fails only once the hidden tests are added is reported apart as unscored, with the build error; and the report shows each cell's unscored count beside its pass rate.
 
 ## Decomposition
 

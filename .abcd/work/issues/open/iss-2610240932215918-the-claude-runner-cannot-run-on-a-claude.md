@@ -12,7 +12,6 @@ found_at: "internal/core/runner/claude.go"
 remedy: "Waits on a ruling of the technical facilitator reversing RN2 (dcn-2610020000000016) for a route with no API key, asked only after a live probe shows the isolation flag set seals CLAUDE.md, skills, agents, plugins, hooks and MCP as --bare does (read from the run's system/init event). Then: when the route carries no API key (the variable's presence, never its value, or a machine setting naming the credential), start the person's own claude -p without --bare under that flag set and refuse the run when system/init shows anything loaded outside it; never read, mint (setup-token) or store a token; keep --bare for a route with a key; and say on stderr which credential kind the run used."
 deferred_after: v0.15.1
 deferral_reason: "Waits on the technical facilitator's ruling on reversing RN2 (dcn-2610020000000016) after a live isolation probe; subscription owners keep running roles in their own session, as v0.15.1 documents (ruled 27 October 2026)."
-related_intents: [itd-2612131718202044]
 ---
 
 The claude runner cannot run on a Claude subscription, so a person without an API key has no route to any role abcd runs from a plain terminal: the planning interview, a build's implementer and validators, the drain's judge.
