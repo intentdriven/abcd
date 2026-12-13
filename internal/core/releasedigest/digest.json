@@ -2,6 +2,187 @@
   "schema_version": 1,
   "releases": [
     {
+      "tag": "v0.19.0",
+      "base_tag": "v0.18.3",
+      "entries": [
+        {
+          "line": "**Setting abcd up is short, plain, and finishes.** `abcd ahoy install` checks the basics first and, when git, a repository or an agent harness is missing, stops before any question with one message naming it; otherwise it shows one plan screen counting the changes it would make in each place, the defaults it takes and the questions that follow, with `?` listing every change and every default with where to change it, and asks once: proceed, customise or cancel. Each step only a person can approve (the abcd download, the shell settings, the commit checks, the status line, the commit identity, a missing tool) is its own one-line question, with `?` showing the whole explanation; abcd is put on the PATH before the status line is offered, a fresh account with the suggested answers is asked at most six questions plus one per missing tool, and the run ends on a three-part report (done, needs you, next), with `--details` for the full record, or on one line when nothing is left to do. A `go run` of the checkout being installed counts as current, so setup from a source checkout works as it does from a release. **Breaking:** an answers file that answers an `approve.<category>` id an earlier release asked for, such as `approve.config-change`, is refused with exit 2 before anything is written; answer the plan screen with `approve.plan` (`proceed` or `customise`) instead.",
+          "records": [
+            {
+              "id": "itd-2610240823055889",
+              "impact": "breaking"
+            }
+          ]
+        },
+        {
+          "line": "**Gemini on Vertex AI with a Vertex key.** `abcd ahoy connect <provider> --api vertex --project <project> --model <model>` (the location is `global` unless `--location` names one) keeps a Vertex AI API key in the home `--home` names (the keychain, abcd's key file or an external pointer; never `none`) after one small verify call, and writes nothing when that call is refused; `--model` is required, since a Vertex key cannot list models. The typed judgements and cold-reading roles routed to that provider then call Gemini on Vertex AI, sending the key only in its own header to Google's Vertex address, and each receipt names the model and counts its tokens, with cost recorded as not reported. A runner route to a Vertex provider is refused, and provider blocks that name no `api` behave as before.",
+          "records": [
+            {
+              "id": "itd-2612081243126597",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**The live drive screen is redrawn.** `abcd drain --drive` shows its plan as a tree ending in a bold Start? with key hints, ticks off its start-up steps, lists the lanes with the selection always marked, draws each stage in its state's colour with grey times, folds repeated actions, asks on `q` whether to stop all lanes, shows help on `?`, and opens a scrollable log on `l`.",
+          "records": [
+            {
+              "id": "iss-2612111336023920",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**More falls to the technical facilitator on auto.** Under `facilitator.mode auto`, as origin's default branch holds it, embargo triage takes a verdict recorded as the technical facilitator's, and the away list and the drain's hand-backs follow the mode. The new `abcd guard settings` advises whether a staged `.abcd/config.json` change is stricter, so an agent may commit it under auto (it advises only; nothing enforces it when the change lands), and the new `abcd implement load limit` moves a load limit only the safer way, in run state, lapsing after a day, with every reader of a limit taking the safer of it and the person's own value.",
+          "records": [
+            {
+              "id": "iss-2612111730242945",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "`abcd ahoy connect` ends a successful setup on a short screen: ready, the model that answered and how fast, one line per use, and the `--use` command that changes them; the routing detail stays in `--json`.",
+          "records": [
+            {
+              "id": "iss-2612111654587344",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "The bundled `ANSWERING` rules domain tells an agent asked for a command, or for any text the person must paste or type, to open its reply with the whole command in a code block every time rather than point back to an earlier message or a file, and recalls on asks such as what command, what do I type or what should I run.",
+          "records": [
+            {
+              "id": "iss-2612090713298632",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "The shell guard reads where each command on a line runs through one walk: a `cd` inside a group or a substitution holds only in its own shell, and a glob, a leading dot included, is read by one rule for the line and for each word.",
+          "records": [
+            {
+              "id": "iss-2612102229418962",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A drive carries on with the version it started on.** `abcd drain --drive` runs every stage, hook and abcd call from a private read-only copy of the binary it started from, so an update, a relink of the checkout's build or a newer dogfood build no longer stops it hours in; about hourly it says once, in a grey line on its screen and in its log, when the abcd it would start on now differs, with the command that starts it again, and `abcd update` names every live drive started from the file it swapped, with its restart command, and refuses nothing.",
+          "records": [
+            {
+              "id": "iss-2612111459330396",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612111527027414",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd build` re-reads the spec when it resumes an intent's run: a lane on a step since marked landed that holds no work is dropped, with its clean worktree and branch, the next unlanded step whose needs are met opens, a lane with work is kept, and a run left with nothing to build finishes and says so.",
+          "records": [
+            {
+              "id": "iss-2612111527169883",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Every record writer (`capture`, `intent`, `decide`, `spec close` and the index generator) refuses an agent session's write in a main working tree whatever the number of live sessions, with exit 3 and the `abcd ahoy worktree add` command, and the guard hook denies the host's file tools a record's path in a main checkout the same way; a person at a terminal is still held only to the two-session count.",
+          "records": [
+            {
+              "id": "iss-2612111035265445",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "On Linux, suspending a drive stops it before its paused lanes are resumed: the stop is sent to the thread that asks for it, so the resume runs only after a continue.",
+          "records": [
+            {
+              "id": "iss-2612100530165558",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "When a settings or pinned-binary check stops a lane after its landing preflight passed, the drive says the preflight passed and names the check that stopped the lane, instead of reporting a failed preflight.",
+          "records": [
+            {
+              "id": "iss-2612111459402750",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The sweep at the end of a drive prints one line of counts and the command that lists every row, instead of one line thousands of characters long, and is skipped, with one line saying so, while the machine's load is at or over the load gate's limit.",
+          "records": [
+            {
+              "id": "iss-2612111459412366",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lane the drive takes up again draws the stages it had already passed as done, not as still to come.",
+          "records": [
+            {
+              "id": "iss-2612092211102670",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Runs started within the same second are listed in the order they were started, so a handed-back run is no longer listed after the newer runs that carry its issues, reported live once superseded, or resumed by `abcd build`.",
+          "records": [
+            {
+              "id": "iss-2612121925217991",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd ahoy connect` trims white space at either end of a pasted or piped key and says so in one grey line, so a key copied from a cloud console is no longer refused; white space inside a key is still refused before any call.",
+          "records": [
+            {
+              "id": "iss-2612111650057157",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A verb's own `--help` is drawn in the CLI output style within 80 columns, with a short phrase per flag and a Run line naming `abcd explain <verb>`, which carries the full sentence, each flag's whole help and the long help.",
+          "records": [
+            {
+              "id": "iss-2612081045144420",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd implement outage`, `abcd implement step --run` and `--discard`, and `abcd mode queue`, which the drain move and mode summaries name, print in the same summary frame as those summaries.",
+          "records": [
+            {
+              "id": "iss-2612071743154964",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The issue-resolution check's RS004 refusal explains why a `Refs:` or `Resolves:` line was passed over when it lists an issue beside a decision id (`dcn-`), as it already did beside an intent, ADR or spec id.",
+          "records": [
+            {
+              "id": "iss-2612111000540232",
+              "impact": "fix"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v0.18.3",
       "base_tag": "v0.18.2",
       "entries": [
