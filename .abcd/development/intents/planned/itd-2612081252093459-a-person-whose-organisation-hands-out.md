@@ -6,7 +6,7 @@ kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609201916056194]
-related_intents: [itd-2612081243126597, itd-2611011230226453]
+related_intents: [itd-2612081243126597, itd-2611011230226453, itd-2612100707088457]
 related_adrs: [adr-2612081326465073, adr-2610222222326104]
 severity: minor
 impact: additive
@@ -275,6 +275,7 @@ Verdict: SPLIT. Graded in the decomposition-calibration note.
 - builds on itd-2609201916056194 (a role runs through the command-line harness the operator chose): the antigravity runner is a third runner behind its interface, routes and receipts.
 - related to itd-2612081243126597 (abcd calls Gemini on Vertex AI with a Vertex key): the sibling that brings Gemini to the single-answer steps; neither needs the other.
 - related to itd-2611011230226453 (agents abcd starts on an API key stay within the budget): the key route inside a drive waits on it.
+- related to itd-2612100707088457 (a model with no harness builds and reviews through abcd's own guarded loop): the direct route by which a Vertex key reaches the builder and reviewers (dcn-2612131637023499).
 
 ## Audit Notes
 
