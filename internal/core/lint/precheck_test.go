@@ -1,6 +1,7 @@
 package lint_test
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -256,6 +257,34 @@ func TestPrecheckDrawsOneSequenceForAllItsGatedRuns(t *testing.T) {
 	}
 	if !regexp.MustCompile(`^[0-9a-f]{16,64}$`).Match(got) {
 		t.Errorf("the token's draw %q gives %q, not the 16 to 64 lowercase hex digits --narrow-sequence takes", m[1], got)
+	}
+}
+
+// TestTheEvalLanesTakeNoPrefixFromTheEnvironment: PRECHECK_GATE is the command
+// the eval lanes' go test runs under, so outside precheck and the records-only
+// preflight it is the Makefile's empty value whatever the environment holds; an
+// inherited value never becomes a recipe's command.
+func TestTheEvalLanesTakeNoPrefixFromTheEnvironment(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make on PATH")
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := filepath.Join(t.TempDir(), "probe.mk")
+	if err := os.WriteFile(probe, []byte("gate-probe:\n\t@printf '[%s]\\n' '$(PRECHECK_GATE)'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("make", "--no-print-directory", "-f", "Makefile", "-f", probe, "gate-probe")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "PRECHECK_GATE=inherited-prefix")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make gate-probe: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "[]" {
+		t.Errorf("with PRECHECK_GATE in the environment a plain make's eval lanes run under %s, want no prefix", got)
 	}
 }
 

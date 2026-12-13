@@ -66,8 +66,10 @@ endif
 # preflight's stages, which run inside the turn the load gate gave the whole run,
 # run each lane as written. make precheck and the records-only preflight fill it
 # (below, beside the precheck rule), so there the lane waits at the load gate's
-# narrow admission as one go test of one package (iss-2612131723222298).
-PRECHECK_GATE ?=
+# narrow admission as one go test of one package (iss-2612131723222298). It is
+# set here, never taken from the environment, so an inherited value cannot
+# become a recipe's command (TestTheEvalLanesTakeNoPrefixFromTheEnvironment).
+PRECHECK_GATE :=
 
 smoke:
 	$(PRECHECK_GATE) go test -tags smoke -count=1 -timeout $(EVAL_TIMEOUT) ./evals
