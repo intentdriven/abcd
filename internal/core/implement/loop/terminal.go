@@ -34,6 +34,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -1530,6 +1531,9 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if id, err = t.startHold(); err == nil {
 			break
 		}
+		if ended := t.startStopped(ctx, err); ended != "" {
+			return t.ended(ended), nil
+		}
 		r, ok := AsRefusal(err)
 		if !ok || !r.Contention {
 			t.leaveSharedRun()
@@ -1952,6 +1956,32 @@ func (t *terminal) boundEnded(ctx context.Context) string {
 	return ""
 }
 
+// startStopped is how a start that failed with err ends where the person
+// stopped it, "" where it did not (iss-2612131550010961): a start refused
+// once the stop was asked, or a git of the start's that died of the person's
+// own interrupt or a termination (procgroup.Interrupted, which reaches git in
+// the terminal's foreground group as it reaches abcd, sometimes before the
+// drive has closed its stop), is the stop, never a refusal. Where only the
+// stop after the lane was asked, the interrupt that killed git ends the drive
+// as that stop does before the first move. A kill is the kill. A fast-forward
+// that did not finish stays refused: it leaves the checkout part-way, which a
+// stop must not hide.
+func (t *terminal) startStopped(ctx context.Context, err error) string {
+	if r, ok := AsRefusal(err); ok && r.unfinished {
+		return ""
+	}
+	interrupted := procgroup.Interrupted(err)
+	switch {
+	case !interrupted && !t.stopped():
+		return ""
+	case ctx.Err() != nil:
+		return TerminalKilled
+	case !t.stopped() && t.endsAfterLane():
+		return TerminalAfterLane
+	}
+	return TerminalStopped
+}
+
 // startHold is one try at what the drive holds as it starts
 // (spc-2611251808377435, step 4), in order: it reads the hold
 // (readRemoteIdentity); asks origin once for its default branch's tip,
@@ -2084,9 +2114,13 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, ffHold{}, "", refuse(StageDrain, "", "",
+		// A stop that cut the merge short leaves the checkout part-way all
+		// the same, so this refusal stands over the stop (startStopped).
+		r := refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
+		r.unfinished = true
+		return nil, ffHold{}, "", r
 	}
 	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {

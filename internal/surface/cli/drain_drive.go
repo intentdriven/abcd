@@ -365,6 +365,9 @@ type driveFlags struct {
 	// the signal handling, which runs beside the loop.
 	reached *bool
 	lanes   *atomic.Bool
+	// step is the step in hand before the first move, which a stop now names
+	// while the drive finishes it, read by the signal handling too.
+	step *driveStep
 	// said is set once a resuming drive has said what it resumes from; a failed start
 	// tried again does not say it twice.
 	said *bool
@@ -870,6 +873,7 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 	reached, said, stopped := false, false, false
 	f.reached, f.said, f.stopped = &reached, &said, &stopped
 	f.lanes = &atomic.Bool{}
+	f.step = &driveStep{}
 	f.log = &driveLogHolder{in: cmd.InOrStdin(), look: f.look}
 	defer f.log.close()
 	f.tools = &driveTools{}
@@ -1122,13 +1126,16 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 		cmd.SetErr(errw)
 	}
 	sig := watchDriveSignals(func() {
-		for _, l := range driveStopLines(f.lanes != nil && f.lanes.Load()) {
+		for _, l := range driveStopLines(f.lanes != nil && f.lanes.Load(), f.step.said()) {
 			fmt.Fprintln(errw, l)
 		}
 	}, func() {
 		fmt.Fprintln(errw, "abcd drain --drive: killing the running agent's process group and exiting")
 	})
 	defer sig.close()
+	// The notice names the step that stood when the stop was made, though it is said
+	// once that step may have ended.
+	sig.atStopNow(f.step.hold)
 	// A stop outlives a try that fails, and the window before this handling began counts.
 	if f.resuming() {
 		defer func() {
@@ -1226,6 +1233,9 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 // wait ended the drive cleanly, before anything started.
 func driveProve(sig *driveSignals, cmd *cobra.Command, repoRoot string, p runner.Profile, o loop.Options, f driveFlags, lg driveLogged) (bool, error) {
 	killed := &exitError{Code: driveKilledExit, Msg: "abcd drain --drive: killed during the proof (nothing started, nothing reserved)"}
+	// A stop now waits on the proof's launch, which it names.
+	f.step.set("the live check")
+	defer f.step.set("")
 	err := driveWalls.live(sig.ctx, p)
 	var limit *runner.LimitError
 	var none *runner.NoVerdictError
@@ -1364,7 +1374,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		PreflightAllowed: driveGateCheck(repoRoot),
 		Say:              say,
 		Event:            scr.event,
-		State:            scr.state,
+		State:            func(st loop.DriveState) { f.step.from(st); scr.state(st) },
 		Guard:            driveRecoverRestoring,
 		Stop:             sig.stop,
 		Until:            until,
@@ -1422,6 +1432,16 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 			end = time.Time{}
 		}
 		res.Resume = loop.DriveResumeCommand(end, f.profile, f.maxLanes)
+	}
+	// A start refused once the person stopped it now is the stop: what its last git
+	// said as the stop reached it is no refusal (iss-2612131550010961). The loop ends
+	// such a start stopped itself where it can tell; this covers a stop whose notice
+	// was still being said when the refusal came.
+	if err != nil && !*f.reached && sig.stopAsked() {
+		if f.resuming() {
+			return driveStoppedStarting()
+		}
+		res, err = loop.TerminalResult{Ended: loop.TerminalStopped}, nil
 	}
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)
@@ -1661,13 +1681,16 @@ const driveApprovalLine = "approval prompts are refused while the drive runs"
 // driveStopNotice and driveStopQuit are what the first interrupt says once the loop
 // has made a move: how the drive stops, and that a second interrupt quits it now.
 // Before any move, driveStopIdle alone, since nothing is started or held: the end
-// below it says so (iss-2612071556025819). Neither says a reservation is always
+// below it says so (iss-2612071556025819); or, where the drive is in the middle of a
+// step it finishes first, driveStopStep naming that step, then driveStopQuit
+// (iss-2612131550010961). Neither says a reservation is always
 // released: a run the stop cannot be applied to keeps its reservation, and the end
 // names that run, when its reservation lapses and who may renew it (sayKept).
 const (
 	driveStopNotice = driveLine + "stopping after each agent's call; the end says what is kept"
 	driveStopQuit   = driveLine + "press Ctrl-C again to quit now"
 	driveStopIdle   = driveLine + "stopping; press Ctrl-C again to quit now"
+	driveStopStep   = driveLine + "stopping once it finishes "
 )
 
 // moved notes the loop has made a move.
@@ -1678,12 +1701,72 @@ func (f driveFlags) moved() {
 	}
 }
 
-// driveStopLines is the first interrupt's notice, moved whether the loop has made a move.
-func driveStopLines(moved bool) []string {
-	if !moved {
-		return []string{driveStopIdle}
+// driveStopLines is the first interrupt's notice, moved whether the loop has made a
+// move, and step the step before it that the drive finishes first, "" for none.
+func driveStopLines(moved bool, step string) []string {
+	switch {
+	case moved:
+		return []string{driveStopNotice, driveStopQuit}
+	case step != "":
+		return []string{driveStopStep + termsafe.Sanitize(step), driveStopQuit}
 	}
-	return []string{driveStopNotice, driveStopQuit}
+	return []string{driveStopIdle}
+}
+
+// driveStep is the step a drive is in the middle of before its first move, as a
+// stop now names it while the drive finishes it (iss-2612131550010961): the live
+// check while it runs, then what the loop's state says it works on. A wait names
+// none, since a stop ends a wait at once. The stop holds the step that stood as it
+// was made (hold), for its notice to name (said). Its methods take a nil step as
+// none.
+type driveStep struct {
+	mu   sync.Mutex
+	on   string
+	held *string
+}
+
+// hold keeps the step in hand as the stop now is made.
+func (s *driveStep) hold() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	on := s.on
+	s.held = &on
+}
+
+// said is the step the stop's notice names: the one held as the stop was made,
+// else the one in hand.
+func (s *driveStep) said() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.held != nil {
+		return *s.held
+	}
+	return s.on
+}
+
+// set names the step in hand, "" for none.
+func (s *driveStep) set(on string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.on = on
+}
+
+// from takes the step from the loop's state: what it works on, none while it waits.
+func (s *driveStep) from(st loop.DriveState) {
+	if st.State == loop.DriveWorking {
+		s.set(st.On)
+		return
+	}
+	s.set("")
 }
 
 // driveEuid is this account's user id, a seam the tests stand another owner

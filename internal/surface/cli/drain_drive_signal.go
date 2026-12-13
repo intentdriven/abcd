@@ -88,6 +88,10 @@ type driveSignals struct {
 	// killed.
 	stopping, killing func()
 	now               func() time.Time
+	// atStop, where set (atStopNow), is told of the stop now as it is made, under
+	// the lock, so its notice, said later on a goroutine of its own, says what
+	// stood at that moment.
+	atStop func()
 
 	mu sync.Mutex
 	// said is every notice still being said; waiting is set once the
@@ -207,6 +211,9 @@ func (s *driveSignals) stopNowLocked(code int) {
 		return
 	}
 	s.stopped, s.stopExit = true, code
+	if s.atStop != nil {
+		s.atStop()
+	}
 	if s.stopping == nil || s.waiting {
 		close(s.stop)
 		return
@@ -254,6 +261,13 @@ func (s *driveSignals) armAfterLane(after *loop.AfterLane, tell func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.after, s.tell = after, tell
+}
+
+// atStopNow sets what is told of the stop now as it is made (atStop).
+func (s *driveSignals) atStopNow(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.atStop = fn
 }
 
 // attachKeys attaches the key reader's seam: from here an interrupt opens the

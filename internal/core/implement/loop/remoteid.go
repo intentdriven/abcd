@@ -90,6 +90,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -1130,6 +1131,10 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 		if r, ok := heldStopOf(err); ok {
 			return st, r
 		}
+		// git died of the person's stop, which ends the start (startStopped).
+		if procgroup.Interrupted(err) {
+			return st, err
+		}
 		why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
 		if !hooked {
 			st.why = Remote + " could not be asked for its default branch's tip: " + why
@@ -1157,6 +1162,9 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 		if err != nil {
 			if r, ok := heldStopOf(err); ok {
 				return st, r
+			}
+			if procgroup.Interrupted(err) {
+				return st, err
 			}
 			why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
 			if !hooked {

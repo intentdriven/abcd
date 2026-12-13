@@ -1295,8 +1295,11 @@ released, it is passed over for the rest of the drive, and the drive goes on to 
 issue (dcn-2612080855587672).
 
 A stop now is said first, the stop waiting on its notice for a second at most so the
-end it brings stands below it, one line before the first move and two short ones after
-it (`driveStopLines`, iss-2612071556025819). It leaves the drive's context live, so the agent in a call finishes that call
+end it brings stands below it, one line before the first move, or two naming the step
+the drive finishes first, and two short ones after it (`driveStopLines`,
+iss-2612071556025819, iss-2612131550010961). A start the person stops ends stopped, never
+refused: a git of the start's that died of the interrupt, or a refusal once the stop now
+is asked, is the stop (`startStopped`), short of a fast-forward left part-way. It leaves the drive's context live, so the agent in a call finishes that call
 and its receipt is recorded; the run then takes the stop in its order, saving the lane's
 uncommitted work aside and releasing its reservation and claims so a peer may take the
 issue up, leaves the lane on its branch, and names the run, the lane and the command that
