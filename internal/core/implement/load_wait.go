@@ -1422,10 +1422,16 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 				}
 				// The hold the run before took in one caller's sequence, under
 				// this waiter's own token, is a settle that caller has waived for
-				// its own next run (WaitRequest.Sequence); it is replaced below
-				// by this run's own hold, so every other waiter still waits it out.
-				ownSequence := gate == GateNarrow && req.Narrow && req.Sequence != "" && h.Sequence == req.Sequence
-				if !ownSequence && (holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t)) {
+				// its own next run (WaitRequest.Sequence): it does not shut this
+				// waiter, and it stays in place until this waiter takes the gate,
+				// when this run's own hold replaces it (the atomic write below),
+				// so every other waiter still waits it out, past a look of this
+				// waiter's that does not take.
+				if gate == GateNarrow && req.Narrow && req.Sequence != "" && h.Sequence == req.Sequence {
+					free = append(free, gate)
+					continue
+				}
+				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
 					if res.Holder == nil {
 						res.Holder = &h
 					}

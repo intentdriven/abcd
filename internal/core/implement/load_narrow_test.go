@@ -604,6 +604,32 @@ func TestANarrowSequenceSkipsOnlyItsOwnSettle(t *testing.T) {
 	}
 }
 
+// TestANarrowSequenceLeavesItsHoldUntilItTakes: the waiver lets a sequence's
+// next run past the hold its run before took, but a look that does not take
+// the gate (here shut by the load) leaves that hold in place, so a waiter of
+// the account without the token still waits it out; the hold is replaced only
+// when the sequence's next run takes the gate.
+func TestANarrowSequenceLeavesItsHoldUntilItTakes(t *testing.T) {
+	home := t.TempDir()
+	clock := &fakeClock{now: waitT0}
+	const seq = "a1b2c3d4e5f60708"
+	first := narrowReq(home, 60000, clock, poll{load: 3})
+	first.Sequence = seq
+	if res, err := WaitLoad(first); err != nil || res.Status != WaitOpen {
+		t.Fatalf("first: %+v, %v", res, err)
+	}
+	loaded := narrowReq(home, 61000, clock, poll{load: 99})
+	loaded.Sequence, loaded.Timeout = seq, 0
+	if res, err := WaitLoad(loaded); err != nil || res.Status == WaitOpen {
+		t.Fatalf("the sequence's next run at load 99: %+v, %v; want it shut on the load", res, err)
+	}
+	other := narrowReq(home, 62000, clock, poll{load: 3})
+	other.Timeout = 0
+	if res, err := WaitLoad(other); err != nil || res.Status == WaitOpen || !slices.Contains(res.WaitedOn, WaitOnLock) {
+		t.Fatalf("a waiter without the token, after the sequence's look that did not take: %+v, %v; want it shut on the hold", res, err)
+	}
+}
+
 // TestANarrowSequenceStandsAsideOnceInAll (dcn-2612132002106797): one
 // sequence's runs share one stand-aside allowance, so once its first run has
 // stood aside for the whole WaitNarrowYieldCap, its next run does not stand
