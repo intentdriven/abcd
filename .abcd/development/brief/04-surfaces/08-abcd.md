@@ -579,8 +579,9 @@ it last read, and once `.abcd/development/brief/`, `commands/` or `docs/` on
 the default branch differ from it (`git diff <pin> <default> -- <those
 paths>`), the row adds a `docs review owed:` line marked `!` naming the gates
 and the receipts carry from that pin, the facilitator's summary warns of it,
-and the JSON carries it as `reviews.docs_review`; a repository with no
-committed docs receipt is not told. A review of a spec carries the spec's id in its folder name,
+and the JSON carries it as `reviews.docs_review`; once one gate's receipt arms
+the check, a gate with none the branch reaches is owed in full, and a
+repository with no committed docs receipt is not told. A review of a spec carries the spec's id in its folder name,
 `<YYYY-MM-DD>-<spc-N>-<slug>/`, and the row reads it from there. A pin this
 history does not hold (a sha a squash or a rewrite left behind) is
 `unreachable` and a folder from before the pin rule is `unpinned`; neither is

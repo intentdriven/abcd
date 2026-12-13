@@ -227,6 +227,11 @@ func facilitatorSummary(st core.StatusInfo, b boardOutput) summary.Model {
 	}
 	if b.Reviews != nil && b.Reviews.Docs != nil {
 		for _, p := range b.Reviews.Docs.OwedPins() {
+			if p.Reviewed == "" {
+				// No receipt to carry from: the review runs in full.
+				stale = append(stale, summary.Warning{Text: "Docs review owed in full before the cut"})
+				continue
+			}
 			stale = append(stale, summary.Warning{Text: "Docs review owed before the cut", Sub: carryCommand(p.Reviewed)})
 		}
 	}

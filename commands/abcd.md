@@ -320,7 +320,9 @@ owed before the cut`, and `reviews.docs_review` in the JSON carries `ref`,
 commits on the first-parent line since that touched those paths, for display).
 The command is `abcd launch receipts --carry <that commit>`: it names what each
 reviewer reads again and carries a receipt whose reads did not change
-(`/abcd:launch`, *Running the passes ahead of the cut*). A repository with no
+(`/abcd:launch`, *Running the passes ahead of the cut*). Once one gate's
+receipt arms the check, a gate with no committed receipt the branch reaches is
+owed in full, against no commit and with no carry to run. A repository with no
 committed docs receipt is never told a review is owed, and `docs_review` is
 omitted.
 

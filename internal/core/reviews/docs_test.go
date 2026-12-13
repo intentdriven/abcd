@@ -131,3 +131,22 @@ func assertGates(t *testing.T, d DocsReview, want map[string]gateWant) {
 		}
 	}
 }
+
+// TestAGateWithNoReceiptIsOwedOnceTheOtherArms: once one docs gate's
+// committed receipt arms the check, a gate with no receipt the branch
+// reaches is owed against no commit, so deleting one gate's receipts cannot
+// drop that gate from the report.
+func TestAGateWithNoReceiptIsOwedOnceTheOtherArms(t *testing.T) {
+	r := docsFixture(t)
+	pin := r.Git("rev-parse", "HEAD")
+	commitReceipts(r, pin, DocsGates[0])
+	d := docsOwed(t, r)
+	if !d.Armed || !d.Owed {
+		t.Fatalf("with one gate's receipt: %+v, want armed and owed", d)
+	}
+	assertGates(t, d, map[string]gateWant{DocsGates[0]: {pin, false}, DocsGates[1]: {"", true}})
+	owed := d.OwedPins()
+	if len(owed) != 1 || owed[0].Reviewed != "" || owed[0].Command != "" || owed[0].Gates[0] != DocsGates[1] {
+		t.Fatalf("owed pins %+v, want the receipt-less gate against no commit and no carry", owed)
+	}
+}

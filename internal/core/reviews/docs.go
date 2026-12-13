@@ -41,7 +41,9 @@ type DocsReview struct {
 type GateReview struct {
 	Gate string `json:"gate"`
 	// Reviewed is the commit the gate's last review read: the receipt for the
-	// gate nearest the branch's tip.
+	// gate nearest the branch's tip. Empty when the gate has no receipt the
+	// branch reaches while another gate's arms the check: it is then owed in
+	// full.
 	Reviewed string `json:"reviewed"`
 	// Owed is true when the brief, the command pages or the public docs differ
 	// between Reviewed and the branch's tip: what the review read is no
@@ -49,7 +51,8 @@ type GateReview struct {
 	// merge that lands the reviewed commit owes nothing.
 	Owed bool `json:"owed"`
 	// Merges is, for display, how many commits on the branch's first-parent
-	// line since Reviewed touched those paths.
+	// line since Reviewed touched those paths. It can be 0 on an owed gate: a
+	// late docs fix that landed with the reviewed branch's own merge.
 	Merges int `json:"merges"`
 }
 
@@ -60,7 +63,8 @@ type OwedPin struct {
 	Gates    []string `json:"gates"`
 	Merges   int      `json:"merges"`
 	// Command names, for each gate, what its reviewer reads again since
-	// Reviewed, and carries a receipt whose reads did not change.
+	// Reviewed, and carries a receipt whose reads did not change; empty when
+	// the gates have no receipt to carry from.
 	Command string `json:"command"`
 }
 
@@ -76,7 +80,11 @@ func (d DocsReview) OwedPins() []OwedPin {
 			out[i].Gates = append(out[i].Gates, g.Gate)
 			continue
 		}
-		out = append(out, OwedPin{Reviewed: g.Reviewed, Gates: []string{g.Gate}, Merges: g.Merges, Command: carryCommand(g.Reviewed)})
+		p := OwedPin{Reviewed: g.Reviewed, Gates: []string{g.Gate}, Merges: g.Merges}
+		if g.Reviewed != "" {
+			p.Command = carryCommand(g.Reviewed)
+		}
+		out = append(out, p)
 	}
 	return out
 }
@@ -141,9 +149,18 @@ func DocsReviewOwed(root, ref string) (DocsReview, error) {
 			break
 		}
 	}
+	if len(nearest) == 0 {
+		return d, nil
+	}
+	d.Armed = true
 	for _, gate := range DocsGates {
 		pin := nearest[gate]
 		if pin == "" {
+			// Another gate's receipt arms the check, and this one has none the
+			// branch reaches: its review is owed in full, against no commit, so
+			// deleting one gate's receipts cannot drop it from the report.
+			d.Owed = true
+			d.Gates = append(d.Gates, GateReview{Gate: gate, Owed: true})
 			continue
 		}
 		g := GateReview{Gate: gate, Reviewed: pin}
@@ -160,7 +177,7 @@ func DocsReviewOwed(root, ref string) (DocsReview, error) {
 				return DocsReview{}, err
 			}
 		}
-		d.Armed, d.Owed = true, d.Owed || g.Owed
+		d.Owed = d.Owed || g.Owed
 		d.Gates = append(d.Gates, g)
 	}
 	return d, nil

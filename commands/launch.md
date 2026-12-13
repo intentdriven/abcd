@@ -1452,7 +1452,8 @@ on the branch differ from that commit, the board (bare `abcd`, the
 facilitator's view) and the cut report name that pass's review as owed, with
 `abcd launch receipts --carry <that commit>`, which names what each reviewer
 reads again. A carry that moves one pass's receipt leaves the other owed
-against the commit it read. Run the
+against the commit it read, and a pass with no committed receipt the branch
+reaches, once the other's arms the check, is owed in full. Run the
 passes against the default branch's tip, commit their receipts under that
 commit's directory, and land them; on cut day `launch receipts --carry` moves
 each receipt whose reads did not change since to the content commit, and only

@@ -36,3 +36,30 @@ func TestRenderCutNamesAnOwedDocsReview(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderCutNamesAnOwedReviewWithNoCountOrNoReceipt: a gate owed though no
+// first-parent commit since its receipt touched the docs (a late docs fix that
+// landed with the reviewed branch) is named without a count of zero, and a
+// gate with no receipt the branch reaches is named as owed against no commit,
+// with no carry to run.
+func TestRenderCutNamesAnOwedReviewWithNoCountOrNoReceipt(t *testing.T) {
+	pin := strings.Repeat("a", 40)
+	var buf bytes.Buffer
+	renderCut(&buf, "abcd launch ship", release.Cut{BaseTag: "v0.19.0", Ready: true, NextTag: "v0.19.1", DocsReview: &reviews.DocsReview{
+		Armed: true, Ref: "HEAD", Owed: true, Gates: []reviews.GateReview{
+			{Gate: reviews.DocsGates[0], Reviewed: pin, Owed: true},
+			{Gate: reviews.DocsGates[1], Owed: true},
+		}}})
+	out := buf.String()
+	for _, want := range []string{
+		"  docs owed:  " + reviews.DocsGates[0] + " — the brief, commands or docs changed since aaaaaaa, which its review read; run abcd launch receipts --carry " + pin + "\n",
+		"  docs owed:  " + reviews.DocsGates[1] + " — no committed receipt this branch reaches; review it in full before the cut\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the render does not carry %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "0 commits") {
+		t.Errorf("the render counts zero commits for an owed review:\n%s", out)
+	}
+}

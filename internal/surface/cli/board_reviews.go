@@ -61,12 +61,23 @@ func docsOwedLines(b *reviews.Board) []string {
 // they last read, how many commits on ref since then touched the docs, and
 // the command that starts them; the board and the cut's report share it.
 func docsOwedText(p reviews.OwedPin, ref string) string {
-	whose := "their reviews"
+	whose, them := "their reviews", "them"
 	if len(p.Gates) == 1 {
-		whose = "its review"
+		whose, them = "its review", "it"
 	}
-	return fmt.Sprintf("%s — the brief, commands or docs changed since %s, which %s read (%s on %s touched them); run %s",
-		strings.Join(p.Gates, ", "), p.Reviewed[:7], whose, countOf(p.Merges, "commit"), ref, carryCommand(p.Reviewed))
+	gates := strings.Join(p.Gates, ", ")
+	if p.Reviewed == "" {
+		// No receipt the branch reaches: there is nothing to carry from.
+		return gates + " — no committed receipt this branch reaches; review " + them + " in full before the cut"
+	}
+	// A count of none says nothing: a late docs fix that landed with the
+	// reviewed branch's own merge touches no first-parent commit.
+	count := ""
+	if p.Merges > 0 {
+		count = fmt.Sprintf(" (%s on %s touched them)", countOf(p.Merges, "commit"), ref)
+	}
+	return fmt.Sprintf("%s — the brief, commands or docs changed since %s, which %s read%s; run %s",
+		gates, p.Reviewed[:7], whose, count, carryCommand(p.Reviewed))
 }
 
 // carryCommand is the command that starts the docs reviews owed since pin,
