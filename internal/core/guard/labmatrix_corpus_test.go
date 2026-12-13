@@ -210,6 +210,7 @@ func TestAWriteThatReachesTheRecordsIsStillRefusedWhateverTheLineCarries(t *test
 		"cat() { xargs -I{} cp /tmp/x {}; }\ncat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
 		"cat <<'EOF' > /tmp/f; cat() { xargs -I{} cp /tmp/x {}; }\n@L@/state/matrix/r/run.json\nEOF",
 		"if true; then function cat { xargs -I{} cp /tmp/x {}; }; fi; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
+		"function \\\ncat { xargs -I{} cp /tmp/x {}; }; cat <<'EOF' > /tmp/f\n@L@/state/matrix/r/run.json\nEOF",
 		"{ cat > ~/../../dev/stdout <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat > =cat <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
 		"{ cat > $X:s/a/t <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\n} | xargs -I{} cp /tmp/x {}",
@@ -287,6 +288,7 @@ func TestACommandsOutputOrAnEditorOutsideTheRecordsIsAllowed(t *testing.T) {
 			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\ngo doc function | tee \"$LOG\"",
 			"names=(); cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
 			"log() { echo \"$1\"; }; cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nls | tee \"$LOG\"",
+			"cat > /tmp/s/n.md <<'EOF'\n@L@/state/matrix/r/run.json\nEOF\nnames=()\nls | tee \"$LOG\"",
 		}))
 		wantLabBlock(t, reg, corpusLines([]string{
 			`git -C @L@/snapshot log --output=@L@/state/matrix/r/log.txt`,
