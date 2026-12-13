@@ -153,6 +153,29 @@ func TestCatalogueAheadOfANamedReleaseHoldsNothing(t *testing.T) {
 	}
 }
 
+// TestCatalogueWithNoPublishedDigestHolds: the catalogue's digest is compared
+// with the one the release publishes, and a release that publishes none for
+// the archive (no checksums.txt, or one that does not list it) proves
+// nothing, so the update is held, failing closed.
+func TestCatalogueWithNoPublishedDigestHolds(t *testing.T) {
+	for name, sums := range map[string]string{
+		"no checksums.txt":   "",
+		"archive not listed": sumV18 + "  abcd-darwin-arm64\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := newCatalogueOrigin(t)
+			if sums != "" {
+				o.sums["v0.19.0"] = sums
+			}
+			o.pin("v0.19.0", sumV19)
+			h := catalogueUpdater(o).CatalogueHold("v0.19.0", false)
+			if h == nil || h.Shape != HoldCatalogueUnreadable || !strings.Contains(h.Detail, "abcd-plugin-v0.19.0.zip") {
+				t.Fatalf("hold = %+v, want %s naming the archive", h, HoldCatalogueUnreadable)
+			}
+		})
+	}
+}
+
 // TestHoldRemedyNamesTheWayOn: the remedy is the wait and the install's own
 // next step, after what the run left undone when it says so; a behind hold
 // says why the catalogue lags.

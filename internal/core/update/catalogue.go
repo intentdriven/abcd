@@ -66,8 +66,8 @@ const (
 	// digest the release's checksums.txt does not publish for it.
 	HoldCatalogueMismatch = "catalogue-mismatch"
 	// HoldCatalogueUnreadable: the catalogue, or the checksums its digest is
-	// compared with, could not be read, so nothing proves it names the
-	// release. The check fails closed.
+	// compared with, could not be read, or the release publishes no digest
+	// for its archive, so nothing proves the catalogue names the release. The check fails closed.
 	HoldCatalogueUnreadable = "catalogue-unreadable"
 )
 
@@ -155,7 +155,12 @@ func (u *Updater) catalogueHold(c hostCatalogue, tag string, named bool) *Hold {
 	if found {
 		want = sums[archive]
 	}
-	if want != "" && !strings.EqualFold(pin.SHA256, want) {
+	if want == "" {
+		// A release that publishes no digest for its plugin archive proves
+		// nothing about the catalogue's: held, failing closed.
+		return unreadableHold(tag, src, fmt.Errorf("the release publishes no sha256 for %s in a checksums.txt, so the catalogue's digest cannot be compared", archive))
+	}
+	if !strings.EqualFold(pin.SHA256, want) {
 		return finished(&Hold{
 			Shape:   HoldCatalogueMismatch,
 			Source:  src,
