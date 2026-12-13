@@ -260,6 +260,12 @@ func previousTag(root, tag string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return previousIn(tags, cur), nil
+}
+
+// previousIn is the newest of tags below cur, by SemVer order, or "" when
+// none is.
+func previousIn(tags []launch.Semver, cur launch.Semver) string {
 	var best launch.Semver
 	found := false
 	for _, t := range tags {
@@ -268,9 +274,9 @@ func previousTag(root, tag string) (string, error) {
 		}
 	}
 	if !found {
-		return "", nil
+		return ""
 	}
-	return best.Tag(), nil
+	return best.Tag()
 }
 
 // tagDate is the date a tag carries: the tagger's date for an annotated tag,
@@ -317,13 +323,19 @@ func shippedAt(root, ref string) (map[string]string, error) {
 }
 
 func shippedBy(root, tag, prev string, corpus intent.Corpus) ([]member, error) {
-	atTag, err := shippedAt(root, tag)
+	return shippedByFrom(root, tag, prev, corpus, func(ref string) (map[string]string, error) { return shippedAt(root, ref) })
+}
+
+// shippedByFrom is shippedBy reading each ref's shipped/ through list, so a
+// walk over many tags (Owed) reads each listing once.
+func shippedByFrom(root, tag, prev string, corpus intent.Corpus, list func(ref string) (map[string]string, error)) ([]member, error) {
+	atTag, err := list(tag)
 	if err != nil {
 		return nil, err
 	}
 	atPrev := map[string]string{}
 	if prev != "" {
-		if atPrev, err = shippedAt(root, prev); err != nil {
+		if atPrev, err = list(prev); err != nil {
 			return nil, err
 		}
 	}

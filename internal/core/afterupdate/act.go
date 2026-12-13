@@ -160,8 +160,9 @@ var (
 
 // acts is every breaking entry's action, keyed by the sorted record ids the
 // entry cites as breaking (entryKey). TestEveryBreakingChangeInTheDigestHasAnAction
-// holds the digest to it: a release cut that adds a breaking entry adds its
-// action here in the same change.
+// holds the digest to it, and the cut's practice run and ingest hold the
+// release they append (ActionGaps): a release cut that adds a breaking entry
+// adds its action here in the same change.
 var acts = map[string]act{
 	// v0.19.0
 	"itd-2610240823055889": {
@@ -355,6 +356,52 @@ var acts = map[string]act{
 		reads: automationReads,
 		match: reReadingIngest.MatchString,
 	},
+}
+
+// ActsFile is where the acts table lives, slash-separated and relative to the
+// root of abcd's own repository: the file a cut names when a breaking change
+// has no action in it.
+const ActsFile = "internal/core/afterupdate/act.go"
+
+// ActionGap is one breaking entry of a release the acts table cannot speak
+// to: the release, the entry's key (entryKey), its line, and whether the table
+// holds no action for it (Missing) or one that is incomplete.
+type ActionGap struct {
+	Release string
+	Key     string
+	Line    string
+	Missing bool
+}
+
+// ActionGaps is every breaking entry of r with no complete action in the
+// acts table (iss-2612130843481342). The release cut reads it over the
+// release it is about to append to the digest, so a breaking change with no
+// update-news action stops the cut before the roll, and
+// TestEveryBreakingChangeInTheDigestHasAnAction reads it over the whole
+// digest the binary embeds.
+func ActionGaps(r releasedigest.Release) []ActionGap {
+	var gaps []ActionGap
+	for _, e := range r.Entries {
+		if !e.NeedsAction() {
+			continue
+		}
+		key := entryKey(e)
+		a, ok := acts[key]
+		if !ok || !a.complete() {
+			gaps = append(gaps, ActionGap{Release: r.Tag, Key: key, Line: e.Line, Missing: !ok})
+		}
+	}
+	return gaps
+}
+
+// complete reports whether the act can be told: it names the change, the
+// action and what a clean check found; its action takes at most one place,
+// exactly one where a check finds places; and it has at most one check.
+func (a act) complete() bool {
+	places := strings.Count(a.do, "%s")
+	checks := a.probe != nil || a.match != nil
+	return a.what != "" && a.do != "" && a.clean != "" && places <= 1 &&
+		(!checks || places == 1) && (a.probe == nil || a.match == nil)
 }
 
 // entryKey is the key acts holds an entry's action under: the record ids it
