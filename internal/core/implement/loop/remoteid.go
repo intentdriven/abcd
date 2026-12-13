@@ -1131,9 +1131,10 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 		if r, ok := heldStopOf(err); ok {
 			return st, r
 		}
-		// git died of the person's stop, which ends the start (startStopped).
+		// git died of a signal: the person's stop where the drive recorded one
+		// (startStopped), else refused as killed, hooked or not.
 		if procgroup.Interrupted(err) {
-			return st, err
+			return st, signalledRefusal(what, err)
 		}
 		why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
 		if !hooked {
@@ -1164,7 +1165,7 @@ func askStartTip(repoRoot string, id *remoteIdentity, g *outageGate) (startTip, 
 				return st, r
 			}
 			if procgroup.Interrupted(err) {
-				return st, err
+				return st, signalledRefusal(fetched, err)
 			}
 			why := gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
 			if !hooked {
@@ -1272,6 +1273,17 @@ func fetchUnheldTip(repoRoot, branch, tip string) (bool, error) {
 		return false, err
 	}
 	return tipHeld(repoRoot, tip), nil
+}
+
+// signalledRefusal is the start's refusal of what, a git that err says died of
+// an interrupt or a termination no stop of the drive's stood behind
+// (startStopped, which takes it as the stop where one did).
+func signalledRefusal(what string, err error) *Refusal {
+	r := refuse(StageDrain, "", "",
+		"the drive cannot start: "+what+" was killed by a signal, and no stop of the drive's was asked: "+gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error())),
+		"see what else on this account signals git (another session, a supervisor, a program git runs), then start the drive again; nothing was made")
+	r.interrupted = true
+	return r
 }
 
 // startOutageLane is the name a drive's start reports a lost network to the

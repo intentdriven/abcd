@@ -1377,6 +1377,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		State:            func(st loop.DriveState) { f.step.from(st); scr.state(st) },
 		Guard:            driveRecoverRestoring,
 		Stop:             sig.stop,
+		StopAsked:        sig.stopAsked,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
 		BeforeStage:      f.tools.beforeStage(driveBeforeStage(sig, repoRoot, p, o, until, say)),
@@ -1432,16 +1433,6 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 			end = time.Time{}
 		}
 		res.Resume = loop.DriveResumeCommand(end, f.profile, f.maxLanes)
-	}
-	// A start refused once the person stopped it now is the stop: what its last git
-	// said as the stop reached it is no refusal (iss-2612131550010961). The loop ends
-	// such a start stopped itself where it can tell; this covers a stop whose notice
-	// was still being said when the refusal came.
-	if err != nil && !*f.reached && sig.stopAsked() {
-		if f.resuming() {
-			return driveStoppedStarting()
-		}
-		res, err = loop.TerminalResult{Ended: loop.TerminalStopped}, nil
 	}
 	if err != nil {
 		return driveFail(cmd, asJSON, f, &res, err)
@@ -2168,6 +2159,9 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 		}
 	} else if res.Resume != "" {
 		fmt.Fprintf(w, "  to resume, type:\n    %s\n", res.Resume)
+	}
+	if res.FastForwarded != "" {
+		fmt.Fprintf(w, "  the start had fast-forwarded the checkout to %s\n", termsafe.Sanitize(shortSHA(res.FastForwarded)))
 	}
 	if res.Swept != "" {
 		fmt.Fprintf(w, "  %s\n", termsafe.SanitizeLine(res.Swept))

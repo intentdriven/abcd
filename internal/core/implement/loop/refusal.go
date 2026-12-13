@@ -55,6 +55,10 @@ type Refusal struct {
 	// as a stop must not hide: a fast-forward that did not finish, which the
 	// person settles before anything else (startStopped).
 	unfinished bool
+	// interrupted marks a refusal of the drive's start whose git died of an
+	// interrupt or a termination, which is the stop where the drive recorded
+	// one (startStopped).
+	interrupted bool
 	// work marks an implementer's receipt refused for the work it reports: it
 	// names this run, this lane and this branch in the schema this abcd reads,
 	// and what it reports is short of done (verifyLaneReceipt). A drive sets such
