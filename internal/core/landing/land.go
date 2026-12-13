@@ -414,6 +414,12 @@ func Land(cwd string, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
+	// In auto, a head the merge gate would leave unarmed for want of a review
+	// receipt is refused here, before anything is announced or pushed
+	// (reviewfirst.go).
+	if err := reviewBeforePush(&res, o, dir, tracking); err != nil {
+		return res, err
+	}
 	if err := announceStep(&res, o, root, dir, tracking); err != nil {
 		return res, err
 	}
