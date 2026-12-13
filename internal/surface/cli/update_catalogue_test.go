@@ -366,3 +366,68 @@ func TestUpdateCheckCurrentBinaryHoldsTheLevelling(t *testing.T) {
 		t.Errorf("--check does not hold the levelling:\n%s", flat)
 	}
 }
+
+// runUpdateOverCopies drives `abcd update args...` over fake, with the plugin
+// copies of the 4 Dec layout (user scope at userVersion, project scope at
+// v0.18.1) and a fake host on PATH whose every run is logged.
+func runUpdateOverCopies(t *testing.T, userVersion string, fake *checkingUpdater, args ...string) (stdout, hostArgs string) {
+	t.Helper()
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, userVersion, "0.18.1")
+	home := os.Getenv("HOME")
+	binDir := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "abcd"), []byte("\x7fELFfake"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	host, log := fakeHost(t, repo, user)
+	t.Setenv("ABCD_PLUGIN_ROOT", "")
+	t.Setenv("CLAUDE_PLUGIN_ROOT", "")
+	t.Setenv("ABCD_BIN_TARGET", "")
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+host)
+	prevTTY := isTTY
+	isTTY = func(*os.File) bool { return false }
+	t.Cleanup(func() { isTTY = prevTTY })
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
+	orig := newUpdater
+	newUpdater = func() updater { return fake }
+	t.Cleanup(func() { newUpdater = orig })
+	var out, errw bytes.Buffer
+	if code := run(append([]string{"update"}, args...), strings.NewReader(""), &out, &errw); code != 0 {
+		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
+	}
+	b, _ := os.ReadFile(log)
+	return out.String(), strings.TrimSpace(string(b))
+}
+
+// TestUpdateWayBackHoldsTheLevelling: a named release older than the one
+// installed reads no catalogue for the swap, but a plugin copy below it would
+// be levelled through the host, so the catalogue is read before that runs,
+// and an unreadable one holds it: no refresh and no plugin update run.
+func TestUpdateWayBackHoldsTheLevelling(t *testing.T) {
+	h := heldUnreadable()
+	h.Summary = "v0.18.0 is out, but its plugin catalogue could not be read"
+	calls := standCatalogue(t, h)
+	fake := &checkingUpdater{latest: "v0.18.1", check: update.Report{
+		TargetPath: "~/.local/bin/abcd",
+		OldVersion: "v0.18.1",
+		Ownership:  update.OwnedByManifest,
+	}}
+	stdout, host := runUpdateOverCopies(t, "0.17.1", fake, "v0.18.0", "--yes")
+	if !fake.applied {
+		t.Fatalf("the way back was not installed:\n%s", stdout)
+	}
+	if host != "" {
+		t.Fatalf("the host ran against an unreadable catalogue: %q", host)
+	}
+	flat := strings.Join(strings.Fields(stdout), " ")
+	if !strings.Contains(flat, "Held: v0.18.0 is out, but its plugin catalogue could not be read") || !strings.Contains(flat, "no plugin copy was levelled;") {
+		t.Errorf("the levelling hold is not shown:\n%s", stdout)
+	}
+	if strings.Join(*calls, ",") != "v0.18.0 named" {
+		t.Errorf("catalogue checks = %v, want one, for the levelling", *calls)
+	}
+}

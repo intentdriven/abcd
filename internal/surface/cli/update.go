@@ -215,16 +215,17 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			case !settled:
 				res.head.name(installedVersion(rep))
 			}
+			// A release older than the one installed is a way back: its swap
+			// reads no catalogue (dcn-2612131251364772), but a plugin copy
+			// below it is levelled through the host, so the levelling reads
+			// the catalogue as for a binary already current.
+			back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
 			if !settled {
 				// A release is offered only once every host plugin catalogue
 				// abcd publishes to names it, a named one too: until then the
 				// host's plugin update installs the previous release, and the
 				// binary and the plugin would part. Held installs nothing and
 				// exits 0, as an up-to-date run does (iss-2612131157019899).
-				// A release older than the one installed is a way back, which
-				// the host's plugin update never takes, so it reads no
-				// catalogue (dcn-2612131251364772).
-				back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
 				if !back {
 					if h := holdFor(tag, requested != "", tgt, "nothing was installed"); h != nil {
 						rep.Action, rep.Hold = update.ActionHeld, h
@@ -282,12 +283,13 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// The plugin copies are levelled to the release the binary now
 			// stands at (dcn-2612041806159538), each by the host's own command.
 			// A binary already at the release (a drive's own update,
-			// install.sh or ahoy install put it there) has not been held, so
-			// the catalogue is read before any host command runs; a swap
-			// was held already, and read it moments ago.
+			// install.sh or ahoy install put it there) and a way back have not
+			// been held, so for them the catalogue is read before any host
+			// command runs, and only then (levelHold); any other swap was
+			// held already, and read it moments ago.
 			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
 				var hold func() *update.Hold
-				if rep.Action == update.ActionCurrent {
+				if rep.Action == update.ActionCurrent || back {
 					hold = func() *update.Hold {
 						return holdFor(tag, requested != "", tgt, "no plugin copy was levelled")
 					}
