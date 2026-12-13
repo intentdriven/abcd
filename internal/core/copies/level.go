@@ -122,7 +122,8 @@ func stepFor(c Copy, target string, help HostHelp) Step {
 }
 
 // copyStep is the step that mends one copy, as the list prints it: the host's
-// command for a plugin copy that differs (words where its help shows none),
+// command for a plugin copy that differs, after its marketplace refresh for a
+// copy from abcd's marketplace (words where its help shows none),
 // `abcd update` for the binary on the command path, and "" for every other
 // copy, a build from source and a root differing only from itself among them.
 func copyStep(c Copy, help HostHelp) string {
@@ -133,6 +134,11 @@ func copyStep(c Copy, help HostHelp) string {
 	case c.Kind.Plugin():
 		s := stepFor(c, "", help)
 		if cmd := s.Command(); cmd != "" {
+			// The host's copy of abcd's marketplace is refreshed first, as
+			// abcd update runs it (iss-2612131308578377).
+			if r := s.RefreshCommand(); r != "" {
+				return r + ", then " + cmd
+			}
 			return cmd
 		}
 		return s.Words

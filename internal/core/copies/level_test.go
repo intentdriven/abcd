@@ -88,7 +88,7 @@ func TestLevelWithNoScopedCommandSaysTheStepInWords(t *testing.T) {
 		}
 	}
 	u, _ := find(inv, KindPluginUser)
-	if got := copyStep(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin update abcd@abcd-marketplace --scope user" {
+	if got := copyStep(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin marketplace update abcd-marketplace, then claude plugin update abcd@abcd-marketplace --scope user" {
 		t.Fatalf("list step = %q", got)
 	}
 }
