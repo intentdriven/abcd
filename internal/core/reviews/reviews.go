@@ -104,6 +104,9 @@ type Board struct {
 	// names it; HEAD when no default branch resolves.
 	DefaultRef string `json:"default_ref"`
 	Rows       []Row  `json:"rows"`
+	// Docs says whether the docs reviews are owed on the default branch
+	// (DocsReviewOwed); nil where no pair of docs receipts arms the check.
+	Docs *DocsReview `json:"docs_review,omitempty"`
 }
 
 // StaleCount is the number of rows flagged for a re-run.

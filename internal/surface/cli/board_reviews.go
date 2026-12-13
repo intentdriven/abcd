@@ -34,8 +34,30 @@ func boardReviews(cwd string, stderr io.Writer) *reviews.Board {
 	if len(b.Rows) == 0 {
 		return nil
 	}
+	switch d, err := reviews.DocsReviewOwed(root, ""); {
+	case err != nil:
+		fmt.Fprintf(stderr, "abcd: whether the docs review is owed is omitted — %s\n", wholeField(summaryFrame(stderr, true), fsutil.RedactHome(err.Error())))
+	case d.Armed:
+		b.Docs = &d
+	}
 	return &b
 }
+
+// docsOwedLine is the reviews row's line for a docs review owed on the
+// default branch (iss-2612130843507901), "" when none is.
+func docsOwedLine(b *reviews.Board) string {
+	d := b.Docs
+	if d == nil || !d.Owed {
+		return ""
+	}
+	return fmt.Sprintf("docs review owed: %s on %s touched the brief, commands or docs since %s, which the last docs reviews read; run %s  !",
+		countOf(d.Merges, "merge"), termsafe.Sanitize(d.Ref), d.Reviewed[:7], carryCommand(d.Reviewed))
+}
+
+// carryCommand is the command that starts the docs reviews owed since pin,
+// the commit the last of them read: the receipts carry, which names what each
+// reviewer reads again (reviews.DocsReview.Command).
+func carryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
 
 // reviewsRow is the reviews row of the facilitator's view: the heading, one line per dated review,
 // stalest first — the commits since its pin, the pin's short sha, the folder,
@@ -98,6 +120,9 @@ func reviewsRow(b *reviews.Board) *board.Row {
 		// does, and a stale row carries its mark at the end
 		// (iss-2610031207397996).
 		row.Items = append(row.Items, fmt.Sprintf("%-5s  %-8s  %s%s", since, pin, termsafe.Sanitize(what), flag))
+	}
+	if line := docsOwedLine(b); line != "" {
+		row.Items = append(row.Items, line)
 	}
 	if receipts == 0 {
 		return row

@@ -1048,6 +1048,14 @@ func renderCut(w io.Writer, verb string, cut release.Cut) {
 	if cut.FidelityNote != "" {
 		fmt.Fprintf(w, "  docs review: %s\n", wholeField(f, cut.FidelityNote))
 	}
+	if d := cut.DocsReview; d != nil && d.Owed {
+		line := fmt.Sprintf("%s since %s, which the last docs reviews read, touched the brief, commands or docs; run %s",
+			countOf(d.Merges, "commit"), d.Reviewed[:7], d.Command)
+		fmt.Fprintf(w, "  docs owed:  %s\n", wholeField(f, line))
+	}
+	if cut.DocsReviewError != "" {
+		fmt.Fprintf(w, "  docs owed:  not read — %s\n", wholeField(f, scrubPaths(errors.New(cut.DocsReviewError))))
+	}
 	// Every forward-looking marker whose records have all reached the tree,
 	// reported for removal and never refused on (iss-2611031731385043): the
 	// marker said its record was not here yet, which is no longer true, and a

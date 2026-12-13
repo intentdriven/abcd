@@ -889,7 +889,12 @@ tier, so a review saved on a feature branch does not carry over: a cut made on
 `main` needs one recorded there for the merge commit, which means running the
 reviewer after the merge. A head whose tree is a reviewed commit's own stands on
 that review, and the cut report says so under `docs review:` (`fidelity_note` in
-the JSON). A cut that ships no intent needs no docs review, but
+the JSON). When a commit on HEAD's first-parent line since the last pair of
+docs-currency and brief cross-check receipts touched the brief, the command
+pages or the public docs, the report adds a `docs owed:` line naming `abcd
+launch receipts --carry <that commit>` (`docs_review` in the JSON); it is a
+report, never a refusal, and the dry run and `launch --dry-run` show it too, so
+those reviews run before cut day (see *Running the passes ahead of the cut*). A cut that ships no intent needs no docs review, but
 it still refuses (`doc-fidelity`) a verb, sub-verb or agent the binary ships
 that no brief chapter names.
 
@@ -1433,6 +1438,21 @@ newest release is offered (the product thinker's ruling of 2026-10-14), and
 next version rather than push it again.
 Report a HOLD to the user and stop: a HOLD is a result, not an obstacle to route
 around, and the receipts cannot be hand-written to unblock a release.
+
+### Running the passes ahead of the cut
+
+The two passes are LLM work the host runs, and CI holds no model keys, so no CI
+job runs them; they run in the days before the cut instead of on cut day
+(dcn-2612130920522867). The commit the last pair read is the receipt directory
+under `.abcd/work/reviews/` holding both that the branch reaches nearest its tip.
+Once a merge on the default branch has touched `.abcd/development/brief/`,
+`commands/` or `docs/` since then, the board (bare `abcd`, the facilitator's
+view) and the cut report name the docs review as owed, with `abcd launch receipts
+--carry <that commit>`, which names what each reviewer reads again. Run the
+passes against the default branch's tip, commit their receipts under that
+commit's directory, and land them; on cut day `launch receipts --carry` moves
+each receipt whose reads did not change since to the content commit, and only
+what changed since is reviewed again.
 
 ### Prove the gate before you merge
 

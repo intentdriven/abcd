@@ -246,6 +246,18 @@ carried, so it is kept from the merge only when the cutter runs the check and
 merges on its pass. The check judges the repository at the checkout's root,
 wherever in the checkout it runs.
 
+**The docs passes run ahead of the cut.** The docs-currency review and the
+brief cross-check are LLM work the host runs, and CI holds no model keys, so no
+CI job runs them (dcn-2612130920522867). The receipt directory holding both
+that HEAD reaches nearest its tip is the commit they last read; when a commit on
+HEAD's first-parent line since then touched `.abcd/development/brief/`,
+`commands/` or `docs/`, the cut's report, its dry run and the preview add a
+`docs owed:` line naming the receipts carry from that commit, which names what
+each reviewer reads again (`docs_review` in the JSON), a report and never a refusal, and the board names
+the same against the default branch. Passes run ahead of the cut commit their
+receipts under the commit they read, and the cut carries them, so cut day
+reviews only what changed since.
+
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
 deterministic emit alone is the cut the preview renders, read-only and
