@@ -91,7 +91,7 @@ The criteria below hold whichever way the open questions are answered. A criteri
 
 ## Open Questions
 
-Each question below is the product thinker's to decide, and none is answered here. Each is given with the answers that can be defended and what each costs.
+Each question below is the product thinker's to decide, and none is answered here, except as noted: on 2026-12-13 the person ruled that no review role falls back to a smaller class, which settles the reviewer half of questions 2 and 5 (dcn-2612131637299397, carried by itd-2612131636505927). Each is given with the answers that can be defended and what each costs.
 
 1. **Is fallback off by default, or on?**
    - Off: a run behaves as it does today until the person switches it on. Cost: the stall the person reported stays for everyone who has not found the setting.

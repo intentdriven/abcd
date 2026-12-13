@@ -84,6 +84,10 @@ type boardOutput struct {
 	// holds in it: each limit's setting, margin, warning and predicted date.
 	// Read from disk alone (adr-38).
 	CILimits *cilimits.Report `json:"ci_limits,omitempty"`
+	// Retrospectives is each release tag whose retrospective is owed, newest
+	// first (reflect.Owed, iss-2612130843545293): it shipped an intent and the
+	// store holds none for it. Omitted while none is owed.
+	Retrospectives []string `json:"retrospectives_owed,omitempty"`
 	// Drive is the drive's state in this checkout, as stored and judged
 	// (spc-2611141617199772 step 5), with the whole line the facilitator view
 	// draws and `abcd implement status` prints; omitted in a checkout abcd does

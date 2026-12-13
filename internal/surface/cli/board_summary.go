@@ -180,6 +180,9 @@ func boardWarnings(st core.StatusInfo, b boardOutput, more ...summary.Warning) [
 		out = append(out, summary.Warning{Text: "No abcd record here", Sub: "abcd ahoy install"})
 	}
 	out = append(out, more...)
+	// A retrospective owed is the product thinker's to answer, so both
+	// views name it until it is written (iss-2612130843545293).
+	out = append(out, retrospectivesWarning(b.Retrospectives)...)
 	if f := b.Facilitator; f != nil && f.Error != "" {
 		out = append(out, summary.Warning{Text: "Facilitator mode not read"})
 	}
