@@ -1,0 +1,97 @@
+/* Part status: the status row. One row of tiles of one fixed size that
+   never wraps: it scrolls inside its card, snaps to a tile and takes a
+   swipe; the pager sits at its top right. A tile's words are cut with an
+   ellipsis, its figures use figures of equal width, so a live change moves
+   nothing sideways (decision 50). A derived figure is dashed, a stated one
+   solid (decision 95); amber says a threshold was passed; orange is kept for
+   what waits on the person looking (decision 46). */
+.status.card {
+  position: relative;
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  margin-bottom: var(--space-5);
+}
+/* The pager's buttons: a 32 px target round a 16 px glyph, 44 px on a touch
+   screen through padding alone, and inset from the card's corner by at least
+   its radius (the card's padding and the pager's margin together). */
+.status-pager { display: flex; justify-content: flex-end; gap: var(--space-1); margin: var(--space-2) var(--space-2) var(--space-2) 0; }
+.status-page {
+  box-sizing: content-box;
+  min-width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: var(--r-pill);
+  background: var(--fill-subtle); color: var(--text);
+  font: inherit; font-size: 16px; line-height: 32px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.status-pager[data-at="start"] [data-act="status-first"],
+.status-pager[data-at="start"] [data-act="status-prev"],
+.status-pager[data-at="end"] [data-act="status-next"],
+.status-pager[data-at="end"] [data-act="status-last"] { color: var(--text-3); }
+@media (pointer: coarse) {
+  .status-page { padding: 6px; }
+}
+/* The track: its padding gives each tile's shadow room, and a negative
+   margin of the same size keeps the tiles where they stand, so scrolling
+   never clips a shadow. */
+.status-row {
+  display: flex; flex-wrap: nowrap; gap: 12px;
+  overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding: var(--space-3) var(--space-4) var(--space-5);
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) calc(-1 * var(--space-5));
+  scroll-padding-inline: var(--space-4);
+}
+.status-row:focus { outline: none; }
+.tile {
+  flex: 0 0 200px; width: 200px; height: 96px;
+  scroll-snap-align: start;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-inner);
+  background: var(--surface-solid); color: var(--text);
+  box-shadow: var(--shadow-1);
+  font: inherit; text-align: left; overflow: hidden;
+}
+/* A hover adds nothing to a tile but its border: no fill, no footer, and
+   nothing that outlasts the pointer or the focus. */
+button.tile { cursor: pointer; }
+button.tile:hover, button.tile:focus-visible { border-color: var(--accent); }
+.tile-face { display: contents; }
+.tile-label, .tile-value, .tile-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-label { font-size: var(--text-xs); color: var(--text-2); }
+.tile-value { font-size: var(--text-lead); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile-line { font-size: var(--text-xs); color: var(--text-2); }
+.tile[data-derived="yes"] { border-style: dashed; border-color: var(--accent); }
+.tile[data-state="amber"] { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+.tile[data-state="amber"] .tile-value { color: var(--warning); }
+.tile[data-state="not_recorded"] .tile-value { color: var(--text-3); font-weight: 500; font-style: italic; }
+.status-legend { display: flex; gap: var(--space-4); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-2); }
+.legend-item { display: inline-flex; align-items: center; gap: var(--space-1); }
+.legend-mark { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--text-2); }
+.legend-item[data-kind="derived"] .legend-mark { border-top-style: dashed; border-top-color: var(--accent); }
+.layer.tile-open { background: var(--surface-solid); }
+.tile-rows { display: grid; gap: var(--space-1); }
+.tile-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--space-3);
+  padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-subtle);
+}
+.tile-row[data-kind="derived"] { border-bottom-style: dashed; }
+.row-label { color: var(--text-2); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; }
+.row-value { font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.row-line { grid-column: 2; font-size: var(--text-xs); color: var(--text-2); }
+.tile-figures { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.figure { display: inline-flex; gap: var(--space-1); padding: 2px var(--space-2); border: 1px solid var(--text-2); border-radius: var(--r-pill); font-size: var(--text-xs); }
+.figure[data-kind="derived"] { border-style: dashed; border-color: var(--accent); }
+.figure[data-recorded="no"] .figure-value { font-style: italic; color: var(--text-3); }
+.tile-how p { margin: var(--space-1) 0; font-size: var(--text-sm); color: var(--text-2); }
+@container app (max-width: 600px) {
+  .status.card { padding: var(--space-3); border-radius: 20px; }
+  .tile { flex-basis: 168px; width: 168px; }
+}
+@media (forced-colors: active) {
+  .tile, .figure { border: 1px solid CanvasText; }
+  .tile[data-derived="yes"], .figure[data-kind="derived"] { border-style: dashed; }
+}

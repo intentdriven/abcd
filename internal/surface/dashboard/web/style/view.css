@@ -1,0 +1,24 @@
+/* Part view: the view button in the bottom-left corner, the role's face and
+   name, and its menu opening above it, offering the other view alone. On the phone the
+   button is round, its face alone; its words stay its accessible name. */
+.face {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; border-radius: var(--r-pill);
+  font-size: var(--text-xs); font-weight: 700; letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+.face[data-face="pt"] { background: var(--role-pt); color: var(--on-role-pt); }
+.face[data-face="tf"] { background: var(--role-tf); color: var(--on-role-tf); }
+.view-btn { padding: 0 var(--space-3) 0 var(--space-2); }
+.view-name { white-space: nowrap; }
+.view-btn .chev { width: 16px; height: 16px; color: var(--text-2); }
+.layer[data-layer="view"] { top: auto; bottom: calc(var(--edge) + var(--corner) + var(--space-2)); left: var(--edge); width: min(340px, calc(100% - 2 * var(--edge))); }
+.view-item { align-items: flex-start; }
+.view-words { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.view-item-name { font-weight: 600; }
+.view-item-line { color: var(--text-2); font-size: var(--text-sm); white-space: normal; }
+.view-item[hidden] { display: none; }
+@container app (max-width: 600px) {
+  .view-btn { width: var(--corner); padding: 0; }
+  .view-btn .view-name, .view-btn .chev { display: none; }
+}

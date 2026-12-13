@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,11 +15,11 @@ import (
 // and its Markdown; the reader returns the newest preview's report
 // with it; a cut report and an older preview, written before the cut was
 // kept, read as they were, the older one with no cut; and a cut that could
-// not be read keeps only why.
+// not be read reads back as the one fixed reason.
 func TestDryRunReportCarriesTheCut(t *testing.T) {
 	root := t.TempDir()
 
-	if _, ok, err := readLatestPreview(root); err != nil || ok {
+	if _, ok, err := ReadLatestPreview(context.Background(), root, previewNow); err != nil || ok {
 		t.Fatalf("a checkout with no report read ok=%v, %v; want nothing and no error", ok, err)
 	}
 
@@ -26,7 +27,7 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 	if _, err := WritePreflightReport(root, older); err != nil {
 		t.Fatalf("WritePreflightReport: %v", err)
 	}
-	got, ok, err := readLatestPreview(root)
+	got, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok {
 		t.Fatalf("the older preview did not read: ok=%v, %v", ok, err)
 	}
@@ -49,11 +50,11 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 		t.Fatalf("WritePreflightReport: %v", err)
 	}
 
-	got, ok, err = readLatestPreview(root)
+	got, ok, err = ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok {
-		t.Fatalf("readLatestPreview: ok=%v, %v", ok, err)
+		t.Fatalf("ReadLatestPreview: ok=%v, %v", ok, err)
 	}
-	if got.Mode != ModePreview || got.Cut == nil {
+	if got.Cut == nil || got.Version != "0.4.1" {
 		t.Fatalf("the newest preview read as %+v, want the preview with its cut", got)
 	}
 	if got.Cut.NextTag != "v0.4.1" || got.Cut.BaseTag != "v0.4.0" || len(got.Cut.Findings) != 2 ||
@@ -77,12 +78,9 @@ func TestDryRunReportCarriesTheCut(t *testing.T) {
 	if _, err := WritePreflightReport(root, rep); err != nil {
 		t.Fatal(err)
 	}
-	got, _, _ = readLatestPreview(root)
-	if got.Cut == nil || got.Cut.Error == "" || got.Cut.NextTag != "" || len(got.Cut.Findings) != 0 {
-		t.Errorf("an unread cut read back as %+v, want its reason alone", got.Cut)
-	}
-	if md := got.Markdown(); !strings.Contains(md, "not read: the release record could not be read") {
-		t.Errorf("the Markdown report does not say why the cut was not read:\n%s", md)
+	got, _, _ = ReadLatestPreview(context.Background(), root, previewNow)
+	if got.Cut == nil || got.Cut.Error != CutUnreadReason || got.Cut.NextTag != "" || len(got.Cut.Findings) != 0 {
+		t.Errorf("an unread cut read back as %+v, want the fixed reason alone", got.Cut)
 	}
 }
 
@@ -114,7 +112,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(filepath.Dir(planted), filepath.Join(logs, "launch")); err != nil {
 			t.Fatal(err)
 		}
-		if rep, ok, _ := readLatestPreview(root); ok {
+		if rep, ok, _ := ReadLatestPreview(context.Background(), root, previewNow); ok {
 			t.Errorf("read through a symlinked reports' directory: %+v", rep)
 		}
 	})
@@ -125,7 +123,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(planted, filepath.Join(filepath.Dir(real), filepath.Base(planted))); err != nil {
 			t.Fatal(err)
 		}
-		rep, ok, err := readLatestPreview(root)
+		rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 		if err != nil || !ok || rep.Cut == nil || rep.Cut.NextTag != "v0.4.1" {
 			t.Errorf("read %+v (ok=%v, %v), want the real report beneath the symlinked run directory", rep.Cut, ok, err)
 		}
@@ -142,7 +140,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 		if err := os.Symlink(filepath.Join(planted, "preflight.json"), leaf); err != nil {
 			t.Fatal(err)
 		}
-		rep, ok, err := readLatestPreview(root)
+		rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 		if err != nil || !ok || rep.Cut == nil || rep.Cut.NextTag != "v0.4.1" {
 			t.Errorf("read %+v (ok=%v, %v), want the real report beneath the symlinked one", rep.Cut, ok, err)
 		}
@@ -153,7 +151,7 @@ func TestDryRunReportReaderRefusesSymlinks(t *testing.T) {
 // not write is read only in the shapes the dry run writes: a tag not of a
 // release tag's shape dropped, a finding kept only with an issue id and one
 // of the guard's lists, a severity outside the schema read as none, the
-// reason masked and cut; a directory not named as the writer names one, or a
+// reason replaced by the one fixed sentence; a directory not named as the writer names one, or a
 // report whose recorded instant is not its directory's, is not read at all.
 func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 	root := t.TempDir()
@@ -167,9 +165,9 @@ func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 		},
 		Error: "line one\u2028" + strings.Repeat("\u0007z", 300),
 	})
-	rep, ok, err := readLatestPreview(root)
+	rep, ok, err := ReadLatestPreview(context.Background(), root, previewNow)
 	if err != nil || !ok || rep.Cut == nil {
-		t.Fatalf("readLatestPreview: %+v, ok=%v, %v", rep, ok, err)
+		t.Fatalf("ReadLatestPreview: %+v, ok=%v, %v", rep, ok, err)
 	}
 	c := rep.Cut
 	if c.NextTag != "" || c.BaseTag != "v0.4.0" {
@@ -179,8 +177,8 @@ func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 	if len(c.Findings) != len(want) || c.Findings[0] != want[0] || c.Findings[1] != want[1] {
 		t.Errorf("findings = %+v, want %+v", c.Findings, want)
 	}
-	if strings.ContainsAny(c.Error, "\u2028\u0007") || len([]rune(c.Error)) > maxCutErrorRunes {
-		t.Errorf("the reason was not masked and cut: %d runes, %q", len([]rune(c.Error)), c.Error)
+	if c.Error != CutUnreadReason {
+		t.Errorf("the reason another hand wrote was kept: %q", c.Error)
 	}
 
 	// The same report under a later name than its instant is not read, nor
@@ -199,7 +197,7 @@ func TestDryRunReportReaderNormalisesAHandLaidReport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if rep, _, _ := readLatestPreview(root); rep.Cut == nil || rep.Cut.BaseTag != "v0.4.0" {
+	if rep, _, _ := ReadLatestPreview(context.Background(), root, previewNow); rep.Cut == nil || rep.Cut.BaseTag != "v0.4.0" {
 		t.Errorf("a report laid under a name not its own was read: %+v", rep.Cut)
 	}
 }

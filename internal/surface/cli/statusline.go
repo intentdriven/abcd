@@ -390,7 +390,8 @@ var statusRootCommit = gitutil.RootCommitContext
 // command runs, and only when the payload carries both the session id and the
 // context percentage, and the fill directory is there. The root commit is
 // asked of git under gitCtx, the row's git share; a git that does not answer
-// in time leaves the root commit the session's record already held.
+// in time leaves the root commit the session's record already held, and one
+// that answers with a failure or no root commit leaves none.
 //
 // It is the only call of rules.WriteFillRecord on the verb's path, and the
 // only write there at all (TestStatusVerbReachesNoWritePrimitive holds both).
@@ -409,7 +410,8 @@ func recordStatusFill(gitCtx context.Context, root string, p statusline.Payload)
 		return ""
 	}
 	sha, err := statusRootCommit(gitCtx, root)
-	if err != nil || !gitutil.IsFullSHA(sha) {
+	switch {
+	case err != nil && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || gitCtx.Err() != nil):
 		// Git did not answer in time: the session keeps the root commit its
 		// record already holds, so a slow refresh does not drop the session
 		// from its project. A record with none keeps none.
@@ -417,6 +419,11 @@ func recordStatusFill(gitCtx context.Context, root string, p statusline.Payload)
 		if prev, ok := rules.ReadFillRecord(home, p.SessionID); ok {
 			sha = prev.RootCommit
 		}
+	case err != nil || !gitutil.IsFullSHA(sha):
+		// Git answered, and not with a root commit: the session has left
+		// the checkout, or never had one, and the record keeps none rather
+		// than the project it was in before.
+		sha = ""
 	}
 	rec, ok := statusline.LastPayloadOf(p, sha, statusFillClock())
 	if !ok {

@@ -1,0 +1,127 @@
+/* The board's stylesheet (spc-2610040741034208), served as /dashboard.css,
+   joined from the parts under web/style in the order page.go lists them.
+   This part holds the tokens: colour roles, type, spacing, radii, elevation,
+   motion and control sizes, after the page standard's defaults. Light is the
+   base; dark redefines the tokens alone, twice with the same values: under
+   the device's dark setting unless the theme switch chose light, and when
+   the switch chose dark (dcn-2612050825351710). A component names a role,
+   never a value. */
+:root {
+  color-scheme: light dark;
+  --canvas: #f2f5f6;
+  --surface: #ffffff;
+  --surface-solid: #fbfcfd;
+  --fill: rgba(96, 110, 122, .14);
+  --fill-subtle: rgba(96, 110, 122, .08);
+  --border-subtle: rgba(10, 20, 30, .10);
+  --border-control: #7d8792;
+  --text: #1a1e23;
+  --text-2: #4f5b67;
+  --text-3: #5f6670;
+  --accent: #2457d6;
+  --accent-text: #1c45ab;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(36, 87, 214, .12);
+  --focus: var(--accent);
+  --live: #1f9d57;
+  --warning: #8f4700;
+  --role-pt: #f0c052;
+  --on-role-pt: #1c1f26;
+  --role-tf: #5b6573;
+  --on-role-tf: #ffffff;
+  --scrim: rgba(16, 24, 28, .28);
+  --shadow-1: 0 8px 28px rgba(16, 36, 44, .10), 0 1px 2px rgba(16, 36, 44, .08);
+  --shadow-2: 0 18px 56px rgba(16, 36, 44, .20), 0 2px 6px rgba(16, 36, 44, .10);
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-ui: .9375rem;
+  --text-body: 1rem;
+  --text-lead: 1.0625rem;
+  --text-h3: 1.375rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-field: 12px;
+  --r-inner: 16px;
+  --r-card: 24px;
+  --r-pill: 999px;
+
+  --dur-quick: 200ms;
+  --dur-standard: 280ms;
+  --ease-open: cubic-bezier(.2, .8, .2, 1);
+  --ease-close: cubic-bezier(.4, 0, .2, 1);
+
+  --control: 44px;
+  --corner: 48px;
+  --edge: var(--space-4);
+
+  /* The fog under floating controls (dcn-2612050810393987): how far it
+     reaches past the controls (8 to 24 px), how much it blurs what lies
+     beneath (3 to 12 px), and how much of the page colour it mixes in (35
+     to 80 per cent). The page colour is the canvas, in light and dark. */
+  --fog-reach: 14px;
+  --fog-blur: 6px;
+  --fog-tint: 55%;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #191c1f;
+    --surface: #22262a;
+    --surface-solid: #2b2f34;
+    --fill: rgba(140, 150, 160, .26);
+    --fill-subtle: rgba(140, 150, 160, .15);
+    --border-subtle: rgba(255, 255, 255, .12);
+    --border-control: #7a8591;
+    --text: #eef1f2;
+    --text-2: #b3bcc5;
+    --text-3: #a3abb4;
+    --accent: #7aa2ff;
+    --accent-text: #a9c2ff;
+    --on-accent: #0a1838;
+    --accent-soft: rgba(122, 162, 255, .20);
+    --live: #45d27f;
+    --warning: #f3ad48;
+    --role-tf: #8a96a6;
+    --on-role-tf: #10141a;
+    --scrim: rgba(0, 0, 0, .5);
+    --shadow-1: 0 8px 28px rgba(0, 0, 0, .40), 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow-2: 0 18px 56px rgba(0, 0, 0, .60), 0 2px 6px rgba(0, 0, 0, .40);
+  }
+}
+:root[data-theme="dark"] {
+  --canvas: #191c1f;
+  --surface: #22262a;
+  --surface-solid: #2b2f34;
+  --fill: rgba(140, 150, 160, .26);
+  --fill-subtle: rgba(140, 150, 160, .15);
+  --border-subtle: rgba(255, 255, 255, .12);
+  --border-control: #7a8591;
+  --text: #eef1f2;
+  --text-2: #b3bcc5;
+  --text-3: #a3abb4;
+  --accent: #7aa2ff;
+  --accent-text: #a9c2ff;
+  --on-accent: #0a1838;
+  --accent-soft: rgba(122, 162, 255, .20);
+  --live: #45d27f;
+  --warning: #f3ad48;
+  --role-tf: #8a96a6;
+  --on-role-tf: #10141a;
+  --scrim: rgba(0, 0, 0, .5);
+  --shadow-1: 0 8px 28px rgba(0, 0, 0, .40), 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-2: 0 18px 56px rgba(0, 0, 0, .60), 0 2px 6px rgba(0, 0, 0, .40);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

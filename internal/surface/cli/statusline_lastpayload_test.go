@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -153,4 +154,61 @@ func TestStatuslineKeepsTheRootCommitWhenGitDoesNotAnswer(t *testing.T) {
 	if !ok || got.RootCommit != root || got.UsedPercentage == nil || *got.UsedPercentage != 22 {
 		t.Errorf("after a refresh git did not answer: %+v, ok=%v; want the share 22 and the root commit kept", got, ok)
 	}
+}
+
+// TestStatuslineDropsTheRootCommitWhenGitRefuses: the root commit the
+// session's record held is kept only when git's question ran out of time; a
+// git that answers with any other failure, or names no commit, writes the
+// record with no root commit, so a session that moved to another checkout is
+// never drawn under the project it left.
+func TestStatuslineDropsTheRootCommitWhenGitRefuses(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	repo := readonlyCheckout(t)
+	layFillDir(t, home)
+	const root = "0123456789abcdef0123456789abcdef01234567"
+	pct := 31.0
+	p := statusline.Payload{SessionID: fillSession, ContextPct: &pct, Model: "Opus"}
+	prevAsk := statusRootCommit
+	t.Cleanup(func() { statusRootCommit = prevAsk })
+
+	for _, tc := range []struct {
+		name string
+		ask  func(context.Context, string) (string, error)
+	}{
+		{"a failure that is no timeout", func(context.Context, string) (string, error) {
+			return "", errors.New("fatal: not a git repository")
+		}},
+		{"no commit named", func(context.Context, string) (string, error) { return "", nil }},
+		{"a word that is no object name", func(context.Context, string) (string, error) { return "HEAD", nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := 10.0
+			if err := rules.WriteFillRecord(home, fillSession, rules.FillRecord{UsedPercentage: &prior, At: "2026-12-04T21:00:00Z", RootCommit: root}); err != nil {
+				t.Fatal(err)
+			}
+			statusRootCommit = tc.ask
+			if n := recordStatusFill(context.Background(), repo, p); n != "" {
+				t.Fatalf("note %q", n)
+			}
+			got, ok := rules.ReadFillRecord(home, fillSession)
+			if !ok || got.RootCommit != "" || got.UsedPercentage == nil || *got.UsedPercentage != 31 {
+				t.Errorf("after git refused: %+v, ok=%v; want the share 31 and no root commit", got, ok)
+			}
+		})
+	}
+
+	t.Run("a deadline keeps it", func(t *testing.T) {
+		prior := 10.0
+		if err := rules.WriteFillRecord(home, fillSession, rules.FillRecord{UsedPercentage: &prior, At: "2026-12-04T21:00:00Z", RootCommit: root}); err != nil {
+			t.Fatal(err)
+		}
+		statusRootCommit = func(context.Context, string) (string, error) { return "", context.DeadlineExceeded }
+		if n := recordStatusFill(context.Background(), repo, p); n != "" {
+			t.Fatalf("note %q", n)
+		}
+		if got, ok := rules.ReadFillRecord(home, fillSession); !ok || got.RootCommit != root {
+			t.Errorf("after git ran out of time: %+v, ok=%v; want the root commit kept", got, ok)
+		}
+	})
 }
