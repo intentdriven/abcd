@@ -18,10 +18,15 @@ import (
 //     "café".
 //   - uv-0.5.17, uv-0.13.15: `uv venv` of that release; uv-0.11.29: the
 //     uv 0.11.29 on the machine that wrote these.
+//   - uv-tool, uv-pipx, uv-project-prompt, uv-app-support: venvs uv wrote
+//     on a working machine, for a uv tool, a pipx tool, a project with a
+//     prompt and an application's folder with a space in it, each folder
+//     and prompt renamed.
 var stockActivateFixtures = []string{
 	"virtualenv-20.39.1", "virtualenv-20.39.1-apostrophe", "virtualenv-21.15.9-nonascii",
 	"virtualenv-21.17.5", "virtualenv-21.17.5-apostrophe", "virtualenv-21.17.5-nonascii",
 	"uv-0.5.17", "uv-0.11.29", "uv-0.13.15",
+	"uv-tool", "uv-pipx", "uv-project-prompt", "uv-app-support",
 }
 
 // readStockActivate returns the fixture named name.
@@ -66,7 +71,13 @@ var pinnedActivate = []struct {
 	{"virtualenv-21.15.9.activate.sh", []string{fillShlex}},
 	{"virtualenv-21.15.10.activate.sh", []string{fillPrintf}},
 	{"virtualenv-21.17.0.activate.sh", []string{fillPrintf, fillPrintfEqual}},
+	{"uv-0.4.0.activate", []string{fillUV}},
+	{"uv-0.4.21.activate", []string{fillUV}},
 	{"uv-0.5.17.activate", []string{fillUV}},
+	{"uv-0.6.13.activate", []string{fillUV}},
+	{"uv-0.7.6.activate", []string{fillUV}},
+	{"uv-0.8.16.activate", []string{fillUV}},
+	{"uv-0.13.2.activate", []string{fillUV}},
 }
 
 // virtualenvApostropheBreaks is the templates that write the folder inside a
@@ -154,7 +165,8 @@ func fillPinnedActivate(text, fill, folder, prompt string, relocatable bool) str
 		if relocatable {
 			dir = stockUVRelocatable
 		}
-		vals := map[string]string{"VIRTUAL_ENV_DIR": dir, "BIN_NAME": "bin", "VIRTUAL_PROMPT": prompt, "PATH_SEP": ":"}
+		vals := map[string]string{"VIRTUAL_ENV_DIR": dir, "BIN_NAME": "bin", "VIRTUAL_PROMPT": prompt,
+			"RELOCATABLE": fmt.Sprint(relocatable)}
 		return regexp.MustCompile(`\{\{ ([A-Z0-9_]+) \}\}`).ReplaceAllStringFunc(text, func(m string) string {
 			if v, ok := vals[m[3:len(m)-3]]; ok {
 				return v
@@ -175,7 +187,7 @@ var stockActivateFolders = []string{
 }
 
 // stockActivateLines is the lines judged after each stock activate script,
-// each allowed at v0.18.3 after every one of them.
+// each allowed at v0.18.3 after every virtualenv one and uv 0.5.17's.
 var stockActivateLines = []string{
 	`source .venv/bin/activate && pip freeze > requirements.txt`,
 	`. .venv/bin/activate; python -m pytest | tee test.log`,
@@ -210,18 +222,21 @@ func stockActivateTampered(text, lab string) map[string]string {
 	return out
 }
 
-// TestAStockActivateScriptKeepsItsV0183Verdict: after every template
+// TestALineAfterAStockActivateScriptIsAllowed: after every template
 // stockactivate/ keeps, filled as the releases that write it fill it for a
 // plain folder, one with a space, an apostrophe, a character outside ASCII
-// or an `=`, with and without a prompt, each line keeps its v0.18.3 verdict
-// from a worktree in the store: allowed, but for an apostrophe in the folder
-// under a template that also writes the folder inside a double-quoted
-// message (virtualenvApostropheBreaks), whose quotes no longer pair, which
-// is refused as unparsable. A uv script of any other release is refused,
-// as at v0.18.3, where the script-reading rule refused it (it runs a
-// substitution as a command word). A later bare-name source is
-// refused after any of them, since each sets PATH.
-func TestAStockActivateScriptKeepsItsV0183Verdict(t *testing.T) {
+// or an `=`, with and without a prompt, and for uv a relocatable venv, each
+// line is allowed from a worktree in the store, as it was at v0.18.3 after
+// virtualenv's and uv 0.5.17's; after any other uv release's, whose cygpath
+// test v0.18.3 refused as a substitution run as a command, it is allowed
+// now. The one exception is an apostrophe in the folder under a template
+// that also writes the folder inside a double-quoted message
+// (virtualenvApostropheBreaks), whose quotes no longer pair: it is refused
+// as unparsable, as at v0.18.3. Each line after each script in
+// testdata/activate, which the tools wrote, is allowed too, but after the
+// one with such an apostrophe. A later bare-name source is refused after
+// any of them, since each sets PATH.
+func TestALineAfterAStockActivateScriptIsAllowed(t *testing.T) {
 	// Each script is judged from a worktree of its own: a registry keeps
 	// what it read of a file for its life.
 	var wt Registry
@@ -250,7 +265,7 @@ func TestAStockActivateScriptKeepsItsV0183Verdict(t *testing.T) {
 					}
 					for _, cmd := range stockActivateLines {
 						if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
-							t.Errorf("%s: Check(%q) = %q via %q, %v; want it allowed, as at v0.18.3", name, cmd, d.Verdict, d.EntryID, err)
+							t.Errorf("%s: Check(%q) = %q via %q, %v; want it allowed", name, cmd, d.Verdict, d.EntryID, err)
 						}
 					}
 				}
@@ -267,13 +282,37 @@ func TestAStockActivateScriptKeepsItsV0183Verdict(t *testing.T) {
 		set(fillPinnedActivate(tpl, p.fills[0], "/tmp/proj/.venv", "", false))
 		wantLabBlock(t, wt, []string{`source .venv/bin/activate; source env.sh; cp /tmp/run.json matrix/r/run.json`})
 	}
-	for _, name := range []string{"uv-0.11.29", "uv-0.13.15"} {
+	for _, name := range stockActivateFixtures {
+		if name == "virtualenv-20.39.1-apostrophe" {
+			continue // unparsable, as above
+		}
 		set(readStockActivate(t, name))
 		for _, cmd := range stockActivateLines {
-			// v0.18.3 refuses it through the script-reading rule; the lab
-			// store's rule may now refuse it first.
-			if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock {
-				t.Errorf("%s: Check(%q) = %q via %q, %v; want the block v0.18.3 gives", name, cmd, d.Verdict, d.EntryID, err)
+			if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
+				t.Errorf("%s: Check(%q) = %q via %q, %v; want it allowed", name, cmd, d.Verdict, d.EntryID, err)
+			}
+		}
+	}
+}
+
+// TestAnEditedUVCygpathTestIsStillRead: a copy of a uv activate script
+// whose cygpath test runs another program, or prints a lookup's output as
+// the command, is not a stock script, so the script-reading rule reads the
+// substitution run as a command as before and refuses the line.
+func TestAnEditedUVCygpathTestIsStillRead(t *testing.T) {
+	for _, name := range []string{"uv-0.11.29", "uv-0.13.15", "uv-tool"} {
+		text := readStockActivate(t, name)
+		for _, edit := range []string{"$(whoami &> /dev/null)", "$(command -v cygpath)", "$(command -v rm &> /dev/null)"} {
+			edited := strings.Replace(text, "$(command -v cygpath &> /dev/null)", edit, 1)
+			if edited == text {
+				t.Fatalf("%s: no cygpath test to edit", name)
+			}
+			wt := worktreeInStore(t)
+			writeFixtures(t, wt.files.dir, map[string]string{".venv/bin/activate": edited})
+			for _, cmd := range []string{`source .venv/bin/activate && pip freeze`, `. .venv/bin/activate; python -m pytest`} {
+				if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock || d.EntryID != unknownProgramEntryID {
+					t.Errorf("%s with %s: Check(%q) = %q via %q, %v; want a block via %q", name, edit, cmd, d.Verdict, d.EntryID, err, unknownProgramEntryID)
+				}
 			}
 		}
 	}

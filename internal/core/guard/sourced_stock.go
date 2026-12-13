@@ -8,8 +8,8 @@ import (
 	"sync"
 )
 
-// The activate scripts virtualenv writes, and the one uv 0.5.17 wrote, are
-// read by text, not by the allow-list: each runs commands the allow-list
+// The activate scripts virtualenv and uv write are read by text, not by the
+// allow-list: each runs commands the allow-list
 // refuses in any other file (alias and unalias of pydoc, exit, a pydoc
 // function, an eval of fixed text, and in later virtualenv releases a loop
 // and arithmetic), and widening the list for them would admit those commands
@@ -24,11 +24,11 @@ import (
 // stockactivate/ holds every distinct bash template virtualenv released from
 // 20.38.0 to 21.17.5, each named for the first release that carries it and
 // taken unfilled from src/virtualenv/activation/bash/activate.sh at that tag,
-// and uv's from crates/uv-virtualenv/src/activator/activate at tag 0.5.17.
-// Each other uv release's script runs a command substitution as a command
-// word, which the script-reading rule refuses first (program-name-unknown),
-// so a template of theirs would change no verdict and none is kept.
-// LICENSES.txt there is the upstream licences, which no template names.
+// and every distinct one uv released from 0.4.0 to 0.13.15, named the same
+// way and taken from crates/uv-virtualenv/src/activator/activate. Every uv
+// template but 0.5.17's runs a command substitution as a command word, which
+// the script-reading rule reads through stockReading. LICENSES.txt there is
+// the upstream licences, which no template names.
 //
 //go:embed stockactivate/*
 var stockActivateFiles embed.FS
@@ -57,7 +57,13 @@ var stockTemplates = []stockTemplate{
 	{file: "virtualenv-21.15.9.activate.sh", covers: "virtualenv 21.15.9", fill: stockVirtualenv},
 	{file: "virtualenv-21.15.10.activate.sh", covers: "virtualenv 21.15.10 to 21.16.0", fill: stockVirtualenv},
 	{file: "virtualenv-21.17.0.activate.sh", covers: "virtualenv 21.17.0 to 21.17.5", fill: stockVirtualenv},
+	{file: "uv-0.4.0.activate", covers: "uv 0.4.0 to 0.4.20", fill: stockUV},
+	{file: "uv-0.4.21.activate", covers: "uv 0.4.21 to 0.6.12 but 0.5.17", fill: stockUV},
 	{file: "uv-0.5.17.activate", covers: "uv 0.5.17", fill: stockUV},
+	{file: "uv-0.6.13.activate", covers: "uv 0.6.13 to 0.7.5", fill: stockUV},
+	{file: "uv-0.7.6.activate", covers: "uv 0.7.6 to 0.8.15", fill: stockUV},
+	{file: "uv-0.8.16.activate", covers: "uv 0.8.16 to 0.13.1", fill: stockUV},
+	{file: "uv-0.13.2.activate", covers: "uv 0.13.2 to 0.13.15", fill: stockUV},
 }
 
 // stockTemplate is one kept template and the releases it covers.
@@ -122,14 +128,15 @@ var (
 		},
 	}
 	// uv writes the folder inside the template's own single quotes, an
-	// apostrophe as `'"'"'`; the bin folder's name and the prompt inside
-	// double quotes.
+	// apostrophe as `'"'"'`; the bin folder's name, the prompt, and from
+	// 0.13.2 whether the venv is relocatable, inside double quotes.
 	stockUV = &stockFill{
-		placeholder: regexp.MustCompile(`\{\{ (VIRTUAL_ENV_DIR|BIN_NAME|VIRTUAL_PROMPT) \}\}`),
+		placeholder: regexp.MustCompile(`\{\{ (VIRTUAL_ENV_DIR|BIN_NAME|VIRTUAL_PROMPT|RELOCATABLE) \}\}`),
 		values: map[string]string{
 			"VIRTUAL_ENV_DIR": `(?:` + stockLiteral + `(?:'"'"'` + stockLiteral + `)*|` + regexp.QuoteMeta(stockUVRelocatable) + `)`,
 			"BIN_NAME":        `bin`,
 			"VIRTUAL_PROMPT":  stockPromptText,
+			"RELOCATABLE":     `true|false`,
 		},
 	}
 )
@@ -140,6 +147,9 @@ type stockMatcher struct {
 	file  string
 	re    *regexp.Regexp
 	names []string
+	// cygpath records a template whose fixed text makes uv's cygpath test
+	// (stockCygpathCheck) once.
+	cygpath bool
 }
 
 // stockMatchers compiles the templates once. A template that cannot be read,
@@ -188,7 +198,7 @@ func compileStockTemplate(text string, t stockTemplate) (stockMatcher, bool) {
 	if err != nil {
 		return stockMatcher{}, false
 	}
-	return stockMatcher{file: t.file, re: re, names: names}, true
+	return stockMatcher{file: t.file, re: re, names: names, cygpath: strings.Count(text, stockCygpathCheck) == 1}, true
 }
 
 // stockQuoting is, for each placeholder of text in order, the quote it
@@ -239,10 +249,16 @@ func stockQuoting(text string, placeholder *regexp.Regexp) []byte {
 }
 
 // stockActivate reports whether text is one of the activate scripts
-// virtualenv writes, or the one uv 0.5.17 wrote, as the tool wrote it: one
-// of stockTemplates with each placeholder filled by a value its pattern
-// allows, the same value wherever the placeholder stands.
+// virtualenv or uv writes, as the tool wrote it (stockMatch).
 func stockActivate(text string) bool {
+	_, ok := stockMatch(text)
+	return ok
+}
+
+// stockMatch is the template text is: one of stockTemplates with each
+// placeholder filled by a value its pattern allows, the same value wherever
+// the placeholder stands.
+func stockMatch(text string) (stockMatcher, bool) {
 	for _, m := range stockMatchers() {
 		got := m.re.FindStringSubmatch(text)
 		if got == nil {
@@ -258,8 +274,31 @@ func stockActivate(text string) bool {
 			seen[n] = got[i+1]
 		}
 		if same {
-			return true
+			return m, true
 		}
 	}
-	return false
+	return stockMatcher{}, false
+}
+
+// stockCygpathCheck is the test uv's templates make for cygpath, but 0.5.17's:
+// a substitution run as a command word whose output goes to /dev/null, so
+// the word is empty, nothing more runs, and the test's status is the
+// substitution's, that of the command builtin. stockCygpathReading is that
+// command run as itself.
+const (
+	stockCygpathCheck   = "$(command -v cygpath &> /dev/null)"
+	stockCygpathReading = "command -v cygpath &> /dev/null"
+)
+
+// stockReading is the text the script-reading rule judges for a file a line
+// sources: a stock activate script whose template makes uv's cygpath test,
+// with that test read as the command builtin it runs; any other text as it
+// is. The test is the template's own text, not a value it fills in (no
+// value pattern admits a `$`), so it stands in text once.
+func stockReading(text string) string {
+	m, ok := stockMatch(text)
+	if !ok || !m.cygpath || strings.Count(text, stockCygpathCheck) != 1 {
+		return text
+	}
+	return strings.Replace(text, stockCygpathCheck, stockCygpathReading, 1)
 }

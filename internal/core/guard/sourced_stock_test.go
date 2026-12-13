@@ -65,6 +65,9 @@ func TestStockActivateTemplatesAreKeptWhole(t *testing.T) {
 		switch {
 		case st.fill == stockUV:
 			want = map[string]bool{"BIN_NAME": true, "VIRTUAL_PROMPT": true}
+			if strings.Contains(string(data), "{{ RELOCATABLE }}") {
+				want["RELOCATABLE"] = true
+			}
 		case virtualenvApostropheBreaks[st.file]:
 			want = map[string]bool{"VIRTUAL_ENV": true}
 		}
@@ -81,26 +84,32 @@ func TestStockActivateTemplatesAreKeptWhole(t *testing.T) {
 
 // TestStockActivateFixturesAreFilledAsTheToolFillsThem: the test's own
 // filling of a pinned template reproduces each script a tool wrote, byte for
-// byte, and each is read as stock (sourcedTextCanCd false, PATH set) but the
-// two uv releases whose templates are not kept and a virtualenv 20.39.1
-// script for a folder with an apostrophe, whose quotes no longer pair.
+// byte, and each is read as stock (sourcedTextCanCd false, PATH set) but a
+// virtualenv 20.39.1 script for a folder with an apostrophe, whose quotes no
+// longer pair.
 func TestStockActivateFixturesAreFilledAsTheToolFillsThem(t *testing.T) {
-	for _, c := range []struct{ fixture, file, fill, folder string }{
-		{"virtualenv-20.39.1", "virtualenv-20.38.0.activate.sh", fillShlex, "/tmp/proj/.venv"},
-		{"virtualenv-20.39.1-apostrophe", "virtualenv-20.38.0.activate.sh", fillShlex, "/tmp/bob's proj/.venv"},
-		{"virtualenv-21.15.9-nonascii", "virtualenv-21.15.9.activate.sh", fillShlex, "/tmp/café/.venv"},
-		{"virtualenv-21.17.5", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/proj/.venv"},
-		{"virtualenv-21.17.5-apostrophe", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/bob's proj/.venv"},
-		{"virtualenv-21.17.5-nonascii", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/café/.venv"},
-		{"uv-0.5.17", "uv-0.5.17.activate", fillUV, "/tmp/proj/.venv"},
+	for _, c := range []struct{ fixture, file, fill, folder, prompt string }{
+		{"virtualenv-20.39.1", "virtualenv-20.38.0.activate.sh", fillShlex, "/tmp/proj/.venv", ""},
+		{"virtualenv-20.39.1-apostrophe", "virtualenv-20.38.0.activate.sh", fillShlex, "/tmp/bob's proj/.venv", ""},
+		{"virtualenv-21.15.9-nonascii", "virtualenv-21.15.9.activate.sh", fillShlex, "/tmp/café/.venv", ""},
+		{"virtualenv-21.17.5", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/proj/.venv", ""},
+		{"virtualenv-21.17.5-apostrophe", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/bob's proj/.venv", ""},
+		{"virtualenv-21.17.5-nonascii", "virtualenv-21.17.0.activate.sh", fillPrintfEqual, "/tmp/café/.venv", ""},
+		{"uv-0.5.17", "uv-0.5.17.activate", fillUV, "/tmp/proj/.venv", ""},
+		{"uv-0.11.29", "uv-0.8.16.activate", fillUV, "/tmp/proj/.venv", ""},
+		{"uv-0.13.15", "uv-0.13.2.activate", fillUV, "/tmp/proj/.venv", ""},
+		{"uv-tool", "uv-0.8.16.activate", fillUV, "/tmp/.local/share/uv/tools/tool", ""},
+		{"uv-pipx", "uv-0.8.16.activate", fillUV, "/tmp/.local/pipx/venvs/tool", ""},
+		{"uv-project-prompt", "uv-0.8.16.activate", fillUV, "/tmp/tools/.venv", "proj-tools"},
+		{"uv-app-support", "uv-0.8.16.activate", fillUV, "/tmp/Library/Application Support/App/venv", ""},
 	} {
-		if got := fillPinnedActivate(readPinnedActivate(t, c.file), c.fill, c.folder, "", false); got != readStockActivate(t, c.fixture) {
+		if got := fillPinnedActivate(readPinnedActivate(t, c.file), c.fill, c.folder, c.prompt, false); got != readStockActivate(t, c.fixture) {
 			t.Errorf("filling %s for %q does not give %s", c.file, c.folder, c.fixture)
 		}
 	}
 	for _, name := range stockActivateFixtures {
 		text := readStockActivate(t, name)
-		want := name != "uv-0.11.29" && name != "uv-0.13.15" && name != "virtualenv-20.39.1-apostrophe"
+		want := name != "virtualenv-20.39.1-apostrophe"
 		if got := stockActivate(text); got != want {
 			t.Errorf("stockActivate(%s) = %v; want %v", name, got, want)
 		}
@@ -136,5 +145,32 @@ func TestAnEditedStockActivateScriptCanCd(t *testing.T) {
 	ascii := strings.ReplaceAll(readStockActivate(t, "virtualenv-21.17.5-nonascii"), `\0303\0251`, `\0143\0144`)
 	if stockActivate(ascii) {
 		t.Error("stockActivate read a printf of ASCII bytes as stock")
+	}
+}
+
+// TestStockReadingReadsOnlyUVsOwnCygpathTest: for a stock uv script whose
+// template makes the cygpath test, the script-reading rule judges the text
+// with that test run as the command builtin, and nothing else changed; a
+// virtualenv script, uv 0.5.17's, and a uv copy edited in any other byte are
+// judged as they are.
+func TestStockReadingReadsOnlyUVsOwnCygpathTest(t *testing.T) {
+	for _, name := range stockActivateFixtures {
+		text := readStockActivate(t, name)
+		got := stockReading(text)
+		if !strings.HasPrefix(name, "uv-") || name == "uv-0.5.17" {
+			if got != text {
+				t.Errorf("stockReading changed %s", name)
+			}
+			continue
+		}
+		if want := strings.Replace(text, stockCygpathCheck, stockCygpathReading, 1); got != want || got == text {
+			t.Errorf("stockReading(%s) did not read the cygpath test, and only it, as the command builtin", name)
+		}
+		for _, edited := range []string{text + "true\n", strings.Replace(text, "hash -r", "hash -r ", 1),
+			strings.Replace(text, stockCygpathCheck, stockCygpathCheck+" ", 1)} {
+			if stockReading(edited) != edited {
+				t.Errorf("stockReading changed an edited copy of %s", name)
+			}
+		}
 	}
 }

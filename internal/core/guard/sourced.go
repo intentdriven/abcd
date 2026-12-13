@@ -383,11 +383,11 @@ func lineSetsCdableVars(segs []segment) bool {
 // text does not fix at a command's place, any other command (alias, trap,
 // read, autoload, setopt, emulate, print, let, a loop, a source among them)
 // and any form the tokenizer marks unread can. An activate script
-// virtualenv writes, or the one uv 0.5.17 wrote, as the tool wrote it
-// (stockActivate), cannot, and sets PATH.
+// virtualenv or uv writes, as the tool wrote it (stockActivate), cannot, and
+// sets PATH.
 func sourcedTextCanCd(text string) (can, setsPath bool) {
 	if stockActivate(text) {
-		// A stock virtualenv or uv 0.5.17 activate script, as written: it
+		// A stock virtualenv or uv activate script, as written: it
 		// sets PATH and nothing the shell moves by (sourced_stock.go).
 		return false, true
 	}

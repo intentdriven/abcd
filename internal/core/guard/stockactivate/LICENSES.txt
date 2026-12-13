@@ -1,8 +1,8 @@
 Third-party licences for the activate templates in this folder. Each
 virtualenv-<version>.activate.sh is pypa/virtualenv's
-src/virtualenv/activation/bash/activate.sh at that tag, and
-uv-0.5.17.activate is astral-sh/uv's
-crates/uv-virtualenv/src/activator/activate at tag 0.5.17, both unfilled.
+src/virtualenv/activation/bash/activate.sh at that tag, and each
+uv-<version>.activate is astral-sh/uv's
+crates/uv-virtualenv/src/activator/activate at that tag, all unfilled.
 
 == virtualenv (pypa/virtualenv, 20.38.0 to 21.17.5) ==
 The templates from 20.38.0 to 21.7.15 come from releases whose LICENSE
@@ -30,11 +30,18 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-== uv (astral-sh/uv, 0.5.17), MIT or Apache-2.0, at the user's option ==
+== uv (astral-sh/uv, 0.4.0 to 0.13.15), MIT or Apache-2.0, at the user's option ==
+The templates come from releases whose LICENSE-MIT reads "Copyright (c)
+2023 Astral Software Inc." (0.4.0 to 0.4.21 as measured) or "Copyright (c)
+2025 Astral Software Inc." (0.5.17 to 0.13.2 as measured); the text below
+is LICENSE-MIT and LICENSE-APACHE at tag 0.13.15, the last release the
+templates cover. Each licence's text is otherwise the same at every one of
+those tags.
 -- LICENSE-MIT --
 MIT License
 
-Copyright (c) 2025 Astral Software Inc.
+Copyright (c) 2025-2026 Astral Software Inc.
+Copyright (c) 2026 OpenAI
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
