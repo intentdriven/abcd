@@ -6,7 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609081951381895, itd-166, itd-2611101419006280]
-related_intents: [itd-2612081252093459, itd-2612081243126597, itd-2609170822093401, itd-2611011230226453]
+related_intents: [itd-2612081252093459, itd-2612081243126597, itd-2609170822093401, itd-2611011230226453, itd-2612100707088457, itd-2612100702043707]
 related_adrs: [adr-2612100728170293, adr-2612100728177286, adr-2610222222326104, adr-2612081326465073]
 related_issues: [iss-2612021707229946]
 severity: minor
@@ -66,9 +66,9 @@ Beside the path, every runner a role can be handed to meets the fail-closed guar
 
 ## What's Out of Scope
 
-- **Step 7, the budget.** itd-2611011230226453 under adr-2611011231015519, with the cap raise of itd-2611012123486967. The spend metrics draft itd-2612100702043707, filed today on the unmerged branch records-1210a, follows it and reads spend first. Together they unlock key routes in a drive. <!-- record-lint: forward-looking -->
+- **Step 7, the budget.** itd-2611011230226453 under adr-2611011231015519, with the cap raise of itd-2611012123486967. The spend metrics draft itd-2612100702043707 follows it and reads spend first. Together they unlock key routes in a drive. <!-- record-lint: forward-looking -->
 - **Step 8, Antigravity, Vertex and Codex, in that order.** Antigravity is itd-2612081252093459 (spc-2612081330318399). Vertex is itd-2612081243126597 (spc-2612081304326083, steps 3 to 6 open). Codex has no record yet; it is owed as a new intent modelled on the Antigravity one, probes first. DeepSeek has no record either: today it is reachable only as an OpenAI-compatible provider block, for single-answer steps, and whether it needs a harness is decided after a state-of-the-art check.
-- **Step 9, an API builder, last.** The draft itd-2612100707088457, filed today on the unmerged branch records-1210a. It needs adr-2612100728177286 and the budget first. File-reading reviewers on an API route are the draft itd-2609301918174237. <!-- record-lint: forward-looking -->
+- **Step 9, an API builder, last.** The draft itd-2612100707088457. It needs adr-2612100728177286 and the budget first. File-reading reviewers on an API route are the draft itd-2609301918174237. (Amended on 2026-12-13 by dcn-2612131637296665: the person moved the harness-less loop of itd-2612100707088457 to second in the build order, for the builder and the reviewers, so a reviewer on an API route follows that loop's opt-in, and itd-2609301918174237 stays the design for a file bundle sent in a single call; inside a drive a route that spends money still waits on the budget.) <!-- record-lint: forward-looking -->
 - A vendor or family diversity option for reviewers (`review.independence`). The survey proposed it; the person's build order does not include it.
 - A stance principle that roles name a need, never a vendor. The survey proposed it; it is held for the person.
 
@@ -101,7 +101,7 @@ Verdict: SPLIT. The person confirmed the routing on 2026-12-10 (dcn-261210072808
 - related to itd-2612081252093459, itd-2612081243126597 and itd-2611011230226453: steps 8 and 7 of the build path.
 - related to iss-2612021707229946 (the bundled review set runs one reviewer per role at the research class): the reviewer default this intent extends to every role.
 - related to adr-2610222222326104 (the drive) and adr-2612081326465073 (a harness whose customizations cannot be switched off).
-- Named in prose only, since they live on the unmerged branch records-1210a: itd-2612100707088457 (an API builder) and itd-2612100702043707 (spend metrics). <!-- record-lint: forward-looking -->
+- related: itd-2612100707088457 (a model with no harness builds and reviews through abcd's own guarded loop) and itd-2612100702043707 (spend metrics). <!-- record-lint: forward-looking -->
 
 ## Audit Notes
 
