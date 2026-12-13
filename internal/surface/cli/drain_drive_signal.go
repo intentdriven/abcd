@@ -267,6 +267,22 @@ func (s *driveSignals) armAfterLane(after *loop.AfterLane, tell func(string)) {
 	s.after, s.tell = after, tell
 }
 
+// awaitStopNotice waits, where a stop now was asked, until its notice is
+// said and the stop's channel closes, driveNoticeWait at most, as the stop
+// itself does (stopNowLocked): what the drive says of its end comes after.
+func (s *driveSignals) awaitStopNotice() {
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if !stopped {
+		return
+	}
+	select {
+	case <-s.stop:
+	case <-time.After(driveNoticeWait):
+	}
+}
+
 // heardAt is when the handling last received a signal, zero for never
 // (loop.TerminalOptions.SignalHeard): where keys are read an interrupt opens
 // the stop question and asks no stop, yet it is the person's.
