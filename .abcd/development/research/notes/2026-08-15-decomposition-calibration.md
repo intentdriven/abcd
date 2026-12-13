@@ -3262,3 +3262,17 @@ The proposal: a person places the builder, the reviewers and every other role on
 Verdict: SPLIT. Typed links: builds on itd-2609081951381895, itd-166 and itd-2611101419006280, with an advisory reversal flag on the last one's decision 7; related to itd-2609170822093401, whose tier half this may supersede, for the product thinker to confirm.
 
 Grade: the routing survey of 2026-12-10 proposed the table with a third trust rule for reviewer independence, a key-route budget amendment and two stance principles. The person confirmed one umbrella intent, the spend ADR with its invariant and the guard ADR (dcn-2612100728080195); the reviewer-independence rule and the stances were held, and the budget stayed with itd-2611011230226453. The guard rule's invariant was not asked for. The capability row survived unchanged.
+## 2026-12-13: a person compares builders on ledger issues with the model matrix (technical facilitator, at the person's request)
+
+The proposal: three gaps found while preparing a matrix run that compares a subscription builder and a local model's builder, reviewed by a stronger model, on ledger issues: a code task names only an intent; connecting a local server writes no pin; a subscription model is a runner cell only inside a drive.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a code task may name an issue, its copy building the remedy | capability | itd-2612131718202044, with dcn-2612131718112694 |
+| connecting a local server writes, or the matrix reads, the local pin | capability | itd-2612131718202044 |
+| a subscription model on its harness as a runner cell outside a drive | capability | itd-2612131718202044 |
+| the claude runner may run on a subscription outside a drive | trust rule | the open iss-2610240932215918 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-2610161733316518; advisory reversal flag on ruling RN2 (dcn-2610020000000016) for a matrix runner cell.
+
+Grade: the first routing filed each gap as its own issue; the technical facilitator rerouted all three to one capability intent before anything was captured, so the initial routing did not survive. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
