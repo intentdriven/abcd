@@ -136,14 +136,24 @@ func fallBackToWhole(w io.Writer, why string) error {
 // caller draws for its own sequence of runs, so no unrelated caller shares it.
 var narrowSequenceToken = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 
-// withoutNarrow is args without the mark, which only counts before `--`.
+// narrowSequenceFlag is the flag that goes only with the mark.
+const narrowSequenceFlag = "--narrow-sequence"
+
+// withoutNarrow is args without the mark, which only counts before `--`, and
+// without --narrow-sequence, which goes only with the mark: a whole run takes
+// no sequence, and the command refuses one without --narrow.
 func withoutNarrow(args []string) []string {
 	out := make([]string, 0, len(args))
-	for i, a := range args {
-		if a == "--" {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
 			return append(out, args[i:]...)
-		}
-		if a != machineload.NarrowMark && !strings.HasPrefix(a, machineload.NarrowMark+"=") {
+		case a == machineload.NarrowMark, strings.HasPrefix(a, machineload.NarrowMark+"="),
+			strings.HasPrefix(a, narrowSequenceFlag+"="):
+		case a == narrowSequenceFlag:
+			i++ // its value is the next word
+		default:
 			out = append(out, a)
 		}
 	}

@@ -701,6 +701,41 @@ func TestWithoutNarrow(t *testing.T) {
 	}
 }
 
+// TestAFallbackToAWholeRunTakesTheSequenceOffToo: --narrow-sequence goes only
+// with --narrow, so a waiter that falls back to a whole run takes both off its
+// argv, in either spelling, and the argv it re-executes is one the command
+// takes: it waits as a whole run, as the fallback's line says, rather than
+// exiting 2 on a sequence with no mark.
+func TestAFallbackToAWholeRunTakesTheSequenceOffToo(t *testing.T) {
+	const seq = "a1b2c3d4e5f60708"
+	got := withoutNarrow([]string{"abcd", "implement", "load", "--wait", "--narrow", "--narrow-sequence=" + seq, "--narrow-sequence", seq, "--timeout", "1m", "--", "go", "test", "--narrow-sequence=" + seq, "./a"})
+	want := []string{"abcd", "implement", "load", "--wait", "--timeout", "1m", "--", "go", "test", "--narrow-sequence=" + seq, "./a"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("withoutNarrow = %v, want %v", got, want)
+	}
+	waitFixture(t, machine(3, 3, 3, liveRace))
+	ran := fakeGo(t, "-race", 0)
+	re := reexecFixture(t)
+	args := []string{"implement", "load", "--wait", "--narrow", "--narrow-sequence=" + seq, "--timeout", "1m", "--", "go", "test", "./a"}
+	prev := os.Args
+	os.Args = append([]string{"abcd"}, args...)
+	t.Cleanup(func() { os.Args = prev })
+	code, out, errOut := implementCLI(t, args...)
+	if code != 2 || *re == nil {
+		t.Fatalf("exit %d, re-exec %v; want the fallback:\n%s%s", code, *re, out, errOut)
+	}
+	code, out, errOut = implementCLI(t, (*re)[1:]...)
+	if code == 2 || strings.Contains(errOut, "goes with --narrow") {
+		t.Fatalf("the re-executed argv %v exits %d, want it to wait as a whole run:\n%s%s", (*re)[1:], code, out, errOut)
+	}
+	if code != 1 || !strings.Contains(out, "a go test -race run is live") {
+		t.Fatalf("the re-executed argv exits %d, want it shut as a whole run:\n%s%s", code, out, errOut)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("the command ran")
+	}
+}
+
 // TestImplementLoadNarrowNeedsWait: the mark belongs to the first gate's waiter.
 func TestImplementLoadNarrowNeedsWait(t *testing.T) {
 	loadFixture(t, machine(3, 3, 3), nil)
