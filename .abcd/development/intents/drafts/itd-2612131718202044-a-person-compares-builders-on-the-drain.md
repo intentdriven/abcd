@@ -7,7 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610161733316518]
 related_intents: [itd-2612100707088457, itd-2612100728152309]
-related_issues: [iss-2610161734428291, iss-2610240932215918, iss-2610230716454430]
+related_issues: [iss-2612131720077122, iss-2610161734428291, iss-2610240932215918, iss-2610230716454430]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -25,7 +25,7 @@ production_mode: hand-written
 > On 13 December the person asked to compare a subscription builder with a local model's builder, both reviewed by a stronger subscription model, on the same ledger issues, using the model matrix (itd-2610161733316518). Preparing that run found three places where the matrix as built cannot do it, even after the person connected the local server as a provider:
 >
 > 1. **A code task can name only an intent.** The declaration refuses an issue id: "a code task names its intent (itd-<N>)" (`internal/core/matrix/declaration.go`, the `intentRe` check), and the copy's brief says "Build the change itd-N asks for" (`internal/core/matrix/handoff.go`, `copyBrief`). The drain's work is issues, so the comparison the person wants cannot be declared. The technical facilitator decided the matrix accepts issue tasks (dcn-2612131718112694).
-> 2. **Connecting a local server does not make it a matrix cell.** A local cell needs a pin on its provider block: runtime and its version, the weights' SHA-256, quantisation, context length and KV-cache type (`internal/core/matrix/plan.go`: "the local model ... has no pin"). The pin fields and the server probe exist (iss-2610161734428291, resolved), but `abcd ahoy connect` writes only the provider block (`internal/core/oracle/connect.go`, `writeProviderBlock`), so a person who has just connected a local server is still refused, and must hand-edit their machine file with values they have to find themselves.
+> 2. **Connecting a local server does not make it a matrix cell.** A local cell needs a pin on its provider block: runtime and its version, the weights' SHA-256, quantisation, context length and KV-cache type (`internal/core/matrix/plan.go`: "the local model ... has no pin"). The pin fields and the server probe exist (iss-2610161734428291, resolved), but `abcd ahoy connect` writes only the provider block (`internal/core/oracle/connect.go`, `writeProviderBlock`), so a person who has just connected a local server is still refused, and must hand-edit their machine file with values they have to find themselves. The person's wider need is iss-2612131720077122: `ahoy connect` keeps several local and API models side by side, checks that each loads and answers, pins the local ones, and lets the matrix, the drain, a build and a review pick any of them by provider and model; this gap is the matrix's share of it.
 > 3. **A subscription model cannot be a runner cell outside a drive.** A subscription route of the harness's own vendor (for example `anthropic/...` on the claude harness, with no API key) is admitted by name only on a drive's walled launch (`internal/core/runner/config.go`, `admitModelFor` and `byName`); elsewhere a runner route needs a configured provider block. So the subscription builder and reviewer can only be host cells, which the host steps by hand and whose isolation the report can assert but not prove. The claude runner's key-only rule outside a drive is the open iss-2610240932215918.
 >
 > Together they gate the local-model comparison the person asked for.
