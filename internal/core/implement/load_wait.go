@@ -405,6 +405,12 @@ type WaitRequest struct {
 	// Narrow says the command form's command is a narrow run
 	// (machineload.IsNarrowCommand), which waits at its own gate (load_narrow.go).
 	Narrow bool
+	// Sequence is a narrow waiter's sequence token (--narrow-sequence): its
+	// account's narrow hold written under the same token, by the run before it
+	// in one caller's sequence, does not shut it, so that caller's consecutive
+	// runs skip the settle; the load, the memory floor and the narrow limit
+	// still shut it, and a hold under any other token or none still does.
+	Sequence string
 	// Words are the command form's command, as it runs: a narrow wait keys the
 	// budget it carries to its next try on them (load_narrow_carry.go).
 	Words []string
@@ -492,6 +498,9 @@ type WaitHolder struct {
 	// Dir is the checkout the holder ran in (WaitRequest.Dir); a record an
 	// older abcd wrote has none.
 	Dir string `json:"dir,omitempty"`
+	// Sequence is the narrow holder's sequence token (WaitRequest.Sequence),
+	// none when it ran alone.
+	Sequence string `json:"sequence,omitempty"`
 }
 
 // WaitResult is the waiter's report.
@@ -1401,7 +1410,12 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 						h.Until = settled
 					}
 				}
-				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
+				// The hold the run before took in one caller's sequence, under
+				// this waiter's own token, is a settle that caller has waived for
+				// its own next run (WaitRequest.Sequence); it is replaced below
+				// by this run's own hold, so every other waiter still waits it out.
+				ownSequence := gate == GateNarrow && req.Narrow && req.Sequence != "" && h.Sequence == req.Sequence
+				if !ownSequence && (holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t)) {
 					if res.Holder == nil {
 						res.Holder = &h
 					}
@@ -1428,7 +1442,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 		}
 		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir}
 		if req.Narrow {
-			own.Until = t.Add(WaitNarrowSettle)
+			own.Until, own.Sequence = t.Add(WaitNarrowSettle), req.Sequence
 		}
 		if s, ok := procStart(snap, req.Self.PID, t); ok {
 			own.StartUnix = s

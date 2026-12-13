@@ -81,6 +81,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -115,6 +117,9 @@ type selection struct {
 	packages []string
 	// byPackage is each selected package's audit tests.
 	byPackage map[string][]string
+	// whole holds each selected package whose every test is chosen, so a run
+	// of it needs no -run and packs with the packages run in full (linesPlan).
+	whole map[string]bool
 }
 
 func main() {
@@ -307,6 +312,9 @@ type auditRun struct {
 	// args, when set, are go test's words after `test` as they were handed
 	// (verbatimRun), in place of precheck's -timeout, run and packages.
 	args []string
+	// sequence is the token of the gated sequence the run is one of (gated),
+	// none beside a command.
+	sequence string
 }
 
 // goTest is the run's go test command, its program first, with precheck's own
@@ -391,14 +399,27 @@ func linesPlan(root string, whole, named []string, pattern string, choose func(s
 	if err != nil {
 		return nil, err
 	}
+	// A chosen package whose every test runs is run in full beside the whole
+	// packages, packed with them up to the narrow bound; a -run of names, or the
+	// pattern, would choose tests of the packages it was packed with, so each
+	// kind of run packs only with its own kind (dcn-2612131919188280).
+	full := slices.Clone(whole)
+	var byName []string
+	for _, pkg := range got.packages {
+		if got.whole[pkg] {
+			full = append(full, pkg)
+		} else {
+			byName = append(byName, pkg)
+		}
+	}
 	var plan []auditRun
-	for _, group := range chunk(whole) {
+	for _, group := range chunk(full) {
 		plan = append(plan, auditRun{packages: group})
 	}
 	for _, group := range chunk(named) {
 		plan = append(plan, auditRun{run: pattern, packages: group})
 	}
-	for _, group := range chunk(got.packages) {
+	for _, group := range chunk(byName) {
 		var names []string
 		for _, pkg := range group {
 			names = append(names, got.byPackage[pkg]...)
@@ -462,8 +483,11 @@ type besideOptions struct {
 // its own command line, as make preflight's every other Go step does.
 func gateCommand(r auditRun) []string {
 	argv := append([]string{"go", "run"}, buildFlags(r.flags)...)
-	argv = append(argv, "./cmd/abcd", "implement", "load", "--wait", "--narrow", "--timeout", "12h", "--")
-	return append(argv, r.goTest()...)
+	argv = append(argv, "./cmd/abcd", "implement", "load", "--wait", "--narrow", "--timeout", "12h")
+	if r.sequence != "" {
+		argv = append(argv, "--narrow-sequence="+r.sequence)
+	}
+	return append(append(argv, "--"), r.goTest()...)
 }
 
 // buildFlags are the moved flags go run takes as well as go test: a test-only
@@ -702,8 +726,17 @@ func gated(ctx context.Context, plan []auditRun, out io.Writer, o besideOptions)
 		fmt.Fprintf(out, "precheck-audits: FAILED: %s, so no run can wait at the narrow load gate, and none runs outside it\n", why)
 		return 2
 	}
+	// One token for this sequence: the gate lets each run past the settle hold
+	// the run before it took, and no other caller's, while the load, memory and
+	// the narrow limit still decide every admission (dcn-2612131919188280).
+	sequence, err := sequenceToken()
+	if err != nil {
+		fmt.Fprintf(out, "precheck-audits: FAILED: no sequence token could be drawn: %v\n", err)
+		return 2
+	}
 	fmt.Fprintf(out, "precheck-audits: %d runs at the narrow load gate, %d at a time; the first that fails or that the gate does not run stops precheck\n", len(plan), workers)
 	for i, r := range plan {
+		r.sequence = sequence
 		argv := o.gate(r)
 		var buf lockedBuffer
 		w := io.MultiWriter(out, &buf)
@@ -730,6 +763,16 @@ func gated(ctx context.Context, plan []auditRun, out io.Writer, o besideOptions)
 		fmt.Fprintf(out, "precheck-audits: passed %d of %d: %s\n", i+1, len(plan), line)
 	}
 	return 0
+}
+
+// sequenceToken is a fresh random token for one gated sequence, the shape
+// abcd implement load --narrow-sequence takes.
+func sequenceToken() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // lockedBuffer is a buffer the run's two output streams may write at once.

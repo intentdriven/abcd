@@ -4075,7 +4075,8 @@ says why on stderr and carries on as a whole run, with the same pid and start, w
 the mark. The command runs with GOFLAGS=-p=1 and GOMAXPROCS=2, or a lower GOMAXPROCS of
 your own. A narrow run takes no whole-run slot and no place in the whole-run queue, and a
 whole run counts it through the load figure alone. It is shut by the load limit, memory,
-your account's last narrow run for 30s (`~/.abcd.noindex/load-wait-narrow.json`), your account's
+your account's last narrow run for 30s (`~/.abcd.noindex/load-wait-narrow.json`, unless that run
+was the one before it in a sequence under the same --narrow-sequence token), your account's
 last whole run or race stage for 2m0s, and its own room. That room is
 `load.narrow_runs` in `~/.abcd.noindex/config.json`, a whole number from 1 to 32, by default half
 the online cores divided by 2. It follows your home as load.preflights does, is
@@ -4108,6 +4109,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
+      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one; the load, memory and the narrow limit still do
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness

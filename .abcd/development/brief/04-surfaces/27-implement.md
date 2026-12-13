@@ -1168,6 +1168,7 @@ Sub-verbs: `abcd implement load limit`.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |

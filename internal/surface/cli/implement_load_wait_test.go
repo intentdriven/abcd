@@ -152,6 +152,10 @@ func TestImplementLoadWaitRefusals(t *testing.T) {
 		{"implement", "load", "--wait", "make", "preflight"},
 		{"implement", "load", "--site", "preflight", "--", "make"},
 		{"implement", "load", "--wait", "--timeout", "-1m"},
+		// A sequence token waives a narrow run's settle, so it needs --narrow,
+		// and only a drawn hex token is one (dcn-2612131919188280).
+		{"implement", "load", "--wait", "--narrow-sequence=a1b2c3d4e5f60708", "--", "go", "test", "./a"},
+		{"implement", "load", "--wait", "--narrow", "--narrow-sequence=precheck", "--", "go", "test", "./a"},
 	} {
 		if code, out, errOut := implementCLI(t, args...); code != 2 {
 			t.Errorf("%v: exit %d, want 2\n%s%s", args, code, out, errOut)

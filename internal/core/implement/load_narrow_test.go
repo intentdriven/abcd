@@ -569,3 +569,37 @@ func TestAShortStandAsideKeepsTheRestOfTheCap(t *testing.T) {
 		t.Fatalf("result = %+v at %s, want it still standing aside: under two of its five minutes are spent", res, clock.Now().Sub(waitT0))
 	}
 }
+
+// TestANarrowSequenceSkipsOnlyItsOwnSettle (dcn-2612131919188280): the run
+// after another in one caller's sequence, under the same token, is not held by
+// the hold the run before it took, while a waiter under another token, or none,
+// still is, and the load still shuts the sequence's next run.
+func TestANarrowSequenceSkipsOnlyItsOwnSettle(t *testing.T) {
+	home := t.TempDir()
+	clock := &fakeClock{now: waitT0}
+	first := narrowReq(home, 60000, clock, poll{load: 3})
+	first.Sequence = "a1b2c3d4e5f60708"
+	if res, err := WaitLoad(first); err != nil || res.Status != WaitOpen {
+		t.Fatalf("first: %+v, %v", res, err)
+	}
+	next := narrowReq(home, 61000, clock, poll{load: 3})
+	next.Sequence = first.Sequence
+	next.Timeout = 0
+	if res, err := WaitLoad(next); err != nil || res.Status != WaitOpen || slices.Contains(res.WaitedOn, WaitOnLock) {
+		t.Fatalf("the sequence's next run: %+v, %v; want it open past its own sequence's hold", res, err)
+	}
+	for _, seq := range []string{"", "ffffffffffffffff"} {
+		other := narrowReq(home, 62000, clock, poll{load: 3})
+		other.Sequence = seq
+		other.Timeout = 0
+		if res, err := WaitLoad(other); err != nil || !slices.Contains(res.WaitedOn, WaitOnLock) {
+			t.Fatalf("a waiter under token %q: %+v, %v; want it shut on the hold", seq, res, err)
+		}
+	}
+	loaded := narrowReq(home, 63000, clock, poll{load: 99})
+	loaded.Sequence = first.Sequence
+	loaded.Timeout = 0
+	if res, err := WaitLoad(loaded); err != nil || res.Status == WaitOpen {
+		t.Fatalf("the sequence's next run at load 99: %+v, %v; want it shut on the load", res, err)
+	}
+}

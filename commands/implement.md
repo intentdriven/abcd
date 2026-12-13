@@ -2525,6 +2525,11 @@ narrow run for 30 seconds (its hold, `~/.abcd.noindex/load-wait-narrow.json`) an
 your account's last whole run or race stage for two minutes, each long enough for
 the load to show the run before; and by its own room. It takes no last look, so
 across accounts two opening in one moment can pass the room by one for those runs.
+One caller running narrow runs one after another can pass `--narrow-sequence=<token>`,
+16 to 64 lowercase hex characters it draws for that sequence alone: the 30-second hold
+the run before took under the same token does not shut the next, while the load,
+memory and the room still do, and every other waiter still waits the hold out.
+`make precheck`'s runs wait this way.
 
 Its room is `load.narrow_runs` in `~/.abcd.noindex/config.json` under the process's
 home, as `load.preflights` is, a whole number from 1 to 32, read through the same

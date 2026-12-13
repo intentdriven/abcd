@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -131,6 +132,10 @@ func fallBackToWhole(w io.Writer, why string) error {
 	return &exitError{Code: 2, Msg: fmt.Sprintf("abcd implement load --wait: could not take %s off this waiter (%v); nothing ran, so run it again without it", machineload.NarrowMark, err)}
 }
 
+// narrowSequenceToken is the shape of a --narrow-sequence token: random hex one
+// caller draws for its own sequence of runs, so no unrelated caller shares it.
+var narrowSequenceToken = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+
 // withoutNarrow is args without the mark, which only counts before `--`.
 func withoutNarrow(args []string) []string {
 	out := make([]string, 0, len(args))
@@ -154,6 +159,7 @@ func withoutNarrow(args []string) []string {
 func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	var site string
 	var wait, race, narrowMark bool
+	var narrowSequence string
 	var preflightState string
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -433,7 +439,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"the mark. The command runs with GOFLAGS=-p=1 and GOMAXPROCS=" + strconv.Itoa(implement.NarrowRunCores) + ", or a lower GOMAXPROCS of\n" +
 			"your own. A narrow run takes no whole-run slot and no place in the whole-run queue, and a\n" +
 			"whole run counts it through the load figure alone. It is shut by the load limit, memory,\n" +
-			"your account's last narrow run for " + implement.WaitNarrowSettle.String() + " (`" + abcdhome.Display(implement.WaitNarrowHoldFileName) + "`), your account's\n" +
+			"your account's last narrow run for " + implement.WaitNarrowSettle.String() + " (`" + abcdhome.Display(implement.WaitNarrowHoldFileName) + "`, unless that run\n" +
+			"was the one before it in a sequence under the same --narrow-sequence token), your account's\n" +
 			"last whole run or race stage for " + implement.WaitSettle.String() + ", and its own room. That room is\n" +
 			"`" + implement.NarrowRunsKey + "` in `" + abcdhome.Display("config.json") + "`, a whole number from 1 to " + strconv.Itoa(implement.MaxNarrowRuns) + ", by default half\n" +
 			"the online cores divided by " + strconv.Itoa(implement.NarrowRunCores) + ". It follows your home as " + implement.PreflightSlotsKey + " does, is\n" +
@@ -481,6 +488,12 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			if narrowMark && (!wait || race) {
 				return &exitError{Code: 2, Msg: "abcd implement load: " + machineload.NarrowMark + " asks for the narrow gate, so it goes with --wait and no --race-gate (nothing waited for)"}
 			}
+			if narrowSequence != "" && !narrowMark {
+				return &exitError{Code: 2, Msg: "abcd implement load: --narrow-sequence waives a narrow run's settle, so it goes with " + machineload.NarrowMark + " (nothing waited for)"}
+			}
+			if narrowSequence != "" && !narrowSequenceToken.MatchString(narrowSequence) {
+				return &exitError{Code: 2, Msg: "abcd implement load: --narrow-sequence takes 16 to 64 lowercase hex characters, one token for one caller's sequence of runs (nothing waited for)"}
+			}
 			if wait && race {
 				return &exitError{Code: 2, Msg: "abcd implement load: --race-gate waits on its own, so it takes no --wait: an older abcd reads any --wait as a waiter at its first gate (nothing waited for)"}
 			}
@@ -495,7 +508,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 				if timeout < 0 {
 					return &exitError{Code: 2, Msg: "abcd implement load: --timeout must not be negative (nothing waited for)"}
 				}
-				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, preflightState, args)
+				return runLoadWait(cmd, *asJSON, timeout, race, narrowMark, narrowSequence, preflightState, args)
 			}
 			if cmd.Flags().Changed("timeout") {
 				return &exitError{Code: 2, Msg: "abcd implement load: --timeout is for --wait or --race-gate (nothing checked)"}
@@ -528,6 +541,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&race, "race-gate", false, "wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold")
 	cmd.Flags().StringVar(&preflightState, "preflight-state", "", "with --wait or --race-gate, the state `make preflight` recorded as it began (\"<HEAD> clean\"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it")
 	cmd.Flags().BoolVar(&narrowMark, "narrow", false, "with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs")
+	cmd.Flags().StringVar(&narrowSequence, "narrow-sequence", "", "with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one; the load, memory and the narrow limit still do")
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
@@ -536,7 +550,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 // runLoadWait is `implement load --wait`: it formats implement.WaitLoad's
 // result, and in the command form runs the command once the gate opens and
 // releases the hold when it exits.
-func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked bool, preflightState string, command []string) error {
+func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, marked bool, sequence, preflightState string, command []string) error {
 	out := cmd.OutOrStdout()
 	// A program the rule refuses is refused now, before go is asked for its
 	// GOFLAGS and before a wait that can last hours; runGated looks it up again
@@ -561,7 +575,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 		Read: loadReader, ReadArgs: loadArgsReader, Self: loadSelf(),
 		Now: loadNow, Sleep: loadSleep, Timeout: timeout, Command: len(command) > 0, Race: race, Jitter: loadJitter,
 		Mark: loadMark, RaceCommand: machineload.IsRaceCommand(command),
-		Narrow: narrow, Words: command, ReadHead: loadReadHead,
+		Narrow: narrow, Sequence: sequence, Words: command, ReadHead: loadReadHead,
 		PreflightState: preflightState, ReadTree: loadReadTree,
 	}
 	// The hold names the checkout it was taken in, so a waiter behind a

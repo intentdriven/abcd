@@ -945,6 +945,15 @@ func TestPrecheckPlanRunsEveryLineNarrowly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantFull := slices.Clone(whole)
+	var wantSelected []string
+	for _, pkg := range chosen.packages {
+		if chosen.whole[pkg] {
+			wantFull = append(wantFull, pkg)
+		} else {
+			wantSelected = append(wantSelected, pkg)
+		}
+	}
 	var full, byPattern, selected []string
 	for _, r := range plan {
 		cmd := r.goTest()
@@ -968,9 +977,10 @@ func TestPrecheckPlanRunsEveryLineNarrowly(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(full, whole) || !slices.Equal(byPattern, named) || !slices.Equal(selected, chosen.packages) {
-		t.Fatalf("the plan runs in full %v, by pattern %v and by selection %v;\nwant %v, %v and %v", full, byPattern, selected, whole, named, chosen.packages)
+	if !slices.Equal(full, wantFull) || !slices.Equal(byPattern, named) || !slices.Equal(selected, wantSelected) {
+		t.Fatalf("the plan runs in full %v, by pattern %v and by selection %v;\nwant %v, %v and %v", full, byPattern, selected, wantFull, named, wantSelected)
 	}
+	t.Logf("precheck's plan: %d runs for %d packages", len(plan), len(full)+len(byPattern)+len(selected))
 	if _, _, err := precheckPlan(root, whole, named, pattern, []string{"internal/x"}); err == nil {
 		t.Error("a -long package not starting ./ was not refused")
 	}
@@ -1056,6 +1066,31 @@ func TestGatedRunsPassOneAfterAnother(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "passed 2 of 2: go test -timeout 20m ./b") {
 		t.Fatalf("the passes are not said:\n%s", out.String())
+	}
+}
+
+// TestOneSequenceTokenReachesEveryGatedRun (dcn-2612131919188280): every run of
+// one gated sequence waits under one drawn token, so the gate waives the settle
+// between them alone, and the token is the shape implement load takes.
+func TestOneSequenceTokenReachesEveryGatedRun(t *testing.T) {
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	var seen []string
+	gate := func(r auditRun) []string {
+		seen = append(seen, r.sequence)
+		if argv := gateCommand(r); !slices.Contains(argv, "--narrow-sequence="+r.sequence) {
+			t.Errorf("the gate command %q does not carry the sequence", argv)
+		}
+		return sh("exit 0", "")
+	}
+	var out bytes.Buffer
+	if code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags}); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	if len(seen) != 2 || seen[0] != seen[1] || !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(seen[0]) {
+		t.Fatalf("the runs waited under tokens %q, want one 16-hex token for both", seen)
+	}
+	if argv := gateCommand(auditRun{packages: []string{"./a"}}); slices.ContainsFunc(argv, func(a string) bool { return strings.HasPrefix(a, "--narrow-sequence") }) {
+		t.Errorf("a run outside a gated sequence (beside a preflight) carries a sequence: %q", argv)
 	}
 }
 

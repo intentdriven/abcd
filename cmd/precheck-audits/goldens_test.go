@@ -104,3 +104,44 @@ func TestTheBundleOfOneGoldenIsChosen(t *testing.T) {
 		t.Fatalf("the loop package's golden tests are %v; TestABundleOfOneIsTodaysDrain is not among them", names)
 	}
 }
+
+// TestPrecheckPacksWholeRunsToTheNarrowBound (dcn-2612131919188280): a
+// changed quick package whose every test is chosen is a whole run in all but
+// name, so it packs with the packages run in full, up to three a run, rather
+// than taking a narrow run, and its settle, of its own. A package run by the
+// pattern keeps its own run, since the pattern would choose tests of the others.
+func TestPrecheckPacksWholeRunsToTheNarrowBound(t *testing.T) {
+	const head = "package x\nimport \"testing\"\n"
+	repo := gittest.NewRepo(t)
+	for _, p := range []string{"w1", "w2", "quick", "n"} {
+		repo.Write("internal/"+p+"/"+p+".go", "package x\n")
+	}
+	repo.Write("internal/w1/w1_test.go", head+"func TestW1(t *testing.T) {}\n")
+	repo.Write("internal/w2/w2_test.go", head+"func TestW2(t *testing.T) {}\n")
+	repo.Write("internal/quick/quick_test.go", head+"func TestQuickA(t *testing.T) {}\nfunc TestQuickB(t *testing.T) {}\n")
+	repo.Write("internal/n/n_test.go", head+"func TestNAudit(t *testing.T) {}\nfunc TestNOther(t *testing.T) {}\n")
+	repo.Write("cmd/x/x_test.go", head+"func TestX(t *testing.T) {}\n")
+	repo.Commit("the base")
+	repo.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+	repo.Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	repo.Git("checkout", "-q", "-b", "lane")
+	repo.Write("internal/quick/quick.go", "package x\n\n// changed\n")
+	repo.Commit("change quick")
+
+	plan, note, err := precheckPlan(repo.Root(), []string{"./internal/w1", "./internal/w2"}, []string{"./internal/n"}, "Audit", nil)
+	if err != nil || note != "" {
+		t.Fatalf("plan: %v (note %q)", err, note)
+	}
+	want := []auditRun{
+		{packages: []string{"./internal/w1", "./internal/w2", "./internal/quick"}},
+		{run: "Audit", packages: []string{"./internal/n"}},
+	}
+	if len(plan) != len(want) {
+		t.Fatalf("the plan is %d runs, want %d: %+v", len(plan), len(want), plan)
+	}
+	for i := range want {
+		if plan[i].run != want[i].run || !slices.Equal(plan[i].packages, want[i].packages) {
+			t.Errorf("run %d is -run %q over %v, want -run %q over %v", i, plan[i].run, plan[i].packages, want[i].run, want[i].packages)
+		}
+	}
+}
