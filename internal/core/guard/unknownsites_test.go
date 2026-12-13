@@ -48,6 +48,7 @@ var wordReaders = map[string]string{
 	"expansionShapeUnread":  "exempt: reads the `-` after `${name:` in a sourced file's raw text to tell a default from an offset; any other text after the colon is read as arithmetic",
 	"sourcedSegmentCanCd":   "isUnknown on each command word of the sourced file: a word the file does not fix can be any command, so the file can cd; a fixed word passes only where the allow-list names it",
 	"sourcedAssignOK":       "isUnknown on each word of an assignment builtin in a sourced file: a word the file does not fix, but for a value given to a fixed name, can name any variable, so the file can cd; option letters pass only where listed",
+	"plainStringShell":      "isUnknown on each word of a shell that runs a string, but the string: a word the line does not fix may be an option that reads a startup file or an operand, so the shell is counted as one that can write the sourced file",
 	"printfAssigns":         "isUnknown on printf's words: a word the file does not fix may be -v, so it is read as assigning",
 	"afterValueOption":      "isUnknown on printf's or print's words: a word the line does not fix may be -v, so every word from it on is read as a name it may assign",
 	"setsNamesBut":          "isUnknown and nameCouldBeAny on each program commandSites places: a name the line does not fix may be one that assigns, so its words are read as names it may set",
