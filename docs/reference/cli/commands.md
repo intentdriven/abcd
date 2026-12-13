@@ -8742,9 +8742,12 @@ and each copy drawn as it stands. Without a yes the command is printed.
 For a copy from abcd's marketplace the host's own marketplace update runs
 first, once, so the host reads the catalogue as it stands; if it fails,
 that copy is left as it is and the receipt says why. Before any host
-command runs for a binary already at the release, or for a way back, the
-plugin catalogue is read: while it does not name the release, no host
-command runs and the hold is drawn instead.
+command runs for a binary already at the release, or for a named release,
+the plugin catalogue is read: while it does not name the release, no host
+command runs and the hold is drawn instead. The host's plugin update
+installs only the release the catalogue names, so for a way back, or a
+named release the catalogue has moved past, no host command is planned:
+each copy is drawn in words, staying where it is.
 A project-scope copy is named with the command that removes it, never run.
 
 **Flags:**

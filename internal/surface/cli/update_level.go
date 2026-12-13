@@ -169,16 +169,21 @@ func agreeing(inv copies.Inventory, target string) *updateCopies {
 // a terminal, or --yes on the command line they typed; abcd passes the host
 // none. Without either, the steps are named and nothing runs. nil when there
 // is nothing to say. hold reads the plugin catalogue before any host command
-// runs; nil when the run has already read it.
+// runs; nil when the run has already read it. back, a way back, plans no host
+// step at all, and neither does a catalogue ahead of tag: each copy is said
+// in words (dcn-2612131417099703).
 func levelForUpdate(cmd interface {
 	InOrStdin() io.Reader
 	ErrOrStderr() io.Writer
-}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold) *updateCopies {
+}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold, back bool) *updateCopies {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil
 	}
 	inv, steps := planLevel(cwd, tag)
+	if back {
+		steps = stranded(steps)
+	}
 	uc := &updateCopies{Target: tag, Steps: steps, Gaps: copies.Gaps(inv)}
 	if len(steps) == 0 && len(uc.Gaps) == 0 {
 		return agreeing(inv, tag)
@@ -192,7 +197,12 @@ func levelForUpdate(cmd interface {
 	if len(scopes) == 0 {
 		return uc
 	}
-	if uc.Hold = levelHold(steps, hold); uc.Hold != nil {
+	h := levelHold(steps, hold)
+	if catalogueAhead(h, tag) {
+		uc.Steps = stranded(steps)
+		return uc
+	}
+	if uc.Hold = h; h != nil {
 		return uc
 	}
 	ok, asked := yes, false
@@ -235,6 +245,34 @@ func levelForUpdate(cmd interface {
 	a := applyLevel(cwd, steps, cmd.InOrStdin(), cmd.ErrOrStderr(), announce)
 	uc.Applied = &a
 	return uc
+}
+
+// catalogueAhead reports whether h, an unnamed read of the catalogue for tag,
+// found it naming a newer release: the host's plugin update would install
+// that one, not tag.
+func catalogueAhead(h *update.Hold, tag string) bool {
+	return h != nil && h.Shape == update.HoldCatalogueBehind && h.Names != "" && ahoy.ReleaseOlder(tag, h.Names)
+}
+
+// stranded is steps with no host command: the host's plugin update installs
+// only the release the catalogue names, so it cannot take a copy to an older
+// one, and each copy it would have run for (every step's copy stands below
+// its release) is said in words instead.
+func stranded(steps []copies.Step) []copies.Step {
+	out := make([]copies.Step, len(steps))
+	for i, s := range steps {
+		if len(s.Argv) > 0 {
+			stays := "where it is"
+			if s.From != "" {
+				stays = "at " + s.From
+			}
+			s.Argv, s.Refresh = nil, nil
+			s.Words = "the host's plugin update installs only the release the catalogue names, so it cannot take the plugin to " +
+				s.To + "; the plugin stays " + stays
+		}
+		out[i] = s
+	}
+	return out
 }
 
 // levelCommands names the host commands that level one copy, in the order

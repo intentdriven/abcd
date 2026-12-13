@@ -140,9 +140,12 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"For a copy from abcd's marketplace the host's own marketplace update runs\n" +
 			"first, once, so the host reads the catalogue as it stands; if it fails,\n" +
 			"that copy is left as it is and the receipt says why. Before any host\n" +
-			"command runs for a binary already at the release, or for a way back, the\n" +
-			"plugin catalogue is read: while it does not name the release, no host\n" +
-			"command runs and the hold is drawn instead.\n" +
+			"command runs for a binary already at the release, or for a named release,\n" +
+			"the plugin catalogue is read: while it does not name the release, no host\n" +
+			"command runs and the hold is drawn instead. The host's plugin update\n" +
+			"installs only the release the catalogue names, so for a way back, or a\n" +
+			"named release the catalogue has moved past, no host command is planned:\n" +
+			"each copy is drawn in words, staying where it is.\n" +
 			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -222,9 +225,10 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				res.head.name(installedVersion(rep))
 			}
 			// A release older than the one installed is a way back: its swap
-			// reads no catalogue (dcn-2612131251364772), but a plugin copy
-			// below it is levelled through the host, so the levelling reads
-			// the catalogue as for a binary already current.
+			// reads no catalogue (dcn-2612131251364772), and the host's plugin
+			// update cannot take a copy to it, since it installs only the
+			// release the catalogue names, so no host step is planned
+			// (dcn-2612131417099703).
 			back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
 			if !settled {
 				// A release is offered only once every host plugin catalogue
@@ -289,18 +293,20 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// The plugin copies are levelled to the release the binary now
 			// stands at (dcn-2612041806159538), each by the host's own command.
 			// A binary already at the release (a drive's own update,
-			// install.sh or ahoy install put it there) and a way back have not
-			// been held, so for them the catalogue is read before any host
-			// command runs, and only then (levelHold); any other swap was
-			// held already, and read it moments ago.
+			// install.sh or ahoy install put it there) has not been held, and
+			// a named release may be one the catalogue is ahead of, which the
+			// host cannot take a copy to (dcn-2612131417099703), so for them
+			// the catalogue is read, unnamed, before any host command runs,
+			// and only then (levelHold); a bare swap was held already, and
+			// read it moments ago. A way back plans no host step.
 			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
 				var hold func() *update.Hold
-				if rep.Action == update.ActionCurrent || back {
+				if !back && (rep.Action == update.ActionCurrent || requested != "") {
 					hold = func() *update.Hold {
-						return holdFor(tag, requested != "", tgt, "no plugin copy was levelled")
+						return holdFor(tag, false, tgt, "no plugin copy was levelled")
 					}
 				}
-				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold)
+				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold, back)
 			}
 			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
 			return nil

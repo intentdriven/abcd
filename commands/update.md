@@ -141,10 +141,15 @@ after `nothing was installed` on an update. `--json` carries `"action":
 `catalogue-mismatch` or `catalogue-unreadable`), `source`, `names` (the release
 the catalogue names instead), `summary`, `detail`, `wait` and `remedy`. A named
 release is held the same way, and no flag overrides it (dcn-2612131251364772),
-but a release older than the one installed reads no catalogue, since the host's
-plugin update never moves a copy back and naming an older release is the one
-way back; a catalogue that has already moved past a named release does not hold
-it either. `update --check` reports the same hold, and its `check` object
+but a release older than the one installed reads no catalogue, since naming an
+older release is the one way back; a catalogue that has already moved past a
+named release does not hold it either. The host's plugin update installs only
+the release the catalogue names, so for a way back, or a named release the
+catalogue has moved past, no host command is planned for the plugin copies
+(dcn-2612131417099703): no refresh and no plugin update runs, and each copy is
+drawn in words, `the host's plugin update installs only the release the
+catalogue names, so it cannot take the plugin to <release>; the plugin
+stays at <version>`, as the step's `words` with no `argv` in `--json`. `update --check` reports the same hold, and its `check` object
 carries `hold` and no `next_step`. A binary already at the release (a drive's
 own update, the install script or `ahoy install` can put it there) is reported
 up to date, and before any host command levels a plugin copy the catalogue is

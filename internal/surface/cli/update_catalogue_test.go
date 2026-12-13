@@ -299,6 +299,7 @@ func TestUpdateCurrentBinaryHoldsTheLevelling(t *testing.T) {
 	h := heldBehind()
 	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
 	h.Wait = "once .claude-plugin/marketplace.json names v0.18.1"
+	h.Names = "v0.18.0"
 	calls := standCatalogue(t, h)
 	stdout, stderr, host := runUpdateWithCopies(t, true, "y\n")
 	if host != "" {
@@ -403,32 +404,104 @@ func runUpdateOverCopies(t *testing.T, userVersion string, fake *checkingUpdater
 	return out.String(), strings.TrimSpace(string(b))
 }
 
-// TestUpdateWayBackHoldsTheLevelling: a named release older than the one
-// installed reads no catalogue for the swap, but a plugin copy below it would
-// be levelled through the host, so the catalogue is read before that runs,
-// and an unreadable one holds it: no refresh and no plugin update run.
-func TestUpdateWayBackHoldsTheLevelling(t *testing.T) {
-	h := heldUnreadable()
-	h.Summary = "v0.18.0 is out, but its plugin catalogue could not be read"
-	calls := standCatalogue(t, h)
-	fake := &checkingUpdater{latest: "v0.18.1", check: update.Report{
-		TargetPath: "~/.local/bin/abcd",
-		OldVersion: "v0.18.1",
-		Ownership:  update.OwnedByManifest,
-	}}
-	stdout, host := runUpdateOverCopies(t, "0.17.1", fake, "v0.18.0", "--yes")
-	if !fake.applied {
-		t.Fatalf("the way back was not installed:\n%s", stdout)
+// cannotTake is the words drawn for a plugin copy the host cannot take to an
+// older named release.
+const cannotTake = "the host's plugin update installs only the release the catalogue names, so it cannot take the plugin "
+
+// TestUpdateWayBackPlansNoHostStep: on a way back the host's plugin update
+// would install the release the catalogue names, newer than the binary, so
+// no host step is planned: no catalogue is read, no refresh or plugin update
+// runs, and each copy is drawn in words (dcn-2612131417099703).
+func TestUpdateWayBackPlansNoHostStep(t *testing.T) {
+	for _, tc := range []struct{ user, words string }{
+		{"0.17.1", "to v0.18.0; the plugin stays at v0.17.1"},
+	} {
+		t.Run(tc.user, func(t *testing.T) {
+			calls := standCatalogue(t, nil)
+			fake := &checkingUpdater{latest: "v0.18.1", check: update.Report{
+				TargetPath: "~/.local/bin/abcd",
+				OldVersion: "v0.18.1",
+				Ownership:  update.OwnedByManifest,
+			}}
+			stdout, host := runUpdateOverCopies(t, tc.user, fake, "v0.18.0", "--yes")
+			if !fake.applied {
+				t.Fatalf("the way back was not installed:\n%s", stdout)
+			}
+			if host != "" {
+				t.Fatalf("the host ran on a way back: %q", host)
+			}
+			flat := strings.Join(strings.Fields(stdout), " ")
+			if want := cannotTake + tc.words; !strings.Contains(flat, want) {
+				t.Errorf("stdout does not say %q:\n%s", want, stdout)
+			}
+			for _, not := range []string{"Held:", "to take v0.18.0, run", "to try again"} {
+				if strings.Contains(flat, not) {
+					t.Errorf("stdout says %q on a way back:\n%s", not, stdout)
+				}
+			}
+			if len(*calls) != 0 {
+				t.Errorf("catalogue checks = %v, want none on a way back", *calls)
+			}
+		})
 	}
-	if host != "" {
-		t.Fatalf("the host ran against an unreadable catalogue: %q", host)
+}
+
+// aheadCatalogue stands in for a catalogue that names v0.18.1, ahead of a
+// named v0.18.0, as the real check answers: nil for a named read, and a
+// behind hold naming v0.18.1 for an unnamed one.
+func aheadCatalogue(t *testing.T) {
+	orig := catalogueHold
+	catalogueHold = func(tag string, named bool) *update.Hold {
+		if named {
+			return nil
+		}
+		h := heldBehind()
+		h.Names = "v0.18.1"
+		return h
 	}
-	flat := strings.Join(strings.Fields(stdout), " ")
-	if !strings.Contains(flat, "Held: v0.18.0 is out, but its plugin catalogue could not be read") || !strings.Contains(flat, "no plugin copy was levelled;") {
-		t.Errorf("the levelling hold is not shown:\n%s", stdout)
-	}
-	if strings.Join(*calls, ",") != "v0.18.0 named" {
-		t.Errorf("catalogue checks = %v, want one, for the levelling", *calls)
+	t.Cleanup(func() { catalogueHold = orig })
+}
+
+// TestUpdateNamedReleaseBelowTheCataloguePlansNoHostStep: a named release
+// the catalogue is ahead of, whether the binary already stands at it or is
+// swapped to it, plans no host step for the plugin copies either.
+func TestUpdateNamedReleaseBelowTheCataloguePlansNoHostStep(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fake    *checkingUpdater
+		applied bool
+	}{
+		{"current", &checkingUpdater{settled: true, check: update.Report{
+			Action:     update.ActionCurrent,
+			TargetPath: "~/.local/bin/abcd",
+			OldVersion: "v0.18.0",
+			NewVersion: "v0.18.0",
+			Digest:     strings.Repeat("cd", 32),
+			Ownership:  update.OwnedByManifest,
+		}}, false},
+		{"swapped", &checkingUpdater{check: update.Report{
+			TargetPath: "~/.local/bin/abcd",
+			OldVersion: "v0.17.0",
+			Ownership:  update.OwnedByManifest,
+		}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			aheadCatalogue(t)
+			stdout, host := runUpdateOverCopies(t, "0.17.1", tc.fake, "v0.18.0", "--yes")
+			if tc.fake.applied != tc.applied {
+				t.Fatalf("applied = %v, want %v:\n%s", tc.fake.applied, tc.applied, stdout)
+			}
+			if host != "" {
+				t.Fatalf("the host ran for a release the catalogue is ahead of: %q", host)
+			}
+			flat := strings.Join(strings.Fields(stdout), " ")
+			if want := cannotTake + "to v0.18.0; the plugin stays at v0.17.1"; !strings.Contains(flat, want) {
+				t.Errorf("stdout does not say %q:\n%s", want, stdout)
+			}
+			if strings.Contains(flat, "Held:") {
+				t.Errorf("an ahead catalogue was drawn as a hold:\n%s", stdout)
+			}
+		})
 	}
 }
 
