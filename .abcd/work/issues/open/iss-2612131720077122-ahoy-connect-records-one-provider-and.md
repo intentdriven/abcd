@@ -8,8 +8,8 @@ source: "user-observation"
 found_during: "local-model setup, 13 Dec"
 origin: researcher-authored
 production_mode: hand-written
-found_at: "internal/core/runner/config.go"
-remedy: "Make ahoy connect keep a list of models per provider, each probed at connect (it loads and answers) and pinned for a local server (runtime, version, weights checksum, quantisation, context length), and let lab matrix, drain, build and review take a recorded model as provider/model; add an end-to-end test proving --use readings,drain sends a real call to the provider."
+found_at: "internal/core/oracle/connect.go"
+remedy: "Make ahoy connect keep a list of models per provider, each probed at connect (it loads and answers) and pinned for a local server (runtime, version, weights checksum or for llama.cpp the weights file name, quantisation, context length, KV-cache type; a pin written only when whole), and let lab matrix, drain, build and review take a recorded model as provider/model; add an end-to-end test proving --use readings,drain sends a real call to the provider."
 related_intents: [itd-2612131718202044]
 ---
 

@@ -3269,7 +3269,7 @@ The proposal: three gaps found while preparing a matrix run that compares a subs
 | Part | Type | Home |
 | --- | --- | --- |
 | a code task may name an issue, its copy building the remedy | capability | itd-2612131718202044, with dcn-2612131718112694 |
-| connecting a local server writes, or the matrix reads, the local pin | capability | itd-2612131718202044 |
+| connecting a local server writes the local pin | capability | itd-2612131718202044 |
 | a subscription model on its harness as a runner cell outside a drive | capability | itd-2612131718202044 |
 | the claude runner may run on a subscription outside a drive | trust rule | the open iss-2610240932215918 |
 
