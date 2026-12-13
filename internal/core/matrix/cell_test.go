@@ -73,9 +73,7 @@ func newRealCell(t *testing.T, stream string, exit int) *realCell {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	for _, v := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR"} {
-		t.Setenv(v, "")
-	}
+	clearOpenCodeConfig(t)
 	r := layered.Roots{Repo: t.TempDir(), Home: t.TempDir()}
 	machine := abcdhome.Path(r.Home, "config.json")
 	if err := os.MkdirAll(filepath.Dir(machine), 0o700); err != nil {
@@ -430,5 +428,38 @@ func TestTheFrozenCommitIsScannedWhateverPathsTheConfigurationLeavesOut(t *testi
 	}
 	if err := admitClone(scanRoot, carrying, openRouterPin); err == nil || !strings.Contains(err.Error(), "frozen commit") {
 		t.Fatalf("a commit carrying a secret-shaped value is refused whatever paths the configuration leaves out: %v", err)
+	}
+}
+
+// clearOpenCodeConfig empties, for the test, every variable an opencode
+// launch refuses: the person's own opencode configuration, if the machine
+// running the tests names one, is not the fake opencode's.
+func clearOpenCodeConfig(t *testing.T) {
+	t.Helper()
+	for _, v := range runner.PersonsConfigVarsForTest() {
+		t.Setenv(v, "")
+	}
+}
+
+// TestTheCellFixturesClearEveryVariableALaunchRefuses: a machine that exports
+// one of the variables an opencode launch refuses (a gateway's address, say)
+// runs the fake cells with none of them set, so the cells launch there as
+// anywhere.
+func TestTheCellFixturesClearEveryVariableALaunchRefuses(t *testing.T) {
+	for name, fixture := range map[string]func(*testing.T){
+		"newRealCell": func(t *testing.T) { newRealCell(t, "", 0) },
+		"launchCell":  func(t *testing.T) { launchCell(t, t.TempDir(), "#!/bin/sh\nexit 0\n") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, v := range runner.PersonsConfigVarsForTest() {
+				t.Setenv(v, "set-by-the-machine")
+			}
+			fixture(t)
+			for _, v := range runner.PersonsConfigVarsForTest() {
+				if os.Getenv(v) != "" {
+					t.Errorf("%s leaves %s set", name, v)
+				}
+			}
+		})
 	}
 }

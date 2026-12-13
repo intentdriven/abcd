@@ -1,0 +1,7 @@
+---
+id: dcn-2612112024191957
+slug: the-shell-guard-keeps-a-cdpath-in-the
+date: 2026-12-11
+on_auto: true
+---
+2026-12-11 — The shell guard keeps a CDPATH in the session's environment fail-closed, as dcn-2612111827173727 ruled: every cd with a plain relative operand leads anywhere for that account, which the pages state. It stops reading the bare word cdpath in the line's text as a CDPATH the line sets: only an assignment, an export or typeset form, a loop, a read or another command that can set the name, or a name the line does not fix, counts, so echo cdpath or printf of the word no longer refuses a later cd. Four limits stay by ruling and are written on the guard and lab pages beside the check-to-run limit: two sources on one line are refused when a relative write follows, whatever the files hold, since a source leaves the place unfixed for the next; python3 -m venv .venv followed on the same line by its activate script and a relative write stays refused, and the safe form is two commands; a command before a source whose words name none of the file's path components, such as git stash pop or git checkout, may still rewrite the file; and a file that sets PATH changes which programs later commands run, which the guard does not judge. Grounds: the a2a9b3ad51 reviews named each, and following a session CDPATH through its value is a wider change than this fix carries. Reverse by reading the session CDPATH's directories as fixed readings of the cd in internal/core/guard/dirwalk.go, with tests for each.

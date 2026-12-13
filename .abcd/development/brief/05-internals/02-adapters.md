@@ -398,9 +398,10 @@ review is skipped.
 - **The command-line runner** (`internal/core/runner`, itd-2609201916056194)
   starts a model CLI, `claude` or `opencode`, as a subprocess for a role that
   `roles.<role>.runner` routes to it. The opt-in is that key in
-  `~/.abcd.noindex/config.json`, or for one step the person's own
-  `abcd implement step --route <role>=runner:<name>[@<provider>/<model>]`,
-  which also picks the model. Each run is bounded by the machine's
+  `~/.abcd.noindex/config.json`; for one step,
+  `abcd implement step --route <role>=runner:<name>[@<provider>/<model>]`
+  picks another model for a role on the runner that key assigns it, and
+  never hands a role to a runner the key does not. Each run is bounded by the machine's
   `roles.<role>.timeout` (5m to 12h; three hours for the implementer and one
   for every other role by default; the drain judge keeps the drain's own
   bound, and a repository's value is skipped), and the
@@ -451,8 +452,27 @@ review is skipped.
   and abcd never changes how the person's tools work, so a pinned run is
   refused before anything is written or launched while any of the three is
   set and not empty, naming the variable, never its value: unset it for
-  pinned runs, or route the role to a model without a pin. An unpinned run
-  passes all three through as they are. `~/.opencode/opencode.json` is not
+  pinned runs, or route the role to a model without a pin. opencode is
+  started with none of these variables set, nor `OPENCODE_PERMISSION`,
+  `OPENCODE_TEST_HOME`, `OPENCODE_TEST_MANAGED_CONFIG_DIR`,
+  `OPENCODE_MODELS_PATH` or `OPENCODE_MODELS_URL` (the model catalogue,
+  which sets each provider's address and the package opencode loads for
+  it), `OPENCODE_AUTH_CONTENT` or `OPENCODE_DB` (its credentials, and the
+  database of its stored approvals and credentials), `OPENCODE_TUI_CONFIG`
+  or `OPENCODE_PLUGIN_META_FILE` (a configuration listing plugins, and the
+  file of their records), `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or
+  `NEON_AI_GATEWAY_BASE_URL` (where a provider's requests and key go), or
+  `OPENCODE_REPO_CLONE_GITHUB_BASE_URL` (where a repository it clones by a
+  GitHub name is fetched from): an unpinned
+  launch where one is set and not empty is refused too, naming it and never
+  its value, and the person keeps what it carries in opencode's own
+  configuration in their home instead. One set empty is taken out of every
+  launch's environment (dcn-2612100830190800). `HOME` and the `XDG_*`
+  variables pass through as every program reads them; the guard refuses a
+  line that sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or
+  `XDG_CACHE_HOME` for an
+  abcd command that starts a runner (`abcd-runner-xdg-home-*`) or for
+  opencode itself (`agent-launch-opencode-xdg-env`) (dcn-2612100943315087). `~/.opencode/opencode.json` is not
   refused, since refusing it would block every pinned run of anyone who
   keeps one, so a routing entry for the pinned model there overrides the
   pin; this is one reason the pin is recorded as `not_verified` on this

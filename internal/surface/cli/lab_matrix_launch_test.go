@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -100,9 +101,7 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
-	for _, v := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR"} {
-		t.Setenv(v, "")
-	}
+	clearOpenCodeConfig(t)
 
 	for key, want := range map[string]string{"feature-a/host-big/1": "host", "feature-a/or-cheap/9": "no copy", "nope": "key"} {
 		if code, _, errOut := runLab(t, "lab", "matrix", "launch", id, run, key); code != 2 || !strings.Contains(errOut, want) {
@@ -179,5 +178,30 @@ func TestTheMatrixPlanSaysTheCopiesAreNotSandboxedBeforeItsApproval(t *testing.T
 	}
 	if code != 0 || json.Unmarshal([]byte(out), &plan) != nil || !strings.Contains(plan.NotSandboxed, "not sandboxed") || plan.ApproveWith == "" {
 		t.Fatalf("the JSON plan carries not_sandboxed: %s", out)
+	}
+}
+
+// clearOpenCodeConfig empties, for the test, every variable an opencode
+// launch refuses: the person's own opencode configuration, if the machine
+// running the tests names one, is not the fake opencode's.
+func clearOpenCodeConfig(t *testing.T) {
+	t.Helper()
+	for _, v := range runner.PersonsConfigVarsForTest() {
+		t.Setenv(v, "")
+	}
+}
+
+// TestTheLaunchFixtureClearsEveryVariableALaunchRefuses: a machine that
+// exports one of the variables an opencode launch refuses runs the CLI's fake
+// opencode with none of them set.
+func TestTheLaunchFixtureClearsEveryVariableALaunchRefuses(t *testing.T) {
+	for _, v := range runner.PersonsConfigVarsForTest() {
+		t.Setenv(v, "set-by-the-machine")
+	}
+	clearOpenCodeConfig(t)
+	for _, v := range runner.PersonsConfigVarsForTest() {
+		if os.Getenv(v) != "" {
+			t.Errorf("the fixture leaves %s set", v)
+		}
 	}
 }

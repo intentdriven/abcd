@@ -514,10 +514,16 @@ rather than skipped:
   OpenRouter's (`openrouter.ai`), since a server that ignored the object would
   leave the record claiming a pin nothing held; elsewhere it is refused. A pin
   sits in the provider block, so like the block it is the machine's alone.
-  A role routed through opencode to a pinned model is refused while the
-  person's environment sets `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` or
-  `OPENCODE_CONFIG_CONTENT`, which the run's sealed configuration would
-  otherwise replace ([`02-adapters.md`](02-adapters.md)).
+  A role routed through opencode, to a pinned model or any other, is refused
+  while the person's environment sets `OPENCODE_CONFIG`,
+  `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_PERMISSION`,
+  `OPENCODE_TEST_HOME`, `OPENCODE_TEST_MANAGED_CONFIG_DIR`,
+  `OPENCODE_MODELS_PATH`, `OPENCODE_MODELS_URL`, `OPENCODE_AUTH_CONTENT`,
+  `OPENCODE_DB`, `OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`,
+  `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `NEON_AI_GATEWAY_BASE_URL` or
+  `OPENCODE_REPO_CLONE_GITHUB_BASE_URL`: opencode is
+  started with none of them set, so a role runs under the configuration in
+  the person's home alone ([`02-adapters.md`](02-adapters.md)).
 - **A local model's server is named by the person alone**
   (spc-2610161949559050 step 12). `runner.local_servers.<provider>/<model>`
   holds `command`, the absolute, clean path of the program that serves that

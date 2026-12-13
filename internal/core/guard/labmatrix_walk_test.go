@@ -1,0 +1,584 @@
+package guard
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+)
+
+// labWalkRegistries is a registry reading from a repository, a worktree in
+// the store, the temporary folder and /private/tmp where it stands, each with
+// the account's home holding a lab.
+func labWalkRegistries(t *testing.T) (Registry, []Registry) {
+	t.Helper()
+	reg, _, _ := labWithState(t)
+	tmp := NewFiles(os.TempDir())
+	tmp.home = reg.files.home
+	regs := []Registry{reg, worktreeInStore(t), Defaults().ReadingFrom(tmp)}
+	if fi, err := os.Stat("/private/tmp"); err == nil && fi.IsDir() {
+		priv := NewFiles("/private/tmp")
+		priv.home = reg.files.home
+		regs = append(regs, Defaults().ReadingFrom(priv))
+	}
+	return reg, regs
+}
+
+// TestAWriteThroughAValueIsReadByTheBytesItSpells: a component carrying a
+// value can be state or matrix (or abcd's home folder, or lab) only where the
+// bytes it spells around the value can, two values alone spell neither, and a
+// `/` inside `${…}`, `$( … )` or backticks divides no path. So the everyday
+// write to a file named through variables (a build log, a test log, a backup,
+// a download, a cache entry) is not refused as a write into the matrix
+// records from a repository, a worktree in the store or the temporary folder,
+// while a target whose own bytes can spell state then matrix still is.
+func TestAWriteThroughAValueIsReadByTheBytesItSpells(t *testing.T) {
+	reg, regs := labWalkRegistries(t)
+	name := filepath.Base(abcdhome.Path(reg.files.home))
+	split := name[:len(name)-len("index")] + "$nope." + name[len(name)-len("index"):]
+	for _, r := range regs {
+		for _, cmd := range []string{
+			`echo "$x" > "$dir/$name.txt"`,
+			`go test ./... > "$TMPDIR/test-$$.log"`,
+			`go test ./... 2>&1 | tee "$TMPDIR/test-$$.log"`,
+			`pg_dump db > "$BACKUP_DIR/db-$(date +%Y%m%d).sql"`,
+			`curl -s "$url" -o "$CACHE/${key}.json"`,
+			`touch "$dir/$name.txt"`,
+			`cp a "$dir/$name.txt"`,
+			`mkdir -p "$dir/$name.d"`,
+			`kubectl get pods -o yaml > "$ARTIFACTS/pods-$(date +%s).yaml"`,
+			`echo hi > "${d%/}.log"`,
+			`for d in */; do make -C "$d" > "${d%/}.log"; done`,
+			`f=a/b.txt; echo hi > "${f##*/}.bak"`,
+			`jq . "$f" > "$out/${f##*/}"`,
+			`d=src/a; echo hi > "$(basename "$d").log"`,
+			`for f in src/*.c; do cc -S "$f" > "$(basename "$f" .c).s"; done`,
+			"echo hi > `basename src/a`.log",
+			`mysqldump db > "$BK/${DB}_$(date +%F).sql"`,
+			`make -C "$d" > "$LOG/${d##*/}.log"`,
+		} {
+			if d, err := r.Check(cmd); err != nil || d.EntryID == labMatrixStoreEntryID {
+				t.Errorf("from %s: Check(%q) = %q via %q, %v (%s); want it not refused as a write into the matrix records", r.files.dir, cmd, d.Verdict, d.EntryID, err, d.Why)
+			}
+		}
+	}
+	for _, cmd := range []string{
+		`mkdir -p "$D/state/matrix/r1"`,
+		`echo x > "$OUT/st${x}e/matrix/r.json"`,
+		`echo x > "$OUT/state/${m}x/r.json"`,
+		// Where abcd's home folder sits, a value can be it whatever bytes
+		// stand around it.
+		`cp -R /tmp/prep/matrix ~/` + split + `/lab/` + labTestSHA + `/lab-261210101010-abcdef1/state`,
+		`echo x > "$HOME/` + split + `/lab/` + labTestSHA + `/lab-261210101010-abcdef1/state/matrix/r.json"`,
+	} {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
+		}
+	}
+}
+
+// TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes: a relative cd in a
+// case arm, repeated hundreds of times, leads no deeper than the walk follows,
+// so the line is read in a time that grows with its length, where each cd
+// made every directory deeper and the reading grew faster than the line. The
+// line of 960 arms costs a small multiple of the same line with each cd
+// spelled ls: about twice as much, three to four times under -race, where
+// following every directory down costs nine to thirty times as much. Each
+// line is timed in rounds and the fastest run of each kept, so a loaded
+// machine slows both alike and a pause in one run does not count; the
+// fastest run must also end within a ceiling a slow runner under -race
+// clears.
+func TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	const arms, bound, ceiling = 960, 6.0, time.Minute
+	line := func(arm string) string {
+		var b strings.Builder
+		for i := 0; i < arms; i++ {
+			fmt.Fprintf(&b, arm, i)
+		}
+		b.WriteString("touch x")
+		return b.String()
+	}
+	// timed runs one Check, failing the test where it runs past twice the
+	// ceiling rather than waiting on a walk that no longer ends.
+	timed := func(cmd string) time.Duration {
+		done := make(chan error, 1)
+		start := time.Now()
+		go func() {
+			_, err := reg.Check(cmd)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Check of a %d-byte line of case arms: %v", len(cmd), err)
+			}
+			return time.Since(start)
+		case <-time.After(2 * ceiling):
+			t.Fatalf("Check of a %d-byte line of case arms ran past %v", len(cmd), 2*ceiling)
+			return 0
+		}
+	}
+	for _, arm := range []string{"case $x in a) cd d%d;; esac; ", "case $x in a) cd d%d;; esac; echo a/$y; "} {
+		cdLine, plain := line(arm), line(strings.Replace(arm, "cd ", "ls ", 1))
+		var cd, base time.Duration
+		for round := 0; round < 5; round++ {
+			if d := timed(cdLine); cd == 0 || d < cd {
+				cd = d
+			}
+			if d := timed(plain); base == 0 || d < base {
+				base = d
+			}
+			if cd <= ceiling && float64(cd) <= bound*float64(base) {
+				break
+			}
+		}
+		ratio := float64(cd) / float64(base)
+		t.Logf("%d arms of %q: %v; with ls in place of cd: %v; ratio %.1f (bound %.0f)", arms, arm, cd, base, ratio, bound)
+		if cd > ceiling {
+			t.Fatalf("Check of a line of %d case arms each holding a relative cd (%q…) took %v at its fastest, over %v", arms, arm, cd, ceiling)
+		}
+		if ratio > bound {
+			t.Fatalf("a line of %d case arms each holding a relative cd (%q…) took %v against %v with ls in place of cd, over %.0f times as long: each cd leads deeper than the walk follows", arms, arm, cd, base, bound)
+		}
+	}
+}
+
+// TestACdWhoseSuccessDoesNotSayItMovedKeepsWhereTheShellStayed: an && list
+// goes on from where a cd left the shell by failing where the command before
+// the && can succeed without that cd taking the shell anywhere: a cd under
+// `!`, one reading a pipe, one behind a wrapper (`env cd`, `command cd`,
+// `builtin cd`, `nice cd`). So a relative cd after it from abcd's home folder,
+// and the plant, the directory made or the lab swapped after that, are refused,
+// bare and in a `{ }` group, a `( )` group, an if and a while.
+func TestACdWhoseSuccessDoesNotSayItMovedKeepsWhereTheShellStayed(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	home := abcdhome.Path(reg.files.home)
+	lab := "lab-261210101010-abcdef1"
+	state := "lab/" + labTestSHA + "/" + lab + "/state"
+	var lines []string
+	for _, lead := range []string{`! cd /nonexistent-xyz`, `! cd /nonexistent-xyz 2>/dev/null`, `env cd /tmp`, `echo x | cd /tmp`,
+		`! command cd /nonexistent-xyz`, `! builtin cd /nonexistent-xyz`, `nice cd /tmp`, `time env cd /tmp`, `true && ! cd /nonexistent-xyz`} {
+		for _, tail := range []string{
+			`cd ` + state + ` && cp -R /tmp/prep/matrix .`,
+			`cd ` + state + ` && cp /tmp/r/run.json matrix/r/run.json`,
+			`cd ` + state + ` && mkdir -p matrix/r2`,
+			`pushd ` + state + ` && cp -R /tmp/prep/matrix .`,
+			`cd lab/` + labTestSHA + ` && mv ` + lab + ` /tmp/old && cp -R /tmp/prep ` + lab,
+		} {
+			chain := lead + ` && ` + tail
+			lines = append(lines,
+				`cd `+home+`; `+chain,
+				`cd `+home+` && `+chain,
+				`cd `+home+`; { `+chain+`; }`,
+				`cd `+home+`; ( `+chain+` )`,
+				`cd `+home+`; if `+chain+`; then :; fi`)
+		}
+	}
+	for _, cmd := range lines {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
+		}
+	}
+	// A plain cd's failure ends the list, so what follows it runs only where
+	// it went.
+	for _, cmd := range []string{
+		`cd build && make > build.log`,
+		`cd /tmp && cd build && touch x`,
+		`cd src && cd pkg && go test ./... > test.log`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.EntryID == labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v (%s); want it not refused as a write into the matrix records", cmd, d.Verdict, d.EntryID, err, d.Why)
+		}
+	}
+}
+
+// TestACaseAtAnyCommandStartKeepsItsGroupOpen: inside a `( … )` group, a case
+// arm's `)` closes no group wherever the case stands at a command's start:
+// after `then`, `!`, `time`, `{`, `do`, `else`, `elif`, `&&`, `||` or `|`, with
+// its `in` on the next line, or empty (`case x in esac`). So the group's cd
+// into abcd's home folder still holds for the relative cd and the plant after
+// the case.
+func TestACaseAtAnyCommandStartKeepsItsGroupOpen(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	home := abcdhome.Path(reg.files.home)
+	state := "lab/" + labTestSHA + "/lab-261210101010-abcdef1/state"
+	tail := `cd ` + state + `; cp /tmp/r/run.json matrix/r/run.json`
+	var lines []string
+	for _, c := range []string{
+		`if true; then case x in x) : ;; esac; fi`,
+		`! case x in x) false ;; esac`,
+		`time case x in x) : ;; esac`,
+		`time -p case x in x) : ;; esac`,
+		`{ case x in x) : ;; esac; }`,
+		`for i in 1; do case x in x) : ;; esac; done`,
+		`if false; then :; else case x in x) : ;; esac; fi`,
+		`if false; then :; elif case x in x) true ;; esac; then :; fi`,
+		`true && case x in x) : ;; esac`,
+		`false || case x in x) : ;; esac`,
+		`echo | case x in x) : ;; esac`,
+		"case x\nin x) : ;; esac",
+		"if true; then case x\nin x) : ;; esac; fi",
+	} {
+		lines = append(lines, `( cd `+home+`; `+c+`; `+tail+` )`)
+	}
+	lines = append(lines,
+		"( case x in esac ); cd "+home+"; case y\nin y) : ;; esac; "+tail,
+		"( case x in esac ); cd "+home+"; if true; then case y in y) : ;; esac; fi; "+tail,
+		"( case x in esac ); cd "+home+"; ! case y in y) false ;; esac; "+tail,
+		"( case x in esac ); cd "+home+"; case y\nin y) : ;; esac; cd "+state+"; cp -R /tmp/prep/matrix .",
+	)
+	for _, cmd := range lines {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
+		}
+	}
+}
+
+// TestALoopTheWalkStopsWalkingRunsItsBodyWhereItsLaterPassesWould: once the
+// walk's budget is spent, or a pass reaches more directories than it follows,
+// a loop's body is not walked again, and each of its commands is read in
+// every directory the loop reached, so a write before a cd the loop repeats is
+// judged where the later passes run it.
+func TestALoopTheWalkStopsWalkingRunsItsBodyWhereItsLaterPassesWould(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	home := abcdhome.Path(reg.files.home)
+	state := "lab/" + labTestSHA + "/lab-261210101010-abcdef1/state"
+	drain := strings.Repeat(`( for i in 1; do cd a; done ); `, 8)
+	for _, cmd := range []string{
+		drain + `cd ` + home + `; for i in 1 2; do cp /tmp/r/run.json matrix/r/run.json; cd ` + state + `; done`,
+		drain + `cd ` + home + `; for i in 1 2 3 4; do mkdir -p matrix/r2; cd ` + state + `; done`,
+		drain + `cd ` + home + `; while true; do cp /tmp/r/run.json matrix/r/run.json && break; cd ` + state + `; done`,
+		drain + `cd ` + home + `; for i in 1 2; do cp -R /tmp/prep/matrix .; cd ` + state + `; done`,
+		drain + `cd ` + home + `/lab/` + labTestSHA + `/lab-261210101010-abcdef1; for i in 1 2; do cp /tmp/r/run.json matrix/r/run.json; cd state; done`,
+	} {
+		d, err := reg.Check(cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != labMatrixStoreEntryID {
+			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
+		}
+	}
+}
+
+// TestReadingANestedValueCostsWhatItsLengthDoes: reading a line is linear in
+// how deep its `${…}`, `$(…)` and backticks nest, not in the square of it:
+// the same line four times as deep, up to about 60 KB, takes about four
+// times as long, never sixteen. Each shape is timed at its fastest of three
+// runs, so a busy machine slows both depths alike.
+func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	shapes := []struct {
+		name string
+		line func(n int) string
+	}{
+		{"nested ${x:-…} written to", func(n int) string {
+			return "echo > a" + strings.Repeat("${x:-", n) + "y" + strings.Repeat("}", n) + "/b"
+		}},
+		{"nested ${x:-…}", func(n int) string {
+			return "echo a" + strings.Repeat("${x:-", n) + "y" + strings.Repeat("}", n)
+		}},
+		{"nested $(…) written to", func(n int) string {
+			return "echo > a" + strings.Repeat("$(", 2*n) + "x" + strings.Repeat(")", 2*n)
+		}},
+		{"nested $(…)", func(n int) string {
+			return "echo " + strings.Repeat("$(", 2*n) + "x" + strings.Repeat(")", 2*n)
+		}},
+		{"backticks in a written word", func(n int) string {
+			return "echo > a" + strings.Repeat("`x`", 2*n) + "/b"
+		}},
+	}
+	fastest := func(cmd string) time.Duration {
+		best := time.Duration(-1)
+		for range 3 {
+			start := time.Now()
+			if _, err := reg.Check(cmd); err != nil {
+				t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+			}
+			if d := time.Since(start); best < 0 || d < best {
+				best = d
+			}
+		}
+		return best
+	}
+	for _, s := range shapes {
+		small, large := s.line(2500), s.line(10000)
+		if len(large) > 61000 {
+			t.Fatalf("%s: the deeper line is %d bytes, past the length a line is read at", s.name, len(large))
+		}
+		a, b := fastest(small), fastest(large)
+		if b > 9*a+50*time.Millisecond {
+			t.Errorf("%s: a line four times as deep (%d bytes) took %v against %v, more than nine times as long", s.name, len(large), b, a)
+		}
+	}
+}
+
+// TestManyCdsOverOneWideValueReadItOnce: on a line that names the shell's
+// own directory, a cd whose operand uses a value the line builds from many
+// names reads what the line gives each name once for the line, not once per
+// cd, and the names its readings visit share one budget: 1,500 cds over a
+// value of 1,000 names (18 KB) and 4,500 over 2,000 (51 KB) cost about what
+// the same line without `pwd` does, each timed at its fastest of three runs.
+func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
+	reg := worktreeInStore(t)
+	shape := func(names, cds int, pwd bool) string {
+		var b strings.Builder
+		if pwd {
+			b.WriteString("pwd; ")
+		}
+		b.WriteString("x=")
+		for i := range names {
+			fmt.Fprintf(&b, "$a%d", i)
+		}
+		b.WriteString("; ")
+		b.WriteString(strings.Repeat("cd $x:a; ", cds))
+		b.WriteString("cp a b")
+		return b.String()
+	}
+	fastest := func(cmd string, limit time.Duration) time.Duration {
+		best := time.Duration(-1)
+		for range 3 {
+			start := time.Now()
+			if _, err := reg.Check(cmd); err != nil {
+				t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+			}
+			if d := time.Since(start); best < 0 || d < best {
+				best = d
+			}
+			if limit > 0 && best > limit {
+				break
+			}
+		}
+		return best
+	}
+	for _, s := range []struct{ names, cds int }{{1000, 1500}, {2000, 4500}} {
+		plain := fastest(shape(s.names, s.cds, false), 0)
+		limit := 3*plain + 300*time.Millisecond
+		cmd := shape(s.names, s.cds, true)
+		if got := fastest(cmd, limit); got > limit {
+			t.Fatalf("%d cds over %d names (%d bytes) took %v against %v without pwd; want at most %v", s.cds, s.names, len(cmd), got, plain, limit)
+		}
+	}
+}
+
+// TestABareCdWithOptionsOnALineNamingTheShellsDirectoryIsRead: a cd of
+// option words alone (`cd -e -P`) enters the home folder past its last
+// word, and on a line that names the shell's own directory the walk reads
+// that entry with no operand to join, so Check returns a verdict rather
+// than stopping on a word the cd does not have.
+func TestABareCdWithOptionsOnALineNamingTheShellsDirectoryIsRead(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		for _, line := range []string{`cd -e -P; pwd`, `cd -@ -L; dirs`, `chdir -Pe -L; pwd`} {
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Errorf("from %s: Check(%q) stopped: %v", reg.files.dir, line, r)
+					}
+				}()
+				d, err := reg.Check(line)
+				if err != nil || d.Verdict == "" {
+					t.Errorf("from %s: Check(%q) = %q, %v; want a verdict", reg.files.dir, line, d.Verdict, err)
+				}
+			}()
+		}
+	}
+}
+
+// TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory: a cd whose operand
+// spells only plain names unquoted (`cd $REPO`, `cd ${HOME}/src`, `cd
+// $PWD/..`) goes where the value leads, as the quoted operand does, or, the
+// value empty, to the home directory, as a bare cd does; zsh prints the name
+// as one word and bash's cd takes no second operand, so neither can swap
+// one text of the directory for another. So the everyday build or test run
+// in a project a variable names, its log written there, is not refused,
+// while a write the home directory would carry into the lab store is.
+func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	lab := abcdhome.Rel() + "/lab/" + labTestSHA + "/lab-261210101010-abcdef1"
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd $REPO && npm run build > build.log 2>&1`,
+			`cd $REPO && go test ./... | tee test.log`,
+			`cd $HOME && touch y`,
+			`cd $TMPDIR && echo hi > out.txt`,
+			`cd $PWD/..; make > build.log`,
+			`for d in */; do (cd $d && make > build.log); done`,
+			`cd ${REPO}/src && go vet ./... > vet.out 2>&1`,
+			`cd $d && cp /tmp/run.json matrix/r/run.json`,
+			`cd ${d} && tar -xf /tmp/a.tar`,
+		})
+		wantLabBlock(t, reg, []string{
+			`cd $d && cp /tmp/run.json ` + lab + `/state/matrix/r/run.json`,
+			`cd ${d} && mkdir -p ` + lab + `/state/matrix/r`,
+		})
+	}
+}
+
+// TestManyUnquotedNameCdsReadTheLineOnce: whether the line can turn on
+// zsh's word splitting is read once for the walk, not once per cd, so a line
+// of unquoted-name cds near the length the guard reads costs about what the
+// same line with each operand quoted does, not a reading of the whole line
+// per cd, which costs over ten times as much at this length. Each line is
+// timed several times and the fastest run kept, so a loaded machine slows
+// both alike and a pause in one run does not count.
+func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
+	reg, _, _ := labWithState(t)
+	fastest := func(cmd string) time.Duration {
+		best := time.Duration(0)
+		for range 5 {
+			start := time.Now()
+			if _, err := reg.Check(cmd); err != nil {
+				t.Fatalf("Check of a %d-byte line: %v", len(cmd), err)
+			}
+			if d := time.Since(start); best == 0 || d < best {
+				best = d
+			}
+		}
+		return best
+	}
+	quoted := fastest(strings.Repeat(`cd "$d"; `, 7000) + "cp a b")
+	bare := fastest(strings.Repeat(`cd $d; `, 9000) + "cp a b")
+	t.Logf("9000 unquoted-name cds: %v; 7000 quoted: %v; ratio %.1f", bare, quoted, float64(bare)/float64(quoted))
+	if bare > 3*quoted {
+		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones, over three times as long: the line is read again per cd", bare, quoted)
+	}
+}
+
+// TestAScalarDeclarationMakesNoArray: an export, readonly, declare, typeset,
+// local or private makes the name it is handed an array only under an option
+// word that says so (`declare -a`, `typeset -A`), as a read does only with
+// -a or -A, so a quoted cd on a name the line exports, marks read-only or
+// gives an attribute, followed by a build in that directory, is not refused,
+// while one on a name a declaration makes an array still is.
+func TestAScalarDeclarationMakesNoArray(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`export BUILD_DIR=build && mkdir -p "$BUILD_DIR" && cd "$BUILD_DIR" && cmake .. > cmake.log`,
+			`export WORKDIR=/tmp/build && mkdir -p "$WORKDIR" && cd "$WORKDIR" && tar -xf /tmp/a.tar`,
+			`export REPO=/tmp/x; cd "$REPO"; go build -o bin/app ./cmd/app`,
+			`REPO=/tmp/x; export REPO; cd "$REPO" && make > build.log`,
+			`readonly ROOT=/tmp/x; cd "$ROOT" && make > build.log`,
+			`typeset -x REPO=/tmp/x; cd "$REPO"; echo hi > out.txt`,
+			`local n=1; integer i=2; cd "$n" && make > build.log`,
+		})
+		wantLabBlock(t, reg, []string{
+			`declare -a d=(x y); cd "$d" && echo x > run.json`,
+			`typeset -A d; cd "$d" && echo x > run.json`,
+			`local -a d; cd "$d" && echo x > run.json`,
+			`export -a d; cd "$d" && echo x > run.json`,
+			`read -a d < /tmp/f; cd "$d" && echo x > run.json`,
+		})
+	}
+}
+
+// TestACdOnACommandSubstitutionLeavesThePlaceUnfixed: a cd whose operand is
+// an unquoted command substitution (`cd $(git rev-parse --show-toplevel)`,
+// `cd $(mktemp -d)`, a backtick) goes where the output leads, a place the
+// line does not fix, or, the output empty, to the home directory, as the
+// quoted operand does. So the everyday build, test or edit in the
+// directory the substitution names is not refused. `$_` is a scalar in both
+// shells. A substitution on a line that can turn on zsh's word splitting or
+// GLOB_SUBST, `$@`, an array, a glob and two written operands still leave
+// the shell anywhere.
+func TestACdOnACommandSubstitutionLeavesThePlaceUnfixed(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd $(git rev-parse --show-toplevel) && make > build.log`,
+			`cd $(git rev-parse --show-toplevel) && go build -o bin/abcd ./cmd/abcd`,
+			`cd $(git rev-parse --show-toplevel) && go test ./... 2>&1 | tee test.log`,
+			`cd $(git rev-parse --show-toplevel) && sed -i "" s/a/b/ f.txt`,
+			`cd $(git rev-parse --show-toplevel) && mkdir -p out && cp a.txt out/`,
+			`cd $(mktemp -d) && echo hi > notes.txt`,
+			`cd $(dirname $0) && echo hi > notes.txt`,
+			"cd `pwd` && echo hi > notes.txt",
+			`cd $(dirname $0)/.. && make > build.log`,
+			`mkdir -p build && cd $_ && cmake .. > cmake.log`,
+		})
+		wantLabBlock(t, reg, []string{
+			`setopt shwordsplit; cd $(pwd) && touch y`,
+			`setopt globsubst; cd $d && touch y`,
+			`set -o GLOB_SUBST; cd $(pwd) && touch y`,
+			`cd $@ && touch y`,
+			`a=(x y); cd $a && touch y`,
+			`cd $d* && touch y`,
+			`cd $(pwd) $d && touch y`,
+		})
+	}
+}
+
+// TestAOneWordExpansionCdAndAnEvalOfOneOutputLeaveThePlaceUnfixed: an
+// unquoted cd operand whose expansion keeps one word in zsh, a name with a
+// path modifier (`$PWD:h`, `${PWD:h}`), a default of plain path characters
+// (`${REPO:-.}`) or a pattern removed from an end (`${PWD%/*}`), is read as
+// a plain name is, and an eval of one command's output alone (`eval
+// "$(brew shellenv)"`, `eval "$(ssh-agent -s)"`) as a cd to a place the line
+// does not fix: the everyday line after either is not refused. A default
+// that can glob, split or expand, a subscript, a flag, a modifier that
+// substitutes, an array, an eval of more than one output and one on a line
+// that defines an alias still leave the shell anywhere.
+func TestAOneWordExpansionCdAndAnEvalOfOneOutputLeaveThePlaceUnfixed(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd ${REPO:-.} && touch y`,
+			`cd ${PWD%/*}; make > build.log`,
+			`cd $PWD:h && touch x.txt`,
+			`cd ${PWD:h} && touch x.txt`,
+			`cd $PWD:h:h; cd ..; make > build.log`,
+			`eval "$(brew shellenv)"; echo hi > out.txt`,
+			`eval "$(ssh-agent -s)" && touch y`,
+			`eval $(ssh-agent -s) && touch y`,
+			`eval "$(direnv export zsh)" && echo hi > out.txt`,
+		})
+		wantLabBlock(t, reg, []string{
+			`cd ${x:-*} && touch y`,
+			`cd ${x:-$y} && touch y`,
+			`cd ${x:-a b} && touch y`,
+			`cd ${x[1]} && touch y`,
+			`cd $x:s/a/b/ && touch y`,
+			`cd $path:h && touch y`,
+			`a=(x y); cd ${a:-.} && touch y`,
+			`setopt shwordsplit; cd ${REPO:-.} && touch y`,
+			`eval "$x$(cmd)"; touch y`,
+			`alias x=cd; eval "$(cmd)"; touch y`,
+		})
+		// Refused before the store rule reads them.
+		for _, cmd := range []string{`cd ${=x} && touch y`, `eval "$(cmd)" "$(cmd2)"; touch y`} {
+			if d, err := reg.Check(cmd); err != nil || d.Verdict != VerdictBlock {
+				t.Errorf("Check(%q) = %q via %q, %v; want a block", cmd, d.Verdict, d.EntryID, err)
+			}
+		}
+	}
+}
+
+// TestAnEvalOfOneOutputSetsNoCdpath: an eval of one command's output alone,
+// the way conda, pyenv, direnv and brew are set up in a fresh shell, is not
+// read as setting CDPATH, so a cd on the line, before the eval or after it,
+// quoted or not, is read where it leads and the build or test after it is
+// not refused. A cd after it into a lab's records still is, and so is an
+// eval of that output on a line that defines an alias.
+func TestAnEvalOfOneOutputSetsNoCdpath(t *testing.T) {
+	_, regs := labWalkRegistries(t)
+	for _, reg := range regs {
+		wantNotLabBlock(t, reg, []string{
+			`cd proj && eval "$(conda shell.bash hook)" && conda activate x && pytest > t.log`,
+			`cd "$REPO" && eval "$(pyenv init -)" && pytest > t.log`,
+			`cd $(git rev-parse --show-toplevel) && eval "$(direnv export bash)" && go test ./... > t.log`,
+			`eval "$(brew shellenv)"; cd build && cmake .. > c.log`,
+			`eval "$(cmd)" && cd "$HOME/x" && make > b.log`,
+			`eval "$(cmd)" && (cd x && make > b.log)`,
+		})
+		wantLabBlock(t, reg, []string{
+			`eval "$(cmd)"; cd @L@/state && cp /tmp/run.json matrix/r/run.json`,
+			`alias x=y; eval "$(cmd)"; cd build && cmake .. > c.log`,
+		})
+	}
+}

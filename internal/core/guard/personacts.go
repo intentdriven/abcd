@@ -42,6 +42,17 @@ const (
 	// is refused under when the program is not one abcd-update-tag names.
 	updateTagAnyEntryID = "abcd-update-tag-any-program"
 
+	// labMatrixApproveAnyEntryID is the reserved id approving a lab matrix
+	// plan, or its re-run, is refused under when the program is not one
+	// abcd-lab-matrix-approve names.
+	labMatrixApproveAnyEntryID = "abcd-lab-matrix-approve-any-program"
+
+	// runnerXDGAnyEntryID is the reserved id a run that starts a runner with
+	// XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME or XDG_CACHE_HOME set on
+	// its line is refused under when the program is not one the
+	// abcd-runner-xdg-home-* entries name.
+	runnerXDGAnyEntryID = "abcd-runner-xdg-home-any-program"
+
 	// needsAddAnyEntryID, needsRegisterAnyEntryID and needsWaiveAnyEntryID are the
 	// reserved ids adding a tool to the list, registering where one lives and
 	// waiving one are refused under when the program is not one their registry
@@ -66,8 +77,53 @@ type personAct struct {
 	adjacent bool
 	// tag makes the act its one verb with a release tag as its operand, under a
 	// program named for abcd alone (tagAct).
-	tag            bool
+	tag bool
+	// env makes the act a run under a program named for abcd, of one of the
+	// commands paths names, with one of these variables set for it on the
+	// line (envAct).
+	env            []string
+	paths          []actPath
 	why, successor string
+}
+
+// actPath is one abcd command an env act names: the verbs the program is
+// handed first, its flags stepped over, as cobra reads a command's path, and
+// a boolean flag it needs set anywhere on it, "" for none.
+type actPath struct {
+	verbs []string
+	flag  string
+}
+
+// matches reports whether the words a program is handed run the command p
+// names: its verbs, fixed by the line, before any operand, and its flag set.
+func (p actPath) matches(words []actWord) bool {
+	next, on := 0, p.flag == ""
+	for _, w := range words {
+		if !w.unfixed && strings.HasPrefix(w.text, "-") {
+			on = on || boolFlagOn(w.text, p.flag)
+			continue
+		}
+		if next == len(p.verbs) {
+			continue
+		}
+		if w.unfixed || w.text != p.verbs[next] {
+			return false
+		}
+		next++
+	}
+	return next == len(p.verbs) && on
+}
+
+// runnerPaths are the abcd commands that start a runner with no host session,
+// each refused with an XDG home set on its line by an abcd-runner-xdg-home-*
+// entry of its own.
+var runnerPaths = []actPath{
+	{verbs: []string{"implement", "step"}},
+	{verbs: []string{"build"}},
+	{verbs: []string{"lab", "matrix", "launch"}},
+	{verbs: []string{"drain"}, flag: "--drive"},
+	{verbs: []string{"intent", "interview"}},
+	{verbs: []string{"reflect", "interview"}},
 }
 
 var personActs = []personAct{
@@ -76,6 +132,18 @@ var personActs = []personAct{
 		verbs: []string{"land"}, flags: []string{"--approve"},
 		why:       "Recording the technical facilitator's approval of a head is the person's own act: the merge gate arms what it approves, so an approval an agent records is a false record of who approved, whatever facilitator.mode says.",
 		successor: "Leave this one to the person: tell them the head you believe is ready and why, and let them run `abcd land --approve` themselves.",
+	},
+	{
+		id: labMatrixApproveAnyEntryID, entry: "abcd-lab-matrix-approve", family: "lab matrix",
+		verbs: []string{"lab", "matrix"}, valueFlags: []string{"--approve"},
+		why:       "Approving a lab matrix plan is the person's own act: the approval starts every cell the plan names on the runner and model the plan gives it, so an approval an agent records is a plan no person said yes to.",
+		successor: "Leave this one to the person: show them the plan and the line it printed, and let them run `abcd lab matrix <lab-id> <declaration.json> --approve <digest>` (or `abcd lab matrix rerun ... --approve <digest>`) themselves.",
+	},
+	{
+		id: runnerXDGAnyEntryID, entry: "abcd-runner-xdg-home-build", family: "agent launch",
+		env: []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"}, paths: runnerPaths,
+		why:       "abcd passes `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` to every runner it starts, and opencode keeps its configuration, its stored approvals and credentials, its state and its model catalogue under them, so a value set on the line that starts a run hands the runner a configuration no person wrote.",
+		successor: "Leave these to the person: run it with none of `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` on the line, so the runner reads what the person keeps (`abcd implement step`).",
 	},
 	{
 		id: guardAllowAnyEntryID, entry: "abcd-guard-allow", family: "guard allow",
@@ -154,9 +222,15 @@ var personActs = []personAct{
 // over-blocking direction the guard takes where the reading is a guess, and
 // the flag each act needs keeps that to lines that name the act. inAbcd says the
 // line has entered a directory named for abcd.
-func (a personAct) actOf(s segment, inAbcd bool) bool {
+func (a personAct) actOf(s segment, inAbcd, exported bool) bool {
 	for _, site := range commandSites(s) {
 		if commandNamed(s, site, "abcd") {
+			continue
+		}
+		if len(a.env) > 0 {
+			if (exported || envSetBefore(s, site.idx, a.env)) && a.envAct(s, site, inAbcd) {
+				return true
+			}
 			continue
 		}
 		if a.adjacent {
@@ -189,6 +263,32 @@ func (a personAct) actOf(s segment, inAbcd bool) bool {
 		}
 		if next == len(a.verbs) && allTrue(on) && allTrue(valued) {
 			return true
+		}
+	}
+	return false
+}
+
+// envAct reports whether the site runs a program named for abcd, or one the
+// line leaves open, handed the words of one of the act's command paths. A
+// go run of a package is abcd's where the line has entered a directory named
+// for abcd, or names one before it, as tagAct reads it.
+func (a personAct) envAct(s segment, site arrival, inAbcd bool) bool {
+	for _, r := range actReadings(s, site) {
+		if r.from == site.idx+1 && !r.named {
+			tok := s.tokens[site.idx]
+			file := goFile(tok)
+			if (file || unnamedPackage(tok)) && (inAbcd || firstAbcdBefore(s, site.idx) || file && carriesAbcd(path.Dir(tok))) {
+				r.named = true
+			}
+		}
+		if !r.named {
+			continue
+		}
+		words := actWordsOf(s, r.from)
+		for _, p := range a.paths {
+			if p.matches(words) {
+				return true
+			}
 		}
 	}
 	return false
@@ -410,14 +510,23 @@ func allTrue(bs []bool) bool {
 func personActSignals(fixed *fixedReader, segs []segment) []payloadSignal {
 	var out []payloadSignal
 	entered := map[int]bool{}
+	// exported is, per act that names variables, whether a command before
+	// each segment exports one of them, as the registry's Pattern.Env reads it.
+	exported := map[int][]bool{}
+	for j, a := range personActs {
+		if len(a.env) > 0 {
+			exported[j], _, _ = exportsBefore(segs, exportState{names: a.env})
+		}
+	}
 	for k, s := range segs {
 		inAbcd := entered[s.chain]
 		entered[s.chain] = inAbcd || entersAbcd(s)
 		supplied := suppliedReadings(s)
-		for _, a := range personActs {
-			acts := a.actOf(s, inAbcd)
+		for j, a := range personActs {
+			exp := k < len(exported[j]) && exported[j][k]
+			acts := a.actOf(s, inAbcd, exp)
 			for i := 0; i < len(supplied) && !acts && (a.adjacent || a.tag); i++ {
-				acts = a.actOf(supplied[i], inAbcd)
+				acts = a.actOf(supplied[i], inAbcd, exp)
 			}
 			if !acts || a.tag && fixed.program(k) {
 				continue

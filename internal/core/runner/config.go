@@ -5,12 +5,15 @@ package runner
 // placed roles.<role>.runner in layered.Config):
 //
 //   - roles.<role>.runner names host (the default when unset) or a runner.
-//     Only a personal layer (the machine, or the invocation's own flag) may
-//     name a runner (rulings RN2 and OC2 of 2026-10-02); the repository may
-//     name host alone, and a repository route to a runner is a diagnostic and
-//     is skipped, so the next layer's route, or the host, applies. The higher
-//     layer wins per role among the routes that stand. A role no agent
-//     answers to is a diagnostic and is skipped, as the oracle's routes are.
+//     Only the machine layer may hand a role to a runner (rulings RN2 and
+//     OC2 of 2026-10-02); the repository may name host alone, and a
+//     repository route to a runner is a diagnostic and is skipped, so the
+//     next layer's route, or the host, applies. The higher layer wins per
+//     role among the routes that stand. A role no agent answers to is a
+//     diagnostic and is skipped, as the oracle's routes are. An invocation's
+//     --route (Override) chooses only among what the machine layer assigned:
+//     the runner its roles.<role>.runner names for that role, at that
+//     runner's model or another its provider lists.
 //   - roles.<role>.timeout bounds one run of that role on a runner, a Go
 //     duration from MinTimeout to MaxTimeout (DefaultImplementerTimeout for
 //     the implementer and DefaultTimeout for every other role when unset; the
@@ -151,7 +154,12 @@ type Config struct {
 	// keyed by role (Override); a role absent here runs its runner's machine
 	// model.
 	flagModels map[string]string
-	fallback   string
+	// assigned is the runner the machine layer's roles.<role>.runner hands
+	// each role to, keyed by role; a role it keeps on the host, or leaves
+	// unset, is absent. A --route may route a role only to the runner named
+	// here (Override).
+	assigned map[string]string
+	fallback string
 	// localServers is the machine's runner.local_servers, by model route.
 	localServers map[string]LocalServer
 	api          *oracle.APIConfig
@@ -213,7 +221,7 @@ func Load(r layered.Roots) (*Config, error) {
 		return nil, fmt.Errorf("runner: the model routes are admitted against the provider configuration: %w", err)
 	}
 	c := &Config{roles: map[string]Route{}, timeouts: map[string]time.Duration{}, runners: map[string]RunnerConfig{}, api: api,
-		ledger: newLedger(r.Home)}
+		assigned: map[string]string{}, ledger: newLedger(r.Home)}
 	if err := c.readRunners(s); err != nil {
 		return nil, err
 	}
@@ -640,6 +648,20 @@ func (c *Config) readRoles(s *layered.Stack) error {
 				"nor the implementer or the drain judge; the route is skipped and the remaining routes apply", where, role))
 			continue
 		}
+		// The machine layer's own assignment is kept apart from the route
+		// that stands, which a repository's route to the host can displace:
+		// it is what a --route may choose among (Override).
+		for _, f := range found {
+			if f.Layer != layered.Machine {
+				continue
+			}
+			if name, err := layered.Decode[string](f.Raw); err == nil && isRunnerName(name) {
+				if c.assigned == nil {
+					c.assigned = map[string]string{}
+				}
+				c.assigned[role] = name
+			}
+		}
 		// found lists the layers that set the key, highest first (flag, repo,
 		// machine): the first route that stands is the role's.
 		for i, f := range found {
@@ -763,11 +785,13 @@ func displacedRunnerRoute(lower []layered.Found) (Route, bool) {
 
 // personal reports whether a route set in layer l is the person's own, the
 // only kind that may hand a role to a runner (rulings RN2 and OC2 of
-// 2026-10-02): the machine's file under their home, and the flag layer, which
-// is their own invocation for one run. The repository's file is committed
-// content anyone with a pull request can write, so a route there may keep a
-// role on the host and never hand it to a runner.
-func personal(l layered.Layer) bool { return l == layered.Machine || l == layered.Flag }
+// 2026-10-02): the machine's file under their home. The repository's file is
+// committed content anyone with a pull request can write, so a route there may
+// keep a role on the host and never hand it to a runner. A command line is not
+// the person's alone either, since an agent in their session can type one, so
+// the flag layer only chooses among what the machine file assigned
+// (Override).
+func personal(l layered.Layer) bool { return l == layered.Machine }
 
 func isRunnerName(n string) bool {
 	for _, r := range runnerNames {
@@ -778,16 +802,34 @@ func isRunnerName(n string) bool {
 	return false
 }
 
-// Override places the person's --route runner routes
+// Override places an invocation's --route runner routes
 // (oracle.ParseRunnerRoutes) in the flag layer, for this invocation alone
 // (iss-2610161801358637): each hands its role to the runner it names, asking
 // for the model it names in place of the runner's machine model, which stays
-// every other role's. The flag is the person's own, so it may hand a role to a
-// runner as the machine file may (personal), but only to a runner this machine
-// enabled, and only for a model the runner's provider lists: the allowlist
-// check a machine model route passes (adr-2609221009491186). A refusal routes
-// nothing and names the fix.
+// every other role's. A command line can be typed by an agent in the person's
+// session as well as by the person, so a --route chooses only among what the
+// machine file assigned: the runner must be the one its roles.<role>.runner
+// hands that role to, enabled on this machine, and the model one the runner's
+// provider lists: the allowlist check a machine model route passes
+// (adr-2609221009491186). A refusal routes nothing and names the fix
+// (dcn-2612100830190800).
 func (c *Config) Override(routes []oracle.FlagRoute) error {
+	return c.override(routes, true)
+}
+
+// OverrideCell places a lab matrix cell's route as Override does, holding it
+// to the runners this machine enables and the models their providers list,
+// but not to the runner the machine file assigns the role: a matrix runs its
+// cells on several runners and models at once, under a run the person
+// recorded with `abcd lab matrix --approve` before anything starts
+// (matrix.StartRun), an act the shell guard refuses to an agent
+// (abcd-lab-matrix-approve).
+func (c *Config) OverrideCell(routes []oracle.FlagRoute) error {
+	return c.override(routes, false)
+}
+
+// override is Override, and with assignedOnly false OverrideCell.
+func (c *Config) override(routes []oracle.FlagRoute, assignedOnly bool) error {
 	known := map[string]bool{roleImplementer: true}
 	for _, a := range oracle.Roster() {
 		known[a] = true
@@ -813,6 +855,12 @@ func (c *Config) Override(routes []oracle.FlagRoute) error {
 		if _, ok := c.runners[fr.Runner]; !ok {
 			return fmt.Errorf("runner: --route %s names %s, which is not enabled on this machine; enable it under %s.%s in %s, "+
 				"or name a runner it enables (%s)", shown, fr.Runner, runnerKey, fr.Runner, layered.Config.MachineOrigin(), c.enabled())
+		}
+		if assignedOnly && c.assigned[fr.Agent] != fr.Runner {
+			return fmt.Errorf("runner: --route %s hands the %s to %s, and %s %s; a --route chooses a runner and its model only "+
+				"among the runners that file assigns to the role, so nothing was routed: to run the %s on %s, set %s.%s.%s to %q in %s",
+				shown, fr.Agent, fr.Runner, layered.Config.MachineOrigin(), c.assignment(fr.Agent),
+				fr.Agent, fr.Runner, rolesKey, fr.Agent, runnerKey, fr.Runner, layered.Config.MachineOrigin())
 		}
 		if fr.Model != "" {
 			if provider, _, _ := strings.Cut(fr.Model, "/"); !c.providerConfigured(provider) {
@@ -869,6 +917,14 @@ func (c *Config) Override(routes []oracle.FlagRoute) error {
 		}
 	}
 	return nil
+}
+
+// assignment says what the machine file assigns role, for a refusal.
+func (c *Config) assignment(role string) string {
+	if r := c.assigned[role]; r != "" {
+		return "assigns it to " + r
+	}
+	return "assigns it to no runner"
 }
 
 // diagnose records a non-fatal report about role's configured route.

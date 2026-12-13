@@ -16,8 +16,9 @@ package cli
 // The build loop's step launches runners for the roles it hands to an agent,
 // and registers the same flag through addRunnerRouteFlag, taking the
 // grammar's runner rung: <role>=runner:<name>[@<provider>/<model>] runs that
-// role on that runner and model for the one step (iss-2610161801358637). Each
-// kind of verb refuses the other's rung, since its dispatch cannot honour it.
+// role on that runner and model for the one step (iss-2610161801358637), where
+// the machine's file assigns the role that runner. Each kind of verb refuses
+// the other's rung, since its dispatch cannot honour it.
 //
 // The route is resolved before anything else the verb does, so every refusal
 // (a malformed routing table, a --route naming an agent this invocation does
@@ -112,13 +113,13 @@ func routeTiers() []string { return enumWords(oracle.Tiers()) }
 // the roles it hands to an agent (the build loop's step), naming those roles.
 // It is addRouteFlag's flag, taking the grammar's runner rung
 // (oracle.RunnerRouteSyntax) where a delegating verb takes the tier rung, so
-// one invocation can run a role on a runner and a model of the person's
-// choosing (iss-2610161801358637).
+// one invocation can run a role on another model, among the runners the
+// machine's file assigns that role (iss-2610161801358637).
 func addRunnerRouteFlag(cmd *cobra.Command, roles ...string) *routeFlag {
 	rf := &routeFlag{agents: roles}
 	cmd.Flags().StringArrayVar(&rf.texts, routeFlagName, nil,
 		"route one role this step hands to an agent to a runner, for this invocation alone: "+oracle.RunnerRouteSyntax+
-			", the runner one this machine enables and the model one its provider lists (else the runner's own model);"+
+			", the runner the one the machine's file assigns that role (roles.<role>.runner) and the model one its provider lists (else the runner's own model);"+
 			" one per role ("+strings.Join(roles, ", ")+"); wins over every configured route for this step alone, and the role's receipt records it verbatim")
 	return rf
 }

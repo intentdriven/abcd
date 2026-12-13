@@ -171,7 +171,7 @@ func PlanForLab(repoRoot, labID string, declaration []byte, cores int) (Plan, []
 		// builder is the implementer, a reviewer, a matcher and a proposer
 		// the ruthless reviewer.
 		fr.Agent = loopRole[Role(fr.Agent)]
-		return rc.Override([]oracle.FlagRoute{fr})
+		return rc.OverrideCell([]oracle.FlagRoute{fr})
 	}
 	plan, err := buildPlan(PlanInputs{Lab: entry.ID, FrozenCommit: entry.Pin, Declaration: declaration,
 		API: api, CheckRoute: check, Cap: cap, Cores: cores})

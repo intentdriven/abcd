@@ -323,10 +323,13 @@ func TestGuardReadsARunnerBehindManagerOptions(t *testing.T) {
 
 // TestGuardRefusesOpencodeWithItsConfigFromTheEnvironment: opencode reads a
 // configuration file named by OPENCODE_CONFIG, configuration from the
-// directory OPENCODE_CONFIG_DIR names, and configuration text from
-// OPENCODE_CONFIG_CONTENT, over its own, so a line that sets any of them for the
-// opencode it starts is refused under the config entry, with its reason and
-// what to run instead. Setting them for another program is not.
+// directory OPENCODE_CONFIG_DIR names, configuration text from
+// OPENCODE_CONFIG_CONTENT, its home and managed configuration from
+// OPENCODE_TEST_HOME and OPENCODE_TEST_MANAGED_CONFIG_DIR, and its model
+// catalogue from OPENCODE_MODELS_PATH or OPENCODE_MODELS_URL, over its own, so
+// a line that sets any of them for the opencode it starts is refused under the
+// config entry, with its reason, naming the variable, and what to run instead.
+// Setting them for another program is not.
 func TestGuardRefusesOpencodeWithItsConfigFromTheEnvironment(t *testing.T) {
 	const id = "agent-launch-opencode-config-env"
 	r := Defaults()
@@ -339,6 +342,10 @@ func TestGuardRefusesOpencodeWithItsConfigFromTheEnvironment(t *testing.T) {
 		`OPENCODE_CONFIG_DIR=/tmp/oc opencode run x`,
 		`export OPENCODE_CONFIG_DIR=/tmp/oc; opencode run x`,
 		`env OPENCODE_CONFIG_DIR=/tmp/oc opencode run x`,
+		`OPENCODE_TEST_HOME=/tmp/h opencode run x`,
+		`export OPENCODE_TEST_MANAGED_CONFIG_DIR=/tmp/m; opencode run x`,
+		`OPENCODE_MODELS_PATH=/tmp/models.json opencode run x`,
+		`env OPENCODE_MODELS_URL=https://models.example.invalid opencode run x`,
 	} {
 		d, err := r.Check(line)
 		if err != nil {
@@ -352,8 +359,10 @@ func TestGuardRefusesOpencodeWithItsConfigFromTheEnvironment(t *testing.T) {
 			t.Errorf("%q: the approver answered %+v, want a refusal under %q", line, a, id)
 			continue
 		}
-		if !strings.Contains(a.Reason, "OPENCODE_CONFIG") || !strings.Contains(a.Reason, "Run instead: ") {
-			t.Errorf("%q: the refusal does not carry the entry's reason and successor: %s", line, a.Reason)
+		name := strings.TrimPrefix(strings.TrimPrefix(line, "export "), "env ")
+		name = name[:strings.IndexByte(name, '=')]
+		if !strings.Contains(a.Reason, name) || !strings.Contains(a.Reason, "Run instead: ") {
+			t.Errorf("%q: the refusal does not carry the entry's reason, naming %s, and successor: %s", line, name, a.Reason)
 		}
 	}
 	for _, line := range []string{
@@ -361,6 +370,62 @@ func TestGuardRefusesOpencodeWithItsConfigFromTheEnvironment(t *testing.T) {
 		`export OPENCODE_CONFIG_CONTENT=x`,
 		`env -u OPENCODE_CONFIG opencode run x`,
 		`OPENCODE_CONFIG_DIR=/tmp/oc echo hi`,
+		`OPENCODE_MODELS_PATH=/tmp/models.json echo hi`,
+		`export OPENCODE_MODELS_URL=https://models.example.invalid`,
+	} {
+		if d, err := r.Check(line); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("%q: blocked under %q (%v)", line, d.EntryID, err)
+		}
+	}
+}
+
+// TestGuardRefusesOpencodeWithItsCredentialsPluginsOrAddressFromTheEnvironment:
+// opencode takes its credentials from OPENCODE_AUTH_CONTENT, its stored
+// permission approvals and credentials from the database OPENCODE_DB names,
+// plugins from the file OPENCODE_TUI_CONFIG names, the file it rewrites with
+// its plugins' records from OPENCODE_PLUGIN_META_FILE, and where a provider's
+// requests and key go from ANTHROPIC_BASE_URL and OPENAI_BASE_URL, so a line
+// that sets any of them for the opencode it starts is refused under the
+// runtime entry, with its reason, naming the variable, and what to run
+// instead. Setting them for another program is not.
+func TestGuardRefusesOpencodeWithItsCredentialsPluginsOrAddressFromTheEnvironment(t *testing.T) {
+	const id = "agent-launch-opencode-runtime-env"
+	r := Defaults()
+	for _, line := range []string{
+		`OPENCODE_AUTH_CONTENT='{}' opencode run x`,
+		`export OPENCODE_PLUGIN_META_FILE=/tmp/meta.json; opencode run x`,
+		`OPENCODE_TUI_CONFIG=/tmp/tui.json opencode run x`,
+		`env OPENCODE_DB=/tmp/oc.db opencode run x`,
+		`ANTHROPIC_BASE_URL=https://gateway.example.invalid opencode run x`,
+		`export OPENAI_BASE_URL=https://gateway.example.invalid; opencode run x`,
+		`NEON_AI_GATEWAY_BASE_URL=https://gateway.example.invalid opencode run x`,
+		`env OPENCODE_REPO_CLONE_GITHUB_BASE_URL=https://mirror.example.invalid/ opencode run x`,
+	} {
+		d, err := r.Check(line)
+		if err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		if d.Verdict != VerdictBlock || d.EntryID != id {
+			t.Errorf("%q: verdict %q under %q, want a block under %q", line, d.Verdict, d.EntryID, id)
+		}
+		a := approveShell(clean(), NewFiles(t.TempDir()), line)
+		if a.Allow || a.EntryID != id {
+			t.Errorf("%q: the approver answered %+v, want a refusal under %q", line, a, id)
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(line, "export "), "env ")
+		name = name[:strings.IndexByte(name, '=')]
+		if !strings.Contains(a.Reason, name) || !strings.Contains(a.Reason, "Run instead: ") {
+			t.Errorf("%q: the refusal does not carry the entry's reason, naming %s, and successor: %s", line, name, a.Reason)
+		}
+	}
+	for _, line := range []string{
+		`OPENCODE_DB=/tmp/oc.db echo hi`,
+		`ANTHROPIC_BASE_URL=https://gateway.example.invalid echo hi`,
+		`export OPENAI_BASE_URL=https://gateway.example.invalid`,
+		`export NEON_AI_GATEWAY_BASE_URL=https://gateway.example.invalid`,
+		`OPENCODE_REPO_CLONE_GITHUB_BASE_URL=https://mirror.example.invalid/ git status`,
+		`env -u OPENCODE_AUTH_CONTENT opencode run x`,
 	} {
 		if d, err := r.Check(line); err != nil || d.Verdict == VerdictBlock {
 			t.Errorf("%q: blocked under %q (%v)", line, d.EntryID, err)

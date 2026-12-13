@@ -789,23 +789,28 @@ allowlist. A role is an agent in the roster, the implementer, or the drain's
 judge, `drain-judge` ([`35-drain.md`](35-drain.md#the-judgement-before-a-lane-opens));
 a route naming any other is skipped with a diagnostic, and so is a route of the
 drain's judge to opencode, which runs under its own configuration's permissions
-rather than the tools a role is granted. Only a personal layer, the machine's file or the person's own
-invocation, may hand a role to a runner, because a runner spends the person's
-key (rulings RN2 and OC2, 2026-10-02): the repository's file may keep a role on
+rather than the tools a role is granted. Only the machine's file may hand a
+role to a runner, because a runner spends the person's key (rulings RN2 and
+OC2, 2026-10-02): the repository's file may keep a role on
 the host, and a route there to a runner is skipped with a diagnostic naming the
 file, the key and the machine's file, so the next layer's route, or the host,
 runs the role. A repository route to the host stands over the machine's route to
 a runner, since it spends nothing of the person's, and is reported with a
 diagnostic naming the repository's file, the role and the machine route it
 displaced, so a checkout never cancels the person's choice without a word. The
-person's own invocation is the step verb's per-invocation route override, whose
-runner rung, `<role>=runner:<name>[@<provider>/<model>]`
-(iss-2610161801358637), hands the role it names to the runner it names for that
-step alone, over every configured route, asking for the model after `@` in place
-of the runner's own `runner.<name>.model`, which every other role keeps. The
-runner must be one the machine enables and the model one its provider's
+step verb's per-invocation route override, whose runner rung is
+`<role>=runner:<name>[@<provider>/<model>]` (iss-2610161801358637), runs the
+role it names on the runner it names for that step alone, over every configured
+route, asking for the model after `@` in place of the runner's own
+`runner.<name>.model`, which every other role keeps. A command line can be typed
+by an agent in the person's session as well as by the person, so the override
+chooses only among what the machine's file assigns: the runner must be the one
+its `roles.<role>.runner` assigns that role, even where the repository keeps
+the role on the host, and enabled there, and the model one its provider's
 allowlist admits (adr-2609221009491186), or the step is refused at exit 2 before
-anything is written, naming the fix. A tier route in the step verb's override
+anything is written, naming the fix; a route to a runner the file does not
+assign the role names that key in the machine's file
+(dcn-2612100830190800). A tier route in the step verb's override
 is refused too, as a runner route is on a verb that sends its agent to the
 harness or a provider. A runner or class route to a provider whose kind is not
 `openai` is refused before any runner launches, naming the provider and its

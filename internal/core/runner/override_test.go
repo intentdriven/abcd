@@ -15,7 +15,10 @@ import (
 // the one the machine's runner model is not.
 const twoModels = `"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen3-coder","devstral"]}}}`
 
-const overrideMachine = `{` + twoModels + `,"runner":{"claude":{},"opencode":{"model":"local/qwen3-coder"}}}`
+// overrideMachine assigns the roles a --route names below to opencode, the
+// runner a --route may then choose a model on.
+const overrideMachine = `{` + twoModels + `,"roles":{"implementer":{"runner":"opencode"},"ruthless-reviewer":{"runner":"opencode"},` +
+	`"security-reviewer":{"runner":"opencode"}},"runner":{"claude":{},"opencode":{"model":"local/qwen3-coder"}}}`
 
 // flagRoutes parses texts as the build loop's step does.
 func flagRoutes(t *testing.T, texts ...string) []oracle.FlagRoute {
@@ -28,9 +31,9 @@ func flagRoutes(t *testing.T, texts ...string) []oracle.FlagRoute {
 }
 
 // TestOverrideRoutesARoleToARunnerWithItsModel is iss-2610161801358637: one
-// invocation's --route hands a role to a runner with a model of its own, from
-// the flag layer, while every other role and the runner's machine model stay
-// as the machine file says.
+// invocation's --route runs a role on the runner the machine file assigns it
+// with a model of its own, from the flag layer, while every other role and the
+// runner's machine model stay as the machine file says.
 func TestOverrideRoutesARoleToARunnerWithItsModel(t *testing.T) {
 	c := mustLoad(t, overrideMachine, "")
 	text := "ruthless-reviewer=runner:opencode@local/devstral"
@@ -41,7 +44,7 @@ func TestOverrideRoutesARoleToARunnerWithItsModel(t *testing.T) {
 	if r.Runner != OpenCode || r.Layer != layered.Flag || r.Origin != text || r.Override() != text {
 		t.Fatalf("route = %+v", r)
 	}
-	if got := c.RouteFor("security-reviewer"); got.Runner != Host || got.Override() != "" {
+	if got := c.RouteFor("security-reviewer"); got.Runner != OpenCode || got.Layer != layered.Machine || got.Override() != "" {
 		t.Fatalf("an unnamed role moved: %+v", got)
 	}
 	if rc, _ := c.Runner(OpenCode); rc.Model != "local/qwen3-coder" {
@@ -78,7 +81,7 @@ func TestOverrideRefusals(t *testing.T) {
 					t.Errorf("error %q does not name %q", err, w)
 				}
 			}
-			if r := c.RouteFor("implementer"); r.Runner != Host {
+			if r := c.RouteFor("implementer"); r.Override() != "" {
 				t.Fatalf("a refused override still routed the role: %+v", r)
 			}
 		})
@@ -90,7 +93,7 @@ func TestOverrideRefusals(t *testing.T) {
 // --route verbatim, and a role the flag does not name runs the machine model.
 func TestOverrideRunsTheNamedModelAndRecordsTheRoute(t *testing.T) {
 	f := newFake(t, "ok", Claude, OpenCode)
-	c := mustLoad(t, routed(overrideMachine), "")
+	c := mustLoad(t, overrideMachine, "")
 	text := "implementer=runner:opencode@local/devstral"
 	if err := c.Override(flagRoutes(t, text)); err != nil {
 		t.Fatal(err)

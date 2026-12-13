@@ -386,9 +386,12 @@ route it displaced.
 step hands out (`implementer`, `ruthless-reviewer`, `security-reviewer` or
 `intent-auditor`) to a runner for that step alone, over every configured route,
 and asks it for the model after `@` in place of `runner.<name>.model`, which
-every other role keeps; one `--route` per role. The runner must be one
-`~/.abcd.noindex/config.json` enables and the model one its provider lists, or
-the step is refused before anything is written, naming the fix; a tier route,
+every other role keeps; one `--route` per role. It chooses only among what
+`~/.abcd.noindex/config.json` assigns: the runner must be the one its
+`roles.<role>.runner` assigns that role, enabled there, and the model one its
+provider lists, or the step is refused before anything is written, naming the
+fix (for a runner the file does not assign the role, setting
+`roles.<role>.runner` there); a tier route,
 or a `--route` with `--release`, `--discard` or
 `--accept-config-change` (which, on a plain step, writes its acceptance before
 the step is judged), is refused too. The
@@ -408,7 +411,12 @@ configured route (the repository keeping it on the host) is not printed for a
 role the `--route` replaces. The role's receipt in the run's state carries the
 `--route` verbatim as `route.override`, which is state schema version 16's.
 When the runner does not start the role, the fallback receipt names the runner
-asked and the `--route` text is not recorded.
+asked and the `--route` text is not recorded. A step's line that sets
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME` is refused by the guard
+as `abcd-runner-xdg-home-implement-step` (`abcd-runner-xdg-home-any-program`
+under another program named for abcd), since the runner reads its
+configuration, stored approvals, state and catalogue under them; the values the
+person's own profile exports pass through.
 The runner's receipt is verified by the stage's own verifier: a verified one
 completes the stage in the same call, and the result's `route` names the runner
 that ran it. A runner that is absent, refuses, fails, runs past its time or

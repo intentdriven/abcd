@@ -618,11 +618,15 @@ func (r Registry) Check(command string) (Decision, error) {
 // property of the reading, whatever the cap in front of it.
 func (r Registry) check(command string) (Decision, error) {
 	var rc *readCtx
+	allowNamed := false
 	if r.files != nil {
 		rc = newReadCtx(r.files)
-		// A line that names the allow store has its writes read, as the
-		// approver reads every line's (allowonce.go).
-		rc.record = strings.Contains(fsutil.FoldPath(command, true), allowStoreLeaf)
+		// A line that names the allow store, abcd's lab store or a lab's
+		// matrix records has its writes read, as the approver reads every
+		// line's (allowonce.go, labmatrixstore.go).
+		folded := fsutil.FoldPath(command, true)
+		allowNamed = strings.Contains(folded, allowStoreLeaf)
+		rc.record = allowNamed || labMatrixRecorded(folded, rc)
 	}
 	v, err := r.judge(command, rc, nil)
 	if err != nil {
@@ -634,6 +638,13 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.treeDeleteSignal(v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	// The allow store, the stop and the settings file read the line as they
+	// read it before the lab store's rule asked for it to be recorded: placed
+	// only where the line names the allow store.
+	var line []placedSeg
+	if rc != nil && !allowNamed {
+		line, rc.line = rc.line, nil
+	}
 	if sig, ok := r.allowStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
@@ -644,6 +655,12 @@ func (r Registry) check(command string) (Decision, error) {
 		v.signals = append(v.signals, sig)
 	}
 	if sig, ok := r.needsStoreSignal(command, rc, v); ok {
+		v.signals = append(v.signals, sig)
+	}
+	if rc != nil && !allowNamed {
+		rc.line = line
+	}
+	if sig, ok := r.labMatrixStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
 	d := r.decide(v)

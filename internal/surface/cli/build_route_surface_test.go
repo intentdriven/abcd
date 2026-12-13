@@ -14,9 +14,27 @@ import (
 )
 
 // routeStepMachine enables opencode with a provider allowlist and routes no
-// role, so only a step's --route can hand the implementer to it.
+// role, so a plain step hands each role to the host.
 const routeStepMachine = `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen3-coder","devstral"]}}},` +
 	`"runner":{"opencode":{"model":"local/qwen3-coder"}}}`
+
+// routeStepAssigned is routeStepMachine with the roles a step hands out
+// assigned to opencode, so a step's --route may run them there on another
+// model the provider lists.
+const routeStepAssigned = `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen3-coder","devstral"]}}},` +
+	`"roles":{"implementer":{"runner":"opencode"},"ruthless-reviewer":{"runner":"opencode"},"security-reviewer":{"runner":"opencode"}},` +
+	`"runner":{"opencode":{"model":"local/qwen3-coder"}}}`
+
+// repoKeepsImplementerOnHost writes the repository's own route keeping the
+// implementer on the host. The repository's route stands over the machine
+// file's runner for a plain step, so under it only a step's --route can hand
+// the implementer to the runner the machine file assigns.
+func repoKeepsImplementerOnHost(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(".abcd", "config.json"), []byte(`{"roles":{"implementer":{"runner":"host"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // runToImplement starts a run and steps its lane to the implement stage,
 // returning the run's state path.
@@ -59,14 +77,17 @@ func onlyGitOnPath(t *testing.T) {
 }
 
 // TestAStepsRouteHandsTheRoleToTheRunnerItNames is iss-2610161801358637 at the
-// front door: no file routes the implementer, and `implement step --route
-// implementer=runner:opencode@<provider>/<model>` hands it to opencode for
-// that step. The runner is not on PATH, so the lane pauses rather than handing
-// the role to the host (iss-2611012047534449), naming opencode as the runner
-// asked for, which only the --route made it.
+// front door: the machine file assigns the implementer to opencode, and
+// `implement step --route implementer=runner:opencode@<provider>/<model>` runs
+// it there on that model for that step. The runner is not on PATH, so the lane
+// pauses rather than handing the role to the host (iss-2611012047534449),
+// naming opencode as the runner asked for. The repository keeps the
+// implementer on the host, so a plain step would hand it to the host: only
+// the --route made the runner opencode.
 func TestAStepsRouteHandsTheRoleToTheRunnerItNames(t *testing.T) {
 	runToImplement(t)
-	writeMachineConfig(t, routeStepMachine)
+	writeMachineConfig(t, routeStepAssigned)
+	repoKeepsImplementerOnHost(t)
 	onlyGitOnPath(t)
 	var res struct {
 		Awaiting *struct {
@@ -93,12 +114,16 @@ func TestAStepsRouteHandsTheRoleToTheRunnerItNames(t *testing.T) {
 // TestARestartTakesARouteAndConsultsTheRunner (iss-2611012047534449): a
 // --route with --restart is no longer refused; the restarted implementer is
 // started on the route's runner at once, and, the runner absent, the lane
-// pauses with the restart's aside saved, named in the text.
+// pauses with the restart's aside saved, named in the text. The machine file
+// assigns the implementer to opencode throughout and the repository keeps it
+// on the host, so the plain step hands it to the host and only the --route
+// takes it to opencode.
 func TestARestartTakesARouteAndConsultsTheRunner(t *testing.T) {
 	runToImplement(t)
-	writeMachineConfig(t, routeStepMachine)
+	writeMachineConfig(t, routeStepAssigned)
+	repoKeepsImplementerOnHost(t)
 	onlyGitOnPath(t)
-	// The implementer is handed to the host, as before any route existed.
+	// Under the same files, a plain step hands the implementer to the host.
 	if res := mustStep(t, "implement", "step", "--json"); res.Awaiting == nil || res.Awaiting.Role != "implementer" {
 		t.Fatalf("the host is handed the implementer: %+v", res)
 	}
@@ -118,7 +143,7 @@ func TestARestartTakesARouteAndConsultsTheRunner(t *testing.T) {
 // writes its acceptance before the step is judged.
 func TestAStepsRouteRefusalsExitTwoAndWriteNothing(t *testing.T) {
 	path := runToImplement(t)
-	writeMachineConfig(t, routeStepMachine)
+	writeMachineConfig(t, routeStepAssigned)
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +229,10 @@ func TestAStepsRouteForARoleTheStepDoesNotHandOutIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The machine file assigns the role, so the --route is judged
+		// against the step; the plain steps between run with none assigned.
+		writeMachineConfig(t, routeStepAssigned)
+		defer writeMachineConfig(t, routeStepMachine)
 		ref := refusalDocs(t, 2, "implement", "step", "--json", "--route", route)
 		for _, w := range want {
 			if !strings.Contains(ref["reason"].(string), w) {
@@ -246,7 +275,7 @@ func TestAStepsRouteHandsAReviewerToTheRunnerItNames(t *testing.T) {
 	// launches (dcn-2610292236161673 (b), internal/core/runner).
 	writeMachineConfig(t, `{"models":{"classes":{"research":"local/devstral","top":"local/devstral","default":"local/qwen3-coder"}}}`)
 	laneAtValidate(t, repo)
-	writeMachineConfig(t, routeStepMachine)
+	writeMachineConfig(t, routeStepAssigned)
 	onlyGitOnPath(t)
 	ref := refusalDocs(t, 2, "implement", "step", "--json", "--route", "security-reviewer=runner:opencode")
 	if !strings.Contains(ref["reason"].(string), "lane-1's ruthless-reviewer") {

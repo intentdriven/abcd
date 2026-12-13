@@ -193,12 +193,13 @@ func fileWriteFailOpen(w io.Writer, format string, a ...any) error {
 }
 
 // storeWriteRefusal is the host's deny for a file tool writing the stop, the
-// facilitator's setting, the person's tool registrations or the checklist by any
-// of the readings of its path, or nil. The stop and its setting are the person's
-// to write, wherever the file tool stands (itd-2611041549471712), and so is the
-// computer's settings file, whose facilitator.mode is the person's own setting
-// (itd-2611252049031692), and the registrations and waivers in needs.json beside
-// it (itd-2611041815429986).
+// facilitator's setting, the person's tool registrations, a lab's matrix
+// records or the checklist by any of the readings of its path, or nil. The stop
+// and its setting are the person's to write, wherever the file tool stands
+// (itd-2611041549471712), and so is the computer's settings file, whose
+// facilitator.mode is the person's own setting (itd-2611252049031692), the
+// registrations and waivers in needs.json beside it (itd-2611041815429986), and
+// a lab's state/matrix/, where the runs the person approved are recorded.
 // The checklist is the verbs' to write (spc-2610230805429429 step 5): a mistake
 // filter only, since a shell line still reaches the file and the reader holds.
 func storeWriteRefusal(tool string, readings ...string) error {
@@ -215,6 +216,11 @@ func storeWriteRefusal(tool string, readings ...string) error {
 	for _, p := range readings {
 		if guard.NeedsStorePath(p) {
 			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into the person's tool registrations): " + guard.NeedsStoreRefusal())
+		}
+	}
+	for _, p := range readings {
+		if guard.LabMatrixStorePath(p) {
+			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a lab's matrix records): " + guard.LabMatrixStoreRefusal())
 		}
 	}
 	for _, p := range readings {

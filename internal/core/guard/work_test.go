@@ -45,10 +45,13 @@ const linearWorkBar = 6.0
 // update with a tag took one, 72.0 once the two entries for setting the
 // facilitator's mode took theirs (itd-2611252049031692), and 76.0 once the
 // four entries refusing a workflow run's cancel took theirs
-// (iss-2612022221042267). The bar sits at 80, which keeps those shapes under
-// it with room for a few more entries and stays below the hundred a dropped
-// bound costs.
-const workPerByteBar = 80.0
+// (iss-2612022221042267). Unknown dash-words after an unknown program name
+// measured 80.3, and the substitutions at the bound 80.0, once the entries
+// for adding, registering and waiving a needed tool (itd-2611041815429986)
+// stood beside those for approving a lab matrix plan and for a runner's XDG
+// homes. The bar sits at 88, which keeps those shapes under it with room for
+// a few more entries and stays below the hundred a dropped bound costs.
+const workPerByteBar = 88.0
 
 // checkWork runs one check over line against the bundled registry and returns
 // the work the guard counted doing it (tally in work.go): bytes tokenized, bytes
