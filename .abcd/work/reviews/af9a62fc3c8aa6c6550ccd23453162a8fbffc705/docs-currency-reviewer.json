@@ -1,0 +1,91 @@
+{
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for a breaking release, over an exact export of the roll 0f21929b1286 with the binary built from it, by Opus 5.5 agents in two passes: (1) every user-facing line changed since v0.18.3 in commands/, docs/, README.md and agents/; (2) every line of the composed 0.19.0 changelog section and RELEASE.md against the records they cite and the code. It raised 7 minor findings; each was re-verified: four in command pages fixed in 48aa7aa07d (with the needs verb's help and its generated reference), and three changelog and release-page lines replaced in the composed payload before the roll was made again. Sonnet 5.5 delta reviews confirmed the document fixes. Carried from 0f21929b1286 to the content commit af9a62fc3c8aa6c6550ccd23453162a8fbffc705: the paths that changed were re-read; CHANGELOG.md and RELEASE.md differ only in the three replaced lines. After the receipts were first written, preflight found the setup break had no update-news action; it was added in 9ac3238eff (a Sonnet 5.5 review: SHIP) and the roll made again, so the carry also covers act.go, its test and the release digest, which differ from the earlier content commit by that action alone.",
+  "carriedFrom": "0f21929b128672a5db420d1bbd81dab247d93b7b",
+  "categories": {
+    "false-claim": 7
+  },
+  "failing": [
+    {
+      "id": "dc-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/ideate.md:331",
+      "summary": "commands/ideate.md:331 (raised by opus in DC1): The page said a verdict always writes its decision into the checkout; a private verdict writes only to the home store (internal/core/ideate/record.go:388-418).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d (sibling sentences in f53396d812); a Sonnet 5.5 delta review confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "dc-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/capture.md:116",
+      "summary": "commands/capture.md:116 (raised by opus in DC1): The capture, decide and intent pages said the refusal names the abcd worktree command; only an agent session's refusal does, and the shared-checkout refusal names a git worktree add line (internal/core/occupancy/occupancy.go:447-453,608-614).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d (sibling sentences in f53396d812); a Sonnet 5.5 delta review confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "dc-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/needs.md:26",
+      "summary": "commands/needs.md:26 (raised by opus in DC1): The page and the verb's help said bare needs runs no program; it runs git to find the checkout and its first commit (internal/core/needs/register.go:413-431).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d (sibling sentences in f53396d812); a Sonnet 5.5 delta review confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "dc-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/ahoy.md:1803",
+      "summary": "commands/ahoy.md:1803 (raised by opus in DC1): The page quoted the non-wizard key prompt as what a terminal shows; the wizard draws its own title and hint (internal/surface/cli/ahoy_connect_wizard.go:698-704).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 48aa7aa07d (sibling sentences in f53396d812); a Sonnet 5.5 delta review confirmed every fix and no new false claim (semantic/DELTA2-sonnet.md)"
+    },
+    {
+      "id": "dc-005",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md:27",
+      "summary": "CHANGELOG.md:27 (raised by opus in DC2): The setup line said the plan screen lists every change and default; it counts them and ? lists them (internal/core/ahoy/setup_plan.go:16-25).",
+      "disposition": "fixed",
+      "note": "the composed line was replaced in the changelog payload before the roll was made again; the replacement was re-verified against the code"
+    },
+    {
+      "id": "dc-006",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md:28",
+      "summary": "CHANGELOG.md:28 (raised by opus in DC2): The Vertex line said the key is kept in the keychain; any key home but none is accepted (internal/core/oracle/connect.go:383-403).",
+      "disposition": "fixed",
+      "note": "the composed line was replaced in the changelog payload before the roll was made again; the replacement was re-verified against the code"
+    },
+    {
+      "id": "dc-007",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "RELEASE.md:3",
+      "summary": "RELEASE.md:3 (raised by opus in DC2): The setup headline said setup ends with the one next step; the report numbers what needs the person, each with why, then one next step (internal/surface/cli/cli.go:5274-5290).",
+      "disposition": "fixed",
+      "note": "the composed line was replaced in the changelog payload before the roll was made again; the replacement was re-verified against the code"
+    }
+  ],
+  "judgeModel": "claude-opus-5-5+claude-sonnet-5-5",
+  "manifestHash": "sha256:dbf8298d9a95ce0e2ed7839af1623380051baa1cf1c488a001a8f061f523cd14",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.19.0"
+  },
+  "subject": {
+    "digest": {
+      "gitCommit": "af9a62fc3c8aa6c6550ccd23453162a8fbffc705"
+    }
+  },
+  "tier": "full",
+  "timeVerified": "2026-12-13T07:25:42Z",
+  "verificationResult": "PROMOTE",
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  }
+}
