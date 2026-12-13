@@ -431,3 +431,32 @@ func TestUpdateWayBackHoldsTheLevelling(t *testing.T) {
 		t.Errorf("catalogue checks = %v, want one, for the levelling", *calls)
 	}
 }
+
+// TestUpdateCheckDevBuildHoldsTheLevelling: a dev build's check offers no
+// levelling plan the catalogue holds, since abcd update would hold it.
+func TestUpdateCheckDevBuildHoldsTheLevelling(t *testing.T) {
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	var fetches int32
+	orig := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.18.1"} }
+	prevVersion := core.Version
+	core.Version = "dev"
+	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
+	h := heldBehind()
+	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
+	standCatalogue(t, h)
+	var check struct {
+		Level []json.RawMessage `json:"level"`
+		Check struct {
+			Hold *update.Hold `json:"hold"`
+		} `json:"check"`
+	}
+	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &check); err != nil {
+		t.Fatal(err)
+	}
+	if len(check.Level) != 0 || check.Check.Hold == nil {
+		t.Errorf("dev build --check --json = level %d, hold %+v; want no plan and the hold", len(check.Level), check.Check.Hold)
+	}
+}

@@ -191,11 +191,13 @@ func renderVersion(w io.Writer, out versionOutput) {
 }
 
 // checkLevel is the levelling the check names for its latest release: the
-// inventory and the steps, and, with the binary current and a step that would
-// run a host command, the catalogue's hold, set on res (iss-2612131157019899).
+// inventory and the steps, and, with a step that would run a host command,
+// the catalogue's hold, set on res (iss-2612131157019899). A binary behind
+// has its hold from the release check already; a current one, and a dev
+// build, which abcd update would swap only past the same hold, read it here.
 func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
 	inv, steps := planLevel(cwd, res.Latest)
-	if res.state == checkCurrent {
+	if res.state == checkCurrent || res.state == checkDevBuild {
 		res.Hold = levelHold(steps, func() *update.Hold {
 			return holdFor(res.Latest, false, resolveUpdateTarget(), "")
 		})
