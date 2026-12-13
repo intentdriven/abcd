@@ -1,6 +1,8 @@
 package testtiming
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +45,47 @@ func TestACheckPassesWithinTheLimitAndNamesEveryFigureOverIt(t *testing.T) {
 			t.Errorf("the refusal %q does not say %q", err, want)
 		}
 	}
+}
+
+// TestAnAllowanceIsAddedToTheScaledReference: a part of a run that a timer
+// bounds takes no longer on a slow runner, so it is added to the scaled
+// reference rather than scaled with it, and the floor still holds under both;
+// a check over the limit names the allowance (iss-2612130829585719).
+func TestAnAllowanceIsAddedToTheScaledReference(t *testing.T) {
+	b := Bound{Ratio: 1, Allowance: 750 * time.Millisecond, Floor: time.Second}
+	for _, c := range []struct{ reference, want time.Duration }{
+		{100 * time.Millisecond, time.Second},
+		{250 * time.Millisecond, time.Second},
+		{500 * time.Millisecond, 1250 * time.Millisecond},
+	} {
+		if got := b.Limit(c.reference); got != c.want {
+			t.Errorf("the limit for a reference of %v is %v, want %v", c.reference, got, c.want)
+		}
+	}
+	err := b.Check("the hook", 1300*time.Millisecond, 500*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "plus 750ms") {
+		t.Errorf("a run over a bound with an allowance: %v; want the allowance named", err)
+	}
+}
+
+// TestAReportReachesTheJobSummary: a time a test reports is logged, and on a
+// hosted runner also added to the job summary, since go test drops a passing
+// package's output and a time creeping toward its bound would show nowhere.
+func TestAReportReachesTheJobSummary(t *testing.T) {
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	t.Setenv("GITHUB_STEP_SUMMARY", summary)
+	Report(t, "try %d took %v", 1, 900*time.Millisecond)
+	Report(t, "try %d took %v", 2, time.Second)
+	got, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := t.Name() + ": try 1 took 900ms\n" + t.Name() + ": try 2 took 1s\n"
+	if string(got) != want {
+		t.Errorf("the job summary holds %q, want %q", got, want)
+	}
+	t.Setenv("GITHUB_STEP_SUMMARY", "")
+	Report(t, "off a hosted runner, %s", "only logged")
 }
 
 // TestPatienceEndsBeforeTheDeadlineAndGrowsWithIt: a wait ends before the

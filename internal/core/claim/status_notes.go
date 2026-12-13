@@ -75,6 +75,12 @@ func SetPromptReadBudgetForTest(d time.Duration) (restore func()) {
 // hook to write the block and mark it shown.
 const promptMarkReserve = 150 * time.Millisecond
 
+// PromptBlockBudgetForTest is the most the status block adds to the prompt
+// hook's time as shipped, the read's budget and what it leaves the hook to
+// write the block and mark it shown: a timer bounds it, so a test judging the
+// hook's time adds it to the hook's own work rather than scaling it.
+func PromptBlockBudgetForTest() time.Duration { return promptReadBudget + promptMarkReserve }
+
 // promptWriteReserve is how long before the hook's deadline MarkShown last
 // starts its one write.
 const promptWriteReserve = 50 * time.Millisecond

@@ -78,7 +78,8 @@ that lists the items as the one to run, with no record id and no other
 command. The
 facilitator's adds the model roles and the facilitator mode with where each
 is set, a count line for each thing waiting on someone with the command that
-clears it, a short warning for a review out of date, and the build of the
+clears it, a short warning for a review out of date and for a docs review
+owed before the cut, with the command that starts it, and the build of the
 next intent up as the command to run. Both warn, in a few words, of copies
 that differ, a facilitator mode or a readiness not read, or no record.
 Asked for the list, either view draws the items themselves, each record
@@ -571,7 +572,16 @@ never re-run, and RD002 keeps every one, so each release adds a receipt that
 stays past the threshold for good. The line gives how many receipts there are,
 how far behind the default branch the oldest release gated is, and how many
 receipt pins this history does not hold, and points to the JSON, which lists
-each. A review of a spec carries the spec's id in its folder name,
+each. The docs-currency review and the brief cross-check run ahead of the cut
+(dcn-2612130920522867), each judged on its own: its committed receipt nearest
+the default branch's tip, read from the tree the branch commits, is the commit
+it last read, and once `.abcd/development/brief/`, `commands/` or `docs/` on
+the default branch differ from it (`git diff <pin> <default> -- <those
+paths>`), the row adds a `docs review owed:` line marked `!` naming the gates
+and the receipts carry from that pin, the facilitator's summary warns of it,
+and the JSON carries it as `reviews.docs_review`; once one gate's receipt arms
+the check, a gate with none the branch reaches is owed in full, and a
+repository with no committed docs receipt is not told. A review of a spec carries the spec's id in its folder name,
 `<YYYY-MM-DD>-<spc-N>-<slug>/`, and the row reads it from there. A pin this
 history does not hold (a sha a squash or a rewrite left behind) is
 `unreachable` and a folder from before the pin rule is `unpinned`; neither is

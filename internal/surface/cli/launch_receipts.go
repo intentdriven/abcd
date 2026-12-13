@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/lint"
@@ -125,8 +126,10 @@ func runReceiptsCarry(cmd *cobra.Command, cwd, from string, asJSON bool) error {
 // renderReceiptCarry prints what the carry did for each gate: carried, or
 // left, with the reason and each changed path the gate's reviewer reads again.
 // Gate names, reasons and paths come from the working tree and git, so each
-// is sanitised.
+// is written whole through the summary's field, as the board that names this
+// command promises (wholeField).
 func renderReceiptCarry(w io.Writer, c lint.ReceiptCarry) {
+	f := summaryFrame(w, false)
 	carried := 0
 	for _, g := range c.Gates {
 		if g.Carried {
@@ -135,24 +138,24 @@ func renderReceiptCarry(w io.Writer, c lint.ReceiptCarry) {
 	}
 	fmt.Fprintf(w, "abcd launch receipts --carry — carried %d of %d\n", carried, len(c.Gates))
 	if !c.Gate.Armed {
-		fmt.Fprintf(w, "  %s requires no semantic gate, so there is no receipt to carry.\n", c.Gate.Workflow)
+		fmt.Fprintf(w, "  %s requires no semantic gate, so there is no receipt to carry.\n", wholeField(f, c.Gate.Workflow))
 		return
 	}
-	fmt.Fprintf(w, "  from: %s (the commit the receipts name)\n  to:   %s (HEAD)\n", c.From, c.To)
+	fmt.Fprintf(w, "  from: %s (the commit the receipts name)\n  to:   %s (HEAD)\n", wholeField(f, c.From), wholeField(f, c.To))
 	for _, g := range c.Gates {
 		if g.Carried {
-			fmt.Fprintf(w, "  - %s: carried to %s\n", termsafe.Sanitize(g.Gate), termsafe.Sanitize(g.Path))
+			fmt.Fprintf(w, "  - %s: carried to %s\n", wholeField(f, g.Gate), wholeField(f, g.Path))
 			if g.Reason != "" {
-				fmt.Fprintf(w, "    note: %s\n", termsafe.Sanitize(scrubMessage(g.Reason)))
+				fmt.Fprintf(w, "    note: %s\n", wholeField(f, scrubMessage(g.Reason)))
 			}
 			continue
 		}
-		fmt.Fprintf(w, "  - %s: left: %s\n", termsafe.Sanitize(g.Gate), termsafe.Sanitize(scrubMessage(g.Reason)))
+		fmt.Fprintf(w, "  - %s: left: %s\n", wholeField(f, g.Gate), wholeField(f, scrubMessage(g.Reason)))
 		for _, p := range g.Changed {
-			fmt.Fprintf(w, "      %s\n", termsafe.Sanitize(p))
+			fmt.Fprintf(w, "      %s\n", wholeField(f, p))
 		}
 		if g.MoreChanged > 0 {
-			fmt.Fprintf(w, "      and %d more\n", g.MoreChanged)
+			fmt.Fprintf(w, "      and %s more\n", wholeField(f, strconv.Itoa(g.MoreChanged)))
 		}
 	}
 	if c.Complete() {

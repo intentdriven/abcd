@@ -16,7 +16,11 @@
 //     a fraction of it, never by a constant just above the context.
 //
 // A Bound is never under its Floor, so a scheduler or collector pause cannot
-// fail a run whose reference was a few milliseconds. CPU is the clock for a
+// fail a run whose reference was a few milliseconds. A part of the run that a
+// timer bounds, which a slow runner does not stretch, is its Allowance, added
+// to the scaled reference rather than scaled with it. Report logs a measured
+// time on every run, passing or not, so a time creeping toward its bound shows
+// in CI before it fails there. CPU is the clock for a
 // cost: it does not charge the time a loaded machine keeps the process off a
 // core. A test that waits for another goroutine or process to reach a point
 // waits for a sign that it did, never for a fixed sleep: Await asks for the
@@ -27,16 +31,21 @@ package testtiming
 
 import (
 	"fmt"
+	"os"
 	"syscall"
 	"testing"
 	"time"
 )
 
 // Bound is the most a measured run may take: Ratio times a reference measured
-// in the same run, and never less than Floor.
+// in the same run, plus Allowance, and never less than Floor.
 type Bound struct {
 	// Ratio is how many times the reference the run may take.
 	Ratio float64
+	// Allowance is what the run may take beyond the scaled reference: a part
+	// of it a timer bounds, such as a read cut off at its budget, which takes
+	// as long on a slow runner as on a fast one.
+	Allowance time.Duration
 	// Floor is the least the bound is, whatever the reference.
 	Floor time.Duration
 }
@@ -51,17 +60,40 @@ var CutShort = Bound{Ratio: 0.5}
 
 // Limit is the most a run judged against reference may take.
 func (b Bound) Limit(reference time.Duration) time.Duration {
-	return max(time.Duration(b.Ratio*float64(reference)), b.Floor)
+	return max(time.Duration(b.Ratio*float64(reference))+b.Allowance, b.Floor)
 }
 
 // Check is nil when took is within b's limit for reference, and otherwise an
-// error naming what was measured, the reference, the ratio and the floor.
+// error naming what was measured, the reference, the ratio, any allowance and
+// the floor.
 func (b Bound) Check(what string, took, reference time.Duration) error {
 	if limit := b.Limit(reference); took > limit {
-		return fmt.Errorf("%s took %v, over its bound of %v (%g times the reference of %v, and never under %v)",
-			what, took, limit, b.Ratio, reference, b.Floor)
+		plus := ""
+		if b.Allowance > 0 {
+			plus = fmt.Sprintf(" plus %v", b.Allowance)
+		}
+		return fmt.Errorf("%s took %v, over its bound of %v (%g times the reference of %v%s, and never under %v)",
+			what, took, limit, b.Ratio, reference, plus, b.Floor)
 	}
 	return nil
+}
+
+// Report logs a measured time on every run, not only a failing one: through
+// t.Logf, which go test drops for a passing package unless run with -v, and,
+// on a hosted runner, as a line in the job summary (GITHUB_STEP_SUMMARY), the
+// test's name first, where a passing run shows it too. A time near its bound
+// on most runs is then seen before the run that crosses it
+// (iss-2612130829585719). Writing the summary is best effort.
+func Report(t testing.TB, format string, args ...any) {
+	t.Helper()
+	line := fmt.Sprintf(format, args...)
+	t.Log(line)
+	if f := os.Getenv("GITHUB_STEP_SUMMARY"); f != "" {
+		if sf, err := os.OpenFile(f, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600); err == nil {
+			_, _ = sf.WriteString(t.Name() + ": " + line + "\n")
+			_ = sf.Close()
+		}
+	}
 }
 
 // Patience is how long a test waits for something an idle machine does in a

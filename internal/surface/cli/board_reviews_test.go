@@ -187,3 +187,80 @@ func TestBoardFoldsReleaseReceiptsIntoOneTruthfulLine(t *testing.T) {
 		t.Fatalf("--json carries %d rows, %d receipts, %d stale; want every receipt as a row (5, 4, 2)", len(got.Reviews.Rows), receipts, stale)
 	}
 }
+
+// TestBoardNamesTheDocsReviewOwedOnceAMergeTouchesTheDocs: once a merge on
+// the default branch has touched the brief, the command pages or the public
+// docs since the commit the last docs-currency and brief cross-check receipts
+// read, the facilitator's board names the docs review as owed, with the
+// command that starts it, in its summary and its reviews row, and --json
+// carries it (iss-2612130843507901). Before such a merge it names none.
+func TestBoardNamesTheDocsReviewOwedOnceAMergeTouchesTheDocs(t *testing.T) {
+	setBoardWidth(t, wideBoard)
+	t.Setenv("HOME", t.TempDir())
+	r := newRepo(t)
+	r.Write("docs/guide.md", "guide\n")
+	r.Commit("c0")
+	pin := r.Git("rev-parse", "HEAD")
+	r.Write(".abcd/work/reviews/"+pin+"/docs-currency-reviewer.json", "{}")
+	r.Write(".abcd/work/reviews/"+pin+"/iss35-brief-surface-crosscheck.json", "{}")
+	r.Commit("receipts")
+	t.Chdir(r.Root())
+	command := "abcd launch receipts --carry " + pin
+	if stdout, stderr, err := runCLISplit(t, "--view", "facilitator"); err != nil || strings.Contains(stdout, "Docs review owed") {
+		t.Fatalf("before any merge touched the docs, the board names a docs review owed (%v):\n%s%s", err, stdout, stderr)
+	}
+
+	r.Git("checkout", "-q", "-b", "guide")
+	r.Write("docs/guide.md", "guide, changed\n")
+	r.Commit("change the guide")
+	r.Git("checkout", "-q", "main")
+	r.Git("merge", "-q", "--no-ff", "-m", "merge guide", "guide")
+
+	stdout, stderr, err := runCLISplit(t, "--view", "facilitator")
+	if err != nil {
+		t.Fatalf("board: %v\n%s", err, stderr)
+	}
+	for _, want := range []string{"Docs review owed before the cut", command} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("the board's summary does not carry %q:\n%s", want, stdout)
+		}
+	}
+	stdout, stderr, err = runCLISplit(t, "--view", "facilitator", "--format", "text")
+	if err != nil {
+		t.Fatalf("board: %v\n%s", err, stderr)
+	}
+	found := false
+	for _, l := range reviewLines(stdout) {
+		if strings.Contains(l, "docs review owed: docs-currency-reviewer, iss35-brief-surface-crosscheck — the brief, commands or docs changed since "+pin[:7]+", which their reviews read (1 commit on main touched them)") && strings.Contains(l, command) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the reviews row does not name the docs review owed:\n%s", stdout)
+	}
+	var got struct {
+		Reviews struct {
+			Docs struct {
+				Owed  bool `json:"owed"`
+				Gates []struct {
+					Gate     string `json:"gate"`
+					Reviewed string `json:"reviewed"`
+					Owed     bool   `json:"owed"`
+					Merges   int    `json:"merges"`
+				} `json:"gates"`
+			} `json:"docs_review"`
+		} `json:"reviews"`
+	}
+	if err := json.Unmarshal(runCLI(t, "--json"), &got); err != nil {
+		t.Fatal(err)
+	}
+	d := got.Reviews.Docs
+	if !d.Owed || len(d.Gates) != 2 {
+		t.Fatalf("--json docs_review = %+v", d)
+	}
+	for _, g := range d.Gates {
+		if g.Reviewed != pin || !g.Owed || g.Merges != 1 {
+			t.Fatalf("--json docs_review gate = %+v", g)
+		}
+	}
+}
