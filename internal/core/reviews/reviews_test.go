@@ -284,3 +284,43 @@ func TestReadShowsUnpinnedWhatTheGateRefuses(t *testing.T) {
 		}
 	}
 }
+
+// TestTheDocsReviewIsOwedOnceAMergeTouchesTheDocs: each docs gate's review
+// is judged against its committed receipt nearest the branch's tip, and is
+// owed once the brief, the command pages or the public docs differ from what
+// it read, never for a merge that touched none of them, and no longer once a
+// newer receipt reads past that merge (iss-2612130843507901).
+func TestTheDocsReviewIsOwedOnceAMergeTouchesTheDocs(t *testing.T) {
+	r := docsFixture(t)
+	pin := r.Git("rev-parse", "HEAD")
+	if d := docsOwed(t, r); d.Armed {
+		t.Fatalf("with no docs receipts: %+v, want the check unarmed", d)
+	}
+	commitReceipts(r, pin, DocsGates...)
+	mergeBranch(r, "code", "internal/x.go")
+	if d := docsOwed(t, r); !d.Armed || d.Owed || d.Ref != "main" {
+		t.Fatalf("after a merge touching no docs: %+v, want armed on main and not owed", d)
+	}
+	mergeBranch(r, "guide", "docs/guide.md")
+	mergeBranch(r, "page", "commands/x.md")
+	d := docsOwed(t, r)
+	assertGates(t, d, map[string]gateWant{DocsGates[0]: {pin, true}, DocsGates[1]: {pin, true}})
+	owed := d.OwedPins()
+	if len(owed) != 1 || owed[0].Reviewed != pin || owed[0].Merges != 2 || len(owed[0].Gates) != 2 || owed[0].Command != "abcd launch receipts --carry "+pin {
+		t.Fatalf("owed pins %+v, want one at %s naming both gates, 2 merges and the carry", owed, pin)
+	}
+	if d, err := DocsReviewOwed(r.Root(), "HEAD"); err != nil || !d.Owed || d.Ref != "HEAD" {
+		t.Fatalf("against HEAD: %+v, %v, want owed", d, err)
+	}
+
+	head := r.Git("rev-parse", "HEAD")
+	commitReceipts(r, head, DocsGates[0])
+	assertGates(t, docsOwed(t, r), map[string]gateWant{DocsGates[0]: {head, false}, DocsGates[1]: {pin, true}})
+	// A pin this history does not hold is passed over.
+	commitReceipts(r, strings.Repeat("e", 40), DocsGates...)
+	assertGates(t, docsOwed(t, r), map[string]gateWant{DocsGates[0]: {head, false}, DocsGates[1]: {pin, true}})
+	commitReceipts(r, head, DocsGates[1])
+	if d := docsOwed(t, r); d.Owed {
+		t.Fatalf("with both receipts at %s: %+v, want not owed", head, d)
+	}
+}

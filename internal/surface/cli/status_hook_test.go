@@ -13,10 +13,15 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/claim"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
+// originHang is how long the origin hangOrigin sets up keeps any network call
+// waiting: the sleep its command runs.
+const originHang = 30 * time.Second
+
 // hangOrigin points root's origin at a command that would hang any network
-// call for 30 s and first leaves a file at the path it returns, so a test
+// call for originHang and first leaves a file at the path it returns, so a test
 // knows from the file, not the clock, whether anything reached for origin.
 func hangOrigin(t *testing.T, root string) (touched string) {
 	t.Helper()
@@ -29,7 +34,7 @@ func hangOrigin(t *testing.T, root string) (touched string) {
 	// space, so sh -c gets the whole of "touch <file>; sleep 30" as one
 	// argument. A backslash escapes nothing there: "sleep\ 30" would hand
 	// sleep no argument, and it would exit at once instead of hanging.
-	gitCmd(t, root, "remote", "set-url", "origin", "ext::sh -c touch% "+touched+";% sleep% 30")
+	gitCmd(t, root, "remote", "set-url", "origin", "ext::sh -c touch% "+touched+";% sleep% "+fmt.Sprint(int(originHang.Seconds())))
 	return touched
 }
 
@@ -63,21 +68,32 @@ func requireOriginUntouched(t *testing.T, touched string) {
 
 // TestThePromptHookReturnsInsideItsSecond is C12's bound at the hook: with an
 // announcement to show and an origin that would hang any network call, the
-// hook returns inside its one-second budget and never reaches for origin.
-// The bound is the shipped one, so the clock decides it, and one reading on a
-// loaded runner can run over (iss-2610180735158998). Each of three tries runs
-// in a checkout of its own, so each has the announcement still to show, and
-// each try's time is logged. Two tries over the second fail the test, so one
-// spike is absorbed and a hook that is usually slow is not; any try over
-// ceiling fails it too, so the one try forgiven is a spike, never a hang (the
-// origin would hang for 30 s). A hook slow on one prompt in three passes by
-// design, and the logged times show it. At least one try must show the
+// status read keeps the hook inside its one-second budget and never reaches
+// for origin. Each of three tries runs in a checkout of its own, so each has
+// the announcement still to show. The bound is a testtiming.Bound, so a slow
+// runner is scaled there rather than the tolerance widened by hand
+// (iss-2612130829585719): before each try the hook runs once with no time for
+// the status read, which is its own work, the reference; the try may take that
+// plus what the shipped read budget and its write reserve allow, a timer's
+// time a slow runner does not stretch, and never less than the shipped
+// second, which is the whole bound on a machine where the hook's own work is
+// quick. So the test judges only what the status read adds to the hook: a
+// hook whose read outruns its budget fails. Growth in the hook's own work is
+// not judged here, on any machine, since the reference grows with it; the
+// logged times show it, and an absolute bound on the whole hook is what
+// flaked on a slow runner, so none is held here. Two
+// tries over the bound fail the test, so one spike is absorbed and a hook that
+// is usually slow is not; a try that does not come back well inside the
+// origin's hang (testtiming.CutShort) fails it too, so the one try forgiven is
+// a spike, never a hang. Each try's times are reported on every run, in CI's
+// job summary too (testtiming.Report). At least one try must show the
 // announcement, so the shipped budgets are enough to show it and a hook that
 // skipped the read would not pass. Whether origin was reached is decided by
 // the file hangOrigin's command leaves, checked after each try and again
 // after the last, never by the clock.
 func TestThePromptHookReturnsInsideItsSecond(t *testing.T) {
-	const tries, ceiling = 3, 5 * time.Second
+	const tries = 3
+	bound := testtiming.Bound{Ratio: 1, Allowance: claim.PromptBlockBudgetForTest(), Floor: hookBudget}
 	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
 	w := newReserveWorld(t)
 	octo := w.clone(t, "octo", octoMail)
@@ -96,17 +112,25 @@ func TestThePromptHookReturnsInsideItsSecond(t *testing.T) {
 		markers = append(markers, touched)
 		// runHook runs the hook in this process, so the time around it is
 		// the hook's own, from its start to its last write: no process start
-		// or exit is in it.
+		// or exit is in it. With no read budget the status block says at once
+		// that no time was left, reads nothing and keeps nothing shown, so
+		// the try after it still has the announcement to show.
+		restore := claim.SetPromptReadBudgetForTest(0)
 		start := time.Now()
+		runHook(t, hookInputJSON(t, fmt.Sprintf("s-own-%d", i), pat, "hello there"), "hook", "prompt-router")
+		own := time.Since(start)
+		restore()
+		start = time.Now()
 		out, _ := runHook(t, hookInputJSON(t, fmt.Sprintf("s-bound-%d", i), pat, "hello there"), "hook", "prompt-router")
 		took := time.Since(start)
 		showed := strings.Contains(out, "- "+heldBy(t, octo)+" (claimed): merging #1012, for 30 min\n")
-		t.Logf("try %d: the hook took %s, showing the announcement: %t", i, took, showed)
+		testtiming.Report(t, "try %d: the hook took %s against a bound of %s, its own work %s, showing the announcement: %t", i, took, bound.Limit(own), own, showed)
 		requireOriginUntouched(t, touched)
-		if took > ceiling {
-			t.Fatalf("try %d took %s, over %s; want the hook never to hang", i, took, ceiling)
+		if err := testtiming.CutShort.Check(fmt.Sprintf("try %d", i), took, originHang); err != nil {
+			t.Fatalf("%v; want the hook never to wait on the hung origin", err)
 		}
-		if took > time.Second {
+		if err := bound.Check(fmt.Sprintf("try %d", i), took, own); err != nil {
+			t.Log(err)
 			over++
 		}
 		if showed {
@@ -117,7 +141,7 @@ func TestThePromptHookReturnsInsideItsSecond(t *testing.T) {
 		requireOriginUntouched(t, touched)
 	}
 	if over >= 2 {
-		t.Fatalf("%d of %d tries took over the hook's second; want at most one", over, tries)
+		t.Fatalf("%d of %d tries took over the hook's bound; want at most one", over, tries)
 	}
 	if shown == 0 {
 		t.Fatalf("no try showed the announcement; want the shipped budgets enough to show it")

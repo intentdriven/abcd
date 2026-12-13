@@ -176,7 +176,6 @@ land.go newLandCommand 1
 land.go recordReview 2
 launch_deep.go loudFetcher.FetchReleaseAsset 4
 launch_manifests.go renderLockstep 2
-launch_receipts.go renderReceiptCarry 4
 launch_receipts.go renderReceiptCheck 5
 launch_receipts.go renderReceiptsProtocol 1
 launch_reland.go boardBumps 1

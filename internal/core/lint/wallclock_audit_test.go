@@ -105,7 +105,6 @@ var wallClockBaseline = map[string]int{
 	"internal/surface/cli/ahoy_worktree_test.go TestAhoyWorktreeAddStopsACheckoutPastItsBound":                  1,
 	"internal/surface/cli/drain_drive_update_test.go TestTheRehearsalRunsTheCandidateReadOnlyWithABound":        1,
 	"internal/surface/cli/hook_stop_test.go TestHookStopBudgetFailsOpen":                                        1,
-	"internal/surface/cli/status_hook_test.go TestThePromptHookReturnsInsideItsSecond":                          2,
 	"internal/surface/session/server_bounds_test.go TestAClosedConnectionStopsItsReplay":                        1,
 	"internal/surface/session/server_bounds_test.go TestAReplayHasATimeBound":                                   1,
 }

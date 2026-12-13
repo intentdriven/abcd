@@ -225,6 +225,16 @@ func facilitatorSummary(st core.StatusInfo, b boardOutput) summary.Model {
 	if n, sub := staleReviews(b.Reviews); n > 0 {
 		stale = append(stale, summary.Warning{Text: summaryCount(n, "review") + " out of date", Sub: sub})
 	}
+	if b.Reviews != nil && b.Reviews.Docs != nil {
+		for _, p := range b.Reviews.Docs.OwedPins() {
+			if p.Reviewed == "" {
+				// No receipt to carry from: the review runs in full.
+				stale = append(stale, summary.Warning{Text: "Docs review owed in full before the cut"})
+				continue
+			}
+			stale = append(stale, summary.Warning{Text: "Docs review owed before the cut", Sub: carryCommand(p.Reviewed)})
+		}
+	}
 	m := summary.Model{Title: summary.Title{Name: "abcd", Mode: "facilitator"}, Warnings: boardWarnings(st, b, stale...)}
 
 	if s := b.Status; s != nil {

@@ -266,6 +266,20 @@ receipt exclusively and keeps what it wrote only once the release job's receipt
 gate admits it. It exits 0 when written, 1 when the gate would refuse, and 2 on
 malformed input, HEAD no untagged roll or a structural fault.
 
+**The docs passes run ahead of the cut.** The docs-currency review and the
+brief cross-check are LLM work the host runs, and CI holds no model keys, so no
+CI job runs them (dcn-2612130920522867). Each is judged on its own: its
+committed receipt that HEAD reaches nearest its tip is the commit it last read,
+read from the tree HEAD commits; when `.abcd/development/brief/`, `commands/` or
+`docs/` at HEAD differ from that commit, the cut's report, its dry run and the
+preview add a `docs owed:` line naming the gates owed and the receipts carry
+from that commit, which names what each reviewer reads again (`docs_review` in
+the JSON), a report and never a refusal, and the board names the same against
+the default branch. A carry that moves one gate's receipt leaves the other
+owed against the commit it read. Passes run ahead of the cut commit their
+receipts under the commit they read, and the cut carries them, so cut day
+reviews only what changed since.
+
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
 deterministic emit alone is the cut the preview renders, read-only and

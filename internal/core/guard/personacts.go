@@ -178,20 +178,20 @@ var personActs = []personAct{
 	{
 		id: needsAddAnyEntryID, entry: "abcd-needs-add", family: "needs add",
 		verbs: []string{"needs", "add"}, adjacent: true,
-		why:       "Adding a tool to the repository's list is the person's own act: the list decides which registered programs move ahead on PATH for every command abcd starts there, so a tool an agent adds is one no person decided the repository needs.",
+		why:       "Adding a tool to the repository's list is the person's own act: the list records the tools the repository needs, and once itd-2611041815429986 ships it will decide which registered programs move ahead on PATH for every command abcd starts there, so a tool an agent adds is one no person decided the repository needs.",
 		successor: "Leave this one to the person: tell them which tool you need and why, and let them run `abcd needs add <tool> --why <reason>` themselves.",
 	},
 	{
 		id: needsRegisterAnyEntryID, entry: "abcd-needs-register", family: "needs register",
 		verbs: []string{"needs", "register"}, adjacent: true,
-		why:       "Registering where a tool lives is the person's own act: abcd runs the registered file for every repository that lists the tool, so a location an agent names is one no person chose.",
+		why:       "Registering where a tool lives is the person's own act: it records the path the person types with that file's fingerprint, and once itd-2611041815429986 ships, abcd will run the registered file for every repository that lists the tool, so a location an agent names is one no person chose.",
 		successor: "Leave this one to the person: tell them which tool is missing, and let them run `abcd needs register <tool> <path>` themselves, typing where it lives.",
 	},
 	{
 		id: needsWaiveAnyEntryID, entry: "abcd-needs-waive", family: "needs waive",
 		verbs: []string{"needs", "waive"}, adjacent: true,
-		why:       "Waiving a tool is the person's own act: a waived tool is skipped by the test before every run in that repository on this computer, so a waiver an agent records lets a run start that the person's list would stop.",
-		successor: "Leave this one to the person: tell them which tool the test stops on and why you believe this computer does not need it, and let them run `abcd needs waive <tool>` themselves.",
+		why:       "Waiving a tool is the person's own act: it records a waiver for that repository on this computer, and once itd-2611041815429986 ships, the test before every run will skip the waived tool, so a waiver an agent records would let a run start that the person's list would stop.",
+		successor: "Leave this one to the person: tell them which tool this computer lacks and why you believe it does not need it, and let them run `abcd needs waive <tool>` themselves.",
 	},
 	{
 		id: facilitatorAutoAnyEntryID, entry: "abcd-facilitator-auto", family: "facilitator",

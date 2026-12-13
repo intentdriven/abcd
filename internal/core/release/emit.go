@@ -26,6 +26,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/lint"
+	"github.com/intentdriven/abcd/internal/core/reviews"
 	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/core/surface"
 )
@@ -198,6 +199,16 @@ type Cut struct {
 	// FidelityNote states that the docs review this cut stands on was saved for
 	// another commit with the same tree, "" where it names HEAD itself.
 	FidelityNote string `json:"fidelity_note,omitempty"`
+	// DocsReview says whether the docs-currency review and the brief-surface
+	// cross-check are owed on the tree being cut, gate by gate: the brief, the
+	// command pages or the public docs differ from what the gate's last
+	// committed receipt read (iss-2612130843507901, dcn-2612131008543286). Nil where no committed docs receipt arms the
+	// check. A report, never a refusal: the release job's receipt gate is
+	// what refuses a cut without them, and saying so here, ahead of the cut,
+	// lets the reviews run before cut day. DocsReviewError is why it could not
+	// be read, "" when it was.
+	DocsReview      *reviews.DocsReview `json:"docs_review,omitempty"`
+	DocsReviewError string              `json:"docs_review_error,omitempty"`
 	// TargetsError is why the intent store could not be read for the list,
 	// empty when it was. It is reported rather than raised: a report that
 	// failed the cut would make the one field ruled never to refuse a refusal.
@@ -352,6 +363,12 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	}
 	if armed && fidelity.Review != nil {
 		cut.FidelityNote = fidelity.Review.TreeNote()
+	}
+	switch d, err := reviews.DocsReviewOwed(root, "HEAD"); {
+	case err != nil:
+		cut.DocsReviewError = err.Error()
+	case d.Armed:
+		cut.DocsReview = &d
 	}
 	if armed && fidelity.Refuse {
 		cut.Refusals = append(cut.Refusals, Refusal{

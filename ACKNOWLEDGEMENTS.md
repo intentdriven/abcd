@@ -671,6 +671,14 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   Unicode 15.0.0 file, from which the merged Extended_Pictographic ranges of
   `internal/textwidth/pictographic.go` were read, and against which that
   table was checked range for range. It is not a dependency of abcd.
+- **virtualenv (the PyPA virtualenv developers, MIT,
+  <https://github.com/pypa/virtualenv>) and uv (Astral, MIT or Apache-2.0,
+  <https://github.com/astral-sh/uv>)** — every distinct bash activate
+  template virtualenv released from 20.38.0 to 21.17.5 and uv from 0.4.0 to
+  0.13.15, kept unfilled with their licences in
+  `internal/core/guard/stockactivate/`, against which the shell guard reads a
+  sourced activate script as the tool wrote it
+  (`internal/core/guard/sourced_stock.go`). Neither is a dependency of abcd.
 
 ## References & sources
 

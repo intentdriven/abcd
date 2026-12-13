@@ -168,9 +168,9 @@ next intent up in grey under ready, the model roles and the facilitator mode
 with where each is set, a count line for each thing waiting on someone (records
 that differ at peers, worktrees to clear, reports in the inbox, dependency bumps,
 findings owed) with the command that clears it, a short warning for each doubt
-(a review out of date, the facilitator mode or the readiness not read, no abcd
-record), the copy of abcd in use after the counts, and the build of the next
-intent up as the command to run:
+(a review out of date, a docs review owed before the cut, the facilitator mode
+or the readiness not read, no abcd record), the copy of abcd in use after the
+counts, and the build of the next intent up as the command to run:
 
       abcd facilitator
 
@@ -306,6 +306,25 @@ gated is, and how many pins this history no longer holds, and `--json` lists
 each receipt as a row. Relay the reviews marked `!` as reviews to re-run before
 they are trusted, and a receipt's count as how old that release is, not as work
 to do. The field is omitted when the tree holds no folder.
+
+**A docs review owed.** The docs-currency review and the brief cross-check are
+LLM work the host runs, so no CI job runs them; they run in the days before a
+cut instead of on cut day (dcn-2612130920522867). Each is judged on its own:
+the commit it last read is its committed receipt nearest the default branch's
+tip, read from the tree the branch commits. Once `.abcd/development/brief/`,
+`commands/` or `docs/` on the default branch differ from that commit, the
+reviews row adds a `docs review owed:` line marked `!` for each commit owed
+reviews read, naming the gates, the facilitator's summary warns `Docs review
+owed before the cut`, and `reviews.docs_review` in the JSON carries `ref`,
+`owed` and `gates`, each with `gate`, `reviewed`, `owed` and `merges` (the
+commits on the first-parent line since that touched those paths, for display).
+The command is `abcd launch receipts --carry <that commit>`: it names what each
+reviewer reads again and carries a receipt whose reads did not change
+(`/abcd:launch`, *Running the passes ahead of the cut*). Once one gate's
+receipt arms the check, a gate with no committed receipt the branch reaches is
+owed in full, against no commit and with no carry to run. A repository with no
+committed docs receipt is never told a review is owed, and `docs_review` is
+omitted.
 
 In a repository abcd manages the board ends with the Now / Next / Later block,
 the `status` object in the JSON (`now`, `next`, `later`, `order`), rendered as
