@@ -191,7 +191,11 @@ count, keeping its reservation until the merge and counting against the
 person's `reservation.max_live`. A lane owing only its withdrawal is not
 counted, and is still settled before another lane opens, since a drive drives
 the lane the move names and a new lane beside it would leave that pull
-request armed. A bundle's lane counts once.
+request armed. A bundle's lane counts once. The drain's line for a lane in
+work names three ways on: the step that drives it, the adoption of a pull
+request opened for it outside the loop (iss-2610261739363732), which takes the
+lane to its pull request so the drain opens the next one, and the discard that
+ends a lane to be given up.
 
 `drain.in_work_max` is the limit, a whole number from 1 to 10 and 1 by
 default, so a drain works one lane at a time as it always has. It is the

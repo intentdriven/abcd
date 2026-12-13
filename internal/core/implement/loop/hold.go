@@ -55,6 +55,11 @@ func holdLane(c Context, lane *Lane) (Outcome, error) {
 	before := HoldBeforePush
 	if ld := lane.Landing; ld != nil && ld.Pushed != "" {
 		before = HoldBeforeArm
+		if ld.Adopted {
+			// A pull request adopted from outside the loop (adopt.go) was never
+			// the loop's to arm or hold: its landing only waits for its merge.
+			return landStage(c, lane)
+		}
 		if ld.Merge != "" {
 			if ld.Armed {
 				if def, err := defaultBranch(c, *lane); err == nil && onOriginsTip(c, def, ld.Pushed) {

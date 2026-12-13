@@ -37,7 +37,8 @@ const noQueueRuleset = `{"bypass_actors":[],"conditions":{"ref_name":{"exclude":
 	`"enforcement":"active","name":"main protection","rules":[{"type":"deletion"},{"type":"non_fast_forward"}],"target":"branch"}` + "\n"
 
 // stubGH is a forge client that records every call in gh.log beside it and
-// answers from files there: pr.json (the open pull requests), body.md (the
+// answers from files there: pr.json (the open pull requests), adopt.json (a
+// pull request as `implement adopt` views it), body.md (the
 // body the forge holds), state (the pull request's state), mergeable.json (its
 // mergeability; MERGEABLE when absent), footer (a line the
 // "harness" appends to a body at creation), refuse-disarm (present, the forge
@@ -88,6 +89,7 @@ case "$1 $2" in
     echo "https://example.com/o/r/pull/7" ;;
   "pr view")
     case "$*" in
+      *isCrossRepository*) cat "$d/adopt.json" ;;
       *mergeable*) if [ -f "$d/mergeable.json" ]; then cat "$d/mergeable.json"; else echo '{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}'; fi ;;
       *state*) if [ -f "$d/state" ]; then cat "$d/state"; else echo OPEN; fi ;;
       *) cat "$d/body.md" ;;

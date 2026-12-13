@@ -1,7 +1,7 @@
 ---
 name: implement
 description: "Share one autonomous run between sessions and drive the implement loop: Writes nothing bare, only the run state its sub-verbs name; refuses an unknown sub-verb."
-argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|record|outage|heartbeat|stop] …"
+argument-hint: "[join|leave|mode|claim|release|check|log|report|load|status|step|resume|receipt|widen|adopt|record|outage|heartbeat|stop] …"
 block: agents
 user-invocable: false
 ---
@@ -211,15 +211,16 @@ Relay any `unparsed` lines; they are counted nowhere.
 
 `/abcd:build` starts a run of the implement loop in this checkout's local tier,
 `.abcd/.work.local/run/<run-id>/state.json`, separate from the shared run state
-above. Four sub-verbs drive it (`status`, `step`, `receipt` and `widen`), each
-reading the state first and writing it last, and a fifth, `record`, reads its
-record at the end:
+above. Five sub-verbs drive it (`status`, `step`, `receipt`, `widen` and
+`adopt`), each reading the state first and writing it last, and a sixth,
+`record`, reads its record at the end:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement status [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement step [--run <run-id>] [--release <lane-id> | --discard <lane-id> | --restart <lane-id> [--yielded <line>] | --preflight-failed <log>] [--accept-config-change] [--full] [--route <role>=runner:<name>[@<provider>/<model>]]... --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement receipt <path> [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement widen <path>... --lane <lane-id> [--run <run-id>] --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] --json
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement record [--run <run-id>] [--transcript <path>]... --json
 ```
 
@@ -351,6 +352,24 @@ nothing. Only the run's current lane widens, at its implement or validate
 stage, an issue's run or an intent's. Exit 3 means
 another copy holds a live reservation on one of the paths and nothing was
 pushed.
+
+`adopt` is for a lane whose work was finished outside the loop: by hand on the
+lane's branch, or from another branch built on it, with a pull request opened
+or already merged. Without it the run waits where the loop left it (for an
+implementer's receipt, or a preflight receipt at a head no one will push),
+and every `abcd drain` says to drive the lane. It asks the forge for the pull
+request `--pr` names and records it as the lane's landing only when it is
+this repository's, merges into the default branch, is open or merged, its head
+carries the lane's head, and that head holds the lane's work recorded: each
+issue an issue's lane carries resolved (or won't-fixed) there, or, in an
+intent's lane, the loop's own records commit. Anything else is refused, exit
+2, and the run is left as it was. Only the run's current lane adopts;
+`--lane` defaults to it. The lane then waits at its landing for the merge:
+the drain reads it at its pull request and opens its next lane, and `step`
+removes the lane's worktree and branch once the pull request has merged. The
+loop never arms, syncs or pushes to an adopted pull request; its merge is
+the person's, on the forge's own gates. To give a lane up instead, end it
+with `step --discard <lane-id>`.
 
 When the stage hands the lane to a role that `roles.<role>.runner` in
 `~/.abcd.noindex/config.json` routes to a command-line runner (`claude` or `opencode`,
@@ -2873,6 +2892,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - What usually follows:
     - `abcd implement status`, to see the loop's runs lane by lane.
     - `abcd implement join --session <id> --role <role>`, to join the shared run.
+- `abcd implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] [flags]`
+  - An example call is `abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001`.
+  - What usually follows:
+    - `abcd implement step`, once the adopted pull request has merged, to clean the lane up.
 - `abcd implement check <lane|release|review|audit|land> --session <id> [flags]`
   - An example call is `abcd implement check lane --session s-example`.
   - What usually follows:

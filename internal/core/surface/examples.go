@@ -163,6 +163,7 @@ var examples = map[string]string{
 	"abcd implement status":        "abcd implement status",
 	"abcd implement step":          "abcd implement step",
 	"abcd implement stop":          "abcd implement stop",
+	"abcd implement adopt":         "abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001",
 	"abcd implement widen":         "abcd implement widen internal/widget/b.go --lane lane-1 --run run-2609010000000001",
 
 	"abcd inbox":         "abcd inbox",

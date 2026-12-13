@@ -388,10 +388,12 @@ func finishMerged(repoRoot string, lanes []DrainLane, now time.Time, o Options, 
 		}
 		if !on {
 			p := read[run.RunID]
-			if p.State == ParkedConflicting && syncable(repoRoot, tracking, lane.Landing.Pushed) {
+			if p.State == ParkedConflicting && !lane.Landing.Adopted && syncable(repoRoot, tracking, lane.Landing.Pushed) {
 				// A conflict confined to declared generated files, or one
 				// this checkout cannot reproduce, goes back through the
 				// lane's sync (sync.go, step 13): the run's own step takes it.
+				// A pull request adopted from outside the loop (adopt.go) is
+				// the person's to sync, never the loop's.
 				note, moved, err := resyncParked(repoRoot, run.RunID, now, save)
 				if err != nil {
 					return nil, nil, err
