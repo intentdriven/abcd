@@ -382,8 +382,15 @@ func lineSetsCdableVars(segs []segment) bool {
 // redirection other than to /dev/null or between descriptors, a word the
 // text does not fix at a command's place, any other command (alias, trap,
 // read, autoload, setopt, emulate, print, let, a loop, a source among them)
-// and any form the tokenizer marks unread can.
+// and any form the tokenizer marks unread can. An activate script uv or
+// virtualenv writes, as the tool wrote it (stockActivate), cannot, and sets
+// PATH.
 func sourcedTextCanCd(text string) (can, setsPath bool) {
+	if stockActivate(text) {
+		// An activate script uv or virtualenv writes, as written: it sets
+		// PATH and nothing the shell moves by (sourced_stock.go).
+		return false, true
+	}
 	if sourcedTextShapes(text) {
 		return true, false
 	}
@@ -436,9 +443,10 @@ func sourcedTextCanCd(text string) (can, setsPath bool) {
 
 // sourcedFunctions is the functions a sourced file may define, measured
 // from the files a line sources in practice: python's venv activate script
-// defines deactivate, and conda's activate.d hooks define none. A file that
-// defines any other name can stand it for a command the line or the file
-// runs (trap, read, alias, emulate, pwd, mktemp), so it can cd.
+// defines deactivate, and conda's activate.d hooks define none (uv's and
+// virtualenv's, which define pydoc too, are read whole by stockActivate). A
+// file that defines any other name can stand it for a command the line or
+// the file runs (trap, read, alias, emulate, pwd, mktemp), so it can cd.
 var sourcedFunctions = map[string]bool{"deactivate": true}
 
 // dotenvText reports whether text is a `.env` file: every command a plain
