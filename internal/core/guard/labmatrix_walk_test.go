@@ -86,20 +86,16 @@ func TestAWriteThroughAValueIsReadByTheBytesItSpells(t *testing.T) {
 // case arm, repeated hundreds of times, leads no deeper than the walk follows,
 // so the line is read in a time that grows with its length, where each cd
 // made every directory deeper and the reading grew faster than the line. The
-// line of 640 arms costs a small multiple of the same line with each cd
+// line of 960 arms costs a small multiple of the same line with each cd
 // spelled ls: about twice as much, three to four times under -race, where
-// following every directory down costs six to twenty times as much. Each
+// following every directory down costs nine to thirty times as much. Each
 // line is timed in rounds and the fastest run of each kept, so a loaded
 // machine slows both alike and a pause in one run does not count; the
 // fastest run must also end within a ceiling a slow runner under -race
 // clears.
 func TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes(t *testing.T) {
 	reg, _, _ := labWithState(t)
-	const arms = 640
-	bound, ceiling := 4.0, 30*time.Second
-	if raceEnabled {
-		bound = 7.0
-	}
+	const arms, bound, ceiling = 960, 6.0, time.Minute
 	line := func(arm string) string {
 		var b strings.Builder
 		for i := 0; i < arms; i++ {
