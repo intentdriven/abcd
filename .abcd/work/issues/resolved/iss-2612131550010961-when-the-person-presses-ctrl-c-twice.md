@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/remoteid.go"
 remedy: "Treat a git child that died of the person's own interrupt, or any refusal raised after a stop was asked, as the stop itself: end with the stopped line alone and record the state as stopped by the person, never refused; and while a stop is pending, say the drive is finishing its current step, naming it, until it ends."
+resolution: "A start the person stops ends stopped: a git the start runs that died of an interrupt or a termination, or a refusal once the stop was asked, is the stop; the stop notice names the step the drive finishes first"
+impact: fix
+resolved_by:
+  commit: "658e487725513065dbce60f475666fdf7d80142c"
 ---
 
 When the person presses Ctrl-C twice while abcd drain --drive is still starting, the second interrupt reaches the git ls-remote the drive runs to compare the checkout's hooks with origin, and the drive reads git's death as its own failure: after it has printed that it stopped and took nothing, it adds a refusal saying the drive cannot start because it could not ask origin for its default branch's tip (git ls-remote: signal: interrupt), with a remedy to settle what git reports, and the drive's state file records the end as refused, needing a look. Nothing was wrong with origin; the person stopped the drive. The first interrupt also says only that the drive is stopping, with nothing telling the person it is still finishing its current step.
