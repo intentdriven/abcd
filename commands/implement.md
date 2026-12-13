@@ -2136,7 +2136,7 @@ too, and the check never fails for either. It reads the memory pressure too
 
 `make preflight` gates itself: it waits at `implement load --wait` once, as one
 whole run, before any of its stages (a records-only change takes a shorter
-rule that waits at no gate), so run it plain, with no wrapper and no
+rule whose tests wait only at the narrow gate), so run it plain, with no wrapper and no
 waiter loop of your own. Beside that wait it runs `make precheck`'s audit
 tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
@@ -2502,7 +2502,7 @@ The command is `go` by that exact name, with no shell in between: `go test` (or 
 -C <dir> test`), at most three packages named outright (`./internal/foo`, `.`, or a
 path that still holds a slash once cleaned, never a `...` wildcard or a bare word
 such as `all`), and no flag but `-v`, `-short`, `-failfast`, `-json`, `-trimpath`,
-`-run`, `-skip`, `-timeout` and `-count=1`. Three is a change's usual reach: its package,
+`-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. Three is a change's usual reach: its package,
 the caller that exercises it and the surface over that. Everything else is a whole
 run: `make`, `sh -c`, a wildcard, a repeat count, and `-race`, whatever its size, so
 race runs stay where the rule that keeps race stages apart can see them. A mark on

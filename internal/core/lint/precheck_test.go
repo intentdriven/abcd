@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
 // `make precheck` is the minutes-long pass a lane runs before it queues a
@@ -102,13 +104,81 @@ func TestPrecheckRunsTheAuditTests(t *testing.T) {
 	for _, want := range []string{
 		"go build ./...",
 		"go vet ./...",
-		"go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)",
-		"go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)",
-		"go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)",
+		"go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'",
 	} {
 		if !strings.Contains(recipe, want) {
 			t.Errorf("the precheck recipe does not run %q:\n%s", want, recipe)
 		}
+	}
+}
+
+// precheckGate is the prefix a precheck prerequisite's go test line takes, and
+// gatedPrecheckGate the value precheck gives it: one run through the narrow load
+// gate, by cmd/precheck-audits.
+const (
+	precheckGate      = "$(PRECHECK_GATE) "
+	gatedPrecheckGate = "precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --"
+)
+
+// TestPrecheckRunsNoTestOutsideTheNarrowGate (iss-2612131723222298): every go
+// test make precheck runs, in its own recipe and in each prerequisite's, waits at
+// the load gate's narrow admission. On 13 December several prechecks ran beside a
+// gated preflight with the one-minute load at 238 on sixteen cores, and the gate
+// could only name them. So the recipe runs its tests through cmd/precheck-audits
+// -gated alone, a prerequisite's go test line carries the gate's prefix, which
+// precheck fills, and each such line is one the narrow gate reads as narrow, so it
+// never falls back to a whole run queued behind preflights.
+func TestPrecheckRunsNoTestOutsideTheNarrowGate(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	makefile := readRepoFile(t, root, "Makefile")
+	if !slices.Contains(strings.Split(makefile, "\n"), gatedPrecheckGate) {
+		t.Errorf("the Makefile does not give precheck's prerequisites the narrow gate: no line %q", gatedPrecheckGate)
+	}
+	recipe, ok := makeRecipe(makefile, "precheck")
+	if !ok {
+		t.Fatal("Makefile declares no `precheck:` recipe")
+	}
+	audits := 0
+	for _, l := range strings.Split(recipe, "\n") {
+		l = strings.TrimLeft(strings.TrimSpace(l), "@-")
+		if strings.Contains(l, "go test") {
+			t.Errorf("the precheck recipe runs a go test outside the narrow gate: %s", l)
+		}
+		if strings.HasPrefix(l, "go run ./cmd/precheck-audits") {
+			audits++
+			if !strings.Contains(l, " -gated ") {
+				t.Errorf("the precheck recipe runs cmd/precheck-audits without -gated, so its runs skip the narrow gate: %s", l)
+			}
+		}
+	}
+	if audits == 0 {
+		t.Errorf("the precheck recipe runs no gated test line:\n%s", recipe)
+	}
+	gated := 0
+	for _, target := range precheckPrereqs(t, root) {
+		recipe, ok := makeRecipe(makefile, target)
+		if !ok {
+			continue
+		}
+		for _, l := range strings.Split(recipe, "\n") {
+			l = strings.TrimLeft(strings.TrimSpace(l), "@-")
+			if !strings.Contains(l, "go test") {
+				continue
+			}
+			rest, ok := strings.CutPrefix(l, precheckGate)
+			if !ok {
+				t.Errorf("precheck's prerequisite %s runs a go test outside the narrow gate: %s", target, l)
+				continue
+			}
+			gated++
+			words := strings.Fields(strings.ReplaceAll(rest, "$(EVAL_TIMEOUT)", "20m"))
+			if !machineload.IsNarrowCommand(words) {
+				t.Errorf("precheck's prerequisite %s runs %q, which the narrow gate does not read as narrow, so it would queue behind whole preflights", target, rest)
+			}
+		}
+	}
+	if gated == 0 {
+		t.Error("no prerequisite of precheck runs a gated go test; the parser or the recipes changed shape")
 	}
 }
 

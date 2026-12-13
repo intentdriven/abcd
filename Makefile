@@ -62,8 +62,15 @@ ifeq ($(strip $(EVAL_TIMEOUT)),)
 override EVAL_TIMEOUT := 20m
 endif
 
+# PRECHECK_GATE is empty here, so CI's eval jobs, a plain `make smoke` and
+# preflight's stages, which run inside the turn the load gate gave the whole run,
+# run each lane as written. make precheck and the records-only preflight fill it
+# (below, beside the precheck rule), so there the lane waits at the load gate's
+# narrow admission as one go test of one package (iss-2612131723222298).
+PRECHECK_GATE ?=
+
 smoke:
-	go test -tags smoke -count=1 -timeout $(EVAL_TIMEOUT) ./evals/...
+	$(PRECHECK_GATE) go test -tags smoke -count=1 -timeout $(EVAL_TIMEOUT) ./evals
 
 # The cold-reading evals alone (evals/coldreading_*_test.go): the read-block eval
 # that falsifies the assembler's blindfold by planting sentinel warm content in a
@@ -89,7 +96,7 @@ smoke:
 # second cold-reading eval joins the lane by carrying that constraint, with no
 # edit to this target or to the workflow.
 evals-cold-reading:
-	go test -tags coldreading -count=1 -timeout $(EVAL_TIMEOUT) ./evals/...
+	$(PRECHECK_GATE) go test -tags coldreading -count=1 -timeout $(EVAL_TIMEOUT) ./evals
 
 # Format gate, resolved through the toolchain go.mod declares
 # (iss-2609081953452204). Not `gofmt` off PATH: gofmt's rules move between
@@ -365,7 +372,9 @@ endif
 # its tests. `make preflight PREFLIGHT_RECORDS_ONLY=` takes the full rule
 # whatever the change. TestPreflightRecordsRuleRunsPrechecksTests holds the
 # second rule's gates to every gate the full run runs (preflight-stages's) and
-# its test lines to precheck's. The records rule waits at no load gate.
+# its test lines to precheck's. The records rule waits at no whole-run gate:
+# its test lines, precheck's, and its eval lanes wait at the narrow gate, as
+# precheck's do.
 ifneq ($(filter preflight,$(MAKECMDGOALS)),)
 PREFLIGHT_RECORDS_ONLY := $(if $(PREFLIGHT_FRESH),,$(shell scripts/records-only.sh >/dev/null 2>&1 && echo yes))
 endif
@@ -598,9 +607,7 @@ preflight: load-check fmt-check lint-reviews lint-issues record-lint issue-drift
 	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; CI's unit lane still runs every test"
 	go build ./...
 	go vet ./...
-	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
-	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'
 	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
 endif
 
@@ -631,8 +638,19 @@ endif
 # the whole command tree, or named Test...AreThe..., is one the pattern must
 # match, and cmd/precheck-audits's TestPrecheckRunsEveryCommandTreeAudit fails
 # on one it misses. It skips
-# the full unit and race stages, needs no load gate, mints no receipt and replaces
-# no preflight: a pass says only that what it ran passes.
+# the full unit and race stages, mints no receipt and replaces no preflight: a
+# pass says only that what it ran passes. It waits in no preflight's queue, but
+# every go test it runs waits at the load gate's narrow admission
+# (iss-2612131723222298): its test lines are cmd/precheck-audits -gated, which
+# runs them as preflight's early audits are run, narrow runs of at most three
+# packages, one at a time, with the tests the change touches added; and its two
+# eval lanes take PRECHECK_GATE, the same command's one-run form. The gate's wait is
+# the one preflight's audits take (twelve hours), and a run it ends without go
+# test's verdict, a timeout or a refusal, fails precheck naming the gate, never
+# skips the line. Several prechecks at once, beside a preflight, once held the
+# one-minute load at 238 on sixteen cores; the gate could only name them.
+# TestPrecheckRunsNoTestOutsideTheNarrowGate holds every go test line of the
+# recipe and its prerequisites to the gate.
 # TestPrecheckRunsEveryPreflightGateButTheLoadCheck holds its gates to preflight's
 # and TestPrecheckRunsTheAuditTests its test lines to what this says. What the
 # three lines choose checks itself (iss-2611232155463657):
@@ -648,11 +666,16 @@ PRECHECK_AUDIT_TESTS := Surface|Page|Brief|Parity|Reference|Snapshot|Appendix|Ap
 precheck: fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	go build ./...
 	go vet ./...
-	go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)
-	go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)
-	go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)
+	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'
 
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
+
+# The eval lanes' gate (PRECHECK_GATE, above smoke) for precheck and for the
+# records-only preflight, which runs precheck's lines. A target's variable reaches
+# its prerequisites and not the make the full preflight rule's gate starts, which
+# reads the Makefile afresh, so the full rule's eval lanes, inside its turn, are
+# left as written.
+precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --
 
 # The push receipt (iss-2608290810036869, iss-2608210738378295). The pre-push hook
 # never runs this target: git opens a push's connection before it runs the hook,

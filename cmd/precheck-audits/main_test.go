@@ -427,24 +427,6 @@ func TestPreflightPlanRunsPrechecksLinesNarrowly(t *testing.T) {
 	}
 }
 
-// lockedBuffer is a buffer two goroutines can write.
-type lockedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *lockedBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *lockedBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
-
 // markOnLine is a lockedBuffer that creates the file mark once a write
 // carrying line has been kept, so a command can wait for what was printed.
 type markOnLine struct {
@@ -943,5 +925,148 @@ func TestTheGatesOwnGoRunCarriesTheMovedFlags(t *testing.T) {
 	at = slices.Index(got, "./cmd/abcd")
 	if at < 0 || slices.Contains(got[:at], "-count=1") || !slices.Contains(got[at:], "-count=1") {
 		t.Fatalf("the gate's go run %q carries a test-only flag, or the go test lost it", got)
+	}
+}
+
+// TestPrecheckPlanRunsEveryLineNarrowly (iss-2612131723222298): make
+// precheck's own test lines run as narrow runs, as preflight's early audits do:
+// the whole packages in full, the named packages by pattern, and what
+// precheckSelection chooses everywhere else, each of its tests matched by its
+// run's -run, every run one the narrow gate admits.
+func TestPrecheckPlanRunsEveryLineNarrowly(t *testing.T) {
+	root := filepath.Join("..", "..")
+	whole, named, pattern := precheckLists(t)
+	long := strings.Fields(makefileList(t, "PRECHECK_LONG_PACKAGES"))
+	plan, _, err := precheckPlan(root, whole, named, pattern, long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen, _, err := precheckSelection(root, append(slices.Clone(whole), named...), long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var full, byPattern, selected []string
+	for _, r := range plan {
+		cmd := r.goTest()
+		if !machineload.IsNarrowCommand(cmd) || len(r.packages) > machineload.MaxNarrowPackages {
+			t.Errorf("%q is not a narrow run", cmd)
+		}
+		switch r.run {
+		case "":
+			full = append(full, r.packages...)
+		case pattern:
+			byPattern = append(byPattern, r.packages...)
+		default:
+			re := regexp.MustCompile(r.run)
+			for _, pkg := range r.packages {
+				selected = append(selected, pkg)
+				for _, name := range chosen.byPackage[pkg] {
+					if !re.MatchString(name) {
+						t.Errorf("the run over %v does not run %s's %s", r.packages, pkg, name)
+					}
+				}
+			}
+		}
+	}
+	if !slices.Equal(full, whole) || !slices.Equal(byPattern, named) || !slices.Equal(selected, chosen.packages) {
+		t.Fatalf("the plan runs in full %v, by pattern %v and by selection %v;\nwant %v, %v and %v", full, byPattern, selected, whole, named, chosen.packages)
+	}
+	if _, _, err := precheckPlan(root, whole, named, pattern, []string{"internal/x"}); err == nil {
+		t.Error("a -long package not starting ./ was not refused")
+	}
+}
+
+// TestNoTestRunsOutsideTheGate: with neither -gated nor a command beside it,
+// precheck-audits refuses rather than run go test ungated, and the one-run form
+// refuses a go test the narrow gate would read as a whole run, which would wait
+// behind every preflight.
+func TestNoTestRunsOutsideTheGate(t *testing.T) {
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"-long", "./internal/x", "./internal/y"}, &out, &out); code != 2 {
+		t.Errorf("an ungated run exited %d, want 2:\n%s", code, out.String())
+	}
+	for _, argv := range [][]string{
+		{"go", "test", "./..."},
+		{"go", "test", "-race", "./a"},
+		{"go", "test", "./a", "./b", "./c", "./d"},
+		{"go", "vet", "./a"},
+		{"sh", "-c", "go test ./a"},
+	} {
+		out.Reset()
+		if code := run(context.Background(), append([]string{"-gated", "--"}, argv...), &out, &out); code != 2 {
+			t.Errorf("-gated -- %q exited %d, want 2:\n%s", argv, code, out.String())
+		}
+	}
+	lane := []string{"go", "test", "-tags", "smoke", "-count=1", "-timeout", "20m", "./evals"}
+	r, err := verbatimRun(lane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.goTest(); !slices.Equal(got, lane) {
+		t.Errorf("the eval lane runs as %q, want %q", got, lane)
+	}
+}
+
+// TestAGateThatEndsARunFailsPrecheck: a run the gate ends without go test's
+// verdict (its timeout, a refusal) fails precheck, naming the gate and the line,
+// and no later run starts: a test line is never skipped quietly.
+func TestAGateThatEndsARunFailsPrecheck(t *testing.T) {
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	started := 0
+	gate := func(auditRun) []string {
+		started++
+		return sh(`echo 'LOAD GATE TIMED OUT after 12h0m0s'; exit 1`, "")
+	}
+	var out bytes.Buffer
+	code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags})
+	if code == 0 || started != 1 {
+		t.Fatalf("exit %d after %d runs, want a failure after the first:\n%s", code, started, out.String())
+	}
+	if s := out.String(); !strings.Contains(s, "LOAD GATE TIMED OUT") || !strings.Contains(s, "FAILED: the narrow load gate did not run go test -timeout 20m ./a") {
+		t.Fatalf("the gate's reason and the line it did not run are not said:\n%s", s)
+	}
+}
+
+// TestAFailingGatedRunStopsPrecheck: go test's own failure is precheck's exit,
+// and no later run starts.
+func TestAFailingGatedRunStopsPrecheck(t *testing.T) {
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	started := 0
+	gate := func(auditRun) []string {
+		started++
+		return sh(`printf -- '--- FAIL: TestX (0.00s)\nFAIL\n'; exit 1`, "")
+	}
+	var out bytes.Buffer
+	code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags})
+	if code != 1 || started != 1 {
+		t.Fatalf("exit %d after %d runs, want 1 after the first:\n%s", code, started, out.String())
+	}
+	if !strings.Contains(out.String(), "FAILED: go test -timeout 20m ./a") {
+		t.Fatalf("the failing line is not named:\n%s", out.String())
+	}
+}
+
+// TestGatedRunsPassOneAfterAnother: every run passing is precheck passing.
+func TestGatedRunsPassOneAfterAnother(t *testing.T) {
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	gate := func(auditRun) []string { return sh(`echo 'narrow gate open after 1s'`, "") }
+	var out bytes.Buffer
+	if code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags}); code != 0 {
+		t.Fatalf("exit %d, want 0:\n%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "passed 2 of 2: go test -timeout 20m ./b") {
+		t.Fatalf("the passes are not said:\n%s", out.String())
+	}
+}
+
+// TestAGoFlagsNoNarrowRunCarriesFailsPrecheck: under GOFLAGS no narrow run may
+// carry, every run would wait as a whole run, so none starts and precheck fails.
+func TestAGoFlagsNoNarrowRunCarriesFailsPrecheck(t *testing.T) {
+	gate := func(auditRun) []string { t.Error("a run started"); return sh("exit 0", "") }
+	var out bytes.Buffer
+	code := gated(context.Background(), []auditRun{{packages: []string{"./a"}}}, &out,
+		besideOptions{gate: gate, goFlags: func([]string) (string, error) { return "-race", nil }})
+	if code == 0 || !strings.Contains(out.String(), "FAILED: ") {
+		t.Fatalf("exit %d, want a named failure:\n%s", code, out.String())
 	}
 }
