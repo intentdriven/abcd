@@ -777,16 +777,21 @@ const precheckSequenceEnv = "ABCD_PRECHECK_SEQUENCE"
 var sequenceShape = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 
 // sequenceFor is the gated sequence's token: make's, from env, when it set one,
-// so every command of one precheck shares it, or a fresh one. A set token not
-// of the gate's shape is an error, never quietly replaced.
+// so every command of one precheck shares it, or a fresh one when the variable
+// is absent. A set token not of the gate's shape is an error, never quietly
+// replaced, and so is a set but empty one: make exports the variable whatever
+// its draw printed, so empty is a draw that failed.
 func sequenceFor(env []string) (string, error) {
-	token := ""
+	token, set := "", false
 	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, precheckSequenceEnv+"="); ok {
-			token = v
+			token, set = v, true
 		}
 	}
-	if token == "" {
+	if set && token == "" {
+		return "", fmt.Errorf("%s is set but empty: make's draw of the precheck's sequence printed nothing, so no run can share it", precheckSequenceEnv)
+	}
+	if !set {
 		t, err := sequenceToken()
 		if err != nil {
 			return "", fmt.Errorf("no sequence token could be drawn: %v", err)

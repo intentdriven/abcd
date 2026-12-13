@@ -1123,6 +1123,20 @@ func TestOnePrecheckSharesOneSequenceAcrossItsCommands(t *testing.T) {
 	}
 }
 
+// TestAnEmptyPrecheckSequenceFailsPrecheck: make exports the variable even when
+// its draw printed nothing, so a set but empty value is a failed draw, and it
+// fails precheck before any run rather than leaving each command to draw its
+// own and the precheck to stand aside three times over.
+func TestAnEmptyPrecheckSequenceFailsPrecheck(t *testing.T) {
+	gate := func(auditRun) []string { t.Error("a run started after an empty draw"); return sh("exit 0", "") }
+	var out bytes.Buffer
+	env := []string{"PATH=" + os.Getenv("PATH"), precheckSequenceEnv + "="}
+	plan := []auditRun{{packages: []string{"./a"}}}
+	if code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags, env: env}); code == 0 || !strings.Contains(out.String(), "FAILED: ") || !strings.Contains(out.String(), precheckSequenceEnv) {
+		t.Fatalf("exit %d, want a failure naming %s:\n%s", code, precheckSequenceEnv, out.String())
+	}
+}
+
 // TestAGoFlagsNoNarrowRunCarriesFailsPrecheck: under GOFLAGS no narrow run may
 // carry, every run would wait as a whole run, so none starts and precheck fails.
 func TestAGoFlagsNoNarrowRunCarriesFailsPrecheck(t *testing.T) {
