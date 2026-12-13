@@ -377,12 +377,13 @@ recorded it with `--approve` (below). Then:
   `--record-review` first, or the branch pushed unarmed with `--no-enqueue`.
   A head `origin` already holds or the forge already lists the pull request
   at, a branch whose own pull requests all merge into another branch than
-  the default (whose merge is left to a person), a head that changes the `facilitator.mode` line (judged
-  under the merge method the ruleset names, as the enqueue step judges it),
-  receipts that cannot be read, and a run from a drive lane's worktree are
-  passed on to the enqueue step, which decides as above. A person's own
-  global `auto` is asked at the enqueue step only, since
-  whether the pull request is theirs is known only there.
+  the default (whose merge is left to a person; a listing that fills its
+  page of 20 is not taken as all of them), a head that changes the
+  `facilitator.mode` line (judged under the merge method the ruleset names,
+  as the enqueue step judges it), receipts that cannot be read, and a run
+  from a drive lane's worktree are passed on to the enqueue step, which
+  decides as above. A person's own global `auto` is asked at the enqueue
+  step only, since whether the pull request is theirs is known only there.
 - **Your own global `auto`** (the repository commits no mode) arms only a pull
   request the forge account abcd runs as opened. Anyone else's is judged as
   `human` judges it: it waits for an approval of its head, or for its author to

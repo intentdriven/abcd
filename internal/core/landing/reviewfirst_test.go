@@ -1,6 +1,7 @@
 package landing
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,6 +133,22 @@ func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
 		if s := step(t, res, "enqueue"); s.Status != StatusLeft || !strings.Contains(s.Note, "merges into release/y") {
 			t.Fatalf("enqueue step %+v", s)
 		}
+	})
+	t.Run("a full page of pull requests into other branches", func(t *testing.T) {
+		// One into the default branch may lie past the page, so a full
+		// page does not pass the head on.
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		old := f.repo.Git("rev-parse", "main")
+		var rows []string
+		for i := 0; i < maxListedPRs; i++ {
+			rows = append(rows, fmt.Sprintf(`{"number":%d,"url":"https://example.com/o/r/pull/%d","isCrossRepository":false,"headRefOid":"%s","baseRefName":"release/%d"}`, 10+i, 10+i, old, i))
+		}
+		f.forge.prs = "[" + strings.Join(rows, ",") + "]"
+		_, err := f.land(f.options())
+		if len(f.pushes()) != 0 || f.onOrigin("feat/x") != "" {
+			t.Fatalf("pushes %v (err %v): the unreviewed head reached origin", f.pushes(), err)
+		}
+		wantRefusal(t, err, "abcd land --record-review")
 	})
 	t.Run("one pull request into another branch beside one into the default", func(t *testing.T) {
 		// The one into the default branch is armed through the gate, so

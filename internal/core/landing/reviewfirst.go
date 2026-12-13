@@ -87,7 +87,8 @@ func reviewBeforePush(res *Result, o Options, dir, tracking string) error {
 // default, whose merge the enqueue step leaves to a person without asking the
 // gate: either way the withdraw and enqueue steps decide as before. One own
 // pull request into the default branch keeps the head asked for its pair,
-// whatever the others' bases. A listing that cannot be read reads as no.
+// whatever the others' bases. A listing that cannot be read, or that fills
+// its page, reads as no.
 func forgeHoldsHead(res *Result, o Options, dir string) bool {
 	out, err := forge(o, dir, openPRArgs(res.Branch)...)
 	if err != nil {
@@ -95,6 +96,11 @@ func forgeHoldsHead(res *Result, o Options, dir string) bool {
 	}
 	var listed []openPR
 	if json.Unmarshal([]byte(out), &listed) != nil {
+		return false
+	}
+	// The listing is capped at maxListedPRs: a full page may leave one into
+	// the default branch off it, so it reads as unread.
+	if len(listed) >= maxListedPRs {
 		return false
 	}
 	own, elsewhere := 0, 0
