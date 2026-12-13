@@ -950,10 +950,13 @@ to quit now`), or, in the middle of a step the drive finishes first, two short l
 naming it (`stopping once it finishes the live check`, then `press Ctrl-C again to quit
 now`), and the end below it says nothing started; after it, two short lines
 (`stopping after each agent's call; the end says what is kept`, then `press Ctrl-C again
-to quit now`). A start the person stops ends stopped, never refused: where the
-interrupt reaches a git the start runs and git dies of it, or the start is refused once
-the stop now is asked, the drive ends on the stop alone. A fast-forward of the checkout
-that the stop cut short stays refused, since it leaves the checkout part-way.
+to quit now`). A start the person stops ends stopped, never refused, and records its
+end as stopped: where the interrupt reaches a git the start runs and git dies of it, or
+the start is refused once the stop now is asked, the drive ends on the stop alone, and
+where the start had already fast-forwarded the checkout, the end names the tip it moved
+to. A git killed by a signal with no stop behind it (none asked within two seconds) is
+refused, naming the signal. A fast-forward of the checkout that the stop cut short stays
+refused, since it leaves the checkout part-way.
 Where the stop cannot be applied to a run, such as one whose file states another version
 and that the drive could not claim, the drive releases nothing of it: the run keeps its
 reservation, left to lapse at its lease unless a live driver renews it (where only some
