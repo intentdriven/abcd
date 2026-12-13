@@ -24,6 +24,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -981,8 +982,8 @@ wait:
 		if code := exit.ExitCode(); code > 0 {
 			return code, nil
 		}
-		if sig, ok := signalledBy(exit.ProcessState); ok {
-			return 128 + sig, nil
+		if sig, ok := procgroup.Signalled(exit.ProcessState); ok {
+			return 128 + int(sig), nil
 		}
 		return 1, nil
 	default:
