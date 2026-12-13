@@ -57,8 +57,8 @@ type Refusal struct {
 	// the person settles before anything else (startStopped, KeptOverStop).
 	keptOverStop bool
 	// interrupted marks a refusal of the drive's start whose git died of an
-	// interrupt or a termination, which is the stop where the drive recorded
-	// one (startStopped).
+	// interrupt, a termination or a hang-up, which is the stop where the drive
+	// recorded one or heard the signal (startStopped).
 	interrupted bool
 	// work marks an implementer's receipt refused for the work it reports: it
 	// names this run, this lane and this branch in the schema this abcd reads,

@@ -1984,9 +1984,9 @@ var startStopWait = 2 * time.Second
 // startStopped is how a start that failed with err ends where the person
 // stopped it, "" where it did not (iss-2612131550010961). A start refused once
 // a stop now was asked (stopAsked) is the stop, never a refusal. A git of the
-// start's that died of an interrupt or a termination (procgroup.Interrupted,
-// or a refusal marked interrupted) is the stop only where the drive has a stop
-// to show for it: the terminal's signal reaches git and abcd together, so the
+// start's that died of an interrupt, a termination or a hang-up
+// (procgroup.Interrupted, or a refusal marked interrupted) is the stop only
+// where the drive has a stop to show for it: the terminal's signal reaches git and abcd together, so the
 // start waits startStopWait for the stop now, the stop after the lane or the
 // context's end to be recorded, or for the drive's own signal handling to
 // have heard a signal in that window (awaitStop: an interrupt where keys are

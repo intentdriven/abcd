@@ -1304,8 +1304,11 @@ with a stop recorded behind it within two seconds, or a signal the drive's own h
 received in that window (`SignalHeard`, which covers the Ctrl-C that only opens the stop
 question where keys are read), is the stop (`startStopped`), short of a refusal kept over
 the stop (`KeptOverStop`: a fast-forward left part-way, a held setting changed just before
-it), which a resuming drive also says as the refusal, without going back; the end names a
-fast-forward the start had made. A signal no stop stands behind is refused. It leaves the drive's context live, so the agent in a call finishes that call
+it), which a resuming drive also says as the refusal, neither trying the start again nor
+going back, a signal its handling heard counting as the stop there too, and naming how to
+go back only where an update moved it; the end names a fast-forward the start had made.
+The drive's end waits for the stop's notice (a second at most), so the notice stands
+above it. A signal no stop stands behind is refused. It leaves the drive's context live, so the agent in a call finishes that call
 and its receipt is recorded; the run then takes the stop in its order, saving the lane's
 uncommitted work aside and releasing its reservation and claims so a peer may take the
 issue up, leaves the lane on its branch, and names the run, the lane and the command that

@@ -958,8 +958,10 @@ to. An interrupt, a termination or a hang-up the drive itself received counts as
 stop even where keys are read and Ctrl-C only opened the stop question. A git killed by
 a signal with no stop behind it (none asked or received within two seconds) is refused,
 naming the signal. A fast-forward of the checkout that the stop cut short, or a held
-setting found changed just before it, stays refused, on a drive going on after a release
-too, since the person settles it first; nothing goes back on its own.
+setting found changed just before it, stays refused, since the person settles it first.
+On a drive going on after a release, a stop asked or a signal the drive received during
+such a start is the stop all the same: the start is not tried again and nothing goes
+back on its own; where an update moved the drive, the refusal says how to go back.
 Where the stop cannot be applied to a run, such as one whose file states another version
 and that the drive could not claim, the drive releases nothing of it: the run keeps its
 reservation, left to lapse at its lease unless a live driver renews it (where only some

@@ -1276,7 +1276,7 @@ func fetchUnheldTip(repoRoot, branch, tip string) (bool, error) {
 }
 
 // signalledRefusal is the start's refusal of what, a git that err says died of
-// an interrupt or a termination no stop of the drive's stood behind
+// an interrupt, a termination or a hang-up no stop of the drive's stood behind
 // (startStopped, which takes it as the stop where one did).
 func signalledRefusal(what string, err error) *Refusal {
 	r := refuse(StageDrain, "", "",
