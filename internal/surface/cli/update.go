@@ -141,13 +141,14 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"and each copy drawn as it stands. Without a yes the command is printed.\n" +
 			"For a copy from abcd's marketplace the host's own marketplace update runs\n" +
 			"first, once, so the host reads the catalogue as it stands; if it fails,\n" +
-			"that copy is left as it is and the receipt says why. Before any host\n" +
-			"command runs for a binary already at the release, or for a named release,\n" +
-			"the plugin catalogue is read: while it does not name the release, no host\n" +
-			"command runs and the hold is drawn instead. The host's plugin update\n" +
-			"installs only the release the catalogue names, so for a way back, or a\n" +
-			"named release the catalogue has moved past, no host command is planned:\n" +
-			"each copy is drawn in words, staying where it is.\n" +
+			"that copy is left as it is and the receipt says why. Before a copy from\n" +
+			"abcd's marketplace is levelled, by a host command or in words, for a binary\n" +
+			"already at the release or for a named release, the plugin catalogue is\n" +
+			"read: while it does not name the release, no host command runs and the\n" +
+			"hold is drawn instead. The host's plugin update installs only the release\n" +
+			"the catalogue names, so for a way back, or a named release the catalogue\n" +
+			"has moved past, no host command is planned: each copy from abcd's\n" +
+			"marketplace is drawn in words, staying where it is.\n" +
 			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -298,9 +299,10 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// install.sh or ahoy install put it there) has not been held, and
 			// a named release may be one the catalogue is ahead of, which the
 			// host cannot take a copy to (dcn-2612131417099703), so for them
-			// the catalogue is read, unnamed, before any host command runs,
-			// and only then (levelHold); a bare swap was held already, and
-			// read it moments ago. A way back plans no host step.
+			// the catalogue is read, unnamed, before a copy from abcd's
+			// marketplace is levelled, by a host command or in words, and
+			// only then (levelHold); a bare swap was held already, and read
+			// it moments ago. A way back plans no host step.
 			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
 				var hold func() *update.Hold
 				if !back && (rep.Action == update.ActionCurrent || requested != "") {

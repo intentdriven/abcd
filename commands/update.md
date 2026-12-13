@@ -146,14 +146,15 @@ older release is the one way back; a catalogue that has already moved past a
 named release does not hold it either. The host's plugin update installs only
 the release the catalogue names, so for a way back, or a named release the
 catalogue has moved past, no host command is planned for the plugin copies
-(dcn-2612131417099703): no refresh and no plugin update runs, and each copy is
-drawn in words, `the host's plugin update installs only the release the
+(dcn-2612131417099703): no refresh and no plugin update runs, and each copy
+from abcd's marketplace is drawn in words, a step the host's help left in
+words alone included, `the host's plugin update installs only the release the
 catalogue names, so it cannot take the plugin to <release>; the plugin
 stays at <version>`, as the step's `words` with no `argv` in `--json`. `update --check` reports the same hold, and its `check` object
 carries `hold` and no `next_step`. A binary already at the release (a drive's
 own update, the install script or `ahoy install` can put it there) is reported
-up to date, and before any host command levels a plugin copy the catalogue is
-read the same way: while it does not name the release, no host command runs,
+up to date, and before a plugin copy from abcd's marketplace is levelled, by
+a host command or in words, the catalogue is read the same way: while it does not name the release, no host command runs,
 nothing is asked, each copy behind is drawn waiting for its plugin catalogue,
 the hold is drawn beneath, and the way on opens `no plugin copy was levelled`.
 `--json` carries it as `copies.hold`, and `update --check --json` then carries
