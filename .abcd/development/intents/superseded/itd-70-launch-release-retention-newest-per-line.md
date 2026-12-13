@@ -3,9 +3,16 @@ id: itd-70
 slug: launch-release-retention-newest-per-line
 severity: minor
 related_issues: [iss-282]
+kind: standalone
+kind_at_supersession: standalone
+superseded_by: itd-2612131024461127
+reclassification_history:
+  - { date: 2026-12-13, from: standalone, to: superseded, reason: "the 2026-12-13 ideate verdict reframed release retention into one rule built on current practice (whole-Release deletion, tags kept, grace period, support window after 1.0, opt-in for managed repositories), and the product thinker asked for it to replace this intent" }
 ---
 
 # Drawn-out intent
+
+> **Superseded by itd-2612131024461127** on 2026-12-13: the 2026-12-13 ideate verdict reframed release retention into one rule built on current practice (whole-Release deletion, tags kept, grace period, support window after 1.0, opt-in for managed repositories), and the product thinker asked for it to replace this intent
 
 Every `launch ship` prunes superseded releases under a newest-per-line (MAJOR.MINOR) retention policy: publishing vX.Y.Z removes the superseded vX.Y.(Z-1) tag and (once cut) its GitHub Release + assets, while the terminal release of every other line survives.
 

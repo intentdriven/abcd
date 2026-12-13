@@ -16,7 +16,7 @@ current, leaves it, and how a cut is published:
 (a harness update downloaded but not yet running),
 [itd-77](../../intents/drafts/itd-77-relocatable-user-home.md) (a relocatable
 user-level home),
-[itd-70](../../intents/drafts/itd-70-launch-release-retention-newest-per-line.md)
+[itd-70](../../intents/superseded/itd-70-launch-release-retention-newest-per-line.md)
 (release retention newest-per-line),
 [itd-2609151658486398](../../intents/planned/itd-2609151658486398-a-release-cut-publishes-the-security.md)
 (a cut publishes the advisories its fixes close) and
