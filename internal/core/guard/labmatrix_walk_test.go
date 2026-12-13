@@ -85,17 +85,34 @@ func TestAWriteThroughAValueIsReadByTheBytesItSpells(t *testing.T) {
 // TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes: a relative cd in a
 // case arm, repeated hundreds of times, leads no deeper than the walk follows,
 // so the line is read in a time that grows with its length, where each cd
-// made every directory deeper and the reading grew with the cube of the arms.
+// made every directory deeper and the reading grew faster than the line. The
+// line of 640 arms costs a small multiple of the same line with each cd
+// spelled ls: about twice as much, three to four times under -race, where
+// following every directory down costs six to twenty times as much. Each
+// line is timed in rounds and the fastest run of each kept, so a loaded
+// machine slows both alike and a pause in one run does not count; the
+// fastest run must also end within a ceiling a slow runner under -race
+// clears.
 func TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes(t *testing.T) {
 	reg, _, _ := labWithState(t)
-	for _, arm := range []string{"case $x in a) cd d%d;; esac; ", "case $x in a) cd d%d;; esac; echo a/$y; "} {
+	const arms = 640
+	bound, ceiling := 4.0, 30*time.Second
+	if raceEnabled {
+		bound = 7.0
+	}
+	line := func(arm string) string {
 		var b strings.Builder
-		for i := 0; i < 320; i++ {
+		for i := 0; i < arms; i++ {
 			fmt.Fprintf(&b, arm, i)
 		}
 		b.WriteString("touch x")
-		cmd := b.String()
+		return b.String()
+	}
+	// timed runs one Check, failing the test where it runs past twice the
+	// ceiling rather than waiting on a walk that no longer ends.
+	timed := func(cmd string) time.Duration {
 		done := make(chan error, 1)
+		start := time.Now()
 		go func() {
 			_, err := reg.Check(cmd)
 			done <- err
@@ -105,8 +122,33 @@ func TestARelativeCdRepeatedOutsideALoopCostsWhatTheLineDoes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Check of a %d-byte line of case arms: %v", len(cmd), err)
 			}
-		case <-time.After(3 * time.Second):
-			t.Fatalf("Check of a line of 320 case arms each holding a relative cd (%q…) took more than three seconds", arm)
+			return time.Since(start)
+		case <-time.After(2 * ceiling):
+			t.Fatalf("Check of a %d-byte line of case arms ran past %v", len(cmd), 2*ceiling)
+			return 0
+		}
+	}
+	for _, arm := range []string{"case $x in a) cd d%d;; esac; ", "case $x in a) cd d%d;; esac; echo a/$y; "} {
+		cdLine, plain := line(arm), line(strings.Replace(arm, "cd ", "ls ", 1))
+		var cd, base time.Duration
+		for round := 0; round < 5; round++ {
+			if d := timed(cdLine); cd == 0 || d < cd {
+				cd = d
+			}
+			if d := timed(plain); base == 0 || d < base {
+				base = d
+			}
+			if cd <= ceiling && float64(cd) <= bound*float64(base) {
+				break
+			}
+		}
+		ratio := float64(cd) / float64(base)
+		t.Logf("%d arms of %q: %v; with ls in place of cd: %v; ratio %.1f (bound %.0f)", arms, arm, cd, base, ratio, bound)
+		if cd > ceiling {
+			t.Fatalf("Check of a line of %d case arms each holding a relative cd (%q…) took %v at its fastest, over %v", arms, arm, cd, ceiling)
+		}
+		if ratio > bound {
+			t.Fatalf("a line of %d case arms each holding a relative cd (%q…) took %v against %v with ls in place of cd, over %.0f times as long: each cd leads deeper than the walk follows", arms, arm, cd, base, bound)
 		}
 	}
 }
