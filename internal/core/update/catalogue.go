@@ -45,7 +45,9 @@ type Hold struct {
 // SetRemedy composes the hold's remedy from what the run left undone (done,
 // "" when it says nothing, as under --check), why a catalogue lags when it
 // lags, what the release waits on, and next, the step for this install's shape
-// (NextStep).
+// (NextStep). An unreadable catalogue also names the way that reads none: a
+// release older than the one installed, which the host's plugin update never
+// takes, so it is never held (dcn-2612131251364772).
 func (h *Hold) SetRemedy(next, done string) {
 	var parts []string
 	if done != "" {
@@ -55,6 +57,9 @@ func (h *Hold) SetRemedy(next, done string) {
 		parts = append(parts, "the catalogue is repointed on its own pull request after a release publishes")
 	}
 	parts = append(parts, h.Wait+", "+next)
+	if h.Shape == HoldCatalogueUnreadable {
+		parts = append(parts, "a release older than the one installed reads no catalogue, so to go back meanwhile, name it, as in `abcd update <tag>`")
+	}
 	h.Remedy = strings.Join(parts, "; ")
 }
 

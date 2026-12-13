@@ -219,11 +219,17 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// host's plugin update installs the previous release, and the
 				// binary and the plugin would part. Held installs nothing and
 				// exits 0, as an up-to-date run does (iss-2612131157019899).
-				if h := holdFor(tag, requested != "", update.NextStep(tgt), "nothing was installed"); h != nil {
-					rep.Action, rep.Hold = update.ActionHeld, h
-					res.Report = rep
-					renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
-					return nil
+				// A release older than the one installed is a way back, which
+				// the host's plugin update never takes, so it reads no
+				// catalogue (dcn-2612131251364772).
+				back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
+				if !back {
+					if h := holdFor(tag, requested != "", update.NextStep(tgt), "nothing was installed"); h != nil {
+						rep.Action, rep.Hold = update.ActionHeld, h
+						res.Report = rep
+						renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
+						return nil
+					}
 				}
 				// Name both versions before acting. On a TTY the bare form
 				// asks; an explicit tag was already the user's own naming.

@@ -138,7 +138,7 @@ func TestUpdateHeldWhileTheCatalogueLags(t *testing.T) {
 		says []string
 	}{
 		"behind":     {heldBehind(), []string{"still names v0.18.3", "once .claude-plugin/marketplace.json names v0.19.0, run `abcd update`"}},
-		"unreadable": {heldUnreadable(), []string{"could not be read", "once the catalogue can be read, run `abcd update`"}},
+		"unreadable": {heldUnreadable(), []string{"could not be read", "once the catalogue can be read, run `abcd update`", "to go back meanwhile, name it"}},
 		"mismatch":   {heldMismatch(), []string{"does not match it", "names v0.19.0's checksum, run `abcd update`"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -272,6 +272,21 @@ func TestUpdateCheckHoldNamesTheInstallsNextStep(t *testing.T) {
 	flat := strings.Join(strings.Fields(string(runCLI(t, "update", "--check"))), " ")
 	if !strings.Contains(flat, "names v0.19.0, take a plugin update in the host") {
 		t.Errorf("a plugin-root install is not pointed at the host's plugin update:\n%s", flat)
+	}
+}
+
+// TestUpdateNamedOlderReleaseReadsNoCatalogue: a release older than the one
+// installed is a way back, which the host's plugin update never takes, so no
+// catalogue is read for it and an unreadable one cannot block it.
+func TestUpdateNamedOlderReleaseReadsNoCatalogue(t *testing.T) {
+	calls := standCatalogue(t, heldUnreadable())
+	fake := behindFake()
+	stdout, _, code := runUpdateArgs(t, fake, "", "v0.18.0", "--yes")
+	if code != 0 || !fake.applied {
+		t.Fatalf("exit = %d, applied = %v; want the older release installed:\n%s", code, fake.applied, stdout)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("catalogue checks = %v, want none for a way back", *calls)
 	}
 }
 

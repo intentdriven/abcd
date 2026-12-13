@@ -178,7 +178,7 @@ func TestCatalogueWithNoPublishedDigestHolds(t *testing.T) {
 
 // TestHoldRemedyNamesTheWayOn: the remedy is the wait and the install's own
 // next step, after what the run left undone when it says so; a behind hold
-// says why the catalogue lags.
+// says why the catalogue lags, and an unreadable one names the way back.
 func TestHoldRemedyNamesTheWayOn(t *testing.T) {
 	behind := &Hold{Shape: HoldCatalogueBehind, Wait: "once x names v0.19.0"}
 	behind.SetRemedy("take a plugin update in the host", "nothing was installed")
@@ -188,5 +188,11 @@ func TestHoldRemedyNamesTheWayOn(t *testing.T) {
 	behind.SetRemedy("run `abcd update`", "")
 	if strings.HasPrefix(behind.Remedy, "nothing") || !strings.HasSuffix(behind.Remedy, "once x names v0.19.0, run `abcd update`") {
 		t.Errorf("remedy with nothing undone = %q", behind.Remedy)
+	}
+	unread := &Hold{Shape: HoldCatalogueUnreadable, Wait: "once the catalogue can be read"}
+	unread.SetRemedy("run `abcd update`", "")
+	if !strings.Contains(unread.Remedy, "once the catalogue can be read, run `abcd update`") ||
+		!strings.Contains(unread.Remedy, "`abcd update <tag>`") {
+		t.Errorf("unreadable remedy = %q, want the wait and the way back", unread.Remedy)
 	}
 }
