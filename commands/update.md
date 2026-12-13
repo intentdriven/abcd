@@ -158,7 +158,9 @@ a host command or in words, the catalogue is read the same way: while it does no
 nothing is asked, each copy behind is drawn waiting for its plugin catalogue,
 the hold is drawn beneath, and the way on opens `no plugin copy was levelled`.
 `--json` carries it as `copies.hold`, and `update --check --json` then carries
-`check.hold` and no `level` plan.
+`check.hold` and no `level` plan. A catalogue that has moved past that release
+holds nothing: each copy is drawn in words, staying where it is, under
+`--check` too.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once

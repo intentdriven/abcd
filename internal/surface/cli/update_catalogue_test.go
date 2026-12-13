@@ -379,6 +379,7 @@ func TestUpdateCheckCurrentBinaryHoldsTheLevelling(t *testing.T) {
 	h := heldBehind()
 	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
 	h.Wait = "once .claude-plugin/marketplace.json names v0.18.1"
+	h.Names = "v0.18.0"
 	standCatalogue(t, h)
 
 	var check struct {
@@ -396,6 +397,52 @@ func TestUpdateCheckCurrentBinaryHoldsTheLevelling(t *testing.T) {
 	flat := strings.Join(strings.Fields(string(runCLI(t, "update", "--check"))), " ")
 	if !strings.Contains(flat, "Held: v0.18.1 is out") || strings.Contains(flat, "to take v0.18.1, run") {
 		t.Errorf("--check does not hold the levelling:\n%s", flat)
+	}
+}
+
+// TestUpdateCheckCurrentBinaryUnderAnAheadCatalogue: a current binary whose
+// catalogue names a newer release than the latest (one withdrawn after the
+// catalogue moved) draws under --check what abcd update draws, each copy
+// staying where it is, and no hold whose wait would never end.
+func TestUpdateCheckCurrentBinaryUnderAnAheadCatalogue(t *testing.T) {
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	var fetches int32
+	orig := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.18.1"} }
+	prevVersion := core.Version
+	core.Version = "v0.18.1"
+	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
+	h := heldBehind()
+	h.Names = "v0.18.2"
+	standCatalogue(t, h)
+
+	var check struct {
+		Level []copies.Step `json:"level"`
+		Check struct {
+			Hold *update.Hold `json:"hold"`
+		} `json:"check"`
+	}
+	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &check); err != nil {
+		t.Fatal(err)
+	}
+	if check.Check.Hold != nil || len(check.Level) == 0 {
+		t.Fatalf("--check --json = level %+v, hold %+v; want the copies in words and no hold", check.Level, check.Check.Hold)
+	}
+	for _, s := range check.Level {
+		if len(s.Argv) > 0 || !strings.HasPrefix(s.Words, cannotTake) {
+			t.Errorf("--check --json step = %+v; want words that it stays, no argv", s)
+		}
+	}
+	flat := strings.Join(strings.Fields(string(runCLI(t, "update", "--check"))), " ")
+	if want := cannotTake + "to v0.18.1; the plugin stays at v0.17.1"; !strings.Contains(flat, want) {
+		t.Errorf("--check does not say %q:\n%s", want, flat)
+	}
+	for _, not := range []string{"Held:", "waits for its plugin catalogue", "to take v0.18.1, run"} {
+		if strings.Contains(flat, not) {
+			t.Errorf("--check says %q under an ahead catalogue:\n%s", not, flat)
+		}
 	}
 }
 
