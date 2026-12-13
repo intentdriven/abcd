@@ -248,7 +248,7 @@ moved to the new release by a change of its own, shortly after. Until it is,
 plugin catalogue is not yet`, name the release the catalogue still points at,
 and install nothing, so `abcd update` never leaves the binary and the plugin on
 different releases. A binary that already stands at the release (a drive's own
-update, the install script or `abcd ahoy install` can put it there) is reported
+update, the install script or the one-time PATH setup can put it there) is reported
 up to date, and its plugin copies wait the same way: no plugin update runs until
 the catalogue has moved. Run `abcd update` again once it has. A release you
 name that the catalogue has already moved past is installed, but no plugin
