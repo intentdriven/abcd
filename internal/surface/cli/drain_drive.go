@@ -902,8 +902,11 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 		}
 		// A refusal the loop kept over the stop (a fast-forward left part-way)
 		// is said as the refusal it is; nothing goes back, since a stop was
-		// asked, and going back is left to the person.
-		driveKeptNote(cmd.ErrOrStderr(), f)
+		// asked, and going back is left to the person, where an update gave
+		// the drive a release to go back to.
+		if f.afterUpdate != "" {
+			driveKeptNote(cmd.ErrOrStderr(), f)
+		}
 		return driveSayRefused(err)
 	}
 	if err == nil || f.afterUpdate == "" {
@@ -1026,7 +1029,7 @@ var drivePrograms = []string{"git", "make", "gh", "claude"}
 var driveAtYes = func(context.Context) {}
 
 // runDriveLocked is the drive holding the checkout's drive lock, up to its yes.
-func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, cfg *runner.Config, p runner.Profile, f driveFlags, stopAsking func()) error {
+func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, repoRoot string, roots layered.Roots, cfg *runner.Config, p runner.Profile, f driveFlags, stopAsking func()) (tried error) {
 	if f.resuming() {
 		p.Began = &f.began
 	}
@@ -1156,9 +1159,12 @@ func runDriveLocked(starting context.Context, cmd *cobra.Command, asJSON bool, r
 	// once that step may have ended.
 	sig.atStopNow(f.step.hold)
 	// A stop outlives a try that fails, and the window before this handling began counts.
+	// So does a signal the handling heard where the try ends on a refusal kept over a
+	// stop: where keys are read the person's Ctrl-C asks no stop, yet a start is not
+	// tried again, nor the release gone back from, over a checkout it left part-way.
 	if f.resuming() {
 		defer func() {
-			if sig.stopAsked() {
+			if sig.stopAsked() || (!sig.heardAt().IsZero() && driveKeptOverStop(tried)) {
 				*f.stopped = true
 			}
 		}()
@@ -1437,6 +1443,9 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 	// and its answers apply the stop the one way (dcn-2612080930210919).
 	scr.takeStops(sig)
 	res, err := driveTerminal(sig.ctx, repoRoot, terminal)
+	// The loop ends on a stop now as soon as it is asked (StopAsked), which can be
+	// before the stop's notice is said; the notice stands above the end all the same.
+	sig.awaitStopNotice()
 	// The last region and the closing summary stand before anything renders
 	// the end below them.
 	scr.finish()

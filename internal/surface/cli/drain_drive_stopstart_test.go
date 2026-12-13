@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/gittest"
@@ -155,25 +157,78 @@ func cutShortRepo(t *testing.T, repo string) {
 }
 
 // TestAResumingDriveKeepsAFastForwardAStopCutShort: a resuming drive (one
-// going on after a release it could not start) whose start's fast-forward
-// stops part-way once the person stopped it now says the refusal the loop
-// kept, not the stop, and does not exit as a stop. Watched failing: it said
-// the stop ended it with nothing restored, exit 130.
+// going on after an update, or after a release it could not start) whose
+// start's fast-forward stops part-way once the person stopped it now says the
+// refusal the loop kept, not the stop, and does not exit as a stop. Only a
+// drive going on after an update has a release to go back to, so only it says
+// how to go back. Watched failing: it said the stop ended it with nothing
+// restored, exit 130; then, after a refused release, it said to go back to an
+// empty version ("to go back to , run abcd update ,").
 func TestAResumingDriveKeepsAFastForwardAStopCutShort(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		args   []string
+		goBack bool
+	}{
+		{"after a refused release", []string{"drain", "--drive", "--yes", "--update-refused", updTo}, false},
+		{"after an update", earlierResumeArgs(), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pinDriveStopClock(t)
+			w := newUpdateWorld(t)
+			if c.goBack {
+				w.useRelease(updTo) // the release the update moved to
+			}
+			w.passWalls(t)
+			cutShortRepo(t, w.repo)
+			w.liveDrain(t, 3)
+			code, said, state := stoppedThenStarted(t, w.driveWorld, c.args...)
+			if code == driveKilledExit {
+				t.Fatalf("a resuming drive's fast-forward left part-way exits as a stop:\n%s", said)
+			}
+			if !strings.Contains(said, "did not finish") || !strings.Contains(said, "git status") {
+				t.Fatalf("the refusal of a fast-forward left part-way is not said:\n%s", said)
+			}
+			if !strings.Contains(state, `"its end: refused"`) {
+				t.Errorf("the state does not record the refusal:\n%s", state)
+			}
+			if got := strings.Contains(said, "go back to"); got != c.goBack {
+				t.Errorf("says how to go back: %v, want %v:\n%s", got, c.goBack, said)
+			}
+			if len(w.reexecs) != 0 {
+				t.Errorf("a stopped drive went back on its own: %+v", w.reexecs)
+			}
+		})
+	}
+}
+
+// TestAKeyReadInterruptOnAResumingDriveGoesNowhere: where keys are read, the
+// person's one Ctrl-C during a resuming drive's start, whose fast-forward then
+// stops part-way, is the stop for what follows the refusal: the start is not
+// tried again over the part-way checkout and nothing goes back on its own;
+// the refusal is said with how to go back. Watched failing: the start was
+// tried again and the kept copy put back.
+func TestAKeyReadInterruptOnAResumingDriveGoesNowhere(t *testing.T) {
 	pinDriveStopClock(t)
 	w := newUpdateWorld(t)
+	w.useRelease(updTo) // the release the update moved to
 	w.passWalls(t)
 	cutShortRepo(t, w.repo)
 	w.liveDrain(t, 3)
-	code, said, state := stoppedThenStarted(t, w.driveWorld, "drain", "--drive", "--yes", "--update-refused", updTo)
-	if code == driveKilledExit {
-		t.Fatalf("a resuming drive's fast-forward left part-way exits as a stop:\n%s", said)
+	keys := newFakeStopAsker()
+	code, said, state := startedAfter(t, w.driveWorld, func(s *driveSignals) {
+		s.attachKeys(keys)
+		s.signal(syscall.SIGINT)
+		keys.waitAsked(t)
+	}, earlierResumeArgs()...)
+	if len(w.startWaits) != 0 || len(w.reexecs) != 0 {
+		t.Fatalf("after the person's Ctrl-C the start was tried again (%v) or went back (%+v):\n%s", w.startWaits, w.reexecs, said)
 	}
-	if !strings.Contains(said, "did not finish") || !strings.Contains(said, "git status") {
-		t.Fatalf("the refusal of a fast-forward left part-way is not said:\n%s", said)
+	if code == driveKilledExit || !strings.Contains(said, "did not finish") || !strings.Contains(state, `"its end: refused"`) {
+		t.Fatalf("the refusal of a fast-forward left part-way is not said (exit %d):\n%s\n%s", code, said, state)
 	}
-	if !strings.Contains(state, `"its end: refused"`) {
-		t.Errorf("the state does not record the refusal:\n%s", state)
+	if !strings.Contains(said, "go back to") {
+		t.Errorf("the refusal does not say how to go back:\n%s", said)
 	}
 }
 
@@ -248,5 +303,58 @@ func TestAStoppedStartSaysTheCheckoutMoved(t *testing.T) {
 	renderDriveEnd(&b, loop.TerminalResult{Ended: loop.TerminalStopped, FastForwarded: tip})
 	if !strings.Contains(b.String(), "  the start had fast-forwarded the checkout to "+tip[:12]+"\n") {
 		t.Fatalf("the end does not say the checkout moved:\n%s", b.String())
+	}
+}
+
+// lateNoticeTerminal takes standard output and standard error together, in
+// the order their writes land, as a terminal does; a write of the stop's
+// notice lands late, as one behind the screen's lock does.
+type lateNoticeTerminal struct {
+	mu   sync.Mutex
+	b    strings.Builder
+	late time.Duration
+}
+
+func (w *lateNoticeTerminal) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), driveLine+"stopping") {
+		time.Sleep(w.late)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.Write(p)
+}
+
+func (w *lateNoticeTerminal) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.String()
+}
+
+// TestTheStopNoticeStandsAboveTheEnd: a loop that ends on a stop now as soon
+// as it reads it, before the stop's notice is said, still has the notice
+// said above the drive's end. Watched failing: the end was said first and the
+// notice landed below it.
+func TestTheStopNoticeStandsAboveTheEnd(t *testing.T) {
+	pinDriveStopClock(t)
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	var sig *driveSignals
+	was := driveSignalsMade
+	t.Cleanup(func() { driveSignalsMade = was })
+	driveSignalsMade = func(s *driveSignals) { sig = s }
+	driveTerminal = func(context.Context, string, loop.TerminalOptions) (loop.TerminalResult, error) {
+		sig.signal(syscall.SIGINT)
+		sig.signal(syscall.SIGINT)
+		return loop.TerminalResult{Ended: loop.TerminalStopped}, nil
+	}
+	tty := &lateNoticeTerminal{late: 300 * time.Millisecond}
+	code := Run([]string{"drain", "--drive", "--yes"}, tty, tty)
+	said := tty.String()
+	notice, end := strings.Index(said, driveLine+"stopping"), strings.Index(said, "ended: stopped")
+	if code != driveKilledExit || notice < 0 || end < 0 {
+		t.Fatalf("premise: exit %d, want %d, with the notice and the end said:\n%s", code, driveKilledExit, said)
+	}
+	if notice > end {
+		t.Fatalf("the stop's notice landed below the end:\n%s", said)
 	}
 }
