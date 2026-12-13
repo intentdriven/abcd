@@ -382,8 +382,15 @@ func lineSetsCdableVars(segs []segment) bool {
 // redirection other than to /dev/null or between descriptors, a word the
 // text does not fix at a command's place, any other command (alias, trap,
 // read, autoload, setopt, emulate, print, let, a loop, a source among them)
-// and any form the tokenizer marks unread can.
+// and any form the tokenizer marks unread can. An activate script
+// virtualenv or uv writes, as the tool wrote it (stockActivate), cannot, and
+// sets PATH.
 func sourcedTextCanCd(text string) (can, setsPath bool) {
+	if stockActivate(text) {
+		// A stock virtualenv or uv activate script, as written: it
+		// sets PATH and nothing the shell moves by (sourced_stock.go).
+		return false, true
+	}
 	if sourcedTextShapes(text) {
 		return true, false
 	}
@@ -436,9 +443,10 @@ func sourcedTextCanCd(text string) (can, setsPath bool) {
 
 // sourcedFunctions is the functions a sourced file may define, measured
 // from the files a line sources in practice: python's venv activate script
-// defines deactivate, and conda's activate.d hooks define none. A file that
-// defines any other name can stand it for a command the line or the file
-// runs (trap, read, alias, emulate, pwd, mktemp), so it can cd.
+// defines deactivate, and conda's activate.d hooks define none
+// (virtualenv's, which define pydoc too, are read whole by stockActivate). A
+// file that defines any other name can stand it for a command the line or
+// the file runs (trap, read, alias, emulate, pwd, mktemp), so it can cd.
 var sourcedFunctions = map[string]bool{"deactivate": true}
 
 // dotenvText reports whether text is a `.env` file: every command a plain
@@ -1048,7 +1056,15 @@ func (w *lineWalk) before(k int) func(int) bool {
 // writesUnnamed (which write files their words do not name: print's -P, an
 // archive's members, find's actions, xargs's input), or any other but
 // readsOnly with a word that can name it (namesFile). A command that names
-// none of them (`git pull`, `npm ci`) writes none of them.
+// none of them (`git pull`, `npm ci`) writes none of them. A shell whose
+// string the command at k comes from, at any depth, is not read as one of
+// writesUnnamed when it is that command's whole program (plainStringShell):
+// such a shell runs the string once and runs no file before it, so what it
+// writes before k is what the string's own commands write, each read here
+// as one of the line's. Its redirections are still read, since they open
+// their files before the string runs. Any other shell carrying the string
+// (one xargs runs, one with an assignment or a startup file, or any on a
+// line that can set startupNames before k) is counted as before.
 func (w *lineWalk) writesBefore(k int, files []string) bool {
 	names := map[string]bool{}
 	for _, f := range files {
@@ -1059,6 +1075,14 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 		}
 	}
 	pick := w.before(k)
+	carriers := map[int]bool{}
+	// A line that can set a startup file's name before k hands it to the
+	// shell that runs the string, which runs it first.
+	if k >= 0 && k < len(w.segs) && !setsNames(w.segs, pick, startupNames) {
+		for c := w.segs[k].carrier; c > 0 && c <= len(w.segs) && !carriers[c-1]; c = w.segs[c-1].carrier {
+			carriers[c-1] = true
+		}
+	}
 	for j, s := range w.segs {
 		if !pick(j) {
 			continue
@@ -1083,6 +1107,9 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 				return true
 			}
 			base := strings.ToLower(path.Base(tok))
+			if carriers[j] && a.idx == 0 && plainStringShell(s) {
+				continue
+			}
 			if writesUnnamed[base] {
 				return true
 			}
@@ -1148,6 +1175,53 @@ var writesUnnamed = map[string]bool{
 	"print": true, "eval": true, "emulate": true, "source": true, ".": true, "sh": true, "bash": true,
 	"zsh": true, "dash": true, "ksh": true, "tar": true, "bsdtar": true, "unzip": true, "cpio": true,
 	"pax": true, "ar": true, "7z": true, "patch": true, "find": true, "xargs": true, "parallel": true,
+}
+
+// stringShells are the shells of writesUnnamed that run a string they are
+// handed (`-c`).
+var stringShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
+
+// startupNames are the variables that name a file a shell runs before the
+// string it is handed: bash's BASH_ENV, sh's and ksh's ENV, and the folder
+// zsh reads .zshenv from (ZDOTDIR, or HOME without it).
+var startupNames = map[string]bool{"BASH_ENV": true, "ENV": true, "ZDOTDIR": true, "HOME": true}
+
+// plainShellFlags are the option letters plainStringShell lets stand with
+// `-c`: errexit, nounset, xtrace, verbose, noexec, and noglob (bash) or
+// NO_RCS (zsh). None makes the shell read a startup file or its input.
+const plainShellFlags = "euxvnf"
+
+// plainStringShell reports whether s is one of stringShells running the
+// string it is handed and nothing first: the segment's own and only
+// program, with no assignment or wrapper before it, only plainShellFlags
+// before the string (in one or more words, `-c` among them), and after the
+// string at most one fixed word, the name it gives $0.
+func plainStringShell(s segment) bool {
+	sites := arrivalsOf(s)
+	t := s.tokens
+	if len(sites) != 1 || sites[0].idx != 0 || len(t) < 3 || !stringShells[strings.ToLower(path.Base(t[0]))] {
+		return false
+	}
+	i, c := 1, false
+	for ; i < len(t) && len(t[i]) > 1 && t[i][0] == '-'; i++ {
+		for _, r := range t[i][1:] {
+			switch {
+			case r == 'c':
+				c = true
+			case !strings.ContainsRune(plainShellFlags, r):
+				return false
+			}
+		}
+	}
+	if !c || i >= len(t) || len(t)-i > 2 {
+		return false
+	}
+	for j := 1; j < len(t); j++ {
+		if j != i && (isUnknown(t[j]) || strings.ContainsRune(t[j], varMark) || s.globAt(j)) {
+			return false
+		}
+	}
+	return true
 }
 
 // cdpathSearched reports whether a reading of the cd c enters a relative
