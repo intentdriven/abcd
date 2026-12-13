@@ -137,6 +137,12 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
 			"of abcd's own passed to the host; the host's record is then read again\n" +
 			"and each copy drawn as it stands. Without a yes the command is printed.\n" +
+			"For a copy from abcd's marketplace the host's own marketplace update runs\n" +
+			"first, once, so the host reads the catalogue as it stands; if it fails,\n" +
+			"that copy is left as it is and the receipt says why. Before any host\n" +
+			"command runs for a binary already at the release, or for a way back, the\n" +
+			"plugin catalogue is read: while it does not name the release, no host\n" +
+			"command runs and the hold is drawn instead.\n" +
 			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
