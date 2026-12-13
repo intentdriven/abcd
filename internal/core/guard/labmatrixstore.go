@@ -796,10 +796,12 @@ func plainTarget(word string) (string, bool) {
 // in the command starting at cmd, starts a definition of a function named cat,
 // so that the line itself redefines cat: an empty `( )` after the word cat
 // (zsh takes several names before it, and quotes round a name), or the word
-// function with cat among the names after it. A function word with no cat
-// after it, as in a grep for it, defines nothing read here.
+// function with cat among the names after it, where a backslash-newline
+// reads as a blank. A function word with no cat after it, as in a grep for
+// it, defines nothing read here.
 func textDefinesFunction(text string, cmd, i int) bool {
 	blank := func(c byte) bool { return c == ' ' || c == '\t' }
+	joined := func(k int) bool { return k+1 < len(text) && text[k] == '\\' && text[k+1] == '\n' }
 	names := func(part string) []string {
 		var out []string
 		for _, w := range strings.Fields(part) {
@@ -815,12 +817,17 @@ func textDefinesFunction(text string, cmd, i int) bool {
 		}
 		return j < len(text) && text[j] == ')' && slices.Contains(names(text[cmd:i]), "cat")
 	case c == 'f' && strings.HasPrefix(text[i:], "function") && (i == 0 || !isNameByte(text[i-1])) &&
-		i+len("function") < len(text) && blank(text[i+len("function")]):
-		rest := text[i+len("function"):]
-		if k := strings.IndexAny(rest, "(){};&|\n"); k >= 0 {
-			rest = rest[:k]
+		i+len("function") < len(text) && (blank(text[i+len("function")]) || joined(i+len("function"))):
+		var rest strings.Builder
+		for k := i + len("function"); k < len(text) && strings.IndexByte("(){};&|\n", text[k]) < 0; k++ {
+			if joined(k) {
+				rest.WriteByte(' ')
+				k++
+				continue
+			}
+			rest.WriteByte(text[k])
 		}
-		return slices.Contains(names(rest), "cat")
+		return slices.Contains(names(rest.String()), "cat")
 	}
 	return false
 }
