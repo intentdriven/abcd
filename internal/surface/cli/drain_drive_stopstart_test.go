@@ -6,7 +6,9 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // stopTwice is the person's two interrupts where no key is read: the first
@@ -40,19 +43,33 @@ func writeAt(t *testing.T, dir, rel, body string, mode os.FileMode) {
 // stoppedThenStarted runs the drive with the real loop, the person having
 // stopped it now (twice, where no key is read) just before the loop begins,
 // and returns its exit, everything it said, and the state file it left.
-func stoppedThenStarted(t *testing.T, w *driveWorld) (int, string, string) {
+func stoppedThenStarted(t *testing.T, w *driveWorld, args ...string) (int, string, string) {
 	t.Helper()
+	return startedAfter(t, w, func(s *driveSignals) {
+		s.signal(syscall.SIGINT)
+		s.signal(syscall.SIGINT)
+	}, args...)
+}
+
+// startedAfter runs the drive with the real loop, stop having been done to
+// its signal handling just before the loop begins, with args (a plain start
+// with --yes where none), and returns its exit, everything it said, and the
+// state file it left.
+func startedAfter(t *testing.T, w *driveWorld, stop func(*driveSignals), args ...string) (int, string, string) {
+	t.Helper()
+	if len(args) == 0 {
+		args = []string{"drain", "--drive", "--yes"}
+	}
 	var sig *driveSignals
 	was := driveSignalsMade
 	t.Cleanup(func() { driveSignalsMade = was })
 	driveSignalsMade = func(s *driveSignals) { sig = s }
 	driveTerminal = func(ctx context.Context, root string, o loop.TerminalOptions) (loop.TerminalResult, error) {
-		sig.signal(syscall.SIGINT)
-		sig.signal(syscall.SIGINT)
+		stop(sig)
 		return loop.RunTerminal(ctx, root, o)
 	}
 	var out, errb strings.Builder
-	code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb)
+	code := Run(args, &out, &errb)
 	state, err := os.ReadFile(filepath.Join(w.repo, filepath.FromSlash(loop.DriveStateRel)))
 	if err != nil {
 		t.Fatalf("the drive left no state: %v\n%s%s", err, out.String(), errb.String())
@@ -101,23 +118,7 @@ func TestAFastForwardAStopCutShortIsStillRefused(t *testing.T) {
 	pinDriveStopClock(t)
 	w := newDriveWorld(t)
 	w.passWalls(t)
-	bare := filepath.Join(t.TempDir(), "origin.git")
-	gittest.InitBare(t, bare)
-	writeAt(t, w.repo, ".gitattributes", "*.bin filter=boom\n", 0o644)
-	gitAt(t, w.repo, "add", "-A")
-	gitAt(t, w.repo, "commit", "-q", "-m", "attributes")
-	gitAt(t, w.repo, "remote", "add", "origin", bare)
-	gitAt(t, w.repo, "push", "-q", "origin", "main")
-	gitAt(t, w.repo, "fetch", "-q", "origin")
-	gitAt(t, w.repo, "config", "filter.boom.smudge", "false")
-	gitAt(t, w.repo, "config", "filter.boom.required", "true")
-	peer := filepath.Join(t.TempDir(), "peer")
-	gitAt(t, w.repo, "clone", "-q", bare, peer)
-	writeAt(t, peer, "a.txt", "a\n", 0o644)
-	writeAt(t, peer, "z.bin", "z\n", 0o644)
-	gitAt(t, peer, "add", "-A")
-	gitAt(t, peer, "commit", "-q", "-m", "landed elsewhere")
-	gitAt(t, peer, "push", "-q", "origin", "main")
+	cutShortRepo(t, w.repo)
 	code, said, state := stoppedThenStarted(t, w)
 	if code == driveKilledExit {
 		t.Fatalf("a fast-forward left part-way exits as a stop:\n%s", said)
@@ -128,6 +129,96 @@ func TestAFastForwardAStopCutShortIsStillRefused(t *testing.T) {
 	if !strings.Contains(state, `"its end: refused"`) {
 		t.Errorf("the state does not record the refusal:\n%s", state)
 	}
+}
+
+// cutShortRepo makes repo's start fast-forward stop part-way: origin's tip
+// brings a file whose required smudge filter fails.
+func cutShortRepo(t *testing.T, repo string) {
+	t.Helper()
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	gittest.InitBare(t, bare)
+	writeAt(t, repo, ".gitattributes", "*.bin filter=boom\n", 0o644)
+	gitAt(t, repo, "add", "-A")
+	gitAt(t, repo, "commit", "-q", "-m", "attributes")
+	gitAt(t, repo, "remote", "add", "origin", bare)
+	gitAt(t, repo, "push", "-q", "origin", "main")
+	gitAt(t, repo, "fetch", "-q", "origin")
+	gitAt(t, repo, "config", "filter.boom.smudge", "false")
+	gitAt(t, repo, "config", "filter.boom.required", "true")
+	peer := filepath.Join(t.TempDir(), "peer")
+	gitAt(t, repo, "clone", "-q", bare, peer)
+	writeAt(t, peer, "a.txt", "a\n", 0o644)
+	writeAt(t, peer, "z.bin", "z\n", 0o644)
+	gitAt(t, peer, "add", "-A")
+	gitAt(t, peer, "commit", "-q", "-m", "landed elsewhere")
+	gitAt(t, peer, "push", "-q", "origin", "main")
+}
+
+// TestAResumingDriveKeepsAFastForwardAStopCutShort: a resuming drive (one
+// going on after a release it could not start) whose start's fast-forward
+// stops part-way once the person stopped it now says the refusal the loop
+// kept, not the stop, and does not exit as a stop. Watched failing: it said
+// the stop ended it with nothing restored, exit 130.
+func TestAResumingDriveKeepsAFastForwardAStopCutShort(t *testing.T) {
+	pinDriveStopClock(t)
+	w := newUpdateWorld(t)
+	w.passWalls(t)
+	cutShortRepo(t, w.repo)
+	w.liveDrain(t, 3)
+	code, said, state := stoppedThenStarted(t, w.driveWorld, "drain", "--drive", "--yes", "--update-refused", updTo)
+	if code == driveKilledExit {
+		t.Fatalf("a resuming drive's fast-forward left part-way exits as a stop:\n%s", said)
+	}
+	if !strings.Contains(said, "did not finish") || !strings.Contains(said, "git status") {
+		t.Fatalf("the refusal of a fast-forward left part-way is not said:\n%s", said)
+	}
+	if !strings.Contains(state, `"its end: refused"`) {
+		t.Errorf("the state does not record the refusal:\n%s", state)
+	}
+}
+
+// TestAKeyReadInterruptIsTheStop: where keys are read, the person's one
+// Ctrl-C opens the stop question and asks no stop, yet it is theirs: the
+// git of the start's it killed ends the start stopped, never refused as a
+// signal from elsewhere. Watched failing: the start was refused, saying no
+// stop of the drive's was asked.
+func TestAKeyReadInterruptIsTheStop(t *testing.T) {
+	pinDriveStopClock(t)
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	gitAt(t, w.repo, "remote", "add", "origin", filepath.Join(t.TempDir(), "origin.git"))
+	died := gitKilledBy(t, syscall.SIGINT)
+	t.Cleanup(loop.StartAskForTest(func() (string, string, error) { return "", "", died }))
+	keys := newFakeStopAsker()
+	code, said, state := startedAfter(t, w, func(s *driveSignals) {
+		s.attachKeys(keys)
+		s.signal(syscall.SIGINT)
+		keys.waitAsked(t)
+	})
+	if code == 2 || strings.Contains(said, "no stop of the drive's was asked") {
+		t.Fatalf("the person's own interrupt was refused as a signal from elsewhere (exit %d):\n%s", code, said)
+	}
+	if !strings.Contains(said, "ended: stopped") || !strings.Contains(state, `"its end: stop"`) {
+		t.Fatalf("the start did not end stopped (exit %d):\n%s\n%s", code, said, state)
+	}
+}
+
+// gitKilledBy is the error of a git ls-remote killed by sig, as the start's
+// ask of origin reports it: a real process's exit, wrapped.
+func gitKilledBy(t *testing.T, sig os.Signal) error {
+	t.Helper()
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("premise: %v", err)
+	}
+	if err := cmd.Process.Signal(sig); err != nil {
+		t.Fatalf("premise: %v", err)
+	}
+	err := cmd.Wait()
+	if !procgroup.Interrupted(err) {
+		t.Fatalf("premise: the process did not die of %v: %v", sig, err)
+	}
+	return fmt.Errorf("asking origin for its default branch: git ls-remote: %w ()", err)
 }
 
 // TestAStopNamesTheStepTheDriveFinishes: a stop now while the loop works on a

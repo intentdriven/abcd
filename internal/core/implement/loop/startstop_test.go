@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -39,8 +40,16 @@ func signalledGit(t *testing.T, sig os.Signal) error {
 
 // stopStart is how a start test stands in the person's stop: asked is what the
 // drive's signal handling has recorded (StopAsked), closed whether Stop has
-// closed, and after whether the stop after the lane stands.
-type stopStart struct{ asked, closed, after bool }
+// closed, and after whether the stop after the lane stands. askedNow, where
+// set, is read for StopAsked in asked's place; heard is when the handling last
+// received a signal (SignalHeard), zero for never; wait is startStopWait, 50ms
+// where zero.
+type stopStart struct {
+	asked, closed, after bool
+	askedNow             func() bool
+	heard                func() time.Time
+	wait                 time.Duration
+}
 
 // runStopStart runs a drive's start in repo under st, the wait for a stop held
 // short, and returns its result, its error and the last state it recorded.
@@ -49,6 +58,13 @@ func runStopStart(t *testing.T, repo string, st stopStart) (TerminalResult, erro
 	wait := startStopWait
 	t.Cleanup(func() { startStopWait = wait })
 	startStopWait = 50 * time.Millisecond
+	if st.wait > 0 {
+		startStopWait = st.wait
+	}
+	asked := st.askedNow
+	if asked == nil {
+		asked = func() bool { return st.asked }
+	}
 	stop := make(chan struct{})
 	if st.closed {
 		close(stop)
@@ -61,7 +77,7 @@ func runStopStart(t *testing.T, repo string, st stopStart) (TerminalResult, erro
 	}
 	var last DriveState
 	tm := newTerminal(repo, TerminalOptions{Stages: DefaultStages(), Say: func(string) {}, Stop: stop, AfterLane: a,
-		StopAsked: func() bool { return st.asked }, State: func(s DriveState) { last = s }})
+		StopAsked: asked, SignalHeard: st.heard, State: func(s DriveState) { last = s }})
 	res, err := tm.run(context.Background())
 	return res, err, last
 }
@@ -173,5 +189,95 @@ func TestAStopAfterTheStartMovedTheCheckoutSaysSo(t *testing.T) {
 	headIs(t, repo, merged, "the start fast-forwarded first")
 	if res.Ended != TerminalStopped || res.FastForwarded != merged {
 		t.Fatalf("the end: %q, fast-forwarded to %q, want %q", res.Ended, res.FastForwarded, merged)
+	}
+}
+
+// TestAStopRecordedDuringTheWaitIsTheStop: the ordinary order of the
+// person's Ctrl-C: git dies of it and its death reaches the loop before the
+// drive's signal handling records the stop; the start waits, and ends
+// stopped once the stop is recorded. A hang-up, which the drive takes as a
+// stop now, waits the same way. Watched failing: the hang-up was refused at
+// once; and, with the wait cut to one look, the interrupt was refused too.
+func TestAStopRecordedDuringTheWaitIsTheStop(t *testing.T) {
+	for name, sig := range map[string]os.Signal{"an interrupt": syscall.SIGINT, "a hang-up": syscall.SIGHUP} {
+		t.Run(name, func(t *testing.T) {
+			repo, _, _ := hookedOrigin(t)
+			died := signalledGit(t, sig)
+			var recorded atomic.Bool
+			was := remoteHeadTip
+			t.Cleanup(func() { remoteHeadTip = was })
+			remoteHeadTip = func(context.Context, func(context.Context, string, ...string) (string, error), string, string) (string, string, error) {
+				time.AfterFunc(150*time.Millisecond, func() { recorded.Store(true) })
+				return "", "", died
+			}
+			res, err, last := runStopStart(t, repo.Root(), stopStart{askedNow: recorded.Load, wait: 2 * time.Second})
+			if err != nil {
+				t.Fatalf("a stop recorded during the wait was refused: %v", err)
+			}
+			if res.Ended != TerminalStopped || last.On != "its end: "+TerminalStopped {
+				t.Fatalf("the start ended on %q, state %+v", res.Ended, last)
+			}
+		})
+	}
+}
+
+// TestASignalTheDriveHeardIsTheStop: an interrupt the drive's own signal
+// handling received, though it asked no stop (where keys are read it opens
+// the stop question), is the person's: a git of the start's it killed ends
+// the start stopped. One heard long before the start is no evidence, and the
+// start is refused. Watched failing: the interrupt just heard was refused.
+func TestASignalTheDriveHeardIsTheStop(t *testing.T) {
+	t.Run("just heard", func(t *testing.T) {
+		repo, _, _ := hookedOrigin(t)
+		killed := signalledGit(t, syscall.SIGINT)
+		var heardAt atomic.Int64
+		was := remoteHeadTip
+		t.Cleanup(func() { remoteHeadTip = was })
+		remoteHeadTip = func(context.Context, func(context.Context, string, ...string) (string, error), string, string) (string, string, error) {
+			heardAt.Store(time.Now().UnixNano()) // the handler hears the signal that kills git
+			return "", "", killed
+		}
+		heard := func() time.Time {
+			if n := heardAt.Load(); n != 0 {
+				return time.Unix(0, n)
+			}
+			return time.Time{}
+		}
+		res, err, last := runStopStart(t, repo.Root(), stopStart{heard: heard})
+		if err != nil {
+			t.Fatalf("the person's own interrupt was refused: %v", err)
+		}
+		if res.Ended != TerminalStopped || last.On != "its end: "+TerminalStopped {
+			t.Fatalf("the start ended on %q, state %+v", res.Ended, last)
+		}
+	})
+	t.Run("heard long before", func(t *testing.T) {
+		repo, _, _ := hookedOrigin(t)
+		askFails(t, signalledGit(t, syscall.SIGINT))
+		if _, err, _ := runStopStart(t, repo.Root(), stopStart{heard: func() time.Time { return time.Now().Add(-time.Hour) }}); err == nil {
+			t.Fatal("an interrupt heard an hour ago ended the start as a stop")
+		}
+	})
+}
+
+// TestAHeldSettingChangedBeforeTheMergeStaysRefusedUnderAStop: a held
+// setting found changed immediately before the start's merge refuses the
+// start even with a stop asked, naming the difference: the next start reads a
+// fresh baseline, so a stop that hid it would leave it said nowhere. Watched
+// failing: it ended stopped.
+func TestAHeldSettingChangedBeforeTheMergeStaysRefusedUnderAStop(t *testing.T) {
+	repo, bare := hooksOff(t)
+	peerPushes(t, repo, bare)
+	repo.Git("fetch", "-q", "origin")
+	countAsks(t, func() { repo.Git("config", "filter.x.clean", "cat") })
+	res, err, last := runStopStart(t, repo.Root(), stopStart{asked: true, closed: true})
+	if err == nil {
+		t.Fatalf("a held setting changed before the merge ended the start as %q", res.Ended)
+	}
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "before it fast-forwarded the checkout") {
+		t.Fatalf("the refusal names the difference before the merge: %+v", r)
+	}
+	if last.On != "its end: "+TerminalRefused {
+		t.Fatalf("the state recorded: %+v", last)
 	}
 }

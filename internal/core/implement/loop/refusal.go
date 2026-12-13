@@ -51,10 +51,11 @@ type Refusal struct {
 	// run's driver, over a file stating another version (mayWholeSave): the run is left
 	// as its file stands, and a route names it.
 	leftAtVersion bool
-	// unfinished marks a refusal of the drive's start that left the checkout
-	// as a stop must not hide: a fast-forward that did not finish, which the
-	// person settles before anything else (startStopped).
-	unfinished bool
+	// keptOverStop marks a refusal of the drive's start that a stop must not
+	// hide: a fast-forward that did not finish, which left the checkout
+	// part-way, or a held setting found changed just before the merge, which
+	// the person settles before anything else (startStopped, KeptOverStop).
+	keptOverStop bool
 	// interrupted marks a refusal of the drive's start whose git died of an
 	// interrupt or a termination, which is the stop where the drive recorded
 	// one (startStopped).
@@ -222,4 +223,12 @@ func contend(stage, check, lane, reason, remedy string) *Refusal {
 // refusef is refuse with a formatted reason.
 func refusef(stage, lane, remedy, format string, a ...any) *Refusal {
 	return refuse(stage, "", lane, fmt.Sprintf(format, a...), remedy)
+}
+
+// KeptOverStop reports whether err is a refusal of the drive's start that
+// stands over a stop (keptOverStop): a front door that ends a stopped start
+// as stopped says this one as the refusal it is (iss-2612131550010961).
+func KeptOverStop(err error) bool {
+	r, ok := AsRefusal(err)
+	return ok && r.keptOverStop
 }

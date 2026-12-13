@@ -226,6 +226,11 @@ type TerminalOptions struct {
 	// later, and a start refused in that second is the stop all the same
 	// (startStopped). Nil reads Stop alone.
 	StopAsked func() bool
+	// SignalHeard is when the drive's own signal handling last received a
+	// signal, zero for never: an interrupt where keys are read opens the stop
+	// question and asks no stop, yet it is the person's own, and a git of the
+	// start's it killed is the stop (startStopped). Nil hears none.
+	SignalHeard func() time.Time
 	// BeforeStage is called before each move and each step, so before any
 	// stage starts; an error ends the run, TerminalWall. Nil checks nothing.
 	BeforeStage func() error
@@ -1983,15 +1988,18 @@ var startStopWait = 2 * time.Second
 // or a refusal marked interrupted) is the stop only where the drive has a stop
 // to show for it: the terminal's signal reaches git and abcd together, so the
 // start waits startStopWait for the stop now, the stop after the lane or the
-// context's end to be recorded (awaitStop); a signal with none of them behind
-// it (a peer's kill, a program git ran signalling it) is refused. Where only
+// context's end to be recorded, or for the drive's own signal handling to
+// have heard a signal in that window (awaitStop: an interrupt where keys are
+// read opens the stop question and asks no stop, yet it is the person's own);
+// a signal with none of them behind it (a peer's kill, a program git ran
+// signalling it) is refused. Where only
 // the stop after the lane was asked, the drive ends as that stop ends it
-// before the first move; a kill is the kill. A fast-forward that did not
-// finish stays refused: it leaves the checkout part-way, which a stop must not
-// hide.
+// before the first move; a kill is the kill. A refusal kept over a stop
+// (keptOverStop: a fast-forward that did not finish, a held setting changed
+// just before the merge) stays refused.
 func (t *terminal) startStopped(ctx context.Context, err error) string {
 	r, isRefusal := AsRefusal(err)
-	if isRefusal && r.unfinished {
+	if isRefusal && r.keptOverStop {
 		return ""
 	}
 	interrupted := (isRefusal && r.interrupted) || procgroup.Interrupted(err)
@@ -2023,6 +2031,11 @@ func (t *terminal) awaitStop(ctx context.Context) bool {
 		}
 		if a := t.o.AfterLane; a != nil {
 			if _, ok := a.Asked(); ok {
+				return true
+			}
+		}
+		if h := t.o.SignalHeard; h != nil {
+			if at := h(); !at.IsZero() && time.Since(at) <= startStopWait {
 				return true
 			}
 		}
@@ -2163,6 +2176,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
+			named.keptOverStop = true
 			return nil, ffHold{}, "", &named
 		}
 		return nil, ffHold{}, "", held
@@ -2178,7 +2192,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		r := refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
-		r.unfinished = true
+		r.keptOverStop = true
 		return nil, ffHold{}, "", r
 	}
 	t.noteCheckout(st.branch, st.tip, res)

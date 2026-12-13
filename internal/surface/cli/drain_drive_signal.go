@@ -88,6 +88,9 @@ type driveSignals struct {
 	// killed.
 	stopping, killing func()
 	now               func() time.Time
+	// heard is when the handling last received a signal, by the wall clock,
+	// whatever it did with it (heardAt).
+	heard time.Time
 	// atStop, where set (atStopNow), is told of the stop now as it is made, under
 	// the lock, so its notice, said later on a goroutine of its own, says what
 	// stood at that moment.
@@ -167,6 +170,7 @@ func signalExit(sig os.Signal) int {
 func (s *driveSignals) signal(sig os.Signal) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.heard = time.Now()
 	s.sigExit = signalExit(sig)
 	switch {
 	case s.killed:
@@ -261,6 +265,15 @@ func (s *driveSignals) armAfterLane(after *loop.AfterLane, tell func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.after, s.tell = after, tell
+}
+
+// heardAt is when the handling last received a signal, zero for never
+// (loop.TerminalOptions.SignalHeard): where keys are read an interrupt opens
+// the stop question and asks no stop, yet it is the person's.
+func (s *driveSignals) heardAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.heard
 }
 
 // atStopNow sets what is told of the stop now as it is made (atStop).

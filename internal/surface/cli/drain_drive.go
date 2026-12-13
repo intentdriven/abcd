@@ -897,7 +897,14 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 		}
 	}
 	if err != nil && stopped && !reached && driveStartFailed(err) {
-		return driveStoppedStarting()
+		if !driveKeptOverStop(err) {
+			return driveStoppedStarting()
+		}
+		// A refusal the loop kept over the stop (a fast-forward left part-way)
+		// is said as the refusal it is; nothing goes back, since a stop was
+		// asked, and going back is left to the person.
+		driveKeptNote(cmd.ErrOrStderr(), f)
+		return driveSayRefused(err)
 	}
 	if err == nil || f.afterUpdate == "" {
 		return driveSayRefused(err)
@@ -926,6 +933,8 @@ func runDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) er
 type driveHeldRefusal struct {
 	end error
 	say func() error
+	// kept is a refusal the loop keeps over a stop (loop.KeptOverStop).
+	kept bool
 }
 
 func (e *driveHeldRefusal) Error() string { return e.end.Error() }
@@ -941,10 +950,20 @@ func driveFail(cmd *cobra.Command, asJSON bool, f driveFlags, res *loop.Terminal
 	}
 	if f.resuming() && !*f.reached {
 		if end := loopFail(io.Discard, false, "abcd drain", err); driveStartFailed(end) {
-			return &driveHeldRefusal{end: end, say: say}
+			return &driveHeldRefusal{end: end, say: say, kept: loop.KeptOverStop(err)}
 		}
 	}
 	return say()
+}
+
+// driveKeptOverStop reports whether err, held or not, is a refusal the loop
+// keeps over a stop.
+func driveKeptOverStop(err error) bool {
+	var held *driveHeldRefusal
+	if errors.As(err, &held) {
+		return held.kept
+	}
+	return loop.KeptOverStop(err)
 }
 
 // driveSayRefused says what a held refusal held, once, when no attempt comes after it.
@@ -1378,6 +1397,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Guard:            driveRecoverRestoring,
 		Stop:             sig.stop,
 		StopAsked:        sig.stopAsked,
+		SignalHeard:      sig.heardAt,
 		Until:            until,
 		Probe:            o.Runners.ProbeLimit,
 		BeforeStage:      f.tools.beforeStage(driveBeforeStage(sig, repoRoot, p, o, until, say)),
