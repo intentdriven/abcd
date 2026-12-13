@@ -410,3 +410,19 @@ func TestCheckReceiptReturnRefusesEveryInvisibleRune(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckReceiptReturnClipsAnUnknownKey holds the strict decode's refusal
+// to a short echo: a return's key names are untrusted, and one of any length
+// must not reach the terminal whole.
+func TestCheckReceiptReturnClipsAnUnknownKey(t *testing.T) {
+	long := strings.Repeat("k", 5000)
+	for name, raw := range map[string]string{
+		"an unknown key": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[],"` + long + `":1}`,
+		"a repeated key": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[],"` + long + `":1,"` + long + `":1}`,
+	} {
+		err := lint.CheckReceiptReturn([]byte(raw))
+		if err == nil || len(err.Error()) > 400 || !strings.Contains(err.Error(), "...") {
+			t.Errorf("%s of 5000 bytes must refuse with a short, clipped echo, got %d bytes: %.120v", name, len(fmtLen(err)), err)
+		}
+	}
+}

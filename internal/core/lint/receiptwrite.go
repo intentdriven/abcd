@@ -137,7 +137,7 @@ func decodeReceiptReturn(raw []byte) (ReceiptReturn, error) {
 		return r, errors.New("the return is not valid UTF-8")
 	}
 	if err := jsonstrict.Decode(raw, &r); err != nil {
-		return r, fmt.Errorf("the return is not one strict JSON document: %w", err)
+		return r, fmt.Errorf("the return is not one strict JSON document: %s", clipText(err.Error()))
 	}
 	if r.SchemaVersion != ReceiptReturnSchemaVersion {
 		return r, fmt.Errorf("schema_version is %d; this binary reads %d", r.SchemaVersion, ReceiptReturnSchemaVersion)
@@ -227,6 +227,23 @@ func quoteClipped(v string) string {
 		cut--
 	}
 	return strconv.Quote(v[:cut]) + "..."
+}
+
+// maxDecodeErrorBytes bounds the strict decode's refusal, which quotes the
+// return's own key names: a key of any length echoes short.
+const maxDecodeErrorBytes = 160
+
+// clipText cuts v to maxDecodeErrorBytes on a rune boundary with "..." after
+// it.
+func clipText(v string) string {
+	if len(v) <= maxDecodeErrorBytes {
+		return v
+	}
+	cut := maxDecodeErrorBytes
+	for cut > 0 && !utf8.RuneStart(v[cut]) {
+		cut--
+	}
+	return v[:cut] + "..."
 }
 
 // returnText refuses a text field past max bytes or carrying a control
