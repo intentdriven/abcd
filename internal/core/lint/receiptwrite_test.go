@@ -392,3 +392,21 @@ func fmtLen(err error) string {
 	}
 	return err.Error()
 }
+
+// TestCheckReceiptReturnRefusesEveryInvisibleRune holds returnText to the
+// invisible runes termsafe.IsHidden does not list: the format controls, the
+// variation selectors, the deprecated format range, the Hangul fillers and
+// the object replacement character.
+func TestCheckReceiptReturnRefusesEveryInvisibleRune(t *testing.T) {
+	for _, r := range []rune{
+		'︀', '️', '\U000E0100', '\U000E01EF',
+		'⁥', '⁪', '⁯',
+		'ᅟ', 'ᅠ', 'ㅤ', 'ﾠ',
+		'￼', '­', '\U000E0041',
+	} {
+		raw := `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a` + string(r) + `b","summary":"s","disposition":"fixed"}]}`
+		if err := lint.CheckReceiptReturn([]byte(raw)); err == nil {
+			t.Errorf("%U: want a refusal", r)
+		}
+	}
+}

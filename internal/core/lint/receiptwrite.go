@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
@@ -229,19 +230,40 @@ func quoteClipped(v string) string {
 }
 
 // returnText refuses a text field past max bytes or carrying a control
-// character, a line or paragraph separator, or a bidirectional or zero-width
-// rune (termsafe.IsHidden): a receipt line is one line, read in a terminal
-// and a review, and reads as its bytes.
+// character, a line or paragraph separator, or an invisible rune
+// (invisibleRune): a receipt line is one line, read in a terminal and a
+// review, and reads as its bytes.
 func returnText(name, v string, max int) error {
 	if len(v) > max {
 		return fmt.Errorf("%s is %d bytes, past the %d it may carry", name, len(v), max)
 	}
 	for _, r := range v {
-		if r < 0x20 || (r >= 0x7f && r < 0xa0) || r == '\u2028' || r == '\u2029' || termsafe.IsHidden(r) {
+		if r < 0x20 || (r >= 0x7f && r < 0xa0) || r == '\u2028' || r == '\u2029' || invisibleRune(r) {
 			return fmt.Errorf("%s carries the control or invisible character %U; write it on one line of plain text", name, r)
 		}
 	}
 	return nil
+}
+
+// invisibleRune reports a rune that draws nothing or changes how its
+// neighbours draw: the bidirectional and zero-width runes termsafe.IsHidden
+// lists, every format control (Cf), the variation selectors, the deprecated
+// format range U+2065–U+206F (U+2065 is unassigned, so Cf misses it), the
+// Hangul fillers and the object replacement character. termsafe.IsHidden has
+// other callers and misses the rest of this set (iss-2612131448014738).
+func invisibleRune(r rune) bool {
+	switch {
+	case termsafe.IsHidden(r),
+		unicode.Is(unicode.Cf, r),
+		unicode.Is(unicode.Variation_Selector, r),
+		r >= '\u2065' && r <= '\u206F':
+		return true
+	}
+	switch r {
+	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFFFC':
+		return true
+	}
+	return false
 }
 
 // releaseGatePromptHash is the release-gate manifest's promptHash definition:
