@@ -16,7 +16,7 @@ impact: additive
 
 ## Press Release
 
-> A team lead leaves an orchestrated run overnight with three lanes building, two reviews owed and a release waiting on a tag. Next morning a fresh session, or the same one after compaction, runs abcd run and sees the whole run on one screen: each lane's branch, head and next gate read live from git and the forge, what the run is waiting on, and the newest handover. No one wrote a NEXT.md or a plan file by hand, and nothing was forgotten: the run's manifest was declared by a command at the start, each session appended one handover entry through a command before it ended, and every entry points at the record, commit or local file it rests on, by id or store-relative handle with a digest, so the session-start check names any pointer that has moved, changed or gone. Nothing of it is committed or published; others still see progress only through the fixed-form announcements.
+> A team lead leaves an orchestrated run overnight with three lanes building, two reviews owed and a release waiting on a tag. Next morning a fresh session, or the same one after compaction, runs abcd handover and sees the whole run on one screen: each lane's branch, head and next gate read live from git and the forge, what the run is waiting on, and the newest handover. No one wrote a NEXT.md or a plan file by hand. The run's manifest was declared by a command at the start, each session appended one handover entry through a command before it ended, and every entry points at the record, commit or local file it rests on, by id or store-relative handle with a digest, so the session-start check names any pointer that has moved, changed or gone. Nothing of it is committed or published; others still see progress only through the fixed-form announcements.
 
 ## Why This Matters
 
@@ -24,23 +24,25 @@ Long runs already lose state across compaction and session changes, and every re
 
 ## Mechanism
 
-We expect sessions to stop forgetting because every part is written by a command at a moment abcd already sees (the run's start, a session's end, a compaction) and read back by the session-start hook, while everything that changes on its own (worktrees, heads, PRs, reservations) is read live rather than copied, so there is nothing hand-kept to go stale; a digest on each pointer turns a moved or changed file into a named finding instead of a silent gap.
+We expect sessions to stop forgetting because every part is written by a command at a moment abcd already sees (the run's start, a session's end) and read back by the session-start hook, which also fires on the session that follows a compaction, while everything that changes on its own (worktrees, heads, PRs, reservations) is read live rather than copied, so there is nothing hand-kept to go stale; a digest on each pointer turns a moved or changed file into a named finding instead of a silent gap.
 
 ## Scope Conditions
 
 - Runs orchestrated from one account on one machine; a run handed to another account goes through the existing lifeboat and handover verbs. <!-- cond: cond-2612130914390217 -->
 - Any repository abcd manages, not abcd alone: nothing in the schema names abcd's own paths or verbs. <!-- cond: cond-2612130914395153 -->
-- Hosts that fire a session-start and a pre-compaction hook; a host without them reads the view only when asked. <!-- cond: cond-2612130914390583 -->
+- Hosts that fire a session-start hook, including after a compaction; a host without one reads the view only when asked. <!-- cond: cond-2612130914390583 -->
 
 ## Acceptance Criteria
 
-- Given a repository abcd manages, when a session runs `abcd run start "<goal>"` with lanes declared, then a manifest is written under `~/.abcd.noindex/runs/<root-sha>/<run-id>/` holding the goal, lanes (branch, base, records), roles, gates, waits and person-only acts, and no worktree path, head or PR number.
-- Given a run in progress, when a session runs `abcd run` (bare), then it prints each lane's branch, head and next gate read live from git and the forge, the run's waits, the newest handover entry and a pointer summary, and writes nothing.
-- Given a session ending, when it runs `abcd run handover` with what it did, what is next and its references, then one line is appended to `handover.jsonl`, never rewriting an earlier line, and each reference is stored as `rec:`, `commit:`, `scratch:` or `store:` with a sha256 where it names a file.
-- Given a reference that is an absolute path, a home path, or names an embargoed record, when `abcd run handover` is given it, then the write is refused naming the reference and nothing is written.
-- Given a pointer whose file has moved, changed or gone since it was noted, when a session starts or the host compacts, then the session-start context names that pointer and what changed.
-- Given the existing checklist, implement run state and drive state, when the run view is printed, then it reads them in place rather than copying them, and the brief's internals page names which store owns which field.
-- Given any file under the run store, when the repository's gates run, then nothing under it is ever staged, committed or published, and a run store found inside a working tree is refused.
+- Given a repository abcd manages with no active run, when a session runs `abcd handover start "<goal>"` with lanes declared, then a manifest is written under `~/.abcd.noindex/runs/<root-sha>/<run-id>/` holding the goal, lanes (branch, base, records), roles and models, the gate ladder, waits, person-only acts and the stop list, and no worktree path, head or PR number.
+- Given an active run for the checkout, when a session runs `abcd handover start` again, then it is refused naming the active run; and when it runs `abcd handover end`, then the run is marked ended and no later view or session start shows it.
+- Given an active run, when its lanes or waits change through `abcd handover lane add|retire` or `abcd handover wait add|clear`, then the manifest changes and one line naming the change is appended to the run's change log.
+- Given an active run, when a session runs `abcd handover` (bare), then it prints each lane's branch, head, PR and next gate (the first gate in the ladder the lane's head holds no receipt or passing record for), read live from git, the forge and the receipts, the run's waits, the newest handover entry and a pointer summary, and writes nothing.
+- Given a session ending, when it runs `abcd handover write` with what it did, what is next and its references, then one line is appended to `handover.jsonl`, never rewriting an earlier line, and each reference is stored as `rec:`, `commit:`, `scratch:` or `store:` with a sha256 where it names a file.
+- Given a reference or a free-text field that holds an absolute path, a home path, an embargoed record id, or a pointer whose resolved path (after symlinks) is outside the run's own roots or inside an embargo store, when `abcd handover write` or `start` is given it, then the write is refused naming the field and nothing is written.
+- Given a pointer whose file has moved, changed or gone since it was noted, when a session starts (including the session after a compaction), then the session-start context names that pointer and what changed, and presents handover text as quoted data within the context budget.
+- Given a checklist item or implement run state changed after `handover start`, when the view is printed, then it shows the change and the run store holds no copy of it.
+- Given a run store path inside a working tree, when any `abcd handover` writer is called, then it is refused and nothing is written.
 
 ## Open Questions
 
@@ -52,4 +54,4 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 
 ## Grounds
 
-- pursued: the person asked to build it after the ideate verdict reframed it; we expect a session that starts or compacts mid-run to resume from abcd run alone without reading any hand-kept file, and a run that still needs a NEXT.md or state file by hand to resume would show it wrong
+- pursued: the person asked to build it after the ideate verdict reframed it; we expect a session that starts or compacts mid-run to resume from abcd handover alone without reading any hand-kept file, and a run that still needs a NEXT.md or state file by hand to resume would show it wrong

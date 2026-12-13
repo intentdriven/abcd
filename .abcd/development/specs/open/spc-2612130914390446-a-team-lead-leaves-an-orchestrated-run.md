@@ -9,25 +9,32 @@ production_mode: hand-written
 
 ## Summary
 
-Delivers one run-state schema in three parts and a derived view, for any repository abcd manages (itd-2612130913387452), settling planning ruling H as a run-manifest intent that implement reads (dcn recorded with this spec's branch).
+Delivers one run-state schema in three parts and a derived view, for any repository abcd manages (itd-2612130913387452), settling planning ruling H as this intent (dcn-2612130915222456). The verb is `abcd handover`, the name iss-2610121528179959 proposed; `abcd run` stays with the sequence draft itd-2611011813162141.
 
-- **Store.** `~/.abcd.noindex/runs/<root-sha>/<run-id>/`, owner-only, the run id minted by the adr-45 allocator. Refused inside any working tree, never committed, never published.
-- **Manifest** (`manifest.json`, schema-versioned): goal, lanes (branch, base, records), roles and models, the gate ladder, waits, person-only acts, stop list. Written by `abcd run start`; changed only by `abcd run lane add|retire` and `abcd run wait add|clear`, each appending to a change log in the same folder. Holds no worktree path, head, PR number or reservation, which are read live.
-- **Handover** (`handover.jsonl`): one JSON line per session, append-only, written by `abcd run handover` with what was done, what is next and references.
-- **Pointers**: `rec:<id>`, `commit:<sha>`, `scratch:<path under the main checkout's local tier>`, `store:<path under ~/.abcd.noindex>`, each file pointer with its sha256. An absolute path, a home path, a path outside those roots, or an embargoed record id is refused, naming the reference.
-- **View**: bare `abcd run` joins the manifest, the newest handover, each lane's live branch/head/PR/next gate (git, forge, reservations, the checklist, implement and drive state read in place) and a pointer summary; writes nothing. `--json` carries the same.
-- **Session-start and pre-compaction**: when a run is active for the checkout, the hook adds the view's summary and names each pointer moved, changed or gone, within the existing context budget.
-- **Folding**: the brief's internals page gains a table naming which store owns each field (checklist: per-copy items and waits; implement: lane execution; drive: drain lanes; run store: manifest and handover). The two ruling-H issues resolve with this spec; the handover-store issues resolve or narrow to what remains.
+- **Store.** `~/.abcd.noindex/runs/<root-sha>/<run-id>/`, owner-only, the run id minted by the adr-45 allocator. Refused inside any working tree; outside every repository, so no repository gate stages it.
+- **One active run per checkout.** `handover start` refuses while one is active; `handover end` marks it ended; the view and the hook read the active run only, and nothing when there is none.
+- **Manifest** (`manifest.json`, schema-versioned): goal, lanes (branch, base, records), roles and models, the gate ladder, waits, person-only acts, stop list. Changed only by `handover lane add|retire` and `handover wait add|clear`, each appending to `changes.jsonl`. Holds no worktree path, head, PR number or reservation, which are read live.
+- **Handover** (`handover.jsonl`): one JSON line per session, append-only, written by `handover write` with what was done, what is next and references; each free-text field bounded in length.
+- **Pointers**: `rec:<id>`, `commit:<sha>`, `scratch:<path under the main checkout's local tier>`, `store:<path>` confined to sub-roots keyed on this repository's root sha (its runs, ideas and lab folders), each file pointer with its sha256. The root check runs on the resolved path after symlinks. Refused, naming the field: an absolute or home path, a path outside those roots, any path inside an embargo store, an embargoed record id. The same path and embargo check runs over every free-text field.
+- **View**: bare `abcd handover` joins the manifest, the newest handover entry, each lane's live branch, head, PR and next gate (the first gate in the ladder the head holds no receipt or passing record for), the waits and a pointer summary, reading the checklist, implement and drive state in place; writes nothing. `--json` carries the same.
+- **Session start**: when a run is active for the checkout, the hook adds the view's summary and names each pointer moved, changed or gone, presenting handover text as quoted data, within the existing context budget as a part that yields like the checklist. It also fires on the session after a compaction; the host's PreCompact hook adds no context.
+- **Ownership**: the brief's internals page gains a table naming which store owns each field (checklist: per-copy items and waits; implement: lane execution; drive: drain lanes; run store: manifest and handover). iss-2609211105021406 and iss-2609240648533996 narrow to what remains (implement reading the manifest and the fields this spec leaves out) and stay open; the handover-store issues resolve or narrow likewise.
 
-Out of scope: any public or committed copy, salted commitments (a separate question per the ideate verdict), and handing a run to another account (the lifeboat's).
+Out of scope: any public or committed copy, salted commitments (a separate question per the ideate verdict), handing a run to another account (the lifeboat's), and implement reading the manifest.
 
 ## Footprint
 
 - internal/core/runstate/
-- internal/surface/cli/run.go
+- internal/surface/cli/
 - internal/core/surface/
-- internal/core/runner/
-- commands/run.md
+- commands/handover.md
+- docs/reference/cli/
+- internal/README.md
+- release/surface.json
+- release-gate/manifest.json
+- .abcd/rules.json
+- .abcd/development/brief/01-product/04-scope.md
+- .abcd/development/brief/04-surfaces/
 - .abcd/development/brief/05-internals/
 - .abcd/work/issues/open/iss-2609211105021406-what-abcd-implement-would-have-to-carry.md
 - .abcd/work/issues/open/iss-2609240648533996-what-abcd-implement-would-carry-to.md
@@ -36,20 +43,20 @@ Out of scope: any public or committed copy, salted commitments (a separate quest
 
 1. Store, schema and pointer type
    - packages: internal/core/runstate
-   - tests: allocator run id, owner-only store refused inside a working tree, schema round-trip, pointer refusals (absolute, home, outside roots, embargoed id), digest on file pointers
-2. Writers: run start, lane and wait changes, handover append
+   - tests: allocator run id, owner-only store refused inside a working tree, schema round-trip, pointer and free-text refusals (absolute, home, outside the repository's sub-roots, inside an embargo store, embargoed id, a symlink resolving outside), digest on file pointers
+2. Writers: start, end, lane and wait changes, handover append
    - needs: 1
    - packages: internal/core/runstate, internal/surface/cli
-   - tests: append-only handover never rewrites a line, manifest change log, concurrent appends from two sessions keep both lines
-3. View: bare run and --json
+   - tests: one active run per checkout (second start refused, end hides it), append-only handover never rewrites a line, change log line per lane or wait change, concurrent appends from two sessions keep both lines
+3. View: bare handover and --json
    - needs: 1
    - packages: internal/core/runstate, internal/surface/cli, internal/core/surface
-   - tests: live join from a fixture repo with two worktrees and a fake forge, no write, pointer summary names moved/changed/gone
-4. Hook integration: session start and pre-compaction
+   - tests: live join from a fixture repo with two worktrees and a fake forge, next gate from the ladder and receipts, a checklist item and implement state changed after start shown with no copy in the store, no write, pointer summary names moved/changed/gone
+4. Hook integration: session start, including after a compaction
    - needs: 3
-   - packages: internal/core/runner, internal/core/runstate
-   - tests: active run adds its summary within the context budget, no run adds nothing, a gone pointer is named
-5. Surface and record: command page, brief ownership table, ruling-H issues resolved
+   - packages: internal/surface/cli, internal/core/runstate
+   - tests: active run adds its summary within the context budget and yields like the checklist, no or ended run adds nothing, a gone pointer is named, handover text arrives quoted
+5. Surface and record: command page, verb wiring (help groups, surface manifest, rules recall, CLI reference), brief scope and ownership table, ruling-H issues narrowed
    - needs: 2, 3, 4
    - packages: commands, .abcd/development/brief
    - tests: command-facts sync, docs-lint, record-lint
