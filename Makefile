@@ -686,6 +686,12 @@ precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 # left as written.
 precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --
 
+# One sequence token for every gated command of one run of either target, drawn
+# once (simply expanded) and exported, so the eval lanes' runs and the audit lines
+# stand aside for overdue whole runs for five minutes in all, not five per command
+# (dcn-2612132002106797). TestPrecheckDrawsOneSequenceForAllItsGatedRuns holds it.
+precheck preflight: export ABCD_PRECHECK_SEQUENCE := $(shell od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+
 # The push receipt (iss-2608290810036869, iss-2608210738378295). The pre-push hook
 # never runs this target: git opens a push's connection before it runs the hook,
 # and a preflight inside it held that connection open until the transport's idle

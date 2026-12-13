@@ -728,10 +728,13 @@ func gated(ctx context.Context, plan []auditRun, out io.Writer, o besideOptions)
 	}
 	// One token for this sequence: the gate lets each run past the settle hold
 	// the run before it took, and no other caller's, while the load, memory and
-	// the narrow limit still decide every admission (dcn-2612131919188280).
-	sequence, err := sequenceToken()
+	// the narrow limit still decide every admission (dcn-2612131919188280), and
+	// the sequence stands aside for overdue whole runs for five minutes in all
+	// (dcn-2612132002106797). make precheck draws it once for its three
+	// commands, the eval lanes' and its lines', so one precheck is one sequence.
+	sequence, err := sequenceFor(o.env)
 	if err != nil {
-		fmt.Fprintf(out, "precheck-audits: FAILED: no sequence token could be drawn: %v\n", err)
+		fmt.Fprintf(out, "precheck-audits: FAILED: %v\n", err)
 		return 2
 	}
 	fmt.Fprintf(out, "precheck-audits: %d runs at the narrow load gate, %d at a time; the first that fails or that the gate does not run stops precheck\n", len(plan), workers)
@@ -763,6 +766,37 @@ func gated(ctx context.Context, plan []auditRun, out io.Writer, o besideOptions)
 		fmt.Fprintf(out, "precheck-audits: passed %d of %d: %s\n", i+1, len(plan), line)
 	}
 	return 0
+}
+
+// precheckSequenceEnv names the token make precheck draws once and exports to
+// each of its gated commands (the Makefile's ABCD_PRECHECK_SEQUENCE line).
+const precheckSequenceEnv = "ABCD_PRECHECK_SEQUENCE"
+
+// sequenceShape is the token's shape, the one implement load --narrow-sequence
+// takes.
+var sequenceShape = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+
+// sequenceFor is the gated sequence's token: make's, from env, when it set one,
+// so every command of one precheck shares it, or a fresh one. A set token not
+// of the gate's shape is an error, never quietly replaced.
+func sequenceFor(env []string) (string, error) {
+	token := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, precheckSequenceEnv+"="); ok {
+			token = v
+		}
+	}
+	if token == "" {
+		t, err := sequenceToken()
+		if err != nil {
+			return "", fmt.Errorf("no sequence token could be drawn: %v", err)
+		}
+		return t, nil
+	}
+	if !sequenceShape.MatchString(token) {
+		return "", fmt.Errorf("%s is %q, not 16 to 64 lowercase hex digits, so no run can share the precheck's sequence", precheckSequenceEnv, token)
+	}
+	return token, nil
 }
 
 // sequenceToken is a fresh random token for one gated sequence, the shape

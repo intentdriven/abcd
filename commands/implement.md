@@ -2530,7 +2530,8 @@ One caller running narrow runs one after another can pass `--narrow-sequence=<to
 the run before took under the same token does not shut the next, the sequence's runs
 stand aside for an overdue whole run for five minutes in all rather than each in
 turn, and the load, memory and the room still decide every admission; every other
-waiter still waits the hold out. `make precheck`'s runs wait this way.
+waiter still waits the hold out. `make precheck`'s runs wait this way, its eval lanes'
+and its audit lines under one token it draws once.
 
 Its room is `load.narrow_runs` in `~/.abcd.noindex/config.json` under the process's
 home, as `load.preflights` is, a whole number from 1 to 32, read through the same

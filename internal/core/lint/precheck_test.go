@@ -1,6 +1,7 @@
 package lint_test
 
 import (
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -235,6 +236,26 @@ func TestPrecheckGatesRunNoTest(t *testing.T) {
 				t.Errorf("precheck-gates runs a test through %s: %s", target, strings.TrimSpace(l))
 			}
 		}
+	}
+}
+
+// TestPrecheckDrawsOneSequenceForAllItsGatedRuns (dcn-2612132002106797): one
+// precheck stands aside for overdue whole runs for five minutes in all, and it
+// starts cmd/precheck-audits -gated once per eval lane and once for its lines,
+// so make draws the token once (simply expanded, never per recipe line) and
+// exports it to all three, in the shape the gate takes.
+func TestPrecheckDrawsOneSequenceForAllItsGatedRuns(t *testing.T) {
+	makefile := readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile")
+	m := regexp.MustCompile(`(?m)^precheck preflight: export ABCD_PRECHECK_SEQUENCE := \$\(shell (.+)\)$`).FindStringSubmatch(makefile)
+	if m == nil {
+		t.Fatal("make precheck draws no one sequence token for its gated runs: no `precheck preflight: export ABCD_PRECHECK_SEQUENCE := $(shell ...)` line")
+	}
+	got, err := exec.Command("/bin/sh", "-c", m[1]).Output()
+	if err != nil {
+		t.Fatalf("the token's draw %q fails: %v", m[1], err)
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{16,64}$`).Match(got) {
+		t.Errorf("the token's draw %q gives %q, not the 16 to 64 lowercase hex digits --narrow-sequence takes", m[1], got)
 	}
 }
 

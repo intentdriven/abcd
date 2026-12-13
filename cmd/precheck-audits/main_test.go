@@ -1094,6 +1094,35 @@ func TestOneSequenceTokenReachesEveryGatedRun(t *testing.T) {
 	}
 }
 
+// TestOnePrecheckSharesOneSequenceAcrossItsCommands (dcn-2612132002106797): make
+// precheck starts this command three times, for smoke, evals-cold-reading and
+// its own lines, so the token make draws once reaches every run of each, and one
+// precheck stands aside for overdue whole runs for five minutes in all rather
+// than five per command. A token that is not the gate's shape fails precheck
+// before any run starts.
+func TestOnePrecheckSharesOneSequenceAcrossItsCommands(t *testing.T) {
+	const fromMake = "0123456789abcdef"
+	plan := []auditRun{{packages: []string{"./a"}}, {packages: []string{"./b"}}}
+	for range 2 {
+		var seen []string
+		gate := func(r auditRun) []string { seen = append(seen, r.sequence); return sh("exit 0", "") }
+		var out bytes.Buffer
+		env := []string{"PATH=" + os.Getenv("PATH"), precheckSequenceEnv + "=" + fromMake}
+		if code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags, env: env}); code != 0 {
+			t.Fatalf("exit %d:\n%s", code, out.String())
+		}
+		if len(seen) != 2 || seen[0] != fromMake || seen[1] != fromMake {
+			t.Fatalf("the runs waited under tokens %q, want make's %q for each", seen, fromMake)
+		}
+	}
+	gate := func(auditRun) []string { t.Error("a run started under a malformed token"); return sh("exit 0", "") }
+	var out bytes.Buffer
+	env := []string{"PATH=" + os.Getenv("PATH"), precheckSequenceEnv + "=not-a-token"}
+	if code := gated(context.Background(), plan, &out, besideOptions{gate: gate, goFlags: noGoFlags, env: env}); code == 0 || !strings.Contains(out.String(), "FAILED: ") {
+		t.Fatalf("exit %d, want a named failure for a malformed token:\n%s", code, out.String())
+	}
+}
+
 // TestAGoFlagsNoNarrowRunCarriesFailsPrecheck: under GOFLAGS no narrow run may
 // carry, every run would wait as a whole run, so none starts and precheck fails.
 func TestAGoFlagsNoNarrowRunCarriesFailsPrecheck(t *testing.T) {
