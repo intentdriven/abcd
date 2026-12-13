@@ -146,7 +146,11 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 		out.Copies = &inv
 	}
 	if out.Check != nil && out.Check.Latest != "" && out.Check.Hold == nil {
-		_, out.Level = planLevel(cwd, out.Check.Latest)
+		// A levelling plan the catalogue holds is no plan: a yes would run
+		// none of it.
+		if _, out.Level = checkLevel(cwd, out.Check); out.Check.Hold != nil {
+			out.Level = nil
+		}
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
 }
@@ -184,6 +188,19 @@ func renderVersion(w io.Writer, out versionOutput) {
 			fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
 		}
 	}
+}
+
+// checkLevel is the levelling the check names for its latest release: the
+// inventory and the steps, and, with the binary current and a step that would
+// run a host command, the catalogue's hold, set on res (iss-2612131157019899).
+func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
+	inv, steps := planLevel(cwd, res.Latest)
+	if res.state == checkCurrent {
+		res.Hold = levelHold(steps, func() *update.Hold {
+			return holdFor(res.Latest, false, update.NextStep(resolveUpdateTarget()), "")
+		})
+	}
+	return inv, steps
 }
 
 // runReleaseCheck fetches the latest release exactly once and compares it

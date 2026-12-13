@@ -46,6 +46,20 @@ func holdFor(tag string, named bool, next, done string) *update.Hold {
 	return h
 }
 
+// levelHold is the hold over levelling the plugin copies by steps: read only
+// when a step would run a host command, nil otherwise or when nothing holds.
+func levelHold(steps []copies.Step, hold func() *update.Hold) *update.Hold {
+	if hold == nil {
+		return nil
+	}
+	for _, s := range steps {
+		if len(s.Argv) > 0 {
+			return hold()
+		}
+	}
+	return nil
+}
+
 // ahoyReleaseProvenance is the build-provenance check `ahoy install` hands
 // core for promoting the plugin's cached release binary to the PATH copy
 // (iss-2610120617515834): abcd update's own in-process check, so both verbs
@@ -259,8 +273,18 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			}
 			// The plugin copies are levelled to the release the binary now
 			// stands at (dcn-2612041806159538), each by the host's own command.
+			// A binary already at the release (a drive's own update,
+			// install.sh or ahoy install put it there) has not been held, so
+			// the catalogue is read before any host command runs; a swap
+			// was held already, and read it moments ago.
 			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
-				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head)
+				var hold func() *update.Hold
+				if rep.Action == update.ActionCurrent {
+					hold = func() *update.Hold {
+						return holdFor(tag, requested != "", update.NextStep(tgt), "no plugin copy was levelled")
+					}
+				}
+				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold)
 			}
 			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
 			return nil
@@ -501,6 +525,10 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 			fmt.Fprintln(w)
 			updatePlain(w, termsafe.SanitizeLine(rep.Hold.Remedy))
 		}
+		if res.Copies != nil && res.Copies.Hold != nil {
+			fmt.Fprintln(w)
+			updatePlain(w, termsafe.SanitizeLine(res.Copies.Hold.Remedy))
+		}
 		fmt.Fprintln(w)
 	})
 }
@@ -575,8 +603,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	// command that levels it; --check runs none of them.
 	if res.state == checkCurrent || res.state == checkBehind {
 		if cwd, err := os.Getwd(); err == nil {
-			if inv, steps := planLevel(cwd, res.Latest); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
-				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv)})
+			if inv, steps := checkLevel(cwd, res); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv), Hold: res.Hold})
 			} else {
 				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}

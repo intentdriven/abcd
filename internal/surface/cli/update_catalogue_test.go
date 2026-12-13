@@ -274,3 +274,80 @@ func TestUpdateCheckHoldNamesTheInstallsNextStep(t *testing.T) {
 		t.Errorf("a plugin-root install is not pointed at the host's plugin update:\n%s", flat)
 	}
 }
+
+// TestUpdateCurrentBinaryHoldsTheLevelling is the settled half of
+// iss-2612131157019899: a binary already at the release (a drive's own
+// update, install.sh or ahoy install put it there) with a plugin copy behind
+// and a catalogue that does not name the release runs no host command, asks
+// nothing, and draws the hold where the retry line was.
+func TestUpdateCurrentBinaryHoldsTheLevelling(t *testing.T) {
+	h := heldBehind()
+	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
+	h.Wait = "once .claude-plugin/marketplace.json names v0.18.1"
+	calls := standCatalogue(t, h)
+	stdout, stderr, host := runUpdateWithCopies(t, true, "y\n")
+	if host != "" {
+		t.Fatalf("the host ran against a lagging catalogue: %q", host)
+	}
+	if strings.Contains(stderr, "Level the plugin") {
+		t.Errorf("levelling was offered against a lagging catalogue:\n%s", stderr)
+	}
+	flat := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{"Up to date: v0.18.1", "Held: v0.18.1 is out, but its plugin catalogue is not yet",
+		"no plugin copy was levelled;", "names v0.18.1, run `abcd update`"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("stdout does not say %q:\n%s", want, stdout)
+		}
+	}
+	for _, not := range []string{"the host's update left it there", "to try again"} {
+		if strings.Contains(stdout, not) {
+			t.Errorf("stdout still says %q:\n%s", not, stdout)
+		}
+	}
+	if strings.Join(*calls, ",") != "v0.18.1" {
+		t.Errorf("catalogue checks = %v, want one for v0.18.1", *calls)
+	}
+
+	// Copies already at the release run no host command, so no catalogue
+	// is read.
+	*calls = nil
+	runUpdateWithCopiesAt(t, "0.18.1", true, true, "")
+	if len(*calls) != 0 {
+		t.Errorf("catalogue checks = %v with nothing to level, want none", *calls)
+	}
+}
+
+// TestUpdateCheckCurrentBinaryHoldsTheLevelling: --check draws the same hold
+// over the plugin copies, and --json offers no levelling plan.
+func TestUpdateCheckCurrentBinaryHoldsTheLevelling(t *testing.T) {
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	var fetches int32
+	orig := newReleaseFetcher
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.18.1"} }
+	prevVersion := core.Version
+	core.Version = "v0.18.1"
+	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
+	h := heldBehind()
+	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
+	h.Wait = "once .claude-plugin/marketplace.json names v0.18.1"
+	standCatalogue(t, h)
+
+	var check struct {
+		Level []json.RawMessage `json:"level"`
+		Check struct {
+			Hold *update.Hold `json:"hold"`
+		} `json:"check"`
+	}
+	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &check); err != nil {
+		t.Fatal(err)
+	}
+	if len(check.Level) != 0 || check.Check.Hold == nil {
+		t.Errorf("--check --json = level %d, hold %+v; want no plan and the hold", len(check.Level), check.Check.Hold)
+	}
+	flat := strings.Join(strings.Fields(string(runCLI(t, "update", "--check"))), " ")
+	if !strings.Contains(flat, "Held: v0.18.1 is out") || strings.Contains(flat, "to take v0.18.1, run") {
+		t.Errorf("--check does not hold the levelling:\n%s", flat)
+	}
+}

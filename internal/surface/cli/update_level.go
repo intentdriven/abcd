@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -148,6 +149,10 @@ type updateCopies struct {
 	// Partial: a copy's version could not be read, so the agreement is
 	// among the copies read.
 	Partial bool `json:"partial,omitempty"`
+	// Hold is why no host command ran: the plugin catalogue does not name
+	// the release yet, so the host's update would leave each copy where it
+	// is (iss-2612131157019899).
+	Hold *update.Hold `json:"hold,omitempty"`
 }
 
 // agreeing is the note for copies that all stand at one release, nil
@@ -163,11 +168,12 @@ func agreeing(inv copies.Inventory, target string) *updateCopies {
 // stands at. The host's command runs only on the person's yes: their answer at
 // a terminal, or --yes on the command line they typed; abcd passes the host
 // none. Without either, the steps are named and nothing runs. nil when there
-// is nothing to say.
+// is nothing to say. hold reads the plugin catalogue before any host command
+// runs; nil when the run has already read it.
 func levelForUpdate(cmd interface {
 	InOrStdin() io.Reader
 	ErrOrStderr() io.Writer
-}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead) *updateCopies {
+}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold) *updateCopies {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil
@@ -184,6 +190,9 @@ func levelForUpdate(cmd interface {
 		}
 	}
 	if len(scopes) == 0 {
+		return uc
+	}
+	if uc.Hold = levelHold(steps, hold); uc.Hold != nil {
 		return uc
 	}
 	ok, asked := yes, false
@@ -268,7 +277,9 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 			updateSub(w, st, "to try again, run `"+termsafe.Sanitize(s.Command())+"`")
 		default:
 			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(wholeField(wf, s.From)))
-			if cmd := s.Command(); cmd != "" {
+			if uc.Hold != nil {
+				updateSub(w, st, "waits for its plugin catalogue to name "+termsafe.Sanitize(s.To))
+			} else if cmd := s.Command(); cmd != "" {
 				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + termsafe.Sanitize(cmd) + "`"
 				if s.Dir != "" {
 					lead += " in " + termsafe.Sanitize(fsutil.DisplayPath(s.Dir))
@@ -279,6 +290,7 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 			}
 		}
 	}
+	drawHold(w, st, wf, uc.Hold)
 	for _, g := range uc.Gaps {
 		fmt.Fprintf(w, "%s%s A second plugin copy\n", updateMargin, st.amber("!"))
 		where := ""
