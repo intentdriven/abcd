@@ -1967,7 +1967,8 @@ aside in `profile-moved/`, the separate logins in `profiles/`, whose first direc
 the copies of abcd an open session's hooks run in `session-bin/`, the copies of the conventions text it reads in `session-conventions/`,
 the folder this account shares with another in `shared-folder.json`, the context
 fill the status line leaves in `fill/`, the record of the line install added to a shell startup
-file in `shell-path.json`, the installed-tools record in `tools.json`, and the
+file in `shell-path.json`, the installed-tools record in `tools.json`, the
+tool registrations in `needs.json`, and the
 person's commit identity in `identity/<root-sha>.json` for one repository and
 `identity.json` everywhere else. It also holds the owned PATH entry and the
 caller-controlled declarations: the trusted configuration roots, the
@@ -2127,7 +2128,7 @@ reviewer adapter that ships writes nothing in-tree.
 | Tier | Path | Committed? | Holds |
 |---|---|---|---|
 | **record** | `.abcd/development/` | committed — in every repository checkout, never in the released binaries | the durable design record: brief, roadmap, intents, ADRs, research |
-| **shared work** | `.abcd/work/` | committed | current orientation, the append-only decision log, the external-contribution runbook, the issue ledger, the reviews charter, and the branch-ruleset mirror |
+| **shared work** | `.abcd/work/` | committed | current orientation, the decisions (one file each), the external-contribution runbook, the issue ledger, the reviews charter, the branch-ruleset mirror, the tests preflight always reruns (`always-rerun-tests.txt`), the docs review's flagged edits (`brief-review-flags.json`) and the publish surface (`publish-surface.txt`) |
 | **local ephemeral** | `.abcd/.work.local/` | gitignored | machine-local scratch: handover notes, scratch, logs, intent-audit receipts, the per-machine banlist layer, and `permission-prompts.jsonl`, the record of every approval prompt for a shell command the `PermissionRequest` hook sees ([`../04-surfaces/17-guard.md`](../04-surfaces/17-guard.md#shapes-the-host-cannot-read)). Per-worktree, so it never merge-conflicts |
 
 **The record is repo-scoped and in-tree.** No workspace layer holds it and there is
@@ -2353,6 +2354,7 @@ iss-2608261550580260):
   "text": "# abcd rules — 1 domain(s) active\n## WIDGETS (repo override)\n- ~~~\n  Widgets are counted twice.\n  ~~~\n",
   "injected": ["WIDGETS"],
   "recalled": [],
+  "recalled_layers": {},
   "fill": {"source": "status-line", "used_percentage": 12, "at": "2026-12-01T09:00:00Z"},
   "bracket": "fresh",
   "active": ["ANSWERING", "COMMITTING", "DOCUMENTATION", "GRILL", "INTENTS",
@@ -2363,7 +2365,8 @@ iss-2608261550580260):
 
 That is the bundled set with one repo domain, `WIDGETS`, declared in
 `.abcd/rules.json` and matched by the prompt: the text carries one domain and
-the set names all fifteen. No memory note matched, so `recalled` is empty. The
+the set names all fifteen. No memory note matched, so `recalled` is empty and
+`recalled_layers` is `{}`. The
 status line last put the session at 12% full, so the prompt sat in the `fresh`
 bracket.
 
@@ -2372,7 +2375,8 @@ bracket.
 | `text` | the rendered rule block followed by the `## MEMORY` block and the status block, byte for byte what the plain form writes to stdout on every prompt but the one that sets the session's name, where the plain form wraps it in the titling object: empty on a turn with nothing new |
 | `session_title` | present only on the prompt that sets the session's name: the name the plain form sets as the title |
 | `injected` | the domains whose text `text` carries; an empty list when it carries none |
-| `recalled` | the ids of the memory notes whose text `text` carries after the rules, beside `injected` for the domains; an empty list when it carries none |
+| `recalled` | the ids of the memory notes and pages whose text `text` carries after the rules, a note by its id and a page as `page:<filename>`, beside `injected` for the domains; an empty list when it carries none |
+| `recalled_layers` | maps each id in `recalled` to its layer, `project` or `machine`, so a reader can tell the repository's committed note from the person's own; `{}` when nothing was recalled and on an envelope with `error` |
 | `fill` | how full the session is and where that came from: `source` is `status-line` (the status line's fill file), `transcript` (the transcript's tail) or `unknown`, with `used_percentage` when it is known and `reason` when it is not; present on every evaluated prompt |
 | `bracket` | the context bracket that fill put the prompt in (`fresh`, `moderate`, `depleted` or `unknown`), which decided the form the rules and notes were sent in; present on every evaluated prompt |
 | `system_message` | present only while the away record holds, or once it lapsed unclosed with anything unread, and on the prompt that gives the session a new name: the line the person is shown |
