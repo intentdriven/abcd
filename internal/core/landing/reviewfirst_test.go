@@ -116,7 +116,8 @@ func landsUnrefused(t *testing.T, f *fixture, o Options) Result {
 // pushed and left to the enqueue step as before: a pull request into
 // another branch than the default, a person's own machine-wide auto, a head
 // that changes the facilitator.mode line, receipts that cannot be read and a
-// drive lane's worktree.
+// drive lane's worktree. A head that changes another key of the same file is
+// still asked for its pair, since the gate judges the merge it lands.
 func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
 	t.Run("a pull request into another branch", func(t *testing.T) {
 		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
@@ -147,6 +148,17 @@ func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
 		f.repo.Commit("the branch says human")
 		f.forge.prs = olderPR(f, "main")
 		landsUnrefused(t, f, f.options())
+	})
+	t.Run("a head that changes another key of the file", func(t *testing.T) {
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		f.repo.Write(".abcd/config.json", `{"facilitator":{"mode":"auto"},"docs":{"target":"agents_md"}}`+"\n")
+		f.repo.Commit("another key")
+		f.forge.prs = olderPR(f, "main")
+		_, err := f.land(f.options())
+		wantRefusal(t, err, "abcd land --record-review")
+		if len(f.pushes()) != 0 {
+			t.Fatalf("pushes %v", f.pushes())
+		}
 	})
 	t.Run("receipts the gate cannot judge", func(t *testing.T) {
 		// A delta resting on a base git cannot answer for: the gate reads

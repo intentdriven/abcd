@@ -15,7 +15,8 @@ package landing
 // theirs as human does, which only the forge can say, at the arming); a
 // checkout that is not a drive lane's (the gate reads no receipt there); a
 // head that leaves the facilitator.mode line alone (one that changes it is
-// never armed); receipts the gate could read; a pull request into the
+// never armed, judged under the merge rule the mirror names at the tip, as
+// the gate judges it); receipts the gate could read; a pull request into the
 // default branch (one into another branch is left to a person); and a push
 // that would move the head origin and the forge show (a head origin already
 // holds, or one the forge already lists the branch's pull request at, is
@@ -45,7 +46,15 @@ func reviewBeforePush(res *Result, o Options, dir, tracking string) error {
 	if err != nil || mode.Mode != ModeAuto || mode.Layer != layered.Repo.String() {
 		return nil
 	}
-	if why, _ := modeLineChange(dir, tip, tipName, res.Head, "", false); why != "" {
+	// The mode line is judged as the gate judges it, under the merge rule
+	// the ruleset mirror names at the tip; a mirror that cannot be read is
+	// judged as the gate judges an unknown method, and the gate refuses it
+	// at the arming in any case.
+	method, known := "", false
+	if rule, err := ReadMergeRule(dir, tip, res.Default, tipName); err == nil {
+		method, known = rule.Method, true
+	}
+	if why, _ := modeLineChange(dir, tip, tipName, res.Head, method, known); why != "" {
 		return nil
 	}
 	proof := readReviewProof(dir, res.Head, tip)

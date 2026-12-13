@@ -377,10 +377,11 @@ recorded it with `--approve` (below). Then:
   with `--no-enqueue`. A head `origin` already holds or the forge already
   lists the pull request at, a pull request into another branch than the
   default (whose merge is left to a person), a head that changes the
-  `facilitator.mode` line, receipts that cannot be read, and a run from a
-  drive lane's worktree are passed on to the enqueue step, which decides as
-  above. A person's own global `auto` is asked at the enqueue step only,
-  since
+  `facilitator.mode` line (judged under the merge method the ruleset names,
+  as the enqueue step judges it), receipts that cannot be read, and a run
+  from a drive lane's worktree are passed on to the enqueue step, which
+  decides as above. A person's own global `auto` is asked at the enqueue step
+  only, since
   whether the pull request is theirs is known only there.
 - **Your own global `auto`** (the repository commits no mode) arms only a pull
   request the forge account abcd runs as opened. Anyone else's is judged as
