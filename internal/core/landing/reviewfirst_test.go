@@ -113,10 +113,21 @@ func landsUnrefused(t *testing.T, f *fixture, o Options) Result {
 
 // TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks: each case the
 // merge gate decides without a review receipt, or cannot read one in, is
-// pushed and left to the enqueue step as before: a person's own machine-wide auto, a head
+// pushed and left to the enqueue step as before: a pull request into
+// another branch than the default, a person's own machine-wide auto, a head
 // that changes the facilitator.mode line, receipts that cannot be read and a
 // drive lane's worktree.
 func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
+	t.Run("a pull request into another branch", func(t *testing.T) {
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		// The forge shows the older head until the push, and the pushed one after.
+		pushed := strings.Replace(olderPR(f, "release/y"), f.repo.Git("rev-parse", "main"), f.head(), 1)
+		f.forge.prsSeq = []string{olderPR(f, "release/y"), olderPR(f, "release/y"), pushed}
+		res := landsUnrefused(t, f, f.options())
+		if s := step(t, res, "enqueue"); s.Status != StatusLeft || !strings.Contains(s.Note, "merges into release/y") {
+			t.Fatalf("enqueue step %+v", s)
+		}
+	})
 	t.Run("a person's own machine-wide auto", func(t *testing.T) {
 		f := newFixture(t, queueRuleset)
 		t.Setenv("HOME", f.home)

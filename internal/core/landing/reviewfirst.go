@@ -15,11 +15,12 @@ package landing
 // theirs as human does, which only the forge can say, at the arming); a
 // checkout that is not a drive lane's (the gate reads no receipt there); a
 // head that leaves the facilitator.mode line alone (one that changes it is
-// never armed); receipts the gate could read; and a push that would move
-// the head origin and the forge show (a head origin already holds, or one
-// the forge already lists the branch's pull request at, is decided at the
-// withdraw and enqueue steps, as before). Anything it cannot read lets the
-// landing go on to the gate, which says what it found.
+// never armed); receipts the gate could read; a pull request into the
+// default branch (one into another branch is left to a person); and a push
+// that would move the head origin and the forge show (a head origin already
+// holds, or one the forge already lists the branch's pull request at, is
+// decided at the withdraw and enqueue steps, as before). Anything it cannot
+// read lets the landing go on to the gate, which says what it found.
 
 import (
 	"encoding/json"
@@ -69,9 +70,11 @@ func reviewBeforePush(res *Result, o Options, dir, tracking string) error {
 }
 
 // forgeHoldsHead reports whether the forge lists an open pull request from
-// this repository's branch at the local head: the push moves nothing the
-// forge shows, so the withdraw and enqueue steps decide as before. A listing
-// that cannot be read reads as no.
+// this repository's branch at the local head, so the push moves nothing the
+// forge shows, or one into another branch than the default, whose merge the
+// enqueue step leaves to a person without asking the gate: either way the
+// withdraw and enqueue steps decide as before. A listing that cannot be read
+// reads as no.
 func forgeHoldsHead(res *Result, o Options, dir string) bool {
 	out, err := forge(o, dir, openPRArgs(res.Branch)...)
 	if err != nil {
@@ -82,7 +85,7 @@ func forgeHoldsHead(res *Result, o Options, dir string) bool {
 		return false
 	}
 	for _, pr := range listed {
-		if !pr.IsCrossRepository && pr.HeadRefOid == res.Head {
+		if !pr.IsCrossRepository && (pr.HeadRefOid == res.Head || pr.BaseRefName != res.Default) {
 			return true
 		}
 	}
