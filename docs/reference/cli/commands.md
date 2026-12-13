@@ -4109,7 +4109,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one; the load, memory and the narrow limit still do
+      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness

@@ -930,9 +930,15 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	}
 	// A narrow wait starts from what the tries before it spent, and records what
 	// it has spent when it gives up (load_narrow_carry.go).
+	// A sequence (WaitRequest.Sequence) carries its stand-aside allowance under its
+	// token, across its runs, opened or not (dcn-2612132002106797).
 	carryKey := ""
+	sequence := req.Narrow && req.Sequence != ""
 	if req.Narrow && req.Timeout > 0 {
 		carryKey = narrowCarryKey(req.Dir, getenv(runner.StageWritesEnv), req.Words)
+		if sequence {
+			carryKey = sequenceCarryKey(req.Sequence)
+		}
 	}
 	carried, carrying := narrowCarry{}, false
 	if carryKey != "" {
@@ -940,7 +946,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	}
 	if carrying {
 		watch.asideSpent = carried.Aside
-		if carried.Queue > 0 && len(carried.QueueSeen) > 0 {
+		if !sequence && carried.Queue > 0 && len(carried.QueueSeen) > 0 {
 			crossedSince, crossedSeen = start.Add(-carried.Queue), slices.Clone(carried.QueueSeen)
 		}
 	} else {
@@ -952,7 +958,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		e := carried
 		e.Last, e.Aside, e.Queue, e.QueueSeen = now(), 0, 0, nil
-		if !opened {
+		if sequence {
+			// The allowance is the sequence's, so what a run spent stays spent
+			// when it opens; the queue cap stays each wait's own.
+			e.Aside = watch.asideSpent
+		} else if !opened {
 			e.Aside = watch.asideSpent
 			if !crossedSince.IsZero() {
 				e.Queue, e.QueueSeen = e.Last.Sub(crossedSince), crossedSeen

@@ -603,3 +603,49 @@ func TestANarrowSequenceSkipsOnlyItsOwnSettle(t *testing.T) {
 		t.Fatalf("the sequence's next run at load 99: %+v, %v; want it shut on the load", res, err)
 	}
 }
+
+// TestANarrowSequenceStandsAsideOnceInAll (dcn-2612132002106797): one
+// sequence's runs share one stand-aside allowance, so once its first run has
+// stood aside for the whole WaitNarrowYieldCap, its next run does not stand
+// aside again, while a waiter without the token still does, and the load still
+// shuts the sequence's next run.
+func TestANarrowSequenceStandsAsideOnceInAll(t *testing.T) {
+	home := t.TempDir()
+	writeMachineConfig(t, home, `{"load": {"preflights": 2}}`)
+	p := poll{load: 30}
+	wholeWaiter(&p, 50001, WaitNarrowYieldAfter+time.Minute)
+	runningPreflight(&p, 80000)
+	const seq = "a1b2c3d4e5f60708"
+	clock := &fakeClock{now: waitT0}
+	first := narrowReq(home, 60000, clock, p)
+	first.Sequence, first.Timeout = seq, time.Hour
+	res, err := WaitLoad(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := clock.Now().Sub(waitT0); res.Status != WaitOpen || got < WaitNarrowYieldCap {
+		t.Fatalf("first: %+v after %s, want open past the cap of %s", res, got, WaitNarrowYieldCap)
+	}
+	began := clock.Now()
+	next := narrowReq(home, 61000, clock, p)
+	next.Sequence, next.Timeout = seq, time.Hour
+	res, err = WaitLoad(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := clock.Now().Sub(began); res.Status != WaitOpen || slices.Contains(res.WaitedOn, WaitOnWholeRun) || got > time.Minute {
+		t.Fatalf("the sequence's next run: %+v after %s, want it open at once, its allowance spent", res, got)
+	}
+	alone := narrowReq(home, 62000, clock, p)
+	alone.Timeout = time.Minute
+	if res, err := WaitLoad(alone); err != nil || !slices.Contains(res.WaitedOn, WaitOnWholeRun) {
+		t.Fatalf("a waiter without the token: %+v, %v; want it standing aside on its own allowance", res, err)
+	}
+	loaded := poll{load: 99}
+	wholeWaiter(&loaded, 50001, WaitNarrowYieldAfter+time.Minute)
+	held := narrowReq(home, 63000, clock, loaded)
+	held.Sequence, held.Timeout = seq, time.Minute
+	if res, err := WaitLoad(held); err != nil || res.Status == WaitOpen {
+		t.Fatalf("the sequence's run at load 99: %+v, %v; want it shut on the load", res, err)
+	}
+}
