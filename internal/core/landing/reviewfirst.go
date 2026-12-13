@@ -83,10 +83,11 @@ func reviewBeforePush(res *Result, o Options, dir, tracking string) error {
 
 // forgeHoldsHead reports whether the forge lists an open pull request from
 // this repository's branch at the local head, so the push moves nothing the
-// forge shows, or one into another branch than the default, whose merge the
-// enqueue step leaves to a person without asking the gate: either way the
-// withdraw and enqueue steps decide as before. A listing that cannot be read
-// reads as no.
+// forge shows, or lists own pull requests only into another branch than the
+// default, whose merge the enqueue step leaves to a person without asking the
+// gate: either way the withdraw and enqueue steps decide as before. One own
+// pull request into the default branch keeps the head asked for its pair,
+// whatever the others' bases. A listing that cannot be read reads as no.
 func forgeHoldsHead(res *Result, o Options, dir string) bool {
 	out, err := forge(o, dir, openPRArgs(res.Branch)...)
 	if err != nil {
@@ -96,10 +97,18 @@ func forgeHoldsHead(res *Result, o Options, dir string) bool {
 	if json.Unmarshal([]byte(out), &listed) != nil {
 		return false
 	}
+	own, elsewhere := 0, 0
 	for _, pr := range listed {
-		if !pr.IsCrossRepository && (pr.HeadRefOid == res.Head || pr.BaseRefName != res.Default) {
+		if pr.IsCrossRepository {
+			continue
+		}
+		if pr.HeadRefOid == res.Head {
 			return true
 		}
+		own++
+		if pr.BaseRefName != res.Default {
+			elsewhere++
+		}
 	}
-	return false
+	return own > 0 && elsewhere == own
 }

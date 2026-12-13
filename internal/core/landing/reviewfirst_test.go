@@ -133,6 +133,19 @@ func TestTheReviewIsAskedForBeforeThePushOnlyWhereTheGateAsks(t *testing.T) {
 			t.Fatalf("enqueue step %+v", s)
 		}
 	})
+	t.Run("one pull request into another branch beside one into the default", func(t *testing.T) {
+		// The one into the default branch is armed through the gate, so
+		// the other's base does not pass the head on.
+		f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
+		old := f.repo.Git("rev-parse", "main")
+		f.forge.prs = `[{"number":7,"url":"https://example.com/o/r/pull/7","isCrossRepository":false,"headRefOid":"` + old + `","baseRefName":"main"},` +
+			`{"number":8,"url":"https://example.com/o/r/pull/8","isCrossRepository":false,"headRefOid":"` + old + `","baseRefName":"release/y"}]`
+		_, err := f.land(f.options())
+		if len(f.pushes()) != 0 || f.onOrigin("feat/x") != "" {
+			t.Fatalf("pushes %v (err %v): the unreviewed head reached origin", f.pushes(), err)
+		}
+		wantRefusal(t, err, "abcd land --record-review")
+	})
 	t.Run("a person's own machine-wide auto", func(t *testing.T) {
 		f := newFixture(t, queueRuleset)
 		t.Setenv("HOME", f.home)
