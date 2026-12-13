@@ -188,6 +188,21 @@ func levelForUpdate(cmd interface {
 	if len(steps) == 0 && len(uc.Gaps) == 0 {
 		return agreeing(inv, tag)
 	}
+	if back {
+		return uc
+	}
+	// The catalogue is read for every copy from abcd's marketplace, a step
+	// said in words alone included: those words send the person to the
+	// host's plugin update, which a catalogue ahead of tag or behind it
+	// defeats as surely as the command would.
+	h := levelHold(steps, hold)
+	if catalogueAhead(h, tag) {
+		uc.Steps = stranded(steps)
+		return uc
+	}
+	if uc.Hold = h; h != nil {
+		return uc
+	}
 	var scopes []string
 	for _, s := range steps {
 		if len(s.Argv) > 0 {
@@ -195,14 +210,6 @@ func levelForUpdate(cmd interface {
 		}
 	}
 	if len(scopes) == 0 {
-		return uc
-	}
-	h := levelHold(steps, hold)
-	if catalogueAhead(h, tag) {
-		uc.Steps = stranded(steps)
-		return uc
-	}
-	if uc.Hold = h; h != nil {
 		return uc
 	}
 	ok, asked := yes, false
@@ -256,12 +263,15 @@ func catalogueAhead(h *update.Hold, tag string) bool {
 
 // stranded is steps with no host command: the host's plugin update installs
 // only the release the catalogue names, so it cannot take a copy to an older
-// one, and each copy it would have run for (every step's copy stands below
-// its release) is said in words instead.
+// one, and each copy from abcd's marketplace (every step's copy stands below
+// its release) is said in words instead, whether its step had a command or,
+// where the host's help showed none, words that send the person to that same
+// update. A copy from another marketplace keeps its words: abcd's catalogue
+// says nothing of it.
 func stranded(steps []copies.Step) []copies.Step {
 	out := make([]copies.Step, len(steps))
 	for i, s := range steps {
-		if len(s.Argv) > 0 {
+		if s.PluginID == copies.MarketplaceID {
 			stays := "where it is"
 			if s.From != "" {
 				stays = "at " + s.From

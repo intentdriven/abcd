@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/core/vintage"
 )
@@ -333,6 +334,36 @@ func TestUpdateCurrentBinaryHoldsTheLevelling(t *testing.T) {
 	}
 }
 
+// TestUpdateCurrentBinaryHoldsAStepInWords: where the host's help shows no
+// scoped plugin update, a copy's step is said in words that send the person
+// to the host's update; a lagging catalogue holds that step as it holds a
+// command, rather than send them to an update that leaves the copy there.
+func TestUpdateCurrentBinaryHoldsAStepInWords(t *testing.T) {
+	t.Cleanup(ahoy.SetHostHelpForTest(noScopedHelp))
+	h := heldBehind()
+	h.Summary = "v0.18.1 is out, but its plugin catalogue is not yet"
+	h.Wait = "once .claude-plugin/marketplace.json names v0.18.1"
+	h.Names = "v0.18.0"
+	calls := standCatalogue(t, h)
+	stdout, _, host := runUpdateWithCopies(t, false, "")
+	if host != "" {
+		t.Fatalf("the host ran against a lagging catalogue: %q", host)
+	}
+	flat := strings.Join(strings.Fields(stdout), " ")
+	for _, want := range []string{"Held: v0.18.1 is out, but its plugin catalogue is not yet",
+		"waits for its plugin catalogue to name v0.18.1"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("stdout does not say %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(flat, hostManager) {
+		t.Errorf("stdout sends the person to the host's update under a lagging catalogue:\n%s", stdout)
+	}
+	if strings.Join(*calls, ",") != "v0.18.1" {
+		t.Errorf("catalogue checks = %v, want one for v0.18.1", *calls)
+	}
+}
+
 // TestUpdateCheckCurrentBinaryHoldsTheLevelling: --check draws the same hold
 // over the plugin copies, and --json offers no levelling plan.
 func TestUpdateCheckCurrentBinaryHoldsTheLevelling(t *testing.T) {
@@ -408,15 +439,30 @@ func runUpdateOverCopies(t *testing.T, userVersion string, fake *checkingUpdater
 // older named release.
 const cannotTake = "the host's plugin update installs only the release the catalogue names, so it cannot take the plugin "
 
+// noScopedHelp is the host's help where it shows no scoped plugin update:
+// the host is not on PATH, is not admitted, fails, or is older. Each copy's
+// step is then planned in words alone, with no host command.
+var noScopedHelp = copies.HostHelp{}
+
+// hostManager is the start of the words that send the person to update a
+// copy with the host's plugin manager.
+const hostManager = "with the host's plugin manager"
+
 // TestUpdateWayBackPlansNoHostStep: on a way back the host's plugin update
 // would install the release the catalogue names, newer than the binary, so
 // no host step is planned: no catalogue is read, no refresh or plugin update
-// runs, and each copy is drawn in words (dcn-2612131417099703).
+// runs, and each copy is drawn in words (dcn-2612131417099703), whether the
+// host's help offered a command or the step was in words alone.
 func TestUpdateWayBackPlansNoHostStep(t *testing.T) {
-	for _, tc := range []struct{ user, words string }{
-		{"0.17.1", "to v0.18.0; the plugin stays at v0.17.1"},
+	for _, tc := range []struct {
+		name, user, words string
+		help              copies.HostHelp
+	}{
+		{"scoped help", "0.17.1", "to v0.18.0; the plugin stays at v0.17.1", copies.HostHelp{Found: true, Scoped: true}},
+		{"no scoped help", "0.17.1", "to v0.18.0; the plugin stays at v0.17.1", noScopedHelp},
 	} {
-		t.Run(tc.user, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(ahoy.SetHostHelpForTest(tc.help))
 			calls := standCatalogue(t, nil)
 			fake := &checkingUpdater{latest: "v0.18.1", check: update.Report{
 				TargetPath: "~/.local/bin/abcd",
@@ -434,7 +480,7 @@ func TestUpdateWayBackPlansNoHostStep(t *testing.T) {
 			if want := cannotTake + tc.words; !strings.Contains(flat, want) {
 				t.Errorf("stdout does not say %q:\n%s", want, stdout)
 			}
-			for _, not := range []string{"Held:", "to take v0.18.0, run", "to try again"} {
+			for _, not := range []string{"Held:", "to take v0.18.0, run", "to try again", hostManager} {
 				if strings.Contains(flat, not) {
 					t.Errorf("stdout says %q on a way back:\n%s", not, stdout)
 				}
@@ -464,28 +510,40 @@ func aheadCatalogue(t *testing.T) {
 
 // TestUpdateNamedReleaseBelowTheCataloguePlansNoHostStep: a named release
 // the catalogue is ahead of, whether the binary already stands at it or is
-// swapped to it, plans no host step for the plugin copies either.
+// swapped to it, plans no host step for the plugin copies either, and a step
+// the host's help left in words alone is said the same way.
 func TestUpdateNamedReleaseBelowTheCataloguePlansNoHostStep(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		fake    *checkingUpdater
-		applied bool
-	}{
-		{"current", &checkingUpdater{settled: true, check: update.Report{
+	current := func() *checkingUpdater {
+		return &checkingUpdater{settled: true, check: update.Report{
 			Action:     update.ActionCurrent,
 			TargetPath: "~/.local/bin/abcd",
 			OldVersion: "v0.18.0",
 			NewVersion: "v0.18.0",
 			Digest:     strings.Repeat("cd", 32),
 			Ownership:  update.OwnedByManifest,
-		}}, false},
-		{"swapped", &checkingUpdater{check: update.Report{
+		}}
+	}
+	swapped := func() *checkingUpdater {
+		return &checkingUpdater{check: update.Report{
 			TargetPath: "~/.local/bin/abcd",
 			OldVersion: "v0.17.0",
 			Ownership:  update.OwnedByManifest,
-		}}, true},
+		}}
+	}
+	scoped := copies.HostHelp{Found: true, Scoped: true}
+	for _, tc := range []struct {
+		name    string
+		fake    *checkingUpdater
+		applied bool
+		help    copies.HostHelp
+	}{
+		{"current", current(), false, scoped},
+		{"swapped", swapped(), true, scoped},
+		{"current no scoped help", current(), false, noScopedHelp},
+		{"swapped no scoped help", swapped(), true, noScopedHelp},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(ahoy.SetHostHelpForTest(tc.help))
 			aheadCatalogue(t)
 			stdout, host := runUpdateOverCopies(t, "0.17.1", tc.fake, "v0.18.0", "--yes")
 			if tc.fake.applied != tc.applied {
@@ -498,8 +556,10 @@ func TestUpdateNamedReleaseBelowTheCataloguePlansNoHostStep(t *testing.T) {
 			if want := cannotTake + "to v0.18.0; the plugin stays at v0.17.1"; !strings.Contains(flat, want) {
 				t.Errorf("stdout does not say %q:\n%s", want, stdout)
 			}
-			if strings.Contains(flat, "Held:") {
-				t.Errorf("an ahead catalogue was drawn as a hold:\n%s", stdout)
+			for _, not := range []string{"Held:", hostManager} {
+				if strings.Contains(flat, not) {
+					t.Errorf("stdout says %q under an ahead catalogue:\n%s", not, stdout)
+				}
 			}
 		})
 	}

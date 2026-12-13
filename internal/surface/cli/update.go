@@ -49,13 +49,15 @@ func holdFor(tag string, named bool, tgt ahoy.UpdateTarget, done string) *update
 }
 
 // levelHold is the hold over levelling the plugin copies by steps: read only
-// when a step would run a host command, nil otherwise or when nothing holds.
+// when a step levels a copy from abcd's marketplace, by a host command or in
+// words that send the person to the host's update, nil otherwise or when
+// nothing holds.
 func levelHold(steps []copies.Step, hold func() *update.Hold) *update.Hold {
 	if hold == nil {
 		return nil
 	}
 	for _, s := range steps {
-		if len(s.Argv) > 0 {
+		if s.PluginID == copies.MarketplaceID {
 			return hold()
 		}
 	}
