@@ -1056,7 +1056,12 @@ func (w *lineWalk) before(k int) func(int) bool {
 // writesUnnamed (which write files their words do not name: print's -P, an
 // archive's members, find's actions, xargs's input), or any other but
 // readsOnly with a word that can name it (namesFile). A command that names
-// none of them (`git pull`, `npm ci`) writes none of them.
+// none of them (`git pull`, `npm ci`) writes none of them. A shell whose
+// string the command at k comes from (`bash -c '…'`, at any depth) is not
+// read as one of writesUnnamed: it runs that string once, and what the
+// string writes before k is its own commands', each read here as one of the
+// line's. Its redirections are still read, since they open their files
+// before the string runs.
 func (w *lineWalk) writesBefore(k int, files []string) bool {
 	names := map[string]bool{}
 	for _, f := range files {
@@ -1067,6 +1072,12 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 		}
 	}
 	pick := w.before(k)
+	carriers := map[int]bool{}
+	if k >= 0 && k < len(w.segs) {
+		for c := w.segs[k].carrier; c > 0 && c <= len(w.segs) && !carriers[c-1]; c = w.segs[c-1].carrier {
+			carriers[c-1] = true
+		}
+	}
 	for j, s := range w.segs {
 		if !pick(j) {
 			continue
@@ -1091,6 +1102,9 @@ func (w *lineWalk) writesBefore(k int, files []string) bool {
 				return true
 			}
 			base := strings.ToLower(path.Base(tok))
+			if carriers[j] && stringShells[base] {
+				continue
+			}
 			if writesUnnamed[base] {
 				return true
 			}
@@ -1157,6 +1171,10 @@ var writesUnnamed = map[string]bool{
 	"zsh": true, "dash": true, "ksh": true, "tar": true, "bsdtar": true, "unzip": true, "cpio": true,
 	"pax": true, "ar": true, "7z": true, "patch": true, "find": true, "xargs": true, "parallel": true,
 }
+
+// stringShells are the shells of writesUnnamed that run a string they are
+// handed (`-c`) once, so the string's commands are what they write.
+var stringShells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true}
 
 // cdpathSearched reports whether a reading of the cd c enters a relative
 // operand both shells search through CDPATH: one that is not absolute and

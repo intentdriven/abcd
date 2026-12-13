@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/guard/sourced.go"
 remedy: "Read the activate scripts uv and virtualenv write against their pinned templates, and judge a sourced file that is one of them, as the tool filled it, as one that cannot change the shell's directory and sets PATH, with a test that each stock file is allowed and an edited copy is not."
-resolution: "The guard reads a sourced file that is one of the bash activate templates of virtualenv 20.38.0 to 21.17.5 or uv 0.4.0 to 0.13.15, filled as each tool fills it, as one that cannot change the shell's directory and sets PATH, and reads uv's cygpath test in such a file as the command builtin it runs, so a line after any of them is allowed; any other text is judged as before."
+resolution: "The guard reads a sourced file that is one of the bash activate templates of virtualenv 20.38.0 to 21.17.5 or uv 0.4.0 to 0.13.15, filled as each tool fills it, as one that cannot change the shell's directory and sets PATH, and reads uv's cygpath test in such a file as the command builtin it runs, so a line after any of them is allowed; any other text is judged as before. A source inside a string a shell runs (bash -c or zsh -c) is judged by what runs before it as one on the line is: the shell running the string is not counted as a command that writes the sourced file, so such a line is allowed as it was at v0.18.3, while the shell's own redirections still count."
 impact: fix
 ---
 
