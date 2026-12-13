@@ -212,3 +212,183 @@ func TestReceiptReturnExamplePassesItsCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A write for one gate is held only to what that gate reads: a later commit
+// that changes a path only the other gate reads does not refuse it, and a fix
+// named for one gate is that gate's alone.
+func TestWriteReceiptsHoldsOnlyTheWrittenGatesToChangesSinceTheRead(t *testing.T) {
+	r, read := carryFixture(t)
+	for _, g := range []string{docsGate, crossGate} {
+		r.Remove(".abcd/work/reviews/" + read + "/" + g + ".json")
+	}
+	brief := advance(t, r, ".abcd/development/brief/04-surfaces/01-a.md")
+	fix := advance(t, r, "docs/guide.md")
+	r.Write(".abcd/work/reviews/"+fix+"/"+crossGate+".json", promote(crossGate, fix))
+	docsOnly := map[string][]byte{docsGate: writeReturn(`[]`)}
+
+	w := planWrite(t, r, lint.ReceiptWriteRequest{Returns: docsOnly, Read: read, Fixes: []string{fix}})
+	if len(w.Problems) != 0 {
+		t.Fatalf("a brief change only the cross-check reads must not refuse the docs write, got %+v", w.Problems)
+	}
+	w = planWrite(t, r, lint.ReceiptWriteRequest{Returns: docsOnly, Read: read, Fixes: []string{docsGate + "=" + fix}})
+	if len(w.Problems) != 0 || len(w.Fixes[docsGate]) != 1 {
+		t.Fatalf("a fix named for the docs gate covers it, got %+v", w)
+	}
+	if _, err := lint.PlanReceiptWrite(r.Root(), lint.ReceiptWriteRequest{Returns: docsOnly, Read: read,
+		Fixes: []string{crossGate + "=" + fix}, Now: writeNow}, carryCutOutputs); err == nil {
+		t.Error("a fix named for a gate this run does not write must refuse")
+	}
+
+	r.Remove(".abcd/work/reviews/" + fix + "/" + crossGate + ".json")
+	both := bothReturns(writeReturn(`[]`), writeReturn(`[]`))
+	w = planWrite(t, r, lint.ReceiptWriteRequest{Returns: both, Read: read, Fixes: []string{fix}})
+	if len(w.Problems) != 1 || w.Problems[0].Gate != crossGate || !strings.Contains(w.Problems[0].Message, "commit "+brief) {
+		t.Fatalf("the cross-check reads the brief change no fix names for it, got %+v", w.Problems)
+	}
+	w = planWrite(t, r, lint.ReceiptWriteRequest{Returns: both, Read: read, Fixes: []string{fix, crossGate + "=" + brief}})
+	if len(w.Problems) != 0 {
+		t.Fatalf("the brief change named for the cross-check covers it, got %+v", w.Problems)
+	}
+	var docs, cross map[string]any
+	for _, p := range w.Receipts {
+		var m map[string]any
+		if err := json.Unmarshal(p.Content, &m); err != nil {
+			t.Fatal(err)
+		}
+		if p.Gate == docsGate {
+			docs = m
+		} else {
+			cross = m
+		}
+	}
+	if f, _ := docs["fixCommits"].([]any); len(f) != 1 || f[0] != fix {
+		t.Errorf("the docs receipt names only its own fixes, got %v", docs["fixCommits"])
+	}
+	if f, _ := cross["fixCommits"].([]any); len(f) != 2 {
+		t.Errorf("the cross-check receipt names both of its fixes, got %v", cross["fixCommits"])
+	}
+}
+
+// promptManifest is a release-gate manifest pinning a prompt, whose
+// promptHash is computed by the definition or given.
+func promptManifest(promptHash string) string {
+	m := map[string]any{
+		"schemaVersion": 2, "detector": crossGate,
+		"prompt":     map[string]string{"context": "the context", "directionA": "direction A", "directionB": "direction B"},
+		"promptHash": promptHash,
+	}
+	b, _ := json.Marshal(m)
+	return string(b) + "\n"
+}
+
+// promptFixture is releaseFixture with a manifest that pins a prompt.
+func promptFixture(t *testing.T, manifest string) (*gittest.Repo, string) {
+	t.Helper()
+	r := gittest.NewRepo(t)
+	r.Write(lint.ReleaseWorkflowPath, armedWorkflow)
+	r.Write(".abcd/record-lint.json", minimalRecordLintConfig)
+	r.Write("CHANGELOG.md", "## [Unreleased]\n")
+	r.Write(".abcd/development/release-gate/manifest.json", manifest)
+	r.Commit("base")
+	r.Git("switch", "-c", "release")
+	r.Write("CHANGELOG.md", "## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n")
+	r.Commit("roll (content)")
+	return r, r.Git("rev-parse", "HEAD")
+}
+
+func TestWriteReceiptsPinsTheCrossChecksPromptHash(t *testing.T) {
+	want := lint.ReleaseGatePromptHashForTest("the context", "direction A", "direction B")
+	r, _ := promptFixture(t, promptManifest(want))
+	w := planWrite(t, r, lint.ReceiptWriteRequest{Returns: bothReturns(writeReturn(`[]`), writeReturn(`[]`))})
+	if len(w.Problems) != 0 {
+		t.Fatalf("a clean plan, got %+v", w.Problems)
+	}
+	for _, p := range w.Receipts {
+		var m struct {
+			Policy struct {
+				PromptHash string `json:"promptHash"`
+			} `json:"policy"`
+		}
+		if err := json.Unmarshal(p.Content, &m); err != nil {
+			t.Fatal(err)
+		}
+		expect := "sha256:host-run-agent-harness-review-no-pinned-prompt"
+		if p.Gate == crossGate {
+			expect = want
+		}
+		if m.Policy.PromptHash != expect {
+			t.Errorf("%s receipt promptHash = %q, want %q", p.Gate, m.Policy.PromptHash, expect)
+		}
+	}
+	done, err := lint.WriteReceipts(r.Root(), w)
+	if err != nil || !done.Written {
+		t.Fatalf("the gate must admit the receipts, got %+v, %v", done, err)
+	}
+
+	bad, _ := promptFixture(t, promptManifest("sha256:0000"))
+	if _, err := lint.PlanReceiptWrite(bad.Root(), lint.ReceiptWriteRequest{
+		Returns: bothReturns(writeReturn(`[]`), writeReturn(`[]`)), Now: writeNow}, carryCutOutputs); err == nil ||
+		!strings.Contains(err.Error(), "promptHash") {
+		t.Errorf("a manifest whose promptHash its prompt does not hash to must refuse, got %v", err)
+	}
+}
+
+func TestPlanReceiptWriteRefusesAReadOrFixOffTheReleaseLine(t *testing.T) {
+	r, roll := releaseFixture(t)
+	base := r.Git("rev-parse", "HEAD~1")
+	r.Git("switch", "-q", "-c", "side", base)
+	r.Write("side.txt", "a side commit\n")
+	r.Commit("side")
+	side := r.Git("rev-parse", "HEAD")
+	r.Git("switch", "-q", "release")
+	head := advance(t, r, "internal/a/a.go")
+	clean := bothReturns(writeReturn(`[]`), writeReturn(`[]`))
+	cases := map[string]struct {
+		req  lint.ReceiptWriteRequest
+		want string
+	}{
+		"a read naming no commit":          {lint.ReceiptWriteRequest{Returns: clean, Read: strings.Repeat("0", 40)}, "names no commit"},
+		"a read off the first-parent line": {lint.ReceiptWriteRequest{Returns: clean, Read: side}, "first-parent line"},
+		"a fix before the read commit":     {lint.ReceiptWriteRequest{Returns: clean, Read: roll, Fixes: []string{base}}, "not a commit between"},
+	}
+	for name, c := range cases {
+		c.req.Now = writeNow
+		if _, err := lint.PlanReceiptWrite(r.Root(), c.req, carryCutOutputs); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want a refusal saying %q, got %v", name, c.want, err)
+		}
+	}
+	if w := planWrite(t, r, lint.ReceiptWriteRequest{Returns: clean, Read: roll, Fixes: []string{head}}); len(w.Problems) != 0 {
+		t.Errorf("the same read with its fix named is clean, got %+v", w.Problems)
+	}
+}
+
+func TestCheckReceiptReturnRefusesHiddenRunesAndEchoesShort(t *testing.T) {
+	for name, raw := range map[string]string{
+		"a bidi override":    `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a‮b","summary":"s","disposition":"fixed"}]}`,
+		"a zero-width space": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a","summary":"s​","disposition":"fixed"}]}`,
+		"a line separator":   `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","provenance":"a b","findings":[]}`,
+	} {
+		if err := lint.CheckReceiptReturn([]byte(raw)); err == nil {
+			t.Errorf("%s: want a refusal", name)
+		}
+	}
+	long := strings.Repeat("x", 5000)
+	for name, raw := range map[string]string{
+		"tier":        `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"` + long + `","findings":[]}`,
+		"disposition": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a","summary":"s","disposition":"` + long + `"}]}`,
+		"record":      `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a","summary":"s","disposition":"deferred","record":"` + long + `"}]}`,
+		"category":    `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"` + long + `","where":"a","summary":"s","disposition":"fixed"}]}`,
+	} {
+		err := lint.CheckReceiptReturn([]byte(raw))
+		if err == nil || len(err.Error()) > 400 || !strings.Contains(err.Error(), "...") {
+			t.Errorf("a long %s must refuse with a short, clipped echo, got %d bytes: %.120v", name, len(fmtLen(err)), err)
+		}
+	}
+}
+
+func fmtLen(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}

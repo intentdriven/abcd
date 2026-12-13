@@ -150,7 +150,7 @@
     {
       "path": "abcd launch receipts write",
       "sentence": "Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.",
-      "usage": "abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] [--dry-run] [flags]",
+      "usage": "abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]",
       "flags": [
         {
           "name": "dry-run",

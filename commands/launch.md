@@ -1442,7 +1442,7 @@ After the roll, abcd writes each required gate's receipt for the content
 commit from its reviewer's return:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] --dry-run --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] --dry-run --json
 ```
 
 Give one `--return-json` per gate the committed `release.yml` requires, each a
@@ -1463,15 +1463,20 @@ subject, the verifier, the time, `verificationResult` PROMOTE, the
 as its detector, the manifest's prompt hash for the cross-check, the released
 version), and the category tally. When the reviewers read an earlier commit,
 name it with `--read <sha>`: each receipt carries it as `carriedFrom`, and each
-commit after it on HEAD's first-parent line that changes a path the gate reads
-must be named with `--fix <sha>`, a commit whose changes the reviewers read
-again (a fix, or the roll once the changelog review has read what it wrote).
-A commit no `--fix` names is a problem naming its paths. A gate given no
-return keeps the receipt already naming HEAD, a carried one; with none there
-it is a problem.
+commit after it on HEAD's first-parent line that changes a path a gate being
+written reads must be named as a commit whose changes that gate's reviewer
+read again (a fix, or the roll once the changelog review has read what it
+wrote): `--fix <sha>` names it for every gate written, `--fix <gate>=<sha>` for
+that gate alone, and each receipt's `fixCommits` lists its own. A commit a
+written gate reads and none of its fixes names is a problem naming its paths;
+a gate not written is not held to it. A gate given no return keeps the
+receipt already naming HEAD, a carried one; with none there it is a problem.
 
 `--dry-run` is a practice run: it composes the receipts and writes nothing.
-Without it, each receipt is created exclusively, never over one already
+It judges the returns, the commits since `--read` and the ledger, but it does
+not run the release gate over the receipts already kept at HEAD, so a clash
+with one of those (two deferrals to one record, say) shows only when the write
+runs the gate, which then keeps nothing. Without it, each receipt is created exclusively, never over one already
 there, and then judged by the release job's own receipt gate; if the gate
 refuses, everything the run wrote is removed and the report names why. Commit
 the receipts on top of the roll, then run `launch receipts`.
@@ -1486,7 +1491,8 @@ Exit codes:
   Nothing was written.
 - **2** — a malformed return, a return for a gate the workflow does not
   require, HEAD not an untagged roll, a `--read` or `--fix` that is not a full
-  sha on HEAD's first-parent line, or a repository that cannot be read.
+  sha on HEAD's first-parent line, a `--fix <gate>=` naming a gate not written,
+  or a repository that cannot be read.
   Nothing was written.
 
 ### Prove the gate before you merge
@@ -1903,7 +1909,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch receipts`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
-- `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] [--dry-run] [flags]`
+- `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]`
   - Reads `--return-json`, the reviewer return, at schema_version 1; `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch receipts write --input return-json` prints its shape.
   - An example call is `abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run`.
   - What usually follows:

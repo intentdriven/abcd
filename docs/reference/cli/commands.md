@@ -6357,7 +6357,7 @@ abcd launch receipts
 
 Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.
 
-**Usage:** `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] [--dry-run] [flags]`
+**Usage:** `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]`
 
 Write each required gate's receipt for HEAD, the roll, from its reviewer's return. The
 return carries the judge model, the tier and each finding with its disposition; the
@@ -6366,15 +6366,17 @@ here, by the functions the release gate judges with, and a written receipt is ju
 that gate before it is kept.
 
 --read names the commit the reviewers read when it is not HEAD: the receipts then carry
-it as carriedFrom, and every commit after it that changes a path a gate reads must be
-named with --fix, a commit whose changes the reviewers read again. --dry-run composes
-the receipts and writes nothing.
+it as carriedFrom, and every commit after it that changes a path a written gate reads
+must be named with --fix, a commit whose changes that gate's reviewer read again:
+--fix <sha> for every gate written, --fix <gate>=<sha> for one. --dry-run composes the
+receipts and writes nothing; it does not run the release gate over receipts already
+kept at HEAD, which the write does.
 
 **Flags:**
 
 ```
       --dry-run[=true|false]      check the input and report what would be written; write nothing
-      --fix stringArray           the full sha of a commit after --read whose changes the reviewers read again; once per commit
+      --fix stringArray           a commit after --read whose changes the reviewers read again, as <sha> for every gate written or <gate>=<sha> for one; once per commit
       --read string               the full sha of the commit the reviewers read, when it is not HEAD; the receipts carry it as carriedFrom
       --return-json stringArray   a required gate's reviewer return, as <gate>=<file>; once per gate the release workflow requires
 ```

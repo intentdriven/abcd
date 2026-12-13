@@ -40,6 +40,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // ReceiptReturnSchemaVersion is the version of the reviewer's return the
@@ -150,7 +151,7 @@ func decodeReceiptReturn(raw []byte) (ReceiptReturn, error) {
 		return r, fmt.Errorf("judge_model %q is %s, not a pinned snapshot; a floating judge is not auditable", r.JudgeModel, why)
 	}
 	if r.Tier != releaseTierFull && r.Tier != releaseTierShallow {
-		return r, fmt.Errorf("tier %q is not %s or %s", r.Tier, releaseTierFull, releaseTierShallow)
+		return r, fmt.Errorf("tier %s is not %s or %s", quoteClipped(r.Tier), releaseTierFull, releaseTierShallow)
 	}
 	if err := returnText("provenance", r.Provenance, maxProvenanceBytes); err != nil {
 		return r, err
@@ -181,7 +182,7 @@ func checkReturnFinding(f ReturnFinding) error {
 			continue
 		}
 		if len(w.v) > maxReturnWordBytes || !returnWordRe.MatchString(w.v) {
-			return fmt.Errorf("%s %q is not one word of letters, digits, '.', '_' or '-' within %d bytes", w.name, w.v, maxReturnWordBytes)
+			return fmt.Errorf("%s %s is not one word of letters, digits, '.', '_' or '-' within %d bytes", w.name, quoteClipped(w.v), maxReturnWordBytes)
 		}
 	}
 	if strings.TrimSpace(f.Where) == "" || strings.TrimSpace(f.Summary) == "" {
@@ -199,27 +200,45 @@ func checkReturnFinding(f ReturnFinding) error {
 	switch f.Disposition {
 	case dispositionFixed, dispositionInvalid:
 		if f.Record != "" {
-			return fmt.Errorf("is %s but names record %q; only a deferred finding names a record", f.Disposition, f.Record)
+			return fmt.Errorf("is %s but names record %s; only a deferred finding names a record", f.Disposition, quoteClipped(f.Record))
 		}
 	case dispositionDeferred:
 		if !deferredRecordRe.MatchString(f.Record) {
-			return fmt.Errorf("is deferred, and record %q is not an issue id iss-<digits>; a deferred finding names its own open issue record", f.Record)
+			return fmt.Errorf("is deferred, and record %s is not an issue id iss-<digits>; a deferred finding names its own open issue record", quoteClipped(f.Record))
 		}
 	default:
-		return fmt.Errorf("disposition %q is not fixed, invalid or deferred", f.Disposition)
+		return fmt.Errorf("disposition %s is not fixed, invalid or deferred", quoteClipped(f.Disposition))
 	}
 	return nil
 }
 
+// maxEchoBytes bounds how much of an untrusted value a refusal quotes.
+const maxEchoBytes = maxReturnWordBytes
+
+// quoteClipped quotes v for a refusal, cut to maxEchoBytes on a rune
+// boundary with "..." after it, so a value of any length echoes short.
+func quoteClipped(v string) string {
+	if len(v) <= maxEchoBytes {
+		return strconv.Quote(v)
+	}
+	cut := maxEchoBytes
+	for cut > 0 && !utf8.RuneStart(v[cut]) {
+		cut--
+	}
+	return strconv.Quote(v[:cut]) + "..."
+}
+
 // returnText refuses a text field past max bytes or carrying a control
-// character: a receipt line is one line, read in a terminal and a review.
+// character, a line or paragraph separator, or a bidirectional or zero-width
+// rune (termsafe.IsHidden): a receipt line is one line, read in a terminal
+// and a review, and reads as its bytes.
 func returnText(name, v string, max int) error {
 	if len(v) > max {
 		return fmt.Errorf("%s is %d bytes, past the %d it may carry", name, len(v), max)
 	}
 	for _, r := range v {
-		if r < 0x20 || (r >= 0x7f && r < 0xa0) || r == ' ' || r == ' ' {
-			return fmt.Errorf("%s carries the control character %U; write it on one line of plain text", name, r)
+		if r < 0x20 || (r >= 0x7f && r < 0xa0) || r == '\u2028' || r == '\u2029' || termsafe.IsHidden(r) {
+			return fmt.Errorf("%s carries the control or invisible character %U; write it on one line of plain text", name, r)
 		}
 	}
 	return nil
@@ -240,9 +259,11 @@ type ReceiptWriteRequest struct {
 	Returns map[string][]byte
 	// Read is the full sha of the commit the reviewers read; "" is HEAD.
 	Read string
-	// Fixes are the full shas of the commits after Read whose changes the
-	// reviewers read again: the fixes their findings asked for, and the roll
-	// once the changelog review has read what it wrote.
+	// Fixes are the commits after Read whose changes the reviewers read
+	// again: the fixes their findings asked for, and the roll once the
+	// changelog review has read what it wrote. Each is a full sha, which
+	// every gate written takes, or <gate>=<sha>, which that gate alone takes
+	// (dcn-2612131359386557).
 	Fixes []string
 	// Now is the receipts' timeVerified.
 	Now time.Time
@@ -265,10 +286,11 @@ type ReceiptWrite struct {
 	// Version is the release CHANGELOG.md names at Commit.
 	Version string `json:"version"`
 	// CarriedFrom is the commit the reviewers read, when it is not Commit.
-	CarriedFrom  string           `json:"carried_from,omitempty"`
-	Fixes        []string         `json:"fixes,omitempty"`
-	ManifestHash string           `json:"manifest_hash,omitempty"`
-	Receipts     []PlannedReceipt `json:"receipts"`
+	CarriedFrom string `json:"carried_from,omitempty"`
+	// Fixes is each written gate's fix commits, the ones its receipt names.
+	Fixes        map[string][]string `json:"fixes,omitempty"`
+	ManifestHash string              `json:"manifest_hash,omitempty"`
+	Receipts     []PlannedReceipt    `json:"receipts"`
 	// Problems is every reason the gate would refuse the receipts, or the
 	// writer refuses to write them; nothing is written while it is non-empty.
 	Problems []ReceiptProblem `json:"problems"`
@@ -370,20 +392,19 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 	if !receiptShaRe.MatchString(read) {
 		return w, fmt.Errorf("--read %q is not a full commit sha", read)
 	}
-	for _, f := range req.Fixes {
-		if !receiptShaRe.MatchString(f) {
-			return w, fmt.Errorf("--fix %q is not a full commit sha", f)
+	var written []string
+	for _, g := range gate.Gates {
+		if _, ok := returns[g]; ok {
+			written = append(written, g)
 		}
+	}
+	fixes, err := fixesByGate(req.Fixes, written)
+	if err != nil {
+		return w, err
 	}
 	if read != head {
 		w.CarriedFrom = read
-		seen := map[string]bool{}
-		for _, f := range req.Fixes {
-			if !seen[f] {
-				seen[f] = true
-				w.Fixes = append(w.Fixes, f)
-			}
-		}
+		w.Fixes = fixes
 	} else if len(req.Fixes) > 0 {
 		return w, errors.New("--fix names a commit after the one the reviewers read, and they read HEAD; name the commit they read with --read")
 	}
@@ -413,7 +434,9 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 				return w, err
 			}
 		}
-		problems, err := unreadSinceReview(root, read, head, w.Fixes, gate.Gates, outputs)
+		// Only the gates written are held to the commits since the read
+		// one: a gate given no return keeps a receipt this run never wrote.
+		problems, err := unreadSinceReview(root, read, head, w.Fixes, written, outputs)
 		if err != nil {
 			return w, err
 		}
@@ -468,7 +491,7 @@ func PlanReceiptWrite(root string, req ReceiptWriteRequest, cutOutputs CutOutput
 		if g == BriefCrosscheckGate {
 			prompt = crossPrompt
 		}
-		content, cats, err := composeReceipt(g, head, version, w.ManifestHash, prompt, w.CarriedFrom, w.Fixes, ret, req.Now)
+		content, cats, err := composeReceipt(g, head, version, w.ManifestHash, prompt, w.CarriedFrom, w.Fixes[g], ret, req.Now)
 		if err != nil {
 			return w, err
 		}
@@ -562,14 +585,54 @@ func composeReceipt(gate, head, version, manifestHash, promptHash, carriedFrom s
 	return buf.Bytes(), out.Categories, nil
 }
 
-// unreadSinceReview is a problem for each gate and each commit between read
-// and head, along head's first-parent line, that changes a path the gate
-// reads and is not named as a fix the reviewers read again. A carriedFrom
+// fixesByGate reads each --fix, a full sha every written gate takes or
+// <gate>=<sha> that gate alone takes, into each written gate's fix commits,
+// in the order given and each once. A gate-named fix for a gate not written
+// is refused.
+func fixesByGate(specs, written []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	isWritten := map[string]bool{}
+	for _, g := range written {
+		isWritten[g] = true
+	}
+	add := func(g, sha string) {
+		for _, have := range out[g] {
+			if have == sha {
+				return
+			}
+		}
+		out[g] = append(out[g], sha)
+	}
+	for _, spec := range specs {
+		g, sha, named := strings.Cut(spec, "=")
+		if !named {
+			g, sha = "", spec
+		}
+		if !receiptShaRe.MatchString(sha) {
+			return nil, fmt.Errorf("--fix %s is not a full commit sha, or <gate>=<full sha>", quoteClipped(spec))
+		}
+		if !named {
+			for _, w := range written {
+				add(w, sha)
+			}
+			continue
+		}
+		if !isWritten[g] {
+			return nil, fmt.Errorf("--fix names the gate %s, which this run writes no receipt for", quoteClipped(g))
+		}
+		add(g, sha)
+	}
+	return out, nil
+}
+
+// unreadSinceReview is a problem for each written gate and each commit
+// between read and head, along head's first-parent line, that changes a path
+// the gate reads and is not one of that gate's fixes the reviewers read again. A carriedFrom
 // receipt attests that its reviewer read the commit it names and every change
 // since that the gate reads; this is what holds it to that. It returns an
 // error when read is not on head's first-parent line, when a fix is not one
 // of the commits between, or when git cannot answer.
-func unreadSinceReview(root, read, head string, fixes, gates, outputs []string) ([]ReceiptProblem, error) {
+func unreadSinceReview(root, read, head string, fixes map[string][]string, gates, outputs []string) ([]ReceiptProblem, error) {
 	if typ, err := gitutil.RunCappedAsStored(root, maxGitAnswerBytes, "cat-file", "-t", read); err != nil || typ != "commit" {
 		return nil, fmt.Errorf("--read %s names no commit this clone holds", read)
 	}
@@ -596,24 +659,32 @@ func unreadSinceReview(root, read, head string, fixes, gates, outputs []string) 
 	for _, s := range chain {
 		inChain[s.commit] = true
 	}
-	named := map[string]bool{}
-	for _, f := range fixes {
-		if !inChain[f] {
-			return nil, fmt.Errorf("--fix %s is not a commit between %s and HEAD on HEAD's first-parent line", f, read)
+	named := map[string]map[string]bool{}
+	for _, g := range gates {
+		named[g] = map[string]bool{}
+		for _, f := range fixes[g] {
+			if !inChain[f] {
+				return nil, fmt.Errorf("--fix %s is not a commit between %s and HEAD on HEAD's first-parent line", f, read)
+			}
+			named[g][f] = true
 		}
-		named[f] = true
 	}
 	var problems []ReceiptProblem
 	for i := len(chain) - 1; i >= 0; i-- {
 		s := chain[i]
-		if named[s.commit] {
-			continue
-		}
-		changed, err := changedBetween(root, s.parent, s.commit)
-		if err != nil {
-			return nil, err
-		}
+		var changed []string
+		diffed := false
 		for _, g := range gates {
+			if named[g][s.commit] {
+				continue
+			}
+			if !diffed {
+				var err error
+				if changed, err = changedBetween(root, s.parent, s.commit); err != nil {
+					return nil, err
+				}
+				diffed = true
+			}
 			reads := gateReads(g, reviewsSubdir, outputs)
 			var paths []string
 			n := 0
@@ -634,8 +705,8 @@ func unreadSinceReview(root, read, head string, fixes, gates, outputs []string) 
 			}
 			problems = append(problems, ReceiptProblem{Gate: g, Path: path.Join(reviewsSubdir, head, g+".json"),
 				Message: "commit " + s.commit + " changes " + strconv.Itoa(n) + " path(s) " + g + " reads after " + read +
-					", the commit its reviewer read, and is not named with --fix: " + list +
-					"; have the reviewer read them and name the commit with --fix"})
+					", the commit its reviewer read, and is not one of its fixes: " + list +
+					"; have the reviewer read them and name the commit with --fix " + g + "=<sha>, or --fix <sha> when every gate written read it"})
 		}
 	}
 	return problems, nil

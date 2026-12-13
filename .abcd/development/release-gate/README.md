@@ -597,12 +597,15 @@ still leaves its receipt behind.
 5. **Write the receipts for R** with `abcd launch receipts write --return-json
    <gate>=<file>`, once per gate, `--read <sha>` naming the commit the reviewers
    read, and `--fix <sha>` naming each commit after it whose changes they read
-   again; run it with `--dry-run` first. The roll writes the changelog, the
+   again (`--fix <gate>=<sha>` when only that gate's reviewer did); run it with
+   `--dry-run` first, which judges the returns and the commits but not the
+   receipts already kept at HEAD: the write runs the release gate over those. The roll writes the changelog, the
    release page and the catalog, which the docs-currency reviewer reads, so that
    review reads those few files again, as written, against the payload it read
    in the practice run, and the roll is named with `--fix`. The verb refuses a
    commit after the read one that changes a path a gate reads and that no
-   `--fix` names, naming the paths; it writes each receipt at
+   fix of that gate names, naming the paths, and holds a gate it is not
+   writing to none of it; it writes each receipt at
    `.abcd/work/reviews/<R>/<gate>.json`, carrying the read commit as
    `carriedFrom`, and keeps them only once `receipt_gate` admits them
    (iss-2612130843500460).

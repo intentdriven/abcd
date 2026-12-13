@@ -74,7 +74,8 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"release itself publishes from the tagged merge, not from this commit.",
 			"Write the receipts for the content commit: `abcd launch receipts write --return-json " +
 				"<gate>=<file>`, once per gate, with `--read <sha>` naming the commit the reviewers read and " +
-				"`--fix <sha>` each commit after it whose changes they read again, the roll included once the " +
+				"`--fix <sha>` each commit after it whose changes they read again (`--fix <gate>=<sha>` when " +
+				"only that gate's reviewer did), the roll included once the " +
 				"changelog review has read what it wrote; `--dry-run` shows the receipts first. It writes each " +
 				"receipt at `.abcd/work/reviews/<content-sha>/<gate>.json`, computes the manifest hash, the " +
 				"policy and carriedFrom itself, refuses a commit after the read one that changes what a gate " +

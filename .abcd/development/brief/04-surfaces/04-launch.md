@@ -258,9 +258,10 @@ manifest hash over the manifest HEAD carries, the policy (the gate as its
 detector, the manifest's prompt hash for the cross-check, the released
 version), the category tally and, when the reviewers read an earlier commit,
 `carriedFrom`. Every commit after that one on HEAD's first-parent line that
-changes a path a gate reads must be named as one the reviewers read again, by
-the read sets the carry uses, or the write refuses, naming its paths
-(dcn-2612131315480240). Its practice run writes nothing; the write creates each
+changes a path a gate being written reads must be named as one that gate's
+reviewer read again, for every gate written or for that gate alone, by the
+read sets the carry uses, or the write refuses, naming its paths; a gate not
+written is held to none of it (dcn-2612131315480240, amended by dcn-2612131359386557). Its practice run writes nothing; the write creates each
 receipt exclusively and keeps what it wrote only once the release job's receipt
 gate admits it. It exits 0 when written, 1 when the gate would refuse, and 2 on
 malformed input, HEAD no untagged roll or a structural fault.

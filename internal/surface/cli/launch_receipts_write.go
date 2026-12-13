@@ -47,16 +47,18 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 	var read string
 	var dryRun bool
 	cmd := &cobra.Command{
-		Use: "write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] [--dry-run]",
+		Use: "write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run]",
 		Long: "Write each required gate's receipt for HEAD, the roll, from its reviewer's return. The\n" +
 			"return carries the judge model, the tier and each finding with its disposition; the\n" +
 			"receipt's subject, policy, manifest hash, category tally and carriedFrom are computed\n" +
 			"here, by the functions the release gate judges with, and a written receipt is judged by\n" +
 			"that gate before it is kept.\n\n" +
 			"--read names the commit the reviewers read when it is not HEAD: the receipts then carry\n" +
-			"it as carriedFrom, and every commit after it that changes a path a gate reads must be\n" +
-			"named with --fix, a commit whose changes the reviewers read again. --dry-run composes\n" +
-			"the receipts and writes nothing.",
+			"it as carriedFrom, and every commit after it that changes a path a written gate reads\n" +
+			"must be named with --fix, a commit whose changes that gate's reviewer read again:\n" +
+			"--fix <sha> for every gate written, --fix <gate>=<sha> for one. --dry-run composes the\n" +
+			"receipts and writes nothing; it does not run the release gate over receipts already\n" +
+			"kept at HEAD, which the write does.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd launch receipts write"
@@ -119,7 +121,7 @@ func newLaunchReceiptsWriteCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&read, "read", "",
 		"the full sha of the commit the reviewers read, when it is not HEAD; the receipts carry it as carriedFrom")
 	cmd.Flags().StringArrayVar(&fixes, "fix", nil,
-		"the full sha of a commit after --read whose changes the reviewers read again; once per commit")
+		"a commit after --read whose changes the reviewers read again, as <sha> for every gate written or <gate>=<sha> for one; once per commit")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, dryRunFlagUsage)
 	return cmd
 }
@@ -163,7 +165,13 @@ func renderReceiptWritePlan(w io.Writer, p lint.ReceiptWrite) {
 	wf := summaryFrame(w, false)
 	head := "for " + p.Commit + " (v" + p.Version + ")"
 	if p.CarriedFrom != "" {
-		head += fmt.Sprintf(", carried from %s over %d fix commit(s)", p.CarriedFrom, len(p.Fixes))
+		distinct := map[string]bool{}
+		for _, shas := range p.Fixes {
+			for _, s := range shas {
+				distinct[s] = true
+			}
+		}
+		head += fmt.Sprintf(", carried from %s over %d fix commit(s)", p.CarriedFrom, len(distinct))
 	}
 	fmt.Fprintf(w, "  %s\n", wholeField(wf, head))
 	for _, r := range p.Receipts {
