@@ -225,11 +225,11 @@ func returnText(name, v string, max int) error {
 	return nil
 }
 
-// ReleaseGatePromptHash is the release-gate manifest's promptHash definition:
+// releaseGatePromptHash is the release-gate manifest's promptHash definition:
 // sha256 over the prompt's context and its two direction templates joined by
 // blank lines, before any fill. TestReleaseGateManifestIsCurrent holds the
 // committed promptHash to it, and the writer computes a receipt's with it.
-func ReleaseGatePromptHash(context, directionA, directionB string) string {
+func releaseGatePromptHash(context, directionA, directionB string) string {
 	sum := sha256.Sum256([]byte(context + "\n\n" + directionA + "\n\n" + directionB))
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
@@ -522,7 +522,7 @@ func manifestPromptHash(manifest []byte) (string, error) {
 	if m.Prompt == nil {
 		return noPinnedPromptHash, nil
 	}
-	h := ReleaseGatePromptHash(m.Prompt.Context, m.Prompt.DirectionA, m.Prompt.DirectionB)
+	h := releaseGatePromptHash(m.Prompt.Context, m.Prompt.DirectionA, m.Prompt.DirectionB)
 	if m.PromptHash != h {
 		return "", fmt.Errorf("%s at HEAD records promptHash %q, and its prompt hashes to %s; correct the manifest before writing the receipts", releaseGateManifestPath, m.PromptHash, h)
 	}

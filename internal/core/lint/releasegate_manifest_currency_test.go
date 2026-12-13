@@ -108,7 +108,7 @@ func parseReleaseGateManifest(raw []byte) (releaseGateManifest, error) {
 // ${commands} and ${agents} are inputs the detector substitutes, which the
 // manifestHash a receipt echoes pins along with the rest of the file.
 func releaseGatePromptHash(m releaseGateManifest) string {
-	return lint.ReleaseGatePromptHash(m.Prompt.Context, m.Prompt.DirectionA, m.Prompt.DirectionB)
+	return lint.ReleaseGatePromptHashForTest(m.Prompt.Context, m.Prompt.DirectionA, m.Prompt.DirectionB)
 }
 
 // briefDocOrder orders briefDocs by directory, then by chapter slug, the file
