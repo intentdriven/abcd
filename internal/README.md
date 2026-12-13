@@ -529,14 +529,16 @@ plugin surface, and a future MCP server share one engine.
   text the same way without the core importing raw-mode terminal code.
 - **`testtiming/`** — the one way a test judges how long something took
   (iss-2612022218392055): a `Bound` holds a measured run to a ratio of a
-  reference measured in the same run, never under a floor, so a slow or
-  loaded runner slows both alike; `CutShort` judges a run a context or a kill
-  ends against the work it ended; `CPU` is the process's CPU clock a cost is
-  read off; `Await` waits for a sign that work elsewhere reached a point, for
-  as long as `Patience` allows, a share of the time the test binary has left,
-  never a fixed sleep, and `AwaitWithin` for a sign a fault would also give
-  later, within a share of that fault's time. Imported only by tests; a
-  standard-library leaf.
+  reference measured in the same run, plus an allowance for a part a timer
+  bounds, never under a floor, so a slow or loaded runner slows both alike;
+  `Report` logs a measured time on every run, into CI's job summary too, so a
+  time near its bound shows before it fails (iss-2612130829585719);
+  `CutShort` judges a run a context or a kill ends against the work it ended;
+  `CPU` is the process's CPU clock a cost is read off; `Await` waits for a
+  sign that work elsewhere reached a point, for as long as `Patience` allows,
+  a share of the time the test binary has left, never a fixed sleep, and
+  `AwaitWithin` for a sign a fault would also give later, within a share of
+  that fault's time. Imported only by tests; a standard-library leaf.
 - **`surface/cli/`** — the default front door: a Cobra command tree that calls
   `core` and formats results as text or `--json`. Holds no business logic.
 - **`surface/cli/ask/`** — the drawing of a question in a plain Terminal
