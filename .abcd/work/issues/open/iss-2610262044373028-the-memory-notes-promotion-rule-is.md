@@ -12,6 +12,7 @@ found_at: ".abcd/development/intents/planned/itd-2610091918433290-an-agent-worki
 remedy: "In the memory-notes intent's promotion decision replace 'more than two maintainers ... another maintainer' with the vocabulary the shipped ruling allows (the technical facilitator, or people with write access to the repository); the promotion criteria moved to itd-2610111655362931, so carry the same wording there."
 related_intents: [itd-2610091918433290, itd-2609212137129937]
 finding_ref: cfk-246a04d257239063
+decision_needed: "The remedy rewords the rule for who must agree before a memory-notes promotion lands and leaves the choice open, so who replaces 'maintainer' in the approval rule and its 'more than two' threshold: the technical facilitator, or people with write access to the repository?"
 ---
 
 The memory-notes promotion rule is stated in terms of maintainers, a word the shipped vocabulary ruling retired
