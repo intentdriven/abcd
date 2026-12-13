@@ -169,9 +169,12 @@ func composeDigest(plan *cutPlan, cut Cut, entries []ChangelogEntry) error {
 // abcd's own repository is, a fork included (abcdrepo.RootCommit), since its
 // digest is the one an abcd binary embeds and its update news is told from
 // that table. Any other repository's digest is its own, and abcd's table says
-// nothing about it. A test swaps the seam.
+// nothing about it. The root is read as stored (gitutil.RootCommitAsStored),
+// as every check that decides a checkout is abcd's own reads it, so no
+// replace ref or graft can move a checkout into or out of the table's reach.
+// A test swaps the seam.
 var newsActionsApply = func(root string) bool {
-	sha, err := gitutil.RootCommit(root)
+	sha, err := gitutil.RootCommitAsStored(root)
 	return err == nil && sha == abcdrepo.RootCommit
 }
 
