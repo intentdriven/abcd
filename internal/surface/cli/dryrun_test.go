@@ -238,6 +238,19 @@ var dryRunCases = map[string]func(t *testing.T) dryRunFixture{
 			invalid: []string{"launch", "ship", "--changelog-json", dryRunTemplate(t, "launch-ship.invalid.json", nil)},
 		}
 	},
+	"abcd launch receipts write": func(t *testing.T) dryRunFixture {
+		t.Setenv("HOME", t.TempDir())
+		r, _ := receiptsRepo(t)
+		repo := realPath(t, r.Root())
+		t.Chdir(repo)
+		valid := dryRunTemplate(t, "launch-receipts-write.valid.json", nil)
+		invalid := dryRunTemplate(t, "launch-receipts-write.invalid.json", nil)
+		call := []string{"launch", "receipts", "write", "--return-json", "docs-currency-reviewer=" + valid}
+		return dryRunFixture{repo: repo, home: os.Getenv("HOME"),
+			valid:   append(append([]string{}, call...), "--return-json", "iss35-brief-surface-crosscheck="+valid),
+			invalid: append(append([]string{}, call...), "--return-json", "iss35-brief-surface-crosscheck="+invalid),
+		}
+	},
 	"abcd library ingest": func(t *testing.T) dryRunFixture {
 		repo, _ := memoryStoreFixture(t)
 		src, _ := ingestOperands(t, t.TempDir())

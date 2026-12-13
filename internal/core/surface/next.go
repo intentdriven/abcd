@@ -592,6 +592,9 @@ var nextSteps = map[string]Next{
 	"abcd launch receipts": steps(
 		step("abcd launch --dry-run", "to preview the rest of the release gates"),
 	),
+	"abcd launch receipts write": steps(
+		step("abcd launch receipts", "once the receipts are committed, to run the release job's receipt gate"),
+	),
 	"abcd launch reland": steps(
 		step("abcd land", "to push the relanded bump and queue its pull request"),
 	),

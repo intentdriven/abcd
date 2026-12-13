@@ -4200,6 +4200,41 @@
       ]
     },
     {
+      "path": "abcd launch receipts write",
+      "hidden": false,
+      "sentence": "Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.",
+      "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "fix",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "read",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "return-json",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd launch reland",
       "hidden": false,
       "sentence": "Reland a bot's dependency bump as your own commit, or list those waiting: Writes one local branch, pushing nothing; refuses a bump outside the bound.",

@@ -137,10 +137,52 @@
       ],
       "inputs": [],
       "example": "abcd launch receipts",
+      "subcommands": [
+        "write"
+      ],
       "next": [
         {
           "command": "abcd launch --dry-run",
           "when": "to preview the rest of the release gates"
+        }
+      ]
+    },
+    {
+      "path": "abcd launch receipts write",
+      "sentence": "Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.",
+      "usage": "abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix <sha>...] [--dry-run] [flags]",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool"
+        },
+        {
+          "name": "fix",
+          "type": "list"
+        },
+        {
+          "name": "read",
+          "type": "string"
+        },
+        {
+          "name": "return-json",
+          "type": "list"
+        }
+      ],
+      "inputs": [
+        {
+          "flag": "return-json",
+          "kind": "json",
+          "name": "reviewer return",
+          "schema_version": 1,
+          "version_in": "schema_version"
+        }
+      ],
+      "example": "abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run",
+      "next": [
+        {
+          "command": "abcd launch receipts",
+          "when": "once the receipts are committed, to run the release job's receipt gate"
         }
       ]
     },

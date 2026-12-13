@@ -192,9 +192,10 @@ requires before the roll, the changelog review reading the composed payload
 itself, whose prose the roll writes word for word, with the practice run
 checking it against the cut, and commit the fixes first, a prose fix in the
 payload, so the roll happens once and leaves no revert (iss-2611060603323399);
-key each receipt to the commit its reviewer read; roll; carry the receipts to
-the roll and review again only what the carry names; commit the receipts on top
-of the roll; disposition every finding as fixed, invalid or deferred, with one
+keep each reviewer's return; roll; write the receipts for the roll from the
+returns, naming the commit the reviewers read and each commit after it whose
+changes they read again; commit the receipts on top of the roll, and carry them
+to any fix after; disposition every finding as fixed, invalid or deferred, with one
 open issue record per deferred finding committed before the roll or after the
 receipts; then prove the gate locally. The gate names come from the committed `release.yml`, the list the
 release job enforces, so the checklist cannot ask for a gate the release does not
@@ -245,6 +246,23 @@ local check is the only one: nothing after the merge refuses a fix never
 carried, so it is kept from the merge only when the cutter runs the check and
 merges on its pass. The check judges the repository at the checkout's root,
 wherever in the checkout it runs.
+
+**abcd writes the receipts; the cut supplies the reviewers' returns.** The
+receipts sub-verb's write takes one return per required gate, a file holding
+the pinned judge model, the tier and each finding with its disposition, read
+strictly within a bound, and writes each gate's receipt for HEAD, which must be
+the untagged roll (iss-2612130843500460, dcn-2612131315476864). It computes
+what the cut once wrote by hand with the functions the gate judges with: the
+manifest hash over the manifest HEAD carries, the policy (the gate as its
+detector, the manifest's prompt hash for the cross-check, the released
+version), the category tally and, when the reviewers read an earlier commit,
+`carriedFrom`. Every commit after that one on HEAD's first-parent line that
+changes a path a gate reads must be named as one the reviewers read again, by
+the read sets the carry uses, or the write refuses, naming its paths
+(dcn-2612131315480240). Its practice run writes nothing; the write creates each
+receipt exclusively and keeps what it wrote only once the release job's receipt
+gate admits it. It exits 0 when written, 1 when the gate would refuse, and 2 on
+malformed input, HEAD no untagged roll or a structural fault.
 
 `commands/launch.md` carries the emit, compose and ingest orchestration over the
 `release-changelog-composer` agent, including the release page's retry loop. The
@@ -1303,11 +1321,22 @@ Sub-verbs: none.
 
 ### `abcd launch receipts`
 
-Sub-verbs: none.
+Sub-verbs: `abcd launch receipts write`.
 
 | Flag | Type |
 |---|---|
 | `--carry` | string |
+
+### `abcd launch receipts write`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--dry-run` | bool |
+| `--fix` | stringArray |
+| `--read` | string |
+| `--return-json` | stringArray |
 
 ### `abcd launch reland`
 

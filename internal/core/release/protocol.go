@@ -66,22 +66,25 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"--dry-run`) checks the payload against the cut and writes nothing. Commit each fix a review " +
 				"asks for before the roll, and make a prose fix in the payload, so the roll happens once and " +
 				"leaves no revert in the history.",
-			"Record each PROMOTE receipt at `.abcd/work/reviews/<sha>/<gate>.json`, keyed to the full sha of " +
-				"the commit its reviewer read, and commit the receipts before the roll, whose pre-flight refuses " +
-				"a tree with uncommitted changes.",
+			"Keep each reviewer's return as a file, in the shape `abcd explain launch receipts write --input " +
+				"return-json` prints: the pinned judge model, the tier, and each finding the review raised with " +
+				"its disposition. No receipt is written by hand.",
 			"Ingest the reviewed changelog (`abcd launch ship --changelog-json <file>`) and commit the result " +
-				"on the release branch. That commit is the content commit: the commit every receipt names once " +
-				"carried. The release itself publishes from the tagged merge, not from this commit.",
-			"Carry the receipts to the content commit: `abcd launch receipts --carry <sha>`, with the sha the " +
-				"receipts name, moves each gate's receipt to `.abcd/work/reviews/<content-sha>/<gate>.json` when " +
-				"nothing that gate reads changed since its reviewer read it, and otherwise leaves it and names the " +
-				"paths that changed. That gate's reviewer reads only those paths and records its receipt for the " +
-				"content commit (`git rev-parse HEAD`) — never the tag, and never the merge.",
+				"on the release branch. That commit is the content commit: the commit every receipt names. The " +
+				"release itself publishes from the tagged merge, not from this commit.",
+			"Write the receipts for the content commit: `abcd launch receipts write --return-json " +
+				"<gate>=<file>`, once per gate, with `--read <sha>` naming the commit the reviewers read and " +
+				"`--fix <sha>` each commit after it whose changes they read again, the roll included once the " +
+				"changelog review has read what it wrote; `--dry-run` shows the receipts first. It writes each " +
+				"receipt at `.abcd/work/reviews/<content-sha>/<gate>.json`, computes the manifest hash, the " +
+				"policy and carriedFrom itself, refuses a commit after the read one that changes what a gate " +
+				"reads and that no `--fix` names, and keeps a receipt only once the release gate admits it.",
 			"Commit the receipts on top: the release branch is the roll, then the receipts naming it. A fix " +
 				"after this changes what the gates read past the commit the receipts name, and `abcd launch " +
-				"receipts` refuses it, naming the paths, until the receipts are carried to the fix with `--carry` " +
-				"and the sha they name; only a gate whose reads the fix changed is reviewed again, and the " +
-				"receipts committed on top then name the fix.",
+				"receipts` refuses it, naming the paths, until the receipts are carried to the fix with " +
+				"`abcd launch receipts --carry <sha>` and the sha they name; only a gate whose reads the fix " +
+				"changed is reviewed again, its receipt written for the fix, and the receipts committed on top " +
+				"then name the fix.",
 			"Disposition every finding a receipt records as fixed, invalid or deferred. Capture each deferred " +
 				"finding as its own open issue record (`abcd capture`), name it in the finding's `record` field, " +
 				"and commit each capture before the roll, beside the fixes, or, for a finding made after the " +

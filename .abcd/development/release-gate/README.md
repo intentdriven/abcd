@@ -337,8 +337,10 @@ A manifest-era receipt therefore carries two further fields alongside the ones
 above:
 
 - **`manifestHash`** — the `sha256` of `manifest.json` the run pinned its inputs
-  against, as `sha256:<hex>`. The receipt writer computes it at the reviewed
-  commit: `printf 'sha256:'; shasum -a 256 .abcd/development/release-gate/manifest.json | cut -d' ' -f1`.
+  against, as `sha256:<hex>`. `abcd launch receipts write` computes it over
+  the manifest the commit a receipt names carries, with the function
+  `receipt_gate` checks it with; by hand it is
+  `printf 'sha256:'; shasum -a 256 .abcd/development/release-gate/manifest.json | cut -d' ' -f1`.
   The example receipt carries a placeholder there, never a literal: the hash
   changes with every edit to the manifest, so a literal in the example went
   stale with every surface a branch added and made any two such branches
@@ -584,27 +586,35 @@ still leaves its receipt behind.
 2. **Capture each deferred finding** as its own open issue record with
    `abcd capture`, one record per finding, so its id exists before its receipt
    entry names it, and commit the captures with the fixes before the roll.
-3. **Record the receipts** at `.abcd/work/reviews/<sha>/<gate>.json`, keyed to
-   the full sha of the commit each reviewer read, each finding dispositioned
-   `fixed`, `invalid` or `deferred`, a deferred one with its `record`, and commit
-   them before the roll, whose pre-flight refuses a tree with uncommitted
-   changes.
+3. **Keep each reviewer's return** as a file in the shape `abcd explain launch
+   receipts write --input return-json` prints: the pinned judge model, the tier,
+   and each finding dispositioned `fixed`, `invalid` or `deferred`, a deferred
+   one with its `record`. No receipt is written by hand: the manifest hash, the
+   policy and `carriedFrom` are abcd's to compute.
 4. **Roll the changelog.** `abcd launch ship --changelog-json <file>` writes the
    dated section from the reviewed payload; commit it. That commit is the
-   content commit, R: the commit every receipt names once carried.
-5. **Carry the receipts to R** with `abcd launch receipts --carry <sha>`. A gate
-   it leaves is reviewed again over the paths it names, and its receipt
-   recorded for R. The roll writes the changelog, the release page and the
-   catalog, which the docs-currency reviewer reads, so its review is left and
-   reads those few files again, as written, against the payload it read in the
-   practice run; the cross-check's is carried.
-6. **Commit the carried receipts** on top of R, then the capture of any finding
-   made after the roll, so the merge tree holds it. The receipts still name R,
-   and the release job derives R from them. A fix after this changes what the
-   gates read past R, and step 7 refuses it, naming the paths, until the
-   receipts are carried: run `abcd launch receipts --carry <R>` at the fix, have
-   each gate it leaves reviewed again over the paths it names, and commit the
-   receipts on top, which then name the fix.
+   content commit, R: the commit every receipt names.
+5. **Write the receipts for R** with `abcd launch receipts write --return-json
+   <gate>=<file>`, once per gate, `--read <sha>` naming the commit the reviewers
+   read, and `--fix <sha>` naming each commit after it whose changes they read
+   again; run it with `--dry-run` first. The roll writes the changelog, the
+   release page and the catalog, which the docs-currency reviewer reads, so that
+   review reads those few files again, as written, against the payload it read
+   in the practice run, and the roll is named with `--fix`. The verb refuses a
+   commit after the read one that changes a path a gate reads and that no
+   `--fix` names, naming the paths; it writes each receipt at
+   `.abcd/work/reviews/<R>/<gate>.json`, carrying the read commit as
+   `carriedFrom`, and keeps them only once `receipt_gate` admits them
+   (iss-2612130843500460).
+6. **Commit the receipts** on top of R, then the capture of any finding made
+   after the roll, so the merge tree holds it. The receipts name R, and the
+   release job derives R from them. A fix after this changes what the gates
+   read past R, and step 7 refuses it, naming the paths, until the receipts are
+   carried: run `abcd launch receipts --carry <R>` at the fix, have each gate it
+   leaves reviewed again over the paths it names and its receipt written for the
+   fix with `abcd launch receipts write` (a gate given no return keeps the
+   receipt carried to the fix), and commit the receipts on top, which then name
+   the fix.
 7. **Run `abcd launch receipts`** on the release branch: the release job's
    receipt gate, run locally, which also refuses a gate whose reads changed
    between the commit its receipt names and HEAD. Merge only when it exits 0.

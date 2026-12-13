@@ -97,6 +97,7 @@ func newLaunchReceiptsCommand(asJSON *bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&carry, "carry", "",
 		"the full sha the receipts name: move each gate's receipt to HEAD when nothing that gate reads changed since")
+	cmd.AddCommand(newLaunchReceiptsWriteCommand(asJSON))
 	return cmd
 }
 
