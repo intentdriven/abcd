@@ -1299,10 +1299,13 @@ end it brings stands below it, one line before the first move, or two naming the
 the drive finishes first, and two short ones after it (`driveStopLines`,
 iss-2612071556025819, iss-2612131550010961). A start the person stops ends stopped, never
 refused: a refusal once the stop now is asked (`StopAsked`, read before the stop's notice
-is said), or a git of the start's that died of an interrupt or a termination with a stop
-recorded behind it within two seconds, is the stop (`startStopped`), short of a
-fast-forward left part-way; the end names a fast-forward the start had made. A signal no
-stop stands behind is refused. It leaves the drive's context live, so the agent in a call finishes that call
+is said), or a git of the start's that died of an interrupt, a termination or a hang-up
+with a stop recorded behind it within two seconds, or a signal the drive's own handling
+received in that window (`SignalHeard`, which covers the Ctrl-C that only opens the stop
+question where keys are read), is the stop (`startStopped`), short of a refusal kept over
+the stop (`KeptOverStop`: a fast-forward left part-way, a held setting changed just before
+it), which a resuming drive also says as the refusal, without going back; the end names a
+fast-forward the start had made. A signal no stop stands behind is refused. It leaves the drive's context live, so the agent in a call finishes that call
 and its receipt is recorded; the run then takes the stop in its order, saving the lane's
 uncommitted work aside and releasing its reservation and claims so a peer may take the
 issue up, leaves the lane on its branch, and names the run, the lane and the command that

@@ -954,9 +954,12 @@ to quit now`). A start the person stops ends stopped, never refused, and records
 end as stopped: where the interrupt reaches a git the start runs and git dies of it, or
 the start is refused once the stop now is asked, the drive ends on the stop alone, and
 where the start had already fast-forwarded the checkout, the end names the tip it moved
-to. A git killed by a signal with no stop behind it (none asked within two seconds) is
-refused, naming the signal. A fast-forward of the checkout that the stop cut short stays
-refused, since it leaves the checkout part-way.
+to. An interrupt, a termination or a hang-up the drive itself received counts as the
+stop even where keys are read and Ctrl-C only opened the stop question. A git killed by
+a signal with no stop behind it (none asked or received within two seconds) is refused,
+naming the signal. A fast-forward of the checkout that the stop cut short, or a held
+setting found changed just before it, stays refused, on a drive going on after a release
+too, since the person settles it first; nothing goes back on its own.
 Where the stop cannot be applied to a run, such as one whose file states another version
 and that the drive could not claim, the drive releases nothing of it: the run keeps its
 reservation, left to lapse at its lease unless a live driver renews it (where only some

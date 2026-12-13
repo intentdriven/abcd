@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/remoteid.go"
 remedy: "Treat a git child that died of the person's own interrupt, or any refusal raised after a stop was asked, as the stop itself: end with the stopped line alone and record the state as stopped by the person, never refused; and while a stop is pending, say the drive is finishing its current step, naming it, until it ends."
-resolution: "A start the person stops ends stopped: a git the start runs that died of an interrupt or a termination, or a refusal once the stop was asked, is the stop; the stop notice names the step the drive finishes first"
+resolution: "A start the person stops ends stopped: a refusal once the stop was asked is the stop, and so is a git the start runs that died of an interrupt, a termination or a hang-up when, within two seconds, a stop is recorded or the drive's own signal handling received the signal, as where keys are read; a fast-forward left part-way stays refused; the stop notice names the step the drive finishes first"
 impact: fix
 resolved_by:
   commit: "658e487725513065dbce60f475666fdf7d80142c"
