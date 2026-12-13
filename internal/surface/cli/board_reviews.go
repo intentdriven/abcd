@@ -71,7 +71,7 @@ func docsOwedText(p reviews.OwedPin, ref string) string {
 
 // carryCommand is the command that starts the docs reviews owed since pin,
 // the commit they last read: the receipts carry, which names what each
-// reviewer reads again (reviews.CarryCommand).
+// reviewer reads again (reviews.OwedPin.Command).
 func carryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
 
 // reviewsRow is the reviews row of the facilitator's view: the heading, one line per dated review,

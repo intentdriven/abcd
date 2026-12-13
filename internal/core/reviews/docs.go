@@ -76,13 +76,13 @@ func (d DocsReview) OwedPins() []OwedPin {
 			out[i].Gates = append(out[i].Gates, g.Gate)
 			continue
 		}
-		out = append(out, OwedPin{Reviewed: g.Reviewed, Gates: []string{g.Gate}, Merges: g.Merges, Command: CarryCommand(g.Reviewed)})
+		out = append(out, OwedPin{Reviewed: g.Reviewed, Gates: []string{g.Gate}, Merges: g.Merges, Command: carryCommand(g.Reviewed)})
 	}
 	return out
 }
 
-// CarryCommand is the command that starts the docs reviews owed since pin.
-func CarryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
+// carryCommand is the command that starts the docs reviews owed since pin.
+func carryCommand(pin string) string { return "abcd launch receipts --carry " + pin }
 
 // DocsReviewOwed says whether the docs reviews are owed on ref: the default
 // branch when ref is "" (gitutil.DefaultRef, or HEAD where none resolves).
