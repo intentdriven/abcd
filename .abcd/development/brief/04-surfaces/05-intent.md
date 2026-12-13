@@ -596,7 +596,7 @@ Findings appended to the intent's `## Audit Notes` section. Manual re-run of the
 
 For bundle-member intents, this role runs *per intent* against the same delivered reality (each member's acceptance criteria checked separately).
 
-#### The audit loop — record-only vs loop-to-acceptance (staged: itd-50 / spc-52, predecessor store)
+#### The audit loop — record-only vs loop-to-acceptance (itd-50, shipped as the build's last stage; the per-intent modes below are not built; spc-52, predecessor store)
 
 Role 1 records per-criterion verdicts; **itd-50 adds the POLICY that decides what happens to a recorded verdict.** The policy rides the review-queue drainer on the run seam (adr-27) — it is NEVER in the pure on-close lifecycle hook (the lifecycle close stays a pure data function; the mode logic lives in the drainer/policy layer).
 
