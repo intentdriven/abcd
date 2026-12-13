@@ -405,16 +405,19 @@ func TestADrainReadsAnAdoptedPullRequestFromAnotherBranch(t *testing.T) {
 // from outside the loop is the person's, so a discard ends the lane without
 // reading or closing it: open, squash-merged after the adoption (whose step
 // would otherwise refuse for good), or on a run a drive stopped on, where the
-// forge names the lane's pull request.
+// forge names the lane's pull request. One merged with its head on the default
+// branch has landed, so its discard is refused for the step that records it.
 func TestAnAdoptedLaneIsDiscardedLeavingItsPullRequestOpen(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		state string
-		stop  bool
+		name   string
+		state  string
+		stop   bool
+		onMain bool
 	}{
-		{"open", "OPEN", false},
-		{"squash-merged after the adoption", "MERGED", false},
-		{"on a run a drive stopped on", "OPEN", true},
+		{"open", "OPEN", false, false},
+		{"squash-merged after the adoption", "MERGED", false, false},
+		{"on a run a drive stopped on", "OPEN", true, false},
+		{"merged with its head on the default branch", "MERGED", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, l := adoptedOpen(t)
@@ -432,7 +435,20 @@ func TestAnAdoptedLaneIsDiscardedLeavingItsPullRequestOpen(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Remove(p) })
 			}
+			if tc.onMain {
+				f.repo.Git("push", "-q", "origin", l.Landing.Pushed+":refs/heads/main")
+			}
+			before := stateBytes(t, f.repo.Root(), f.runID)
 			res, err := Discard(f.repo.Root(), f.runID, l.ID, pastTheLease(t, f.repo, f.runID))
+			if tc.onMain {
+				if r := mustRefusal(t, err); !strings.Contains(r.Reason, "has landed") || !strings.Contains(r.Remedy, "records the landing") {
+					t.Fatalf("the discard of a landed adoption is refused for the step: %+v", r)
+				}
+				if !bytes.Equal(stateBytes(t, f.repo.Root(), f.runID), before) {
+					t.Fatal("the refused discard changed the run's state")
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("an adopted lane is discarded: %v", err)
 			}

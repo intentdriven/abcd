@@ -24,6 +24,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -145,11 +146,12 @@ func runLiveFor(repoRoot string, root *os.Root, st State, laneID, stage, again s
 // the state never took (opened, then not read back, which the landing keeps
 // for its next step to find): the forge is asked for the branch's open pull
 // request, and one listed, or a listing that cannot be read, is refused. A
-// lane never pushed, or handed back as closed, asks nothing, and neither does a
-// lane whose pull request was adopted from outside the loop (adopt.go): that
-// pull request is the person's, which the discard leaves as it is, so a lane
-// adopted and then squash-merged can still be ended. While the network is down
-// either read waits on the shared probe.
+// lane never pushed, or handed back as closed, asks nothing. A lane whose pull
+// request was adopted from outside the loop (adopt.go) asks the forge nothing
+// either, since that pull request is the person's and the discard leaves it as
+// it is: its landing is refused only once its head is on the default branch
+// (adoptedLanded), so a lane adopted and then squash-merged can still be ended.
+// While the network is down each read waits on the shared probe.
 func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	again := "`abcd implement step --run " + c.State.RunID + " --discard " + lane.ID + "`"
 	if lane.PR <= 0 {
@@ -159,7 +161,7 @@ func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 		return true, nil
 	}
 	if lane.Landing.adopted() {
-		return false, nil
+		return false, adoptedLanded(c, lane, g, again)
 	}
 	n := strconv.Itoa(lane.PR)
 	if g.down(implement.ServiceNetwork) {
@@ -185,6 +187,31 @@ func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	}
 	return false, refuse(string(StageHeld), "", lane.ID, fmt.Sprintf("%s's pull request #%s is open%s, so its work can still merge", lane.ID, n, armed),
 		"close it on the forge (`gh pr close "+n+"`), or let the run land it; then run "+again+" again; nothing was changed")
+}
+
+// adoptedLanded refuses the discard of an adopted lane whose head is on the
+// default branch as a fresh fetch of it says: its work has landed, which a step
+// records, as a merged pull request of the loop's own is refused. A head not on
+// it (the pull request open, closed, or squash-merged) is nil.
+func adoptedLanded(c Context, lane Lane, g *outageGate, again string) error {
+	if g.down(implement.ServiceNetwork) {
+		return g.networkWait(string(StageHeld), lane.ID, fmt.Sprintf("the discard of %s (placing its adopted head on the default branch)", lane.ID))
+	}
+	def, err := defaultBranch(c, lane)
+	if err != nil {
+		return err
+	}
+	head := lane.Landing.Pushed
+	tracking, on, err := landing.Landed(gitutil.Net, c.RepoRoot, def, head)
+	if err != nil {
+		return refuse(string(StageHeld), "", lane.ID, "abcd could not tell whether "+lane.ID+"'s adopted head "+shortSHA(head)+" is on "+Remote+"/"+def+": "+fsutil.RedactHome(err.Error()),
+			"settle what git reports, then run "+again+" again; nothing was changed")
+	}
+	if on {
+		return refuse(string(StageHeld), "", lane.ID, fmt.Sprintf("%s's adopted head %s is on %s, so its work has landed and is not the discard's to end", lane.ID, shortSHA(head), tracking),
+			"run `abcd implement step --run "+c.State.RunID+"`, which records the landing; nothing was changed")
+	}
+	return nil
 }
 
 // unrecordedPR is unheldPR's read for a lane whose state records no pull
