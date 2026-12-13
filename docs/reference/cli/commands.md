@@ -8718,6 +8718,11 @@ The release it installs or verifies is recorded as this machine's newest
 than that is refused, since the newer one may have been withdrawn; naming
 the older tag installs it and records it, which is the one way back.
 
+A release is offered only once every host plugin catalogue abcd publishes
+to, read from the release repository's default branch, names its plugin
+archive and checksum; until then the run is held: it installs nothing,
+says what it waits on, and exits 0. --check reports the same hold.
+
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.

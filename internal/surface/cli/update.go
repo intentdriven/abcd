@@ -501,7 +501,7 @@ func drawHold(w io.Writer, st updateStyle, wf summary.Frame, h *update.Hold) {
 	if h == nil {
 		return
 	}
-	fmt.Fprintf(w, "%s%s Held: %s\n", updateMargin, st.amber("…"), st.bold(termsafe.SanitizeLine(h.Summary)))
+	fmt.Fprintf(w, "%s%s Held: %s\n", updateMargin, st.amber("…"), st.bold(wholeField(wf, h.Summary)))
 	fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, h.Detail)))
 }
 
