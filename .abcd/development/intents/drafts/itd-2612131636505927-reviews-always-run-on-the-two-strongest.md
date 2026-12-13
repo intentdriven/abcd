@@ -1,0 +1,63 @@
+---
+id: itd-2612131636505927
+slug: reviews-always-run-on-the-two-strongest
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2611101419006280, itd-2610240922461281]
+refines: [itd-2611150636483483]
+related_intents: [itd-2612100728152309, itd-2612100707088457]
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+---
+
+# Reviews stay a step above the build when the strongest model runs out
+
+## Press Release
+
+> A person's reviews always run on the two strongest model classes, research and top (Fable and Opus in today's class map), so every review is made a step above the build. When the strongest class runs out of budget part-way through a run, abcd does not quietly review with a smaller model. It tells the person in one line that the strongest class is out, and offers to lower the builder by one class, from top to default (Sonnet today), so the review that can still run, at top, stays a step above the build. The person takes the offer or leaves it; abcd never takes it for them. Every record names the class and model each role ran on, so a lowered builder is never read as the stronger model's work, and the builder goes back to its own class when the strongest class has budget again.
+
+## Why This Matters
+
+> On 2026-12-13 the person ruled that reviews stay on the two strongest classes and that, when the strongest runs out, the builder is lowered by offer rather than the reviewers (dcn-2612131637299397). A review made by a model no stronger than the builder tends to miss what the builder missed, and long unattended runs have stalled when the strongest class ran out (`.abcd/development/research/notes/autonomous-run-2026-11-14.md`, event 10). Today nothing ties the review set to the builder's class: the bundled set is one reviewer at research, abcd's own repository names research and default, and the implementer is launched with no class at all, so there is nothing to lower and nothing to compare. The fallback draft itd-2611150636483483 lowers a role that has run out; this intent is the other half, keeping review above the build by lowering the builder instead.
+
+## Mechanism
+
+> We expect the offer to keep a run moving without weakening review because the builder's class, not the reviewers', is the one a run can give up: the top class still has budget when the research class is out on a plan that counts classes apart, so the review at top goes on, and a builder at default keeps it a step below. This would be shown wrong if the provider counts every class against one shared budget, so that top runs out with research (the scope conditions of itd-2611101419006280 say a subscription's classes share one usage window), or if work built at default is sent back in review so often that the offer saves less waiting than it costs, which the per-reviewer record of itd-2610240922461281 can count once each record names the builder's class.
+
+## Scope Conditions
+
+- The classes and their order are those of `models.classes` (itd-2611101419006280); the rule speaks of classes, and the models behind them are the person's map.
+- The offer needs the builder to be launched at a class. The implementer is launched with no class today, so giving it one is part of this intent.
+- The offer is made only where a person can answer it: at a terminal, or queued for the person under away mode; it is never taken for them, and with no answer the run waits as it does today.
+- The review set and the offer's setting are read from the person's own machine layer, as the class map is; a repository may not lower its reviews below the two strongest classes for a person who set this rule.
+- The rule acts on reviews abcd launches at a class through a runner; a review a host session runs is only asked for a class.
+
+## Acceptance Criteria
+
+- **Given** a run on a machine whose review set is the research and top classes, **when** a lane's work is reviewed, **then** one review runs at research and one at top, and the record names each reviewer's class and model.
+- **Given** a run whose research class is found exhausted, **when** a lane's builder is next due, **then** the run says in one line that research is out and offers to lower the builder from top to default, and nothing changes until the person answers.
+- **Given** the person takes the offer, **when** the builder next runs, **then** it runs at default, the review at top goes on, and the run's record, the receipt and the commit trailer each name the class asked for and the model that ran.
+- **Given** the person leaves the offer, or nobody answers it, **when** the builder is due, **then** the builder stays at its class and the run waits for research as it does today, saying so in one line.
+- **Given** research exhausted, **when** a review is due, **then** no review runs below top: the review is never moved to default or small.
+- **Given** a builder lowered by the offer and research available again, **when** the builder is next due, **then** it runs at its own class, and the record says the lowering has ended.
+
+## Open Questions
+
+1. **What a review round counts while research is out.** The review at top alone may complete the round, with the record saying research was out; or the research review stays owed and the round waits for it. The first keeps work moving; the second keeps the two-class rule whole.
+2. **Whether the bundled review set changes.** The bundled set is one reviewer at research, and abcd's own repository names research and default. The ruling is the person's for their runs; whether it becomes the bundled default, and what abcd's own `.abcd/config.json` names, is open.
+3. **How the offer is put when nobody is at the terminal.** A queued step under away mode, a standing answer the person sets ahead of time, or neither.
+4. **How a reviewer the person routes to a model outside the class map** (itd-2612100707088457) meets the rule.
+
+## Typed Links
+
+- refines: itd-2611150636483483 (fallback to a smaller model when a budget is exhausted): this intent settles that no review role falls back, and lowers the builder by offer instead (dcn-2612131637299397).
+- builds_on: itd-2611101419006280 (the class map and its order) and itd-2610240922461281 (how many models review).
+- related: itd-2612100728152309 (each role on any route and class), itd-2612100707088457 (reviewers on a harness-less model).
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._
