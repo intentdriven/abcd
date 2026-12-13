@@ -244,8 +244,11 @@ A release is published before the plugin catalogue names it: the catalogue is
 moved to the new release by a change of its own, shortly after. Until it is,
 `abcd update` and `abcd update --check` say `Held: <release> is out, but its
 plugin catalogue is not yet`, name the release the catalogue still points at,
-and install nothing, so the binary and the plugin never stand on different
-releases. Run `abcd update` again once the catalogue has moved.
+and install nothing, so `abcd update` never leaves the binary and the plugin on
+different releases. A binary that already stands at the release (a drive's own
+update, the install script or `abcd ahoy install` can put it there) is reported
+up to date, and its plugin copies wait the same way: no plugin update runs until
+the catalogue has moved. Run `abcd update` again once it has.
 
 The agent's first reply in that session then says what the update changed:
 one line per release this computer has not been shown, naming how many

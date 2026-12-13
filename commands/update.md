@@ -124,16 +124,27 @@ and exits 0, as an up-to-date run does: it draws `… Held: <release> is out,
 but its plugin catalogue is not yet` over what it waits on in grey (`the abcd
 entry in .claude-plugin/marketplace.json on the default branch still names
 <older>`), then the way on. A catalogue that cannot be read, or that names the
-archive with another digest, holds the release too, said as such: the check
-fails closed. `--json` carries `"action": "held"` and a `hold` object: its
-`shape` (`catalogue-behind`, `catalogue-mismatch` or `catalogue-unreadable`),
-`source`, `names` (the release the catalogue names instead), `summary`,
-`detail` and `remedy`. A named release is held the same way, and no flag
-overrides it, but a catalogue that has already moved past a release the person
-named does not hold it, since naming an older release is the one way back.
-`update --check` reports the same hold, and its `check` object carries `hold`
-and no `next_step`. A binary already at the release is reported up to date as
-before.
+archive with another digest, or whose release publishes no digest for the
+archive, holds the release too, said as such: the check fails closed. The way
+on names the next step for this install's shape, as `next_step` does (run
+`abcd update` for a PATH copy, the host's plugin update for a plugin root),
+after `nothing was installed` on an update. `--json` carries `"action":
+"held"` and a `hold` object: its `shape` (`catalogue-behind`,
+`catalogue-mismatch` or `catalogue-unreadable`), `source`, `names` (the release
+the catalogue names instead), `summary`, `detail`, `wait` and `remedy`. A named
+release is held the same way, and no flag overrides it (dcn-2612131251364772),
+but a release older than the one installed reads no catalogue, since the host's
+plugin update never moves a copy back and naming an older release is the one
+way back; a catalogue that has already moved past a named release does not hold
+it either. `update --check` reports the same hold, and its `check` object
+carries `hold` and no `next_step`. A binary already at the release (a drive's
+own update, the install script or `ahoy install` can put it there) is reported
+up to date, and before any host command levels a plugin copy the catalogue is
+read the same way: while it does not name the release, no host command runs,
+nothing is asked, each copy behind is drawn waiting for its plugin catalogue,
+the hold is drawn beneath, and the way on opens `no plugin copy was levelled`.
+`--json` carries it as `copies.hold`, and `update --check --json` then carries
+`check.hold` and no `level` plan.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
