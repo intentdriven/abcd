@@ -497,6 +497,11 @@ func planIngest(root string, current surface.Snapshot, raw []byte, at time.Time)
 	if err := composeDigest(&plan, cut, entries); err != nil {
 		return res, nil, err
 	}
+	// A breaking line the update news cannot speak to stops the cut here,
+	// where the practice run sees it, before the roll writes the digest.
+	if err := checkNewsActions(root, &plan); err != nil {
+		return res, nil, err
+	}
 	res.Written = true
 	res.Path = changelogFile
 	res.Heading = heading

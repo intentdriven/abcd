@@ -17,9 +17,12 @@ import (
 	"path"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/abcdrepo"
+	"github.com/intentdriven/abcd/internal/core/afterupdate"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/releasedigest"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // DigestKey is the configuration key that declares the digest's path.
@@ -157,5 +160,45 @@ func composeDigest(plan *cutPlan, cut Cut, entries []ChangelogEntry) error {
 		return fmt.Errorf("the release digest %s cannot take this cut: %w", plan.digestRel, err)
 	}
 	plan.digest = out
+	plan.digestRelease = rel
 	return nil
+}
+
+// newsActionsApply reports whether the repository at root is held to the
+// update-news table the running binary carries (afterupdate.ActionGaps): only
+// abcd's own repository is, a fork included (abcdrepo.RootCommit), since its
+// digest is the one an abcd binary embeds and its update news is told from
+// that table. Any other repository's digest is its own, and abcd's table says
+// nothing about it. A test swaps the seam.
+var newsActionsApply = func(root string) bool {
+	sha, err := gitutil.RootCommit(root)
+	return err == nil && sha == abcdrepo.RootCommit
+}
+
+// checkNewsActions stops a cut whose release would add a breaking entry to
+// the digest with no update-news action for it (iss-2612130843481342). The
+// gap was found only by TestEveryBreakingChangeInTheDigestHasAnAction, in the
+// preflight after the roll had written the digest; the cut's practice run and
+// its ingest now read the same check before anything is written. The table is
+// the running binary's, which in a source checkout is the tree's own build
+// (scripts/abcd.sh).
+func checkNewsActions(root string, plan *cutPlan) error {
+	if plan.digestRel == "" || !newsActionsApply(root) {
+		return nil
+	}
+	gaps := afterupdate.ActionGaps(plan.digestRelease)
+	if len(gaps) == 0 {
+		return nil
+	}
+	var named []string
+	for _, g := range gaps {
+		why := "no action"
+		if !g.Missing {
+			why = "an incomplete action"
+		}
+		named = append(named, fmt.Sprintf("%s (%s)", g.Key, why))
+	}
+	return fmt.Errorf("the cut's breaking change(s) %s have no complete update-news action in %s; "+
+		"add one keyed on the record ids each breaking line cites, in the same change, then cut again "+
+		"(nothing was written)", strings.Join(named, ", "), afterupdate.ActsFile)
 }

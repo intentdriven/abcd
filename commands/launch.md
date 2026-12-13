@@ -1253,7 +1253,13 @@ On success it writes, in this order, only after every check has passed:
 2. **the page** — the new `RELEASE.md`, whose heading `# Release X.Y.Z
    (YYYY-MM-DD)` names the release it describes.
 3. **the digest**: In a repository whose `.abcd/config.json` declares
-   `release.digest`, the cut's release appended to that JSON file.
+   `release.digest`, the cut's release appended to that JSON file. In abcd's
+   own repository each breaking line must also have an update-news action in
+   `internal/core/afterupdate/act.go`, keyed on the breaking record ids it
+   cites: a line with none, or with an incomplete one, stops the cut and its
+   practice run before anything is written, naming each key and that file.
+   Add the action in the same change and cut again. Any other repository's
+   digest is held to nothing more.
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
@@ -1280,7 +1286,8 @@ Exit codes, same shape as step 1:
 - **2 without `payload_refusal`** — a **stop**: the repository cannot take the
   cut (unreadable, a degraded scanner config, an outgoing `RELEASE.md` without a
   release heading, an archive collision, a missing or non-empty
-  `## [Unreleased]`, or a failed write that was rolled back). No rewrite of the
+  `## [Unreleased]`, a breaking line with no update-news action in abcd's own
+  repository, or a failed write that was rolled back). No rewrite of the
   payload can fix it. Relay the report and stop.
 
 ### The retry loop: a refused payload is recomposed
