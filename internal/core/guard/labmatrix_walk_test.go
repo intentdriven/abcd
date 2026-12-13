@@ -266,20 +266,35 @@ func TestALoopTheWalkStopsWalkingRunsItsBodyWhereItsLaterPassesWould(t *testing.
 	}
 }
 
-// fastestInTurn checks each line once a round, the lines in turn, and keeps
-// each line's fastest run, stopping after the first round whose fastest runs
-// settle the comparison, or after rounds rounds. Taking the lines in turn is
-// what makes a ratio of two timings hold on a busy machine: a burst of load
-// that slows one run slows one line's run in one round, and it has to land on
-// the same line in every round to move that line's fastest. Timing all of one
-// line's runs and then all of the other's lets one burst, lasting no longer
-// than those runs, slow every run of one line and none of the other. A line
-// whose reading is in a worse cost class stays slower at its fastest however
-// many rounds run, so the rounds forgive load and never a regression.
-func fastestInTurn(t *testing.T, reg Registry, rounds int, settled func(fastest []time.Duration) bool, lines ...string) []time.Duration {
+// minPassRounds is how many rounds fastestInTurn runs before a passing
+// comparison may end them: each line's fastest is then the least of three
+// runs, as it was before the lines were taken in turn, so a slow run of the
+// line compared against cannot pass a regression on its own.
+const minPassRounds = 3
+
+// fastestInTurn checks each line once untimed, so no first-call cost lands on
+// a timed run, then once a round, the lines in turn, keeping each line's
+// fastest run. The rounds end after the round where failed holds of the
+// fastest runs (failed may be nil), after a round from the minPassRounds-th on
+// where passed holds, or after rounds rounds; ran is the round they ended on.
+// Taking the lines in turn is what keeps a burst of load from failing a
+// healthy line: a burst that slows one run slows one line's run in one round,
+// and to fail the comparison it has to land on the line held to the bound in
+// every round. Timing all of one line's runs and then all of the other's
+// lets one burst slow every run of one line and none of the other. A pass is the
+// opposite risk, a slow run of the line compared against loosening the bound:
+// it needs every one of that line's first minPassRounds runs slowed by the
+// margin the bound leaves, the same as a fastest of three timed in a row, and
+// each later round can only lower that line's fastest and tighten the bound.
+func fastestInTurn(t *testing.T, reg Registry, rounds int, passed, failed func(fastest []time.Duration) bool, lines ...string) (fastest []time.Duration, ran int) {
 	t.Helper()
-	fastest := make([]time.Duration, len(lines))
-	for range rounds {
+	for _, line := range lines {
+		if _, err := reg.Check(line); err != nil {
+			t.Fatalf("Check of a %d-byte line: %v", len(line), err)
+		}
+	}
+	fastest = make([]time.Duration, len(lines))
+	for ran = 1; ran <= rounds; ran++ {
 		for i, line := range lines {
 			start := time.Now()
 			if _, err := reg.Check(line); err != nil {
@@ -289,21 +304,25 @@ func fastestInTurn(t *testing.T, reg Registry, rounds int, settled func(fastest 
 				fastest[i] = d
 			}
 		}
-		if settled(fastest) {
-			break
+		if failed != nil && failed(fastest) || ran >= minPassRounds && passed(fastest) {
+			return fastest, ran
 		}
 	}
-	return fastest
+	return fastest, rounds
 }
 
 // TestReadingANestedValueCostsWhatItsLengthDoes: reading a line is linear in
 // how deep its `${…}`, `$(…)` and backticks nest, not in the square of it:
 // the same line four times as deep, up to about 60 KB, takes about four
-// times as long, never sixteen. The two depths are timed in turn, up to
+// times as long, never sixteen. The two depths are timed in turn, three to
 // seven rounds, each at its fastest (fastestInTurn), so a busy machine slows
-// both alike; the bound is nine times plus 10ms, which a reading in the
-// square of the depth, sixteen times as long, passes on no machine where the
-// shallower line takes over 1.5ms.
+// both alike. The bound is nine times plus 10ms. A reading in the square of
+// the depth, sixteen times as long, passes it only where the shallower line
+// takes under 1.5ms, or where load slows every one of the shallower line's
+// first three runs by 16/9 or more. A reading with a linear and a square
+// term passes it while the square term costs under about five-sevenths of
+// the linear one at the shallower depth: four times as deep, L + Q becomes
+// 4L + 16Q, over nine times as much only where 7Q > 5L.
 func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 	reg, _, _ := labWithState(t)
 	shapes := []struct {
@@ -332,9 +351,9 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 		if len(large) > 61000 {
 			t.Fatalf("%s: the deeper line is %d bytes, past the length a line is read at", s.name, len(large))
 		}
-		f := fastestInTurn(t, reg, 7, func(f []time.Duration) bool { return within(f[0], f[1]) }, small, large)
+		f, ran := fastestInTurn(t, reg, 7, func(f []time.Duration) bool { return within(f[0], f[1]) }, nil, small, large)
 		a, b := f[0], f[1]
-		t.Logf("%s: %d bytes %v, %d bytes %v, ratio %.1f", s.name, len(small), a, len(large), b, float64(b)/float64(a))
+		t.Logf("%s: %d bytes %v, %d bytes %v, ratio %.1f, rounds run %d", s.name, len(small), a, len(large), b, float64(b)/float64(a), ran)
 		if !within(a, b) {
 			t.Errorf("%s: a line four times as deep (%d bytes) took %v against %v at its fastest, more than nine times as long", s.name, len(large), b, a)
 		}
@@ -346,8 +365,8 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 // names reads what the line gives each name once for the line, not once per
 // cd, and the names its readings visit share one budget: 1,500 cds over a
 // value of 1,000 names (18 KB) and 4,500 over 2,000 (51 KB) cost about what
-// the same line without `pwd` does, the two timed in turn, up to five rounds,
-// each at its fastest (fastestInTurn).
+// the same line without `pwd` does, the two timed in turn, three to five
+// rounds, each at its fastest (fastestInTurn).
 func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
 	reg := worktreeInStore(t)
 	shape := func(names, cds int, pwd bool) string {
@@ -367,14 +386,13 @@ func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
 	limit := func(plain time.Duration) time.Duration { return 3*plain + 300*time.Millisecond }
 	for _, s := range []struct{ names, cds int }{{1000, 1500}, {2000, 4500}} {
 		cmd := shape(s.names, s.cds, true)
-		// The rounds stop once the line with pwd is within its limit, or ten
-		// times past it, where a reading per cd runs, so a regression fails
-		// in one round rather than waiting out five of a slow walk.
-		f := fastestInTurn(t, reg, 5, func(f []time.Duration) bool {
-			return f[1] <= limit(f[0]) || f[1] > 10*limit(f[0])
-		}, shape(s.names, s.cds, false), cmd)
+		// A line with pwd ten times past its limit, where a reading per cd
+		// runs, fails in the round that shows it rather than waiting out five
+		// of a slow walk.
+		f, ran := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= limit(f[0]) },
+			func(f []time.Duration) bool { return f[1] > 10*limit(f[0]) }, shape(s.names, s.cds, false), cmd)
 		plain, got := f[0], f[1]
-		t.Logf("%d cds over %d names: %v; without pwd: %v", s.cds, s.names, got, plain)
+		t.Logf("%d cds over %d names: %v; without pwd: %v; rounds run %d", s.cds, s.names, got, plain, ran)
 		if got > limit(plain) {
 			t.Fatalf("%d cds over %d names (%d bytes) took %v against %v without pwd at their fastest; want at most %v", s.cds, s.names, len(cmd), got, plain, limit(plain))
 		}
@@ -440,14 +458,14 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 // of unquoted-name cds near the length the guard reads costs about what the
 // same line with each operand quoted does, not a reading of the whole line
 // per cd, which costs over ten times as much at this length. The two lines
-// are timed in turn, up to five rounds, each at its fastest (fastestInTurn),
+// are timed in turn, three to five rounds, each at its fastest (fastestInTurn),
 // so a loaded machine slows both alike and a pause in one run does not count.
 func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 	reg, _, _ := labWithState(t)
-	f := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= 3*f[0] },
+	f, ran := fastestInTurn(t, reg, 5, func(f []time.Duration) bool { return f[1] <= 3*f[0] }, nil,
 		strings.Repeat(`cd "$d"; `, 7000)+"cp a b", strings.Repeat(`cd $d; `, 9000)+"cp a b")
 	quoted, bare := f[0], f[1]
-	t.Logf("9000 unquoted-name cds: %v; 7000 quoted: %v; ratio %.1f", bare, quoted, float64(bare)/float64(quoted))
+	t.Logf("9000 unquoted-name cds: %v; 7000 quoted: %v; ratio %.1f; rounds run %d", bare, quoted, float64(bare)/float64(quoted), ran)
 	if bare > 3*quoted {
 		t.Fatalf("a line of 9000 unquoted-name cds took %v against %v for 7000 quoted ones, over three times as long: the line is read again per cd", bare, quoted)
 	}

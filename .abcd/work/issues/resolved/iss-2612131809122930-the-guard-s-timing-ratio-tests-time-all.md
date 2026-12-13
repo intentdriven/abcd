@@ -9,8 +9,8 @@ found_during: "preflight failure investigation, branch guardtime-1213"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/guard/labmatrix_walk_test.go"
-remedy: "Time the compared lines in turn, one run each per round, keeping each line's fastest and stopping once the bound holds, so a burst has to hit the same line in every round; cut the nested test's allowance to 10ms so a quadratic walk still fails"
-resolution: "the timing-ratio tests time the compared lines in alternating rounds, each at its fastest, and the nested test allows 10ms over nine times, so load no longer skews them and a quadratic walk still fails"
+remedy: "Time the compared lines in turn, one run each per round, keeping each line's fastest and letting a passing bound end the rounds only after three, so a burst has to hit the same line in every round to fail a healthy walk and a pass rests on three runs of each line; cut the nested test's allowance to 10ms"
+resolution: "the timing-ratio tests check each compared line once untimed, then time them in alternating rounds, keep each line's fastest and let a pass end the rounds only after three; the nested test allows 10ms over nine times, so a burst of load has to hit the bounded line in every round to fail a linear walk, and a quadratic walk passes only where load slows every one of the shallow line's first three runs by 16/9 or more, or that line takes under 1.5ms"
 impact: internal
 resolved_by:
   commit: "8849cfea4ddeb087e64d1dd62094a1e76491f577"
