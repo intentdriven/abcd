@@ -2161,7 +2161,7 @@ func renderDriveEnd(w io.Writer, res loop.TerminalResult) {
 		fmt.Fprintf(w, "  to resume, type:\n    %s\n", res.Resume)
 	}
 	if res.FastForwarded != "" {
-		fmt.Fprintf(w, "  the start had fast-forwarded the checkout to %s\n", termsafe.Sanitize(shortSHA(res.FastForwarded)))
+		fmt.Fprintf(w, "  the start had fast-forwarded the checkout to %s\n", wholeField(summaryFrame(w, false), shortSHA(res.FastForwarded)))
 	}
 	if res.Swept != "" {
 		fmt.Fprintf(w, "  %s\n", termsafe.SanitizeLine(res.Swept))
