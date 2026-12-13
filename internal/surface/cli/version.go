@@ -197,7 +197,7 @@ func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) 
 	inv, steps := planLevel(cwd, res.Latest)
 	if res.state == checkCurrent {
 		res.Hold = levelHold(steps, func() *update.Hold {
-			return holdFor(res.Latest, false, update.NextStep(resolveUpdateTarget()), "")
+			return holdFor(res.Latest, false, resolveUpdateTarget(), "")
 		})
 	}
 	return inv, steps
@@ -234,7 +234,7 @@ func runReleaseCheck(currentVersion string) *checkResult {
 	} else {
 		// A newer release is offered only once its plugin catalogue names
 		// it, as abcd update offers it (iss-2612131157019899).
-		if h := holdFor(exp.Revision, false, update.NextStep(resolveUpdateTarget()), ""); h != nil {
+		if h := holdFor(exp.Revision, false, resolveUpdateTarget(), ""); h != nil {
 			res.state = checkHeld
 			res.Hold = h
 			res.Verdict = "update held: " + h.Summary + "; " + h.Detail

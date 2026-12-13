@@ -181,18 +181,24 @@ func TestCatalogueWithNoPublishedDigestHolds(t *testing.T) {
 // says why the catalogue lags, and an unreadable one names the way back.
 func TestHoldRemedyNamesTheWayOn(t *testing.T) {
 	behind := &Hold{Shape: HoldCatalogueBehind, Wait: "once x names v0.19.0"}
-	behind.SetRemedy("take a plugin update in the host", "nothing was installed")
+	behind.SetRemedy("take a plugin update in the host", "nothing was installed", false)
 	if want := "nothing was installed; the catalogue is repointed on its own pull request after a release publishes; once x names v0.19.0, take a plugin update in the host"; behind.Remedy != want {
 		t.Errorf("remedy = %q, want %q", behind.Remedy, want)
 	}
-	behind.SetRemedy("run `abcd update`", "")
+	behind.SetRemedy("run `abcd update`", "", true)
 	if strings.HasPrefix(behind.Remedy, "nothing") || !strings.HasSuffix(behind.Remedy, "once x names v0.19.0, run `abcd update`") {
 		t.Errorf("remedy with nothing undone = %q", behind.Remedy)
 	}
 	unread := &Hold{Shape: HoldCatalogueUnreadable, Wait: "once the catalogue can be read"}
-	unread.SetRemedy("run `abcd update`", "")
+	unread.SetRemedy("run `abcd update`", "", true)
 	if !strings.Contains(unread.Remedy, "once the catalogue can be read, run `abcd update`") ||
 		!strings.Contains(unread.Remedy, "`abcd update <tag>`") {
 		t.Errorf("unreadable remedy = %q, want the wait and the way back", unread.Remedy)
+	}
+	// An install shape abcd update refuses (a plugin root, a Homebrew
+	// install) is not told to name a tag to it.
+	unread.SetRemedy("take a plugin update in the host", "", false)
+	if strings.Contains(unread.Remedy, "abcd update <tag>") || !strings.Contains(unread.Remedy, "once the catalogue can be read, take a plugin update in the host") {
+		t.Errorf("unreadable remedy for a shape update refuses = %q", unread.Remedy)
 	}
 }

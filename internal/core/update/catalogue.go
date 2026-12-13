@@ -45,10 +45,12 @@ type Hold struct {
 // SetRemedy composes the hold's remedy from what the run left undone (done,
 // "" when it says nothing, as under --check), why a catalogue lags when it
 // lags, what the release waits on, and next, the step for this install's shape
-// (NextStep). An unreadable catalogue also names the way that reads none: a
-// release older than the one installed, which the host's plugin update never
-// takes, so it is never held (dcn-2612131251364772).
-func (h *Hold) SetRemedy(next, done string) {
+// (NextStep). When the install's shape takes a named release (takesTag: abcd
+// update itself would swap it, Plan returns nil), an unreadable catalogue
+// also names the way that reads none for the swap: a release older than the
+// one installed (dcn-2612131251364772). A shape update refuses, a plugin root
+// or a Homebrew install, is not sent to a command that refuses it.
+func (h *Hold) SetRemedy(next, done string, takesTag bool) {
 	var parts []string
 	if done != "" {
 		parts = append(parts, done)
@@ -57,7 +59,7 @@ func (h *Hold) SetRemedy(next, done string) {
 		parts = append(parts, "the catalogue is repointed on its own pull request after a release publishes")
 	}
 	parts = append(parts, h.Wait+", "+next)
-	if h.Shape == HoldCatalogueUnreadable {
+	if h.Shape == HoldCatalogueUnreadable && takesTag {
 		parts = append(parts, "a release older than the one installed reads no catalogue, so to go back meanwhile, name it, as in `abcd update <tag>`")
 	}
 	h.Remedy = strings.Join(parts, "; ")
@@ -235,7 +237,7 @@ func unreadableHold(tag, src string, err error) *Hold {
 // finished gives h the remedy a caller that says nothing else gets: the wait
 // and the update verb. A front door composes its own with SetRemedy.
 func finished(h *Hold) *Hold {
-	h.SetRemedy("run `abcd update`", "")
+	h.SetRemedy("run `abcd update`", "", true)
 	return h
 }
 

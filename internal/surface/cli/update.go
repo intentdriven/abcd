@@ -35,13 +35,15 @@ var newUpdater = func() updater { return update.NewGitHubUpdater() }
 // (iss-2612131157019899). A variable so tests stand in for the network.
 var catalogueHold = update.CatalogueHold
 
-// holdFor is the catalogue's hold on tag, with its remedy naming next, the
-// step for this install's shape, after done, what the run left undone ("" for
+// holdFor is the catalogue's hold on tag, with its remedy naming the next
+// step for tgt's install shape, after done, what the run left undone ("" for
 // a run that does nothing by its nature, as --check); nil when nothing holds.
-func holdFor(tag string, named bool, next, done string) *update.Hold {
+// The way back by a named release is offered only to a shape abcd update
+// swaps.
+func holdFor(tag string, named bool, tgt ahoy.UpdateTarget, done string) *update.Hold {
 	h := catalogueHold(tag, named)
 	if h != nil {
-		h.SetRemedy(next, done)
+		h.SetRemedy(update.NextStep(tgt), done, update.Plan(tgt) == nil)
 	}
 	return h
 }
@@ -224,7 +226,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// catalogue (dcn-2612131251364772).
 				back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
 				if !back {
-					if h := holdFor(tag, requested != "", update.NextStep(tgt), "nothing was installed"); h != nil {
+					if h := holdFor(tag, requested != "", tgt, "nothing was installed"); h != nil {
 						rep.Action, rep.Hold = update.ActionHeld, h
 						res.Report = rep
 						renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
@@ -287,7 +289,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				var hold func() *update.Hold
 				if rep.Action == update.ActionCurrent {
 					hold = func() *update.Hold {
-						return holdFor(tag, requested != "", update.NextStep(tgt), "no plugin copy was levelled")
+						return holdFor(tag, requested != "", tgt, "no plugin copy was levelled")
 					}
 				}
 				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold)
