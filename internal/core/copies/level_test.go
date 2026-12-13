@@ -153,6 +153,11 @@ func TestApplyRunsEachCommandAndReadsTheRecordAgain(t *testing.T) {
 	steps = append(steps, Step{Scope: "managed", PluginID: "abcd@abcd-marketplace", To: "v0.19.0", Words: "in words"})
 	var ran []string
 	run := func(s Step) error {
+		// The marketplace refresh that runs first is held to its order by
+		// TestApplyRefreshesOnceThenUpdates.
+		if strings.Contains(s.Command(), "marketplace update") {
+			return nil
+		}
 		ran = append(ran, s.Scope+"@"+s.Dir)
 		if s.Scope == "user" {
 			// The host moves the user copy to the project's root.
