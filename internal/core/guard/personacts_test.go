@@ -113,6 +113,31 @@ func TestEachPersonsActSaysWhatItsRegistryEntrySays(t *testing.T) {
 	}
 }
 
+// TestTheToolRefusalsSayWhatShipsNow: a tool on the list, a registration and a
+// waiver are recorded today, and nothing yet puts a registered copy on a
+// command's PATH, runs it or checks for it before a run (brief invariant 26).
+// A refusal for one of the tool acts that names one of those effects says it
+// comes once itd-2611041815429986 ships, so it never states as current a
+// behaviour that has not shipped (iss-2612130843524194).
+func TestTheToolRefusalsSayWhatShipsNow(t *testing.T) {
+	reg := Defaults()
+	future := []string{"PATH", "run the registered", "before every run", "run start"}
+	for _, id := range []string{"abcd-needs-add", "abcd-needs-register", "abcd-needs-waive"} {
+		e, ok := reg.Entries[id]
+		if !ok {
+			t.Fatalf("the defaults do not hold %q", id)
+		}
+		if !strings.Contains(e.Why, "records") {
+			t.Errorf("%s: the reason does not say what the act records now:\n%s", id, e.Why)
+		}
+		for _, w := range future {
+			if strings.Contains(e.Why, w) && !strings.Contains(e.Why, "once itd-2611041815429986 ships") {
+				t.Errorf("%s: the reason names %q as current, though it waits on itd-2611041815429986:\n%s", id, w, e.Why)
+			}
+		}
+	}
+}
+
 // TestNamingAReleaseTagIsThePersonsAct: `abcd update` with a release tag as its
 // operand is refused through the binary the registry names and under any program
 // whose name carries abcd's: the source-checkout wrapper, a cross-compiled build,
