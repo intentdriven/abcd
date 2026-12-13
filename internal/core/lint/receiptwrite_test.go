@@ -364,9 +364,9 @@ func TestPlanReceiptWriteRefusesAReadOrFixOffTheReleaseLine(t *testing.T) {
 
 func TestCheckReceiptReturnRefusesHiddenRunesAndEchoesShort(t *testing.T) {
 	for name, raw := range map[string]string{
-		"a bidi override":    `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a‮b","summary":"s","disposition":"fixed"}]}`,
-		"a zero-width space": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a","summary":"s​","disposition":"fixed"}]}`,
-		"a line separator":   `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","provenance":"a b","findings":[]}`,
+		"a bidi override":    `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a\u202eb","summary":"s","disposition":"fixed"}]}`,
+		"a zero-width space": `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a","summary":"s\u200b","disposition":"fixed"}]}`,
+		"a line separator":   `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","provenance":"a\u2028b","findings":[]}`,
 	} {
 		if err := lint.CheckReceiptReturn([]byte(raw)); err == nil {
 			t.Errorf("%s: want a refusal", name)
@@ -393,16 +393,23 @@ func fmtLen(err error) string {
 	return err.Error()
 }
 
-// TestCheckReceiptReturnRefusesEveryInvisibleRune holds returnText to the
-// invisible runes termsafe.IsHidden does not list: the format controls, the
-// variation selectors, the deprecated format range, the Hangul fillers and
-// the object replacement character.
+// TestCheckReceiptReturnRefusesEveryInvisibleRune holds returnText to every
+// rune that draws nothing or changes how its neighbours draw: the format
+// controls, the variation selectors, the deprecated format range, the other
+// default-ignorable code points (the Hangul fillers, the Khmer inherent
+// vowels, U+FFF0-U+FFF8, the unassigned tag and selector block up to
+// U+E0FFF), the braille blank and the object replacement character, with
+// U+00AD and a tag character, which termsafe.IsHidden already lists, as
+// pins. Each is written as an escape so a reader sees what is held.
 func TestCheckReceiptReturnRefusesEveryInvisibleRune(t *testing.T) {
 	for _, r := range []rune{
-		'︀', '️', '\U000E0100', '\U000E01EF',
-		'⁥', '⁪', '⁯',
-		'ᅟ', 'ᅠ', 'ㅤ', 'ﾠ',
-		'￼', '­', '\U000E0041',
+		'\uFE00', '\uFE0F', '\U000E0100', '\U000E01EF',
+		'\u2065', '\u206A', '\u206F',
+		'\u115F', '\u1160', '\u3164', '\uFFA0',
+		'\uFFFC', '\u00AD', '\U000E0041',
+		'\u17B4', '\u17B5', '\uFFF0', '\uFFF8',
+		'\U000E0080', '\U000E00FF', '\U000E01F0', '\U000E0FFF',
+		'\u2800',
 	} {
 		raw := `{"schema_version":1,"judge_model":"claude-opus-4-8","tier":"full","findings":[{"category":"c","where":"a` + string(r) + `b","summary":"s","disposition":"fixed"}]}`
 		if err := lint.CheckReceiptReturn([]byte(raw)); err == nil {

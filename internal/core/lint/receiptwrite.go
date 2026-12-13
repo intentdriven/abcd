@@ -264,20 +264,25 @@ func returnText(name, v string, max int) error {
 
 // invisibleRune reports a rune that draws nothing or changes how its
 // neighbours draw: the bidirectional and zero-width runes termsafe.IsHidden
-// lists, every format control (Cf), the variation selectors, the deprecated
-// format range U+2065–U+206F (U+2065 is unassigned, so Cf misses it), the
-// Hangul fillers and the object replacement character. termsafe.IsHidden has
-// other callers and misses the rest of this set (iss-2612131448014738).
+// lists, every format control (Cf), the variation selectors, every other
+// default-ignorable code point by its Unicode property (U+2065, the Hangul
+// fillers, the Khmer inherent vowels, U+FFF0-U+FFF8 and the unassigned runs
+// of the tag block), the tag and selector block U+E0000-U+E0FFF whole, the
+// braille blank, which has width but no ink, and the object replacement
+// character. termsafe.IsHidden has other callers and misses the rest of this
+// set, and the predicate of the same name in landing is narrower; both wait
+// on iss-2612131448014738.
 func invisibleRune(r rune) bool {
 	switch {
 	case termsafe.IsHidden(r),
 		unicode.Is(unicode.Cf, r),
 		unicode.Is(unicode.Variation_Selector, r),
-		r >= '\u2065' && r <= '\u206F':
+		unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r),
+		r >= '\U000E0000' && r <= '\U000E0FFF':
 		return true
 	}
 	switch r {
-	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\uFFFC':
+	case '\u2800', '\uFFFC':
 		return true
 	}
 	return false
