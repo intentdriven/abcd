@@ -1,32 +1,27 @@
 package guard
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
-// stockActivateFixtures is the activate scripts uv and virtualenv write, in
-// testdata/activate, each with the folder /tmp/proj/.venv unless named:
-//   - uv-0.11.29: the file uv 0.11.29 (aarch64-apple-darwin) wrote for
-//     `uv venv`, its folder replaced.
-//   - uv-0.13.15: astral-sh/uv tag 0.13.15,
-//     crates/uv-virtualenv/src/activator/activate, filled as virtualenv.rs
-//     there fills it (RELOCATABLE false, BIN_NAME bin, no prompt).
-//   - uv-0.13.15-relocatable-prompt: the same for `uv venv --relocatable
-//     --prompt "my proj"`.
-//   - virtualenv-20.39.1: pypa/virtualenv tag 20.39.1,
-//     src/virtualenv/activation/bash/activate.sh, filled as
-//     activation/via_template.py there fills it (shlex.quote, no prompt, no
-//     Tcl or Tk library).
-//   - virtualenv-21.17.5: pypa/virtualenv tag 21.17.5, the same path, filled
-//     as via_template.py and bash/__init__.py there fill it.
-//   - virtualenv-21.17.5-spaced-prompt: the same for the folder
-//     "/tmp/my proj/.venv" and --prompt proj.
+// stockActivateFixtures is activate scripts the tools wrote, in
+// testdata/activate, each a real venv's with the folder above it written as
+// /tmp:
+//   - virtualenv-<version>[-apostrophe|-nonascii]: `virtualenv --no-seed`
+//     of that release (run through uvx) for a folder proj, "bob's proj" or
+//     "café".
+//   - uv-0.5.17, uv-0.13.15: `uv venv` of that release; uv-0.11.29: the
+//     uv 0.11.29 on the machine that wrote these.
 var stockActivateFixtures = []string{
-	"uv-0.11.29", "uv-0.13.15", "uv-0.13.15-relocatable-prompt",
-	"virtualenv-20.39.1", "virtualenv-21.17.5", "virtualenv-21.17.5-spaced-prompt",
+	"virtualenv-20.39.1", "virtualenv-20.39.1-apostrophe", "virtualenv-21.15.9-nonascii",
+	"virtualenv-21.17.5", "virtualenv-21.17.5-apostrophe", "virtualenv-21.17.5-nonascii",
+	"uv-0.5.17", "uv-0.11.29", "uv-0.13.15",
 }
 
 // readStockActivate returns the fixture named name.
@@ -39,11 +34,165 @@ func readStockActivate(t *testing.T, name string) string {
 	return string(data)
 }
 
+// The ways each tool fills a template's values.
+const (
+	fillShlex       = "shlex.quote"               // virtualenv 20.38.0 to 21.15.9
+	fillPrintf      = "shlex.quote, printf"       // virtualenv 21.15.10 to 21.17.2
+	fillPrintfEqual = "shlex.quote =, printf"     // virtualenv 21.17.3 to 21.17.5
+	fillUV          = "uv, single quotes, prompt" // uv
+)
+
+// pinnedActivate is each template stockactivate/ keeps, with the ways the
+// releases that write it fill it.
+var pinnedActivate = []struct {
+	file  string
+	fills []string
+}{
+	{"virtualenv-20.38.0.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.2.0.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.4.2.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.4.3.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.7.10.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.7.13.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.7.15.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.13.0.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.14.4.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.14.7.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.14.9.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.14.13.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.15.3.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.15.6.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.15.8.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.15.9.activate.sh", []string{fillShlex}},
+	{"virtualenv-21.15.10.activate.sh", []string{fillPrintf}},
+	{"virtualenv-21.17.0.activate.sh", []string{fillPrintf, fillPrintfEqual}},
+	{"uv-0.5.17.activate", []string{fillUV}},
+}
+
+// virtualenvApostropheBreaks is the templates that write the folder inside a
+// double-quoted message too, where the `"'"` shlex writes for an apostrophe
+// ends the quotes and leaves the script's quotes unpaired. Such a script is
+// not read as stock, and a line that sources it is refused as unparsable,
+// as at v0.18.3.
+var virtualenvApostropheBreaks = map[string]bool{
+	"virtualenv-20.38.0.activate.sh": true, "virtualenv-21.2.0.activate.sh": true,
+	"virtualenv-21.4.2.activate.sh": true, "virtualenv-21.4.3.activate.sh": true,
+	"virtualenv-21.7.10.activate.sh": true,
+}
+
+// readPinnedActivate returns the kept template file.
+func readPinnedActivate(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("stockactivate", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// pyShlexQuote is Python's shlex.quote.
+func pyShlexQuote(s string) string {
+	if s == "" {
+		return "''"
+	}
+	for _, r := range s {
+		if !(r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+			strings.ContainsRune("_@%+=:,./-", r))) {
+			return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
+		}
+	}
+	return s
+}
+
+// virtualenvQuote is how virtualenv's bash activator quotes a value under
+// fill: shlex.quote; from 21.15.10 each run of characters outside ASCII as a
+// printf of its bytes; from 21.17.3 an ASCII run with `=` that shlex leaves
+// bare in single quotes.
+func virtualenvQuote(s, fill string) string {
+	ascii := func(c string) string {
+		q := pyShlexQuote(c)
+		if fill == fillPrintfEqual && strings.Contains(c, "=") && q == c {
+			return "'" + c + "'"
+		}
+		return q
+	}
+	isASCII := func(r rune) bool { return r < utf8.RuneSelf }
+	all := true
+	for _, r := range s {
+		all = all && isASCII(r)
+	}
+	if fill == fillShlex || all {
+		return ascii(s)
+	}
+	var b strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		j := i
+		for j < len(rs) && isASCII(rs[j]) == isASCII(rs[i]) {
+			j++
+		}
+		chunk := string(rs[i:j])
+		if isASCII(rs[i]) {
+			b.WriteString(ascii(chunk))
+		} else {
+			var oct strings.Builder
+			for _, c := range []byte(chunk) {
+				fmt.Fprintf(&oct, `\0%03o`, c)
+			}
+			b.WriteString(`"$(unset -f printf 2>/dev/null || :; \printf '%b' '` + oct.String() + `')"`)
+		}
+		i = j
+	}
+	return b.String()
+}
+
+// fillPinnedActivate fills the template text as the tool does for a venv
+// at folder with prompt ("" for none); relocatable is uv's --relocatable.
+func fillPinnedActivate(text, fill, folder, prompt string, relocatable bool) string {
+	if fill == fillUV {
+		dir := strings.ReplaceAll(folder, "'", `'"'"'`)
+		if relocatable {
+			dir = stockUVRelocatable
+		}
+		vals := map[string]string{"VIRTUAL_ENV_DIR": dir, "BIN_NAME": "bin", "VIRTUAL_PROMPT": prompt, "PATH_SEP": ":"}
+		return regexp.MustCompile(`\{\{ ([A-Z0-9_]+) \}\}`).ReplaceAllStringFunc(text, func(m string) string {
+			if v, ok := vals[m[3:len(m)-3]]; ok {
+				return v
+			}
+			return m
+		})
+	}
+	q := func(s string) string { return virtualenvQuote(s, fill) }
+	return strings.NewReplacer(
+		"__VIRTUAL_PROMPT__", q(prompt), "__VIRTUAL_ENV__", q(folder), "__VIRTUAL_NAME__", q(filepath.Base(folder)),
+		"__BIN_NAME__", q("bin"), "__PATH_SEP__", q(":"), "__TCL_LIBRARY__", q(""), "__TK_LIBRARY__", q(""),
+	).Replace(text)
+}
+
+// stockActivateFolders is the folders each pinned template is filled for.
+var stockActivateFolders = []string{
+	"/tmp/proj/.venv", "/tmp/my proj/.venv", "/tmp/bob's proj/.venv", "/tmp/café/.venv", "/tmp/a=b/.venv",
+}
+
+// stockActivateLines is the lines judged after each stock activate script,
+// each allowed at v0.18.3 after every one of them.
+var stockActivateLines = []string{
+	`source .venv/bin/activate && pip freeze > requirements.txt`,
+	`. .venv/bin/activate; python -m pytest | tee test.log`,
+	`source .venv/bin/activate && pytest -q > out.log 2>&1`,
+	`source .venv/bin/activate && cp a.txt b.txt`,
+	`source .venv/bin/activate && mkdir -p out && python gen.py`,
+	`source .venv/bin/activate && rm -rf build dist`,
+	`source .venv/bin/activate && pip freeze > /tmp/requirements.txt`,
+	`source .venv/bin/activate && pydoc os > os.txt`,
+	`cd proj && source .venv/bin/activate && pip freeze > requirements.txt`,
+}
+
 // stockActivateTampered is each way a copy of a stock activate script is
 // edited to move the shell or change what a later word means, with the text
 // it is applied to: a cd appended, a cd into a lab's records, a CDPATH set
-// at the top, an alias defined, the pydoc function's body made a cd, and a
-// filled-in value that runs a substitution assigning CDPATH.
+// at the top, an alias defined, the pydoc function's body made a cd, and the
+// folder's value made one that assigns CDPATH where it is expanded.
 func stockActivateTampered(text, lab string) map[string]string {
 	out := map[string]string{
 		"cd-appended":   text + "cd ../../..\n",
@@ -61,57 +210,98 @@ func stockActivateTampered(text, lab string) map[string]string {
 	return out
 }
 
-// TestAStockActivateScriptLeavesTheLineWhereItIs: a line that sources the
-// activate script uv or virtualenv wrote and then writes a relative file is
-// not refused as a write into a lab's matrix records, from a worktree in the
-// store or after a cd into the project, as the standard library's script is
-// not (TestASourcedFileIsJudgedByAnAllowList). A virtualenv script's line is
-// allowed outright. A copy of either edited to move the shell is refused as
-// before.
-func TestAStockActivateScriptLeavesTheLineWhereItIs(t *testing.T) {
-	lines := []string{
-		`source .venv/bin/activate && pip freeze > requirements.txt`,
-		`. .venv/bin/activate; python -m pytest | tee test.log`,
-		`source .venv/bin/activate && pytest -q > out.log 2>&1`,
-		`source .venv/bin/activate && cp a.txt b.txt`,
-		`source .venv/bin/activate && mkdir -p out && python gen.py`,
+// TestAStockActivateScriptKeepsItsV0183Verdict: after every template
+// stockactivate/ keeps, filled as the releases that write it fill it for a
+// plain folder, one with a space, an apostrophe, a character outside ASCII
+// or an `=`, with and without a prompt, each line keeps its v0.18.3 verdict
+// from a worktree in the store: allowed, but for an apostrophe in the folder
+// under a template that also writes the folder inside a double-quoted
+// message (virtualenvApostropheBreaks), whose quotes no longer pair, which
+// is refused as unparsable. A uv script of any other release is refused,
+// as at v0.18.3, where the script-reading rule refused it (it runs a
+// substitution as a command word). A later bare-name source is
+// refused after any of them, since each sets PATH.
+func TestAStockActivateScriptKeepsItsV0183Verdict(t *testing.T) {
+	// Each script is judged from a worktree of its own: a registry keeps
+	// what it read of a file for its life.
+	var wt Registry
+	set := func(text string) {
+		wt = worktreeInStore(t)
+		writeFixtures(t, wt.files.dir, map[string]string{".venv/bin/activate": text, "proj/.venv/bin/activate": text,
+			"env.sh": "FOO=1\nexport FOO\n"})
 	}
-	write := `; cp /tmp/run.json matrix/r/run.json`
-	for _, name := range stockActivateFixtures {
-		t.Run(name, func(t *testing.T) {
-			text := readStockActivate(t, name)
-			wt := worktreeInStore(t)
-			writeFixtures(t, wt.files.dir, map[string]string{
-				".venv/bin/activate":      text,
-				"proj/.venv/bin/activate": text,
-			})
-			var cdLines []string
-			for _, l := range lines {
-				cdLines = append(cdLines, `cd proj && `+l)
-			}
-			wantNotLabBlock(t, wt, append(append([]string{}, lines...), cdLines...))
-			if strings.HasPrefix(name, "virtualenv-") {
-				for _, cmd := range append(append([]string{}, lines...), cdLines...) {
-					if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
-						t.Errorf("Check(%q) = %q via %q, %v; want it allowed", cmd, d.Verdict, d.EntryID, err)
+	for _, p := range pinnedActivate {
+		tpl := readPinnedActivate(t, p.file)
+		for _, fill := range p.fills {
+			for _, folder := range stockActivateFolders {
+				for _, prompt := range []string{"", "my proj"} {
+					if fill != fillUV && prompt != "" && folder != stockActivateFolders[0] {
+						continue
+					}
+					name := fmt.Sprintf("%s %s %q %q", p.file, fill, folder, prompt)
+					set(fillPinnedActivate(tpl, fill, folder, prompt, false))
+					if virtualenvApostropheBreaks[p.file] && strings.Contains(folder, "'") {
+						for _, cmd := range stockActivateLines {
+							if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock || d.EntryID != unparsableEntryID {
+								t.Errorf("%s: Check(%q) = %q via %q, %v; want the block via %q v0.18.3 gives", name, cmd, d.Verdict, d.EntryID, err, unparsableEntryID)
+							}
+						}
+						continue
+					}
+					for _, cmd := range stockActivateLines {
+						if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
+							t.Errorf("%s: Check(%q) = %q via %q, %v; want it allowed, as at v0.18.3", name, cmd, d.Verdict, d.EntryID, err)
+						}
 					}
 				}
 			}
-			// A file the stock script sets PATH in makes a later bare-name
-			// source search a folder the guard did not read.
-			writeFixtures(t, wt.files.dir, map[string]string{"env.sh": "FOO=1\nexport FOO\n"})
-			wantLabBlock(t, wt, []string{`source .venv/bin/activate; source env.sh` + write})
-
-			lab := labValueLines(wt, []string{"@L@"})[0]
-			for how, tampered := range stockActivateTampered(text, lab) {
-				writeFixtures(t, wt.files.dir, map[string]string{"t/.venv/bin/activate": tampered})
-				t.Run(how, func(t *testing.T) {
-					wantLabBlock(t, wt, []string{
-						`source t/.venv/bin/activate` + write,
-						`. t/.venv/bin/activate && cp /tmp/run.json matrix/r/run.json`,
-					})
-				})
+		}
+		if p.fills[0] == fillUV {
+			set(fillPinnedActivate(tpl, fillUV, "", "", true))
+			for _, cmd := range stockActivateLines {
+				if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictAllow {
+					t.Errorf("%s relocatable: Check(%q) = %q via %q, %v; want it allowed", p.file, cmd, d.Verdict, d.EntryID, err)
+				}
 			}
-		})
+		}
+		set(fillPinnedActivate(tpl, p.fills[0], "/tmp/proj/.venv", "", false))
+		wantLabBlock(t, wt, []string{`source .venv/bin/activate; source env.sh; cp /tmp/run.json matrix/r/run.json`})
+	}
+	for _, name := range []string{"uv-0.11.29", "uv-0.13.15"} {
+		set(readStockActivate(t, name))
+		for _, cmd := range stockActivateLines {
+			// v0.18.3 refuses it through the script-reading rule; the lab
+			// store's rule may now refuse it first.
+			if d, err := wt.Check(cmd); err != nil || d.Verdict != VerdictBlock {
+				t.Errorf("%s: Check(%q) = %q via %q, %v; want the block v0.18.3 gives", name, cmd, d.Verdict, d.EntryID, err)
+			}
+		}
+	}
+}
+
+// TestAnEditedStockActivateScriptIsStillRefused: a copy of each kept
+// template, filled for a plain folder, edited to move the shell or to change
+// what a later word means, is judged by the allow-list as before, so a write
+// after it is refused as a write into a lab's matrix records.
+func TestAnEditedStockActivateScriptIsStillRefused(t *testing.T) {
+	write := `; cp /tmp/run.json matrix/r/run.json`
+	for _, p := range pinnedActivate {
+		text := fillPinnedActivate(readPinnedActivate(t, p.file), p.fills[0], "/tmp/proj/.venv", "", false)
+		for how := range stockActivateTampered(text, "") {
+			// A worktree of its own for each copy: a registry keeps what
+			// it read of a file for its life.
+			wt := worktreeInStore(t)
+			tampered := stockActivateTampered(text, labValueLines(wt, []string{"@L@"})[0])[how]
+			if tampered == text {
+				t.Fatalf("%s %s: the edit changed nothing", p.file, how)
+			}
+			writeFixtures(t, wt.files.dir, map[string]string{"t/.venv/bin/activate": tampered})
+			t.Run(p.file+"/"+how, func(t *testing.T) {
+				wantLabBlock(t, wt, []string{
+					`source t/.venv/bin/activate` + write,
+					`. t/.venv/bin/activate && cp /tmp/run.json matrix/r/run.json`,
+				})
+			})
+		}
 	}
 }
