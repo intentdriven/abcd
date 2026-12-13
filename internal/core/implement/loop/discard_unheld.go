@@ -145,8 +145,11 @@ func runLiveFor(repoRoot string, root *os.Root, st State, laneID, stage, again s
 // the state never took (opened, then not read back, which the landing keeps
 // for its next step to find): the forge is asked for the branch's open pull
 // request, and one listed, or a listing that cannot be read, is refused. A
-// lane never pushed, or handed back as closed, asks nothing. While the network
-// is down either read waits on the shared probe.
+// lane never pushed, or handed back as closed, asks nothing, and neither does a
+// lane whose pull request was adopted from outside the loop (adopt.go): that
+// pull request is the person's, which the discard leaves as it is, so a lane
+// adopted and then squash-merged can still be ended. While the network is down
+// either read waits on the shared probe.
 func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	again := "`abcd implement step --run " + c.State.RunID + " --discard " + lane.ID + "`"
 	if lane.PR <= 0 {
@@ -154,6 +157,9 @@ func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	}
 	if lane.HandBack != nil && lane.HandBack.Kind == HandBackClosed {
 		return true, nil
+	}
+	if lane.Landing.adopted() {
+		return false, nil
 	}
 	n := strconv.Itoa(lane.PR)
 	if g.down(implement.ServiceNetwork) {

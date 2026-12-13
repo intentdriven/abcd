@@ -315,7 +315,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 				return false, err
 			}
 		}
-		if lane.PR > 0 && !closed && g.down(implement.ServiceNetwork) {
+		if lane.PR > 0 && !closed && !lane.Landing.adopted() && g.down(implement.ServiceNetwork) {
 			return false, g.networkWait(string(StageHeld), lane.ID, fmt.Sprintf("the discard of %s (closing pull request #%d)", lane.ID, lane.PR))
 		}
 		// The branch comes from the run's state file, which an archive of the
@@ -384,12 +384,13 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 			}
 		}
 		adopted := lane.Landing.adopted()
-		if pr > 0 && adopted {
+		handedBackClosed := lane.HandBack != nil && lane.HandBack.Kind == HandBackClosed
+		if pr > 0 && adopted && !closed && !handedBackClosed {
 			// A pull request adopted from outside the loop (adopt.go) is the
 			// person's: the discard ends the lane and leaves it open.
 			did = append(did, "left pull request #"+strconv.Itoa(pr)+", adopted from outside the loop, to the person")
 		}
-		if pr > 0 && !closed && !adopted && (lane.HandBack == nil || lane.HandBack.Kind != HandBackClosed) {
+		if pr > 0 && !closed && !adopted && !handedBackClosed {
 			n := strconv.Itoa(pr)
 			if _, err := forge(c, lane, "pr", "close", n); err != nil {
 				if r, ok := AsRefusal(err); ok {

@@ -179,16 +179,24 @@ func listParked(repoRoot string) (map[int]listedPR, string) {
 // lane held for good. A view that fails or does not parse adds nothing, and
 // the lane is read as unread, as before.
 func withAdopted(repoRoot string, runs []State, listed map[int]listedPR, unread string) map[int]listedPR {
+	var lanes []Lane
+	for _, run := range runs {
+		if i := parkedAtLand(run); i >= 0 {
+			lanes = append(lanes, run.Lanes[i])
+		}
+	}
+	return withAdoptedLanes(repoRoot, lanes, listed, unread)
+}
+
+// withAdoptedLanes is withAdopted over lanes themselves: each adopted lane's
+// pull request the listing does not show is viewed by its number. A take-over's
+// view (resume.go) reads a run's lanes through it.
+func withAdoptedLanes(repoRoot string, lanes []Lane, listed map[int]listedPR, unread string) map[int]listedPR {
 	if unread != "" {
 		return listed
 	}
-	for _, run := range runs {
-		i := parkedAtLand(run)
-		if i < 0 {
-			continue
-		}
-		l := run.Lanes[i]
-		if _, ok := listed[l.PR]; ok || !l.Landing.adopted() {
+	for _, l := range lanes {
+		if _, ok := listed[l.PR]; ok || l.PR <= 0 || !l.Landing.adopted() {
 			continue
 		}
 		out, err := landing.GH(repoRoot, "pr", "view", strconv.Itoa(l.PR), "--json", parkedFields)

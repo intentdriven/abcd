@@ -400,3 +400,98 @@ func TestADrainReadsAnAdoptedPullRequestFromAnotherBranch(t *testing.T) {
 		})
 	}
 }
+
+// TestAnAdoptedLaneIsDiscardedLeavingItsPullRequestOpen: a pull request adopted
+// from outside the loop is the person's, so a discard ends the lane without
+// reading or closing it: open, squash-merged after the adoption (whose step
+// would otherwise refuse for good), or on a run a drive stopped on, where the
+// forge names the lane's pull request.
+func TestAnAdoptedLaneIsDiscardedLeavingItsPullRequestOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state string
+		stop  bool
+	}{
+		{"open", "OPEN", false},
+		{"squash-merged after the adoption", "MERGED", false},
+		{"on a run a drive stopped on", "OPEN", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, l := adoptedOpen(t)
+			f.forgeHolds(t, 7, tc.state, l.Branch, l.Landing.Pushed, "main", false)
+			if err := os.WriteFile(filepath.Join(f.gh, "pr.json"), []byte(`[{"number":7,"url":"https://example.com/o/r/pull/7"}]`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tc.stop {
+				if err := recordDriveStop(f.runID); err != nil {
+					t.Fatal(err)
+				}
+				p, err := driveStopPath(f.runID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(p) })
+			}
+			res, err := Discard(f.repo.Root(), f.runID, l.ID, pastTheLease(t, f.repo, f.runID))
+			if err != nil {
+				t.Fatalf("an adopted lane is discarded: %v", err)
+			}
+			if res.Stage != StageDiscarded {
+				t.Fatalf("the lane is discarded: %+v", res)
+			}
+			if log := f.ghLog(t); strings.Contains(log, "pr close") {
+				t.Fatalf("the adopted pull request is left open:\n%s", log)
+			}
+			st, err := ReadState(f.repo.Root(), f.runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(recordText(st), "adopted from outside the loop, to the person") {
+				t.Fatalf("the record says the pull request was left to the person:\n%s", recordText(st))
+			}
+		})
+	}
+}
+
+// TestAnAdoptionIsRefusedOnARunStoppedOrDriven: an adoption moves a lane, so
+// it is refused, changing nothing, on a run a drive stopped on and on one
+// whose implementer is still out.
+func TestAnAdoptionIsRefusedOnARunStoppedOrDriven(t *testing.T) {
+	f := adoptIssueFixture(t)
+	l := currentLane(t, f.repo, f.runID)
+	head := finishedByHand(t, f, l, true)
+	f.repo.Git("-C", l.Worktree, "push", "-q", "origin", "HEAD:refs/heads/"+l.Branch)
+	f.forgeHolds(t, 7, "OPEN", l.Branch, head, "main", false)
+	before := stateBytes(t, f.repo.Root(), f.runID)
+	unchanged := func(t *testing.T) {
+		t.Helper()
+		if !bytes.Equal(stateBytes(t, f.repo.Root(), f.runID), before) {
+			t.Fatal("the refused adoption changed the run's state")
+		}
+		if log := f.ghLog(t); strings.Contains(log, "isCrossRepository") {
+			t.Fatalf("a refused adoption asks the forge nothing:\n%s", log)
+		}
+	}
+	t.Run("a drive stopped on it", func(t *testing.T) {
+		if err := recordDriveStop(f.runID); err != nil {
+			t.Fatal(err)
+		}
+		p, err := driveStopPath(f.runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.Remove(p) }()
+		_, err = Adopt(f.repo.Root(), f.runID, l.ID, 7, pastTheLease(t, f.repo, f.runID))
+		if r := mustRefusal(t, err); !strings.Contains(r.Reason, "a drive stopped on") {
+			t.Fatalf("the adoption is refused naming the stop: %+v", r)
+		}
+		unchanged(t)
+	})
+	t.Run("its implementer still out", func(t *testing.T) {
+		_, err := Adopt(f.repo.Root(), f.runID, l.ID, 7, Options{})
+		if r := mustRefusal(t, err); !r.Contention {
+			t.Fatalf("the adoption waits for the run's agents: %+v", r)
+		}
+		unchanged(t)
+	})
+}
