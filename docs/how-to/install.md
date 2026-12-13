@@ -78,7 +78,7 @@ below it because the newer one was withdrawn. Going back is your choice, made by
 naming the tag, `abcd update <tag>`, which installs that release and records it
 as the newest. The plugin stays where it is on a way back: the harness's plugin
 update installs only the release the plugin catalogue names, so `abcd update`
-runs none and says so for each plugin copy. A mismatch, a manifest that doesn't
+runs none, and says so for each plugin copy below the release you named. A mismatch, a manifest that doesn't
 list the platform, or a platform outside the released matrix (darwin and linux
 on amd64 and arm64) installs nothing and says why in plain language. A plugin
 root that already holds the binary costs one file test and no network.
