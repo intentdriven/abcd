@@ -77,9 +77,11 @@ func requireOriginUntouched(t *testing.T, touched string) {
 // plus what the shipped read budget and its write reserve allow, a timer's
 // time a slow runner does not stretch, and never less than the shipped
 // second, which is the whole bound on a machine where the hook's own work is
-// quick. A hook whose read outruns its budget fails, and so does one whose
-// own work grows on a quick machine; one whose own work grows alike on every
-// machine is the reference's to absorb, and the logged times show it. Two
+// quick. So the test judges only what the status read adds to the hook: a
+// hook whose read outruns its budget fails. Growth in the hook's own work is
+// not judged here, on any machine, since the reference grows with it; the
+// logged times show it, and an absolute bound on the whole hook is what
+// flaked on a slow runner, so none is held here. Two
 // tries over the bound fail the test, so one spike is absorbed and a hook that
 // is usually slow is not; a try that does not come back well inside the
 // origin's hang (testtiming.CutShort) fails it too, so the one try forgiven is
