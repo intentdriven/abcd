@@ -55,19 +55,24 @@ func TestTheStopNoticeFitsAWindow(t *testing.T) {
 }
 
 // TestTheStopNoticeIsSizedToWhatStarted: before any move one line says the drive is
-// stopping and how to quit now, and nothing of lanes or reservations; after one, two
-// short lines say how the agents finish and how to quit now.
+// stopping and how to quit now, and nothing of lanes or reservations; in the middle of
+// a step before it, two short lines name the step it finishes first and how to quit
+// now; after one, two short lines say how the agents finish and how to quit now.
 func TestTheStopNoticeIsSizedToWhatStarted(t *testing.T) {
-	idle := driveStopLines(false)
+	idle := driveStopLines(false, "")
 	if len(idle) != 1 || !strings.Contains(idle[0], "stopping") || !strings.Contains(idle[0], "Ctrl-C again") ||
 		strings.Contains(idle[0], "lane") || strings.Contains(idle[0], "reservation") {
 		t.Fatalf("with nothing started, one line: %q", idle)
 	}
-	moved := driveStopLines(true)
+	step := driveStopLines(false, "the drive's start")
+	if len(step) != 2 || step[0] != driveStopStep+"the drive's start" || step[1] != driveStopQuit {
+		t.Fatalf("in the middle of a step, two lines naming it: %q", step)
+	}
+	moved := driveStopLines(true, "iss-1")
 	if len(moved) != 2 || !strings.Contains(moved[0], "after each agent's call") || !strings.Contains(moved[1], "Ctrl-C again") {
 		t.Fatalf("with lanes in work, two lines: %q", moved)
 	}
-	for _, l := range append(idle, moved...) {
+	for _, l := range append(append(idle, step...), moved...) {
 		if !strings.HasPrefix(l, driveLine) || utf8.RuneCountInString(l) >= 80 {
 			t.Errorf("a line of the notice: %q", l)
 		}
