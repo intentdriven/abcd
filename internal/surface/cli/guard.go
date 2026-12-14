@@ -685,7 +685,8 @@ func guardHookDecide(cmd *cobra.Command) error {
 // or the away mode holds for the checkout holding cwd. The facilitator's auto
 // mode is not read: it says who may land work, not whether a person is at the
 // terminal. A drive's lanes run headless and hand every prompt to `abcd guard
-// approve`, so they never wait on a person. An away record the store refuses
+// approve`, so they never wait on a person; they are not exempt, and a lane's
+// call is read here like any other. An away record the store refuses
 // reads as not away, named in one line on stderr.
 func unattendedCall(in guardHookInput, cwd string, stderr io.Writer) bool {
 	if in.AgentID != "" {

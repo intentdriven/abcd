@@ -2060,8 +2060,10 @@ is named only when it runs, so no check made before it can read it, and a host
 whose own check cannot read it stops to ask a person, where an agent working
 alone waits. The way past is to write the script to a file in one command and
 run it in the next, which the guard reads line by line, or to delete on the
-line itself with literal paths (`/bin/rm -f -- /abs/path`) or a variable guarded
-as `"${VAR:?}"`. It reads only a shell's own `-c` string: one with no variable
+line itself with literal paths (`/bin/rm -f -- /abs/path`) or, in a session the
+person attends, a variable guarded as `"${VAR:?}"`. In a session nobody attends
+a delete of any path built from a variable is refused (`host-held-shape`,
+below), so there the way past is a literal path, or the file tools. It reads only a shell's own `-c` string: one with no variable
 in it (`bash -c 'rm -f /x/a.png'`), or one that deletes nothing (`bash -c 'ls
 "$D"'`), is not refused. Where `rm-unguarded-variable-path` fires inside the
 same string, this refusal speaks for both.
@@ -2087,11 +2089,14 @@ POSIX expansion on the line itself (`"${V[@]}"`, an unquoted `$V`, a `for`
 loop). The POSIX expansions the guard reads on purpose (`${V:-x}`, `${#V}`,
 `"${a[@]}"`, `$((…))`, `$(…)`) are not refused, nor is text no shell expands
 (single quotes, an escaped `$`, a quoted here-document's body), nor a script
-file the line runs, which the host never reads. The list is short on purpose:
-an in-place `sed -i`, a here-document and `python -c` are not on it, because
-there is no evidence yet that the host's checker asks about them, and
-`git commit -F - <<EOF` is an everyday command. A shape reported as making the
-host ask is one more entry on the list.
+file the line runs, which the host never reads. The list is short on purpose
+and holds in every mode: an in-place `sed -i`, a here-document and `python -c`
+are not on it, and `git commit -F - <<EOF` is an everyday command. A
+here-document that writes a file or feeds an interpreter does make the host ask
+when its text holds `$(`, `$${` or a backtick; that evidence is acted on only
+in a session nobody attends (`host-held-shape`, below), where the question
+would wait on nobody, and a person who is there answers it. A shape reported as
+making the host ask in every mode is one more entry on the list.
 
 In a session nobody attends, a command whose text the host cannot read with
 certainty is a **block** (`host-held-shape`). The host stops to ask a person
@@ -2102,17 +2107,28 @@ unattended when the host's payload names a sub-agent (`agent_id`) or the away
 mode holds (`/abcd:mode autonomous`). The shapes are read from the text as
 written, quoted prose included: a `sh -c` or `bash -c` string the host cannot
 read whole (one holding a substitution, a `${…}` expansion, a here-document, a
-value the outer shell puts into it, or another of these shapes); an assignment
-to IFS, except one in front of `read`, `mapfile` or `readarray`; a delete
-(`rm`, `rmdir`, `unlink`, `shred`, `find -delete`) of a path built from a
-variable or a substitution, or on a line holding a substitution; and a
+value the outer shell puts into it, or another of these shapes), whether the
+shell is named by the command, by `$SHELL`, after `env`, `nice`, `timeout` or
+`xargs`, or after find's `-exec` or `-execdir`, and an `eval` of a string
+holding one of these shapes; an assignment to IFS, except one in front of
+`read`, `mapfile` or `readarray`; a delete (`rm`, `rmdir`, `unlink`, `shred`,
+`find -delete`) of a path built from a variable or a substitution, a guarded
+`"${VAR:?}"` included, or on a line holding a substitution; and a
 here-document, `printf` or `echo` whose text holds `$(`, `$${` or a backtick and
 that writes a file or feeds an interpreter (`python3 -`, a shell, `make -f -`),
-or a here-document holding a backslash fed to an interpreter. The reason names
-the plain form: write the file with the editor tool, run the steps as separate
-plain commands, and keep `$(` out of quoted prose and commit messages. A session
-the person attends keeps the verdict it had, and a drive's lanes, which run
-headless, hand their prompts to `abcd guard approve` instead.
+a redirection on a brace group or subshell counting for the commands inside it,
+or a here-document holding a backslash fed to an interpreter. A here-document
+inside a substitution is read as data up to its delimiter, so the everyday
+`--body "$(cat <<'EOF' … EOF)"` of a pull request or commit is not refused for
+what its text says. The remote command of `ssh` and the `-x` command of
+`git rebase` are not read. The reason names the plain form: write the file with
+the editor tool, run the steps as separate plain commands, and keep `$(` out of
+quoted prose and commit messages. A session the person attends keeps the
+verdict it had. A drive's lanes run headless (`--print`), and the host hands
+their prompts to `abcd guard approve` rather than to a person, so they never
+wait on one; there is no exemption for them, so a lane's call that carries an
+`agent_id`, or one made while the away mode holds, is refused like any other
+unattended call.
 
 A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
 blank, a tab, a newline or `|`, read past any backslash-newline before or after

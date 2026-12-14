@@ -130,7 +130,7 @@
         "arg_shapes": ["unguarded-variable-path"]
       },
       "why": "A path that starts with a variable followed by `/` names a path from the filesystem root when the variable is empty or unset — `rm -f \"$VAR\"/*` becomes `rm -f /*` — and nothing on the line says which, so whoever is asked to approve it cannot tell either.",
-      "successor": "Write the variable as `\"${VAR:?}\"/...` (`rm -f -- \"${VAR:?}\"/*`), which stops the shell with an error when it is empty or unset, or use a literal path.",
+      "successor": "Write the variable as `\"${VAR:?}\"/...` (`rm -f -- \"${VAR:?}\"/*`), which stops the shell with an error when it is empty or unset, or use a literal path. In a session nobody attends (a sub-agent's call, or while the person is away) use a literal path or the file tools: there a delete of any path built from a variable, a guarded one included, is refused (host-held-shape), since the host would stop to ask a person about it.",
       "fixtures": {
         "known_bad": [
           "rm -f \"$VAR\"/*",

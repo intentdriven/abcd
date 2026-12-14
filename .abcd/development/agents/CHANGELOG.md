@@ -12,6 +12,96 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-14 (iss-2612011407194598 — an unattended delete names a literal path)
+
+Each entry below makes one change, the same in every definition that carries
+the generated guard-lessons block: the block's `rm-unguarded-variable-path`
+rule now adds the unattended exception. In a session nobody attends (a
+sub-agent's call, or while the person is away) the way past is a literal path
+or the file tools, since a delete of any path built from a variable, a guarded
+`"${VAR:?}"` included, is refused there (`host-held-shape`). Nothing else
+changes.
+
+### cold-reading-comparative 0.1.6
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-detection 0.1.6
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-entailment 0.1.5
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-widening 0.2.5
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### docs-currency-reviewer 0.3.1
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### graveyard-interpreter 0.1.3
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### intent-auditor 0.7.2
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### lifeboat-reviewer 0.1.3
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### planning-interviewer 0.3.4
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.3
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.2
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### question-drafter 0.3.2
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.3.3
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### release-changelog-composer 0.5.1
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### ruthless-reviewer 0.3.4
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
+### security-reviewer 0.4.3
+
+PATCH: the guard-lessons block names the unattended exception above.
+Unmeasured, in the `0.x` band.
+
 ## 2026-12-11 (a triage verdict is the person's only off auto)
 
 ### question-drafter 0.3.1
