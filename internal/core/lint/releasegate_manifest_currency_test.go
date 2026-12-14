@@ -1,8 +1,6 @@
 package lint_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/lint"
 )
 
 // The release-gate manifest pins the inputs of the iss-35 brief<->surface
@@ -108,8 +108,7 @@ func parseReleaseGateManifest(raw []byte) (releaseGateManifest, error) {
 // ${commands} and ${agents} are inputs the detector substitutes, which the
 // manifestHash a receipt echoes pins along with the rest of the file.
 func releaseGatePromptHash(m releaseGateManifest) string {
-	sum := sha256.Sum256([]byte(m.Prompt.Context + "\n\n" + m.Prompt.DirectionA + "\n\n" + m.Prompt.DirectionB))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return lint.ReleaseGatePromptHashForTest(m.Prompt.Context, m.Prompt.DirectionA, m.Prompt.DirectionB)
 }
 
 // briefDocOrder orders briefDocs by directory, then by chapter slug, the file

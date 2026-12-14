@@ -6353,6 +6353,40 @@ reads every path but the working tier. A receipt already naming HEAD is never re
 abcd launch receipts
 ```
 
+##### `abcd launch receipts write`
+
+Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.
+
+**Usage:** `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]`
+
+Write each required gate's receipt for HEAD, the roll, from its reviewer's return. The
+return carries the judge model, the tier and each finding with its disposition; the
+receipt's subject, policy, manifest hash, category tally and carriedFrom are computed
+here, by the functions the release gate judges with, and a written receipt is judged by
+that gate before it is kept.
+
+--read names the commit the reviewers read when it is not HEAD: the receipts then carry
+it as carriedFrom, and every commit after it that changes a path a written gate reads
+must be named with --fix, a commit whose changes that gate's reviewer read again:
+--fix <sha> for every gate written, --fix <gate>=<sha> for one. --dry-run composes the
+receipts and writes nothing; it does not run the release gate over receipts already
+kept at HEAD, which the write does.
+
+**Flags:**
+
+```
+      --dry-run[=true|false]      check the input and report what would be written; write nothing
+      --fix stringArray           a commit after --read whose changes the reviewers read again, as <sha> for every gate written or <gate>=<sha> for one; once per commit
+      --read string               the full sha of the commit the reviewers read, when it is not HEAD; the receipts carry it as carriedFrom
+      --return-json stringArray   a required gate's reviewer return, as <gate>=<file>; once per gate the release workflow requires
+```
+
+**Example:**
+
+```
+abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run
+```
+
 #### `abcd launch reland`
 
 Reland a bot's dependency bump as your own commit, or list those waiting: Writes one local branch, pushing nothing; refuses a bump outside the bound.

@@ -26,3 +26,10 @@ func SetBeforeCarryWriteForTest(f func(dst string)) (restore func()) {
 	beforeCarryWrite = f
 	return func() { beforeCarryWrite = old }
 }
+
+// ReleaseGatePromptHashForTest is the manifest's promptHash definition the
+// receipt writer computes a receipt's policy with, for the manifest currency
+// test in the external test package, so the two hold one definition.
+func ReleaseGatePromptHashForTest(context, directionA, directionB string) string {
+	return releaseGatePromptHash(context, directionA, directionB)
+}
