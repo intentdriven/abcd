@@ -74,6 +74,7 @@ var hostHeldPlain = []string{
 	`git commit -m "fix(guard): refuse held shapes in unattended sessions" -m "Refs: iss-1"`,
 	"git commit -F - <<'EOF'\nfix(guard): a plain message\n\nA body with no substitution in it.\nEOF",
 	"cat > notes.txt <<'EOF'\nplain notes, nothing expanded\nEOF",
+	"gh pr create --title \"guard: held shapes\" --body \"$(cat <<'EOF'\n## Summary\n1) the guard refuses `rm -rf $D` in a sub-agent\nEOF\n)\"",
 }
 
 // heldHookOutcome runs the guard hook on payload and names what it answered:

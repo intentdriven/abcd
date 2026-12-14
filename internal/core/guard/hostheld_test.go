@@ -47,6 +47,28 @@ func TestHostHeldShapes(t *testing.T) {
 		{"echo with a backtick into a file", "echo 'run `date`' >> notes.md", heldBody},
 		// A string the shell runs holds a shape of its own.
 		{"bash -c string that deletes a variable", `bash -c 'rm -rf "$D"'`, heldShellString},
+		// A here-document inside a substitution is data up to its delimiter:
+		// an apostrophe in its body hides nothing after it (round 2, item 1).
+		{"a commit body with one apostrophe, then a variable delete",
+			"git commit -m \"$(cat <<'EOF'\nfix: it's done\nEOF\n)\" && rm -rf \"$TMP\"", heldDelete},
+		{"a pr body with one apostrophe, then a variable delete on the next line",
+			"gh pr create --body \"$(cat <<'EOF'\nthe guard's reason\nEOF\n)\"\nrm -rf \"$TMP\"", heldDelete},
+		// A `<<` in arithmetic opens no here-document (item 2).
+		{"an arithmetic shift, then a variable delete", "(( n = 1 << 4 ))\nrm -rf \"$D\"", heldDelete},
+		// A redirection between the shell and -c (item 3).
+		{"bash with a redirection before -c", `bash 2>/dev/null -c "echo $(date)"`, heldShellString},
+		// A shell string started by a word after the command's name (item 4).
+		{"find -exec sh -c deleting its argument", `find . -name '*.tmp' -exec sh -c 'rm "$1"' _ {} \;`, heldShellString},
+		{"find -execdir bash -c with a substitution", `find . -execdir bash -c 'echo $(pwd)' \;`, heldShellString},
+		{"xargs sh -c with a substitution", `ls | xargs -n1 sh -c 'echo $(basename "$1")' _`, heldShellString},
+		{"env bash -c with an expansion", `env FOO=1 bash -c 'echo ${FOO}'`, heldShellString},
+		{"nice bash -c with a substitution", `nice -n 5 bash -c 'x=$(date)'`, heldShellString},
+		{"timeout sh -c with a substitution", `timeout 5 sh -c 'echo $(date)'`, heldShellString},
+		{"$SHELL -c with a substitution", `"$SHELL" -c 'echo $(date)'`, heldShellString},
+		{"eval of a string setting IFS", `eval 'IFS=:; set -- $PATH'`, heldShellString},
+		// A redirection on a group writes what the printer inside prints (item 5).
+		{"a brace group printing into a file", `{ echo 'all: $(shell true)'; } > Makefile`, heldBody},
+		{"a subshell printing into a file", `( printf 'x $(y)\n' ) > out.txt`, heldBody},
 	}
 	for _, tc := range held {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,6 +117,18 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo "IFS=: is a setting" > notes.txt`,
 		`grep -rn 'rm -rf $D' internal/`,
 		"cat <<'EOF'\nprinted only: $(not run)\nEOF",
+		// The everyday pull-request and commit bodies (round 2, item 1): a
+		// close paren and backticked prose in the body are data.
+		"gh pr create --title \"guard: held shapes\" --body \"$(cat <<'EOF'\n## Summary\n1) the guard refuses `rm -rf $D` in a sub-agent\n2) attended sessions keep their verdict\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF'\nfix(guard): refuse held shapes\n\n1) a `bash -c` string it cannot read, and it's refused\nEOF\n)\"",
+		"git commit -m \"$(cat <<-EOF\n\tfix: tabs stripped (see `x`)\n\tEOF\n)\"",
+		`eval "$(ssh-agent -s)"`,
+		"(( n = 1 << 4 ))",
+		`echo $(( 1 << 4 ))`,
+		`{ echo hi; echo there; } > out.txt`,
+		`( cd sub && make )`,
+		`find . -name '*.go' -exec gofmt -l {} +`,
+		`xargs -n1 echo < list.txt`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

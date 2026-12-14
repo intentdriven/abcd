@@ -22,7 +22,11 @@ import (
 //
 //   - a `sh -c` or `bash -c` string the host cannot read whole: one holding a
 //     substitution, a `${…}` expansion, a here-document or here-string, a value
-//     the outer shell expands into it, or any shape below;
+//     the outer shell expands into it, or any shape below, whether the shell
+//     is named by the command, by `$SHELL`, after a wrapper (env, nice,
+//     timeout, xargs) or after find's `-exec`; and an `eval` of a string
+//     holding a shape. ssh's remote command and git's `rebase -x` are not
+//     read;
 //   - an assignment to IFS, which changes how every later word splits (one in
 //     front of `read`, `mapfile` or `readarray` splits only what they read and
 //     is left alone);
@@ -32,7 +36,12 @@ import (
 //   - a here-document, or a printf or echo, whose text holds `$(`, `$${` or a
 //     backtick and that writes a file or feeds an interpreter (python3 -, a
 //     shell, make -f -), and a here-document holding a backslash that feeds an
-//     interpreter, the python3 one held on 3 Dec.
+//     interpreter, the python3 one held on 3 Dec. A redirection on a brace
+//     group or subshell counts for every command inside it.
+//
+// The reading knows a here-document inside a substitution, whose body is
+// data up to its delimiter (`--body "$(cat <<'EOF' … EOF)"`), and an
+// arithmetic command, `(( … ))`, whose `<<` is a shift.
 //
 // Check never reads these: the hook asks HostHeld only for a session it finds
 // unattended, so an attended session keeps the verdict it had. A shape found
@@ -63,7 +72,7 @@ type hostHeldShape struct {
 var hostHeldShapes = map[string]hostHeldShape{
 	heldShellString: {heldShellString,
 		"a `sh -c` or `bash -c` string the host cannot read whole (it holds a substitution, a `${…}` expansion, a here-document, " +
-			"a value the outer shell puts into it, or another of these shapes)",
+			"a value the outer shell puts into it, or another of these shapes), or an `eval` of a string holding one of these shapes",
 		"run the string's steps as separate plain commands, one per call, or write them to a script file with the editor tool " +
 			"and run it with `bash <file>`"},
 	heldIFS: {heldIFS,
@@ -155,7 +164,7 @@ func heldShapeIn(text string, depth int) string {
 	}
 	for _, c := range sc.cmds {
 		name := heldCommandName(c.words)
-		if heldShellUnread(c.words, name, depth) {
+		if heldStringUnread(c.words, name, depth) {
 			found[heldShellString] = true
 		}
 		if heldSetsIFS(c.words, name) {
@@ -202,6 +211,9 @@ type heldCmd struct {
 	docs  []string
 	line  int
 	pipe  int
+	// groupWrites records a command inside a brace group or subshell whose
+	// redirection writes a file.
+	groupWrites bool
 }
 
 // heldScanResult is heldScan's reading: the commands, and the text of every
@@ -228,12 +240,24 @@ func heldScan(text string) heldScanResult {
 		strip bool
 	}
 	var docs []pending
+	// groups holds the index of the first command of each brace group or
+	// subshell still open; closed, each one closed, with the command after
+	// it, which carries the group's redirections.
+	var groups []int
+	var closed []heldGroup
 
 	endWord := func() {
 		if !inWord {
 			return
 		}
 		w.raw, w.value = raw.String(), val.String()
+		switch {
+		case w.raw == "{" && len(cur.words) == 0:
+			groups = append(groups, len(res.cmds))
+		case w.raw == "}" && len(cur.words) == 0 && len(groups) > 0:
+			closed = append(closed, heldGroup{start: groups[len(groups)-1], closer: len(res.cmds)})
+			groups = groups[:len(groups)-1]
+		}
 		if n := len(cur.words); n > 0 && (cur.words[n-1].op == "<<" || cur.words[n-1].op == "<<-") {
 			docs = append(docs, pending{cmd: len(res.cmds), delim: w.value, strip: cur.words[n-1].op == "<<-"})
 		}
@@ -386,7 +410,38 @@ func heldScan(text string) heldScanResult {
 				i = readDocs(i)
 			}
 			line++
-		case c == ';' || c == '(' || c == ')':
+		case c == '(' && i+1 < len(text) && text[i+1] == '(':
+			// An arithmetic command, `(( … ))`, is one word: a `<<` in it
+			// is a shift and opens no here-document.
+			endWord()
+			k, depth := i, 0
+			for ; k < len(text); k++ {
+				if text[k] == '(' {
+					depth++
+				} else if text[k] == ')' {
+					depth--
+				}
+				if depth == 0 {
+					break
+				}
+			}
+			end := min(k+1, len(text))
+			raw.WriteString(text[i:end])
+			val.WriteString(text[i:end])
+			w.dollar = strings.Contains(text[i:end], "$")
+			inWord = true
+			endWord()
+			i = end - 1
+		case c == '(':
+			endCmd(true)
+			groups = append(groups, len(res.cmds))
+		case c == ')':
+			endCmd(true)
+			if n := len(groups); n > 0 {
+				closed = append(closed, heldGroup{start: groups[n-1], closer: len(res.cmds), paren: true})
+				groups = groups[:n-1]
+			}
+		case c == ';':
 			endCmd(true)
 		case c == '&':
 			if i+1 < len(text) && text[i+1] == '>' {
@@ -432,7 +487,29 @@ func heldScan(text string) heldScanResult {
 		}
 	}
 	endCmd(true)
+	// A redirection on a group writes what every command in it prints: `}`
+	// opens the command that carries it, and after a `)` the next command
+	// carries it when it starts with the redirection.
+	for _, g := range closed {
+		if g.closer >= len(res.cmds) {
+			continue
+		}
+		c := res.cmds[g.closer]
+		if g.paren && (len(c.words) == 0 || c.words[0].op == "") || !heldWritesFile(c.words, -1) {
+			continue
+		}
+		for k := g.start; k < g.closer; k++ {
+			res.cmds[k].groupWrites = true
+		}
+	}
 	return res
+}
+
+// heldGroup is a brace group or subshell: the index of its first command,
+// and of the command that carries its redirections.
+type heldGroup struct {
+	start, closer int
+	paren         bool
 }
 
 // heldOperator is the redirection operator that opens at text[i], a `<` or
@@ -468,10 +545,25 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
 	runs = open == '(' && !(i+2 < len(text) && text[i+2] == '(')
 	depth := 0
 	j := i + 1
+	// docs are the here-documents opened on the current line of a `$(…)`,
+	// whose bodies are data up to their delimiters: an apostrophe or a `)`
+	// in one is text, never shell.
+	var docs []heldDocDelim
 	for ; j < len(text); j++ {
 		switch text[j] {
 		case '\\':
 			j++
+		case '\n':
+			if len(docs) > 0 {
+				j = heldSkipDocs(text, j, docs)
+				docs = nil
+			}
+		case '<':
+			if runs && strings.HasPrefix(text[j:], "<<") && !strings.HasPrefix(text[j:], "<<<") {
+				d, next := heldDocDelimAt(text, j)
+				docs = append(docs, d)
+				j = next - 1
+			}
 		case '\'', '"':
 			// A quoted string inside `$(…)` may hold a `)` that closes
 			// nothing.
@@ -493,6 +585,82 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
 	}
 	end = min(j+1, len(text))
 	return end, text[min(i+2, end):min(j, len(text))], runs
+}
+
+// heldDocDelim is a here-document opened inside a substitution: its
+// delimiter, and whether `<<-` strips the body's leading tabs.
+type heldDocDelim struct {
+	delim string
+	strip bool
+}
+
+// heldDocDelimAt reads the here-document operator at text[j] (`<<` or
+// `<<-`) and the delimiter word after it, its quotes taken off, and is the
+// index just past that word.
+func heldDocDelimAt(text string, j int) (heldDocDelim, int) {
+	k := j + 2
+	var d heldDocDelim
+	if k < len(text) && text[k] == '-' {
+		d.strip = true
+		k++
+	}
+	for k < len(text) && (text[k] == ' ' || text[k] == '\t') {
+		k++
+	}
+	var b strings.Builder
+	for k < len(text) && strings.IndexByte(" \t\n;&|()<>", text[k]) < 0 {
+		switch c := text[k]; c {
+		case '\'', '"':
+			q := strings.IndexByte(text[k+1:], c)
+			if q < 0 {
+				b.WriteString(text[k+1:])
+				return heldDocDelim{delim: b.String(), strip: d.strip}, len(text)
+			}
+			b.WriteString(text[k+1 : k+1+q])
+			k += q + 2
+		case '\\':
+			if k+1 < len(text) {
+				b.WriteByte(text[k+1])
+			}
+			k += 2
+		default:
+			b.WriteByte(c)
+			k++
+		}
+	}
+	d.delim = b.String()
+	return d, min(k, len(text))
+}
+
+// heldSkipDocs passes over the bodies of docs, which start after the newline
+// at text[nl], and is the index of the last byte they took: the newline after
+// the last delimiter line, or the byte before a `)` that closes the
+// substitution on a delimiter line (`EOF)`). A body whose delimiter never
+// comes runs to the end of the text.
+func heldSkipDocs(text string, nl int, docs []heldDocDelim) int {
+	pos := nl + 1
+	for _, d := range docs {
+		for pos < len(text) {
+			start := pos
+			end := len(text)
+			if k := strings.IndexByte(text[pos:], '\n'); k >= 0 {
+				end = pos + k
+			}
+			l := text[start:end]
+			pos = end + 1
+			check := l
+			if d.strip {
+				check = strings.TrimLeft(l, "\t")
+			}
+			if check == d.delim {
+				break
+			}
+			if rest, ok := strings.CutPrefix(check, d.delim); ok && d.delim != "" && strings.HasPrefix(strings.TrimLeft(rest, " \t"), ")") {
+				return start + strings.IndexByte(l, ')') - 1
+			}
+		}
+	}
+	return min(pos, len(text)) - 1
 }
 
 // heldParamStart reports whether c, after a `$`, opens a parameter the shell
@@ -601,17 +769,63 @@ func heldCommandName(words []heldWord) int {
 // heldShellNames are the shells whose `-c` string the host must read.
 var heldShellNames = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "mksh": true}
 
+// heldShellName reports whether w names a shell: one of heldShellNames, by
+// path or bare, or the login shell's variable, `$SHELL`.
+func heldShellName(w heldWord) bool {
+	return heldShellNames[path.Base(w.value)] || w.value == "$SHELL" || w.value == "${SHELL}"
+}
+
+// heldStringUnread reports whether the command at name hands a shell a
+// string the host cannot read whole: a shell named there with a `-c`
+// string; a shell started by find's `-exec`, `-execdir`, `-ok` or `-okdir`;
+// or eval of a string holding a shape. A shell under env, nice, timeout,
+// xargs and the other wrappers heldCommandName steps is named there already.
+// ssh's remote command and git's `rebase -x` are not read.
+func heldStringUnread(words []heldWord, name, depth int) bool {
+	if name < 0 {
+		return false
+	}
+	if heldShellUnread(words, name, depth) {
+		return true
+	}
+	switch path.Base(words[name].value) {
+	case "find":
+		for i := name + 1; i+1 < len(words); i++ {
+			switch words[i].value {
+			case "-exec", "-execdir", "-ok", "-okdir":
+				if heldShellUnread(words, i+1, depth) {
+					return true
+				}
+			}
+		}
+	case "eval":
+		if depth >= maxHeldDepth {
+			return false
+		}
+		var parts []string
+		for _, w := range words[name+1:] {
+			if w.op != "" {
+				break
+			}
+			parts = append(parts, w.value)
+		}
+		return heldShapeIn(strings.Join(parts, " "), depth+1) != ""
+	}
+	return false
+}
+
 // heldShellUnread reports whether the command at name is a shell handed a
-// `-c` string the host cannot read whole.
+// `-c` string the host cannot read whole. A redirection between the shell
+// and its options is stepped over with its target.
 func heldShellUnread(words []heldWord, name, depth int) bool {
-	if name < 0 || !heldShellNames[path.Base(words[name].value)] {
+	if name < 0 || !heldShellName(words[name]) {
 		return false
 	}
 	for i := name + 1; i < len(words); i++ {
 		v := words[i].value
 		switch {
 		case words[i].op != "":
-			return false
+			i++
 		case v == "-o" || v == "+o" || v == "-O" || v == "+O":
 			i++
 		case strings.HasPrefix(v, "--"):
@@ -711,7 +925,8 @@ func heldWordsUnfixed(words []heldWord) bool {
 	return false
 }
 
-// heldInterpreters run a program they read; make only with `-f -`.
+// heldInterpreter reports whether the command at name runs a program it
+// reads: a scripting language or a shell, and make only with `-f -`.
 func heldInterpreter(words []heldWord, name int) bool {
 	if name < 0 {
 		return false
@@ -802,7 +1017,7 @@ func heldBodyFound(cmds []heldCmd) bool {
 		writes, interp := false, false
 		for _, c := range members {
 			name := heldCommandName(c.words)
-			writes = writes || heldWritesFile(c.words, name)
+			writes = writes || c.groupWrites || heldWritesFile(c.words, name)
 			interp = interp || heldInterpreter(c.words, name)
 		}
 		if !writes && !interp {

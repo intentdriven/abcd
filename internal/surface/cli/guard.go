@@ -617,9 +617,11 @@ func guardHookDecide(cmd *cobra.Command) error {
 	// A command whose text the host cannot read with certainty makes the host
 	// stop and ask a person, and permission bypass does not waive the question
 	// (iss-2612011407194598). In a session nobody attends it waits for hours, so
-	// there the shape is refused first, naming the plain form. The text is read
-	// before the session is, so an everyday command costs no store read; an
-	// attended session keeps the verdict it had.
+	// there the shape is refused, naming the plain form. The check runs after
+	// the registries: a registry block keeps its reason and the shape's is added
+	// after it, and any other verdict becomes the block. The text is read before
+	// the session is, so an everyday command costs no store read; an attended
+	// session keeps the verdict it had.
 	if held, ok := guard.HostHeld(candidate); ok && unattendedCall(in, cwd, cmd.ErrOrStderr()) {
 		dec = guard.WithHostHeld(dec, held)
 		allowable = false
