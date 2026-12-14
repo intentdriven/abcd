@@ -390,6 +390,12 @@ Raised by the rework of 2026-11-14. Question (f) comes from something built afte
    - packages: internal/core/runner, internal/surface/cli, .abcd/development/brief, commands, docs
    - tests: runner: an unset `runner.sandbox.off` means fenced; a brief invariant says an agent abcd launches runs inside a fence the operating system enforces, unless the person turned it off in their user layer, the adapters chapter describes the fence seam, and the dependencies chapter no longer says nothing of it is built; `commands/build.md`, `commands/drain.md`, `commands/intent.md` and `commands/guard.md` name the refusal and the off switch, and `guard approve --help` no longer calls the fence planned; a how-to under `docs/` says how to install the fence and turn it off, names the one sign-in a fenced agent can read, the one it runs on, and credits the package under the docs-lint allow escape; docs-lint and record-lint pass; a fenced `build` of a real intent and one lane of a real `drain --drive` on the built binary, on macOS and on Linux, each record a refused outside write, commit in the worktree, land the push signed where the person signs, and leave the person's host settings and the profile's settings byte-identical
 
+19. Check the fence can run before making it, and say what is missing (criterion 10)
+   - needs: 1, 14
+   - builds: before a drive or build puts up a fence, one readiness check that reuses `abcd ahoy`'s gap checks and step 1's fence probe. It reports ready, or lists each missing piece with the step that supplies it. A piece abcd can set up itself (the drive's profile folder, the fence's settings) is set up on the person's yes. A drive login it finds in the keychain is named by the item's service and account only, with an offer to open the keychain app there; abcd never reads the item's secret (the answer to question (f) holds). A missing login is a gap with the step the person takes.
+   - packages: internal/core/fence, internal/core/ahoy, internal/surface/cli
+   - tests: fence: a machine missing the sandbox tool reports that gap and makes no fence; a missing profile folder is made on yes and not on no; a keychain login is reported by name and its secret is never read (the check runs a lookup that prints attributes only); a ready machine reports ready and the run goes on; ahoy lists the same gaps the readiness check names
+
 ## Step 1 evidence
 
 ### macOS, 2026-10-17

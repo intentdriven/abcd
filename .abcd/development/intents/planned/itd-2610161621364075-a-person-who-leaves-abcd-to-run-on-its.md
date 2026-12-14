@@ -61,6 +61,7 @@ Seeded by the facilitator on 2026-10-16; proposals until the product thinker con
 - **Given** a fenced run on a loaded machine, **when** abcd's load gate decides whether a preflight may start, **then** the gate reads the whole machine from outside the fence and is not misled by the fence's own view.
 - **Given** abcd's guard is active in a launched agent, **when** the agent runs a command the guard refuses, **then** the refusal and its advice reach the agent inside the fence as they do outside.
 - **Given** a fenced run, **when** it finishes, **then** the person's host settings are byte-identical to before the run.
+- **Given** a person about to start a fenced drive or build, **when** abcd prepares the fence, **then** it first checks, with the checks it already has (the install gaps `abcd ahoy` lists and the fence probe), whether the fence can run on this machine, and before any fence is made it either says it is ready, or names each missing piece with the one step that supplies it, does itself each step it can automate once the person says yes, and, where the drive's login is an item in the keychain, says so by the item's name and offers to open the keychain app at it, never reading the login itself (product thinker, 2026-12-14).
 
 ## SOTA
 
