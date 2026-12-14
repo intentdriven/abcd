@@ -1551,9 +1551,13 @@ func rangeAccounts(repoRoot string, rng ffRangeRead) func(p string) bool {
 // treeRel is the slash-separated path of p, a held path, inside the
 // checkout's tree at repoRoot as written (against repoRoot as given or as
 // resolved, no link of p's own followed), "" for one outside it.
-func treeRel(repoRoot, p string) string {
+func treeRel(repoRoot, p string) string { return treeRelIn(repoRoot, p) }
+
+// treeRelIn is treeRel against the checkout whose tree is root, which may be
+// another checkout of the same repository than the drive's (heldTreeRel).
+func treeRelIn(root, p string) string {
 	p = filepath.Clean(p)
-	root := filepath.Clean(repoRoot)
+	root = filepath.Clean(root)
 	for _, base := range []string{root, fsutil.RealExistingPath(root)} {
 		rel, err := filepath.Rel(base, p)
 		if err != nil || !filepath.IsLocal(rel) {
@@ -1618,18 +1622,20 @@ func tipRecord(repoRoot, tip, salt, key string) (string, bool, error) {
 	if rel == "" {
 		return "", false, &notTipsError{key + " (outside the checkout's tree)"}
 	}
-	return tipRecordAt(repoRoot, tip, salt, key, rel, 0)
+	return tipRecordAt(repoRoot, repoRoot, tip, salt, key, rel, 0)
 }
 
 // tipRecordAt is tipRecord of the held path key, at rel in the tip's tree,
-// reached through depth links to directories so far.
-func tipRecordAt(repoRoot, tip, salt, key, rel string, depth int) (string, bool, error) {
+// reached through depth links to directories so far, key standing in the
+// checkout whose tree is tree (the drive's own, repoRoot, or another checkout
+// of the same repository: heldTreeRel).
+func tipRecordAt(repoRoot, tree, tip, salt, key, rel string, depth int) (string, bool, error) {
 	e, ok, err := treeEntryAt(repoRoot, tip, rel)
 	if err != nil {
 		return "", false, err
 	}
 	if !ok {
-		return tipRecordThrough(repoRoot, tip, salt, rel, depth)
+		return tipRecordThrough(repoRoot, tree, tip, salt, rel, depth)
 	}
 	rec, target, err := provenEntry(salt, key, e)
 	if err != nil {
@@ -1665,7 +1671,7 @@ func tipRecordAt(repoRoot, tip, salt, key, rel string, depth int) (string, bool,
 // no link on the way, and the rest of rel is looked up below it, through at
 // most maxLinkDepth links, as hookProof.link bounds the start's proof. held
 // is false where no directory above rel is a link the tip holds.
-func tipRecordThrough(repoRoot, tip, salt, rel string, depth int) (string, bool, error) {
+func tipRecordThrough(repoRoot, tree, tip, salt, rel string, depth int) (string, bool, error) {
 	parts := strings.Split(rel, "/")
 	for i := 1; i < len(parts); i++ {
 		dir := strings.Join(parts[:i], "/")
@@ -1678,7 +1684,7 @@ func tipRecordThrough(repoRoot, tip, salt, rel string, depth int) (string, bool,
 		case e.mode == "040000":
 			continue
 		}
-		_, target, err := provenEntry(salt, filepath.Join(repoRoot, filepath.FromSlash(dir)), e)
+		_, target, err := provenEntry(salt, filepath.Join(tree, filepath.FromSlash(dir)), e)
 		if err != nil {
 			return "", true, &notTipsError{dir + " (not as the tip holds it: " + err.Error() + ")"}
 		}
@@ -1694,7 +1700,7 @@ func tipRecordThrough(repoRoot, tip, salt, rel string, depth int) (string, bool,
 			return "", true, &notTipsError{dir + " (a link to " + to + ", not a directory the tip holds)"}
 		}
 		next := path.Join(to, strings.Join(parts[i:], "/"))
-		return tipRecordAt(repoRoot, tip, salt, filepath.Join(repoRoot, filepath.FromSlash(next)), next, depth+1)
+		return tipRecordAt(repoRoot, tree, tip, salt, filepath.Join(tree, filepath.FromSlash(next)), next, depth+1)
 	}
 	return "", false, nil
 }
@@ -1865,8 +1871,9 @@ func laneMade(c Context, laneID, path string) error {
 // follow from a listing byte for byte the same (What a reading keeps,
 // gitenvs.go). A difference, a read that gives no answer the comparison can take,
 // or a comparison that does not finish stops it at the config stage, naming
-// which; the drive reads what it holds once, as it starts, so the remedy for
-// a difference is to stop it and start it again. With nothing held (a step
+// which. A drive's pass takes in a difference that is only hooks entries
+// standing as origin's tip holds them, and waits on any other until it is
+// put back (holdAtPass); a stop and a new start takes it as it stands. With nothing held (a step
 // the host runs, a single build) it compares nothing. What changes between
 // this read and git's own read is not seen (the file's header).
 func heldBeforeGit(repoRoot string, held *remoteIdentity) error {
@@ -2023,9 +2030,11 @@ func heldBeforeGitReading(repoRoot string, held *remoteIdentity, which lanesRead
 func heldChangedRefusal(names []string) error {
 	names = slices.Clone(names)
 	slices.Sort(names)
-	return refuse(StageConfig, "", "",
+	r := refuse(StageConfig, "", "",
 		"what the drive holds changed since it started ("+strings.Join(slices.Compact(names), ", ")+"): the settings it holds ("+remoteIdentityHeld+"), or a hooks directory its git runs, info/attributes or the sparse-checkout patterns file; its next git command would run hooks or reach the network under them, so no git step is taken",
 		"look at what changed them (`git config --show-origin --show-scope --get-regexp '"+heldPattern+"'`, the hooks directories and the files named), in each environment the drive's git runs in: as yourself for the push's and the ask of origin's, and with HOME set to the stage's home, as the drive sets it, for the lane's add and commit; the drive reads them once, as it starts, so stop it and start it again once they are as they should be; nothing was made")
+	r.heldChange, r.held = true, slices.Compact(names)
+	return r
 }
 
 // boundaryHold is what a drive holds once a boundary's fast-forward moved its
@@ -2069,6 +2078,275 @@ var boundaryHold = func(repoRoot string, was *remoteIdentity, st startTip, from 
 		return nil, err
 	}
 	return now, nil
+}
+
+// mainCheckoutRoot is the main checkout of the repository repoRoot is a
+// checkout of: the directory its common git directory is the .git of, ""
+// where that cannot be read or the repository has no main checkout (a bare
+// one). A drive in a linked worktree runs the main checkout's hooks where
+// core.hooksPath names them by absolute path (iss-2610152107197993), so a
+// held hooks entry there is proved at its path in that checkout's tree
+// (heldTreeRel).
+func mainCheckoutRoot(repoRoot string) string {
+	common, _, err := layoutBy(repoRoot, boundsNow(isolatedEnv))
+	if err != nil || filepath.Base(common) != ".git" {
+		return ""
+	}
+	if fi, err := os.Lstat(common); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return filepath.Dir(common)
+}
+
+// heldTreeRel is where the held path p stands in a tree of the repository:
+// the drive's own checkout (treeRel), else the main checkout mainRoot
+// (mainCheckoutRoot), as the checkout's root and the slash-separated path in
+// it; "", "" for a path in neither, which nothing proves. Where p and the
+// root are spelt apart (the main checkout read from git's resolved common
+// directory, a hooks path written through a linked parent), p is placed
+// under the root by spelling below its shallowest ancestor that resolves to
+// the root (relUnder), so no link at or below the root ever decides which of
+// the tip's paths a held entry is proved against.
+func heldTreeRel(repoRoot, mainRoot, p string) (root, rel string) {
+	if rel := treeRel(repoRoot, p); rel != "" {
+		return repoRoot, rel
+	}
+	if mainRoot != "" {
+		if rel := treeRelIn(mainRoot, p); rel != "" {
+			return mainRoot, rel
+		}
+	}
+	if rel := relUnder(repoRoot, p); rel != "" {
+		return repoRoot, rel
+	}
+	if mainRoot != "" {
+		if rel := relUnder(mainRoot, p); rel != "" {
+			return mainRoot, rel
+		}
+	}
+	return "", ""
+}
+
+// relUnder is p's path under root, slash-separated, read by p's own
+// spelling below the shallowest of its ancestors that resolves to where root
+// resolves: "" where none does, or where that path is not one a tree holds
+// (ffTreePath, which refuses every .git component). Taking the shallowest
+// keeps every component below the root in the path, so a link at or below
+// the root (a git directory's hooks made a link into the tree) leaves its
+// own name in the path rather than standing in for the root.
+func relUnder(root, p string) string {
+	want := fsutil.RealExistingPath(root)
+	if want == "" || !filepath.IsAbs(p) {
+		return ""
+	}
+	p = filepath.Clean(p)
+	var ancestors []string
+	for a := filepath.Dir(p); ; a = filepath.Dir(a) {
+		ancestors = append(ancestors, a)
+		if a == filepath.Dir(a) {
+			break
+		}
+	}
+	for i := len(ancestors) - 1; i >= 0; i-- {
+		a := ancestors[i]
+		if fsutil.RealExistingPath(a) != want {
+			continue
+		}
+		rel, err := filepath.Rel(a, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			return ""
+		}
+		if rel = filepath.ToSlash(rel); ffTreePath(rel) {
+			return rel
+		}
+		return ""
+	}
+	return ""
+}
+
+// heldName is how a refusal or a line names the held path p: its path in a
+// tree of the repository where it has one (heldTreeRel), else p, its home
+// masked.
+func heldName(repoRoot, p string) string {
+	if _, rel := heldTreeRel(repoRoot, mainCheckoutRoot(repoRoot), p); rel != "" {
+		return rel
+	}
+	return fsutil.RedactHome(p)
+}
+
+// tipRecordHeld is tipRecord for a held path inside the drive's own checkout
+// or the main checkout mainRoot (heldTreeRel): the record of what tip holds
+// at the path's place in that tree, made only from bytes proved, as they are
+// read, to be the tip's blob there. A path in neither is a *notTipsError.
+func tipRecordHeld(repoRoot, mainRoot, tip, salt, key string) (string, bool, error) {
+	tree, rel := heldTreeRel(repoRoot, mainRoot, key)
+	if rel == "" {
+		return "", false, &notTipsError{fsutil.RedactHome(key) + " (outside the checkout's tree)"}
+	}
+	return tipRecordAt(repoRoot, tree, tip, salt, key, rel, 0)
+}
+
+// withHooks is a copy of id holding hooks as its hooks directories' record,
+// every other field as id holds it.
+func (id *remoteIdentity) withHooks(hooks map[string]string) *remoteIdentity {
+	id.mu.Lock()
+	lanes := maps.Clone(id.lanes)
+	id.mu.Unlock()
+	return &remoteIdentity{envs: id.envs, lanes: lanes, checkoutOwn: id.checkoutOwn, lanesRead: id.lanesRead,
+		files: id.files, hooks: hooks, hooksDir: id.hooksDir, hooksDirs: id.hooksDirs, salt: id.salt}
+}
+
+// proveTipEntry proves one held entry k that differs from what the drive
+// holds (tipHoldOf): v, where present, is the new reading's record of it. An
+// entry that stands as tip holds it, from bytes proved to be the tip's as
+// they are read (tipRecordHeld), is recorded into out from the tip's own
+// record; anything else is named into named and out is left as it was
+// there, an entry gone where the tip holds nothing included: a removal is
+// never taken in, since nothing shows the entry it took away was not the
+// person's own (a hook of theirs the drive's git would then run without).
+// An error is a read of the tip that failed.
+func proveTipEntry(repoRoot, mainRoot, tip, salt, k, v string, present bool, out map[string]string, named *[]string) error {
+	rec, held, err := tipRecordHeld(repoRoot, mainRoot, tip, salt, k)
+	var nt *notTipsError
+	switch {
+	case errors.As(err, &nt):
+		*named = append(*named, nt.name)
+	case err != nil:
+		return err
+	case !held && present:
+		*named = append(*named, heldName(repoRoot, k)+" (not the tip's)")
+	case held && (!present || rec != v):
+		*named = append(*named, heldName(repoRoot, k)+" (not as the tip holds it)")
+	case held:
+		out[k] = rec
+	default:
+		*named = append(*named, heldName(repoRoot, k)+" (removed)")
+	}
+	return nil
+}
+
+// tipHoldOf is what a drive holds once a hooks entry it holds changed under
+// it to what origin's tip holds there (iss-2612131638030281): the hold read
+// again under was's salt (heldReadAgain) must read every setting, every
+// lane worktree's own setting and every held file as was does (changed), in
+// every environment the drive's git runs in, so only hooks directory entries
+// differ (a held file is compared before the ask of origin itself, which may
+// run what it names, so it is never taken in here); each entry that differs
+// must stand inside the drive's own checkout or mainRoot, the main checkout
+// of the same repository as the drive's start read it (heldTreeRel), and
+// hold there, by the reading's own record, what st.tip, the tip origin
+// reported to the drive's ask, holds at that path, from bytes proved to be
+// the tip's as they are read (tipRecordHeld), never gone (proveTipEntry);
+// and the checkout's in-tree hooks must prove against
+// the same tip (proveCheckoutHooks), as boundaryHold proves what a
+// fast-forward changed. Then next is was with those entries alone recorded
+// again from the tip's own bytes, and nothing else. info/attributes and the
+// sparse-checkout patterns file, held with the hooks, lie in the git
+// directory, which no tip holds, so a change to either is never proved. Otherwise
+// next is nil and unproved names why, each difference that was not proved;
+// both nil with no error is a reading that no longer differs. An error is a
+// read that gave no answer, or a read of the tip that failed.
+func tipHoldOf(repoRoot, mainRoot string, was *remoteIdentity, st startTip) (next *remoteIdentity, unproved []string, err error) {
+	now, err := heldReadAgain(repoRoot, was.salt)
+	if err != nil {
+		return nil, nil, err
+	}
+	was.mu.Lock()
+	lanes := maps.Clone(was.lanes)
+	was.mu.Unlock()
+	then := &remoteIdentity{envs: was.envs, lanes: lanes, checkoutOwn: was.checkoutOwn, files: was.files, salt: was.salt}
+	if names := then.changed(repoRoot, &remoteIdentity{envs: now.envs, lanes: now.lanes, lanesRead: everyLane, files: now.files}); len(names) > 0 {
+		return nil, names, nil
+	}
+	if st.tip == "" {
+		return nil, []string{"the hooks the drive holds changed and " + Remote + "'s tip was not taken to compare them with"}, nil
+	}
+	var named []string
+	prove := func(held, read map[string]string) (map[string]string, error) {
+		out := maps.Clone(held)
+		for k, v := range held {
+			w, present := read[k]
+			if present && w == v {
+				continue
+			}
+			if err := proveTipEntry(repoRoot, mainRoot, st.tip, was.salt, k, w, present, out, &named); err != nil {
+				return nil, err
+			}
+		}
+		for k, w := range read {
+			if _, ok := held[k]; ok {
+				continue
+			}
+			if err := proveTipEntry(repoRoot, mainRoot, st.tip, was.salt, k, w, true, out, &named); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	hooks, err := prove(was.hooks, now.hooks)
+	if err != nil {
+		return nil, nil, err
+	}
+	if maps.Equal(hooks, was.hooks) && len(named) == 0 {
+		return nil, nil, nil
+	}
+	if len(named) > 0 {
+		slices.Sort(named)
+		return nil, nameChanges(repoRoot, named), nil
+	}
+	next = was.withHooks(hooks)
+	if err := proveCheckoutHooks(repoRoot, next, st, ffHold{}); err != nil {
+		if r, ok := AsRefusal(err); ok {
+			return nil, []string{r.Reason}, nil
+		}
+		return nil, nil, err
+	}
+	return next, nil, nil
+}
+
+// heldSettingsBeforeGit is heldBeforeGitIn less the hooks directories,
+// info/attributes and the sparse-checkout patterns file: the comparison a
+// drive makes before the two git commands it runs while a hooks entry it
+// holds differs, its ask of origin for the tip to prove that entry against
+// and the fetch of a tip it does not hold (tipAskArgs, tipFetchArgs), which
+// pin the hooks off and read no attributes, so only what decides where they
+// go, whom they trust and what they run is compared. A difference there is
+// the refusal of a held value that changed.
+func heldSettingsBeforeGit(repoRoot string, held *remoteIdentity, dir string, args []string) error {
+	if held == nil {
+		return nil
+	}
+	which := held.lanesFor(repoRoot, dir, args)
+	names, err := boundedCompare(func(b readBounds) ([]string, error) {
+		now, err := readSettings(repoRoot, held.salt, b, which)
+		if err != nil {
+			return nil, err
+		}
+		return held.changed(repoRoot, &remoteIdentity{envs: now.envs, lanes: now.lanes, lanesRead: which, files: now.files}), nil
+	})
+	if err != nil {
+		return heldBeforeGitRefusal(repoRoot, err)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return heldChangedRefusal(names)
+}
+
+// tipAskArgs is the command line, as the drive's check is handed it, of the
+// drive's ask of origin for its default branch's tip (gitutil.RemoteHeadTip
+// through gitutil.NetEachContext, which pins the hooks off before the
+// check sees it): matched whole, so no other option rides along.
+func tipAskArgs() []string {
+	return []string{"-c", "core.hooksPath=/dev/null", "ls-remote", "--symref", Remote, "HEAD"}
+}
+
+// tipFetchArgs is the command line, as the drive's check is handed it, of
+// the fetch of origin's branch whose tip the repository does not hold yet
+// (fetchUnheldTip: landing.FetchDefault through gitutil.NetContext, which
+// pins the hooks off): matched whole.
+func tipFetchArgs(branch string) []string {
+	return []string{"-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-tags", Remote, "+refs/heads/" + branch + ":refs/remotes/" + Remote + "/" + branch}
 }
 
 // heldReadAgain is the reading boundaryHold makes (readRemoteIdentityUnder),
@@ -2121,14 +2399,60 @@ func rebaseParked(repoRoot string, st startTip, from string) error {
 	if err != nil {
 		return err
 	}
-	accounted := rangeAccounts(repoRoot, rng)
+	return rebaseRuns(repoRoot, parked, func(run State) bool { return parkedAtLand(run) >= 0 }, rangeAccounts(repoRoot, rng),
+		func(salt, k string) (string, bool, error) { return tipRecord(repoRoot, st.tip, salt, k) })
+}
+
+// rebaseHeld brings the configuration fingerprint (configwatch.go) of every
+// run the drive holds, each run in the checkout that is neither complete nor
+// followed by a newer run of its issue, parked on its pull request or not, up
+// to tip, the tip origin reported to the drive's own ask
+// (iss-2612131638030281): each of the fingerprint's checkout Files entries
+// that differs, at a path inside the drive's own checkout or the main
+// checkout of the same repository (heldTreeRel), is recorded again as the tip
+// holds it (tipRecordHeld: from bytes proved to be the tip's blob as they are
+// read), or dropped where the tip holds nothing there and nothing stands
+// there either, as rebaseParked records them; an entry that does not stand
+// as the tip holds it keeps its old record, so that run's next step is still
+// refused over it, and is named in the error, as is a run that could not be
+// brought up; the rest are still brought up. It is made where the drive has
+// just proved what it holds against tip: at its start, once the checkout's
+// hooks were proved (startHold), and once it took a held change that stands
+// as the tip holds it (proveHeldChange), so a hand pull of reviewed hooks
+// stops no lane's next step at its configuration check, and a restart does
+// not leave a run on the snapshot it took before the pull.
+func rebaseHeld(repoRoot, mainRoot, tip string) error {
+	runs, err := Runs(repoRoot)
+	if err != nil {
+		return err
+	}
+	var held []string
+	for i, run := range runs {
+		if !superseded(runs, i) && !run.Complete() {
+			held = append(held, run.RunID)
+		}
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	return rebaseRuns(repoRoot, held, func(State) bool { return true },
+		func(k string) bool { _, rel := heldTreeRel(repoRoot, mainRoot, k); return rel != "" },
+		func(salt, k string) (string, bool, error) { return tipRecordHeld(repoRoot, mainRoot, tip, salt, k) })
+}
+
+// rebaseRuns brings the fingerprint of each of runIDs that is not complete
+// and that keep takes up to what record says the tip holds at each checkout
+// Files entry that differs and that accounted admits: rebaseParked's and
+// rebaseHeld's one body. Each run is brought up on its own, and the error
+// names every run that could not be, and every entry kept.
+func rebaseRuns(repoRoot string, runIDs []string, keep func(State) bool, accounted func(string) bool, record func(salt, key string) (string, bool, error)) error {
 	now := time.Now().UTC().Truncate(time.Second)
 	var failed []error
-	for _, runID := range parked {
+	for _, runID := range runIDs {
 		var kept []string
 		err := withLock(repoRoot, func(root *os.Root) error {
 			run, err := readStateIn(root, runID)
-			if err != nil || run.Complete() || parkedAtLand(run) < 0 {
+			if err != nil || run.Complete() || !keep(run) {
 				return err
 			}
 			was, ok, err := readFingerprint(root, runID)
@@ -2152,7 +2476,7 @@ func rebaseParked(repoRoot string, st startTip, from string) error {
 				if (ina == inb && a == b) || !accounted(k) {
 					continue
 				}
-				rec, held, err := tipRecord(repoRoot, st.tip, was.Salt, k)
+				rec, held, err := record(was.Salt, k)
 				var nt *notTipsError
 				switch {
 				case errors.As(err, &nt):
@@ -2163,7 +2487,7 @@ func rebaseParked(repoRoot string, st startTip, from string) error {
 				case held:
 					was.Files[k] = rec
 				case inb:
-					kept = append(kept, treeRel(repoRoot, k)+" (not the tip's)")
+					kept = append(kept, heldName(repoRoot, k)+" (not the tip's)")
 					continue
 				default:
 					delete(was.Files, k)

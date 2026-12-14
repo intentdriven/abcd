@@ -236,9 +236,17 @@ record tier beside the intent store, committed as part of the permanent record:
 
 ## The nudge
 
-When the release cut writes a cut, its last line says once that a
-retrospective for the release is owed and names `/abcd:reflect <release-tag>`
-(`retrospective_owed` in its JSON). Nothing repeats it and nothing waits on it.
+When the release cut writes a cut, its last line says that a retrospective
+for the release is owed, names `/abcd:reflect <release-tag>`, the interview a
+plain Terminal runs instead and the write that files it, and says the board
+names it until it is written (`retrospective_owed` in its
+JSON). The retrospective is the cut's closing step, after the release
+publishes (`commands/launch.md`, step 8). Nothing waits on it, but it is not
+said once and lost: the board, in both views, names each release that shipped
+an intent and has no retrospective, newest first, with `abcd reflect <tag>`
+for the newest (iss-2612130843545293). The store starts at its oldest
+retrospective, so a release cut before the repository kept them is not owed,
+and a store that holds none yet owes the newest release's alone.
 
 ## The lifeboat
 

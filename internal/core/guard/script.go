@@ -3292,6 +3292,10 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 		}
 	}
 	text := string(fr.data)
+	if t.sourced {
+		// A stock activate script is judged as its fixed text runs.
+		text = stockReading(text)
+	}
 	rc.stack = append(rc.stack, real)
 	v, err := r.judge(text, rc, &scriptRun{depth: s.depth + 1, state: state, start: t.start})
 	rc.stack = rc.stack[:len(rc.stack)-1]

@@ -6,7 +6,7 @@ kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609201916056194]
-related_intents: [itd-2612081243126597, itd-2611011230226453]
+related_intents: [itd-2612081243126597, itd-2611011230226453, itd-2612100707088457]
 related_adrs: [adr-2612081326465073, adr-2610222222326104]
 severity: minor
 impact: additive
@@ -33,7 +33,7 @@ production_mode: hand-written
 - An agy version for which a passing gate log of that exact version is committed and compiled into abcd (dcn-2612090233571704): the first is the version the live gate runs on, 1.5.26 or a later release, and a version with no passing log is refused, naming the gate command; the runner records the version it ran. <!-- cond: cond-2612081330311500 -->
 - macOS; the sign-in follows the home agy runs in (a relocated home lost it in the probe of 2026-12-08), so the sign-in route always runs on an abcd profile the person signs in to once, in a drive or not, one launch at a time (dcn-2612090125545845), and where agy keeps a home's sign-in is unconfirmed, which the live gate reads; one antigravity profile, since whether two keep separate sign-ins is unconfirmed (dcn-2612081327556565). <!-- cond: cond-2612081330314971 -->
 - A tree whose root is a git working tree's root, with no `.agents/`, `.agent/`, `_agents/`, `_agent/` or `.gemini/` folder at its root or inside it, matched whatever its case (probe P5 of 2026-12-09), and no symlink so named or resolving to one (dcn-2612090125546186); folders above the tree are not searched, since probe P4 of 2026-12-08 observed a parent's rules not applied and agy's user-level configuration comes from a home that is always abcd's (dcn-2612081345361067); `AGENTS.md` and `GEMINI.md`, found whatever their case, are read and named in the record, neither may be a link, and neither, nor any file they include, followed to a depth of eight, may hold an include resolving outside the tree (dcn-2612081327565946). <!-- cond: cond-2612081330315879 -->
-- The key route is a Gemini API key in `GEMINI_API_KEY`; a Vertex key is out (dcn-2612081327573585), and inside `drain --drive` the key route waits on itd-2611011230226453. <!-- cond: cond-2612081330312301 -->
+- agy's key route is a Gemini API key in `GEMINI_API_KEY`; a Vertex key reaches the builder and reviewers by the direct route of itd-2612100707088457, abcd's own loop, not through agy (dcn-2612131637023499, which supersedes dcn-2612081327573585 where it kept a Vertex key out), and inside `drain --drive` the key route waits on itd-2611011230226453. <!-- cond: cond-2612081330312301 -->
 - Proof runs against a fake agy and the stream recorded on 2026-12-08, except what agy does with the hook's answers (an allow, an overwrite, a failure, a timeout, an unreadable answer) what it reads from above a lane-shaped tree, and whether a hook in a lane-shaped tree's own `.agents/` runs, which only the live gate shows, on a home kept for the gate alone and never a lane's, by a committed probe script whose log, each probe that shows a call not running carrying the hook input for that call (dcn-2612090233400539), is committed as the test of those criteria; the person signs in to that gate home once, after which any session runs the script, and the spec's gate step waits for it. <!-- cond: cond-2612081330310080 -->
 
 ## Acceptance Criteria
@@ -197,7 +197,7 @@ production_mode: hand-written
 - resolved: How a launch's own parameters reach the hook. Settled on 2026-12-09 by dcn-2612090125545845: in a 0600 file of abcd's outside the profile, one launch at a time live on a profile.
 - resolved: How the folder names are matched. Settled on 2026-12-09 by dcn-2612090125546186, on probe P5: whatever their case, symlinks included.
 - resolved: What keeps the agent from the person's own agy settings. Settled on 2026-12-09 by dcn-2612090126164544 and dcn-2612090126162860: the file-tool deny rules and the guard's refusal of a command line reaching them, with the settings passed as a file that lists no entry of the home.
-- resolved: Which key agy is given on the key route. Settled on 2026-12-08 by dcn-2612081327573585: the Gemini API key agy documents; the Vertex key stays with itd-2612081243126597.
+- resolved: Which key agy is given on the key route. Settled on 2026-12-08 by dcn-2612081327573585: the Gemini API key agy documents; the Vertex key stays with itd-2612081243126597. Widened on 2026-12-13 by dcn-2612131637023499: a Vertex key also reaches the builder and reviewers, through itd-2612100707088457's loop rather than agy.
 
 ## Decisions
 
@@ -206,6 +206,7 @@ production_mode: hand-written
 - dcn-2612081327556565: the sign-in route always runs on an abcd profile the person signed in to once, in a drive or not; only the key route uses a per-launch home; one antigravity profile until a probe.
 - dcn-2612081327565946: `AGENTS.md` and `GEMINI.md` are accepted and recorded as repository rules read, a stated step down from the other runners, and one holding an include resolving outside the tree, followed recursively to a depth of eight, is refused, as is a `~/` include and a cycle.
 - dcn-2612081327573585: the key route is `GEMINI_API_KEY` with `modelProvider` `gemini`, its value scrubbed from everything agy prints; no Vertex key.
+- dcn-2612131637023499: Vertex reaches the builder and reviewers by two routes, this runner and a direct Vertex key through itd-2612100707088457's loop; it supersedes dcn-2612081327573585 where that kept a Vertex key out, and agy's own key route is unchanged.
 - dcn-2612081345251927: no launch of any role before the seal step lands, and no role routed to agy on a version without a committed passing gate log; until the guard hook, a named stub hook denies every call.
 - dcn-2612081345355630: what agy does with the hook's answers is a live gate; until the guard hook lands every launch's settings deny the shell and the file tools, keyed on agy's tool list, and a role granted neither keeps them denied after it.
 - dcn-2612081345361067: the customization folders, `.gemini/` included, are looked for in the tree alone, on probe P4, and a mid-run write creating one is denied.
@@ -247,7 +248,7 @@ production_mode: hand-written
 ## What's Out of Scope
 
 - The key route inside `drain --drive`, which waits for the budget intent itd-2611011230226453 as every key route in a drive does.
-- A Vertex AI key for agy, and abcd's single-answer steps on Gemini, which are itd-2612081243126597.
+- A Vertex AI key for agy, and abcd's single-answer steps on Gemini, which are itd-2612081243126597; the builder and reviewers on a Vertex key, which are itd-2612100707088457 (dcn-2612131637023499).
 - Driving agy through its agent client protocol (`agy acp`), captured as iss-2612081327385416.
 - Sign-in with application-default credentials, which needs gcloud.
 - A second antigravity profile on one account, until two relocated homes are shown to keep separate sign-ins.
@@ -274,6 +275,7 @@ Verdict: SPLIT. Graded in the decomposition-calibration note.
 - builds on itd-2609201916056194 (a role runs through the command-line harness the operator chose): the antigravity runner is a third runner behind its interface, routes and receipts.
 - related to itd-2612081243126597 (abcd calls Gemini on Vertex AI with a Vertex key): the sibling that brings Gemini to the single-answer steps; neither needs the other.
 - related to itd-2611011230226453 (agents abcd starts on an API key stay within the budget): the key route inside a drive waits on it.
+- related to itd-2612100707088457 (a model with no harness builds and reviews through abcd's own guarded loop): the direct route by which a Vertex key reaches the builder and reviewers (dcn-2612131637023499).
 
 ## Audit Notes
 
