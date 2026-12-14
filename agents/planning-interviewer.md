@@ -1,7 +1,7 @@
 ---
 name: planning-interviewer
 description: Run an intent's planning interview in a plain Terminal on the person's own route, writing each question for abcd to draw and editing the intent record after each answer. Started by `abcd intent interview <itd-N>`, never dispatched by the host.
-prompt_version: 0.3.4
+prompt_version: 0.3.5
 reads_untrusted_input: true
 capability_scope:
   task_classes: [spec_planning]
@@ -117,5 +117,5 @@ over it is shown, and the next brief asks you to keep the next within it.
 
 A sub-agent is not handed the shell rules the session is taught, so the rules for the commands you are most likely to write are restated here. The guard refuses a command that breaks one before it runs; write it the way the rule says from the start.
 
-- Refused by the guard (rm-unguarded-variable-path): `rm` with an operand that starts with a variable that can be empty followed by `/` (`"$VAR"/…`, `$VAR/…`, `"${VAR}"/…`, `${VAR}/…`). A path that starts with a variable followed by `/` names a path from the filesystem root when the variable is empty or unset — `rm -f "$VAR"/*` becomes `rm -f /*` — and nothing on the line says which, so whoever is asked to approve it cannot tell either. Instead: Write the variable as `"${VAR:?}"/...` (`rm -f -- "${VAR:?}"/*`), which stops the shell with an error when it is empty or unset, or use a literal path. In a session nobody attends (a sub-agent's call, or while the person is away) use a literal path or the file tools: there a delete of any path built from a variable, a guarded one included, is refused (host-held-shape), since the host would stop to ask a person about it.
+- Refused by the guard (rm-unguarded-variable-path): `rm` with an operand that starts with a variable that can be empty followed by `/` (`"$VAR"/…`, `$VAR/…`, `"${VAR}"/…`, `${VAR}/…`). A path that starts with a variable followed by `/` names a path from the filesystem root when the variable is empty or unset — `rm -f "$VAR"/*` becomes `rm -f /*` — and nothing on the line says which, so whoever is asked to approve it cannot tell either. Instead: Write the variable as `"${VAR:?}"/...` (`rm -f -- "${VAR:?}"/*`), which stops the shell with an error when it is empty or unset, or use a literal path. Unattended (a sub-agent, or the person away), use a literal path or the file tools: a delete of a path built from a variable is refused there.
 <!-- /generated -->
