@@ -19,3 +19,11 @@ During the away-mode surge on 2026-12-01, one builder sub-agent's shell command 
 ## Deferral 2026-12-01
 
 Deferred past v0.17.1: dcn-2612011538384580: the fix changes what the guard refuses while the away mode holds and needs a security review and a corpus run, which cannot finish safely before the cut; the lane brief forbids the held command shapes meanwhile
+
+## Recurrence 2026-12-13, and the pattern across four holds
+
+On 2026-12-13 a reviewer sub-agent's shell command waited 9 h 38 min (21:53 to 07:31 UTC) for the person to confirm it, during an unattended run, and the review it owed held a release fix's landing meanwhile. The command was none of the shapes this record's remedy lists: it wrote a makefile with printf (a body holding a make $(shell …) call and $${…}), then ran make on it twice, once with an environment assignment in front. abcd's guard judged it allow, so the question came from the host's own checks, which permission bypass does not waive.
+
+A scan of three weeks of session transcripts on this machine found four such holds of more than three hours (26 Nov, 406 min; 1 Dec, 209 min; 3 Dec, 289 min; 13 Dec, 578 min). Every one was in a sub-agent, never in the session the person started, and every one was a long compound command that built something inline: a loop deleting a path made from variables, a bash -c payload, a python heredoc editing a file with escaped backslashes, and the printf-built makefile. A list of forbidden shapes therefore trails the next shape. What all four share is detectable: a foreground shell call cannot run past the tool's ten-minute limit, so a call with no result twelve minutes after it was made never started and is waiting on a person.
+
+So the remedy grows a second half: in an unattended run, whatever runs the agents (the drive for its lanes, and any orchestrating session) watches each agent's transcript for a foreground call older than the tool's limit with no result, and on finding one stops that agent and starts the step again with a brief that names the held command and asks for it as separate plain commands, logging the hold. The guard half stays as written, to catch the known shapes before they are asked.
