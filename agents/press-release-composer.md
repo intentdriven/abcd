@@ -41,7 +41,7 @@ reject the **whole payload**. Use exactly these keys:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.2",
+  "prompt_version": "0.1.4",
   "headline": "abcd carries a project's theory across a session boundary.",
   "subhead": "A host-agnostic configuration layer for development.",
   "body": "The full press-release prose, composed from the packed brief and spine.",

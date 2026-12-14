@@ -50,7 +50,7 @@ fabricate a manifest hash or claim a verification you did not run. Emit:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.2",
+  "prompt_version": "0.1.4",
   "verdict": "NEEDS_WORK",
   "findings": [
     {
