@@ -111,6 +111,13 @@ func TestHostHeldShapes(t *testing.T) {
 		// clean (LOW 4).
 		{"substitutions nested three deep around a variable delete", `echo $(echo $(echo $(rm -rf "$D")))`, heldUnreadable},
 		{"shell strings nested three deep", `bash -c "bash -c 'bash -c ls'"`, heldShellString},
+		// A `${…}` expansion runs the substitutions in it, and a quote in it
+		// quotes (round 5).
+		{"a substitution in an expansion's default", `echo ${X:-$(rm -rf "$D")}`, heldDelete},
+		{"a quoted brace in an expansion's default, then a variable delete", `echo ${X:-"}"}; rm -rf "$D"`, heldDelete},
+		// A budget spent inside a shell's string is unreadable, not a shell
+		// string (round 5).
+		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
 		// Text that spends the reading's budget is refused as unreadable
 		// (round 4): four thousand subshells, each `((` of which is tried as
 		// arithmetic and walked to its close.
@@ -229,6 +236,83 @@ func TestHostHeldDeepNestingReturnsPromptly(t *testing.T) {
 	}
 }
 
+// heldNestedArith is the round 4 review's nested arithmetic: d arithmetic
+// expansions, each inside the last, around one substitution.
+func heldNestedArith(d int) string {
+	return strings.Repeat("$(( ", d) + "$(true)" + strings.Repeat(" ))", d)
+}
+
+// heldFindExecEnv is find followed by n repeats of `-exec env`.
+func heldFindExecEnv(n int) string {
+	return "find ." + strings.Repeat(" -exec env", n)
+}
+
+// heldWithin runs f and reports whether it returned within d.
+func heldWithin(d time.Duration, f func()) bool {
+	done := make(chan struct{})
+	go func() {
+		f()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// TestHostHeldBoundedOnHostileText (round 5): text built to make the reading
+// slow or large returns within a second and is held as unreadable, whether
+// the length cap stops it or, under the cap, the reader's own bounds do.
+func TestHostHeldBoundedOnHostileText(t *testing.T) {
+	cases := []struct{ name, command string }{
+		{"nested arithmetic at D = 20000", heldNestedArith(20000)},
+		{"find with 50000 repeats of -exec env", heldFindExecEnv(50000)},
+		{"nested arithmetic at D = 8000, under the length cap", heldNestedArith(8000)},
+		{"find with 6000 repeats of -exec env, under the length cap", heldFindExecEnv(6000)},
+		{"a plain command of 70 KiB", "echo " + strings.Repeat("a", 70*1024)},
+		{"2500 nested brace groups, each writing a file, around 2500 commands",
+			strings.Repeat("{\n", 2500) + strings.Repeat("echo a\n", 2500) + strings.Repeat("} > out.txt\n", 2500)},
+		{"2500 nested subshells, each writing a file, around 2500 commands",
+			strings.Repeat("( ", 2500) + strings.Repeat("echo a; ", 2500) + strings.Repeat(") > out.txt ", 2500)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var shape hostHeldShape
+			var ok bool
+			if !heldWithin(time.Second, func() { shape, ok = hostHeldShapeOf(tc.command) }) {
+				t.Fatalf("the reading did not return within a second on %d bytes", len(tc.command))
+			}
+			if !ok || shape.id != heldUnreadable {
+				t.Errorf("shape = %q, %v; want %s on %d bytes", shape.id, ok, heldUnreadable, len(tc.command))
+			}
+		})
+	}
+}
+
+// TestHeldReaderBoundedPastTheCap (round 5): the reader's own bounds, its
+// nesting limit and the budget every word-step draws on, hold without the
+// length cap in front of them.
+func TestHeldReaderBoundedPastTheCap(t *testing.T) {
+	for name, command := range map[string]string{
+		"nested arithmetic at D = 20000":       heldNestedArith(20000),
+		"find with 50000 repeats of -exec env": heldFindExecEnv(50000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var found map[string]bool
+			if !heldWithin(time.Second, func() {
+				found = heldShapesIn(&heldRead{left: heldBudget(len(command))}, command, 0)
+			}) {
+				t.Fatalf("the reader did not return within a second on %d bytes", len(command))
+			}
+			if !found[heldUnreadable] {
+				t.Errorf("found = %v; want %s", found, heldUnreadable)
+			}
+		})
+	}
+}
+
 // TestHostHeldKeepsARegistryBlock: a registry block keeps its own reason and
 // adds the held shape's after it; any other verdict becomes the held block,
 // with its matches and notes kept; no one-shot allow passes either.
@@ -264,13 +348,14 @@ func TestHostHeldRepoCorpus(t *testing.T) {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	total, hits := 0, map[string]int{}
+	total, longest, hits := 0, 0, map[string]int{}
 	for sc.Scan() {
 		line := sc.Text()
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
 		total++
+		longest = max(longest, len(line))
 		if shape, ok := hostHeldShapeOf(line); ok {
 			hits[shape.id]++
 			t.Logf("held (%s): %s", shape.id, line)
@@ -283,7 +368,11 @@ func TestHostHeldRepoCorpus(t *testing.T) {
 	for _, c := range hits {
 		n += c
 	}
-	t.Logf("repo corpus: %d lines, %d would be refused unattended %v", total, n, hits)
+	t.Logf("repo corpus: %d lines, %d would be refused unattended %v; the longest is %d bytes, under the %d-byte cap",
+		total, n, hits, longest, heldMaxText)
+	if longest > heldMaxText {
+		t.Errorf("a corpus line of %d bytes is past the %d-byte cap", longest, heldMaxText)
+	}
 	if total == 0 {
 		t.Fatal("the corpus is empty")
 	}

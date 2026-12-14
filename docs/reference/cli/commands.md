@@ -3095,7 +3095,11 @@ holds a substitution, $${ or a backtick and that writes a file or feeds an
 interpreter, a double-quoted $$ followed by a brace, and a here-document
 in a substitution whose delimiter line goes on to a close paren. Only a
 quoted delimiter makes a here-document's body data; an unquoted one's
-body expands and is read too. The reason names the plain form: write the file with the
+body expands and is read too. A command the reading cannot finish is
+refused as unreadable: strings or substitutions nested more than two
+levels deep, text longer than 64 KiB (not read at all), text that spends
+the reading's work budget, and a reading the hook gave up on after its
+250 ms deadline, where an attended call keeps the registry's verdict alone. The reason names the plain form: write the file with the
 editor tool and run the steps as separate plain commands. An attended
 session keeps the verdict it had.
 

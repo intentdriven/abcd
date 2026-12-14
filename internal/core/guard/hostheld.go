@@ -135,13 +135,29 @@ const hostHeldTail = "Write any file with the editor tool, never through a here-
 
 // HostHeld is the block an unattended session's command gets when its text
 // holds a shape the host holds for a person, and false when it holds none.
-// It reads only the text: no registry, no file, no process; and its work is
-// bounded by heldBudget, so no text can keep it from returning.
+// It reads only the text: no registry, no file, no process. Three bounds
+// hold the reading together: text past heldMaxText (64 KiB) is not read at
+// all and is the unreadable shape; within it, every step of the reading,
+// word-steps included, draws on heldBudget, and the reader's own nesting
+// stops at heldMaxNest, either of which ends the reading as unreadable; and
+// the hook waits on it only until its own deadline, answering with the
+// registry's verdict when the reading has not returned.
 func HostHeld(command string) (Decision, bool) {
 	sh, ok := hostHeldShapeOf(command)
 	if !ok {
 		return Decision{}, false
 	}
+	return heldDecision(sh), true
+}
+
+// HostHeldUnreadable is the block for a command whose reading did not finish:
+// the hook's, when the reading overran its deadline or failed.
+func HostHeldUnreadable() Decision {
+	return heldDecision(hostHeldShapes[heldUnreadable])
+}
+
+// heldDecision is the block that names sh and its plain form.
+func heldDecision(sh hostHeldShape) Decision {
 	sig := payloadSignal{
 		id:        hostHeldEntryID,
 		verdict:   VerdictBlock,
@@ -149,7 +165,7 @@ func HostHeld(command string) (Decision, bool) {
 		reason:    "This command holds " + sh.name + ". " + hostHeldWhy,
 		successor: strings.ToUpper(sh.plain[:1]) + sh.plain[1:] + ". " + hostHeldTail,
 	}
-	return syntheticDecision(VerdictBlock, sig, []string{hostHeldEntryID}), true
+	return syntheticDecision(VerdictBlock, sig, []string{hostHeldEntryID})
 }
 
 // WithHostHeld is dec, the verdict a command got, held to the bar of a session
@@ -169,8 +185,12 @@ func WithHostHeld(dec, held Decision) Decision {
 	return out
 }
 
-// hostHeldShapeOf is the first shape command holds, in heldShapeOrder.
+// hostHeldShapeOf is the first shape command holds, in heldShapeOrder. Text
+// past heldMaxText is the unreadable shape, and none of it is read.
 func hostHeldShapeOf(command string) (hostHeldShape, bool) {
+	if len(command) > heldMaxText {
+		return hostHeldShapes[heldUnreadable], true
+	}
 	r := &heldRead{left: heldBudget(len(command))}
 	found := heldShapesIn(r, command, 0)
 	for _, id := range heldShapeOrder {
@@ -181,18 +201,28 @@ func hostHeldShapeOf(command string) (hostHeldShape, bool) {
 	return hostHeldShape{}, false
 }
 
+// heldMaxText is the most command text the held reading reads: 64 KiB, far
+// past any real command. Longer text is the unreadable shape, unread.
+const heldMaxText = 64 << 10
+
 // maxHeldDepth bounds how many strings deep heldShapesIn reads: a `bash -c`
 // string, a substitution's text. Text that nests deeper is the unreadable
 // shape, never read as clean.
 const maxHeldDepth = 2
 
 // heldBudget is the work one HostHeld call may spend reading command, in
-// bytes visited: generous for any real command, which the reading visits a
-// few times over, and a bound on one built to make the reading slow. Text
-// that spends it is the unreadable shape.
+// steps: each byte visited, each word stepped, each command a group's
+// redirection marks and each substitution text carried up from a nested one.
+// It is generous for any real command, which the reading visits a few times
+// over, and a bound on one built to make the reading slow. Text that spends
+// it is the unreadable shape.
 func heldBudget(n int) int {
 	return 1<<16 + 64*n
 }
+
+// heldMaxNest bounds how deep the substitution and arithmetic readers nest
+// inside one text; past it the reading stops, as one that spent its budget.
+const heldMaxNest = 128
 
 // heldRead is one HostHeld call's reading: the work budget every scan in it
 // draws on.
@@ -205,6 +235,9 @@ func (r *heldRead) spend(n int) bool {
 }
 
 func (r *heldRead) over() bool { return r.left < 0 }
+
+// stop ends the reading as one that spent its budget.
+func (r *heldRead) stop() { r.left = -1 }
 
 // heldAnyShape reports whether found holds any shape.
 func heldAnyShape(found map[string]bool) bool {
@@ -230,18 +263,21 @@ func heldShapesIn(r *heldRead, text string, depth int) map[string]bool {
 		}
 	}
 	for _, c := range sc.cmds {
-		name := heldCommandName(c.words)
+		if !r.spend(len(c.words)) {
+			break
+		}
+		name := heldCommandName(r, c.words)
 		if heldStringUnread(r, c.words, name, depth) {
 			found[heldShellString] = true
 		}
 		if heldSetsIFS(c.words, name) {
 			found[heldIFS] = true
 		}
-		if heldDeletes(c.words, name) && (lineSubst[c.line] || heldWordsUnfixed(c.words[name+1:])) {
+		if heldDeletes(r, c.words, name) && (lineSubst[c.line] || heldWordsUnfixed(c.words[name+1:])) {
 			found[heldDelete] = true
 		}
 	}
-	if heldBodyFound(sc.cmds) {
+	if heldBodyFound(r, sc.cmds) {
 		found[heldBody] = true
 	}
 	// Every shape inside a substitution is the command's: a shell string or
@@ -258,8 +294,10 @@ func heldShapesIn(r *heldRead, text string, depth int) map[string]bool {
 			found[id] = found[id] || ok
 		}
 	}
+	// A reading that did not finish found what it found by chance: it is the
+	// unreadable shape alone, never a shell string or a delete it happened on.
 	if r.over() {
-		found[heldUnreadable] = true
+		return map[string]bool{heldUnreadable: true}
 	}
 	return found
 }
@@ -305,7 +343,10 @@ type heldScanResult struct {
 // is read once, by its offset (heldText), and a substitution inside another
 // is passed over whole, so the reading is linear in the text but for
 // parentheses nested inside one another, each of which a `((` may walk
-// again; r's budget bounds that, and a scan that spends it stops.
+// again. Nothing here bounds that alone: the text is at most heldMaxText
+// (HostHeld reads no more), every step draws on r's budget and a scan that
+// spends it stops, the readers nest at most heldMaxNest deep, and the hook
+// waits on the whole reading only until its own deadline.
 func heldScan(r *heldRead, text string) heldScanResult {
 	t := newHeldText(r, text)
 	var res heldScanResult
@@ -371,6 +412,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
 				s := bt.subst(k)
 				res.docParen = res.docParen || s.docParen
+				r.spend(len(s.substs))
 				res.substs = append(res.substs, s.substs...)
 				k = s.end - 1
 			}
@@ -420,10 +462,11 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		raw.WriteString(text[i:s.end])
 		val.WriteString(text[i:s.end])
 		w.dollar = w.dollar || text[i] == '$'
-		// A substitution runs its text; an arithmetic expansion runs the
-		// substitutions inside it.
+		// A substitution runs its text; an arithmetic or `${…}` expansion
+		// runs the substitutions inside it.
 		if len(s.substs) > 0 {
 			w.subst = true
+			r.spend(len(s.substs))
 			res.substs = append(res.substs, s.substs...)
 		}
 		inWord = true
@@ -539,6 +582,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			w.dollar = strings.Contains(text[i:end], "$")
 			if len(a.substs) > 0 {
 				w.subst = true
+				r.spend(len(a.substs))
 				res.substs = append(res.substs, a.substs...)
 			}
 			inWord = true
@@ -601,14 +645,21 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	endCmd(true)
 	// A redirection on a group writes what every command in it prints: `}`
 	// opens the command that carries it, and after a `)` the next command
-	// carries it when it starts with the redirection.
+	// carries it when it starts with the redirection. Nested groups can mark a
+	// command once per group around it, so each mark draws on the budget.
 	for _, g := range closed {
 		if g.closer >= len(res.cmds) {
 			continue
 		}
 		c := res.cmds[g.closer]
+		if !r.spend(len(c.words)) {
+			break
+		}
 		if g.paren && (len(c.words) == 0 || c.words[0].op == "") || !heldWritesFile(c.words, -1) {
 			continue
+		}
+		if !r.spend(g.closer - g.start) {
+			break
 		}
 		for k := g.start; k < g.closer; k++ {
 			res.cmds[k].groupWrites = true
@@ -644,6 +695,8 @@ type heldText struct {
 	text   string
 	substs map[int]heldSubstRead
 	ariths map[int]heldArithRead
+	// nest is how deep the readers are inside one another now.
+	nest int
 }
 
 func newHeldText(r *heldRead, text string) *heldText {
@@ -652,8 +705,8 @@ func newHeldText(r *heldRead, text string) *heldText {
 
 // heldSubstRead is a substitution or expansion read: the index just past it;
 // the texts it runs (its own for a `$(…)`, a backtick or a process
-// substitution, those inside it for an arithmetic expansion, none for a
-// `${…}`); and whether a here-document delimiter line in it goes on to a `)`.
+// substitution, those inside it for an arithmetic or a `${…}` expansion); and
+// whether a here-document delimiter line in it goes on to a `)`.
 type heldSubstRead struct {
 	end      int
 	substs   []string
@@ -671,21 +724,34 @@ type heldArithRead struct {
 }
 
 // subst is the substitution or expansion that opens at text[i], read once.
+// Past heldMaxNest readers deep it stops the reading and runs to the end.
 func (t *heldText) subst(i int) heldSubstRead {
 	if s, ok := t.substs[i]; ok {
 		return s
 	}
+	if t.nest >= heldMaxNest {
+		t.r.stop()
+		return heldSubstRead{end: len(t.text)}
+	}
+	t.nest++
 	s := t.readSubst(i)
+	t.nest--
 	t.substs[i] = s
 	return s
 }
 
-// arith is the `((` at text[k], read once.
+// arith is the `((` at text[k], read once, and bounded as subst is.
 func (t *heldText) arith(k int) heldArithRead {
 	if a, ok := t.ariths[k]; ok {
 		return a
 	}
+	if t.nest >= heldMaxNest {
+		t.r.stop()
+		return heldArithRead{end: len(t.text)}
+	}
+	t.nest++
 	a := t.readArith(k)
+	t.nest--
 	t.ariths[k] = a
 	return a
 }
@@ -719,6 +785,13 @@ func (t *heldText) readSubst(i int) heldSubstRead {
 		}
 	}
 	var s heldSubstRead
+	keep := func(n heldSubstRead) {
+		s.docParen = s.docParen || n.docParen
+		if !runs {
+			r.spend(len(n.substs))
+			s.substs = append(s.substs, n.substs...)
+		}
+	}
 	depth := 0
 	j := i + 1
 	// docs are the here-documents opened on the current line of a `$(…)`,
@@ -742,10 +815,12 @@ func (t *heldText) readSubst(i int) heldSubstRead {
 				s.docParen = s.docParen || paren
 				docs = nil
 			}
-		case runs && j > i+1 && (c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{')):
-			// A substitution or expansion inside, passed over whole.
+		case j > i+1 && (c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{')):
+			// A substitution or expansion inside, passed over whole. A
+			// `${…}` runs the substitutions in it (`${X:-$(cmd)}`); a
+			// `$(…)`'s whole text is read again, so its own are not kept.
 			n := t.subst(j)
-			s.docParen = s.docParen || n.docParen
+			keep(n)
 			j = n.end - 1
 			continue
 		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
@@ -764,17 +839,17 @@ func (t *heldText) readSubst(i int) heldSubstRead {
 			d, next := heldDocDelimAt(text, j)
 			docs = append(docs, d)
 			j = next - 1
-		case c == '\'' && open == '(':
-			// A quoted string inside `$(…)` may hold a `)` that closes
-			// nothing.
+		case c == '\'':
+			// A quoted string inside `$(…)` or `${…}` may hold a `)` or a
+			// `}` that closes nothing.
 			if k := strings.IndexByte(text[j+1:], '\''); k >= 0 {
 				r.spend(k)
 				j += k + 1
 			} else {
 				j = len(text)
 			}
-		case c == '"' && open == '(':
-			j = t.dquote(j, func(n heldSubstRead) { s.docParen = s.docParen || n.docParen })
+		case c == '"':
+			j = t.dquote(j, keep)
 		case c == open:
 			depth++
 		case c == close:
@@ -823,6 +898,9 @@ func (t *heldText) readArith(k int) heldArithRead {
 	text, r := t.text, t.r
 	var a heldArithRead
 	record := func(n heldSubstRead) {
+		// Each text carried up from a nested reading is paid for, so nesting
+		// cannot copy lists upward for free.
+		r.spend(len(n.substs))
 		a.substs = append(a.substs, n.substs...)
 		a.docParen = a.docParen || n.docParen
 	}
@@ -1000,9 +1078,13 @@ func heldAssignment(w heldWord) (string, bool) {
 // heldCommandName is the index in words of the command's name, past its
 // keywords, assignments, leading redirections and wrappers, and -1 when the
 // command runs nothing by name (an assignment alone, a for or case head).
-func heldCommandName(words []heldWord) int {
+// Each word it steps draws on r, and a spent budget finds no name.
+func heldCommandName(r *heldRead, words []heldWord) int {
 	i := 0
 	for i < len(words) {
+		if !r.spend(1) {
+			return -1
+		}
 		w := words[i]
 		switch {
 		case w.op != "":
@@ -1024,6 +1106,9 @@ func heldCommandName(words []heldWord) int {
 		}
 		i++
 		for i < len(words) {
+			if !r.spend(1) {
+				return -1
+			}
 			v := words[i].value
 			if _, ok := heldAssignment(words[i]); ok && path.Base(w.value) == "env" {
 				i++
@@ -1074,12 +1159,12 @@ func heldStringUnread(r *heldRead, words []heldWord, name, depth int) bool {
 	}
 	switch path.Base(words[name].value) {
 	case "find":
-		for i := name + 1; i+1 < len(words); i++ {
+		for i := name + 1; i+1 < len(words) && r.spend(1); i++ {
 			switch words[i].value {
 			case "-exec", "-execdir", "-ok", "-okdir":
 				// The command find runs, past the same wrappers a command's
 				// name is read past (`-exec env sh -c …`).
-				if n := heldCommandName(words[i+1:]); n >= 0 && heldShellUnread(r, words, i+1+n, depth) {
+				if n := heldCommandName(r, words[i+1:]); n >= 0 && heldShellUnread(r, words, i+1+n, depth) {
 					return true
 				}
 			}
@@ -1109,7 +1194,7 @@ func heldShellUnread(r *heldRead, words []heldWord, name, depth int) bool {
 	if name < 0 || !heldShellName(words[name]) {
 		return false
 	}
-	for i := name + 1; i < len(words); i++ {
+	for i := name + 1; i < len(words) && r.spend(1); i++ {
 		v := words[i].value
 		switch {
 		case words[i].op != "":
@@ -1177,8 +1262,9 @@ func heldSetsIFS(words []heldWord, name int) bool {
 var heldDeleteNames = map[string]bool{"rm": true, "rmdir": true, "unlink": true, "shred": true}
 
 // heldDeletes reports whether the command at name deletes: one of
-// heldDeleteNames, or a find with -delete or an -exec of one.
-func heldDeletes(words []heldWord, name int) bool {
+// heldDeleteNames, or a find with -delete or an -exec of one. Each word it
+// steps draws on r.
+func heldDeletes(r *heldRead, words []heldWord, name int) bool {
 	if name < 0 {
 		return false
 	}
@@ -1189,12 +1275,12 @@ func heldDeletes(words []heldWord, name int) bool {
 	if base != "find" {
 		return false
 	}
-	for i := name + 1; i < len(words); i++ {
+	for i := name + 1; i < len(words) && r.spend(1); i++ {
 		switch words[i].value {
 		case "-delete":
 			return true
 		case "-exec", "-execdir", "-ok", "-okdir":
-			if n := heldCommandName(words[i+1:]); n >= 0 && heldDeleteNames[path.Base(words[i+1+n].value)] {
+			if n := heldCommandName(r, words[i+1:]); n >= 0 && heldDeleteNames[path.Base(words[i+1+n].value)] {
 				return true
 			}
 		}
@@ -1291,7 +1377,7 @@ var heldPrinters = map[string]bool{"printf": true, "echo": true, "print": true}
 // interpreter carries a here-document or a printed text the host cannot
 // read: one holding `$(`, `$${` or a backtick, or a here-document holding a
 // backslash fed to an interpreter.
-func heldBodyFound(cmds []heldCmd) bool {
+func heldBodyFound(r *heldRead, cmds []heldCmd) bool {
 	byPipe := map[int][]heldCmd{}
 	var pipes []int
 	for _, c := range cmds {
@@ -1304,7 +1390,7 @@ func heldBodyFound(cmds []heldCmd) bool {
 		members := byPipe[p]
 		writes, interp := false, false
 		for _, c := range members {
-			name := heldCommandName(c.words)
+			name := heldCommandName(r, c.words)
 			writes = writes || c.groupWrites || heldWritesFile(c.words, name)
 			interp = interp || heldInterpreter(c.words, name)
 		}
@@ -1317,7 +1403,7 @@ func heldBodyFound(cmds []heldCmd) bool {
 					return true
 				}
 			}
-			name := heldCommandName(c.words)
+			name := heldCommandName(r, c.words)
 			if name < 0 || !heldPrinters[path.Base(c.words[name].value)] {
 				continue
 			}

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
 // The commands the host held for a person in unattended runs between 26 Nov and
@@ -191,6 +193,93 @@ func TestHostHeldDeepNestingKeepsTheRegistryVerdict(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the hook did not answer within five seconds on a deeply nested command")
 	}
+}
+
+// hookWithin runs the guard hook on payload and fails the test unless it
+// answers within a second.
+func hookWithin(t *testing.T, payload string) (so, se string, code int) {
+	t.Helper()
+	type answer struct {
+		so, se string
+		code   int
+	}
+	done := make(chan answer, 1)
+	go func() {
+		so, se, code := runGuard(payload, "guard", "hook")
+		done <- answer{so, se, code}
+	}()
+	select {
+	case a := <-done:
+		return a.so, a.se, a.code
+	case <-time.After(time.Second):
+		t.Fatal("the hook did not answer within a second")
+	}
+	return "", "", 0
+}
+
+// assertUnreadableDeny checks that so is the hook's deny naming the unreadable
+// shape.
+func assertUnreadableDeny(t *testing.T, so, se string) {
+	t.Helper()
+	if !isDeny(so) || !strings.Contains(so, "host-held-shape") || !strings.Contains(so, "nested deeper than the guard reads") {
+		t.Errorf("an unattended call was not refused as unreadable:\n%s\n%s", so, se)
+	}
+}
+
+// TestHostHeldDeadlineKeepsTheRegistryVerdict (round 5): the registry's verdict
+// never waits on the held reading. A reading that overruns its deadline, or
+// panics, leaves an attended call its registry verdict, and adds the
+// unreadable shape to an unattended one.
+func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
+	block := make(chan struct{})
+	readers := map[string]func(string) (guard.Decision, bool){
+		"a reading that overruns": func(string) (guard.Decision, bool) {
+			<-block
+			return guard.Decision{}, false
+		},
+		"a reading that panics": func(string) (guard.Decision, bool) {
+			panic("a reading that panics")
+		},
+	}
+	saved, savedDeadline := hostHeldRead, hostHeldDeadline
+	t.Cleanup(func() {
+		hostHeldRead, hostHeldDeadline = saved, savedDeadline
+		close(block)
+	})
+	hostHeldDeadline = 20 * time.Millisecond
+	// The registry warns on this command, attended (hostHeldCommands).
+	command := hostHeldCommands[1].command
+	for name, read := range readers {
+		t.Run(name, func(t *testing.T) {
+			hostHeldRead = read
+			root := awayCheckout(t)
+			so, se, code := hookWithin(t, preToolUse(t, "Bash", command, root))
+			if isDeny(so) || code != 1 || strings.Contains(so+se, "host-held-shape") {
+				t.Errorf("an attended call lost its registry verdict (warn, exit 1): exit %d\n%s\n%s", code, so, se)
+			}
+			f := newHoldFixture(t)
+			f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
+			so, se, _ = hookWithin(t, f.shell("a1", command).payload(t))
+			assertUnreadableDeny(t, so, se)
+		})
+	}
+}
+
+// TestHostHeldLongCommandIsUnreadableUnattended (round 5): text past the
+// length cap is not read; an unattended call is refused as unreadable and an
+// attended one keeps its registry verdict, the registry's own refusal of a
+// line longer than it reads (command-too-long), with nothing added.
+func TestHostHeldLongCommandIsUnreadableUnattended(t *testing.T) {
+	command := "echo " + strings.Repeat("a", 70*1024)
+	root := awayCheckout(t)
+	so, se, code := hookWithin(t, preToolUse(t, "Bash", command, root))
+	if !isDeny(so) || !strings.Contains(so, "command-too-long") || strings.Contains(so+se, "host-held-shape") {
+		t.Errorf("an attended 70 KiB plain command did not keep its registry verdict alone: exit %d\n%s\n%s", code, so, se)
+	}
+	f := newHoldFixture(t)
+	f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
+	so, se, _ = hookWithin(t, f.shell("a1", command).payload(t))
+	assertUnreadableDeny(t, so, se)
 }
 
 // TestHostHeldPlainCommandsPassUnattended: everyday commands are not refused,
