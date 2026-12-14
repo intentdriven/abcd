@@ -17,7 +17,7 @@ import (
 //
 // The shapes are read from the command's text, as the host reads it, and not
 // from what the shell would do: a `$(` in single-quoted prose runs nothing, yet
-// it is what the host could not read. Four shapes, each the one a held command
+// it is what the host could not read. The shapes, each the one a held command
 // showed:
 //
 //   - a `sh -c` or `bash -c` string the host cannot read whole: one holding a
@@ -37,11 +37,18 @@ import (
 //     backtick and that writes a file or feeds an interpreter (python3 -, a
 //     shell, make -f -), and a here-document holding a backslash that feeds an
 //     interpreter, the python3 one held on 3 Dec. A redirection on a brace
-//     group or subshell counts for every command inside it.
+//     group or subshell counts for every command inside it;
+//   - a double-quoted word holding `$$` followed by `{`, the read-only
+//     `git grep -F` held on 14 Dec;
+//   - a here-document inside a substitution whose delimiter line goes on to
+//     a `)`, which shells do not all read alike.
 //
-// The reading knows a here-document inside a substitution, whose body is
-// data up to its delimiter (`--body "$(cat <<'EOF' … EOF)"`), and an
-// arithmetic command, `(( … ))`, whose `<<` is a shift.
+// The reading knows a here-document inside a substitution, whose body it
+// passes over up to its delimiter (`--body "$(cat <<'EOF' … EOF)"`); a
+// here-string, `<<<`, which opens none; and arithmetic, `(( … ))` or
+// `$(( … ))`, whose `<<` is a shift and whose substitutions run. Only a quoted
+// delimiter makes a here-document's body data: an unquoted one's body
+// expands, and a substitution in it is read for the shapes too.
 //
 // Check never reads these: the hook asks HostHeld only for a session it finds
 // unattended, so an attended session keeps the verdict it had. A shape found
@@ -61,6 +68,8 @@ const (
 	heldIFS         = "ifs-set"
 	heldDelete      = "delete-unfixed"
 	heldBody        = "expanding-body"
+	heldDocParen    = "doc-paren"
+	heldPidBrace    = "pid-brace"
 )
 
 // hostHeldShape is one shape: its key, what it is, and the plain form to run
@@ -88,6 +97,14 @@ var hostHeldShapes = map[string]hostHeldShape{
 		"a here-document, printf or echo whose text holds `$(`, `$${` or a backtick (or, fed to an interpreter, a backslash) " +
 			"and that writes a file or feeds an interpreter",
 		"write the file with the editor tool, then run the steps as separate plain commands"},
+	heldDocParen: {heldDocParen,
+		"a here-document inside a substitution whose delimiter line goes on to a `)`, which shells do not all read the same way",
+		"end the here-document with its delimiter alone on its line and put the `)` on the next line, " +
+			"or run the steps as separate plain commands"},
+	heldPidBrace: {heldPidBrace,
+		"a double-quoted word holding `$$` followed by `{`, which the host cannot be sure the shell reads as the process id and a brace",
+		"put the text in single quotes, where the shell expands nothing, or search for it with the editor's search tool, " +
+			"and run the steps as separate plain commands"},
 }
 
 // hostHeldWhy is the reason every shape shares, after the shape is named.
@@ -152,8 +169,8 @@ const maxHeldDepth = 2
 // how many strings deep text sits.
 func heldShapeIn(text string, depth int) string {
 	sc := heldScan(text)
-	order := []string{heldShellString, heldIFS, heldDelete, heldBody}
-	found := map[string]bool{}
+	order := []string{heldDocParen, heldShellString, heldIFS, heldDelete, heldBody, heldPidBrace}
+	found := map[string]bool{heldDocParen: sc.docParen, heldPidBrace: sc.pidBrace}
 	lineSubst := map[int]bool{}
 	for _, c := range sc.cmds {
 		for _, w := range c.words {
@@ -179,7 +196,7 @@ func heldShapeIn(text string, depth int) string {
 	}
 	if depth < maxHeldDepth {
 		for _, inner := range sc.substs {
-			if id := heldShapeIn(inner, depth+1); id == heldIFS || id == heldDelete {
+			if id := heldShapeIn(inner, depth+1); id == heldIFS || id == heldDelete || id == heldDocParen || id == heldPidBrace {
 				found[id] = true
 			}
 		}
@@ -221,6 +238,9 @@ type heldCmd struct {
 type heldScanResult struct {
 	cmds   []heldCmd
 	substs []string
+	// docParen records a here-document delimiter line inside a substitution
+	// that goes on to a `)`; pidBrace a double-quoted `$$` followed by `{`.
+	docParen, pidBrace bool
 }
 
 // heldScan splits text into commands and words, as the host reads a command's
@@ -235,9 +255,9 @@ func heldScan(text string) heldScanResult {
 	inWord := false
 	line, pipe := 0, 0
 	type pending struct {
-		cmd   int
-		delim string
-		strip bool
+		cmd           int
+		delim         string
+		strip, quoted bool
 	}
 	var docs []pending
 	// groups holds the index of the first command of each brace group or
@@ -259,7 +279,8 @@ func heldScan(text string) heldScanResult {
 			groups = groups[:len(groups)-1]
 		}
 		if n := len(cur.words); n > 0 && (cur.words[n-1].op == "<<" || cur.words[n-1].op == "<<-") {
-			docs = append(docs, pending{cmd: len(res.cmds), delim: w.value, strip: cur.words[n-1].op == "<<-"})
+			docs = append(docs, pending{cmd: len(res.cmds), delim: w.value, strip: cur.words[n-1].op == "<<-",
+				quoted: strings.ContainsAny(w.raw, "'\"\\")})
 		}
 		cur.words = append(cur.words, w)
 		w = heldWord{}
@@ -276,6 +297,27 @@ func heldScan(text string) heldScanResult {
 		cur = heldCmd{}
 		if newPipe {
 			pipe++
+		}
+	}
+	// bodySubsts records the substitutions in a here-document body whose
+	// delimiter is unquoted, which the shell expands and runs: only a quoted
+	// delimiter makes a body data.
+	bodySubsts := func(body string) {
+		for k := 0; k < len(body); k++ {
+			switch {
+			case body[k] == '\\':
+				k++
+			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
+				e, inner, runs, paren := heldSubstEnd(body, k)
+				res.docParen = res.docParen || paren
+				if runs {
+					res.substs = append(res.substs, inner)
+				} else if body[k] == '$' {
+					_, substs, _, _ := heldArithEnd(body, k+1)
+					res.substs = append(res.substs, substs...)
+				}
+				k = e - 1
+			}
 		}
 	}
 	// readDocs reads the bodies of the here-documents opened on the line
@@ -305,6 +347,9 @@ func heldScan(text string) heldScanResult {
 			if d.cmd < len(res.cmds) {
 				res.cmds[d.cmd].docs = append(res.cmds[d.cmd].docs, body.String())
 			}
+			if !d.quoted {
+				bodySubsts(body.String())
+			}
 		}
 		docs = nil
 		return pos - 1
@@ -313,13 +358,21 @@ func heldScan(text string) heldScanResult {
 	// text[i] (`$(`, `$((`, `${`, a backtick, `<(`, `>(`) to the word, and is
 	// the index of its last byte.
 	substitution := func(i int) int {
-		end, inner, runs := heldSubstEnd(text, i)
+		end, inner, runs, paren := heldSubstEnd(text, i)
+		res.docParen = res.docParen || paren
 		raw.WriteString(text[i:end])
 		val.WriteString(text[i:end])
 		w.dollar = w.dollar || text[i] == '$'
 		if runs {
 			w.subst = true
 			res.substs = append(res.substs, inner)
+		} else if text[i] == '$' && strings.HasPrefix(text[i+1:], "((") {
+			// An arithmetic expansion runs the substitutions inside it.
+			_, substs, _, _ := heldArithEnd(text, i+1)
+			if len(substs) > 0 {
+				w.subst = true
+				res.substs = append(res.substs, substs...)
+			}
 		}
 		inWord = true
 		return end - 1
@@ -347,6 +400,16 @@ func heldScan(text string) heldScanResult {
 				case text[j] == '\\' && j+1 < len(text):
 					raw.WriteString(text[j : j+2])
 					val.WriteByte(text[j+1])
+					j++
+				case strings.HasPrefix(text[j:], "$$"):
+					// The shell's process id. Before a `{` the host held a
+					// read-only grep for fourteen minutes on 14 Dec 2026.
+					if j+2 < len(text) && text[j+2] == '{' {
+						res.pidBrace = true
+					}
+					w.dollar = true
+					raw.WriteString("$$")
+					val.WriteString("$$")
 					j++
 				case text[j] == '`' || text[j] == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 					j = substitution(j)
@@ -410,25 +473,21 @@ func heldScan(text string) heldScanResult {
 				i = readDocs(i)
 			}
 			line++
-		case c == '(' && i+1 < len(text) && text[i+1] == '(':
+		case c == '(' && i+1 < len(text) && text[i+1] == '(' && heldArithAt(text, i):
 			// An arithmetic command, `(( … ))`, is one word: a `<<` in it
-			// is a shift and opens no here-document.
+			// is a shift and opens no here-document, and a substitution in
+			// it runs. One that does not close with `))` is a subshell in a
+			// subshell, read by the case below.
 			endWord()
-			k, depth := i, 0
-			for ; k < len(text); k++ {
-				if text[k] == '(' {
-					depth++
-				} else if text[k] == ')' {
-					depth--
-				}
-				if depth == 0 {
-					break
-				}
-			}
-			end := min(k+1, len(text))
+			end, substs, _, paren := heldArithEnd(text, i)
+			res.docParen = res.docParen || paren
 			raw.WriteString(text[i:end])
 			val.WriteString(text[i:end])
 			w.dollar = strings.Contains(text[i:end], "$")
+			if len(substs) > 0 {
+				w.subst = true
+				res.substs = append(res.substs, substs...)
+			}
 			inWord = true
 			endWord()
 			i = end - 1
@@ -527,7 +586,7 @@ func heldOperator(text string, i int) string {
 // index just past it, the text inside it, and whether it runs commands (a
 // `$(…)`, a backtick or a process substitution, not `$((…))` or `${…}`). One
 // that never closes runs to the end of the text.
-func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
+func heldSubstEnd(text string, i int) (end int, inner string, runs, docParen bool) {
 	if text[i] == '`' {
 		j := i + 1
 		for ; j < len(text) && text[j] != '`'; j++ {
@@ -536,13 +595,19 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
 			}
 		}
 		end = min(j+1, len(text))
-		return end, text[min(i+1, end):min(j, len(text))], true
+		return end, text[min(i+1, end):min(j, len(text))], true, false
 	}
 	open, close := text[i+1], byte(')')
 	if open == '{' {
 		close = '}'
 	}
-	runs = open == '(' && !(i+2 < len(text) && text[i+2] == '(')
+	runs = open == '('
+	if runs && i+2 < len(text) && text[i+2] == '(' {
+		// `$((` is arithmetic when it closes with `))`; otherwise it is a
+		// substitution whose command opens with a subshell.
+		_, _, arith, _ := heldArithEnd(text, i+1)
+		runs = !arith
+	}
 	depth := 0
 	j := i + 1
 	// docs are the here-documents opened on the current line of a `$(…)`,
@@ -555,11 +620,37 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
 			j++
 		case '\n':
 			if len(docs) > 0 {
-				j = heldSkipDocs(text, j, docs)
+				var paren bool
+				j, paren = heldSkipDocs(text, j, docs)
+				docParen = docParen || paren
 				docs = nil
 			}
+		case '$', '(':
+			// An arithmetic expansion or command inside a `$(…)`: its `<<`
+			// is a shift, which opens no here-document.
+			if k := j + 1; runs && text[j] == '$' && k+1 < len(text) && text[k] == '(' && text[k+1] == '(' {
+				if e, _, arith, paren := heldArithEnd(text, k); arith {
+					docParen = docParen || paren
+					j = e - 1
+					continue
+				}
+			}
+			if runs && j > i+1 && text[j] == '(' && j+1 < len(text) && text[j+1] == '(' {
+				if e, _, arith, paren := heldArithEnd(text, j); arith {
+					docParen = docParen || paren
+					j = e - 1
+					continue
+				}
+			}
+			if text[j] == open {
+				depth++
+			}
 		case '<':
-			if runs && strings.HasPrefix(text[j:], "<<") && !strings.HasPrefix(text[j:], "<<<") {
+			switch {
+			case strings.HasPrefix(text[j:], "<<<"):
+				// A here-string opens no here-document.
+				j += 2
+			case runs && strings.HasPrefix(text[j:], "<<"):
 				d, next := heldDocDelimAt(text, j)
 				docs = append(docs, d)
 				j = next - 1
@@ -584,7 +675,56 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs bool) {
 		}
 	}
 	end = min(j+1, len(text))
-	return end, text[min(i+2, end):min(j, len(text))], runs
+	return end, text[min(i+2, end):min(j, len(text))], runs, docParen
+}
+
+// heldArithEnd reads the parentheses that open at text[k], the first of a
+// `((`: the index just past their close, the text of every substitution in
+// them, and whether they are arithmetic, which they are only when the second
+// `(` closes on the byte before the first's close (`(( … ))`). Anything else,
+// `((rm x); true)`, is a subshell inside a subshell. docParen reports a
+// here-document delimiter line that goes on to a `)` in a substitution read.
+func heldArithEnd(text string, k int) (end int, substs []string, arith, docParen bool) {
+	var stack []int
+	second := -1
+	for j := k; j < len(text); j++ {
+		switch c := text[j]; {
+		case c == '\\':
+			j++
+		case c == '\'' || c == '"':
+			q := strings.IndexByte(text[j+1:], c)
+			if q < 0 {
+				return len(text), substs, false, docParen
+			}
+			j += q + 1
+		case c == '`' || c == '$' && j+1 < len(text) && text[j+1] == '(' && !(j+2 < len(text) && text[j+2] == '('):
+			e, inner, _, paren := heldSubstEnd(text, j)
+			substs = append(substs, inner)
+			docParen = docParen || paren
+			j = e - 1
+		case c == '(':
+			stack = append(stack, j)
+		case c == ')':
+			if len(stack) == 0 {
+				return j + 1, substs, false, docParen
+			}
+			opened := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if opened == k+1 {
+				second = j
+			}
+			if len(stack) == 0 {
+				return j + 1, substs, second == j-1, docParen
+			}
+		}
+	}
+	return len(text), substs, false, docParen
+}
+
+// heldArithAt reports whether the `((` at text[k] is arithmetic.
+func heldArithAt(text string, k int) bool {
+	_, _, arith, _ := heldArithEnd(text, k)
+	return arith
 }
 
 // heldDocDelim is a here-document opened inside a substitution: its
@@ -634,10 +774,12 @@ func heldDocDelimAt(text string, j int) (heldDocDelim, int) {
 
 // heldSkipDocs passes over the bodies of docs, which start after the newline
 // at text[nl], and is the index of the last byte they took: the newline after
-// the last delimiter line, or the byte before a `)` that closes the
-// substitution on a delimiter line (`EOF)`). A body whose delimiter never
-// comes runs to the end of the text.
-func heldSkipDocs(text string, nl int, docs []heldDocDelim) int {
+// the last delimiter line, or the byte before a `)` on a delimiter line that
+// goes on to one (`EOF)`). Shells differ on whether that line ends the body
+// and the substitution, so it is reported, and the command refused, rather
+// than guessed at. A body whose delimiter never comes runs to the end of the
+// text.
+func heldSkipDocs(text string, nl int, docs []heldDocDelim) (int, bool) {
 	pos := nl + 1
 	for _, d := range docs {
 		for pos < len(text) {
@@ -656,11 +798,11 @@ func heldSkipDocs(text string, nl int, docs []heldDocDelim) int {
 				break
 			}
 			if rest, ok := strings.CutPrefix(check, d.delim); ok && d.delim != "" && strings.HasPrefix(strings.TrimLeft(rest, " \t"), ")") {
-				return start + strings.IndexByte(l, ')') - 1
+				return start + strings.IndexByte(l, ')') - 1, true
 			}
 		}
 	}
-	return min(pos, len(text)) - 1
+	return min(pos, len(text)) - 1, false
 }
 
 // heldParamStart reports whether c, after a `$`, opens a parameter the shell
@@ -779,7 +921,8 @@ func heldShellName(w heldWord) bool {
 // string the host cannot read whole: a shell named there with a `-c`
 // string; a shell started by find's `-exec`, `-execdir`, `-ok` or `-okdir`;
 // or eval of a string holding a shape. A shell under env, nice, timeout,
-// xargs and the other wrappers heldCommandName steps is named there already.
+// xargs and the other wrappers heldCommandName steps is named there already,
+// and after `-exec` it is read past them the same way.
 // ssh's remote command and git's `rebase -x` are not read.
 func heldStringUnread(words []heldWord, name, depth int) bool {
 	if name < 0 {
@@ -793,7 +936,9 @@ func heldStringUnread(words []heldWord, name, depth int) bool {
 		for i := name + 1; i+1 < len(words); i++ {
 			switch words[i].value {
 			case "-exec", "-execdir", "-ok", "-okdir":
-				if heldShellUnread(words, i+1, depth) {
+				// The command find runs, past the same wrappers a command's
+				// name is read past (`-exec env sh -c …`).
+				if n := heldCommandName(words[i+1:]); n >= 0 && heldShellUnread(words, i+1+n, depth) {
 					return true
 				}
 			}
@@ -906,7 +1051,7 @@ func heldDeletes(words []heldWord, name int) bool {
 		case "-delete":
 			return true
 		case "-exec", "-execdir", "-ok", "-okdir":
-			if i+1 < len(words) && heldDeleteNames[path.Base(words[i+1].value)] {
+			if n := heldCommandName(words[i+1:]); n >= 0 && heldDeleteNames[path.Base(words[i+1+n].value)] {
 				return true
 			}
 		}

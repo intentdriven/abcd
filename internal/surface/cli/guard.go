@@ -304,7 +304,10 @@ func newGuardHookCommand() *cobra.Command {
 			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
 			"beside a substitution, and a here-document, printf or echo whose text\n" +
 			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
-			"interpreter. The reason names the plain form: write the file with the\n" +
+			"interpreter, a double-quoted $$ followed by a brace, and a here-document\n" +
+			"in a substitution whose delimiter line goes on to a close paren. Only a\n" +
+			"quoted delimiter makes a here-document's body data; an unquoted one's\n" +
+			"body expands and is read too. The reason names the plain form: write the file with the\n" +
 			"editor tool and run the steps as separate plain commands. An attended\n" +
 			"session keeps the verdict it had.\n\n" +
 			"A call through any other tool never reaches the guard: a command a tool from\n" +

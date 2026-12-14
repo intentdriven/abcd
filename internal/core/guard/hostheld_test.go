@@ -69,6 +69,31 @@ func TestHostHeldShapes(t *testing.T) {
 		// A redirection on a group writes what the printer inside prints (item 5).
 		{"a brace group printing into a file", `{ echo 'all: $(shell true)'; } > Makefile`, heldBody},
 		{"a subshell printing into a file", `( printf 'x $(y)\n' ) > out.txt`, heldBody},
+		// Round 3. A here-string in a multi-line substitution opens no
+		// here-document (B1), nor does a shift in an arithmetic expansion
+		// there (B2).
+		{"a here-string inside a multi-line substitution, then a shell string",
+			"x=$(tr a-z A-Z <<< \"hi\"\necho done)\nbash -c 'echo $(date)'", heldShellString},
+		{"a shift in an arithmetic expansion inside a multi-line substitution, then a shell string",
+			"x=$(echo $(( 1 << 2 ))\necho done)\nbash -c 'echo $(date)'", heldShellString},
+		// A `((` that does not close with `))` is two subshells, and a
+		// substitution inside arithmetic runs (B3).
+		{"nested subshells opening with two parens", `((rm -rf "$D"); true)`, heldDelete},
+		{"a substitution inside an arithmetic command", `(( n = $(rm -rf "$D") ))`, heldDelete},
+		// An unquoted here-document's body expands (B4).
+		{"a substitution in an unquoted here-document body", "cat <<EOF\n$(rm -rf \"$D\")\nEOF", heldDelete},
+		// A delimiter line ending in `)` is read differently by different
+		// shells, so it is refused rather than guessed at (B5).
+		{"a delimiter line closing the substitution", "x=$(cat <<'EOF'\nhi\nEOF)", heldDocParen},
+		{"a delimiter line with a blank before the paren, then prose and a shell string",
+			"x=$(cat <<'EOF'\nEOF )\nit's data\nEOF\nbash -c 'echo $(date)'\n)", heldDocParen},
+		// find -exec steps the same wrappers as a command does (B6).
+		{"find -exec env sh -c with a substitution", `find . -exec env sh -c 'echo $(pwd)' \;`, heldShellString},
+		{"find -exec nice bash -c with a substitution", `find . -exec nice -n 5 bash -c 'echo $(pwd)' \;`, heldShellString},
+		// The shell's pid before a brace in double quotes, held 14 Dec (C).
+		{"git grep for the pid before a brace in double quotes",
+			"git grep -n -F \"$${\" -- .abcd/work/issues/open/iss-1-held.md", heldPidBrace},
+		{"echo of the pid before a brace in double quotes", "echo \"$${HOME}\"", heldPidBrace},
 	}
 	for _, tc := range held {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,6 +154,13 @@ func TestHostHeldShapes(t *testing.T) {
 		`( cd sub && make )`,
 		`find . -name '*.go' -exec gofmt -l {} +`,
 		`xargs -n1 echo < list.txt`,
+		// Round 3: a literal pattern, the pid alone, and single quotes.
+		`git grep -n -F 'host-held-shape' -- internal/`,
+		`grep -rn "literal text" docs/`,
+		`echo "pid $$"`,
+		"git grep -n -F '$${' -- internal/",
+		"x=$(tr a-z A-Z <<< \"hi\")",
+		"(( n = 1 << 2 )) && echo ok",
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

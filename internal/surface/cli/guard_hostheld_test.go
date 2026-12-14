@@ -60,6 +60,12 @@ EOF
 git add $f && git commit -m "docs(issues): record the recurrence"`,
 		attended: "allow",
 	},
+	{
+		// 14 Dec 2026: a reviewer's read-only search, held fourteen minutes.
+		name:     "a git grep for the pid before a brace in double quotes",
+		command:  "git grep -n -F \"$${\" -- internal/core/guard/hostheld.go",
+		attended: "allow",
+	},
 }
 
 // hostHeldPlain are commands an unattended session runs every day: none of
@@ -75,6 +81,8 @@ var hostHeldPlain = []string{
 	"git commit -F - <<'EOF'\nfix(guard): a plain message\n\nA body with no substitution in it.\nEOF",
 	"cat > notes.txt <<'EOF'\nplain notes, nothing expanded\nEOF",
 	"gh pr create --title \"guard: held shapes\" --body \"$(cat <<'EOF'\n## Summary\n1) the guard refuses `rm -rf $D` in a sub-agent\nEOF\n)\"",
+	`git grep -n -F 'host-held-shape' -- internal/`,
+	`grep -rn "a literal pattern" docs/`,
 }
 
 // heldHookOutcome runs the guard hook on payload and names what it answered:

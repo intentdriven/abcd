@@ -3092,7 +3092,10 @@ and nobody is there to answer: a sh -c or bash -c string it cannot read
 whole, an assignment to IFS, a delete of a path built from a variable or
 beside a substitution, and a here-document, printf or echo whose text
 holds a substitution, $${ or a backtick and that writes a file or feeds an
-interpreter. The reason names the plain form: write the file with the
+interpreter, a double-quoted $$ followed by a brace, and a here-document
+in a substitution whose delimiter line goes on to a close paren. Only a
+quoted delimiter makes a here-document's body data; an unquoted one's
+body expands and is read too. The reason names the plain form: write the file with the
 editor tool and run the steps as separate plain commands. An attended
 session keeps the verdict it had.
 

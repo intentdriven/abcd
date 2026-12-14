@@ -2117,10 +2117,20 @@ holding one of these shapes; an assignment to IFS, except one in front of
 here-document, `printf` or `echo` whose text holds `$(`, `$${` or a backtick and
 that writes a file or feeds an interpreter (`python3 -`, a shell, `make -f -`),
 a redirection on a brace group or subshell counting for the commands inside it,
-or a here-document holding a backslash fed to an interpreter. A here-document
-inside a substitution is read as data up to its delimiter, so the everyday
-`--body "$(cat <<'EOF' … EOF)"` of a pull request or commit is not refused for
-what its text says. The remote command of `ssh` and the `-x` command of
+or a here-document holding a backslash fed to an interpreter; a double-quoted
+word holding `$$` followed by `{` (a read-only `git grep -F` for that text was
+held on 14 Dec 2026; single quotes, where the shell expands nothing, pass); and
+a here-document inside a substitution whose delimiter line goes on to a `)`
+(`EOF)`), which shells do not all read alike, so the delimiter goes alone on
+its line and the `)` on the next. Only a quoted delimiter (`<<'EOF'`) makes a
+here-document's body data: the everyday pull-request or commit body,
+`--body "$(cat <<'EOF'` with its `EOF` and its `)` each on a line of their
+own, is not refused for what its text says, while an
+unquoted delimiter's body expands and a substitution in it is read for these
+shapes too. A here-string (`<<<`) opens no here-document, and a `<<` inside
+arithmetic, `(( … ))` or `$(( … ))`, is a shift; a substitution inside
+arithmetic runs and is read, and a `((` that does not close with `))` is read
+as a subshell inside a subshell. The remote command of `ssh` and the `-x` command of
 `git rebase` are not read. The reason names the plain form: write the file with
 the editor tool, run the steps as separate plain commands, and keep `$(` out of
 quoted prose and commit messages. A session the person attends keeps the
