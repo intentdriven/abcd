@@ -1,0 +1,174 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+)
+
+// The commands the host held for a person in unattended runs between 26 Nov and
+// 14 Dec 2026 (iss-2612011407194598 and its recurrence section), rebuilt from
+// the record without their absolute paths. Each waited hours on a confirmation
+// nobody was there to give.
+var hostHeldCommands = []struct {
+	name, command string
+	// attended is the hook's outcome for the session's own call while the
+	// person is present, as the guard gave it before unattended sessions were
+	// held to the stricter bar: allow, warn or deny. It must not change.
+	attended string
+}{
+	{
+		name: "a loop deleting a path built from variables",
+		command: `for D in alpha beta gamma; do
+  OUT="$WORK/$D/out"
+  rm -rf $D
+  mkdir -p "$OUT"
+done`,
+		attended: "allow",
+	},
+	{
+		name:     "a bash -c payload setting IFS with type -P",
+		command:  `bash -c 'IFS=:; for d in $PATH; do for w in rm git go; do p=$(type -P "$w"); [ -n "$p" ] && echo "$d $w $p"; done; done'`,
+		attended: "warn",
+	},
+	{
+		name: "a python3 heredoc of escaped backslashes editing a file",
+		command: `python3 - <<'EOF'
+import pathlib
+p = pathlib.Path("docs/guard.md")
+s = p.read_text()
+s = s.replace("a \\\"quoted\\\" word", "a \\\\\"quoted\\\\\" word")
+s = s.replace("\\n\\t", "\\n    ")
+p.write_text(s)
+EOF`,
+		attended: "allow",
+	},
+	{
+		name:     "a printf writing a makefile, then make run on it twice",
+		command:  `T=.abcd/.work.local/scratch/mk; mkdir -p $T; printf 'all:\n\t@echo shell=$(shell true) seq=$${SEQ-unset}\n' > $T/Makefile; make -f $T/Makefile; G=env make -f $T/Makefile`,
+		attended: "allow",
+	},
+	{
+		name: "a quoted heredoc appending prose to a record, then a commit",
+		command: `f=.abcd/work/issues/open/iss-1-held.md
+cat >> $f <<'EOF'
+
+## Recurrence
+
+The held command wrote a makefile whose body held a make $(shell true) call and $${SEQ-unset},
+beside a word about deleting.
+EOF
+git add $f && git commit -m "docs(issues): record the recurrence"`,
+		attended: "allow",
+	},
+}
+
+// hostHeldPlain are commands an unattended session runs every day: none of
+// them may be refused for the host's sake.
+var hostHeldPlain = []string{
+	`git status`,
+	`git log --oneline -5`,
+	`git diff --stat origin/main...HEAD`,
+	`make precheck-gates`,
+	`make fmt-check`,
+	`scripts/abcd.sh implement load --wait --narrow --timeout 90m -- go test -count=1 -run 'TestHostHeld' ./internal/core/guard/`,
+	`git commit -m "fix(guard): refuse held shapes in unattended sessions" -m "Refs: iss-1"`,
+	"git commit -F - <<'EOF'\nfix(guard): a plain message\n\nA body with no substitution in it.\nEOF",
+	"cat > notes.txt <<'EOF'\nplain notes, nothing expanded\nEOF",
+}
+
+// heldHookOutcome runs the guard hook on payload and names what it answered:
+// deny, warn or allow, with the deny's reason.
+func heldHookOutcome(t *testing.T, payload string) (outcome, reason string) {
+	t.Helper()
+	so, se, code := runGuard(payload, "guard", "hook")
+	switch {
+	case isDeny(so):
+		return "deny", mustDeny(t, so, se, code)
+	case code == 1:
+		return "warn", se
+	case code == 0:
+		return "allow", ""
+	}
+	t.Fatalf("the hook answered exit %d (stdout %q, stderr %q)", code, so, se)
+	return "", ""
+}
+
+// assertHeldDeny checks that reason is the unattended refusal: it names the
+// shape's id and the plain form to run instead.
+func assertHeldDeny(t *testing.T, outcome, reason string) {
+	t.Helper()
+	if outcome != "deny" {
+		t.Fatalf("an unattended session's held command was not denied: %s", outcome)
+	}
+	for _, want := range []string{"host-held-shape", "nobody", "editor tool", "separate plain commands"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, reason)
+		}
+	}
+}
+
+// TestHostHeldCommandsDeniedInASubagent: a sub-agent's call, which the host's
+// payload marks with agent_id, is unattended, so each command the host held is
+// refused with the plain form named.
+func TestHostHeldCommandsDeniedInASubagent(t *testing.T) {
+	for _, tc := range hostHeldCommands {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
+			outcome, reason := heldHookOutcome(t, f.shell("a1", tc.command).payload(t))
+			assertHeldDeny(t, outcome, reason)
+		})
+	}
+}
+
+// TestHostHeldCommandsDeniedWhileAway: while the away mode holds, the session's
+// own call is unattended too.
+func TestHostHeldCommandsDeniedWhileAway(t *testing.T) {
+	for _, tc := range hostHeldCommands {
+		t.Run(tc.name, func(t *testing.T) {
+			root := awayCheckout(t)
+			setAwayHere(t)
+			outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", tc.command, root))
+			assertHeldDeny(t, outcome, reason)
+		})
+	}
+}
+
+// TestHostHeldCommandsAttendedUnchanged: with the person present, the session's
+// own call gets the verdict it got before, and no held-shape refusal.
+func TestHostHeldCommandsAttendedUnchanged(t *testing.T) {
+	for _, tc := range hostHeldCommands {
+		t.Run(tc.name, func(t *testing.T) {
+			root := awayCheckout(t)
+			outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", tc.command, root))
+			if outcome != tc.attended {
+				t.Errorf("attended outcome = %s, want %s (%s)", outcome, tc.attended, reason)
+			}
+			if strings.Contains(reason, "host-held-shape") {
+				t.Errorf("an attended call was refused for the host's sake:\n%s", reason)
+			}
+		})
+	}
+}
+
+// TestHostHeldPlainCommandsPassUnattended: everyday commands are not refused,
+// in a sub-agent, while away, or attended.
+func TestHostHeldPlainCommandsPassUnattended(t *testing.T) {
+	for _, command := range hostHeldPlain {
+		t.Run(command, func(t *testing.T) {
+			f := newHoldFixture(t)
+			f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
+			if outcome, reason := heldHookOutcome(t, f.shell("a1", command).payload(t)); outcome == "deny" {
+				t.Errorf("a sub-agent's plain command was denied:\n%s", reason)
+			}
+			root := awayCheckout(t)
+			if outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", command, root)); outcome == "deny" {
+				t.Errorf("an attended plain command was denied:\n%s", reason)
+			}
+			setAwayHere(t)
+			if outcome, reason := heldHookOutcome(t, preToolUse(t, "Bash", command, root)); outcome == "deny" {
+				t.Errorf("a plain command was denied while away:\n%s", reason)
+			}
+		})
+	}
+}

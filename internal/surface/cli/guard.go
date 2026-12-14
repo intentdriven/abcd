@@ -296,6 +296,17 @@ func newGuardHookCommand() *cobra.Command {
 			"The session's own calls, abcd's cold-reading agents and a drive's stage are\n" +
 			"never held, and what cannot be judged is not held: with no reading, its stop\n" +
 			"says so.\n\n" +
+			"In a session nobody attends, a sub-agent's call (the payload names an\n" +
+			"agent_id) or any call while the away mode holds, a shell command whose\n" +
+			"text the host cannot read with certainty is refused with the host's deny\n" +
+			"(host-held-shape), since the host would stop to ask a person about it\n" +
+			"and nobody is there to answer: a sh -c or bash -c string it cannot read\n" +
+			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
+			"beside a substitution, and a here-document, printf or echo whose text\n" +
+			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
+			"interpreter. The reason names the plain form: write the file with the\n" +
+			"editor tool and run the steps as separate plain commands. An attended\n" +
+			"session keeps the verdict it had.\n\n" +
 			"A call through any other tool never reaches the guard: a command a tool from\n" +
 			"another extension runs is neither checked nor warned about. That is the guard's\n" +
 			"standing scope, not a degradation, and the guard: line of abcd ahoy does\n" +
@@ -603,6 +614,16 @@ func guardHookDecide(cmd *cobra.Command) error {
 		}
 	}
 
+	// A command whose text the host cannot read with certainty makes the host
+	// stop and ask a person, and permission bypass does not waive the question
+	// (iss-2612011407194598). In a session nobody attends it waits for hours, so
+	// there the shape is refused first, naming the plain form. The text is read
+	// before the session is, so an everyday command costs no store read; an
+	// attended session keeps the verdict it had.
+	if held, ok := guard.HostHeld(candidate); ok && unattendedCall(in, cwd, cmd.ErrOrStderr()) {
+		dec = guard.WithHostHeld(dec, held)
+		allowable = false
+	}
 	// A stage's further agent stays refused whichever of the harness and the approver
 	// comes to answer for the line.
 	if stageActive() {
@@ -654,6 +675,21 @@ func guardHookDecide(cmd *cobra.Command) error {
 		}
 		return nil // allow: silent, and cheap
 	}
+}
+
+// unattendedCall reports whether nobody attends the shell call in, so a host
+// confirmation would wait on nobody (dcn-2612140750067858): the host's
+// payload names a sub-agent (agent_id, absent from the session's own calls),
+// or the away mode holds for the checkout holding cwd. The facilitator's auto
+// mode is not read: it says who may land work, not whether a person is at the
+// terminal. A drive's lanes run headless and hand every prompt to `abcd guard
+// approve`, so they never wait on a person. An away record the store refuses
+// reads as not away, named in one line on stderr.
+func unattendedCall(in guardHookInput, cwd string, stderr io.Writer) bool {
+	if in.AgentID != "" {
+		return true
+	}
+	return awayForPrompt(cwd, "abcd guard", stderr)
 }
 
 // guardGitBudget bounds the guard hook's repository lookups, the first git

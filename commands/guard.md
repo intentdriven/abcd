@@ -2093,6 +2093,27 @@ there is no evidence yet that the host's checker asks about them, and
 `git commit -F - <<EOF` is an everyday command. A shape reported as making the
 host ask is one more entry on the list.
 
+In a session nobody attends, a command whose text the host cannot read with
+certainty is a **block** (`host-held-shape`). The host stops to ask a person
+whenever it cannot be sure it reads a command the way the shell will, since it
+cannot then rule out a dangerous removal, and permission bypass does not waive
+that question; with nobody there, the run waits for hours. The session is
+unattended when the host's payload names a sub-agent (`agent_id`) or the away
+mode holds (`/abcd:mode autonomous`). The shapes are read from the text as
+written, quoted prose included: a `sh -c` or `bash -c` string the host cannot
+read whole (one holding a substitution, a `${…}` expansion, a here-document, a
+value the outer shell puts into it, or another of these shapes); an assignment
+to IFS, except one in front of `read`, `mapfile` or `readarray`; a delete
+(`rm`, `rmdir`, `unlink`, `shred`, `find -delete`) of a path built from a
+variable or a substitution, or on a line holding a substitution; and a
+here-document, `printf` or `echo` whose text holds `$(`, `$${` or a backtick and
+that writes a file or feeds an interpreter (`python3 -`, a shell, `make -f -`),
+or a here-document holding a backslash fed to an interpreter. The reason names
+the plain form: write the file with the editor tool, run the steps as separate
+plain commands, and keep `$(` out of quoted prose and commit messages. A session
+the person attends keeps the verdict it had, and a drive's lanes, which run
+headless, hand their prompts to `abcd guard approve` instead.
+
 A brace command substitution, `${ …; }` or `${| …; }` (a `${` followed by a
 blank, a tab, a newline or `|`, read past any backslash-newline before or after
 the `{` as bash reads it), is a **block** in every mode

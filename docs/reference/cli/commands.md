@@ -3084,6 +3084,18 @@ The session's own calls, abcd's cold-reading agents and a drive's stage are
 never held, and what cannot be judged is not held: with no reading, its stop
 says so.
 
+In a session nobody attends, a sub-agent's call (the payload names an
+agent_id) or any call while the away mode holds, a shell command whose
+text the host cannot read with certainty is refused with the host's deny
+(host-held-shape), since the host would stop to ask a person about it
+and nobody is there to answer: a sh -c or bash -c string it cannot read
+whole, an assignment to IFS, a delete of a path built from a variable or
+beside a substitution, and a here-document, printf or echo whose text
+holds a substitution, $${ or a backtick and that writes a file or feeds an
+interpreter. The reason names the plain form: write the file with the
+editor tool and run the steps as separate plain commands. An attended
+session keeps the verdict it had.
+
 A call through any other tool never reaches the guard: a command a tool from
 another extension runs is neither checked nor warned about. That is the guard's
 standing scope, not a degradation, and the guard: line of abcd ahoy does

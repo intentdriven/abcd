@@ -1,0 +1,169 @@
+package guard
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestHostHeldShapes: each shape the host holds for a person is found, and
+// named, in the commands that show it; the commands an unattended session runs
+// every day hold none (iss-2612011407194598).
+func TestHostHeldShapes(t *testing.T) {
+	held := []struct {
+		name, command, shape string
+	}{
+		// sh -c / bash -c strings the host cannot read whole.
+		{"bash -c with a substitution", `bash -c 'p=$(type -P git); echo "$p"'`, heldShellString},
+		{"sh -c with a parameter expansion", `sh -c 'echo ${HOME}'`, heldShellString},
+		{"bash -lc whose string is a variable", `bash -lc "$CMD"`, heldShellString},
+		{"zsh -c with a here-document", "zsh -c 'cat <<EOF\nx\nEOF'", heldShellString},
+		{"bash -c with nothing after it", `bash -c`, heldShellString},
+		{"bash -c whose string sets IFS", `bash -c 'IFS=: read -r a b <<< "x:y"; IFS=,; echo $a'`, heldShellString},
+		// Setting IFS.
+		{"IFS assigned", `IFS=:; for d in $PATH; do ls "$d"; done`, heldIFS},
+		{"IFS exported", `export IFS=,`, heldIFS},
+		{"IFS in front of a command", `IFS=, set -- a,b`, heldIFS},
+		// A delete beside a substitution or a path built from variables.
+		{"rm of a variable", `rm -rf $D`, heldDelete},
+		{"rm of a quoted variable path", `rm -f "$TMP/out.txt"`, heldDelete},
+		{"rmdir of a substitution", `rmdir "$(mktemp -d)"`, heldDelete},
+		{"unlink beside a substitution", `unlink build/x.o; echo $(date)`, heldDelete},
+		{"find -delete under a variable", `find "$DIR" -name '*.tmp' -delete`, heldDelete},
+		{"rm in a loop over a substitution", "for f in $(ls build); do\n  rm build/$f\ndone", heldDelete},
+		{"rm through xargs beside a substitution", `echo $(ls) | xargs rm -f`, heldDelete},
+		// A heredoc or printf body holding $(, $${ or a backtick that writes a
+		// file or feeds an interpreter.
+		{"cat heredoc with $( into a file", "cat > Makefile <<'EOF'\nall:\n\techo $(shell true)\nEOF", heldBody},
+		{"cat heredoc with $${ appended to a file", "cat >> notes.md <<'EOF'\nuse $${X-unset} here\nEOF", heldBody},
+		{"heredoc with a backtick through tee", "cat <<'EOF' | tee out.md\nrun `date` first\nEOF", heldBody},
+		{"heredoc with $( into python3 -", "python3 - <<'EOF'\nprint('$(x)')\nEOF", heldBody},
+		{"heredoc of escaped backslashes into python3 -", "python3 - <<'EOF'\nprint(\"a\\\\b\")\nEOF", heldBody},
+		{"heredoc with $( into make -f -", "make -f - <<'EOF'\nall:\n\techo $(shell true)\nEOF", heldBody},
+		{"printf with $( into a file", `printf 'all:\n\t@echo $(shell true)\n' > Makefile`, heldBody},
+		{"printf with $${ piped into sh", `printf 'echo $${X}\n' | sh`, heldBody},
+		{"echo with a backtick into a file", "echo 'run `date`' >> notes.md", heldBody},
+		// A string the shell runs holds a shape of its own.
+		{"bash -c string that deletes a variable", `bash -c 'rm -rf "$D"'`, heldShellString},
+	}
+	for _, tc := range held {
+		t.Run(tc.name, func(t *testing.T) {
+			shape, ok := hostHeldShapeOf(tc.command)
+			if !ok {
+				t.Fatalf("no held shape found in %q", tc.command)
+			}
+			if shape.id != tc.shape {
+				t.Errorf("shape = %s, want %s", shape.id, tc.shape)
+			}
+			dec, ok := HostHeld(tc.command)
+			if !ok || dec.Verdict != VerdictBlock || dec.EntryID != hostHeldEntryID {
+				t.Fatalf("HostHeld = %+v, %v; want a block under %s", dec, ok, hostHeldEntryID)
+			}
+			for _, want := range []string{shape.name, "nobody", "editor tool", "separate plain commands"} {
+				if !strings.Contains(dec.Message, want) {
+					t.Errorf("the message does not say %q:\n%s", want, dec.Message)
+				}
+			}
+		})
+	}
+
+	if !containsString(reservedEntryIDs, hostHeldEntryID) {
+		t.Errorf("reservedEntryIDs = %v, want %q listed", reservedEntryIDs, hostHeldEntryID)
+	}
+
+	plain := []string{
+		`git status`,
+		`git log --oneline -5`,
+		`git add internal/core/guard/hostheld.go && git commit -m "fix(guard): a plain message"`,
+		`make build`,
+		`make precheck-gates`,
+		`scripts/abcd.sh implement load --wait --narrow --timeout 90m -- go test -count=1 -run 'TestHostHeld' ./internal/core/guard/`,
+		"git commit -F - <<'EOF'\nfix: a plain message\n\nA body with no substitution.\nEOF",
+		"cat > notes.txt <<'EOF'\nplain text, a $HOME and a \\n escape\nEOF",
+		"python3 - <<'EOF'\nprint('hello')\nEOF",
+		`git commit -m "$(cat msg.txt)"`,
+		`echo "$(date)"`,
+		`printf '%s\n' "$(git rev-parse HEAD)"`,
+		`rm -f build/out.o`,
+		`git rm --cached old.txt`,
+		`bash -c 'go vet ./...'`,
+		`bash scripts/check.sh`,
+		`while IFS= read -r line; do echo "$line"; done < list.txt`,
+		`go test ./... 2>&1 | tee test.log`,
+		`echo "IFS=: is a setting" > notes.txt`,
+		`grep -rn 'rm -rf $D' internal/`,
+		"cat <<'EOF'\nprinted only: $(not run)\nEOF",
+	}
+	for _, command := range plain {
+		t.Run("plain "+command, func(t *testing.T) {
+			if shape, ok := hostHeldShapeOf(command); ok {
+				t.Errorf("held shape %s found in a plain command %q", shape.id, command)
+			}
+			if _, ok := HostHeld(command); ok {
+				t.Errorf("HostHeld refused a plain command %q", command)
+			}
+		})
+	}
+}
+
+// TestHostHeldKeepsARegistryBlock: a registry block keeps its own reason and
+// adds the held shape's after it; any other verdict becomes the held block,
+// with its matches and notes kept; no one-shot allow passes either.
+func TestHostHeldKeepsARegistryBlock(t *testing.T) {
+	held, ok := HostHeld(`bash -c 'git push --force origin $(git branch --show-current)'`)
+	if !ok {
+		t.Fatal("no held shape")
+	}
+	block := Decision{Verdict: VerdictBlock, EntryID: "git-force-push", Message: "Blocked by the abcd guard (git-force-push): no.",
+		Matches: []string{"git-force-push"}, AllowableOnce: true}
+	got := WithHostHeld(block, held)
+	if got.EntryID != "git-force-push" || !strings.HasPrefix(got.Message, block.Message) ||
+		!strings.Contains(got.Message, hostHeldEntryID) || got.AllowableOnce {
+		t.Errorf("a registry block held = %+v", got)
+	}
+	warn := Decision{Verdict: VerdictWarn, EntryID: syntheticEntryID, Matches: []string{syntheticEntryID}, Diagnostics: []string{"note"}}
+	got = WithHostHeld(warn, held)
+	if got.Verdict != VerdictBlock || got.EntryID != hostHeldEntryID || len(got.Diagnostics) != 1 ||
+		len(got.Matches) != 2 || got.Matches[0] != hostHeldEntryID || got.Matches[1] != syntheticEntryID {
+		t.Errorf("a warn held = %+v", got)
+	}
+}
+
+// TestHostHeldRepoCorpus reads the repository's mined corpus of everyday
+// commands for the held shapes and reports how many an unattended session would
+// now be refused. The registry's verdicts are not touched by the shapes (Check
+// never reads them); the count is the change an unattended session sees.
+func TestHostHeldRepoCorpus(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "corpus", "repo-mined.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	total, hits := 0, map[string]int{}
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		total++
+		if shape, ok := hostHeldShapeOf(line); ok {
+			hits[shape.id]++
+			t.Logf("held (%s): %s", shape.id, line)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range hits {
+		n += c
+	}
+	t.Logf("repo corpus: %d lines, %d would be refused unattended %v", total, n, hits)
+	if total == 0 {
+		t.Fatal("the corpus is empty")
+	}
+}
