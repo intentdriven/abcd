@@ -108,6 +108,7 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
 | 7 | Update your plugin and check what you got | you, locally |
+| 8 | Run the release's retrospective and file it | you, with the agent |
 
 Steps 4-6 are one GitHub Actions run. You do not visit Cloudflare: the site
 deploy is invoked by the release workflow, so step 6 follows step 5 in the
@@ -373,6 +374,28 @@ It should report the version you just released. If it still reports `dev` or the
 previous version, the update has not taken effect — the plugin's binary tracks
 the newest **published release**, and its provisioning skips the check when a
 binary is already in place, so it needs the plugin update to fetch a new one.
+
+### Step 8 — close the cut with its retrospective
+
+A cut is not finished until its retrospective is filed. Once the Release is
+published, look back on it while it is fresh: the cut's last line says the
+retrospective is owed and names the commands. In a host session, run
+`/abcd:reflect <release-tag>`: it renders the seed (`abcd reflect
+<release-tag>`), dispatches the `reflection-composer` agent, which asks the
+product thinker the four questions one at a time, and files the answers with
+`abcd reflect write <release-tag> --answers <file>`. With no host session, the
+person runs the same interview from a Terminal with `abcd reflect interview
+<release-tag>`, which files it through the same write. Commit the README it
+writes to `.abcd/development/retrospectives/<release-tag>/` like any other
+record. A release that shipped no intent has nothing to reflect on and owes
+none.
+
+Until it is written, the board (bare `abcd`, either view) names every release
+whose retrospective is owed, newest first, with `abcd reflect <release-tag>`
+for the newest. A release whose retrospective is present is never named, and
+the store starts at its oldest retrospective: a release cut before the
+repository kept retrospectives is not owed, and a store that holds none yet
+owes the newest release's alone.
 
 ### When it goes wrong
 
@@ -844,15 +867,15 @@ release job requires before the roll, the changelog review reading the composed
 payload itself, whose `entries` and `press_release` the roll writes word for
 word, with the practice run (`launch ship --changelog-json <file> --dry-run`)
 checking it against the cut, and commit the fixes first, a prose fix in the
-payload, so the roll happens once; key each
-receipt to the full sha of the commit its reviewer read and commit it before
-the roll, whose pre-flight refuses uncommitted changes; roll; carry the
-receipts to the roll with `launch receipts --carry <sha>` and review again only
-the paths it names; commit the receipts on top so the branch is the roll and
-then the receipts naming it, and carry them again to any fix committed after,
-which `launch receipts` refuses until they are; disposition every finding a receipt records as
-fixed, invalid or deferred, with one open issue record per deferred finding
-committed before the roll or after the receipts; then run `launch receipts`.
+payload, so the roll happens once; keep each reviewer's return, which no one
+turns into a receipt by hand; roll; write the receipts for the roll with
+`launch receipts write`, naming the commit the reviewers read and each commit
+after it whose changes they read again; commit the receipts on top so the
+branch is the roll and then the receipts naming it, and carry them to any fix
+committed after, which `launch receipts` refuses until they are; disposition
+every finding as fixed, invalid or deferred, with one open issue record per
+deferred finding committed before the roll or after the receipts; then run
+`launch receipts`.
 `--json` carries it as `receipts_protocol`
 (`required_gates`, `steps`). Relay it with the cut; in a repository whose release
 workflow arms no semantic gate it says no receipt is required.
@@ -1259,7 +1282,13 @@ On success it writes, in this order, only after every check has passed:
 2. **the page** — the new `RELEASE.md`, whose heading `# Release X.Y.Z
    (YYYY-MM-DD)` names the release it describes.
 3. **the digest**: In a repository whose `.abcd/config.json` declares
-   `release.digest`, the cut's release appended to that JSON file.
+   `release.digest`, the cut's release appended to that JSON file. In abcd's
+   own repository each breaking line must also have an update-news action in
+   `internal/core/afterupdate/act.go`, keyed on the breaking record ids it
+   cites: a line with none, or with an incomplete one, stops the cut and its
+   practice run before anything is written, naming each key and that file.
+   Add the action in the same change and cut again. Any other repository's
+   digest is held to nothing more.
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
@@ -1286,7 +1315,8 @@ Exit codes, same shape as step 1:
 - **2 without `payload_refusal`** — a **stop**: the repository cannot take the
   cut (unreadable, a degraded scanner config, an outgoing `RELEASE.md` without a
   release heading, an archive collision, a missing or non-empty
-  `## [Unreleased]`, or a failed write that was rolled back). No rewrite of the
+  `## [Unreleased]`, a breaking line with no update-news action in abcd's own
+  repository, or a failed write that was rolled back). No rewrite of the
   payload can fix it. Relay the report and stop.
 
 ### The retry loop: a refused payload is recomposed
@@ -1390,7 +1420,8 @@ so the release has no receipts for its content and the gate refuses.
 
 ### Running the passes
 
-Run both in the agent harness against commit 1, then commit their receipts:
+Run both in the agent harness against the commit the release branch rolls
+from, keep each one's return, and write the receipts after the roll (below):
 
 - **`docs-currency-reviewer`** — verifies every user-facing claim still matches
   the code. The agent is `agents/docs-currency-reviewer.md`.
@@ -1402,7 +1433,8 @@ Run both in the agent harness against commit 1, then commit their receipts:
 Receipts live at `.abcd/work/reviews/<content-sha>/<gate>.json`. The shape is
 [`.abcd/development/release-gate/receipt.example.json`](../.abcd/development/release-gate/receipt.example.json),
 whose `manifestHash` is a placeholder: a real receipt carries the hash computed
-at the reviewed commit, and the gate refuses the placeholder;
+at the commit it names, and the gate refuses the placeholder. `launch receipts
+write` computes it, so no receipt is written by hand;
 the full procedure, including the tiered depth a release's impact class requires,
 is the adr-37 runbook at
 [`.abcd/development/release-gate/README.md`](../.abcd/development/release-gate/README.md).
@@ -1418,8 +1450,8 @@ exactly, and a deferred finding names its own open issue record in a separate
 {"where": "04-surfaces/16-lint.md:12", "disposition": "deferred", "record": "iss-<id>"}
 ```
 
-Capture each deferred finding with `abcd capture` before writing its receipt
-entry, one record per finding. The gate refuses any other disposition word, a
+Capture each deferred finding with `abcd capture` before writing its receipt,
+one record per finding. The gate refuses any other disposition word, a
 deferred finding with no record, a record that is not open in the issue ledger
 or that the ledger's reader refuses, a record on a `fixed` or `invalid`
 finding, and one record named by two deferred findings across the release's
@@ -1439,6 +1471,65 @@ newest release is offered (the product thinker's ruling of 2026-10-14), and
 next version rather than push it again.
 Report a HOLD to the user and stop: a HOLD is a result, not an obstacle to route
 around, and the receipts cannot be hand-written to unblock a release.
+
+### Write the receipts from the reviewers' returns
+
+After the roll, abcd writes each required gate's receipt for the content
+commit from its reviewer's return:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] --dry-run --json
+```
+
+Give one `--return-json` per gate the committed `release.yml` requires, each a
+file in the shape `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch receipts write
+--input return-json` prints: `schema_version` 1, the pinned `judge_model`
+(a rolling or bare family alias is refused), the `tier` the review ran at, an
+optional one-line `provenance`, and `findings`, `[]` when the review raised
+none. Each finding carries a one-word `category`, `where`, a one-line
+`summary`, and its `disposition`: `fixed`, `invalid`, or `deferred` with the
+`record` it is captured as. A return is read strictly, within 1 MiB: a
+repeated or unknown key, trailing data, a control character or a field past
+its bound refuses.
+
+The receipts name HEAD, which must be the roll: the newest release
+CHANGELOG.md names there must not be tagged yet. abcd fills in the rest: the
+subject, the verifier, the time, `verificationResult` PROMOTE, the
+`manifestHash` of the release-gate manifest HEAD carries, the policy (the gate
+as its detector, the manifest's prompt hash for the cross-check, the released
+version), and the category tally. When the reviewers read an earlier commit,
+name it with `--read <sha>`: each receipt carries it as `carriedFrom`, and each
+commit after it on HEAD's first-parent line that changes a path a gate being
+written reads must be named as a commit whose changes that gate's reviewer
+read again (a fix, or the roll once the changelog review has read what it
+wrote): `--fix <sha>` names it for every gate written, `--fix <gate>=<sha>` for
+that gate alone, and each receipt's `fixCommits` lists its own. A commit a
+written gate reads and none of its fixes names is a problem naming its paths;
+a gate not written is not held to it. A gate given no return keeps the
+receipt already naming HEAD, a carried one; with none there it is a problem.
+
+`--dry-run` is a practice run: it composes the receipts and writes nothing.
+It judges the returns, the commits since `--read` and the ledger, but it does
+not run the release gate over the receipts already kept at HEAD, so a clash
+with one of those (two deferrals to one record, say) shows only when the write
+runs the gate, which then keeps nothing. Without it, each receipt is created exclusively, never over one already
+there, and then judged by the release job's own receipt gate; if the gate
+refuses, everything the run wrote is removed and the report names why. Commit
+the receipts on top of the roll, then run `launch receipts`.
+
+Exit codes:
+
+- **0** — every receipt was written and the gate admits it (with `--dry-run`,
+  would be). `receipts` lists each gate's path, findings and categories.
+- **1** — the gate would refuse: `problems` names each, among them a receipt
+  already naming HEAD, a deferral to a record that is not open, a tier too
+  shallow for the release, and a commit after `--read` no reviewer read.
+  Nothing was written.
+- **2** — a malformed return, a return for a gate the workflow does not
+  require, HEAD not an untagged roll, a `--read` or `--fix` that is not a full
+  sha on HEAD's first-parent line, a `--fix <gate>=` naming a gate not written,
+  or a repository that cannot be read.
+  Nothing was written.
 
 ### Running the passes ahead of the cut
 
@@ -1873,6 +1964,11 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd launch receipts`.
   - What usually follows:
     - `abcd launch --dry-run`, to preview the rest of the release gates.
+- `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]`
+  - Reads `--return-json`, the reviewer return, at schema_version 1; `"${CLAUDE_PLUGIN_ROOT}/abcd" explain launch receipts write --input return-json` prints its shape.
+  - An example call is `abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run`.
+  - What usually follows:
+    - `abcd launch receipts`, once the receipts are committed, to run the release job's receipt gate.
 - `abcd launch reland [<pull request>] [--assisted-by <Vendor>:<model-version>] [flags]`
   - An example call is `abcd launch reland 1618`.
   - What usually follows:

@@ -208,20 +208,45 @@ func TestEveryBreakingChangeInTheDigestHasAnAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range d.Releases {
-		for _, e := range r.Entries {
-			if !e.NeedsAction() {
+		for _, g := range ActionGaps(r) {
+			if g.Missing {
+				t.Errorf("%s: no action in act.go for the breaking entry citing %s: %.80s", g.Release, g.Key, g.Line)
 				continue
 			}
-			key := entryKey(e)
-			a, ok := acts[key]
-			if !ok {
-				t.Errorf("%s: no action in act.go for the breaking entry citing %s: %.80s", r.Tag, key, e.Line)
-				continue
-			}
-			if a.what == "" || a.do == "" || a.clean == "" || strings.Count(a.do, "%s") > 1 || ((a.probe != nil || a.match != nil) && strings.Count(a.do, "%s") != 1) || (a.probe != nil && a.match != nil) {
-				t.Errorf("%s: the action for %s is incomplete: %+v", r.Tag, key, a)
-			}
+			t.Errorf("%s: the action for %s is incomplete: %+v", g.Release, g.Key, acts[g.Key])
 		}
+	}
+}
+
+// TestActionGapsNamesABreakingEntryWithNoAction: the check the release cut
+// shares with the test above names a breaking entry the table holds no action
+// for, passes one it holds and every entry that is not breaking, and names an
+// action that is incomplete.
+func TestActionGapsNamesABreakingEntryWithNoAction(t *testing.T) {
+	breaking := func(ids ...string) releasedigest.Entry {
+		e := releasedigest.Entry{Line: "a break."}
+		for _, id := range ids {
+			e.Records = append(e.Records, releasedigest.Record{ID: id, Impact: releasedigest.ImpactBreaking})
+		}
+		return e
+	}
+	r := releasedigest.Release{Tag: "v9.0.0", Entries: []releasedigest.Entry{
+		breaking("itd-2610030814013772"),
+		{Line: "a fix.", Records: []releasedigest.Record{{ID: "iss-1", Impact: releasedigest.ImpactFix}}},
+		breaking("itd-9", "iss-8"),
+	}}
+	got := ActionGaps(r)
+	if len(got) != 1 || got[0] != (ActionGap{Release: "v9.0.0", Key: "iss-8,itd-9", Line: "a break.", Missing: true}) {
+		t.Fatalf("gaps = %+v", got)
+	}
+	acts["iss-7"] = act{what: "x", do: "fix %s", clean: "y"}
+	t.Cleanup(func() { delete(acts, "iss-7") })
+	if got := ActionGaps(releasedigest.Release{Tag: "v9.0.0", Entries: []releasedigest.Entry{breaking("iss-7")}}); len(got) != 0 {
+		t.Fatalf("an action with no check and one place reads as a gap: %+v", got)
+	}
+	acts["iss-7"] = act{what: "x", do: "fix it", clean: "y", match: func(string) bool { return false }}
+	if got := ActionGaps(releasedigest.Release{Tag: "v9.0.0", Entries: []releasedigest.Entry{breaking("iss-7")}}); len(got) != 1 || got[0].Missing {
+		t.Fatalf("a check whose action names no place is not named incomplete: %+v", got)
 	}
 }
 

@@ -184,6 +184,10 @@
           "type": "bool"
         },
         {
+          "name": "narrow-sequence",
+          "type": "string"
+        },
+        {
           "name": "preflight-state",
           "type": "string"
         },

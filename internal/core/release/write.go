@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/intent"
+	"github.com/intentdriven/abcd/internal/core/releasedigest"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -188,7 +189,10 @@ type cutPlan struct {
 	// when the repository declares no digest.
 	digest    []byte
 	digestRel string
-	undo      UndoPlan
+	// digestRelease is the release digest appends, which the update-news
+	// check reads (checkNewsActions).
+	digestRelease releasedigest.Release
+	undo          UndoPlan
 }
 
 // planPage reads the outgoing page and decides the archive move. It is called

@@ -156,3 +156,38 @@ func TestReceiptsProtocolSaysTheReleasePublishesFromTheTaggedMerge(t *testing.T)
 		}
 	}
 }
+
+// TestReceiptsProtocolWritesTheReceiptsWithAbcd is iss-2612130843500460: the
+// cut no longer writes a receipt by hand. It keeps each reviewer's return,
+// and after the roll `abcd launch receipts write` writes the receipts for the
+// content commit, computing what the cut used to compute with shasum.
+func TestReceiptsProtocolWritesTheReceiptsWithAbcd(t *testing.T) {
+	root := t.TempDir()
+	writeWorkflow(t, root, "jobs:\n  verify:\n    steps:\n      - run: |\n"+
+		"          go run ./cmd/record-lint --release-gate \"$content\" \\\n"+
+		"            --require-gate docs-currency-reviewer\n")
+	p, err := release.ReceiptsProtocolFor(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roll, write := -1, -1
+	for i, s := range p.Steps {
+		switch {
+		case strings.HasPrefix(s, "Ingest the"):
+			roll = i
+		case strings.Contains(s, "abcd launch receipts write --return-json"):
+			write = i
+		}
+		if strings.Contains(s, "Record each PROMOTE receipt") {
+			t.Errorf("a step still has the cut record a receipt by hand:\n%s", s)
+		}
+	}
+	if roll < 0 || write < 0 || write < roll {
+		t.Fatalf("want the roll, then the write; got roll %d, write %d in:\n%s", roll, write, strings.Join(p.Steps, "\n"))
+	}
+	for _, want := range []string{"--read <sha>", "--fix <sha>", "--dry-run", "carriedFrom"} {
+		if !strings.Contains(p.Steps[write], want) {
+			t.Errorf("the write step must carry %q:\n%s", want, p.Steps[write])
+		}
+	}
+}

@@ -1860,11 +1860,22 @@ template, a remote updated or shown). The comparison's own reads never
 compare themselves, whatever the settings they read hold.
 On a difference the command is not run and fails naming the key (with the lane
 worktree, for a key set at a lane's own scope) or the file; its remedy gives
-the git command that shows where each is set. A difference at a pass of the
-loop ends the drive, and so does a read there that gives no answer: the drive
-reads what it holds only as it starts, so a change of yours to a watched
-setting while a drive runs (a new credential helper, an editor, an include)
-ends it too. Look at the change and start it again. When a drive ends that way
+the git command that shows where each is set. At each pass of the loop a
+difference that is only hooks entries now standing as `origin`'s tip holds
+them is taken in: your own `git pull` of the default branch's reviewed hooks,
+in this checkout or in the main checkout whose hooks a linked worktree runs,
+neither ends the drive nor stops a lane. The drive asks `origin` for the tip,
+proves each changed entry byte for byte against it, holds the new hooks from
+then on, and brings every run it holds up to them, as it does each run's
+recorded configuration when it starts. The ask, and the fetch of a tip it
+does not hold yet, run with the hooks off, and only once every watched setting
+and the files they name read as they did. The tip must carry the checkout
+forward, and a hook removed is never taken in. Any other difference (a change
+of yours to a watched setting, such as a new credential helper, an editor or
+an include, or a hook that is not the tip's) keeps the drive waiting with no
+git step taken. It says what changed, and looks again each round until you
+put it back (or land a hooks change through the default branch), or until the
+drive ends. A read there that gives no answer ends the drive. When a drive ends that way
 it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
 copy, an `abcd implement status` call in this copy for a lane short of its pull
@@ -2136,7 +2147,7 @@ too, and the check never fails for either. It reads the memory pressure too
 
 `make preflight` gates itself: it waits at `implement load --wait` once, as one
 whole run, before any of its stages (a records-only change takes a shorter
-rule that waits at no gate), so run it plain, with no wrapper and no
+rule whose tests wait only at the narrow gate), so run it plain, with no wrapper and no
 waiter loop of your own. Beside that wait it runs `make precheck`'s audit
 tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
@@ -2502,7 +2513,7 @@ The command is `go` by that exact name, with no shell in between: `go test` (or 
 -C <dir> test`), at most three packages named outright (`./internal/foo`, `.`, or a
 path that still holds a slash once cleaned, never a `...` wildcard or a bare word
 such as `all`), and no flag but `-v`, `-short`, `-failfast`, `-json`, `-trimpath`,
-`-run`, `-skip`, `-timeout` and `-count=1`. Three is a change's usual reach: its package,
+`-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. Three is a change's usual reach: its package,
 the caller that exercises it and the surface over that. Everything else is a whole
 run: `make`, `sh -c`, a wildcard, a repeat count, and `-race`, whatever its size, so
 race runs stay where the rule that keeps race stages apart can see them. A mark on
@@ -2525,6 +2536,13 @@ narrow run for 30 seconds (its hold, `~/.abcd.noindex/load-wait-narrow.json`) an
 your account's last whole run or race stage for two minutes, each long enough for
 the load to show the run before; and by its own room. It takes no last look, so
 across accounts two opening in one moment can pass the room by one for those runs.
+One caller running narrow runs one after another can pass `--narrow-sequence=<token>`,
+16 to 64 lowercase hex characters it draws for that sequence alone: the 30-second hold
+the run before took under the same token does not shut the next, the sequence's runs
+stand aside for an overdue whole run for five minutes in all rather than each in
+turn, and the load, memory and the room still decide every admission; every other
+waiter still waits the hold out. `make precheck`'s runs wait this way, its eval lanes'
+and its audit lines under one token it draws once.
 
 Its room is `load.narrow_runs` in `~/.abcd.noindex/config.json` under the process's
 home, as `load.preflights` is, a whole number from 1 to 32, read through the same

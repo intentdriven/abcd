@@ -48,8 +48,23 @@ type Step struct {
 	Folder string `json:"dir,omitempty"`
 	// Argv is the host command, nil when the host's help showed no update
 	// command that takes a scope, and the step is said in Words alone.
-	Argv  []string `json:"argv,omitempty"`
-	Words string   `json:"words"`
+	Argv []string `json:"argv,omitempty"`
+	// Refresh is the host command that refreshes the host's copy of the
+	// step's marketplace, run before Argv; set with Argv for a copy from
+	// abcd's own marketplace. Without it the host's update reads a stale
+	// copy of the catalogue and calls the stale release the latest
+	// (iss-2612131308578377).
+	Refresh []string `json:"refresh,omitempty"`
+	Words   string   `json:"words"`
+}
+
+// RefreshCommand renders the step's marketplace refresh for a person, "" when
+// it has none.
+func (s Step) RefreshCommand() string {
+	if len(s.Refresh) == 0 || len(s.Argv) == 0 {
+		return ""
+	}
+	return strings.Join(s.Refresh, " ")
 }
 
 // Command renders the step's command for a person, "" when it has none.
@@ -93,6 +108,8 @@ func stepFor(c Copy, target string, help HostHelp) Step {
 	}
 	if help.Scoped && c.PluginID == MarketplaceID {
 		s.Argv = []string{HostCommand, "plugin", "update", c.PluginID, "--scope", c.Scope}
+		_, marketplace, _ := strings.Cut(c.PluginID, "@")
+		s.Refresh = []string{HostCommand, "plugin", "marketplace", "update", marketplace}
 	}
 	s.Words = "update the abcd plugin at " + c.Scope + " scope with the host's plugin manager, then start a new session to load it"
 	if c.PluginID != MarketplaceID {
@@ -105,7 +122,8 @@ func stepFor(c Copy, target string, help HostHelp) Step {
 }
 
 // copyStep is the step that mends one copy, as the list prints it: the host's
-// command for a plugin copy that differs (words where its help shows none),
+// command for a plugin copy that differs, after its marketplace refresh for a
+// copy from abcd's marketplace (words where its help shows none),
 // `abcd update` for the binary on the command path, and "" for every other
 // copy, a build from source and a root differing only from itself among them.
 func copyStep(c Copy, help HostHelp) string {
@@ -116,6 +134,11 @@ func copyStep(c Copy, help HostHelp) string {
 	case c.Kind.Plugin():
 		s := stepFor(c, "", help)
 		if cmd := s.Command(); cmd != "" {
+			// The host's copy of abcd's marketplace is refreshed first, as
+			// abcd update runs it (iss-2612131308578377).
+			if r := s.RefreshCommand(); r != "" {
+				return r + ", then " + cmd
+			}
 			return cmd
 		}
 		return s.Words
@@ -194,12 +217,27 @@ type Applied struct {
 // reads the copies again through read. A step said in words is not run. run
 // is the front door's: it attaches the person's terminal, so the host can ask
 // what it asks, and passes the host no yes of its own. A failed run does not
-// stop the next.
+// stop the next. A step's marketplace refresh runs first, once for each
+// marketplace, as a step of its own with the step's scope and no folder; a
+// step whose refresh failed is not run, and says why.
 func Apply(steps []Step, run func(Step) error, read func() Inventory) Applied {
 	var out Applied
+	refreshed := map[string]error{}
 	for _, s := range steps {
 		r := Ran{Step: s}
 		if len(s.Argv) > 0 {
+			if cmd := s.RefreshCommand(); cmd != "" {
+				err, done := refreshed[cmd]
+				if !done {
+					err = run(Step{Scope: s.Scope, PluginID: s.PluginID, To: s.To, Argv: s.Refresh, Words: "refresh the host's copy of the marketplace"})
+					refreshed[cmd] = err
+				}
+				if err != nil {
+					r.Err = "the host could not refresh its copy of abcd's marketplace, so the plugin update was not run: " + err.Error()
+					out.Ran = append(out.Ran, r)
+					continue
+				}
+			}
 			r.Ran = true
 			if err := run(s); err != nil {
 				r.Err = err.Error()

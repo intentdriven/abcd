@@ -98,8 +98,15 @@ import (
 // Blocks raised to 78 when the Notification hook's shim landed
 // (hooks/notification.sh, iss-2611290852012305): the same launcher, whose
 // command line and file whole block as every other shim's do.
+//
+// Raised to 80 when make precheck's eval lanes came to wait at the narrow load
+// gate (iss-2612131723222298): the smoke and evals-cold-reading recipes start
+// `$(PRECHECK_GATE) go test …`, which read as shell is a command whose program
+// is a substitution's output, blocked as program-name-unknown the way
+// `$(call pinned_gofmt,check)` already is. Make expands it to nothing or to
+// cmd/precheck-audits -gated before any shell sees the line.
 const (
-	maxSweepBlocks = 78
+	maxSweepBlocks = 80
 	maxSweepWarns  = 16
 )
 

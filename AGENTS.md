@@ -145,10 +145,9 @@ Run from the repo root.
 ```bash
 make preflight      # the pre-push gate: all the Definition of done lists;
                     # precheck's audits run beside it
-make precheck       # minutes, no queue: preflight's gates, build, vet, the
-                    # record, page and agent audit packages, and the audit
-                    # tests of the rest; no unit or race stage. Run it before
-                    # queuing a preflight
+make precheck       # no queue, its tests at the narrow gate: preflight's
+                    # gates, build, vet, the audit tests; no unit or race
+                    # stage. Run it before queuing a preflight
 make build          # cross-compiles bin/abcd-<goos>-<arch> (there is no plain bin/abcd)
 make fmt-check      # format gate, run through the go.mod toolchain's gofmt
 make fmt            # rewrite what fmt-check names, with that same gofmt
@@ -357,7 +356,7 @@ with `*CONCURRENCY` to force it).
   under `-timeout $(EVAL_TIMEOUT)`, 20m by default.
 - **A lane of `abcd drain --drive` has a shorter definition of done**: its
   harness ends each command after about ten minutes, and the drive runs `make
-  preflight` itself before landing. A lane runs `make precheck`, then
+  preflight` itself before landing. A lane runs `make precheck-gates`, then
   `scripts/abcd.sh implement load --wait --narrow --timeout 2m -- go test
   -trimpath -count=1 -timeout 7m` on up to three changed packages,
   `-run` on the changed tests in `claim`, `implement/loop` and `surface/cli`.

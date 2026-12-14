@@ -76,7 +76,9 @@ or verified, which `abcd update` records too. A release older than that mark is
 not installed: not a cached copy, and not a latest release that has fallen back
 below it because the newer one was withdrawn. Going back is your choice, made by
 naming the tag, `abcd update <tag>`, which installs that release and records it
-as the newest. A mismatch, a manifest that doesn't
+as the newest. The plugin stays where it is on a way back: the harness's plugin
+update installs only the release the plugin catalogue names, so `abcd update`
+runs none, and says so for each plugin copy below the release you named. A mismatch, a manifest that doesn't
 list the platform, or a platform outside the released matrix (darwin and linux
 on amd64 and arm64) installs nothing and says why in plain language. A plugin
 root that already holds the binary costs one file test and no network.
@@ -239,6 +241,27 @@ installs it; `abcd update` says `Updated to <new>`, with the release it
 replaced on the line beneath. If the new
 release was installed by a hook that shows no output, the next session start
 prints that line instead, once.
+
+A release is published before the plugin catalogue names it: the catalogue is
+moved to the new release by a change of its own, shortly after. Until it is,
+`abcd update` and `abcd update --check` say `Held: <release> is out, but its
+plugin catalogue is not yet`, name the release the catalogue still points at,
+and install nothing, so `abcd update` never leaves the binary and the plugin on
+different releases. A binary that already stands at the release (a drive's own
+update, the install script or the one-time PATH setup can put it there) is reported
+up to date, and its plugin copies wait the same way: no plugin update runs until
+the catalogue has moved. Run `abcd update` again once it has. A release you
+name that the catalogue has already moved past is installed, but no plugin
+update runs for it, since it would install the catalogue's newer release: the
+receipt says each plugin copy stays where it is.
+
+When `abcd update` levels a plugin copy from abcd's marketplace, it first has
+the harness refresh its own copy of that marketplace, with the harness's
+marketplace update command, and only then runs its plugin update: the plugin
+update reads that local copy, and a stale one would report the previous release
+as the latest beside abcd's own receipt. Both commands are named before the one
+question, and `--yes` runs both. If the refresh fails, abcd says so and leaves
+the plugin copy as it is.
 
 The agent's first reply in that session then says what the update changed:
 one line per release this computer has not been shown, naming how many
@@ -973,7 +996,7 @@ and reports it the same way.
 
 ```bash
 make preflight   # the pre-push gate: it waits its turn at the load gate
-                 # (a records-only change waits at no gate),
+                 # (a records-only change waits only at the narrow gate),
                  # then runs the load check (load-check, a
                  # warning, never a failure), then fmt-check, lint-reviews,
                  # lint-issues, record-lint, issue-drift,

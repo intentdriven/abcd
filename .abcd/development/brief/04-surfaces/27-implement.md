@@ -287,7 +287,7 @@ it exits 0 on every status: it never
 waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
 concurrent sessions gate a preflight or a race run with, and `make preflight`
 waits at it once, as one whole run (a records-only change takes a shorter
-rule that waits at no gate), running `make precheck`'s audit tests beside that
+rule whose tests wait only at the narrow gate), running `make precheck`'s audit tests beside that
 wait as narrow runs, the first whose tests fail stopping the run with no receipt
 (iss-2611232155447855): it blocks until the one-minute load is
 below the wait limit, no other `go test -race` run is live, no other
@@ -516,7 +516,7 @@ abcd built before the mark reads a marked waiter as a waiter like any other. The
 command is go by that exact name with no shell in between, a gated `go test`, `go -C
 <dir>` allowed: at most three packages named outright, judged cleaned as go cleans
 them, no wildcard or bare word, and no flag beyond `-v`, `-short`, `-failfast`,
-`-json`, `-trimpath`, `-run`, `-skip`, `-timeout` and `-count=1`. The reading fails closed, so its
+`-json`, `-trimpath`, `-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. The reading fails closed, so its
 one mistake is a slower wait: `make`, a shell, a wildcard and `-race` are whole runs,
 the last so race runs stay where the rule keeping race stages apart can see them, and
 so is the same command unmarked.
@@ -1168,6 +1168,7 @@ Sub-verbs: `abcd implement load limit`.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |

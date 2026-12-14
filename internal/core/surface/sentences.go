@@ -386,6 +386,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
 	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +
 		"Writes only what --carry moves; refuses with exit 1 where the release job would.",
+	"abcd launch receipts write": "Write each required gate's receipt for the roll from its reviewer's return: " +
+		"Writes one receipt per gate; refuses with exit 1 where the release gate would.",
 	"abcd launch reland": "Reland a bot's dependency bump as your own commit, or list those waiting: " +
 		"Writes one local branch, pushing nothing; refuses a bump outside the bound.",
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +

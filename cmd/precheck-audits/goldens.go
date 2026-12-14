@@ -166,7 +166,7 @@ func selectGoldens(root string, skip, long []string) (selection, string, error) 
 	if err != nil {
 		return selection{}, "", err
 	}
-	got := selection{byPackage: map[string][]string{}}
+	got := selection{byPackage: map[string][]string{}, whole: map[string]bool{}}
 	pkgs, note := changedPackages(root, dirs)
 	for _, dir := range pkgs {
 		pkg, err := packagePath(root, dir)
@@ -178,6 +178,7 @@ func selectGoldens(root string, skip, long []string) (selection, string, error) 
 			names, err = goldenTests(dirs[dir])
 		} else {
 			names, err = allTests(dirs[dir])
+			got.whole[pkg] = true
 		}
 		if err != nil {
 			return selection{}, "", err
@@ -234,5 +235,6 @@ func precheckSelection(root string, skip, long []string) (selection, string, err
 	}
 	audits.names = slices.Compact(slices.Sorted(slices.Values(append(audits.names, goldens.names...))))
 	slices.Sort(audits.packages)
+	audits.whole = goldens.whole
 	return audits, note, nil
 }

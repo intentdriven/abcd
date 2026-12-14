@@ -19,6 +19,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -28,6 +29,40 @@ import (
 // refuses BEFORE anything network-capable exists and that no other verb ever
 // constructs it (the adr-38 seam extended to the update verb, spc-32 AC8).
 var newUpdater = func() updater { return update.NewGitHubUpdater() }
+
+// catalogueHold reads the host plugin catalogues abcd publishes to and says
+// why a release is not offered yet, or nil when every one names it
+// (iss-2612131157019899). A variable so tests stand in for the network.
+var catalogueHold = update.CatalogueHold
+
+// holdFor is the catalogue's hold on tag, with its remedy naming the next
+// step for tgt's install shape, after done, what the run left undone ("" for
+// a run that does nothing by its nature, as --check); nil when nothing holds.
+// The way back by a named release is offered only to a shape abcd update
+// swaps.
+func holdFor(tag string, named bool, tgt ahoy.UpdateTarget, done string) *update.Hold {
+	h := catalogueHold(tag, named)
+	if h != nil {
+		h.SetRemedy(update.NextStep(tgt), done, update.Plan(tgt) == nil)
+	}
+	return h
+}
+
+// levelHold is the hold over levelling the plugin copies by steps: read only
+// when a step levels a copy from abcd's marketplace, by a host command or in
+// words that send the person to the host's update, nil otherwise or when
+// nothing holds.
+func levelHold(steps []copies.Step, hold func() *update.Hold) *update.Hold {
+	if hold == nil {
+		return nil
+	}
+	for _, s := range steps {
+		if s.PluginID == copies.MarketplaceID {
+			return hold()
+		}
+	}
+	return nil
+}
 
 // ahoyReleaseProvenance is the build-provenance check `ahoy install` hands
 // core for promoting the plugin's cached release binary to the PATH copy
@@ -86,6 +121,10 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"(" + abcdhome.Display("release-mark") + "). A bare update whose latest release is older\n" +
 			"than that is refused, since the newer one may have been withdrawn; naming\n" +
 			"the older tag installs it and records it, which is the one way back.\n\n" +
+			"A release is offered only once every host plugin catalogue abcd publishes\n" +
+			"to, read from the release repository's default branch, names its plugin\n" +
+			"archive and checksum; until then the run is held: it installs nothing,\n" +
+			"says what it waits on, and exits 0. --check reports the same hold.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
@@ -100,6 +139,16 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"yes (asked at a terminal, or --yes), with the terminal attached and no yes\n" +
 			"of abcd's own passed to the host; the host's record is then read again\n" +
 			"and each copy drawn as it stands. Without a yes the command is printed.\n" +
+			"For a copy from abcd's marketplace the host's own marketplace update runs\n" +
+			"first, once, so the host reads the catalogue as it stands; if it fails,\n" +
+			"that copy is left as it is and the receipt says why. Before a copy from\n" +
+			"abcd's marketplace is levelled, by a host command or in words, for a binary\n" +
+			"already at the release or for a named release, the plugin catalogue is\n" +
+			"read: while it does not name the release, no host command runs and the\n" +
+			"hold is drawn instead. The host's plugin update installs only the release\n" +
+			"the catalogue names, so for a way back, or a named release the catalogue\n" +
+			"has moved past, no host command is planned: each copy from abcd's\n" +
+			"marketplace is drawn in words, staying where it is.\n" +
 			"A project-scope copy is named with the command that removes it, never run.",
 		Args: updateArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -178,7 +227,26 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			case !settled:
 				res.head.name(installedVersion(rep))
 			}
+			// A release older than the one installed is a way back: its swap
+			// reads no catalogue (dcn-2612131251364772), and the host's plugin
+			// update cannot take a copy to it, since it installs only the
+			// release the catalogue names, so no host step is planned
+			// (dcn-2612131417099703).
+			back := requested != "" && rep.OldVersion != "" && ahoy.ReleaseOlder(tag, rep.OldVersion)
 			if !settled {
+				// A release is offered only once every host plugin catalogue
+				// abcd publishes to names it, a named one too: until then the
+				// host's plugin update installs the previous release, and the
+				// binary and the plugin would part. Held installs nothing and
+				// exits 0, as an up-to-date run does (iss-2612131157019899).
+				if !back {
+					if h := holdFor(tag, requested != "", tgt, "nothing was installed"); h != nil {
+						rep.Action, rep.Hold = update.ActionHeld, h
+						res.Report = rep
+						renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
+						return nil
+					}
+				}
 				// Name both versions before acting. On a TTY the bare form
 				// asks; an explicit tag was already the user's own naming.
 				if requested == "" && !yes && isTTY(os.Stdin) && isTTY(os.Stderr) {
@@ -227,8 +295,22 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			}
 			// The plugin copies are levelled to the release the binary now
 			// stands at (dcn-2612041806159538), each by the host's own command.
+			// A binary already at the release (a drive's own update,
+			// install.sh or ahoy install put it there) has not been held, and
+			// a named release may be one the catalogue is ahead of, which the
+			// host cannot take a copy to (dcn-2612131417099703), so for them
+			// the catalogue is read, unnamed, before a copy from abcd's
+			// marketplace is levelled, by a host command or in words, and
+			// only then (levelHold); a bare swap was held already, and read
+			// it moments ago. A way back plans no host step.
 			if rep.Action == update.ActionSwapped || rep.Action == update.ActionCurrent {
-				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head)
+				var hold func() *update.Hold
+				if !back && (rep.Action == update.ActionCurrent || requested != "") {
+					hold = func() *update.Hold {
+						return holdFor(tag, false, tgt, "no plugin copy was levelled")
+					}
+				}
+				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold, back)
 			}
 			renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
 			return nil
@@ -439,6 +521,8 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 				fmt.Fprintf(w, "%s%s Refused: %s\n", updateMargin, st.red("✗"), st.bold(termsafe.SanitizeLine(rep.Refusal.Shape)))
 				fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, rep.Refusal.Detail)))
 			}
+		case update.ActionHeld:
+			drawHold(w, st, wf, rep.Hold)
 		}
 		if len(rep.EnvIgnored) > 0 {
 			fmt.Fprintln(w, updateIndent+st.grey("ignored from the environment: "+wholeField(wf, strings.Join(rep.EnvIgnored, ", "))))
@@ -463,8 +547,27 @@ func renderUpdateResult(w io.Writer, asJSON bool, res updateResult) {
 			fmt.Fprintln(w)
 			updatePlain(w, termsafe.SanitizeLine(rep.Refusal.Remedy))
 		}
+		if rep.Action == update.ActionHeld && rep.Hold != nil {
+			fmt.Fprintln(w)
+			updatePlain(w, termsafe.SanitizeLine(rep.Hold.Remedy))
+		}
+		if res.Copies != nil && res.Copies.Hold != nil {
+			fmt.Fprintln(w)
+			updatePlain(w, termsafe.SanitizeLine(res.Copies.Hold.Remedy))
+		}
 		fmt.Fprintln(w)
 	})
+}
+
+// drawHold draws a held release: what is out and why it is not offered, then
+// what it waits on in grey. The detail carries text read off the catalogue, so
+// it is a field drawn whole on its line, as a refusal's detail is.
+func drawHold(w io.Writer, st updateStyle, wf summary.Frame, h *update.Hold) {
+	if h == nil {
+		return
+	}
+	fmt.Fprintf(w, "%s%s Held: %s\n", updateMargin, st.amber("…"), st.bold(wholeField(wf, h.Summary)))
+	fmt.Fprintln(w, updateIndent+st.grey(wholeField(wf, h.Detail)))
 }
 
 // drivesOnReplaced is every drive still running that started from the file at
@@ -515,6 +618,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	case checkDevBuild:
 		fmt.Fprintf(w, "%s%s Latest: %s\n", updateMargin, st.amber("↑"), st.bold(res.Latest))
 		updateSub(w, st, "this is an unversioned (dev) build, so there is nothing to compare")
+	case checkHeld:
+		drawHold(w, st, summaryFrame(w, false), res.Hold)
 	default:
 		fmt.Fprintf(w, "%s%s Latest release unknown\n", updateMargin, st.red("✗"))
 		updateSub(w, st, strings.TrimPrefix(res.Verdict, "the latest release "))
@@ -524,8 +629,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	// command that levels it; --check runs none of them.
 	if res.state == checkCurrent || res.state == checkBehind {
 		if cwd, err := os.Getwd(); err == nil {
-			if inv, steps := planLevel(cwd, res.Latest); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
-				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv)})
+			if inv, steps := checkLevel(cwd, res); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv), Hold: res.Hold})
 			} else {
 				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}
@@ -547,6 +652,10 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	if res.NextStep != "" {
 		fmt.Fprintln(w)
 		updatePlain(w, termsafe.SanitizeLine(res.NextStep))
+	}
+	if res.Hold != nil {
+		fmt.Fprintln(w)
+		updatePlain(w, termsafe.SanitizeLine(res.Hold.Remedy))
 	}
 	fmt.Fprintln(w)
 	return nil

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "judge_model": "claude-opus-4-8",
+  "tier": "full",
+  "provenance": "A host-run review of the roll, full tier.",
+  "findings": [
+    {"id": "dc-001", "category": "false-claim", "severity": "minor", "where": "docs/guide.md:3", "summary": "The page said the flag is optional; the verb refuses without it.", "disposition": "fixed"}
+  ]
+}

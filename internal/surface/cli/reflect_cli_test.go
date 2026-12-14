@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	corereflect "github.com/intentdriven/abcd/internal/core/reflect"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -367,7 +368,7 @@ func TestLaunchShipSaysOnceThatARetrospectiveIsOwed(t *testing.T) {
 	if code := exitCodeOf(err); code != 0 {
 		t.Fatalf("exit = %d, want 0\n%s", code, out)
 	}
-	line := "A retrospective for v0.4.1 is owed: run /abcd:reflect v0.4.1 when you are ready."
+	line := corereflect.Nudge("v0.4.1")
 	if n := strings.Count(string(out), "retrospective"); n != 1 {
 		t.Errorf("the cut mentions the retrospective %d times, want once:\n%s", n, out)
 	}
@@ -396,7 +397,7 @@ func TestLaunchShipJSONCarriesTheNudge(t *testing.T) {
 	if err := json.Unmarshal(out, &res); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, out)
 	}
-	if res.Owed != "A retrospective for v0.4.1 is owed: run /abcd:reflect v0.4.1 when you are ready." {
+	if res.Owed != corereflect.Nudge("v0.4.1") {
 		t.Errorf("retrospective_owed = %q", res.Owed)
 	}
 }

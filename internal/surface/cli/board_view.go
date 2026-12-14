@@ -114,5 +114,8 @@ func boardRows(st core.StatusInfo, b boardOutput) []board.Row {
 	if r := ciLimitsRow(b.CILimits); r != nil {
 		rows = append(rows, *r)
 	}
+	if r := retrospectivesRow(b.Retrospectives); r != nil {
+		rows = append(rows, *r)
+	}
 	return rows
 }

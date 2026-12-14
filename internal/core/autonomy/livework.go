@@ -19,7 +19,7 @@ import (
 // work is waiting, not stuck (Judge, row 3). What counts as live work is only
 // what abcd can prove from state it owns and the process table: the
 // preflight's whole test run, a full preflight waiting at the load gate or
-// running past it (a records-only preflight waits at no gate and writes no
+// running past it (a records-only preflight waits at no whole-run gate and writes no
 // marker), whose waiter records itself under abcd's home
 // (implement.WholeRunMarker). A marker counts only when its command is the
 // preflight's stages, the commit it recorded when it was written is the

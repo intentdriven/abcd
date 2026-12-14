@@ -1,15 +1,20 @@
 package lint_test
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
-// `make precheck` is the minutes-long pass a lane runs before it queues a
-// preflight (iss-2610230016523625): preflight's gates and the audit tests that
+// `make precheck` is the pass run before queuing a preflight
+// (iss-2610230016523625; a drive lane runs make precheck-gates instead,
+// dcn-2612132142279984): preflight's gates and the audit tests that
 // read the committed tree, without the full unit and race stages. On 2026-10-22 two lanes
 // each lost a preflight slot, queued for over an hour, to a sentence in the
 // build brief that TestSurfaceChapterProseStatesNoShape refuses; the precheck
@@ -31,6 +36,20 @@ func precheckPrereqs(t *testing.T, root string) []string {
 	return nil
 }
 
+// targetPrereqs reads one Makefile target's prerequisites from its rule line.
+func targetPrereqs(t *testing.T, root, target string) []string {
+	t.Helper()
+	for _, line := range strings.Split(readRepoFile(t, root, "Makefile"), "\n") {
+		rest, ok := strings.CutPrefix(line, target+":")
+		if !ok || strings.HasPrefix(strings.TrimSpace(rest), "export ") {
+			continue
+		}
+		return strings.Fields(rest)
+	}
+	t.Fatalf("Makefile declares no `%s:` recipe", target)
+	return nil
+}
+
 // TestPrecheckRunsEveryPreflightGateButTheLoadCheck: a gate preflight gains is
 // a gate precheck runs, so a lane's precheck never passes a tree a preflight
 // will refuse at a gate. The load check alone is left out: it reads the
@@ -43,7 +62,15 @@ func TestPrecheckRunsEveryPreflightGateButTheLoadCheck(t *testing.T) {
 			want = append(want, g)
 		}
 	}
-	got := precheckPrereqs(t, root)
+	// precheck-gates is the one list of precheck's gates, so it stands for them.
+	var got []string
+	for _, g := range precheckPrereqs(t, root) {
+		if g == "precheck-gates" {
+			got = append(got, targetPrereqs(t, root, "precheck-gates")...)
+			continue
+		}
+		got = append(got, g)
+	}
 	slices.Sort(want)
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
@@ -95,20 +122,170 @@ func TestPrecheckAuditPatternCatchesTheLateFailures(t *testing.T) {
 // line fails here rather than leaving a precheck that passes on gates alone.
 func TestPrecheckRunsTheAuditTests(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
-	recipe, ok := makeRecipe(readRepoFile(t, root, "Makefile"), "precheck")
+	makefile := readRepoFile(t, root, "Makefile")
+	recipe, ok := makeRecipe(makefile, "precheck")
 	if !ok {
 		t.Fatal("Makefile declares no `precheck:` recipe")
 	}
+	gates, ok := makeRecipe(makefile, "precheck-gates")
+	if !ok || !slices.Contains(precheckPrereqs(t, root), "precheck-gates") {
+		t.Fatal("precheck does not run precheck-gates, where its build and vet are")
+	}
+	recipe = gates + "\n" + recipe
 	for _, want := range []string{
 		"go build ./...",
 		"go vet ./...",
-		"go test -timeout 20m $(PRECHECK_AUDIT_PACKAGES)",
-		"go test -timeout 20m -run '$(PRECHECK_AUDIT_TESTS)' $(PRECHECK_NAMED_PACKAGES)",
-		"go run ./cmd/precheck-audits -long '$(PRECHECK_LONG_PACKAGES)' $(PRECHECK_AUDIT_PACKAGES) $(PRECHECK_NAMED_PACKAGES)",
+		"go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'",
 	} {
 		if !strings.Contains(recipe, want) {
 			t.Errorf("the precheck recipe does not run %q:\n%s", want, recipe)
 		}
+	}
+}
+
+// precheckGate is the prefix a precheck prerequisite's go test line takes, and
+// gatedPrecheckGate the value precheck gives it: one run through the narrow load
+// gate, by cmd/precheck-audits.
+const (
+	precheckGate      = "$(PRECHECK_GATE) "
+	gatedPrecheckGate = "precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --"
+)
+
+// TestPrecheckRunsNoTestOutsideTheNarrowGate (iss-2612131723222298): every go
+// test make precheck runs, in its own recipe and in each prerequisite's, waits at
+// the load gate's narrow admission. On 13 December several prechecks ran beside a
+// gated preflight with the one-minute load at 238 on sixteen cores, and the gate
+// could only name them. So the recipe runs its tests through cmd/precheck-audits
+// -gated alone, a prerequisite's go test line carries the gate's prefix, which
+// precheck fills, and each such line is one the narrow gate reads as narrow, so it
+// never falls back to a whole run queued behind preflights.
+func TestPrecheckRunsNoTestOutsideTheNarrowGate(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	makefile := readRepoFile(t, root, "Makefile")
+	if !slices.Contains(strings.Split(makefile, "\n"), gatedPrecheckGate) {
+		t.Errorf("the Makefile does not give precheck's prerequisites the narrow gate: no line %q", gatedPrecheckGate)
+	}
+	recipe, ok := makeRecipe(makefile, "precheck")
+	if !ok {
+		t.Fatal("Makefile declares no `precheck:` recipe")
+	}
+	audits := 0
+	for _, l := range strings.Split(recipe, "\n") {
+		l = strings.TrimLeft(strings.TrimSpace(l), "@-")
+		if strings.Contains(l, "go test") {
+			t.Errorf("the precheck recipe runs a go test outside the narrow gate: %s", l)
+		}
+		if strings.HasPrefix(l, "go run ./cmd/precheck-audits") {
+			audits++
+			if !strings.Contains(l, " -gated ") {
+				t.Errorf("the precheck recipe runs cmd/precheck-audits without -gated, so its runs skip the narrow gate: %s", l)
+			}
+		}
+	}
+	if audits == 0 {
+		t.Errorf("the precheck recipe runs no gated test line:\n%s", recipe)
+	}
+	gated := 0
+	for _, target := range precheckPrereqs(t, root) {
+		recipe, ok := makeRecipe(makefile, target)
+		if !ok {
+			continue
+		}
+		for _, l := range strings.Split(recipe, "\n") {
+			l = strings.TrimLeft(strings.TrimSpace(l), "@-")
+			if !strings.Contains(l, "go test") {
+				continue
+			}
+			rest, ok := strings.CutPrefix(l, precheckGate)
+			if !ok {
+				t.Errorf("precheck's prerequisite %s runs a go test outside the narrow gate: %s", target, l)
+				continue
+			}
+			gated++
+			words := strings.Fields(strings.ReplaceAll(rest, "$(EVAL_TIMEOUT)", "20m"))
+			if !machineload.IsNarrowCommand(words) {
+				t.Errorf("precheck's prerequisite %s runs %q, which the narrow gate does not read as narrow, so it would queue behind whole preflights", target, rest)
+			}
+		}
+	}
+	if gated == 0 {
+		t.Error("no prerequisite of precheck runs a gated go test; the parser or the recipes changed shape")
+	}
+}
+
+// TestPrecheckGatesRunNoTest (dcn-2612132002106797): make precheck-gates is
+// what a drive lane runs inside a harness that ends each command after about ten
+// minutes, so it runs precheck's gates, build and vet and no test: no go test
+// and no cmd/precheck-audits, in its recipe or any prerequisite's. It runs on the
+// declared toolchain run alone, as precheck does, and precheck runs it.
+func TestPrecheckGatesRunNoTest(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	makefile := readRepoFile(t, root, "Makefile")
+	if !slices.Contains(precheckPrereqs(t, root), "precheck-gates") {
+		t.Error("make precheck does not run precheck-gates, so its gates are listed twice or not at all")
+	}
+	if !regexp.MustCompile(`(?m)^precheck-gates: export GOTOOLCHAIN := go\$\(GO_TOOLCHAIN_VERSION\)$`).MatchString(makefile) {
+		t.Error("precheck-gates run alone does not run on the toolchain go.mod declares")
+	}
+	for _, target := range append([]string{"precheck-gates"}, targetPrereqs(t, root, "precheck-gates")...) {
+		recipe, ok := makeRecipe(makefile, target)
+		if !ok {
+			t.Errorf("Makefile declares no `%s:` recipe", target)
+			continue
+		}
+		for _, l := range strings.Split(recipe, "\n") {
+			if strings.Contains(l, "go test") || strings.Contains(l, "precheck-audits") || strings.Contains(l, "PRECHECK_GATE") {
+				t.Errorf("precheck-gates runs a test through %s: %s", target, strings.TrimSpace(l))
+			}
+		}
+	}
+}
+
+// TestPrecheckDrawsOneSequenceForAllItsGatedRuns (dcn-2612132002106797): one
+// precheck stands aside for overdue whole runs for five minutes in all, and it
+// starts cmd/precheck-audits -gated once per eval lane and once for its lines,
+// so make draws the token once (simply expanded, never per recipe line) and
+// exports it to all three, in the shape the gate takes.
+func TestPrecheckDrawsOneSequenceForAllItsGatedRuns(t *testing.T) {
+	makefile := readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile")
+	m := regexp.MustCompile(`(?m)^precheck preflight: export ABCD_PRECHECK_SEQUENCE := \$\(shell (.+)\)$`).FindStringSubmatch(makefile)
+	if m == nil {
+		t.Fatal("make precheck draws no one sequence token for its gated runs: no `precheck preflight: export ABCD_PRECHECK_SEQUENCE := $(shell ...)` line")
+	}
+	got, err := exec.Command("/bin/sh", "-c", m[1]).Output()
+	if err != nil {
+		t.Fatalf("the token's draw %q fails: %v", m[1], err)
+	}
+	if !regexp.MustCompile(`^[0-9a-f]{16,64}$`).Match(got) {
+		t.Errorf("the token's draw %q gives %q, not the 16 to 64 lowercase hex digits --narrow-sequence takes", m[1], got)
+	}
+}
+
+// TestTheEvalLanesTakeNoPrefixFromTheEnvironment: PRECHECK_GATE is the command
+// the eval lanes' go test runs under, so outside precheck and the records-only
+// preflight it is the Makefile's empty value whatever the environment holds; an
+// inherited value never becomes a recipe's command.
+func TestTheEvalLanesTakeNoPrefixFromTheEnvironment(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make on PATH")
+	}
+	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe := filepath.Join(t.TempDir(), "probe.mk")
+	if err := os.WriteFile(probe, []byte("gate-probe:\n\t@printf '[%s]\\n' '$(PRECHECK_GATE)'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("make", "--no-print-directory", "-f", "Makefile", "-f", probe, "gate-probe")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "PRECHECK_GATE=inherited-prefix")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("make gate-probe: %v\n%s", err, out)
+	}
+	if got := strings.TrimSpace(string(out)); got != "[]" {
+		t.Errorf("with PRECHECK_GATE in the environment a plain make's eval lanes run under %s, want no prefix", got)
 	}
 }
 

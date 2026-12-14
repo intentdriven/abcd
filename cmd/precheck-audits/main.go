@@ -1,8 +1,10 @@
 // Command precheck-audits runs, in every package `make precheck` does not
-// already cover, the tests that audit the committed tree, so that a lane meets
-// them in minutes rather than most of an hour into a preflight
-// (iss-2611061656036069, iss-2610230048490215). There is no list of tests to
-// keep: a new audit is chosen by what it does.
+// already cover, the tests that audit the committed tree, so that they fail
+// before a preflight is queued, or early in one, rather than most of an hour
+// into it (iss-2611061656036069, iss-2610230048490215). Gated, precheck takes
+// about half an hour on an idle machine (dcn-2612132142279984), so a drive lane
+// runs make precheck-gates and its own packages' narrow tests instead. There is
+// no list of tests to keep: a new audit is chosen by what it does.
 //
 // A test is an audit here by testreuse.Audits: it reaches the repository tree
 // from its package directory, in its own body, in a same-package helper it names
@@ -18,14 +20,12 @@
 // minutes. TestPrecheckRunsEveryAuditNamedTest (coverageGaps) checks the whole
 // of precheck's choice with a wider detector of its own.
 //
-// Usage, from the repository root:
-//
-//	go run ./cmd/precheck-audits ./internal/already/run ./internal/also/run
-//
-// Each argument is a package the recipe runs another way, left out here. It
-// exits with go test's own failure, and 2 when it cannot read a test file, is
-// given something that is not a package path, or finds nothing at all, which
-// would mean the detector stopped working rather than that there are no audits.
+// It runs no go test outside the load gate (iss-2612131723222298): each of its
+// two forms below starts its tests as narrow runs, and a run with neither is
+// refused. It exits with go test's own failure, and 2 when it cannot read a
+// test file, is given something that is not a package path, or finds nothing at
+// all, which would mean the detector stopped working rather than that there are
+// no audits.
 //
 // Beside a command, for make preflight (iss-2611232155447855):
 //
@@ -56,12 +56,26 @@
 // may carry (make preflight exports -trimpath); otherwise the command runs alone
 // and says so.
 //
-// Run alone, it also runs the golden tests of every package the change since
-// the default branch touches (goldens.go, iss-2612052312590004), and every test
-// of each such package outside the ones it is handed and those -long names,
-// the packages whose tests take minutes (iss-2612052215167256):
+// Gated, for make precheck (iss-2612131723222298):
 //
-//	go run ./cmd/precheck-audits -long '<packages>' ./internal/already/run
+//	go run ./cmd/precheck-audits -gated -whole '<packages>' -named '<packages>' -run '<pattern>' -long '<packages>'
+//
+// runs precheck's own test lines as the same narrow runs, one at a time, each
+// waiting at the narrow gate and never behind a whole preflight, with no command
+// beside them. The third line's choice is wider than preflight's: beside the
+// audits, the golden tests of every package the change since the default branch
+// touches (goldens.go, iss-2612052312590004), and every test of each such package
+// outside the lists and those -long names, the packages whose tests take minutes
+// (iss-2612052215167256). The first run whose go test fails stops precheck with
+// that run's exit, and so does a run the gate ends without go test's verdict (it
+// timed out, refused at the disk floor or an unusable setting, or could not
+// start): precheck fails naming the gate rather than skip a test line. So does an
+// effective GOFLAGS no narrow run may carry. And
+//
+//	go run ./cmd/precheck-audits -gated -- go test <flags> <packages>
+//
+// runs one go test the same way, refusing one the narrow gate would not read as
+// narrow: precheck's tagged eval lanes, through the Makefile's PRECHECK_GATE.
 //
 // It is developer tooling, never part of a release.
 package main
@@ -69,6 +83,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -103,6 +119,9 @@ type selection struct {
 	packages []string
 	// byPackage is each selected package's audit tests.
 	byPackage map[string][]string
+	// whole holds each selected package whose every test is chosen, so a run
+	// of it needs no -run and packs with the packages run in full (linesPlan).
+	whole map[string]bool
 }
 
 func main() {
@@ -153,18 +172,22 @@ func lead(args []string) int {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fset := flag.NewFlagSet("precheck-audits", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	whole := fset.String("whole", "", "beside a command: the packages precheck runs in full")
-	named := fset.String("named", "", "beside a command: the packages precheck runs the -run pattern's tests of")
-	pattern := fset.String("run", "", "beside a command: the pattern of the named packages' audit tests")
-	long := fset.String("long", "", "run alone: the packages whose tests take minutes, never run whole for a change")
+	whole := fset.String("whole", "", "beside a command or gated: the packages precheck runs in full")
+	named := fset.String("named", "", "beside a command or gated: the packages precheck runs the -run pattern's tests of")
+	pattern := fset.String("run", "", "beside a command or gated: the pattern of the named packages' audit tests")
+	long := fset.String("long", "", "gated: the packages whose tests take minutes, never run whole for a change")
+	gate := fset.Bool("gated", false, "run precheck's lines, or the one go test after --, at the narrow load gate, one run at a time")
 	if err := fset.Parse(args); err != nil {
 		return 2
 	}
 	rest := fset.Args()
 	dash := slices.Contains(args, "--")
+	if *gate {
+		return runGated(ctx, dash, rest, *whole, *named, *pattern, *long, stdout, stderr)
+	}
 	if dash {
 		if *long != "" {
-			fmt.Fprintln(stderr, "precheck-audits: -long is for a run alone, not beside a command")
+			fmt.Fprintln(stderr, "precheck-audits: -long is for a gated run, not beside a command")
 			return 2
 		}
 		if len(rest) == 0 {
@@ -178,40 +201,43 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return beside(ctx, plan, rest, stdout, stderr, besideOptions{})
 	}
-	if *whole != "" || *named != "" || *pattern != "" {
-		fmt.Fprintln(stderr, "precheck-audits: -whole, -named and -run are for a run beside a command, after --")
-		return 2
-	}
-	for _, arg := range append(slices.Clone(rest), strings.Fields(*long)...) {
-		if !strings.HasPrefix(arg, "./") {
-			fmt.Fprintf(stderr, "precheck-audits: %q is not a package path starting ./\n", arg)
+	// A run of go test outside the narrow gate is what iss-2612131723222298
+	// removed, so there is no ungated way to run precheck's lines.
+	fmt.Fprintln(stderr, "precheck-audits: run with -gated, or beside a command after --; every test it starts waits at the narrow load gate")
+	return 2
+}
+
+// runGated is the -gated mode: precheck's lines from the lists, or the one go
+// test after --, each at the narrow gate (gated).
+func runGated(ctx context.Context, dash bool, rest []string, whole, named, pattern, long string, stdout, stderr io.Writer) int {
+	var plan []auditRun
+	if dash {
+		if whole != "" || named != "" || pattern != "" || long != "" {
+			fmt.Fprintln(stderr, "precheck-audits: -gated -- takes one go test and no lists")
 			return 2
 		}
-	}
-	got, note, err := precheckSelection(".", rest, strings.Fields(*long))
-	if err == nil && len(got.names) == 0 {
-		err = errors.New("found no audit test at all, so the detector has stopped working")
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
-		return 2
-	}
-	if note != "" {
-		fmt.Fprintln(stderr, "precheck-audits: "+note)
-	}
-	fmt.Fprintf(stdout, "precheck-audits: %d audit, golden and changed-package tests in %d packages\n", len(got.names), len(got.packages))
-	goArgs := []string{"test", "-timeout", timeout, "-run", "^(" + strings.Join(got.names, "|") + ")$"}
-	cmd := exec.CommandContext(ctx, "go", append(goArgs, got.packages...)...)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Run(); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() > 0 {
-			return exit.ExitCode()
+		r, err := verbatimRun(rest)
+		if err != nil {
+			fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
+			return 2
 		}
-		fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
-		return 2
+		plan = []auditRun{r}
+	} else {
+		if len(rest) > 0 {
+			fmt.Fprintf(stderr, "precheck-audits: -gated takes its packages through -whole, -named and -long, not %q\n", rest)
+			return 2
+		}
+		p, note, err := precheckPlan(".", strings.Fields(whole), strings.Fields(named), pattern, strings.Fields(long))
+		if err != nil {
+			fmt.Fprintf(stderr, "precheck-audits: %v\n", err)
+			return 2
+		}
+		if note != "" {
+			fmt.Fprintln(stderr, "precheck-audits: "+note)
+		}
+		plan = p
 	}
-	return 0
+	return gated(ctx, plan, stdout, besideOptions{})
 }
 
 // testFiles maps each package directory under root's internal and cmd trees,
@@ -285,6 +311,12 @@ type auditRun struct {
 	packages []string
 	// flags are the effective GOFLAGS, moved onto the command line (narrowed).
 	flags []string
+	// args, when set, are go test's words after `test` as they were handed
+	// (verbatimRun), in place of precheck's -timeout, run and packages.
+	args []string
+	// sequence is the token of the gated sequence the run is one of (gated),
+	// none beside a command.
+	sequence string
 }
 
 // goTest is the run's go test command, its program first, with precheck's own
@@ -295,6 +327,9 @@ type auditRun struct {
 // audits, where precheck's single run names them all, so it reruns.
 func (r auditRun) goTest() []string {
 	cmd := append([]string{"go", "test"}, r.flags...)
+	if r.args != nil {
+		return append(cmd, r.args...)
+	}
 	cmd = append(cmd, "-timeout", timeout)
 	if r.run != "" {
 		cmd = append(cmd, "-run", r.run)
@@ -307,8 +342,49 @@ func (r auditRun) goTest() []string {
 // everywhere else, each run's -run naming its own packages' audits alone.
 // Every run is one the narrow gate reads as narrow, or the plan is refused.
 func preflightPlan(root string, whole, named []string, pattern string) ([]auditRun, error) {
+	return linesPlan(root, whole, named, pattern, func(skip []string) (selection, error) { return selectAudits(root, skip) })
+}
+
+// precheckPlan is make precheck's own lines in narrow runs: preflightPlan's,
+// with the third line's choice widened to the golden tests and the whole quick
+// packages a change touches (precheckSelection), long naming the packages never
+// run whole, and a note when the change could not be read.
+func precheckPlan(root string, whole, named []string, pattern string, long []string) ([]auditRun, string, error) {
+	for _, pkg := range long {
+		if !strings.HasPrefix(pkg, "./") {
+			return nil, "", fmt.Errorf("%q is not a package path starting ./", pkg)
+		}
+	}
+	var note string
+	plan, err := linesPlan(root, whole, named, pattern, func(skip []string) (selection, error) {
+		got, n, err := precheckSelection(root, skip, long)
+		note = n
+		return got, err
+	})
+	return plan, note, err
+}
+
+// verbatimRun is the one go test argv names as a run, refused unless the narrow
+// gate reads it as narrow: one it did not would wait as a whole run, behind
+// every preflight, or run outside the gate.
+func verbatimRun(argv []string) (auditRun, error) {
+	if len(argv) < 3 || argv[0] != "go" || argv[1] != "test" {
+		return auditRun{}, fmt.Errorf("-gated -- takes a go test, not %q", argv)
+	}
+	r := auditRun{args: slices.Clone(argv[2:])}
+	if !machineload.IsNarrowCommand(r.goTest()) {
+		return auditRun{}, fmt.Errorf("the run %v is not one the narrow gate reads as narrow, so it would wait behind whole preflights", r.goTest())
+	}
+	return r, nil
+}
+
+// linesPlan is precheck's three lines in narrow runs, the third line's
+// packages and their tests chosen by choose from everything outside the first
+// two lines' packages. Every run is one the narrow gate reads as narrow, or the
+// plan is refused.
+func linesPlan(root string, whole, named []string, pattern string, choose func(skip []string) (selection, error)) ([]auditRun, error) {
 	if len(whole) == 0 || len(named) == 0 || pattern == "" {
-		return nil, errors.New("beside a command, -whole, -named and -run are each required")
+		return nil, errors.New("-whole, -named and -run are each required")
 	}
 	if _, err := regexp.Compile(pattern); err != nil {
 		return nil, fmt.Errorf("-run is not a pattern go test takes: %w", err)
@@ -318,21 +394,34 @@ func preflightPlan(root string, whole, named []string, pattern string) ([]auditR
 			return nil, fmt.Errorf("%q is not a package path starting ./", pkg)
 		}
 	}
-	got, err := selectAudits(root, append(slices.Clone(whole), named...))
+	got, err := choose(append(slices.Clone(whole), named...))
 	if err == nil && len(got.names) == 0 {
 		err = errors.New("found no audit test at all, so the detector has stopped working")
 	}
 	if err != nil {
 		return nil, err
 	}
+	// A chosen package whose every test runs is run in full beside the whole
+	// packages, packed with them up to the narrow bound; a -run of names, or the
+	// pattern, would choose tests of the packages it was packed with, so each
+	// kind of run packs only with its own kind (dcn-2612131919188280).
+	full := slices.Clone(whole)
+	var byName []string
+	for _, pkg := range got.packages {
+		if got.whole[pkg] {
+			full = append(full, pkg)
+		} else {
+			byName = append(byName, pkg)
+		}
+	}
 	var plan []auditRun
-	for _, group := range chunk(whole) {
+	for _, group := range chunk(full) {
 		plan = append(plan, auditRun{packages: group})
 	}
 	for _, group := range chunk(named) {
 		plan = append(plan, auditRun{run: pattern, packages: group})
 	}
-	for _, group := range chunk(got.packages) {
+	for _, group := range chunk(byName) {
 		var names []string
 		for _, pkg := range group {
 			names = append(names, got.byPackage[pkg]...)
@@ -396,8 +485,11 @@ type besideOptions struct {
 // its own command line, as make preflight's every other Go step does.
 func gateCommand(r auditRun) []string {
 	argv := append([]string{"go", "run"}, buildFlags(r.flags)...)
-	argv = append(argv, "./cmd/abcd", "implement", "load", "--wait", "--narrow", "--timeout", "12h", "--")
-	return append(argv, r.goTest()...)
+	argv = append(argv, "./cmd/abcd", "implement", "load", "--wait", "--narrow", "--timeout", "12h")
+	if r.sequence != "" {
+		argv = append(argv, "--narrow-sequence="+r.sequence)
+	}
+	return append(append(argv, "--"), r.goTest()...)
 }
 
 // buildFlags are the moved flags go run takes as well as go test: a test-only
@@ -612,6 +704,134 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 		}
 		launch()
 	}
+}
+
+// gated runs plan's runs one at a time, each through the narrow gate (o.gate),
+// its output streamed to out, and returns 0 when every run passed. The first
+// run that fails, by go test's verdict or by ending without one (the gate timed
+// out or refused, or the run could not start), is the exit, and the runs after
+// it do not start: precheck fails naming the gate rather than skip a test line
+// (iss-2612131723222298). A GOFLAGS no narrow run may carry refuses the whole
+// plan, since every run would otherwise wait as a whole run.
+func gated(ctx context.Context, plan []auditRun, out io.Writer, o besideOptions) int {
+	if o.gate == nil {
+		o.gate = gateCommand
+	}
+	if o.goFlags == nil {
+		o.goFlags = effectiveGoFlags
+	}
+	if o.env == nil {
+		o.env = os.Environ()
+	}
+	plan, why := narrowed(plan, o.env, o.goFlags)
+	if why != "" {
+		fmt.Fprintf(out, "precheck-audits: FAILED: %s, so no run can wait at the narrow load gate, and none runs outside it\n", why)
+		return 2
+	}
+	// One token for this sequence: the gate lets each run past the settle hold
+	// the run before it took, and no other caller's, while the load, memory and
+	// the narrow limit still decide every admission (dcn-2612131919188280), and
+	// the sequence stands aside for overdue whole runs for five minutes in all
+	// (dcn-2612132002106797). make precheck draws it once for its three
+	// commands, the eval lanes' and its lines', so one precheck is one sequence.
+	sequence, err := sequenceFor(o.env)
+	if err != nil {
+		fmt.Fprintf(out, "precheck-audits: FAILED: %v\n", err)
+		return 2
+	}
+	fmt.Fprintf(out, "precheck-audits: %d runs at the narrow load gate, %d at a time; the first that fails or that the gate does not run stops precheck\n", len(plan), workers)
+	for i, r := range plan {
+		r.sequence = sequence
+		argv := o.gate(r)
+		var buf lockedBuffer
+		w := io.MultiWriter(out, &buf)
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		// Its GOFLAGS are on its command line (narrowed).
+		cmd.Env = withGoFlags(withoutClock(o.env), "")
+		cmd.Stdout, cmd.Stderr = w, w
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+		cmd.WaitDelay = grace
+		code := exitCode(cmd.Run())
+		if ctx.Err() != nil {
+			fmt.Fprintln(out, "precheck-audits: interrupted; precheck stops")
+			return 130
+		}
+		line := strings.Join(r.goTest(), " ")
+		if code != 0 && failed.MatchString(buf.String()) {
+			fmt.Fprintf(out, "precheck-audits: FAILED: %s\n", line)
+			return code
+		}
+		if code != 0 {
+			fmt.Fprintf(out, "precheck-audits: FAILED: the narrow load gate did not run %s: it ended (exit %d) without go test's verdict, for the reason above; precheck fails rather than skip a test line\n", line, code)
+			return code
+		}
+		fmt.Fprintf(out, "precheck-audits: passed %d of %d: %s\n", i+1, len(plan), line)
+	}
+	return 0
+}
+
+// precheckSequenceEnv names the token make precheck draws once and exports to
+// each of its gated commands (the Makefile's ABCD_PRECHECK_SEQUENCE line).
+const precheckSequenceEnv = "ABCD_PRECHECK_SEQUENCE"
+
+// sequenceShape is the token's shape, the one implement load --narrow-sequence
+// takes.
+var sequenceShape = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
+
+// sequenceFor is the gated sequence's token: make's, from env, when it set one,
+// so every command of one precheck shares it, or a fresh one when the variable
+// is absent. A set token not of the gate's shape is an error, never quietly
+// replaced, and so is a set but empty one: make exports the variable whatever
+// its draw printed, so empty is a draw that failed.
+func sequenceFor(env []string) (string, error) {
+	token, set := "", false
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, precheckSequenceEnv+"="); ok {
+			token, set = v, true
+		}
+	}
+	if set && token == "" {
+		return "", fmt.Errorf("%s is set but empty: make's draw of the precheck's sequence printed nothing, so no run can share it", precheckSequenceEnv)
+	}
+	if !set {
+		t, err := sequenceToken()
+		if err != nil {
+			return "", fmt.Errorf("no sequence token could be drawn: %v", err)
+		}
+		return t, nil
+	}
+	if !sequenceShape.MatchString(token) {
+		return "", fmt.Errorf("%s is %q, not 16 to 64 lowercase hex digits, so no run can share the precheck's sequence", precheckSequenceEnv, token)
+	}
+	return token, nil
+}
+
+// sequenceToken is a fresh random token for one gated sequence, the shape
+// abcd implement load --narrow-sequence takes.
+func sequenceToken() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// lockedBuffer is a buffer the run's two output streams may write at once.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // withoutClock is env without make preflight's clock, which no test reads and

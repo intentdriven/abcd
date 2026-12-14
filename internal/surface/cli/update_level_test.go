@@ -19,6 +19,11 @@ import (
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
 
+// hostRan is what a fake host logs when abcd levels the user copy: the
+// host's marketplace refreshed first, then the plugin updated
+// (iss-2612131308578377 names why the refresh comes first).
+const hostRan = "plugin marketplace update abcd-marketplace\nplugin update abcd@abcd-marketplace --scope user"
+
 // refuseHost is the host every test has unless it stands one in.
 func refuseHost(copies.Step, io.Reader, io.Writer) error {
 	return errors.New("a test runs no host unless it stands one in")
@@ -64,8 +69,8 @@ func TestLevelingRunsTheHostsScopedCommand(t *testing.T) {
 	var stderr bytes.Buffer
 	got := applyLevel(cwd, steps, strings.NewReader(""), &stderr, false)
 	args, _ := os.ReadFile(log)
-	if strings.TrimSpace(string(args)) != "plugin update abcd@abcd-marketplace --scope user" {
-		t.Fatalf("the host was run as %q", args)
+	if strings.TrimSpace(string(args)) != hostRan {
+		t.Fatalf("the host was run as %q, want the marketplace refreshed, then the plugin updated", args)
 	}
 	if strings.Contains(string(args), "-y") || strings.Contains(string(args), "accept-command") {
 		t.Fatal("abcd passed the host a yes of its own")
@@ -167,7 +172,7 @@ func TestUpdateLevelsThePluginCopiesOnAYes(t *testing.T) {
 	if !strings.Contains(stderr, "\n  Level the plugin (user) to v0.18.1? [y/N] ") {
 		t.Errorf("no question named the scope and the release:\n%s", stderr)
 	}
-	if host != "plugin update abcd@abcd-marketplace --scope user" {
+	if host != hostRan {
 		t.Errorf("the host was run as %q", host)
 	}
 	for _, want := range []string{"✓ Up to date: v0.18.1", "✓ Plugin, user scope: v0.18.1",
@@ -185,8 +190,8 @@ func TestUpdateWithoutAYesRunsNoHost(t *testing.T) {
 	if host != "" {
 		t.Fatalf("the host ran with no yes: %q", host)
 	}
-	if !strings.Contains(stdout, "↑ Plugin, user scope: v0.17.1") ||
-		!strings.Contains(stdout, "`claude plugin update abcd@abcd-marketplace --scope user`") {
+	if flat := strings.Join(strings.Fields(stdout), " "); !strings.Contains(stdout, "↑ Plugin, user scope: v0.17.1") ||
+		!strings.Contains(flat, "`claude plugin marketplace update abcd-marketplace`, then `claude plugin update abcd@abcd-marketplace --scope user`") {
 		t.Errorf("the copy behind and its command are not drawn:\n%s", stdout)
 	}
 	stdout, _, _ = runUpdateWithCopies(t, false, "", "--json")
@@ -249,15 +254,17 @@ func TestVersionAndCheckNameTheCopies(t *testing.T) {
 	t.Cleanup(func() { newReleaseFetcher = orig; core.Version = prevVersion })
 	var check struct {
 		Level []struct {
-			Scope string   `json:"scope"`
-			Argv  []string `json:"argv"`
+			Scope   string   `json:"scope"`
+			Argv    []string `json:"argv"`
+			Refresh []string `json:"refresh"`
 		} `json:"level"`
 	}
 	if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &check); err != nil {
 		t.Fatal(err)
 	}
 	if len(check.Level) != 1 || check.Level[0].Scope != "user" ||
-		strings.Join(check.Level[0].Argv, " ") != "claude plugin update abcd@abcd-marketplace --scope user" {
+		strings.Join(check.Level[0].Argv, " ") != "claude plugin update abcd@abcd-marketplace --scope user" ||
+		strings.Join(check.Level[0].Refresh, " ") != "claude plugin marketplace update abcd-marketplace" {
 		t.Errorf("update --check --json does not carry the plan: %+v", check.Level)
 	}
 	out = string(runCLI(t, "update", "--check"))
@@ -287,9 +294,10 @@ func TestUpdateSaysWhenEveryCopyAgrees(t *testing.T) {
 // each command it would run, named whole.
 func TestTheQuestionNamesEachCommandFirst(t *testing.T) {
 	_, stderr, _ := runUpdateWithCopies(t, true, "n\n")
+	refreshAt := strings.Index(stderr, "claude plugin marketplace update abcd-marketplace")
 	cmdAt := strings.Index(stderr, "claude plugin update abcd@abcd-marketplace --scope user")
 	askAt := strings.Index(stderr, "[y/N]")
-	if cmdAt < 0 || askAt < 0 || cmdAt > askAt {
+	if refreshAt < 0 || cmdAt < 0 || askAt < 0 || refreshAt > cmdAt || cmdAt > askAt {
 		t.Fatalf("the command is not named before the question:\n%s", stderr)
 	}
 }
@@ -344,10 +352,12 @@ func TestAnOrphanedRootIsSaidSo(t *testing.T) {
 // each host command is printed on stderr before it runs.
 func TestUnderYesEachCommandIsNamedAsItRuns(t *testing.T) {
 	_, stderr, host := runUpdateWithCopies(t, false, "", "--yes")
-	if host != "plugin update abcd@abcd-marketplace --scope user" {
+	if host != hostRan {
 		t.Fatalf("the host was run as %q", host)
 	}
-	if !strings.Contains(stderr, "Running claude plugin update abcd@abcd-marketplace --scope user\n") {
+	refreshAt := strings.Index(stderr, "Running claude plugin marketplace update abcd-marketplace\n")
+	updateAt := strings.Index(stderr, "Running claude plugin update abcd@abcd-marketplace --scope user\n")
+	if refreshAt < 0 || updateAt < 0 || refreshAt > updateAt {
 		t.Fatalf("the command was not named before it ran:\n%s", stderr)
 	}
 }
@@ -434,7 +444,7 @@ func TestUpdateFromHomeLevelsWithAHostUnderIt(t *testing.T) {
 		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
 	}
 	b, _ := os.ReadFile(log)
-	if strings.TrimSpace(string(b)) != "plugin update abcd@abcd-marketplace --scope user" {
+	if strings.TrimSpace(string(b)) != hostRan {
 		t.Fatalf("the host under home was not run to level; it ran %q\nstdout %s\nstderr %s", b, out.String(), errw.String())
 	}
 }
@@ -520,5 +530,44 @@ func TestAFailedHostRunNamesTheHomeAsTilde(t *testing.T) {
 	real, _ := filepath.EvalSymlinks(home)
 	if strings.Contains(msg, home) || (real != "" && strings.Contains(msg, real)) || !strings.Contains(msg, "~/gone") {
 		t.Fatalf("the host's error names the home: %q", msg)
+	}
+}
+
+// TestAFailedMarketplaceRefreshRunsNoPluginUpdate: when the host cannot
+// refresh its copy of abcd's marketplace, abcd says so in its own words and
+// does not run the plugin update, whose own line would otherwise call the
+// stale release the latest (iss-2612131308578377).
+func TestAFailedMarketplaceRefreshRunsNoPluginUpdate(t *testing.T) {
+	repo := hermeticRepo(t)
+	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	noAmbientPluginRoot(t)
+	bin := t.TempDir()
+	log := filepath.Join(t.TempDir(), "args")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + log + "'\ncase \"$*\" in *--help*) exit 0 ;; *marketplace*) echo 'network unreachable' >&2; exit 1 ;; esac\necho 'abcd is already at the latest version (0.17.1)'\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	runHostStep = hostStep
+	t.Cleanup(func() { runHostStep = refuseHost })
+	_ = user
+	cwd, _ := os.Getwd()
+	_, steps := planLevel(cwd, "v0.18.1")
+	var stderr bytes.Buffer
+	got := applyLevel(cwd, steps, strings.NewReader(""), &stderr, false)
+	args, _ := os.ReadFile(log)
+	if strings.Contains(string(args), "plugin update abcd@") {
+		t.Fatalf("the plugin update ran after the refresh failed: %q", args)
+	}
+	if len(got.Ran) != 1 || got.Ran[0].Ran || !strings.Contains(got.Ran[0].Err, "marketplace") {
+		t.Fatalf("ran = %+v, want the step not run, naming the marketplace refresh", got.Ran)
+	}
+	var out bytes.Buffer
+	drawUpdateCopies(&out, updateStyleFor(&out), &updateCopies{Target: "v0.18.1", Steps: steps, Applied: &got})
+	flat := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{"✗ Plugin, user scope: still v0.17.1", "could not refresh", "`claude plugin marketplace update abcd-marketplace`"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("the receipt does not say %q:\n%s", want, out.String())
+		}
 	}
 }

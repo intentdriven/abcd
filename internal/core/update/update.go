@@ -50,6 +50,9 @@ const (
 	ActionSwapped Action = "swapped"
 	ActionCurrent Action = "already-current"
 	ActionRefused Action = "refused"
+	// ActionHeld: the release is out, but a host plugin catalogue abcd publishes
+	// to does not name it yet, so nothing was installed (iss-2612131157019899).
+	ActionHeld Action = "held"
 )
 
 // UpdatedFormat is the one wording of the line a binary swap announces itself
@@ -135,6 +138,8 @@ type Report struct {
 	Action     Action   `json:"action"`
 	EnvIgnored []string `json:"env_ignored,omitempty"`
 	Refusal    *Refusal `json:"refusal,omitempty"`
+	// Hold is why an update was held: set only with ActionHeld.
+	Hold *Hold `json:"hold,omitempty"`
 }
 
 // RemedyPluginUpdate is the way out of every refusal whose cause is a binary
@@ -326,6 +331,7 @@ type Updater struct {
 	origin      string                 // e.g. https://github.com/intentdriven/abcd — no trailing slash
 	assetName   string                 // abcd-<goos>-<arch>
 	dl          *urlguard.Download     // the one download rule, tools' too
+	catalogue   *urlguard.Download     // the catalogue read's own hosts (catalogue.go)
 	latest      vintage.ReleaseFetcher // nil: bare ResolveTag("") refuses
 	envIgnored  []string               // proxy/CA overrides scrubbed at construction, for the receipt
 	provenanceN int                    // how many recent releases to walk to prove a target file
@@ -393,7 +399,7 @@ func buildUpdater(origin string, blocked func(net.IP) bool, assetName string, al
 	if parsed, _ := url.Parse(origin); parsed != nil {
 		hosts = append(hosts, parsed.Host)
 	}
-	return &Updater{
+	u := &Updater{
 		origin:      strings.TrimRight(origin, "/"),
 		assetName:   assetName,
 		dl:          urlguard.NewDownload(blocked, allowHTTP, fetchTimeout, rootCAs, hosts...),
@@ -401,6 +407,8 @@ func buildUpdater(origin string, blocked func(net.IP) bool, assetName string, al
 		envIgnored:  ignored,
 		provenanceN: 12,
 	}
+	catalogueDownload(u, origin)
+	return u
 }
 
 // ResolveTag validates an explicit tag, or resolves `releases/latest` when
