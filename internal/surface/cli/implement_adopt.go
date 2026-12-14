@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 )
 
 // newImplementAdoptCommand builds `implement adopt`: a pull request opened
@@ -42,7 +43,7 @@ func newImplementAdoptCommand(asJSON *bool) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd implement adopt"
 			if pr <= 0 {
-				return &exitError{Code: 2, Msg: prefix + ": --pr is required: name the pull request that carries the lane's work"}
+				return refused(2, refusal.UsageMissingRequiredFlag, prefix+": --pr is required: name the pull request that carries the lane's work (nothing written)")
 			}
 			root, err := loopRoot()
 			if err != nil {
