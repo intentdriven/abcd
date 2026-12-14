@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestHostHeldShapes: each shape the host holds for a person is found, and
@@ -94,6 +95,27 @@ func TestHostHeldShapes(t *testing.T) {
 		{"git grep for the pid before a brace in double quotes",
 			"git grep -n -F \"$${\" -- .abcd/work/issues/open/iss-1-held.md", heldPidBrace},
 		{"echo of the pid before a brace in double quotes", "echo \"$${HOME}\"", heldPidBrace},
+		// Round 4. A substitution in double quotes inside arithmetic runs
+		// (LOW 1); an arithmetic expansion ends where its arithmetic ends,
+		// so what follows it is read (LOW 2).
+		{"a quoted substitution inside an arithmetic command", `(( n = "$(rm -rf "$D")" ))`, heldDelete},
+		{"an arithmetic expansion with a paren in a quoted substitution, then a variable delete",
+			"echo $(( \"$(echo \"(\")\" ))\nrm -rf \"$D\"", heldDelete},
+		{"an arithmetic expansion with a paren in a backtick, then a variable delete",
+			"x=$(( `echo (` + 1 ))\nrm -rf \"$D\"", heldDelete},
+		// Every shape inside a substitution counts (LOW 3).
+		{"a shell string inside a substitution", `out=$(bash -c 'rm -rf "$D"')`, heldShellString},
+		{"a shell string beside an IFS setting inside a substitution", `x=$(bash -c 'echo $(date)'; IFS=:)`, heldShellString},
+		{"an expanding body inside a substitution", `x=$(printf 'a $(b)' > out.txt)`, heldBody},
+		// Nesting past the depth the guard reads is refused, not read as
+		// clean (LOW 4).
+		{"substitutions nested three deep around a variable delete", `echo $(echo $(echo $(rm -rf "$D")))`, heldUnreadable},
+		{"shell strings nested three deep", `bash -c "bash -c 'bash -c ls'"`, heldShellString},
+		// Text that spends the reading's budget is refused as unreadable
+		// (round 4): four thousand subshells, each `((` of which is tried as
+		// arithmetic and walked to its close.
+		{"subshells nested four thousand deep, no two closes adjacent",
+			strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000), heldUnreadable},
 	}
 	for _, tc := range held {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,6 +191,39 @@ func TestHostHeldShapes(t *testing.T) {
 			}
 			if _, ok := HostHeld(command); ok {
 				t.Errorf("HostHeld refused a plain command %q", command)
+			}
+		})
+	}
+}
+
+// TestHostHeldDeepNestingReturnsPromptly: the reading is bounded, so text
+// nested deep returns within a second, and nesting past what the guard reads
+// is held (round 4: the substitution and arithmetic readers called each other
+// with no memo, doubling the work at each level).
+func TestHostHeldDeepNestingReturnsPromptly(t *testing.T) {
+	cases := []struct {
+		name, command string
+		held          bool
+	}{
+		{"64 substitution and double-paren units", strings.Repeat("$( ((", 64), true},
+		{"64 balanced units of valid shell", strings.Repeat("$( ((", 64) + "true" + strings.Repeat(") ) )", 64), true},
+		{"60 nested subshells each opening with a double paren", strings.Repeat("((", 60) + "true" + strings.Repeat(") )", 60), false},
+		{"500 nested subshells each opening with a double paren", strings.Repeat("((", 500) + "true" + strings.Repeat(") )", 500), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			done := make(chan bool, 1)
+			go func() {
+				_, ok := HostHeld(tc.command)
+				done <- ok
+			}()
+			select {
+			case ok := <-done:
+				if tc.held && !ok {
+					t.Errorf("HostHeld read %d bytes nested this deep as clean", len(tc.command))
+				}
+			case <-time.After(time.Second):
+				t.Fatalf("HostHeld did not return within a second on %d bytes", len(tc.command))
 			}
 		})
 	}

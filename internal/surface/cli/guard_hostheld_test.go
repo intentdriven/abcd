@@ -3,6 +3,7 @@ package cli
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // The commands the host held for a person in unattended runs between 26 Nov and
@@ -157,6 +158,38 @@ func TestHostHeldCommandsAttendedUnchanged(t *testing.T) {
 				t.Errorf("an attended call was refused for the host's sake:\n%s", reason)
 			}
 		})
+	}
+}
+
+// TestHostHeldDeepNestingKeepsTheRegistryVerdict: an attended call whose text
+// nests a substitution and a double paren sixty-four times deep still gets the
+// registry's verdict, promptly; the held reading is bounded, so it can never
+// hold the hook (round 4).
+func TestHostHeldDeepNestingKeepsTheRegistryVerdict(t *testing.T) {
+	root := awayCheckout(t)
+	command := "git status\n" + strings.Repeat("$( ((", 64)
+	payload := preToolUse(t, "Bash", command, root)
+	type answer struct {
+		so, se string
+		code   int
+	}
+	done := make(chan answer, 1)
+	go func() {
+		so, se, code := runGuard(payload, "guard", "hook")
+		done <- answer{so, se, code}
+	}()
+	select {
+	case a := <-done:
+		// The registry blocks this text itself: its own reader finds the
+		// nesting past what it reads (substitution-unread).
+		if !isDeny(a.so) || !strings.Contains(a.so, "substitution-unread") {
+			t.Errorf("an attended call lost the registry's verdict (exit %d):\n%s\n%s", a.code, a.so, a.se)
+		}
+		if strings.Contains(a.so+a.se, "host-held-shape") {
+			t.Errorf("an attended call was refused for the host's sake:\n%s", a.so)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hook did not answer within five seconds on a deeply nested command")
 	}
 }
 

@@ -2127,7 +2127,12 @@ here-document's body data: the everyday pull-request or commit body,
 `--body "$(cat <<'EOF'` with its `EOF` and its `)` each on a line of their
 own, is not refused for what its text says, while an
 unquoted delimiter's body expands and a substitution in it is read for these
-shapes too. A here-string (`<<<`) opens no here-document, and a `<<` inside
+shapes too. The reading has a bound: it reads two levels of strings and
+substitutions inside the command (a `bash -c` string, a `$(…)`, a
+substitution in an unquoted body, and one inside any of those), and a command
+nested deeper, or one too tangled to read within a work budget proportional
+to its length, is refused as unreadable rather than read as clean; a shape
+found at any level it reads counts for the whole command. A here-string (`<<<`) opens no here-document, and a `<<` inside
 arithmetic, `(( … ))` or `$(( … ))`, is a shift; a substitution inside
 arithmetic runs and is read, and a `((` that does not close with `))` is read
 as a subshell inside a subshell. The remote command of `ssh` and the `-x` command of

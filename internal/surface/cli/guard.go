@@ -622,10 +622,10 @@ func guardHookDecide(cmd *cobra.Command) error {
 	// (iss-2612011407194598). In a session nobody attends it waits for hours, so
 	// there the shape is refused, naming the plain form. The check runs after
 	// the registries: a registry block keeps its reason and the shape's is added
-	// after it, and any other verdict becomes the block. The text is read before
-	// the session is, so an everyday command costs no store read; an attended
-	// session keeps the verdict it had.
-	if held, ok := guard.HostHeld(candidate); ok && unattendedCall(in, cwd, cmd.ErrOrStderr()) {
+	// after it, and any other verdict becomes the block. An attended session
+	// keeps the verdict it had, and the reading is bounded, so it can never
+	// keep the hook from answering with the registry's verdict.
+	if held, ok := unattendedHeld(in, candidate, cwd, cmd.ErrOrStderr()); ok {
 		dec = guard.WithHostHeld(dec, held)
 		allowable = false
 	}
@@ -682,20 +682,28 @@ func guardHookDecide(cmd *cobra.Command) error {
 	}
 }
 
-// unattendedCall reports whether nobody attends the shell call in, so a host
-// confirmation would wait on nobody (dcn-2612140750067858): the host's
-// payload names a sub-agent (agent_id, absent from the session's own calls),
-// or the away mode holds for the checkout holding cwd. The facilitator's auto
-// mode is not read: it says who may land work, not whether a person is at the
-// terminal. A drive's lanes run headless and hand every prompt to `abcd guard
-// approve`, so they never wait on a person; they are not exempt, and a lane's
-// call is read here like any other. An away record the store refuses
-// reads as not away, named in one line on stderr.
-func unattendedCall(in guardHookInput, cwd string, stderr io.Writer) bool {
+// unattendedHeld is the held-shape refusal for a shell call nobody attends,
+// so a host confirmation would wait on nobody (dcn-2612140750067858), and
+// false for any other call or a command holding no shape. A call whose
+// payload names a sub-agent (agent_id, absent from the session's own calls)
+// is unattended before its text is read. A session's own call is unattended
+// only while the away mode holds for the checkout holding cwd, and that store
+// is read only once the text holds a shape, so an everyday command costs no
+// store read; the text's reading is bounded (guard.HostHeld). The
+// facilitator's auto mode is not read: it says who may land work, not whether
+// a person is at the terminal. A drive's lanes run headless and hand every
+// prompt to `abcd guard approve`, so they never wait on a person; they are
+// not exempt, and a lane's call is read here like any other. An away record
+// the store refuses reads as not away, named in one line on stderr.
+func unattendedHeld(in guardHookInput, candidate, cwd string, stderr io.Writer) (guard.Decision, bool) {
 	if in.AgentID != "" {
-		return true
+		return guard.HostHeld(candidate)
 	}
-	return awayForPrompt(cwd, "abcd guard", stderr)
+	held, ok := guard.HostHeld(candidate)
+	if !ok || !awayForPrompt(cwd, "abcd guard", stderr) {
+		return guard.Decision{}, false
+	}
+	return held, true
 }
 
 // guardGitBudget bounds the guard hook's repository lookups, the first git

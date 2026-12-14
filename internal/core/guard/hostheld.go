@@ -41,7 +41,14 @@ import (
 //   - a double-quoted word holding `$$` followed by `{`, the read-only
 //     `git grep -F` held on 14 Dec;
 //   - a here-document inside a substitution whose delimiter line goes on to
-//     a `)`, which shells do not all read alike.
+//     a `)`, which shells do not all read alike;
+//   - a command this reading cannot finish: strings or substitutions nested
+//     more than maxHeldDepth deep, or text that spends the reading's work
+//     budget (heldBudget) before it is read.
+//
+// The shapes are checked, and the first found is named, in the order of this
+// list (heldShapeOrder). A shape found inside a substitution or a shell's
+// string counts as found in the command that holds it.
 //
 // The reading knows a here-document inside a substitution, whose body it
 // passes over up to its delimiter (`--body "$(cat <<'EOF' … EOF)"`); a
@@ -50,8 +57,8 @@ import (
 // delimiter makes a here-document's body data: an unquoted one's body
 // expands, and a substitution in it is read for the shapes too.
 //
-// Check never reads these: the hook asks HostHeld only for a session it finds
-// unattended, so an attended session keeps the verdict it had. A shape found
+// Check never reads these: the hook acts on HostHeld only for a session it
+// finds unattended, so an attended session keeps the verdict it had. A shape found
 // is a block whose reason names the plain form: write the file with the editor
 // tool, run the steps as separate plain commands, keep `$(` out of quoted
 // prose.
@@ -68,9 +75,14 @@ const (
 	heldIFS         = "ifs-set"
 	heldDelete      = "delete-unfixed"
 	heldBody        = "expanding-body"
-	heldDocParen    = "doc-paren"
 	heldPidBrace    = "pid-brace"
+	heldDocParen    = "doc-paren"
+	heldUnreadable  = "unreadable"
 )
+
+// heldShapeOrder is the order the shapes are checked and named in: the order
+// of the list at the top of this file.
+var heldShapeOrder = []string{heldShellString, heldIFS, heldDelete, heldBody, heldPidBrace, heldDocParen, heldUnreadable}
 
 // hostHeldShape is one shape: its key, what it is, and the plain form to run
 // in its place.
@@ -105,6 +117,11 @@ var hostHeldShapes = map[string]hostHeldShape{
 		"a double-quoted word holding `$$` followed by `{`, which the host cannot be sure the shell reads as the process id and a brace",
 		"put the text in single quotes, where the shell expands nothing, or search for it with the editor's search tool, " +
 			"and run the steps as separate plain commands"},
+	heldUnreadable: {heldUnreadable,
+		"strings or substitutions nested deeper than the guard reads (more than two levels), or text too tangled to read " +
+			"in one pass, which the host cannot read with certainty either",
+		"run the steps as separate plain commands, each one flat, or write them to a script file with the editor tool " +
+			"and run it with `bash <file>`"},
 }
 
 // hostHeldWhy is the reason every shape shares, after the shape is named.
@@ -118,7 +135,8 @@ const hostHeldTail = "Write any file with the editor tool, never through a here-
 
 // HostHeld is the block an unattended session's command gets when its text
 // holds a shape the host holds for a person, and false when it holds none.
-// It reads only the text: no registry, no file, no process.
+// It reads only the text: no registry, no file, no process; and its work is
+// bounded by heldBudget, so no text can keep it from returning.
 func HostHeld(command string) (Decision, bool) {
 	sh, ok := hostHeldShapeOf(command)
 	if !ok {
@@ -151,25 +169,57 @@ func WithHostHeld(dec, held Decision) Decision {
 	return out
 }
 
-// hostHeldShapeOf is the first shape command holds, in the order the shapes
-// are listed above.
+// hostHeldShapeOf is the first shape command holds, in heldShapeOrder.
 func hostHeldShapeOf(command string) (hostHeldShape, bool) {
-	id := heldShapeIn(command, 0)
-	if id == "" {
-		return hostHeldShape{}, false
+	r := &heldRead{left: heldBudget(len(command))}
+	found := heldShapesIn(r, command, 0)
+	for _, id := range heldShapeOrder {
+		if found[id] {
+			return hostHeldShapes[id], true
+		}
 	}
-	return hostHeldShapes[id], true
+	return hostHeldShape{}, false
 }
 
-// maxHeldDepth bounds how many strings deep heldShapeIn reads: a `bash -c`
-// string, a substitution's text.
+// maxHeldDepth bounds how many strings deep heldShapesIn reads: a `bash -c`
+// string, a substitution's text. Text that nests deeper is the unreadable
+// shape, never read as clean.
 const maxHeldDepth = 2
 
-// heldShapeIn is the key of the first shape text holds, "" for none. depth is
-// how many strings deep text sits.
-func heldShapeIn(text string, depth int) string {
-	sc := heldScan(text)
-	order := []string{heldDocParen, heldShellString, heldIFS, heldDelete, heldBody, heldPidBrace}
+// heldBudget is the work one HostHeld call may spend reading command, in
+// bytes visited: generous for any real command, which the reading visits a
+// few times over, and a bound on one built to make the reading slow. Text
+// that spends it is the unreadable shape.
+func heldBudget(n int) int {
+	return 1<<16 + 64*n
+}
+
+// heldRead is one HostHeld call's reading: the work budget every scan in it
+// draws on.
+type heldRead struct{ left int }
+
+// spend draws n from the budget, and reports whether any was left.
+func (r *heldRead) spend(n int) bool {
+	r.left -= n
+	return r.left >= 0
+}
+
+func (r *heldRead) over() bool { return r.left < 0 }
+
+// heldAnyShape reports whether found holds any shape.
+func heldAnyShape(found map[string]bool) bool {
+	for _, ok := range found {
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// heldShapesIn is the set of shapes text holds, each key true for a shape
+// found. depth is how many strings deep text sits.
+func heldShapesIn(r *heldRead, text string, depth int) map[string]bool {
+	sc := heldScan(r, text)
 	found := map[string]bool{heldDocParen: sc.docParen, heldPidBrace: sc.pidBrace}
 	lineSubst := map[int]bool{}
 	for _, c := range sc.cmds {
@@ -181,7 +231,7 @@ func heldShapeIn(text string, depth int) string {
 	}
 	for _, c := range sc.cmds {
 		name := heldCommandName(c.words)
-		if heldStringUnread(c.words, name, depth) {
+		if heldStringUnread(r, c.words, name, depth) {
 			found[heldShellString] = true
 		}
 		if heldSetsIFS(c.words, name) {
@@ -194,19 +244,24 @@ func heldShapeIn(text string, depth int) string {
 	if heldBodyFound(sc.cmds) {
 		found[heldBody] = true
 	}
-	if depth < maxHeldDepth {
-		for _, inner := range sc.substs {
-			if id := heldShapeIn(inner, depth+1); id == heldIFS || id == heldDelete || id == heldDocParen || id == heldPidBrace {
-				found[id] = true
-			}
+	// Every shape inside a substitution is the command's: a shell string or
+	// a body there is held as surely as a delete.
+	for _, inner := range sc.substs {
+		if r.over() {
+			break
+		}
+		if depth >= maxHeldDepth {
+			found[heldUnreadable] = true
+			break
+		}
+		for id, ok := range heldShapesIn(r, inner, depth+1) {
+			found[id] = found[id] || ok
 		}
 	}
-	for _, id := range order {
-		if found[id] {
-			return id
-		}
+	if r.over() {
+		found[heldUnreadable] = true
 	}
-	return ""
+	return found
 }
 
 // heldWord is one shell word as heldScan reads it.
@@ -245,9 +300,14 @@ type heldScanResult struct {
 
 // heldScan splits text into commands and words, as the host reads a command's
 // text: quotes, substitutions, redirections and here-documents. It is a
-// reading for the shapes alone, linear in the text, and never fails: an
-// unterminated quote or substitution runs to the end of the text.
-func heldScan(text string) heldScanResult {
+// reading for the shapes alone, and never fails: an unterminated quote or
+// substitution runs to the end of the text. Each substitution and each `((`
+// is read once, by its offset (heldText), and a substitution inside another
+// is passed over whole, so the reading is linear in the text but for
+// parentheses nested inside one another, each of which a `((` may walk
+// again; r's budget bounds that, and a scan that spends it stops.
+func heldScan(r *heldRead, text string) heldScanResult {
+	t := newHeldText(r, text)
 	var res heldScanResult
 	var cur heldCmd
 	var w heldWord
@@ -303,20 +363,16 @@ func heldScan(text string) heldScanResult {
 	// delimiter is unquoted, which the shell expands and runs: only a quoted
 	// delimiter makes a body data.
 	bodySubsts := func(body string) {
-		for k := 0; k < len(body); k++ {
+		bt := newHeldText(r, body)
+		for k := 0; k < len(body) && r.spend(1); k++ {
 			switch {
 			case body[k] == '\\':
 				k++
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
-				e, inner, runs, paren := heldSubstEnd(body, k)
-				res.docParen = res.docParen || paren
-				if runs {
-					res.substs = append(res.substs, inner)
-				} else if body[k] == '$' {
-					_, substs, _, _ := heldArithEnd(body, k+1)
-					res.substs = append(res.substs, substs...)
-				}
-				k = e - 1
+				s := bt.subst(k)
+				res.docParen = res.docParen || s.docParen
+				res.substs = append(res.substs, s.substs...)
+				k = s.end - 1
 			}
 		}
 	}
@@ -334,6 +390,7 @@ func heldScan(text string) heldScanResult {
 				}
 				l := text[pos:end]
 				pos = end + 1
+				r.spend(len(l) + 1)
 				check := l
 				if d.strip {
 					check = strings.TrimLeft(l, "\t")
@@ -358,27 +415,22 @@ func heldScan(text string) heldScanResult {
 	// text[i] (`$(`, `$((`, `${`, a backtick, `<(`, `>(`) to the word, and is
 	// the index of its last byte.
 	substitution := func(i int) int {
-		end, inner, runs, paren := heldSubstEnd(text, i)
-		res.docParen = res.docParen || paren
-		raw.WriteString(text[i:end])
-		val.WriteString(text[i:end])
+		s := t.subst(i)
+		res.docParen = res.docParen || s.docParen
+		raw.WriteString(text[i:s.end])
+		val.WriteString(text[i:s.end])
 		w.dollar = w.dollar || text[i] == '$'
-		if runs {
+		// A substitution runs its text; an arithmetic expansion runs the
+		// substitutions inside it.
+		if len(s.substs) > 0 {
 			w.subst = true
-			res.substs = append(res.substs, inner)
-		} else if text[i] == '$' && strings.HasPrefix(text[i+1:], "((") {
-			// An arithmetic expansion runs the substitutions inside it.
-			_, substs, _, _ := heldArithEnd(text, i+1)
-			if len(substs) > 0 {
-				w.subst = true
-				res.substs = append(res.substs, substs...)
-			}
+			res.substs = append(res.substs, s.substs...)
 		}
 		inWord = true
-		return end - 1
+		return s.end - 1
 	}
 
-	for i := 0; i < len(text); i++ {
+	for i := 0; i < len(text) && r.spend(1); i++ {
 		c := text[i]
 		switch {
 		case c == '\'':
@@ -473,20 +525,21 @@ func heldScan(text string) heldScanResult {
 				i = readDocs(i)
 			}
 			line++
-		case c == '(' && i+1 < len(text) && text[i+1] == '(' && heldArithAt(text, i):
+		case c == '(' && i+1 < len(text) && text[i+1] == '(' && t.arith(i).arith:
 			// An arithmetic command, `(( … ))`, is one word: a `<<` in it
 			// is a shift and opens no here-document, and a substitution in
 			// it runs. One that does not close with `))` is a subshell in a
 			// subshell, read by the case below.
 			endWord()
-			end, substs, _, paren := heldArithEnd(text, i)
-			res.docParen = res.docParen || paren
+			a := t.arith(i)
+			end := a.end
+			res.docParen = res.docParen || a.docParen
 			raw.WriteString(text[i:end])
 			val.WriteString(text[i:end])
 			w.dollar = strings.Contains(text[i:end], "$")
-			if len(substs) > 0 {
+			if len(a.substs) > 0 {
 				w.subst = true
-				res.substs = append(res.substs, substs...)
+				res.substs = append(res.substs, a.substs...)
 			}
 			inWord = true
 			endWord()
@@ -582,32 +635,90 @@ func heldOperator(text string, i int) string {
 	return text[i : i+1]
 }
 
-// heldSubstEnd reads the substitution or expansion that opens at text[i]: the
-// index just past it, the text inside it, and whether it runs commands (a
-// `$(…)`, a backtick or a process substitution, not `$((…))` or `${…}`). One
-// that never closes runs to the end of the text.
-func heldSubstEnd(text string, i int) (end int, inner string, runs, docParen bool) {
+// heldText is one text being read, with each substitution and each `((` in it
+// kept by offset once read, so none is read twice however the readers reach
+// it: before this, the substitution and arithmetic readers called each other
+// afresh and the work doubled at each level of nesting.
+type heldText struct {
+	r      *heldRead
+	text   string
+	substs map[int]heldSubstRead
+	ariths map[int]heldArithRead
+}
+
+func newHeldText(r *heldRead, text string) *heldText {
+	return &heldText{r: r, text: text, substs: map[int]heldSubstRead{}, ariths: map[int]heldArithRead{}}
+}
+
+// heldSubstRead is a substitution or expansion read: the index just past it;
+// the texts it runs (its own for a `$(…)`, a backtick or a process
+// substitution, those inside it for an arithmetic expansion, none for a
+// `${…}`); and whether a here-document delimiter line in it goes on to a `)`.
+type heldSubstRead struct {
+	end      int
+	substs   []string
+	docParen bool
+}
+
+// heldArithRead is a `((` read: the index just past the close of its first
+// `(`, the texts of the substitutions in it, whether it is arithmetic, and
+// docParen as for heldSubstRead.
+type heldArithRead struct {
+	end      int
+	substs   []string
+	arith    bool
+	docParen bool
+}
+
+// subst is the substitution or expansion that opens at text[i], read once.
+func (t *heldText) subst(i int) heldSubstRead {
+	if s, ok := t.substs[i]; ok {
+		return s
+	}
+	s := t.readSubst(i)
+	t.substs[i] = s
+	return s
+}
+
+// arith is the `((` at text[k], read once.
+func (t *heldText) arith(k int) heldArithRead {
+	if a, ok := t.ariths[k]; ok {
+		return a
+	}
+	a := t.readArith(k)
+	t.ariths[k] = a
+	return a
+}
+
+// readSubst reads the substitution or expansion that opens at text[i] (`$(`,
+// `$((`, `${`, a backtick, `<(`, `>(`). One that never closes runs to the
+// end of the text. A substitution inside a `$(…)` is passed over whole, read
+// once by subst; an arithmetic expansion ends where readArith ends it.
+func (t *heldText) readSubst(i int) heldSubstRead {
+	text, r := t.text, t.r
 	if text[i] == '`' {
 		j := i + 1
-		for ; j < len(text) && text[j] != '`'; j++ {
+		for ; j < len(text) && text[j] != '`' && r.spend(1); j++ {
 			if text[j] == '\\' {
 				j++
 			}
 		}
-		end = min(j+1, len(text))
-		return end, text[min(i+1, end):min(j, len(text))], true, false
+		end := min(j+1, len(text))
+		return heldSubstRead{end: end, substs: []string{text[min(i+1, end):min(j, len(text))]}}
 	}
 	open, close := text[i+1], byte(')')
 	if open == '{' {
 		close = '}'
 	}
-	runs = open == '('
+	runs := open == '('
 	if runs && i+2 < len(text) && text[i+2] == '(' {
 		// `$((` is arithmetic when it closes with `))`; otherwise it is a
 		// substitution whose command opens with a subshell.
-		_, _, arith, _ := heldArithEnd(text, i+1)
-		runs = !arith
+		if a := t.arith(i + 1); a.arith {
+			return heldSubstRead{end: a.end, substs: a.substs, docParen: a.docParen}
+		}
 	}
+	var s heldSubstRead
 	depth := 0
 	j := i + 1
 	// docs are the here-documents opened on the current line of a `$(…)`,
@@ -615,98 +726,132 @@ func heldSubstEnd(text string, i int) (end int, inner string, runs, docParen boo
 	// in one is text, never shell.
 	var docs []heldDocDelim
 	for ; j < len(text); j++ {
-		switch text[j] {
-		case '\\':
+		if !r.spend(1) {
+			j = len(text)
+			break
+		}
+		c := text[j]
+		switch {
+		case c == '\\':
 			j++
-		case '\n':
+		case c == '\n':
 			if len(docs) > 0 {
-				var paren bool
-				j, paren = heldSkipDocs(text, j, docs)
-				docParen = docParen || paren
+				next, paren := heldSkipDocs(text, j, docs)
+				r.spend(next - j)
+				j = next
+				s.docParen = s.docParen || paren
 				docs = nil
 			}
-		case '$', '(':
-			// An arithmetic expansion or command inside a `$(…)`: its `<<`
-			// is a shift, which opens no here-document.
-			if k := j + 1; runs && text[j] == '$' && k+1 < len(text) && text[k] == '(' && text[k+1] == '(' {
-				if e, _, arith, paren := heldArithEnd(text, k); arith {
-					docParen = docParen || paren
-					j = e - 1
-					continue
-				}
+		case runs && j > i+1 && (c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{')):
+			// A substitution or expansion inside, passed over whole.
+			n := t.subst(j)
+			s.docParen = s.docParen || n.docParen
+			j = n.end - 1
+			continue
+		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
+			// An arithmetic command inside: its `<<` is a shift, which
+			// opens no here-document.
+			if a := t.arith(j); a.arith {
+				s.docParen = s.docParen || a.docParen
+				j = a.end - 1
+				continue
 			}
-			if runs && j > i+1 && text[j] == '(' && j+1 < len(text) && text[j+1] == '(' {
-				if e, _, arith, paren := heldArithEnd(text, j); arith {
-					docParen = docParen || paren
-					j = e - 1
-					continue
-				}
-			}
-			if text[j] == open {
-				depth++
-			}
-		case '<':
-			switch {
-			case strings.HasPrefix(text[j:], "<<<"):
-				// A here-string opens no here-document.
-				j += 2
-			case runs && strings.HasPrefix(text[j:], "<<"):
-				d, next := heldDocDelimAt(text, j)
-				docs = append(docs, d)
-				j = next - 1
-			}
-		case '\'', '"':
+			depth++
+		case c == '<' && strings.HasPrefix(text[j:], "<<<"):
+			// A here-string opens no here-document.
+			j += 2
+		case c == '<' && runs && strings.HasPrefix(text[j:], "<<"):
+			d, next := heldDocDelimAt(text, j)
+			docs = append(docs, d)
+			j = next - 1
+		case c == '\'' && open == '(':
 			// A quoted string inside `$(…)` may hold a `)` that closes
 			// nothing.
-			if open == '(' {
-				if k := strings.IndexByte(text[j+1:], text[j]); k >= 0 {
-					j += k + 1
-				} else {
-					j = len(text)
-				}
+			if k := strings.IndexByte(text[j+1:], '\''); k >= 0 {
+				r.spend(k)
+				j += k + 1
+			} else {
+				j = len(text)
 			}
-		case open:
+		case c == '"' && open == '(':
+			j = t.dquote(j, func(n heldSubstRead) { s.docParen = s.docParen || n.docParen })
+		case c == open:
 			depth++
-		case close:
+		case c == close:
 			depth--
 		}
 		if depth == 0 {
 			break
 		}
 	}
-	end = min(j+1, len(text))
-	return end, text[min(i+2, end):min(j, len(text))], runs, docParen
+	s.end = min(j+1, len(text))
+	if runs {
+		s.substs = []string{text[min(i+2, s.end):min(j, len(text))]}
+	}
+	return s
 }
 
-// heldArithEnd reads the parentheses that open at text[k], the first of a
-// `((`: the index just past their close, the text of every substitution in
-// them, and whether they are arithmetic, which they are only when the second
-// `(` closes on the byte before the first's close (`(( … ))`). Anything else,
-// `((rm x); true)`, is a subshell inside a subshell. docParen reports a
-// here-document delimiter line that goes on to a `)` in a substitution read.
-func heldArithEnd(text string, k int) (end int, substs []string, arith, docParen bool) {
+// dquote reads the double-quoted string that opens at text[j], passing over
+// each substitution in it whole and handing it to each, and is the index of
+// its closing quote, or the end of the text when none comes.
+func (t *heldText) dquote(j int, each func(heldSubstRead)) int {
+	text := t.text
+	for k := j + 1; k < len(text); k++ {
+		if !t.r.spend(1) {
+			return len(text)
+		}
+		switch c := text[k]; {
+		case c == '\\':
+			k++
+		case c == '"':
+			return k
+		case c == '`' || c == '$' && k+1 < len(text) && (text[k+1] == '(' || text[k+1] == '{'):
+			n := t.subst(k)
+			each(n)
+			k = n.end - 1
+		}
+	}
+	return len(text)
+}
+
+// readArith reads the parentheses that open at text[k], the first of a `((`.
+// They are arithmetic only when the second `(` closes on the byte before the
+// first's close (`(( … ))`); anything else, `((rm x); true)`, is a subshell
+// inside a subshell. A substitution in them, double-quoted or not, is passed
+// over whole and recorded, since arithmetic runs it.
+func (t *heldText) readArith(k int) heldArithRead {
+	text, r := t.text, t.r
+	var a heldArithRead
+	record := func(n heldSubstRead) {
+		a.substs = append(a.substs, n.substs...)
+		a.docParen = a.docParen || n.docParen
+	}
 	var stack []int
 	second := -1
-	for j := k; j < len(text); j++ {
+	for j := k; j < len(text) && r.spend(1); j++ {
 		switch c := text[j]; {
 		case c == '\\':
 			j++
-		case c == '\'' || c == '"':
-			q := strings.IndexByte(text[j+1:], c)
+		case c == '\'':
+			q := strings.IndexByte(text[j+1:], '\'')
 			if q < 0 {
-				return len(text), substs, false, docParen
+				a.end = len(text)
+				return a
 			}
+			r.spend(q)
 			j += q + 1
-		case c == '`' || c == '$' && j+1 < len(text) && text[j+1] == '(' && !(j+2 < len(text) && text[j+2] == '('):
-			e, inner, _, paren := heldSubstEnd(text, j)
-			substs = append(substs, inner)
-			docParen = docParen || paren
-			j = e - 1
+		case c == '"':
+			j = t.dquote(j, record)
+		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
+			n := t.subst(j)
+			record(n)
+			j = n.end - 1
 		case c == '(':
 			stack = append(stack, j)
 		case c == ')':
 			if len(stack) == 0 {
-				return j + 1, substs, false, docParen
+				a.end = j + 1
+				return a
 			}
 			opened := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
@@ -714,17 +859,13 @@ func heldArithEnd(text string, k int) (end int, substs []string, arith, docParen
 				second = j
 			}
 			if len(stack) == 0 {
-				return j + 1, substs, second == j-1, docParen
+				a.end, a.arith = j+1, second == j-1
+				return a
 			}
 		}
 	}
-	return len(text), substs, false, docParen
-}
-
-// heldArithAt reports whether the `((` at text[k] is arithmetic.
-func heldArithAt(text string, k int) bool {
-	_, _, arith, _ := heldArithEnd(text, k)
-	return arith
+	a.end = len(text)
+	return a
 }
 
 // heldDocDelim is a here-document opened inside a substitution: its
@@ -924,11 +1065,11 @@ func heldShellName(w heldWord) bool {
 // xargs and the other wrappers heldCommandName steps is named there already,
 // and after `-exec` it is read past them the same way.
 // ssh's remote command and git's `rebase -x` are not read.
-func heldStringUnread(words []heldWord, name, depth int) bool {
+func heldStringUnread(r *heldRead, words []heldWord, name, depth int) bool {
 	if name < 0 {
 		return false
 	}
-	if heldShellUnread(words, name, depth) {
+	if heldShellUnread(r, words, name, depth) {
 		return true
 	}
 	switch path.Base(words[name].value) {
@@ -938,14 +1079,15 @@ func heldStringUnread(words []heldWord, name, depth int) bool {
 			case "-exec", "-execdir", "-ok", "-okdir":
 				// The command find runs, past the same wrappers a command's
 				// name is read past (`-exec env sh -c …`).
-				if n := heldCommandName(words[i+1:]); n >= 0 && heldShellUnread(words, i+1+n, depth) {
+				if n := heldCommandName(words[i+1:]); n >= 0 && heldShellUnread(r, words, i+1+n, depth) {
 					return true
 				}
 			}
 		}
 	case "eval":
 		if depth >= maxHeldDepth {
-			return false
+			// A string deeper than the guard reads is not read as clean.
+			return true
 		}
 		var parts []string
 		for _, w := range words[name+1:] {
@@ -954,15 +1096,16 @@ func heldStringUnread(words []heldWord, name, depth int) bool {
 			}
 			parts = append(parts, w.value)
 		}
-		return heldShapeIn(strings.Join(parts, " "), depth+1) != ""
+		return heldAnyShape(heldShapesIn(r, strings.Join(parts, " "), depth+1))
 	}
 	return false
 }
 
 // heldShellUnread reports whether the command at name is a shell handed a
 // `-c` string the host cannot read whole. A redirection between the shell
-// and its options is stepped over with its target.
-func heldShellUnread(words []heldWord, name, depth int) bool {
+// and its options is stepped over with its target. A string deeper than
+// maxHeldDepth is not read as clean.
+func heldShellUnread(r *heldRead, words []heldWord, name, depth int) bool {
 	if name < 0 || !heldShellName(words[name]) {
 		return false
 	}
@@ -983,7 +1126,7 @@ func heldShellUnread(words []heldWord, name, depth int) bool {
 				strings.Contains(p.raw, "${") || strings.Contains(p.raw, "<<") {
 				return true
 			}
-			return depth < maxHeldDepth && heldShapeIn(p.value, depth+1) != ""
+			return depth >= maxHeldDepth || heldAnyShape(heldShapesIn(r, p.value, depth+1))
 		case len(v) > 1 && (v[0] == '-' || v[0] == '+'):
 		default:
 			return false
