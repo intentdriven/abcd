@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612141004131844"
+slug: "the-guard-s-host-held-reading-as-landed"
+severity: "minor"
+category: "observation"
+source: "user-observation"
+found_during: "manual-capture"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/guard"
+remedy: "refuse an apostrophe inside a double-quoted dollar-brace or arithmetic as unreadable rather than choose a shell's reading, record a group closed by a second closing brace, and give the panic case a 2 s deadline and the prefer-result test a wider window, each with a fail-first test"
+---
+
+the guard's host-held reading, as landed from heldguard-1214, leaves review notes open: an apostrophe inside a double-quoted dollar-brace is read the zsh way and may differ under bash; the quoting context does not reach arithmetic; a brace group closed straight after an inner group's closing brace loses its redirection; an attended call can wait up to 2 s on a stalled reading; and two cli tests depend on a 20 ms deadline and a 10 ms sleep
