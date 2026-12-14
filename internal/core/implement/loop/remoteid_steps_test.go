@@ -193,13 +193,15 @@ func (w *terminalWorld) changedDuringTheLane(t *testing.T, change func()) (lande
 	return landed, before
 }
 
-// heldStop fails unless the drive ended refused at the config stage naming
-// want, ran no landing, and pushed nothing to origin after the change.
+// heldStop fails unless the drive, its git stopped by the change, waited
+// on it naming want until its own bound rather than ending on it
+// (iss-2612131638030281), ran no landing, and pushed nothing to origin after
+// the change.
 func (w *terminalWorld) heldStop(t *testing.T, res TerminalResult, err error, landed bool, before, want string) {
 	t.Helper()
-	r, ok := AsRefusal(err)
-	if !ok || r.Stage != StageConfig || !strings.Contains(r.Reason, want) || res.Ended != TerminalRefused {
-		t.Fatalf("the drive stops at the config stage naming %q: %+v %v\n%s", want, res, err, w.said())
+	said := w.said()
+	if err != nil || res.Ended != TerminalUntil || !strings.Contains(said, "what the drive holds changed since it started") || !strings.Contains(said, want) || !strings.Contains(said, "the drive waits and looks again") {
+		t.Fatalf("the drive waits on the change naming %q until its bound: %+v %v\n%s", want, res, err, said)
 	}
 	if landed {
 		t.Fatalf("the lane's landing does not run under what changed:\n%s", w.said())

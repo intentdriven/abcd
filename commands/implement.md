@@ -1860,11 +1860,22 @@ template, a remote updated or shown). The comparison's own reads never
 compare themselves, whatever the settings they read hold.
 On a difference the command is not run and fails naming the key (with the lane
 worktree, for a key set at a lane's own scope) or the file; its remedy gives
-the git command that shows where each is set. A difference at a pass of the
-loop ends the drive, and so does a read there that gives no answer: the drive
-reads what it holds only as it starts, so a change of yours to a watched
-setting while a drive runs (a new credential helper, an editor, an include)
-ends it too. Look at the change and start it again. When a drive ends that way
+the git command that shows where each is set. At each pass of the loop a
+difference that is only hooks entries now standing as `origin`'s tip holds
+them is taken in: your own `git pull` of the default branch's reviewed hooks,
+in this checkout or in the main checkout whose hooks a linked worktree runs,
+neither ends the drive nor stops a lane. The drive asks `origin` for the tip,
+proves each changed entry byte for byte against it, holds the new hooks from
+then on, and brings every run it holds up to them, as it does each run's
+recorded configuration when it starts. The ask, and the fetch of a tip it
+does not hold yet, run with the hooks off, and only once every watched setting
+and the files they name read as they did. The tip must carry the checkout
+forward, and a hook removed is never taken in. Any other difference (a change
+of yours to a watched setting, such as a new credential helper, an editor or
+an include, or a hook that is not the tip's) keeps the drive waiting with no
+git step taken. It says what changed, and looks again each round until you
+put it back (or land a hooks change through the default branch), or until the
+drive ends. A read there that gives no answer ends the drive. When a drive ends that way
 it releases nothing, since releasing is a push: it names each reservation it
 leaves and when its lease lapses, unless a step or `abcd drain` run in this
 copy, an `abcd implement status` call in this copy for a lane short of its pull
