@@ -310,8 +310,11 @@ func newGuardHookCommand() *cobra.Command {
 			"body expands and is read too. A command the reading cannot finish is\n" +
 			"refused as unreadable: strings or substitutions nested more than two\n" +
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
-			"the reading's work budget, and a reading the hook gave up on after its\n" +
-			"250 ms deadline, where an attended call keeps the registry's verdict alone. The reason names the plain form: write the file with the\n" +
+			"the reading's work budget, or a reading that fails. A reading the hook\n" +
+			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
+			"the guard could not finish reading the command in time; send it again,\n" +
+			"or split it into plain commands. In both cases an attended call keeps\n" +
+			"the registry's verdict alone. The reason names the plain form: write the file with the\n" +
 			"editor tool and run the steps as separate plain commands. An attended\n" +
 			"session keeps the verdict it had.\n\n" +
 			"A call through any other tool never reaches the guard: a command a tool from\n" +
@@ -629,9 +632,10 @@ func guardHookDecide(cmd *cobra.Command) error {
 	// after it, and any other verdict becomes the block. An attended session
 	// keeps the verdict it had. The registry's verdict is decided before the
 	// reading starts and never waits on it: the reading reads at most 64 KiB,
-	// draws every step on a budget proportional to the text, and the hook
-	// waits on it only until hostHeldDeadline, past which an unattended call
-	// gets the unreadable shape and an attended one its registry verdict.
+	// draws the work that can repeat over the text on a budget proportional to
+	// it (guard.HostHeld names which), and the hook waits on it only until
+	// hostHeldDeadline, past which an unattended call is refused with the
+	// deadline's own reason and an attended one keeps its registry verdict.
 	if held, ok := unattendedHeld(in, candidate, cwd, cmd.ErrOrStderr()); ok {
 		dec = guard.WithHostHeld(dec, held)
 		allowable = false
@@ -694,14 +698,22 @@ func guardHookDecide(cmd *cobra.Command) error {
 var hostHeldRead = guard.HostHeld
 
 // hostHeldDeadline is how long the hook waits on that reading: the registry's
-// verdict, already decided, never waits longer.
-var hostHeldDeadline = 250 * time.Millisecond
+// verdict, already decided, never waits longer. A bounded reading of the
+// longest text the reading takes (64 KiB) finishes in a small fraction of
+// it; two seconds leaves room for a machine under load or a process stalled
+// on a suspend, where a shorter deadline would refuse plain commands, and is
+// short beside the hours a held command waits.
+var hostHeldDeadline = 2 * time.Second
 
 // readHostHeld runs hostHeldRead on candidate under hostHeldDeadline. A
-// reading that has not returned by then, or that panics, is the unreadable
-// shape: the hook answers at once, and the goroutine left reading ends with
-// the hook's process.
+// reading that has not returned by then is refused with the deadline's own
+// reason, and one that panics as unreadable: the hook answers at once, and
+// the goroutine left reading ends with the hook's process. A reading that has
+// returned when the deadline fires is the answer taken.
 func readHostHeld(candidate string) (guard.Decision, bool) {
+	// The seams are read once, here, before the reading starts, so a
+	// goroutine left reading never reads them again.
+	read, deadline, timer := hostHeldRead, hostHeldDeadline, hostHeldTimer
 	type reading struct {
 		held guard.Decision
 		ok   bool
@@ -713,18 +725,26 @@ func readHostHeld(candidate string) (guard.Decision, bool) {
 				done <- reading{guard.HostHeldUnreadable(), true}
 			}
 		}()
-		held, ok := hostHeldRead(candidate)
+		held, ok := read(candidate)
 		done <- reading{held, ok}
 	}()
-	timer := time.NewTimer(hostHeldDeadline)
-	defer timer.Stop()
 	select {
 	case r := <-done:
 		return r.held, r.ok
-	case <-timer.C:
-		return guard.HostHeldUnreadable(), true
+	case <-timer(deadline):
+		// The timer and the reading can be ready together; the reading wins.
+		select {
+		case r := <-done:
+			return r.held, r.ok
+		default:
+		}
+		return guard.HostHeldOverrun(), true
 	}
 }
+
+// hostHeldTimer is the channel the deadline fires on; a test replaces it to
+// fire only once the reading has returned.
+var hostHeldTimer = time.After
 
 // unattendedHeld is the held-shape refusal for a shell call nobody attends,
 // so a host confirmation would wait on nobody (dcn-2612140750067858), and

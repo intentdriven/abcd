@@ -2131,11 +2131,15 @@ shapes too. The reading has bounds, and a command past any of them is
 refused as unreadable rather than read as clean: it reads two levels of
 strings and substitutions inside the command (a `bash -c` string, a `$(…)`,
 a `${…}` default, a substitution in an unquoted body, and one inside any of
-those); it reads no command longer than 64 KiB at all; every step it takes
-draws on a work budget proportional to the command's length; and the hook
-waits on it for 250 ms at most. The registry's verdict never waits on it:
-past the deadline, an attended call keeps that verdict alone and an
-unattended one is refused as unreadable. A shape found at any level it reads
+those); it reads no command longer than 64 KiB at all; the work that can
+repeat over the same text (each character a scan visits, and each word a
+walk steps, charged its length) draws on a work budget proportional to the
+command's length, and the passes that read each word once more add no more
+than that; and the hook waits on it for 2 seconds at most. The registry's
+verdict never waits on it: past the deadline, an attended call keeps that
+verdict alone and an unattended one is refused with a reason of its own
+(the guard could not finish reading the command in time; send it again,
+or split it into plain commands). A shape found at any level it reads
 counts for the whole command. A here-string (`<<<`) opens no here-document, and a `<<` inside
 arithmetic, `(( … ))` or `$(( … ))`, is a shift; a substitution inside
 arithmetic runs and is read, and a `((` that does not close with `))` is read

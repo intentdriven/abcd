@@ -3098,8 +3098,11 @@ quoted delimiter makes a here-document's body data; an unquoted one's
 body expands and is read too. A command the reading cannot finish is
 refused as unreadable: strings or substitutions nested more than two
 levels deep, text longer than 64 KiB (not read at all), text that spends
-the reading's work budget, and a reading the hook gave up on after its
-250 ms deadline, where an attended call keeps the registry's verdict alone. The reason names the plain form: write the file with the
+the reading's work budget, or a reading that fails. A reading the hook
+gives up on after its 2 s deadline is refused with a reason of its own:
+the guard could not finish reading the command in time; send it again,
+or split it into plain commands. In both cases an attended call keeps
+the registry's verdict alone. The reason names the plain form: write the file with the
 editor tool and run the steps as separate plain commands. An attended
 session keeps the verdict it had.
 

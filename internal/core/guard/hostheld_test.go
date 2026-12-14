@@ -115,6 +115,9 @@ func TestHostHeldShapes(t *testing.T) {
 		// quotes (round 5).
 		{"a substitution in an expansion's default", `echo ${X:-$(rm -rf "$D")}`, heldDelete},
 		{"a quoted brace in an expansion's default, then a variable delete", `echo ${X:-"}"}; rm -rf "$D"`, heldDelete},
+		// Inside double quotes an apostrophe in a `${…}` is a literal
+		// character, not a quote (round 6).
+		{"an apostrophe in a double-quoted expansion's default, then a variable delete", `echo "${X:-it's}"; rm -rf "$D"`, heldDelete},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -204,8 +207,8 @@ func TestHostHeldShapes(t *testing.T) {
 }
 
 // TestHostHeldDeepNestingReturnsPromptly: the reading is bounded, so text
-// nested deep returns within a second, and nesting past what the guard reads
-// is held (round 4: the substitution and arithmetic readers called each other
+// nested deep returns rather than doubling its work at each level, and
+// nesting past what the guard reads is held (round 4: the substitution and arithmetic readers called each other
 // with no memo, doubling the work at each level).
 func TestHostHeldDeepNestingReturnsPromptly(t *testing.T) {
 	cases := []struct {
@@ -229,8 +232,8 @@ func TestHostHeldDeepNestingReturnsPromptly(t *testing.T) {
 				if tc.held && !ok {
 					t.Errorf("HostHeld read %d bytes nested this deep as clean", len(tc.command))
 				}
-			case <-time.After(time.Second):
-				t.Fatalf("HostHeld did not return within a second on %d bytes", len(tc.command))
+			case <-time.After(heldHangGuard):
+				t.Fatalf("HostHeld did not return at all on %d bytes", len(tc.command))
 			}
 		})
 	}
@@ -246,6 +249,11 @@ func heldNestedArith(d int) string {
 func heldFindExecEnv(n int) string {
 	return "find ." + strings.Repeat(" -exec env", n)
 }
+
+// heldHangGuard is how long a test waits on a reading before calling it hung:
+// far past any bounded reading, under -race and load included, and far short
+// of an unbounded one (the round-4 doubling took 2^64 steps).
+const heldHangGuard = time.Minute
 
 // heldWithin runs f and reports whether it returned within d.
 func heldWithin(d time.Duration, f func()) bool {
@@ -263,8 +271,9 @@ func heldWithin(d time.Duration, f func()) bool {
 }
 
 // TestHostHeldBoundedOnHostileText (round 5): text built to make the reading
-// slow or large returns within a second and is held as unreadable, whether
-// the length cap stops it or, under the cap, the reader's own bounds do.
+// slow or large is held as unreadable, whether the length cap stops it or,
+// under the cap, the reader's own bounds do. The bound is the assertion; the
+// clock only catches a reading that never returns.
 func TestHostHeldBoundedOnHostileText(t *testing.T) {
 	cases := []struct{ name, command string }{
 		{"nested arithmetic at D = 20000", heldNestedArith(20000)},
@@ -281,8 +290,8 @@ func TestHostHeldBoundedOnHostileText(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var shape hostHeldShape
 			var ok bool
-			if !heldWithin(time.Second, func() { shape, ok = hostHeldShapeOf(tc.command) }) {
-				t.Fatalf("the reading did not return within a second on %d bytes", len(tc.command))
+			if !heldWithin(heldHangGuard, func() { shape, ok = hostHeldShapeOf(tc.command) }) {
+				t.Fatalf("the reading did not return at all on %d bytes", len(tc.command))
 			}
 			if !ok || shape.id != heldUnreadable {
 				t.Errorf("shape = %q, %v; want %s on %d bytes", shape.id, ok, heldUnreadable, len(tc.command))
@@ -300,11 +309,15 @@ func TestHeldReaderBoundedPastTheCap(t *testing.T) {
 		"find with 50000 repeats of -exec env": heldFindExecEnv(50000),
 	} {
 		t.Run(name, func(t *testing.T) {
+			// The bound is asserted, not the clock: the reading stopped
+			// because its budget was spent, and said so.
+			r := &heldRead{left: heldBudget(len(command))}
 			var found map[string]bool
-			if !heldWithin(time.Second, func() {
-				found = heldShapesIn(&heldRead{left: heldBudget(len(command))}, command, 0)
-			}) {
-				t.Fatalf("the reader did not return within a second on %d bytes", len(command))
+			if !heldWithin(heldHangGuard, func() { found = heldShapesIn(r, command, 0) }) {
+				t.Fatalf("the reader did not return at all on %d bytes", len(command))
+			}
+			if !r.over() {
+				t.Errorf("the reading finished with %d of its budget left; want it spent", r.left)
 			}
 			if !found[heldUnreadable] {
 				t.Errorf("found = %v; want %s", found, heldUnreadable)

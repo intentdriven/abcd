@@ -196,7 +196,7 @@ func TestHostHeldDeepNestingKeepsTheRegistryVerdict(t *testing.T) {
 }
 
 // hookWithin runs the guard hook on payload and fails the test unless it
-// answers within a second.
+// answers within five seconds.
 func hookWithin(t *testing.T, payload string) (so, se string, code int) {
 	t.Helper()
 	type answer struct {
@@ -211,35 +211,47 @@ func hookWithin(t *testing.T, payload string) (so, se string, code int) {
 	select {
 	case a := <-done:
 		return a.so, a.se, a.code
-	case <-time.After(time.Second):
-		t.Fatal("the hook did not answer within a second")
+	case <-time.After(5 * time.Second):
+		// The hook's route runs git lookups budgeted at five seconds.
+		t.Fatal("the hook did not answer within five seconds")
 	}
 	return "", "", 0
 }
 
-// assertUnreadableDeny checks that so is the hook's deny naming the unreadable
-// shape.
-func assertUnreadableDeny(t *testing.T, so, se string) {
+// unreadableReason and overrunReason are what the hook's deny says for a
+// reading that could not be finished, and for one past its deadline.
+const (
+	unreadableReason = "could not read to the end"
+	overrunReason    = "could not finish reading the command in time"
+)
+
+// assertUnreadableDeny checks that so is the hook's deny naming why the
+// reading did not finish: want is unreadableReason or overrunReason.
+func assertUnreadableDeny(t *testing.T, so, se, want string) {
 	t.Helper()
-	if !isDeny(so) || !strings.Contains(so, "host-held-shape") || !strings.Contains(so, "nested deeper than the guard reads") {
-		t.Errorf("an unattended call was not refused as unreadable:\n%s\n%s", so, se)
+	if !isDeny(so) || !strings.Contains(so, "host-held-shape") || !strings.Contains(so, want) {
+		t.Errorf("an unattended call was not refused with %q:\n%s\n%s", want, so, se)
 	}
 }
 
 // TestHostHeldDeadlineKeepsTheRegistryVerdict (round 5): the registry's verdict
 // never waits on the held reading. A reading that overruns its deadline, or
-// panics, leaves an attended call its registry verdict, and adds the
-// unreadable shape to an unattended one.
+// panics, leaves an attended call its registry verdict; an unattended one is
+// refused, with the deadline's own sentence for an overrun (round 6).
 func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 	block := make(chan struct{})
-	readers := map[string]func(string) (guard.Decision, bool){
-		"a reading that overruns": func(string) (guard.Decision, bool) {
+	readers := []struct {
+		name string
+		read func(string) (guard.Decision, bool)
+		want string
+	}{
+		{"a reading that overruns", func(string) (guard.Decision, bool) {
 			<-block
 			return guard.Decision{}, false
-		},
-		"a reading that panics": func(string) (guard.Decision, bool) {
+		}, overrunReason},
+		{"a reading that panics", func(string) (guard.Decision, bool) {
 			panic("a reading that panics")
-		},
+		}, unreadableReason},
 	}
 	saved, savedDeadline := hostHeldRead, hostHeldDeadline
 	t.Cleanup(func() {
@@ -249,9 +261,9 @@ func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 	hostHeldDeadline = 20 * time.Millisecond
 	// The registry warns on this command, attended (hostHeldCommands).
 	command := hostHeldCommands[1].command
-	for name, read := range readers {
-		t.Run(name, func(t *testing.T) {
-			hostHeldRead = read
+	for _, r := range readers {
+		t.Run(r.name, func(t *testing.T) {
+			hostHeldRead = r.read
 			root := awayCheckout(t)
 			so, se, code := hookWithin(t, preToolUse(t, "Bash", command, root))
 			if isDeny(so) || code != 1 || strings.Contains(so+se, "host-held-shape") {
@@ -260,8 +272,40 @@ func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 			f := newHoldFixture(t)
 			f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
 			so, se, _ = hookWithin(t, f.shell("a1", command).payload(t))
-			assertUnreadableDeny(t, so, se)
+			assertUnreadableDeny(t, so, se, r.want)
 		})
+	}
+}
+
+// TestHostHeldDeadlinePrefersAFinishedReading (round 6): when the reading has
+// returned by the time the deadline fires, its answer is the one taken. The
+// injected timer fires only after the reading has returned, so both are
+// ready when the hook chooses; a plain command must pass unattended every
+// time, never be refused as past its deadline.
+func TestHostHeldDeadlinePrefersAFinishedReading(t *testing.T) {
+	saved, savedTimer := hostHeldRead, hostHeldTimer
+	t.Cleanup(func() { hostHeldRead, hostHeldTimer = saved, savedTimer })
+	var returned chan struct{}
+	hostHeldRead = func(c string) (guard.Decision, bool) {
+		defer close(returned)
+		return guard.HostHeld(c)
+	}
+	hostHeldTimer = func(time.Duration) <-chan time.Time {
+		<-returned
+		time.Sleep(10 * time.Millisecond)
+		fired := make(chan time.Time, 1)
+		fired <- time.Now()
+		return fired
+	}
+	f := newHoldFixture(t)
+	f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
+	payload := f.shell("a1", "git status").payload(t)
+	for i := 0; i < 40; i++ {
+		returned = make(chan struct{})
+		so, se, _ := hookWithin(t, payload)
+		if isDeny(so) {
+			t.Fatalf("attempt %d: a plain command whose reading had finished was refused:\n%s\n%s", i, so, se)
+		}
 	}
 }
 
@@ -279,7 +323,7 @@ func TestHostHeldLongCommandIsUnreadableUnattended(t *testing.T) {
 	f := newHoldFixture(t)
 	f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
 	so, se, _ = hookWithin(t, f.shell("a1", command).payload(t))
-	assertUnreadableDeny(t, so, se)
+	assertUnreadableDeny(t, so, se, unreadableReason)
 }
 
 // TestHostHeldPlainCommandsPassUnattended: everyday commands are not refused,
