@@ -112,6 +112,7 @@ func renewParkedDue(repoRoot string, now time.Time, passed []string) []string {
 		return nil
 	}
 	listed, unread := listParked(repoRoot)
+	listed = withAdopted(repoRoot, due, listed, unread)
 	var notes []string
 	for _, run := range due {
 		if !readParked(run, run.Lanes[parkedAtLand(run)], listed, unread).held() {

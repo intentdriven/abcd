@@ -326,14 +326,26 @@ func inHandNext(working []inWorkLane, limit int, h *HeldCount, b stuckBounds) st
 	driveIt := func(w inWorkLane) string {
 		return fmt.Sprintf("drive it with `abcd implement step --run %s`", w.lane.RunID)
 	}
+	// A lane finished outside the loop is adopted at its pull request, and one
+	// to give up is ended, rather than only driven (iss-2610261739363732):
+	// each a clause of its own, as the drive's step is.
+	adoptIt := func(w inWorkLane) string {
+		return fmt.Sprintf("adopt its pull request with `abcd implement adopt --run %s --pr <number>` if its work landed outside the loop", w.lane.RunID)
+	}
+	endIt := func(w inWorkLane) string {
+		if i := w.run.current(); i >= 0 {
+			return fmt.Sprintf("end it with `abcd implement step --run %s --discard %s` if it is to be given up", w.lane.RunID, w.run.Lanes[i].ID)
+		}
+		return ""
+	}
 	if len(working) == 1 {
 		w := working[0]
-		return joinNext(inWork(w), counts, driveIt(w),
+		return joinNext(inWork(w), counts, driveIt(w), adoptIt(w), endIt(w),
 			"run `abcd drain` again once it is handed back or its pull request is open", refusingNote(w.run, b))
 	}
 	parts := []string{counts}
 	for _, w := range working {
-		parts = append(parts, inWork(w), driveIt(w), refusingNote(w.run, b))
+		parts = append(parts, inWork(w), driveIt(w), adoptIt(w), endIt(w), refusingNote(w.run, b))
 	}
 	return joinNext(append(parts, "run `abcd drain` again once one is handed back or its pull request is open")...)
 }

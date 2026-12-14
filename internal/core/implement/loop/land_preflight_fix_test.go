@@ -307,8 +307,8 @@ func TestAPreflightFailureNeedsOutputAndThePassedRecordsRound(t *testing.T) {
 // version 34. A file of version 33 carrying either is not one its version
 // wrote, and is refused naming it, so an abcd that writes 33 leaves it alone.
 func TestAPreflightFixIsTheVersionAfterUnmeetable(t *testing.T) {
-	if SchemaVersion != 34 {
-		t.Fatalf("the fix round's fields raise the state to version 34, not %d", SchemaVersion)
+	if schemaVersionUnfixed+1 != 34 {
+		t.Fatalf("the fix round's fields raise the state to version 34, not %d", schemaVersionUnfixed+1)
 	}
 	for _, c := range []struct {
 		field string

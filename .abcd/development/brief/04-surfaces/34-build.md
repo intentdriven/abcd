@@ -409,7 +409,11 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 34. Version 34
+under a run id it does not name. The state is schema version 35. Version 35
+let a landing be a pull request opened outside the loop and adopted as the
+lane's (iss-2610261739363732): a landing's `adopted_from`, the adopted pull request's head branch; a file of version 34
+reads as a run whose landings adopted nothing, and one of version 34 or lower
+carrying it is refused. Version 34
 let a landing open a fix round over a preflight that failed at its head
 (iss-2612090850190295): a landing's `preflight_failed` and a sync's
 `preflight_log`; a file of version 33 reads as a run whose landings noted no

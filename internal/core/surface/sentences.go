@@ -259,6 +259,8 @@ var sentences = map[string]string{
 		"Writes the release and a claim_released line; refuses a claim another session holds.",
 	"abcd implement report": "Derive the comparison of the division modes from the run log: " +
 		"Writes nothing; refuses --date and --log together.",
+	"abcd implement adopt": "Adopt a pull request opened outside the loop as a lane's landing: " +
+		"Writes the run's state and a record line; refuses one not carrying the lane's work.",
 	"abcd implement widen": "Widen a lane's hold to a path before it is edited: " +
 		"Writes the reservation and a run record line; refuses another copy's live hold, with exit 3.",
 	"abcd implement status": "Render the implement loop's runs in this checkout, lane by lane: " +

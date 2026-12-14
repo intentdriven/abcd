@@ -1095,6 +1095,13 @@ leaves the lanes in work. A lane that owes only the withdrawal of its pull
 request's arming is not counted either, and is still settled before another
 lane opens. A bundle's lane counts once, whatever its members.
 
+The drain's line for a lane in work says how to drive it (`abcd implement step
+--run <run-id>`), how to adopt its pull request when its work landed outside
+the loop (`abcd implement adopt --run <run-id> --pr <number>`), which takes the
+lane to its pull request and lets the drain open the next lane, and how to end
+it when it is to be given up (`abcd implement step --run <run-id> --discard
+<lane-id>`).
+
 `drain.in_work_max` is the most lanes one drain holds in work: a whole number
 from 1 to 10, and 1 by default, so a drain works one lane at a time unless the
 repository or the run says otherwise. A drain reads it once, when it begins:

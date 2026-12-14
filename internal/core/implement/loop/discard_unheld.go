@@ -24,6 +24,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/lease"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -89,10 +90,15 @@ func mayEndUnheld(c Context, root *os.Root, lane Lane, g *outageGate, o Options)
 // holds, or halted and no take-over has cleared, is refused as well: the stop
 // settles its lanes, and its take-over is how the run moves on.
 func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options, now time.Time) error {
-	again := "run `abcd implement step --run " + st.RunID + " --discard " + laneID + "` again"
+	return runLiveFor(repoRoot, root, st, laneID, string(StageHeld), "run `abcd implement step --run "+st.RunID+" --discard "+laneID+"` again", o, now)
+}
+
+// runLiveFor is runLive for a verb whose refusals are labelled stage and say
+// again to run it once more.
+func runLiveFor(repoRoot string, root *os.Root, st State, laneID, stage, again string, o Options, now time.Time) error {
 	tab, err := readProcs()
 	if err != nil {
-		return contend(string(StageHeld), "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told",
+		return contend(stage, "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told",
 			again+" once it can be read; nothing was changed")
 	}
 	c, err := readControl(root, st.RunID)
@@ -100,12 +106,12 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 		return err
 	}
 	if c.Stop != nil || o.stopRead(c.Shared).Stop != nil {
-		return refuse(string(StageHeld), "", laneID, "a stop holds "+st.RunID+" or halted it, and its lanes are the stop's to settle",
+		return refuse(stage, "", laneID, "a stop holds "+st.RunID+" or halted it, and its lanes are the stop's to settle",
 			"once the stop is lifted, take the run over with `abcd implement resume --take "+st.RunID+"`, then "+again+"; nothing was changed")
 	}
 	if d := c.Driver; d != nil && tab.Alive(d.host()) {
 		if here, _, herr := o.driverHere(tab); herr != nil || here.PID != d.PID {
-			return contend(string(StageHeld), "", laneID, fmt.Sprintf("%s is live: it is driven by %s, which is alive", st.RunID, driverName(*d)),
+			return contend(stage, "", laneID, fmt.Sprintf("%s is live: it is driven by %s, which is alive", st.RunID, driverName(*d)),
 				"back off: only a run nothing drives has its lanes ended this way; once that driver is gone, "+again+"; nothing was changed")
 		}
 		c.Driver = nil
@@ -126,7 +132,7 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 		}
 	}
 	if len(live) > 0 {
-		return contend(string(StageHeld), "", laneID, st.RunID+" is live: "+strings.Join(live, "; "),
+		return contend(stage, "", laneID, st.RunID+" is live: "+strings.Join(live, "; "),
 			"let the agent finish and hand its receipt in; an agent that is gone counts as gone once its runner's claim ends or, for a host's agent, a reservation lease after it was handed out, and then "+
 				again+"; nothing was changed")
 	}
@@ -140,8 +146,12 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 // the state never took (opened, then not read back, which the landing keeps
 // for its next step to find): the forge is asked for the branch's open pull
 // request, and one listed, or a listing that cannot be read, is refused. A
-// lane never pushed, or handed back as closed, asks nothing. While the network
-// is down either read waits on the shared probe.
+// lane never pushed, or handed back as closed, asks nothing. A lane whose pull
+// request was adopted from outside the loop (adopt.go) asks the forge nothing
+// either, since that pull request is the person's and the discard leaves it as
+// it is: its landing is refused only once its head is on the default branch
+// (adoptedLanded), so a lane adopted and then squash-merged can still be ended.
+// While the network is down each read waits on the shared probe.
 func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	again := "`abcd implement step --run " + c.State.RunID + " --discard " + lane.ID + "`"
 	if lane.PR <= 0 {
@@ -149,6 +159,9 @@ func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	}
 	if lane.HandBack != nil && lane.HandBack.Kind == HandBackClosed {
 		return true, nil
+	}
+	if lane.Landing.adopted() {
+		return false, adoptedLanded(c, lane, g, again)
 	}
 	n := strconv.Itoa(lane.PR)
 	if g.down(implement.ServiceNetwork) {
@@ -174,6 +187,31 @@ func unheldPR(c Context, lane Lane, g *outageGate) (closed bool, err error) {
 	}
 	return false, refuse(string(StageHeld), "", lane.ID, fmt.Sprintf("%s's pull request #%s is open%s, so its work can still merge", lane.ID, n, armed),
 		"close it on the forge (`gh pr close "+n+"`), or let the run land it; then run "+again+" again; nothing was changed")
+}
+
+// adoptedLanded refuses the discard of an adopted lane whose head is on the
+// default branch as a fresh fetch of it says: its work has landed, which a step
+// records, as a merged pull request of the loop's own is refused. A head not on
+// it (the pull request open, closed, or squash-merged) is nil.
+func adoptedLanded(c Context, lane Lane, g *outageGate, again string) error {
+	if g.down(implement.ServiceNetwork) {
+		return g.networkWait(string(StageHeld), lane.ID, fmt.Sprintf("the discard of %s (placing its adopted head on the default branch)", lane.ID))
+	}
+	def, err := defaultBranch(c, lane)
+	if err != nil {
+		return err
+	}
+	head := lane.Landing.Pushed
+	tracking, on, err := landing.Landed(gitutil.Net, c.RepoRoot, def, head)
+	if err != nil {
+		return refuse(string(StageHeld), "", lane.ID, "abcd could not tell whether "+lane.ID+"'s adopted head "+shortSHA(head)+" is on "+Remote+"/"+def+": "+fsutil.RedactHome(err.Error()),
+			"settle what git reports, then run "+again+" again; nothing was changed")
+	}
+	if on {
+		return refuse(string(StageHeld), "", lane.ID, fmt.Sprintf("%s's adopted head %s is on %s, so its work has landed and is not the discard's to end", lane.ID, shortSHA(head), tracking),
+			"run `abcd implement step --run "+c.State.RunID+"`, which records the landing; nothing was changed")
+	}
+	return nil
 }
 
 // unrecordedPR is unheldPR's read for a lane whose state records no pull
