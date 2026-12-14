@@ -8,7 +8,7 @@ dividing work from the run log (itd-2609221656373558, spc-2609221657588816).
 
 It is also the family the implement loop is driven through (itd-2609201916151817,
 decision 8): `build` is what a person types, and the loop's status, step,
-receipt, widen and record are sub-verbs of this verb, which a driving session calls. The loop's
+receipt, widen, adopt and record are sub-verbs of this verb, which a driving session calls. The loop's
 own state lives in the checkout's local tier, not in the shared run state below;
 [`34-build.md`](34-build.md) is its chapter. The pacing intent
 (itd-2609201925079472) reads the loop's window clock.
@@ -38,6 +38,7 @@ own state lives in the checkout's local tier, not in the shared run state below;
 | `step` | — | shipped |
 | `receipt` | — | shipped |
 | `widen` | — | shipped |
+| `adopt` | — | shipped |
 | `record` | — | shipped |
 | `resume` | — | shipped |
 | `stop` | — | shipped |
@@ -287,7 +288,7 @@ it exits 0 on every status: it never
 waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
 concurrent sessions gate a preflight or a race run with, and `make preflight`
 waits at it once, as one whole run (a records-only change takes a shorter
-rule that waits at no gate), running `make precheck`'s audit tests beside that
+rule whose tests wait only at the narrow gate), running `make precheck`'s audit tests beside that
 wait as narrow runs, the first whose tests fail stopping the run with no receipt
 (iss-2611232155447855): it blocks until the one-minute load is
 below the wait limit, no other `go test -race` run is live, no other
@@ -516,7 +517,7 @@ abcd built before the mark reads a marked waiter as a waiter like any other. The
 command is go by that exact name with no shell in between, a gated `go test`, `go -C
 <dir>` allowed: at most three packages named outright, judged cleaned as go cleans
 them, no wildcard or bare word, and no flag beyond `-v`, `-short`, `-failfast`,
-`-json`, `-trimpath`, `-run`, `-skip`, `-timeout` and `-count=1`. The reading fails closed, so its
+`-json`, `-trimpath`, `-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. The reading fails closed, so its
 one mistake is a slower wait: `make`, a shell, a wildcard and `-race` are whole runs,
 the last so race runs stay where the rule keeping race stages apart can see them, and
 so is the same command unmarked.
@@ -616,8 +617,8 @@ it moves a limit only the safer way.
 
 ## The implement loop
 
-Five sub-verbs drive the loop a build starts, the status, step, receipt, widen
-and record verbs, each over the run's state file in the checkout's local tier ([`34-build.md`](34-build.md) states the file, the
+Six sub-verbs drive the loop a build starts, the status, step, receipt, widen,
+adopt and record verbs, each over the run's state file in the checkout's local tier ([`34-build.md`](34-build.md) states the file, the
 checks and the step interface). The status render reads every run, or the one
 named, and writes only the renewal of a due reservation of each run it shows,
 logged in the run record as a step logs it. Above the runs, for one run as for all, it prints
@@ -797,6 +798,31 @@ lane widens, at its implement or validate stage, in an issue's run or an
 intent's. Another copy's live hold on one of the
 paths is contention: nothing is pushed and the record line says the widening
 backed off.
+
+The adopt verb takes up a lane whose work was finished outside the loop
+(iss-2610261739363732): by hand on the lane's branch, or from another branch
+built on it, with a pull request opened or already merged. Left alone, such a
+run waits where the loop left it, and every drain move says to drive the lane
+and opens nothing more. The verb asks the forge for the pull request named and
+records it as the lane's landing only when it is this repository's, merges
+into the default branch, is open or merged (and then its head is on the
+default branch, which a squash or a rebase leaves it off), its head carries the
+lane's head, and that head holds the lane's work recorded: each issue an
+issue's lane carries resolved or won't-fixed there, or, in an intent's lane,
+the loop's own records commit. A lane with no commit of its own yet adopts only
+a pull request from its own branch, since any pull request built on the
+default branch carries the base it was cut from. Anything else is refused and
+the run is left as it was, and so is a run a stop holds or something still
+drives. Only the run's current lane adopts, and the landing keeps the adopted
+pull request's branch, by which a drain reads it, or by its number where the
+listing of the person's own does not show it. The lane then waits at its landing as one whose
+own pull request is open: a drain reads it there and opens its next lane, and
+the landing's next step removes the lane's worktree and branch once the pull
+request has merged. The loop never arms, syncs, holds or pushes to an adopted
+pull request, and a discard of the lane leaves it open; its merge is the
+person's, on the forge's own gates. The drain's
+line for a lane in work names the adoption, and the discard that ends a lane
+to be given up, beside the step that drives it.
 
 A run that holds a reservation on the shared remote (itd-2609091034175565;
 the state's `reserved_at`) holds it for the copy the run lives in. The step
@@ -1108,11 +1134,21 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd implement`
 
-Sub-verbs: `abcd implement check`, `abcd implement claim`, `abcd implement heartbeat`, `abcd implement join`, `abcd implement leave`, `abcd implement load`, `abcd implement log`, `abcd implement mode`, `abcd implement outage`, `abcd implement receipt`, `abcd implement record`, `abcd implement release`, `abcd implement report`, `abcd implement resume`, `abcd implement status`, `abcd implement step`, `abcd implement stop`, `abcd implement widen`.
+Sub-verbs: `abcd implement adopt`, `abcd implement check`, `abcd implement claim`, `abcd implement heartbeat`, `abcd implement join`, `abcd implement leave`, `abcd implement load`, `abcd implement log`, `abcd implement mode`, `abcd implement outage`, `abcd implement receipt`, `abcd implement record`, `abcd implement release`, `abcd implement report`, `abcd implement resume`, `abcd implement status`, `abcd implement step`, `abcd implement stop`, `abcd implement widen`.
 
 | Flag | Type |
 |---|---|
 | `--list` | bool |
+
+### `abcd implement adopt`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--lane` | string |
+| `--pr` | int |
+| `--run` | string |
 
 ### `abcd implement check`
 
@@ -1168,6 +1204,7 @@ Sub-verbs: `abcd implement load limit`.
 | Flag | Type |
 |---|---|
 | `--narrow` | bool |
+| `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |

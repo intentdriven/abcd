@@ -417,10 +417,22 @@ const lockFileName = ".lock"
 // refused naming it. Releases that write version 33 refuse a version-34 file
 // as a newer abcd's before any strict decode.
 //
+// Version 35 let a landing be a pull request opened outside the loop and
+// adopted as the lane's (iss-2610261739363732, adopt.go): a landing's
+// `adopted_from`. Version 34 is its strict subset, read as a run whose landings
+// adopted nothing, and written back at version 35; a file of version 34 or
+// lower carrying it is not one its version wrote, and is refused naming it.
+// Releases that write version 34 refuse a version-35 file as a newer abcd's
+// before any strict decode.
+//
 // A version raises when the abcd driving the run writes it. A lane's own abcd
 // may be a version ahead of its driver, and what it saves leaves the version
 // where it was (mutateReservation, iss-2611020719494343).
-const SchemaVersion = 34
+const SchemaVersion = 35
+
+// schemaVersionUnadopted is the last version before a landing could be a pull
+// request adopted from outside the loop: read, never written.
+const schemaVersionUnadopted = 34
 
 // schemaVersionUnfixed is the last version before a landing noted a failed
 // preflight and a sync kept the output of the fix round it opened: read,
@@ -1346,6 +1358,17 @@ func (s State) preflightFixed() string {
 	return ""
 }
 
+// adoptedLanding names the first landing that adopted a pull request opened
+// outside the loop (adopt.go), or "".
+func (s State) adoptedLanding() string {
+	for _, l := range s.Lanes {
+		if l.Landing.adopted() {
+			return "`adopted_from` on " + l.ID + "'s landing"
+		}
+	}
+	return ""
+}
+
 // returnDigestsWritten reports whether every validator's digest of its return
 // is one the loop writes: absent, or a SHA-256 in lower-case hex.
 func (s State) returnDigestsWritten() bool {
@@ -1836,6 +1859,7 @@ var versionChecks = []versionCheck{
 	{highest: schemaVersionUnrearmed, carries: State.rearmed},
 	{highest: schemaVersionUnmeetable, carries: State.unmeetable},
 	{highest: schemaVersionUnfixed, carries: State.preflightFixed},
+	{highest: schemaVersionUnadopted, carries: State.adoptedLanding},
 }
 
 // unwritten names the first thing the state carries that a file stating
@@ -2048,13 +2072,13 @@ func readListedStated(root *os.Root, runID string) (State, int, error) {
 		// it, and this read writes nothing.
 		st.keepStrikes()
 		st.SchemaVersion = SchemaVersion
-	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnfixed:
+	case st.SchemaVersion >= schemaVersionUnbundled && st.SchemaVersion <= schemaVersionUnadopted:
 		// Read as the current version, a run with no members at version 29, no
 		// digest of a validator's return before version 31, no re-arm or
 		// arming time on a landing before version 32, nothing judged
-		// unmeetable before version 33, and no preflight failure noted or
-		// fixed at any of them. The next write carries it, and this read
-		// writes nothing.
+		// unmeetable before version 33, no preflight failure noted or fixed
+		// before version 34, and no pull request adopted at any of them. The
+		// next write carries it, and this read writes nothing.
 		st.SchemaVersion = SchemaVersion
 	case st.SchemaVersion != SchemaVersion:
 		return State{}, 0, refuse("state", "", "", fmt.Sprintf("%s is schema version %d; this abcd reads versions %d to %d", rel, st.SchemaVersion, schemaVersionUnpaced, SchemaVersion),

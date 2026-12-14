@@ -468,6 +468,9 @@ var nextSteps = map[string]Next{
 	"abcd implement stop": steps(
 		step("abcd implement stop --lift", "only when the person says yes, and run by them from their own account, once the runs may start again"),
 	),
+	"abcd implement adopt": steps(
+		step("abcd implement step", "once the adopted pull request has merged, to clean the lane up"),
+	),
 	"abcd implement widen": streaming(
 		step("abcd implement step", "to carry on the lane with the wider hold"),
 	),
@@ -591,6 +594,9 @@ var nextSteps = map[string]Next{
 	),
 	"abcd launch receipts": steps(
 		step("abcd launch --dry-run", "to preview the rest of the release gates"),
+	),
+	"abcd launch receipts write": steps(
+		step("abcd launch receipts", "once the receipts are committed, to run the release job's receipt gate"),
 	),
 	"abcd launch reland": steps(
 		step("abcd land", "to push the relanded bump and queue its pull request"),

@@ -10,7 +10,8 @@ package loop
 // drain is too: each `abcd drain` performs one move and exits. It routes what
 // the lane it opened last has come to, then opens the next issue's lane, or
 // says why it opens none: the lane is still in progress (drive it with `abcd
-// implement step`), the window has elapsed (next_eligible_at is written), the
+// implement step`, adopt its pull request with `abcd implement adopt` when its
+// work landed outside the loop, or end it with `--discard`), the window has elapsed (next_eligible_at is written), the
 // cap is reached, or nothing eligible is left. The drain's own state is one
 // file beside the runs, `.abcd/.work.local/run/drain.json`; each lane is an
 // ordinary run the loop's own verbs drive.

@@ -116,7 +116,8 @@ func (f *LaneForge) named() bool {
 var takeForgePRs = listParked
 
 // laneForge is what the listing says of lane's pull request; nil for a lane that
-// names none. One the listing does not show, or shows on another branch, is unread,
+// names none. One the listing does not show, or shows on a branch other than the
+// lane's (or, for an adopted landing, the branch it was adopted from), is unread,
 // never taken for the lane's.
 func laneForge(lane Lane, listed map[int]listedPR, unread string) *LaneForge {
 	if lane.PR <= 0 {
@@ -127,7 +128,7 @@ func laneForge(lane Lane, listed map[int]listedPR, unread string) *LaneForge {
 		return &LaneForge{State: ForgeUnread, Note: n + " could not be read from the forge (" + termsafe.Sanitize(unread) + ")"}
 	}
 	pr, ok := listed[lane.PR]
-	if !ok || pr.State == "" || pr.HeadRefName != lane.Branch {
+	if !ok || pr.State == "" || pr.HeadRefName != lane.prBranch() {
 		return &LaneForge{State: ForgeUnread, Note: fmt.Sprintf("%s is not among the forge's listing of your latest %d pull requests on the lane's branch", n, parkedListLimit)}
 	}
 	status := termsafe.Sanitize(strings.ToLower(pr.MergeStateStatus))
@@ -159,6 +160,11 @@ func readForge(repoRoot string, st State, run *ListedRun, left *[]string) {
 		return
 	}
 	listed, unread := takeForgePRs(repoRoot)
+	lanes := make([]Lane, 0, len(byID))
+	for _, lane := range byID {
+		lanes = append(lanes, lane)
+	}
+	listed = withAdoptedLanes(repoRoot, lanes, listed, unread)
 	for i := range run.Lanes {
 		lane, ok := byID[run.Lanes[i].ID]
 		if !ok {

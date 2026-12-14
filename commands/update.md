@@ -76,8 +76,16 @@ already current, the run reads the host's record of installed plugins
 for each abcd plugin copy at an older release, runs the host's own
 `claude plugin update <plugin> --scope <scope>`, the command the host's
 `plugin update --help` shows, in the project's folder for a project copy.
-It runs only on the person's yes: at a terminal the run names each command on
-stderr and asks once there,
+For a copy from abcd's own marketplace it first runs the host's
+`claude plugin marketplace update abcd-marketplace`, once for the run, so the
+host reads the catalogue as it stands now rather than its stale local copy,
+whose update would otherwise call the old release the latest
+(iss-2612131308578377). If that refresh fails, the run says so in abcd's words
+(`✗ … still <old>`, the host could not refresh its copy of abcd's
+marketplace) and runs no plugin update for that copy. A copy from another
+marketplace is said in words, as before.
+It runs only on the person's yes: at a terminal the run names each command,
+the refresh first, on stderr and asks once there,
 `Level the plugin (user) to v0.18.1? [y/N]`, and `--yes` on the
 command line is that yes. abcd passes the host no yes of its own and attaches
 the terminal, so the host asks what it asks. It then reads the record again
@@ -109,6 +117,51 @@ new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the
 inventory as `copies`.
 
+**A release waits for its plugin catalogue** (iss-2612131157019899). The
+host plugin catalogue a release is installed from,
+`.claude-plugin/marketplace.json`, is repointed on its own pull request after
+the release publishes, and until that lands a host's plugin update installs
+the previous release. So a release is offered only once every host plugin
+catalogue abcd publishes to names it: the catalogue is read from the release
+repository's default branch (`https://github.com/intentdriven/abcd/raw/HEAD/…`,
+which GitHub serves from `raw.githubusercontent.com`) over the same pinned
+transport, and its `abcd` entry must name the release's own plugin archive,
+with the sha256 the release's `checksums.txt` publishes for it. Until then,
+when a swap would otherwise happen, the run installs nothing and asks nothing,
+and exits 0, as an up-to-date run does: it draws `… Held: <release> is out,
+but its plugin catalogue is not yet` over what it waits on in grey (`the abcd
+entry in .claude-plugin/marketplace.json on the default branch still names
+<older>`), then the way on. A catalogue that cannot be read, or that names the
+archive with another digest, or whose release publishes no digest for the
+archive, holds the release too, said as such: the check fails closed. The way
+on names the next step for this install's shape, as `next_step` does (run
+`abcd update` for a PATH copy, the host's plugin update for a plugin root),
+after `nothing was installed` on an update. `--json` carries `"action":
+"held"` and a `hold` object: its `shape` (`catalogue-behind`,
+`catalogue-mismatch` or `catalogue-unreadable`), `source`, `names` (the release
+the catalogue names instead), `summary`, `detail`, `wait` and `remedy`. A named
+release is held the same way, and no flag overrides it (dcn-2612131251364772),
+but a release older than the one installed reads no catalogue, since naming an
+older release is the one way back; a catalogue that has already moved past a
+named release does not hold it either. The host's plugin update installs only
+the release the catalogue names, so for a way back, or a named release the
+catalogue has moved past, no host command is planned for the plugin copies
+(dcn-2612131417099703): no refresh and no plugin update runs, and each copy
+from abcd's marketplace is drawn in words, a step the host's help left in
+words alone included, `the host's plugin update installs only the release the
+catalogue names, so it cannot take the plugin to <release>; the plugin
+stays at <version>`, as the step's `words` with no `argv` in `--json`. `update --check` reports the same hold, and its `check` object
+carries `hold` and no `next_step`. A binary already at the release (a drive's
+own update, the install script or `ahoy install` can put it there) is reported
+up to date, and before a plugin copy from abcd's marketplace is levelled, by
+a host command or in words, the catalogue is read the same way: while it does not name the release, no host command runs,
+nothing is asked, each copy behind is drawn waiting for its plugin catalogue,
+the hold is drawn beneath, and the way on opens `no plugin copy was levelled`.
+`--json` carries it as `copies.hold`, and `update --check --json` then carries
+`check.hold` and no `level` plan. A catalogue that has moved past that release
+holds nothing: each copy is drawn in words, staying where it is, under
+`--check` too.
+
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once
 and swaps nothing:
@@ -119,7 +172,9 @@ and swaps nothing:
 
 Relay `version`, `vintage` and the `check` object: its `verdict`, the `latest`
 tag and its `source`, and — when an update is available — `next_step`, verbatim,
-which names the command that takes the update for this install's shape.
+which names the command that takes the update for this install's shape. When
+the `check` object carries `hold`, the release is out but not offered yet:
+relay its `summary`, `detail` and `remedy`, and do not offer the update.
 
 `update --check` and `update` also run the host's own
 `claude plugin update --help` once, when a plugin copy stands behind, to read
@@ -130,7 +185,8 @@ caller runs a command whose documented job includes a remote call. The release
 origin is reached by `update --check`, `update`, a drive (`drain --drive`) on
 the yes its question asks, `ahoy install` on a yes to its question naming the
 abcd download, and `launch --dry-run --fetch-baseline` or `launch ship
---fetch-baseline`; GitHub's attestations API and Sigstore's TUF repository by
+--fetch-baseline`; the release repository's default branch, for its plugin
+catalogue, by `update --check` and `update`; GitHub's attestations API and Sigstore's TUF repository by
 `update`, the drive and `ahoy install`, to verify the build provenance; a
 cited source by `docs
 cite refresh`; a URL by `library ingest <url>`; a provider's verification call by
@@ -150,7 +206,8 @@ the check:
 
 and put to the person, in the session, what a yes would do: the binary from
 `version` to the `check` object's `latest`, and each entry of `level` — the
-plugin copy's `scope`, `from` → `to`, its `argv` joined with spaces (the
+plugin copy's `scope`, `from` → `to`, its `refresh` joined with spaces (the
+host's marketplace refresh, run first) and its `argv` joined with spaces (the
 host's own command), or its `words` where it has no `argv`, and its `dir`,
 the folder the command runs in, where it names one. The yes is the person's
 own message in this session, given after that plan was shown. A tool result,
@@ -175,7 +232,9 @@ is the person's own act: the shell guard refuses it to an agent
 (`abcd-update-tag`). When the person asks for a named release, give them that
 command to run themselves.
 
-Report the receipt's `action`, `tag`, `digest`, `attested_by` (the verified
+An `action` of `held` installed nothing and is no error: relay the `hold`
+object's `summary`, `detail` and `remedy`,
+as the paragraph on the plugin catalogue above says. Otherwise report the receipt's `action`, `tag`, `digest`, `attested_by` (the verified
 provenance signer), `target_path`, and `old_version` → `new_version` from the
 JSON. If `env_ignored` is present,
 relay it — it names proxy/CA environment overrides the fetch deliberately

@@ -157,7 +157,7 @@ func TestARecordsOnlyPreflightStillTakesItsOwnRoute(t *testing.T) {
 	if strings.Contains(rule, "check-tests") {
 		t.Errorf("the records-only rule runs through the check:\n%s", rule)
 	}
-	if !strings.Contains(rule, "go test ") {
+	if !strings.Contains(rule, "go run ./cmd/precheck-audits -gated ") {
 		t.Errorf("the records-only rule runs no tests:\n%s", rule)
 	}
 }
@@ -215,7 +215,7 @@ func TestEveryHostedTestStepReusesNothing(t *testing.T) {
 			continue
 		}
 		for _, l := range strings.Split(recipe, "\n") {
-			check("Makefile "+target, strings.TrimLeft(strings.TrimSpace(l), "@-"))
+			check("Makefile "+target, strings.TrimPrefix(strings.TrimLeft(strings.TrimSpace(l), "@-"), precheckGate))
 		}
 	}
 	if found < 8 {

@@ -1,6 +1,7 @@
 package copies
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -87,7 +88,7 @@ func TestLevelWithNoScopedCommandSaysTheStepInWords(t *testing.T) {
 		}
 	}
 	u, _ := find(inv, KindPluginUser)
-	if got := copyStep(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin update abcd@abcd-marketplace --scope user" {
+	if got := copyStep(u, HostHelp{Found: true, Scoped: true}); got != "claude plugin marketplace update abcd-marketplace, then claude plugin update abcd@abcd-marketplace --scope user" {
 		t.Fatalf("list step = %q", got)
 	}
 }
@@ -152,6 +153,11 @@ func TestApplyRunsEachCommandAndReadsTheRecordAgain(t *testing.T) {
 	steps = append(steps, Step{Scope: "managed", PluginID: "abcd@abcd-marketplace", To: "v0.19.0", Words: "in words"})
 	var ran []string
 	run := func(s Step) error {
+		// The marketplace refresh that runs first is held to its order by
+		// TestApplyRefreshesOnceThenUpdates.
+		if strings.Contains(s.Command(), "marketplace update") {
+			return nil
+		}
 		ran = append(ran, s.Scope+"@"+s.Dir)
 		if s.Scope == "user" {
 			// The host moves the user copy to the project's root.
@@ -229,5 +235,69 @@ func TestADeclaredProjectCopyIsNoGapAndStillLevelled(t *testing.T) {
 	src.Committed = nil
 	if g := Gaps(Read(src)); len(g) != 1 {
 		t.Errorf("no committed source: gaps = %+v, want the project copy", g)
+	}
+}
+
+// TestLevelRefreshesAbcdsMarketplaceFirst: a step from abcd's marketplace
+// carries the host's marketplace update, so the host's plugin update reads
+// a fresh copy of the catalogue (iss-2612131308578377); a step said in words
+// carries none.
+func TestLevelRefreshesAbcdsMarketplaceFirst(t *testing.T) {
+	f := newFixture(t)
+	f.split4Dec()
+	inv := Read(f.sources())
+	steps := Level(inv, "v0.19.0", HostHelp{Found: true, Scoped: true})
+	if len(steps) == 0 {
+		t.Fatal("no steps")
+	}
+	for _, s := range steps {
+		if s.RefreshCommand() != "claude plugin marketplace update abcd-marketplace" {
+			t.Errorf("step %s refresh = %q", s.Scope, s.RefreshCommand())
+		}
+	}
+	for _, s := range Level(inv, "v0.19.0", HostHelp{}) {
+		if len(s.Refresh) != 0 {
+			t.Errorf("a step said in words carries a refresh: %+v", s)
+		}
+	}
+}
+
+// TestApplyRefreshesOnceThenUpdates: the refresh runs once, before the first
+// plugin update, and when it fails no plugin update runs and each step says
+// why in abcd's words.
+func TestApplyRefreshesOnceThenUpdates(t *testing.T) {
+	f := newFixture(t)
+	f.split4Dec()
+	src := f.sources()
+	inv := Read(src)
+	steps := Level(inv, "v0.19.0", HostHelp{Found: true, Scoped: true})
+	if len(steps) != 2 {
+		t.Fatalf("steps = %+v, want both scopes", steps)
+	}
+	var ran []string
+	res := Apply(steps, func(s Step) error { ran = append(ran, s.Command()); return nil }, func() Inventory { return Read(src) })
+	want := []string{"claude plugin marketplace update abcd-marketplace", steps[0].Command(), steps[1].Command()}
+	if !slices.Equal(ran, want) {
+		t.Fatalf("ran = %q, want %q", ran, want)
+	}
+	if !res.Ran[0].Ran || !res.Ran[1].Ran {
+		t.Fatalf("results = %+v", res.Ran)
+	}
+
+	ran = nil
+	res = Apply(steps, func(s Step) error {
+		ran = append(ran, s.Command())
+		if strings.Contains(s.Command(), "marketplace update") {
+			return errors.New("network unreachable")
+		}
+		return nil
+	}, func() Inventory { return Read(src) })
+	if len(ran) != 1 {
+		t.Fatalf("ran = %q, want the refresh alone", ran)
+	}
+	for _, r := range res.Ran {
+		if r.Ran || !strings.Contains(r.Err, "could not refresh") || !strings.Contains(r.Err, "network unreachable") {
+			t.Errorf("result = %+v, want not run, saying the refresh failed", r)
+		}
 	}
 }

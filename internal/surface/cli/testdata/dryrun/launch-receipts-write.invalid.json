@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "judge_model": "claude-opus-4-8",
+  "tier": "full",
+  "findings": [
+    {"category": "false-claim", "where": "docs/guide.md:3", "summary": "The page said the flag is optional.", "disposition": "accepted"}
+  ]
+}

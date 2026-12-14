@@ -54,7 +54,6 @@ internal/core/launch.LoadIncludes
 internal/core/launch.NewBundleTree
 internal/core/launch.NewDirTree
 internal/core/launch.PayloadParity
-internal/core/launch.PluginArchiveName
 internal/core/launch.ReadArchivePin
 internal/core/launch.ResolveArchiveBundle
 internal/core/launch.ResolveBundle

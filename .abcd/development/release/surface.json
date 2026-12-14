@@ -2812,6 +2812,34 @@
       ]
     },
     {
+      "path": "abcd implement adopt",
+      "hidden": false,
+      "sentence": "Adopt a pull request opened outside the loop as a lane's landing: Writes the run's state and a record line; refuses one not carrying the lane's work.",
+      "flags": [
+        {
+          "name": "lane",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "pr",
+          "shorthand": "",
+          "type": "int",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "run",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd implement check",
       "hidden": false,
       "sentence": "Ask whether this session may take a stage before taking it: Writes a run-log line only on a refusal; refuses a stage the second session's bounds forbid.",
@@ -2945,6 +2973,13 @@
           "name": "narrow",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "narrow-sequence",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         },
@@ -4194,6 +4229,41 @@
           "name": "carry",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "path": "abcd launch receipts write",
+      "hidden": false,
+      "sentence": "Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.",
+      "flags": [
+        {
+          "name": "dry-run",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "fix",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "read",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "return-json",
+          "shorthand": "",
+          "type": "stringArray",
           "required": false,
           "hidden": false
         }

@@ -1742,6 +1742,32 @@ func TestATakeOverReadsEachPullRequestFromTheForge(t *testing.T) {
 	}
 }
 
+// TestATakeOverReadsAnAdoptedPullRequestOnItsOwnBranch: a pull request adopted
+// from another branch (adopt.go) is the lane's, so the take-over reads it at the
+// branch it was adopted from rather than naming it unread.
+func TestATakeOverReadsAnAdoptedPullRequestOnItsOwnBranch(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	home, _ := stopWorld(t, false)
+	writeReceipt(t, dir, goodReceipt(t, runID, l, dir, laneCommit(t, repo, l, "one.txt")))
+	prLane(t, repo.Root(), runID)
+	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[0].Landing = &Landing{AdoptedFrom: "by-hand"}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	driverGone(t, repo.Root(), runID, home)
+	forgeLists(t, map[int]listedPR{7: {Number: 7, HeadRefName: "by-hand", State: "OPEN", Mergeable: "MERGEABLE", MergeStateStatus: "CLEAN"}}, "")
+
+	res, err := TakeRun(repo.Root(), runID, Options{stopHome: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := res.Run.Lanes[0].Forge; f == nil || f.State != ForgeOpen {
+		t.Fatalf("the adopted pull request is read on the branch it was adopted from: %+v", f)
+	}
+}
+
 // TestATakeOverThatCannotReadTheForgeSaysSo: a forge that cannot be read takes
 // nothing over less: the lane says why its pull request is unread, the take-over
 // names it among what it left, and goes on.

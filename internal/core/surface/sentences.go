@@ -259,6 +259,8 @@ var sentences = map[string]string{
 		"Writes the release and a claim_released line; refuses a claim another session holds.",
 	"abcd implement report": "Derive the comparison of the division modes from the run log: " +
 		"Writes nothing; refuses --date and --log together.",
+	"abcd implement adopt": "Adopt a pull request opened outside the loop as a lane's landing: " +
+		"Writes the run's state and a record line; refuses one not carrying the lane's work.",
 	"abcd implement widen": "Widen a lane's hold to a path before it is edited: " +
 		"Writes the reservation and a run record line; refuses another copy's live hold, with exit 3.",
 	"abcd implement status": "Render the implement loop's runs in this checkout, lane by lane: " +
@@ -386,6 +388,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses with exit 1 on drift and exit 2 on an unreadable input.",
 	"abcd launch receipts": "Run the release job's receipt gate locally, or carry receipts to HEAD: " +
 		"Writes only what --carry moves; refuses with exit 1 where the release job would.",
+	"abcd launch receipts write": "Write each required gate's receipt for the roll from its reviewer's return: " +
+		"Writes one receipt per gate; refuses with exit 1 where the release gate would.",
 	"abcd launch reland": "Reland a bot's dependency bump as your own commit, or list those waiting: " +
 		"Writes one local branch, pushing nothing; refuses a bump outside the bound.",
 	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +

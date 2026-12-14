@@ -92,6 +92,7 @@ func newImplementCommand(asJSON *bool) *cobra.Command {
 		newImplementResumeCommand(asJSON),
 		newImplementReceiptCommand(asJSON),
 		newImplementWidenCommand(asJSON),
+		newImplementAdoptCommand(asJSON),
 		newImplementRecordCommand(asJSON),
 		newImplementOutageCommand(asJSON),
 		newImplementHeartbeatCommand(asJSON),

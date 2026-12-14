@@ -163,6 +163,7 @@ var examples = map[string]string{
 	"abcd implement status":        "abcd implement status",
 	"abcd implement step":          "abcd implement step",
 	"abcd implement stop":          "abcd implement stop",
+	"abcd implement adopt":         "abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001",
 	"abcd implement widen":         "abcd implement widen internal/widget/b.go --lane lane-1 --run run-2609010000000001",
 
 	"abcd inbox":         "abcd inbox",
@@ -204,14 +205,15 @@ var examples = map[string]string{
 
 	"abcd landings": "abcd landings --since v0.11.0",
 
-	"abcd launch":           "abcd launch --dry-run",
-	"abcd launch archive":   "abcd launch archive --out dist",
-	"abcd launch manifests": "abcd launch manifests --tree public",
-	"abcd launch pin":       "abcd launch pin --tag v1.2.3",
-	"abcd launch receipts":  "abcd launch receipts",
-	"abcd launch reland":    "abcd launch reland 1618",
-	"abcd launch scaffold":  "abcd launch scaffold",
-	"abcd launch ship":      "abcd launch ship --dry-run",
+	"abcd launch":                "abcd launch --dry-run",
+	"abcd launch archive":        "abcd launch archive --out dist",
+	"abcd launch manifests":      "abcd launch manifests --tree public",
+	"abcd launch pin":            "abcd launch pin --tag v1.2.3",
+	"abcd launch receipts":       "abcd launch receipts",
+	"abcd launch receipts write": "abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run",
+	"abcd launch reland":         "abcd launch reland 1618",
+	"abcd launch scaffold":       "abcd launch scaffold",
+	"abcd launch ship":           "abcd launch ship --dry-run",
 
 	"abcd library":              "abcd library",
 	"abcd library add":          `abcd library add article.md --public --key example-paper-2026 --title "Example Widgets in Practice"`,

@@ -405,6 +405,12 @@ type WaitRequest struct {
 	// Narrow says the command form's command is a narrow run
 	// (machineload.IsNarrowCommand), which waits at its own gate (load_narrow.go).
 	Narrow bool
+	// Sequence is a narrow waiter's sequence token (--narrow-sequence): its
+	// account's narrow hold written under the same token, by the run before it
+	// in one caller's sequence, does not shut it, so that caller's consecutive
+	// runs skip the settle; the load, the memory floor and the narrow limit
+	// still shut it, and a hold under any other token or none still does.
+	Sequence string
 	// Words are the command form's command, as it runs: a narrow wait keys the
 	// budget it carries to its next try on them (load_narrow_carry.go).
 	Words []string
@@ -492,6 +498,9 @@ type WaitHolder struct {
 	// Dir is the checkout the holder ran in (WaitRequest.Dir); a record an
 	// older abcd wrote has none.
 	Dir string `json:"dir,omitempty"`
+	// Sequence is the narrow holder's sequence token (WaitRequest.Sequence),
+	// none when it ran alone.
+	Sequence string `json:"sequence,omitempty"`
 }
 
 // WaitResult is the waiter's report.
@@ -921,9 +930,15 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	}
 	// A narrow wait starts from what the tries before it spent, and records what
 	// it has spent when it gives up (load_narrow_carry.go).
+	// A sequence (WaitRequest.Sequence) carries its stand-aside allowance under its
+	// token, across its runs, opened or not (dcn-2612132002106797).
 	carryKey := ""
+	sequence := req.Narrow && req.Sequence != ""
 	if req.Narrow && req.Timeout > 0 {
 		carryKey = narrowCarryKey(req.Dir, getenv(runner.StageWritesEnv), req.Words)
+		if sequence {
+			carryKey = sequenceCarryKey(req.Sequence)
+		}
 	}
 	carried, carrying := narrowCarry{}, false
 	if carryKey != "" {
@@ -931,7 +946,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 	}
 	if carrying {
 		watch.asideSpent = carried.Aside
-		if carried.Queue > 0 && len(carried.QueueSeen) > 0 {
+		if !sequence && carried.Queue > 0 && len(carried.QueueSeen) > 0 {
 			crossedSince, crossedSeen = start.Add(-carried.Queue), slices.Clone(carried.QueueSeen)
 		}
 	} else {
@@ -943,7 +958,11 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 		}
 		e := carried
 		e.Last, e.Aside, e.Queue, e.QueueSeen = now(), 0, 0, nil
-		if !opened {
+		if sequence {
+			// The allowance is the sequence's, so what a run spent stays spent
+			// when it opens; the queue cap stays each wait's own.
+			e.Aside = watch.asideSpent
+		} else if !opened {
 			e.Aside = watch.asideSpent
 			if !crossedSince.IsZero() {
 				e.Queue, e.QueueSeen = e.Last.Sub(crossedSince), crossedSeen
@@ -1401,6 +1420,17 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 						h.Until = settled
 					}
 				}
+				// The hold the run before took in one caller's sequence, under
+				// this waiter's own token, is a settle that caller has waived for
+				// its own next run (WaitRequest.Sequence): it does not shut this
+				// waiter, and it stays in place until this waiter takes the gate,
+				// when this run's own hold replaces it (the atomic write below),
+				// so every other waiter still waits it out, past a look of this
+				// waiter's that does not take.
+				if gate == GateNarrow && req.Narrow && req.Sequence != "" && h.Sequence == req.Sequence {
+					free = append(free, gate)
+					continue
+				}
 				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
 					if res.Holder == nil {
 						res.Holder = &h
@@ -1428,7 +1458,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 		}
 		own := WaitHolder{PID: req.Self.PID, Opened: t, Until: t.Add(WaitSettle), Form: HoldSettle, Gate: res.Gate, Dir: req.Dir}
 		if req.Narrow {
-			own.Until = t.Add(WaitNarrowSettle)
+			own.Until, own.Sequence = t.Add(WaitNarrowSettle), req.Sequence
 		}
 		if s, ok := procStart(snap, req.Self.PID, t); ok {
 			own.StartUnix = s
@@ -1683,7 +1713,7 @@ func PreflightTimeout(getenv func(string) string, read func() (machineload.Snaps
 // While the person is away, the stop check holds an unchanged set of owed
 // items to two wakes in a row, which is wrong for an item whose next step is
 // its preflight, queued at this gate or running for an hour. Every full
-// preflight (a records-only preflight waits at no gate and writes no marker)
+// preflight (a records-only preflight waits at no whole-run gate and writes no marker)
 // runs its whole run through this waiter's command form, which lives until
 // its command exits and knows its checkout and its command, so that waiter
 // records itself: ~/.abcd.noindex/whole-runs/<pid>.json, written

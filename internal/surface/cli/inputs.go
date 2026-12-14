@@ -10,6 +10,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ideate"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/lifeboat"
+	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/memory"
 	"github.com/intentdriven/abcd/internal/core/reading"
 	"github.com/intentdriven/abcd/internal/core/release"
@@ -124,6 +125,12 @@ var inputRegistry = []inputEntry{
 		shape: release.ChangelogPayloadType, root: surface.RootObject,
 		version: release.ChangelogSchemaVersion, versionIn: surface.VersionField,
 		example: release.ChangelogExample, check: release.CheckChangelog,
+	},
+	{
+		path: "abcd launch receipts write", flag: "return-json", name: "reviewer return",
+		shape: lint.ReceiptReturnType, root: surface.RootObject,
+		version: lint.ReceiptReturnSchemaVersion, versionIn: surface.VersionField,
+		example: lint.ReceiptReturnExample, check: ignoreRoot(lint.CheckReceiptReturn),
 	},
 	{
 		path: "abcd library ask", flag: "page-json", name: "answer page",

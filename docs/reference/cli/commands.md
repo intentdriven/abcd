@@ -3603,6 +3603,49 @@ another session, or the run state is locked): back off and take other work.
 abcd implement
 ```
 
+#### `abcd implement adopt`
+
+Adopt a pull request opened outside the loop as a lane's landing: Writes the run's state and a record line; refuses one not carrying the lane's work.
+
+**Usage:** `abcd implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] [flags]`
+
+Adopt a pull request opened outside the loop as a lane's landing, for a lane whose
+work was finished by hand, on the lane's branch or another one built on it. The forge
+is asked for the pull request, and it is adopted only when it is this repository's,
+merges into the default branch, is open or merged (and then its head is on the default
+branch, which a squash or a rebase leaves it off), its head carries the lane's head,
+and that head holds the lane's work recorded: each issue an issue's lane carries
+resolved (or won't-fixed) there, or, in an intent's lane, the loop's own records
+commit. A lane with no commit of its own yet adopts only a pull request from its own
+branch. A run a stop holds or something still drives is not adopted under it.
+
+The lane then waits at its landing for the pull request's merge, as a lane whose own
+pull request is open does: a drain reads it there and opens its next lane, and the
+lane's next step (`abcd implement step`) removes its worktree and branch once the pull
+request has merged. The loop never arms, syncs or pushes to a pull request it
+adopted: its merge is yours, on the forge's own gates. To give a lane up instead, end
+it with `abcd implement step --discard <lane-id>`, which leaves an adopted pull request
+open.
+
+Run it from the checkout the run lives in. --run names the run; without it, the one run
+in progress in this checkout. --lane names the lane; without it, the run's current lane,
+the only one that adopts. Exit 2 on a refusal, which leaves the run as it was; exit 3
+on a locked run state.
+
+**Flags:**
+
+```
+      --lane string   the lane whose work the pull request carries (lane-<n>); the run's current lane when omitted
+      --pr int        the pull request that carries the lane's work
+      --run string    the run the lane belongs to (run-<16 digits>); the one run in progress when omitted
+```
+
+**Example:**
+
+```
+abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001
+```
+
 #### `abcd implement check`
 
 Ask whether this session may take a stage before taking it: Writes a run-log line only on a refusal; refuses a stage the second session's bounds forbid.
@@ -3820,7 +3863,7 @@ value out of range, is reported loudly and every default is used.
 With --wait it waits for capacity instead of warning, and it is the one waiter
 concurrent sessions gate a preflight or a race run with, in place of a hand-written
 loop; `make preflight` waits at it once, as one whole run (a records-only change
-waits at no gate). It blocks until the
+waits at no whole-run gate). It blocks until the
 one-minute load average is below the wait limit (`wait-load <load>` in the same
 file; by default twice the online core count), no other `go test -race` run is
 live, no other `make preflight` is running and no other waiter is ahead of it in
@@ -4068,14 +4111,15 @@ the gate, and every waiter reads it and the command from the waiter's own words,
 without it the same command is a whole run. The command is go by that exact name, with no
 shell between, `test` after `-C <dir>` at most, at most 3 packages named outright
 (no `...` and no bare word such as `all`), and no flag but -v, -short, -failfast, -json,
--trimpath, -run, -skip, -timeout and -count=1. Anything else is a whole run, -race, a `make` and a
+-trimpath, -run, -skip, -timeout, -tags and -count=1. Anything else is a whole run, -race, a `make` and a
 shell included, so race runs stay apart as above. The effective GOFLAGS must be empty, as
 `go env GOFLAGS` reads it when the wait starts and again as it opens; otherwise the waiter
 says why on stderr and carries on as a whole run, with the same pid and start, without
 the mark. The command runs with GOFLAGS=-p=1 and GOMAXPROCS=2, or a lower GOMAXPROCS of
 your own. A narrow run takes no whole-run slot and no place in the whole-run queue, and a
 whole run counts it through the load figure alone. It is shut by the load limit, memory,
-your account's last narrow run for 30s (`~/.abcd.noindex/load-wait-narrow.json`), your account's
+your account's last narrow run for 30s (`~/.abcd.noindex/load-wait-narrow.json`, unless that run
+was the one before it in a sequence under the same --narrow-sequence token), your account's
 last whole run or race stage for 2m0s, and its own room. That room is
 `load.narrow_runs` in `~/.abcd.noindex/config.json`, a whole number from 1 to 32, by default half
 the online cores divided by 2. It follows your home as load.preflights does, is
@@ -4108,6 +4152,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
+      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
@@ -6351,6 +6396,40 @@ reads every path but the working tier. A receipt already naming HEAD is never re
 
 ```
 abcd launch receipts
+```
+
+##### `abcd launch receipts write`
+
+Write each required gate's receipt for the roll from its reviewer's return: Writes one receipt per gate; refuses with exit 1 where the release gate would.
+
+**Usage:** `abcd launch receipts write --return-json <gate>=<file> [--return-json <gate>=<file>...] [--read <sha>] [--fix [<gate>=]<sha>...] [--dry-run] [flags]`
+
+Write each required gate's receipt for HEAD, the roll, from its reviewer's return. The
+return carries the judge model, the tier and each finding with its disposition; the
+receipt's subject, policy, manifest hash, category tally and carriedFrom are computed
+here, by the functions the release gate judges with, and a written receipt is judged by
+that gate before it is kept.
+
+--read names the commit the reviewers read when it is not HEAD: the receipts then carry
+it as carriedFrom, and every commit after it that changes a path a written gate reads
+must be named with --fix, a commit whose changes that gate's reviewer read again:
+--fix <sha> for every gate written, --fix <gate>=<sha> for one. --dry-run composes the
+receipts and writes nothing; it does not run the release gate over receipts already
+kept at HEAD, which the write does.
+
+**Flags:**
+
+```
+      --dry-run[=true|false]      check the input and report what would be written; write nothing
+      --fix stringArray           a commit after --read whose changes the reviewers read again, as <sha> for every gate written or <gate>=<sha> for one; once per commit
+      --read string               the full sha of the commit the reviewers read, when it is not HEAD; the receipts carry it as carriedFrom
+      --return-json stringArray   a required gate's reviewer return, as <gate>=<file>; once per gate the release workflow requires
+```
+
+**Example:**
+
+```
+abcd launch receipts write --return-json docs-currency-reviewer=docs.json --return-json iss35-brief-surface-crosscheck=cross.json --dry-run
 ```
 
 #### `abcd launch reland`
@@ -8718,6 +8797,11 @@ The release it installs or verifies is recorded as this machine's newest
 than that is refused, since the newer one may have been withdrawn; naming
 the older tag installs it and records it, which is the one way back.
 
+A release is offered only once every host plugin catalogue abcd publishes
+to, read from the release repository's default branch, names its plugin
+archive and checksum; until then the run is held: it installs nothing,
+says what it waits on, and exits 0. --check reports the same hold.
+
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.
@@ -8734,6 +8818,16 @@ that copy's scope, as the host's help shows it, run only on the person's
 yes (asked at a terminal, or --yes), with the terminal attached and no yes
 of abcd's own passed to the host; the host's record is then read again
 and each copy drawn as it stands. Without a yes the command is printed.
+For a copy from abcd's marketplace the host's own marketplace update runs
+first, once, so the host reads the catalogue as it stands; if it fails,
+that copy is left as it is and the receipt says why. Before a copy from
+abcd's marketplace is levelled, by a host command or in words, for a binary
+already at the release or for a named release, the plugin catalogue is
+read: while it does not name the release, no host command runs and the
+hold is drawn instead. The host's plugin update installs only the release
+the catalogue names, so for a way back, or a named release the catalogue
+has moved past, no host command is planned: each copy from abcd's
+marketplace is drawn in words, staying where it is.
 A project-scope copy is named with the command that removes it, never run.
 
 **Flags:**

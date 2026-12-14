@@ -208,7 +208,8 @@ func taggedEvalLanes(t *testing.T, root string) []string {
 		if !strings.HasPrefix(line, "\t") || current == "" {
 			continue
 		}
-		body := strings.TrimSpace(strings.TrimPrefix(line, "\t"))
+		// A lane's go test may carry precheck's gate prefix (PRECHECK_GATE).
+		body := strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(line, "\t")), precheckGate)
 		if strings.HasPrefix(body, "go test ") && strings.Contains(body, "-tags ") &&
 			!slices.Contains(lanes, current) {
 			lanes = append(lanes, current)
