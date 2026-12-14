@@ -14,6 +14,7 @@
       "inputs": [],
       "example": "abcd implement",
       "subcommands": [
+        "adopt",
         "check",
         "claim",
         "heartbeat",
@@ -41,6 +42,33 @@
         {
           "command": "abcd implement join --session <id> --role <role>",
           "when": "to join the shared run"
+        }
+      ]
+    },
+    {
+      "path": "abcd implement adopt",
+      "sentence": "Adopt a pull request opened outside the loop as a lane's landing: Writes the run's state and a record line; refuses one not carrying the lane's work.",
+      "usage": "abcd implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] [flags]",
+      "flags": [
+        {
+          "name": "lane",
+          "type": "string"
+        },
+        {
+          "name": "pr",
+          "type": "int"
+        },
+        {
+          "name": "run",
+          "type": "string"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001",
+      "next": [
+        {
+          "command": "abcd implement step",
+          "when": "once the adopted pull request has merged, to clean the lane up"
         }
       ]
     },

@@ -172,6 +172,49 @@ func listParked(repoRoot string) (map[int]listedPR, string) {
 	return byNumber, ""
 }
 
+// withAdopted adds to listed each adopted pull request (adopt.go) of runs'
+// parked lanes that the listing of the person's own does not show, one
+// another account opened or one older than the listing reaches, viewed by its
+// number alone, so the drain reads it closed or merged rather than keeping its
+// lane held for good. A view that fails or does not parse adds nothing, and
+// the lane is read as unread, as before.
+func withAdopted(repoRoot string, runs []State, listed map[int]listedPR, unread string) map[int]listedPR {
+	var lanes []Lane
+	for _, run := range runs {
+		if i := parkedAtLand(run); i >= 0 {
+			lanes = append(lanes, run.Lanes[i])
+		}
+	}
+	return withAdoptedLanes(repoRoot, lanes, listed, unread)
+}
+
+// withAdoptedLanes is withAdopted over lanes themselves: each adopted lane's
+// pull request the listing does not show is viewed by its number. A take-over's
+// view (resume.go) reads a run's lanes through it.
+func withAdoptedLanes(repoRoot string, lanes []Lane, listed map[int]listedPR, unread string) map[int]listedPR {
+	if unread != "" {
+		return listed
+	}
+	for _, l := range lanes {
+		if _, ok := listed[l.PR]; ok || l.PR <= 0 || !l.Landing.adopted() {
+			continue
+		}
+		out, err := landing.GH(repoRoot, "pr", "view", strconv.Itoa(l.PR), "--json", parkedFields)
+		if err != nil {
+			continue
+		}
+		var p listedPR
+		if json.Unmarshal([]byte(out), &p) != nil || p.Number != l.PR {
+			continue
+		}
+		if listed == nil {
+			listed = map[int]listedPR{}
+		}
+		listed[l.PR] = p
+	}
+	return listed
+}
+
 // readParked is what the listing says of run's parked lane: closed, merged
 // (by a squash or rebase, its head not on the default branch), conflicting,
 // waiting on its merge, or unread when the listing could not be read or does
@@ -184,7 +227,7 @@ func readParked(run State, lane Lane, listed map[int]listedPR, unread string) Dr
 		return p
 	}
 	pr, ok := listed[lane.PR]
-	if !ok || pr.State == "" || (pr.HeadRefName != "" && pr.HeadRefName != lane.Branch) {
+	if !ok || pr.State == "" || (pr.HeadRefName != "" && pr.HeadRefName != lane.prBranch()) {
 		p.State, p.Note = ParkedUnread, fmt.Sprintf("%s is not among the forge's listing of your latest %d pull requests, so its lane is kept held", n, parkedListLimit)
 		return p
 	}
@@ -290,6 +333,7 @@ func finishMerged(repoRoot string, lanes []DrainLane, now time.Time, o Options, 
 	var unread string
 	if len(parked) > 0 {
 		listed, unread = listParked(repoRoot)
+		listed = withAdopted(repoRoot, parked, listed, unread)
 	}
 	read := make(map[string]DrainParked, len(parked))
 	renewing := slices.Clone(marked)
@@ -388,10 +432,12 @@ func finishMerged(repoRoot string, lanes []DrainLane, now time.Time, o Options, 
 		}
 		if !on {
 			p := read[run.RunID]
-			if p.State == ParkedConflicting && syncable(repoRoot, tracking, lane.Landing.Pushed) {
+			if p.State == ParkedConflicting && !lane.Landing.adopted() && syncable(repoRoot, tracking, lane.Landing.Pushed) {
 				// A conflict confined to declared generated files, or one
 				// this checkout cannot reproduce, goes back through the
 				// lane's sync (sync.go, step 13): the run's own step takes it.
+				// A pull request adopted from outside the loop (adopt.go) is
+				// the person's to sync, never the loop's.
 				note, moved, err := resyncParked(repoRoot, run.RunID, now, save)
 				if err != nil {
 					return nil, nil, err

@@ -3603,6 +3603,49 @@ another session, or the run state is locked): back off and take other work.
 abcd implement
 ```
 
+#### `abcd implement adopt`
+
+Adopt a pull request opened outside the loop as a lane's landing: Writes the run's state and a record line; refuses one not carrying the lane's work.
+
+**Usage:** `abcd implement adopt --pr <number> [--lane <lane-id>] [--run <run-id>] [flags]`
+
+Adopt a pull request opened outside the loop as a lane's landing, for a lane whose
+work was finished by hand, on the lane's branch or another one built on it. The forge
+is asked for the pull request, and it is adopted only when it is this repository's,
+merges into the default branch, is open or merged (and then its head is on the default
+branch, which a squash or a rebase leaves it off), its head carries the lane's head,
+and that head holds the lane's work recorded: each issue an issue's lane carries
+resolved (or won't-fixed) there, or, in an intent's lane, the loop's own records
+commit. A lane with no commit of its own yet adopts only a pull request from its own
+branch. A run a stop holds or something still drives is not adopted under it.
+
+The lane then waits at its landing for the pull request's merge, as a lane whose own
+pull request is open does: a drain reads it there and opens its next lane, and the
+lane's next step (`abcd implement step`) removes its worktree and branch once the pull
+request has merged. The loop never arms, syncs or pushes to a pull request it
+adopted: its merge is yours, on the forge's own gates. To give a lane up instead, end
+it with `abcd implement step --discard <lane-id>`, which leaves an adopted pull request
+open.
+
+Run it from the checkout the run lives in. --run names the run; without it, the one run
+in progress in this checkout. --lane names the lane; without it, the run's current lane,
+the only one that adopts. Exit 2 on a refusal, which leaves the run as it was; exit 3
+on a locked run state.
+
+**Flags:**
+
+```
+      --lane string   the lane whose work the pull request carries (lane-<n>); the run's current lane when omitted
+      --pr int        the pull request that carries the lane's work
+      --run string    the run the lane belongs to (run-<16 digits>); the one run in progress when omitted
+```
+
+**Example:**
+
+```
+abcd implement adopt --pr 7 --lane lane-1 --run run-2609010000000001
+```
+
 #### `abcd implement check`
 
 Ask whether this session may take a stage before taking it: Writes a run-log line only on a refusal; refuses a stage the second session's bounds forbid.

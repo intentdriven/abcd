@@ -55,6 +55,11 @@ func holdLane(c Context, lane *Lane) (Outcome, error) {
 	before := HoldBeforePush
 	if ld := lane.Landing; ld != nil && ld.Pushed != "" {
 		before = HoldBeforeArm
+		if ld.adopted() {
+			// A pull request adopted from outside the loop (adopt.go) was never
+			// the loop's to arm or hold: its landing only waits for its merge.
+			return landStage(c, lane)
+		}
 		if ld.Merge != "" {
 			if ld.Armed {
 				if def, err := defaultBranch(c, *lane); err == nil && onOriginsTip(c, def, ld.Pushed) {
@@ -310,7 +315,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 				return false, err
 			}
 		}
-		if lane.PR > 0 && !closed && g.down(implement.ServiceNetwork) {
+		if lane.PR > 0 && !closed && !lane.Landing.adopted() && g.down(implement.ServiceNetwork) {
 			return false, g.networkWait(string(StageHeld), lane.ID, fmt.Sprintf("the discard of %s (closing pull request #%d)", lane.ID, lane.PR))
 		}
 		// The branch comes from the run's state file, which an archive of the
@@ -378,7 +383,14 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 				}
 			}
 		}
-		if pr > 0 && !closed && (lane.HandBack == nil || lane.HandBack.Kind != HandBackClosed) {
+		adopted := lane.Landing.adopted()
+		handedBackClosed := lane.HandBack != nil && lane.HandBack.Kind == HandBackClosed
+		if pr > 0 && adopted && !closed && !handedBackClosed {
+			// A pull request adopted from outside the loop (adopt.go) is the
+			// person's: the discard ends the lane and leaves it open.
+			did = append(did, "left pull request #"+strconv.Itoa(pr)+", adopted from outside the loop, to the person")
+		}
+		if pr > 0 && !closed && !adopted && !handedBackClosed {
 			n := strconv.Itoa(pr)
 			if _, err := forge(c, lane, "pr", "close", n); err != nil {
 				if r, ok := AsRefusal(err); ok {
