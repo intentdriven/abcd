@@ -99,6 +99,10 @@ type checkResult struct {
 	// swappable copy, the host's plugin update for a plugin root, brew for a
 	// Cellar install). Set only when an update is available.
 	NextStep string `json:"next_step,omitempty"`
+	// Hold is why a newer release is out but not offered yet: a host plugin
+	// catalogue abcd publishes to does not name it (iss-2612131157019899).
+	// NextStep is empty then, since abcd update would hold it too.
+	Hold *update.Hold `json:"hold,omitempty"`
 	// state is the outcome as update --check's plain output draws it: one of
 	// the checkState values. Never serialised; Verdict is the JSON's.
 	state checkState
@@ -112,6 +116,7 @@ const (
 	checkCurrent
 	checkBehind
 	checkDevBuild
+	checkHeld
 )
 
 // runVersion prints abcd's version, install mode and vintage — `abcd
@@ -140,8 +145,12 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
 		out.Copies = &inv
 	}
-	if out.Check != nil && out.Check.Latest != "" {
-		_, out.Level = planLevel(cwd, out.Check.Latest)
+	if out.Check != nil && out.Check.Latest != "" && out.Check.Hold == nil {
+		// A levelling plan the catalogue holds is no plan: a yes would run
+		// none of it.
+		if _, out.Level = checkLevel(cwd, out.Check); out.Check.Hold != nil {
+			out.Level = nil
+		}
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
 }
@@ -181,6 +190,28 @@ func renderVersion(w io.Writer, out versionOutput) {
 	}
 }
 
+// checkLevel is the levelling the check names for its latest release: the
+// inventory and the steps, and, with a step for a copy from abcd's
+// marketplace, the catalogue's hold, set on res (iss-2612131157019899). A binary behind
+// has its hold from the release check already; a current one, and a dev
+// build, which abcd update would swap only past the same hold, read it here.
+// A current binary under a catalogue ahead of its release has no hold: as
+// abcd update draws it, each copy from abcd's marketplace stays where it is
+// (dcn-2612131417099703).
+func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
+	inv, steps := planLevel(cwd, res.Latest)
+	if res.state == checkCurrent || res.state == checkDevBuild {
+		h := levelHold(steps, func() *update.Hold {
+			return holdFor(res.Latest, false, resolveUpdateTarget(), "")
+		})
+		if res.state == checkCurrent && catalogueAhead(h, res.Latest) {
+			return inv, stranded(steps)
+		}
+		res.Hold = h
+	}
+	return inv, steps
+}
+
 // runReleaseCheck fetches the latest release exactly once and compares it
 // against the running version through the shared comparator, naming the source.
 func runReleaseCheck(currentVersion string) *checkResult {
@@ -210,6 +241,14 @@ func runReleaseCheck(currentVersion string) *checkResult {
 		res.Verdict = "up to date"
 		res.state = checkCurrent
 	} else {
+		// A newer release is offered only once its plugin catalogue names
+		// it, as abcd update offers it (iss-2612131157019899).
+		if h := holdFor(exp.Revision, false, resolveUpdateTarget(), ""); h != nil {
+			res.state = checkHeld
+			res.Hold = h
+			res.Verdict = "update held: " + h.Summary + "; " + h.Detail
+			return res
+		}
 		res.state = checkBehind
 		res.Verdict = "update available: " + currentVersion + " -> " + res.Latest
 		// The next line is the verb (itd-130): classify the install on disk —

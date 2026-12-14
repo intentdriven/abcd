@@ -8718,6 +8718,11 @@ The release it installs or verifies is recorded as this machine's newest
 than that is refused, since the newer one may have been withdrawn; naming
 the older tag installs it and records it, which is the one way back.
 
+A release is offered only once every host plugin catalogue abcd publishes
+to, read from the release repository's default branch, names its plugin
+archive and checksum; until then the run is held: it installs nothing,
+says what it waits on, and exits 0. --check reports the same hold.
+
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
 install's shape, and swaps nothing.
@@ -8734,6 +8739,16 @@ that copy's scope, as the host's help shows it, run only on the person's
 yes (asked at a terminal, or --yes), with the terminal attached and no yes
 of abcd's own passed to the host; the host's record is then read again
 and each copy drawn as it stands. Without a yes the command is printed.
+For a copy from abcd's marketplace the host's own marketplace update runs
+first, once, so the host reads the catalogue as it stands; if it fails,
+that copy is left as it is and the receipt says why. Before a copy from
+abcd's marketplace is levelled, by a host command or in words, for a binary
+already at the release or for a named release, the plugin catalogue is
+read: while it does not name the release, no host command runs and the
+hold is drawn instead. The host's plugin update installs only the release
+the catalogue names, so for a way back, or a named release the catalogue
+has moved past, no host command is planned: each copy from abcd's
+marketplace is drawn in words, staying where it is.
 A project-scope copy is named with the command that removes it, never run.
 
 **Flags:**

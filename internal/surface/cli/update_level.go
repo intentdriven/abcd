@@ -23,6 +23,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -148,6 +149,10 @@ type updateCopies struct {
 	// Partial: a copy's version could not be read, so the agreement is
 	// among the copies read.
 	Partial bool `json:"partial,omitempty"`
+	// Hold is why no host command ran: the plugin catalogue does not name
+	// the release yet, so the host's update would leave each copy where it
+	// is (iss-2612131157019899).
+	Hold *update.Hold `json:"hold,omitempty"`
 }
 
 // agreeing is the note for copies that all stand at one release, nil
@@ -163,19 +168,40 @@ func agreeing(inv copies.Inventory, target string) *updateCopies {
 // stands at. The host's command runs only on the person's yes: their answer at
 // a terminal, or --yes on the command line they typed; abcd passes the host
 // none. Without either, the steps are named and nothing runs. nil when there
-// is nothing to say.
+// is nothing to say. hold reads the plugin catalogue before any host command
+// runs; nil when the run has already read it. back, a way back, plans no host
+// step at all, and neither does a catalogue ahead of tag: each copy is said
+// in words (dcn-2612131417099703).
 func levelForUpdate(cmd interface {
 	InOrStdin() io.Reader
 	ErrOrStderr() io.Writer
-}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead) *updateCopies {
+}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold, back bool) *updateCopies {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil
 	}
 	inv, steps := planLevel(cwd, tag)
+	if back {
+		steps = stranded(steps)
+	}
 	uc := &updateCopies{Target: tag, Steps: steps, Gaps: copies.Gaps(inv)}
 	if len(steps) == 0 && len(uc.Gaps) == 0 {
 		return agreeing(inv, tag)
+	}
+	if back {
+		return uc
+	}
+	// The catalogue is read for every copy from abcd's marketplace, a step
+	// said in words alone included: those words send the person to the
+	// host's plugin update, which a catalogue ahead of tag or behind it
+	// defeats as surely as the command would.
+	h := levelHold(steps, hold)
+	if catalogueAhead(h, tag) {
+		uc.Steps = stranded(steps)
+		return uc
+	}
+	if uc.Hold = h; h != nil {
+		return uc
 	}
 	var scopes []string
 	for _, s := range steps {
@@ -193,8 +219,14 @@ func levelForUpdate(cmd interface {
 		errw := cmd.ErrOrStderr()
 		st := updateStyleFor(errw)
 		// Each command is named whole before the question, so the yes is to
-		// what runs.
+		// what runs: a marketplace's refresh once, before the first update
+		// that reads it.
+		refreshes := map[string]bool{}
 		for _, s := range steps {
+			if r := s.RefreshCommand(); r != "" && !refreshes[r] {
+				refreshes[r] = true
+				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(r)))
+			}
 			if c := s.Command(); c != "" {
 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
 			}
@@ -220,6 +252,47 @@ func levelForUpdate(cmd interface {
 	a := applyLevel(cwd, steps, cmd.InOrStdin(), cmd.ErrOrStderr(), announce)
 	uc.Applied = &a
 	return uc
+}
+
+// catalogueAhead reports whether h, an unnamed read of the catalogue for tag,
+// found it naming a newer release: the host's plugin update would install
+// that one, not tag.
+func catalogueAhead(h *update.Hold, tag string) bool {
+	return h != nil && h.Shape == update.HoldCatalogueBehind && h.Names != "" && ahoy.ReleaseOlder(tag, h.Names)
+}
+
+// stranded is steps with no host command: the host's plugin update installs
+// only the release the catalogue names, so it cannot take a copy to an older
+// one, and each copy from abcd's marketplace (every step's copy stands below
+// its release) is said in words instead, whether its step had a command or,
+// where the host's help showed none, words that send the person to that same
+// update. A copy from another marketplace keeps its words: abcd's catalogue
+// says nothing of it.
+func stranded(steps []copies.Step) []copies.Step {
+	out := make([]copies.Step, len(steps))
+	for i, s := range steps {
+		if s.PluginID == copies.MarketplaceID {
+			stays := "where it is"
+			if s.From != "" {
+				stays = "at " + s.From
+			}
+			s.Argv, s.Refresh = nil, nil
+			s.Words = "the host's plugin update installs only the release the catalogue names, so it cannot take the plugin to " +
+				s.To + "; the plugin stays " + stays
+		}
+		out[i] = s
+	}
+	return out
+}
+
+// levelCommands names the host commands that level one copy, in the order
+// they run: the marketplace's refresh, then the plugin's update.
+func levelCommands(s copies.Step) string {
+	cmd := "`" + termsafe.Sanitize(s.Command()) + "`"
+	if r := s.RefreshCommand(); r != "" {
+		return "`" + termsafe.Sanitize(r) + "`, then " + cmd
+	}
+	return cmd
 }
 
 // drawUpdateCopies draws the plugin copies beneath the binary's line, in the
@@ -265,11 +338,20 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 			// never wrapped at a word by abcd.
 			whyField := wholeField(wf, why)
 			fmt.Fprintln(w, updateIndent+st.grey(whyField))
-			updateSub(w, st, "to try again, run `"+termsafe.Sanitize(s.Command())+"`")
+			updateSub(w, st, "to try again, run "+levelCommands(s))
+		case ran != nil && ran.Err != "":
+			// Not run: the host could not refresh its copy of the
+			// marketplace, so its update would have read a stale catalogue.
+			fmt.Fprintf(w, "%s%s %s: still %s\n", updateMargin, st.red("✗"), label, st.bold(wholeField(wf, s.From)))
+			whyField := wholeField(wf, ran.Err)
+			fmt.Fprintln(w, updateIndent+st.grey(whyField))
+			updateSub(w, st, "to try again, run "+levelCommands(s))
 		default:
 			fmt.Fprintf(w, "%s%s %s: %s\n", updateMargin, st.amber("↑"), label, st.bold(wholeField(wf, s.From)))
-			if cmd := s.Command(); cmd != "" {
-				lead := "to take " + termsafe.Sanitize(s.To) + ", run `" + termsafe.Sanitize(cmd) + "`"
+			if uc.Hold != nil {
+				updateSub(w, st, "waits for its plugin catalogue to name "+termsafe.Sanitize(s.To))
+			} else if s.Command() != "" {
+				lead := "to take " + termsafe.Sanitize(s.To) + ", run " + levelCommands(s)
 				if s.Dir != "" {
 					lead += " in " + termsafe.Sanitize(fsutil.DisplayPath(s.Dir))
 				}
@@ -279,6 +361,7 @@ func drawUpdateCopies(w io.Writer, st updateStyle, uc *updateCopies) {
 			}
 		}
 	}
+	drawHold(w, st, wf, uc.Hold)
 	for _, g := range uc.Gaps {
 		fmt.Fprintf(w, "%s%s A second plugin copy\n", updateMargin, st.amber("!"))
 		where := ""
