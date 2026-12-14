@@ -111,7 +111,10 @@ notes. It refuses, exiting 1 and writing nothing, with a structured refusal:
 A malformed answers file (an unknown or repeated key) exits 2.
 
 The retrospective is committed as part of the durable record, like any other
-change.
+change. It is the release cut's closing step (`commands/launch.md`, step 8):
+until it is written, the board (bare `abcd`, either view) names the release
+among those whose retrospective is owed, newest first, with `abcd reflect
+<release-tag>` for the newest, and stops naming it once its README is present.
 
 ## In a plain Terminal
 

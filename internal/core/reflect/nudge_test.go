@@ -13,7 +13,7 @@ func TestNudgeSaysOnceThatARetrospectiveIsOwedAndNamesTheCommand(t *testing.T) {
 	if strings.Contains(got, "\n") {
 		t.Errorf("nudge spans lines: %q", got)
 	}
-	for _, want := range []string{"retrospective", "v0.11.0", "owed", "/abcd:reflect v0.11.0"} {
+	for _, want := range []string{"retrospective", "v0.11.0", "owed", "/abcd:reflect v0.11.0", "abcd reflect interview v0.11.0", "abcd reflect write", "the board names it"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("nudge %q lacks %q", got, want)
 		}

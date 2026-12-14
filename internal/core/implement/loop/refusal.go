@@ -103,6 +103,15 @@ type Refusal struct {
 	// from origin: a wait by design, never logged on a drain's lane
 	// (stuck.go).
 	originUnread bool
+	// heldChange marks a drive's refusal of a hold that changed since the
+	// drive took it (heldChangedRefusal, or a hooks directory grown past its
+	// bound): no git step was taken, and a drive waits on it, proving the
+	// change against origin's tip each round (holdAtPass), rather than ending
+	// (iss-2612131638030281).
+	heldChange bool
+	// held names, for heldChangedRefusal, each difference it found, as its
+	// reason names them, so a wait can say them without the settings' list.
+	held []string
 	// releaseHeld marks a fence held by another person's release cut: a
 	// pause someone chose, so a wait by design, never logged on a drain's
 	// lane (stuck.go).

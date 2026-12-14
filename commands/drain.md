@@ -352,9 +352,14 @@ under it. The new reading may differ from the old only in a file the
 incoming commits change, and that file must hold what the tip holds there:
 any other difference, a setting of your git configuration, a hook outside
 the tree (even one that links to a file the commits change), or other bytes
-at a file the commits change, ends the drive with
-the refusal of a held value that changed, and so does a held value changed
-before the boundary, with no fast-forward made. A run parked on its pull
+at a file the commits change, keeps the drive waiting, with no git step
+taken and its old hold kept, until it is put back or the drive ends. A held
+value changed before the boundary keeps it waiting at the pass's comparison
+the same way, with no fast-forward made. The exception is a hooks entry, in
+this checkout or in the main checkout whose hooks a linked worktree runs,
+that now stands as `origin`'s tip holds it (your own pull of the default
+branch). The drive proves it against the tip it asks for and takes it in,
+and brings the configuration every run it holds recorded up to it. A run parked on its pull
 request keeps its place: the configuration it recorded is brought up to the
 files the fast-forward changed, so its next step is not stopped over them,
 at the start's fast-forward as at a boundary's. A declined fast-forward, at

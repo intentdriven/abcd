@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -719,23 +720,72 @@ func TestTheConfigurationPageDocumentsTheTable(t *testing.T) {
 		t.Error("the section does not say the chip always shows whatever a layer's visible says")
 	}
 	// Each threshold on a line of the example block of its own, with its
-	// bundled value and its admitted range.
-	bundledTh := map[string]int{
-		"reviews_count": bundled.Thresholds.ReviewsCount, "reviews_age_hours": bundled.Thresholds.ReviewsAgeHours,
-		"key_budget_pct": bundled.Thresholds.KeyBudgetPct, "context_pct": bundled.Thresholds.ContextPct,
-		"usage_pct": bundled.Thresholds.UsagePct, "margin": bundled.Thresholds.Margin, "label_cut": bundled.Thresholds.LabelCut,
+	// bundled value and its admitted range; the names and ranges come from
+	// thresholdBounds and the bundled table, so a threshold added there is
+	// looked for on the page.
+	for _, msg := range thresholdLineGaps(strings.Split(rest, "\n"), bundledThresholds(t), thresholdBounds) {
+		t.Error(msg)
 	}
-	lines := strings.Split(rest, "\n")
-	for name, n := range bundledTh {
-		b := thresholdBounds[name]
+}
+
+// bundledThresholds reads the bundled table's thresholds by their JSON names.
+func bundledThresholds(t *testing.T) map[string]int {
+	t.Helper()
+	raw, err := json.Marshal(bundled.Thresholds)
+	if err != nil {
+		t.Fatalf("marshal the bundled thresholds: %v", err)
+	}
+	m := map[string]int{}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatalf("read the bundled thresholds: %v", err)
+	}
+	return m
+}
+
+// thresholdLineGaps names each threshold that no line of the example block
+// gives with its own name, its bundled value and its range.
+func thresholdLineGaps(lines []string, values map[string]int, bounds map[string][2]int) []string {
+	var gaps []string
+	for name, b := range bounds {
+		n := values[name]
+		// The whole line: the quoted name, its value ended by a comma or
+		// the comment, and the range ending the line, each a whole token.
+		line := regexp.MustCompile(fmt.Sprintf(`^\s*%q:\s*%d,?\s*// %d to %d\s*$`, name, n, b[0], b[1]))
 		found := false
-		for _, line := range lines {
-			if strings.Contains(line, fmt.Sprintf("%q: %d", name, n)) && strings.Contains(line, fmt.Sprintf("// %d to %d", b[0], b[1])) {
+		for _, l := range lines {
+			if line.MatchString(l) {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("the section's example gives no line with %s at its bundled value %d and its range %d to %d", name, n, b[0], b[1])
+			gaps = append(gaps, fmt.Sprintf("the section's example gives no line with %s at its bundled value %d and its range %d to %d", name, n, b[0], b[1]))
+		}
+	}
+	return gaps
+}
+
+// TestTheThresholdLineCheckMatchesWholeTokens holds the page check to the
+// bullet each threshold belongs to: a value or range that only begins like the
+// right one, or a name another line also ends in, is not a match.
+func TestTheThresholdLineCheckMatchesWholeTokens(t *testing.T) {
+	bounds := map[string][2]int{"context_pct": {1, 100}, "usage_pct": {1, 100}, "reviews_count": {1, 1000}}
+	values := map[string]int{"context_pct": 8, "usage_pct": 90, "reviews_count": 5}
+	good := []string{
+		`      "reviews_count": 5,   // 1 to 1000`,
+		`      "context_pct": 8,     // 1 to 100`,
+		`      "usage_pct": 90       // 1 to 100`,
+	}
+	if gaps := thresholdLineGaps(good, values, bounds); len(gaps) != 0 {
+		t.Fatalf("a page that gives every threshold drew %v", gaps)
+	}
+	for name, lines := range map[string][]string{
+		"value 8 read as 80":       {good[0], `"context_pct": 80, // 1 to 100`, good[2]},
+		"range 1 to 100 as 1000":   {good[0], good[1], `"usage_pct": 90, // 1 to 1000`},
+		"name that ends the other": {good[0], good[1], `"reusage_pct": 90, // 1 to 100`},
+		"a threshold left out":     {good[0], good[1]},
+	} {
+		if gaps := thresholdLineGaps(lines, values, bounds); len(gaps) == 0 {
+			t.Errorf("%s: the check passed a page that does not give the threshold", name)
 		}
 	}
 }

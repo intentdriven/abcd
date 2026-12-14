@@ -65,7 +65,7 @@ var loopShardWeights = testshard.Weights{Default: 6, Seconds: map[string]float64
 	"TestADriveGoesOnFromTheCountsItCarries":                                7.97,
 	"TestAStandingBundleReceiptHandingIssuesBackIsNotTakenByAStep":          7.61,
 	"TestAHandedBackDrainLaneReleasesItsReservation":                        7.41,
-	"TestAHookOutsideTheTreeThatDiffersAtTheNewReadingEndsTheDrive":         7.31,
+	"TestAHookOutsideTheTreeThatDiffersAtTheNewReadingKeepsTheDriveWaiting": 7.31,
 	"TestAFreedSlotGoesToOpenLanesBeforeNewOnes":                            6.59,
 	"TestAParkedRunWhoseMemberAloneIsLostIsRecorded":                        5.72,
 	"TestTheWatchWaitsWhenTheModeDoesNotRead":                               5.61,

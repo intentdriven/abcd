@@ -108,6 +108,7 @@ runs in. Without one, the run publishes as soon as it reaches that step.
 | 5 | Build, checksum, attest, create the Release as a draft | automatic, or **stops and waits for your approval** when the `release` environment carries a reviewer |
 | 6 | Attach the website, publish the Release, deploy the website | automatic, after step 5 |
 | 7 | Update your plugin and check what you got | you, locally |
+| 8 | Run the release's retrospective and file it | you, with the agent |
 
 Steps 4-6 are one GitHub Actions run. You do not visit Cloudflare: the site
 deploy is invoked by the release workflow, so step 6 follows step 5 in the
@@ -373,6 +374,28 @@ It should report the version you just released. If it still reports `dev` or the
 previous version, the update has not taken effect — the plugin's binary tracks
 the newest **published release**, and its provisioning skips the check when a
 binary is already in place, so it needs the plugin update to fetch a new one.
+
+### Step 8 — close the cut with its retrospective
+
+A cut is not finished until its retrospective is filed. Once the Release is
+published, look back on it while it is fresh: the cut's last line says the
+retrospective is owed and names the commands. In a host session, run
+`/abcd:reflect <release-tag>`: it renders the seed (`abcd reflect
+<release-tag>`), dispatches the `reflection-composer` agent, which asks the
+product thinker the four questions one at a time, and files the answers with
+`abcd reflect write <release-tag> --answers <file>`. With no host session, the
+person runs the same interview from a Terminal with `abcd reflect interview
+<release-tag>`, which files it through the same write. Commit the README it
+writes to `.abcd/development/retrospectives/<release-tag>/` like any other
+record. A release that shipped no intent has nothing to reflect on and owes
+none.
+
+Until it is written, the board (bare `abcd`, either view) names every release
+whose retrospective is owed, newest first, with `abcd reflect <release-tag>`
+for the newest. A release whose retrospective is present is never named, and
+the store starts at its oldest retrospective: a release cut before the
+repository kept retrospectives is not owed, and a store that holds none yet
+owes the newest release's alone.
 
 ### When it goes wrong
 
@@ -1259,7 +1282,13 @@ On success it writes, in this order, only after every check has passed:
 2. **the page** — the new `RELEASE.md`, whose heading `# Release X.Y.Z
    (YYYY-MM-DD)` names the release it describes.
 3. **the digest**: In a repository whose `.abcd/config.json` declares
-   `release.digest`, the cut's release appended to that JSON file.
+   `release.digest`, the cut's release appended to that JSON file. In abcd's
+   own repository each breaking line must also have an update-news action in
+   `internal/core/afterupdate/act.go`, keyed on the breaking record ids it
+   cites: a line with none, or with an incomplete one, stops the cut and its
+   practice run before anything is written, naming each key and that file.
+   Add the action in the same change and cut again. Any other repository's
+   digest is held to nothing more.
 4. **the changelog** — the dated section, spliced directly beneath
    `## [Unreleased]`, the insertion anchor, which must **exist** and be **empty**
    (a derived cut never folds hand-written prose into a generated section). It is
@@ -1286,7 +1315,8 @@ Exit codes, same shape as step 1:
 - **2 without `payload_refusal`** — a **stop**: the repository cannot take the
   cut (unreadable, a degraded scanner config, an outgoing `RELEASE.md` without a
   release heading, an archive collision, a missing or non-empty
-  `## [Unreleased]`, or a failed write that was rolled back). No rewrite of the
+  `## [Unreleased]`, a breaking line with no update-news action in abcd's own
+  repository, or a failed write that was rolled back). No rewrite of the
   payload can fix it. Relay the report and stop.
 
 ### The retry loop: a refused payload is recomposed

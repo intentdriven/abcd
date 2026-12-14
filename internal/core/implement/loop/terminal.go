@@ -395,8 +395,26 @@ type terminal struct {
 	// held is what the drive holds, as the check it registers with gitutil
 	// reads it: the start's reading, swapped with Options.remote where a
 	// boundary's fast-forward moved the checkout (setHold).
-	held   atomic.Pointer[remoteIdentity]
-	outage terminalOutageClock
+	held atomic.Pointer[remoteIdentity]
+	// tipAsk is, while the drive asks origin for the tip it proves a changed
+	// hooks entry against or fetches that tip (askTipUnfetched), the one
+	// command line, as the check is handed it, whose check compares the
+	// settings and held files alone (holdCheck); nil otherwise.
+	tipAsk atomic.Pointer[[]string]
+	// mainRoot is the main checkout of the repository as the drive's start
+	// read it (mainCheckoutRoot), where a held hooks entry outside the
+	// drive's own checkout is proved: read once, so nothing written into the
+	// git directory since can move where a proof looks.
+	mainRoot string
+	// startBranch is origin's default branch as the drive's start asked it
+	// (askStartTip), the one branch a held change is proved against.
+	startBranch string
+	// ffRetry is, once a boundary's fast-forward moved the checkout and the
+	// hold read again refused (holdAgain), the move whose range the pass's
+	// comparison tries again first (holdAtPass), so a difference the range
+	// accounts for is taken once the rest is put back; nil otherwise.
+	ffRetry *movedHold
+	outage  terminalOutageClock
 	// limit is the outage's schedule run for a rate limit.
 	limit terminalOutageClock
 	last  DrainResult
@@ -1199,6 +1217,10 @@ const (
 	driveOnEmpty    = "an empty queue"
 )
 
+// driveOnHoldChange is a wait on a change to what the drive holds that
+// origin's tip does not account for (holdAtPass).
+const driveOnHoldChange = "a change to what the drive holds"
+
 // driveStateMargin is how far past the end of a stretch or a tick the drive's next write
 // may come: a write is due at the stretch's end, and the margin covers the look and
 // renewal that come before it.
@@ -1595,11 +1617,15 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if ended := t.boundEnded(ctx); ended != "" {
 			return t.ended(ended), nil
 		}
-		// Each pass compares what the drive holds (heldBeforeGit): a
-		// difference ends the drive, which reads what it holds only as it
-		// starts, rather than have each git command of the pass refused.
-		if err := heldBeforeGit(t.repoRoot, t.o.Options.remote); err != nil {
+		// Each pass compares what the drive holds (holdAtPass): a hooks
+		// entry changed to what origin's tip holds there is taken in, and
+		// any other difference keeps the drive waiting, with no git step
+		// taken, until it is put back, landed, or the drive ends; a read
+		// that gives no answer ends it.
+		if ended, err := t.holdAtPass(ctx); err != nil {
 			return t.ended(TerminalRefused), err
+		} else if ended != "" {
+			return t.ended(ended), nil
 		}
 		// Between lanes, with nothing in hand, the drive fast-forwards its
 		// checkout to origin's tip where that is safe (boundaryFastForward),
@@ -1610,6 +1636,15 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 			t.ffDue = false
 			ended, err := t.boundaryFastForward(ctx)
 			if err != nil {
+				// A hold read again after the fast-forward that differs
+				// beyond what the move accounts for is not taken: the old
+				// hold stands, every git of the drive is still refused, and
+				// the pass's comparison waits on the difference
+				// (holdAtPass), naming it.
+				if t.ffRetry != nil && t.heldStillChanged() {
+					t.sayToLog("%s", err.Error())
+					continue
+				}
 				return t.ended(TerminalRefused), err
 			}
 			if ended != "" {
@@ -1667,6 +1702,13 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 				if t.idle(ctx, TerminalWaitFloor, r.Reason) {
 					return t.ended(TerminalWaited), nil
 				}
+				continue
+			}
+			// A move one of whose git commands the drive's comparison
+			// stopped, while what the drive holds still differs, goes back to
+			// the pass's comparison, which takes in a change origin's tip
+			// holds or waits on any other (holdAtPass).
+			if r, ok := heldStopOf(err); ok && r.heldChange && t.heldStillChanged() {
 				continue
 			}
 			return t.ended(TerminalRefused), err
@@ -1971,11 +2013,15 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.mainRoot = mainCheckoutRoot(t.repoRoot)
 	g, err := outageFor(t.repoRoot, "", t.o.Options)
 	if err != nil {
 		return nil, err
 	}
 	st, err := askStartTip(t.repoRoot, id, g)
+	if err == nil && st.origin {
+		t.startBranch = st.branch
+	}
 	var blocked ffHold
 	moved, from := "", ""
 	if err == nil {
@@ -1990,6 +2036,15 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 	if err == nil && from != "" {
 		if err := rebaseParked(t.repoRoot, st, from); err != nil {
 			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+		}
+	}
+	// A run the drive holds keeps the configuration it recorded when it
+	// began, so where a hooks file was brought up to origin's tip since (a
+	// hand pull), its next step would stop at its configuration check: the
+	// start brings it up to the tip it has just proved (rebaseHeld).
+	if err == nil && st.tip != "" {
+		if err := rebaseHeld(t.repoRoot, t.mainRoot, st.tip); err != nil {
+			t.say("%s", heldNotRebasedLine(t.repoRoot, err))
 		}
 	}
 	err = movedRefusal(t.repoRoot, moved, err)
@@ -2182,6 +2237,9 @@ func (t *terminal) sayFFDeclined(branch string, res ffResult, frees []string) ff
 // (SetBeforeHookedGitAt): the comparison of what the drive holds now (held)
 // for a git about to run in dir with args (heldBeforeGitIn).
 func (t *terminal) holdCheck(dir string, args []string) error {
+	if want := t.tipAsk.Load(); want != nil && slices.Equal(args, *want) {
+		return heldSettingsBeforeGit(t.repoRoot, t.held.Load(), dir, args)
+	}
 	return heldBeforeGitIn(t.repoRoot, t.held.Load(), dir, args)
 }
 
@@ -2259,6 +2317,9 @@ func (t *terminal) boundaryFastForward(ctx context.Context) (string, error) {
 		t.ffNoted = ""
 		t.sayToLog("%s", ffMovedLine(res))
 		if ended, err := t.holdAgain(ctx, st, res.From); ended != "" || err != nil {
+			if err != nil {
+				t.ffRetry = &movedHold{st: st, from: res.From}
+			}
 			return ended, err
 		}
 		if err := rebaseParked(t.repoRoot, st, res.From); err != nil {
@@ -2352,6 +2413,241 @@ func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (str
 			return ended, nil
 		}
 	}
+}
+
+// heldWaitAct is the person's act a wait on a change to what the drive
+// holds names (holdAtPass).
+var heldWaitAct = driveAct{Words: "put back the change to what the drive holds, or land a hooks change, or stop the drive and start it again", Person: true}
+
+// heldWaitWhy is the reason a drive waits on a change to what it holds,
+// names (where known) naming each difference, at (where not "") when it was
+// found: short, naming the change and the ways on, never the settings' list.
+func heldWaitWhy(names []string, at string) string {
+	what := "what the drive holds changed since it started"
+	if at != "" {
+		what += " " + at
+	}
+	if len(names) > 0 {
+		what += " (" + termsafe.Sanitize(strings.Join(slices.Compact(slices.Sorted(slices.Values(names))), ", ")) + ")"
+	}
+	return what + " and is not what " + Remote + "'s tip holds, so no git step is taken; the drive waits and looks again: put it back as it stood, land a hooks change through the default branch (the drive takes it in once " + Remote + "'s tip holds it and it stands as the tip holds it), or stop the drive and start it again"
+}
+
+// holdAtPass is the comparison each pass of the drive opens with
+// (heldBeforeGit; iss-2612131638030281). Where it finds a held value
+// changed, the drive asks origin for its default branch's tip and takes the
+// change in where it is only hooks entries that stand as that tip holds them
+// (proveHeldChange): the hold is recorded again for those entries alone, and
+// every run the drive holds is brought up to them, so a hand pull of the
+// default branch's reviewed hooks ends no drive and stops no lane. Any other
+// change keeps the drive alive: no git step is taken, it says what changed
+// and the ways on, and it waits, looking again each round, until the change
+// is put back or taken in, or the drive's own end (its bound, a stop, eight
+// hours with nothing moving where it has no bound). A read the comparison
+// depends on that gives no answer still ends the drive. It returns why the
+// drive ended, or the refusal that ends it.
+func (t *terminal) holdAtPass(ctx context.Context) (string, error) {
+	for {
+		if m := t.ffRetry; m != nil {
+			// The move's range is read again first: once what it does not
+			// account for is put back, the hold it reads is taken, as the
+			// boundary would have taken it.
+			if now, err := boundaryHold(t.repoRoot, t.o.Options.remote, m.st, m.from); err == nil {
+				t.ffRetry = nil
+				t.setHold(now)
+				t.sayToLog("what the drive holds stands as the fast-forward to %s left it, so the drive took it in and goes on", m.st.tip[:12])
+				if err := rebaseParked(t.repoRoot, m.st, m.from); err != nil {
+					t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
+				}
+			}
+		}
+		err := heldBeforeGit(t.repoRoot, t.o.Options.remote)
+		if err == nil {
+			t.ffRetry = nil
+			return "", nil
+		}
+		r, ok := AsRefusal(err)
+		if !ok || !r.heldChange {
+			return "", err
+		}
+		names, why := r.held, ""
+		proved, unproved, perr := t.proveHeldChange()
+		switch {
+		case proved:
+			continue
+		case perr != nil:
+			why = "the change could not be compared with " + Remote + "'s tip: " + nameChanges(t.repoRoot, []string{fsutil.RedactHome(perr.Error())})[0]
+		case len(unproved) == 1 && unproved[0] == heldAskRefused:
+			why = heldAskRefused
+		case len(unproved) > 0:
+			names = unproved
+		}
+		reason := heldWaitWhy(names, "")
+		if why != "" {
+			reason += " (" + why + ")"
+		}
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+		if !t.laneHeld && t.endsAfterLane() {
+			return TerminalAfterLane, nil
+		}
+		t.waitFor(driveOnHoldChange, time.Time{}, heldWaitAct)
+		if t.idle(ctx, t.heldWaitFor(), reason) {
+			return TerminalWaited, nil
+		}
+		if ended := t.boundEnded(ctx); ended != "" {
+			return ended, nil
+		}
+	}
+}
+
+// movedHold is a boundary's fast-forward whose hold read again refused
+// (holdAgain): the tip it moved the checkout to and where from.
+type movedHold struct {
+	st   startTip
+	from string
+}
+
+// heldWaitFor is how long a wait on a change to what the drive holds lasts
+// before it looks again: the wait floor at first, then a quarter of the time
+// it has waited, up to the idle cap, as a bounded drive's idle wait grows, so
+// a change left standing for hours is not read again every half minute.
+func (t *terminal) heldWaitFor() time.Duration {
+	if t.idleSince.IsZero() {
+		return TerminalWaitFloor
+	}
+	return max(TerminalWaitFloor, min(t.now().Sub(t.idleSince)/4, terminalIdleCap))
+}
+
+// heldStillChanged reports whether what the drive holds differs now, by the
+// pass's comparison (heldBeforeGit), which then answers for a refusal its
+// caller met: a move one of whose git commands the comparison itself stopped,
+// or a boundary whose hold read again refused (ffRetry). Any other refusal, or
+// one met while the hold reads as it did, ends the drive as before.
+func (t *terminal) heldStillChanged() bool {
+	r, ok := AsRefusal(heldBeforeGit(t.repoRoot, t.o.Options.remote))
+	return ok && r.heldChange
+}
+
+// proveHeldChange is the drive's one try at taking in a change to what it
+// holds (tipHoldOf): it asks origin for its default branch's tip
+// (askTipUnfetched) and, where the change is hooks entries alone that stand
+// as that tip holds them, makes the hold recorded again for them its own
+// (setHold), says so on a line of the log, and brings every run it holds up
+// to the same tip (rebaseHeld). Otherwise unproved names why, or err is a
+// read that gave no answer.
+func (t *terminal) proveHeldChange() (proved bool, unproved []string, err error) {
+	was := t.o.Options.remote
+	if was == nil {
+		return false, nil, nil
+	}
+	st, why := t.askTipUnfetched()
+	if why != "" {
+		return false, []string{why}, nil
+	}
+	next, unproved, err := tipHoldOf(t.repoRoot, t.mainRoot, was, st)
+	if err != nil || next == nil {
+		if err == nil && unproved == nil {
+			// The reading no longer differs: the pass compares again.
+			return true, nil, nil
+		}
+		return false, unproved, err
+	}
+	t.setHold(next)
+	t.sayToLog("what the drive holds changed to what %s's tip %s holds, so the drive took it in and goes on", Remote, st.tip[:12])
+	if err := rebaseHeld(t.repoRoot, t.mainRoot, st.tip); err != nil {
+		t.say("%s", heldNotRebasedLine(t.repoRoot, err))
+	}
+	return true, nil, nil
+}
+
+// askTipUnfetched is the drive's ask of origin for its default branch's tip
+// to prove a changed hooks entry against (proveHeldChange), made as a
+// boundary's ask is (boundaryTip), a tip this repository does not hold
+// fetched as a boundary fetches it (fetchUnheldTip), with one difference:
+// the check before the ask and before the fetch compares the settings and
+// held files alone (tipAsk, holdCheck), since both pin the hooks off and the
+// hooks are what differ, matched by each one's whole command line (tipAskArgs,
+// tipFetchArgs); and the tip must be of the default branch origin named as
+// the drive started (startBranch) and descend from the checkout's HEAD.
+// why says, where there is no tip to prove against, why.
+func (t *terminal) askTipUnfetched() (startTip, string) {
+	var st startTip
+	g, err := outageFor(t.repoRoot, "", t.o.Options)
+	if err != nil || g.down(implement.ServiceNetwork) {
+		return st, "the network is down, so " + Remote + " was not asked for its default branch's tip"
+	}
+	if has, err := claim.HasOrigin(t.repoRoot); err != nil || !has {
+		return st, "the repository has no " + Remote + " to compare the change with"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), originAskTimeout)
+	defer cancel()
+	ask := tipAskArgs()
+	t.tipAsk.Store(&ask)
+	branch, tip, err := remoteHeadTip(ctx, nil, t.repoRoot, Remote)
+	t.tipAsk.Store(nil)
+	if err != nil {
+		if r, ok := heldStopOf(err); ok {
+			return st, heldAskWhy(r)
+		}
+		return st, Remote + " could not be asked for its default branch's tip: " + gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
+	}
+	if !gitutil.IsFullSHA(tip) {
+		return st, Remote + " did not name its default branch's tip"
+	}
+	if branch != t.startBranch {
+		return st, Remote + "'s default branch is not the one it named when the drive started"
+	}
+	if !tipHeld(t.repoRoot, tip) {
+		fetch := tipFetchArgs(branch)
+		t.tipAsk.Store(&fetch)
+		held, err := fetchUnheldTip(t.repoRoot, branch, tip)
+		t.tipAsk.Store(nil)
+		if err != nil {
+			if r, ok := heldStopOf(err); ok {
+				return st, heldAskWhy(r)
+			}
+			return st, Remote + "'s tip " + tip[:12] + " could not be fetched: " + gitutil.ScrubURLCredentials(fsutil.RedactHome(err.Error()))
+		}
+		if !held {
+			return st, Remote + "'s tip " + tip[:12] + " is not in this repository after a fetch of " + branch
+		}
+	}
+	// The tip is proved against only where it carries the drive's checkout
+	// forward, as a boundary's fast-forward would: a default branch moved to
+	// another history is not the reviewed line the drive started on.
+	if on, err := gitutil.IsAncestorAsStored(t.repoRoot, "HEAD", tip); err != nil || !on {
+		return st, Remote + "'s tip " + tip[:12] + " does not descend from the commit the drive's checkout stands on"
+	}
+	st.branch, st.tip, st.origin = branch, tip, true
+	return st, ""
+}
+
+// heldAskRefused is why a held change was not compared with origin's tip
+// where the comparison before the ask or the fetch refused it: a setting or
+// held file changed as well as the hooks, which no tip can account for.
+const heldAskRefused = "a setting or a file the settings name changed as well, which no tip accounts for, so " + Remote + " was not asked"
+
+// heldAskWhy is why a held change was not compared with origin's tip where
+// the comparison before the ask or the fetch refused it (r): a setting or
+// held file changed as well (heldAskRefused), or the comparison itself gave
+// no answer, which the next round tries again.
+func heldAskWhy(r *Refusal) string {
+	if r.heldChange {
+		return heldAskRefused
+	}
+	return "the comparison before asking " + Remote + " gave no answer it can take, so " + Remote + " was not asked; the drive tries again"
+}
+
+// heldNotRebasedLine is what the drive says, on one line, when runs it
+// holds could not all have their configuration fingerprints brought up to
+// origin's tip (rebaseHeld): the drive goes on, and each such run's next step
+// may stop at its configuration check.
+func heldNotRebasedLine(repoRoot string, err error) string {
+	return "the configuration a run recorded was not brought up to " + Remote + "'s tip (" +
+		nameChanges(repoRoot, []string{fsutil.RedactHome(strings.ReplaceAll(err.Error(), "\n", "; "))})[0] +
+		"); its next step may stop at the configuration check over the files named"
 }
 
 // parkedNotRebasedLine is what the drive says, on one line naming each, when
