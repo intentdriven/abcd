@@ -149,6 +149,10 @@ func cutShortRepo(t *testing.T, repo string) {
 	gitAt(t, repo, "config", "filter.boom.required", "true")
 	peer := filepath.Join(t.TempDir(), "peer")
 	gitAt(t, repo, "clone", "-q", bare, peer)
+	// A clone does not carry the fixture repository's identity, and a runner
+	// with no global one refuses the commit below (CI did).
+	gitAt(t, peer, "config", "user.name", "Pat Example")
+	gitAt(t, peer, "config", "user.email", "pat@example.invalid")
 	writeAt(t, peer, "a.txt", "a\n", 0o644)
 	writeAt(t, peer, "z.bin", "z\n", 0o644)
 	gitAt(t, peer, "add", "-A")
