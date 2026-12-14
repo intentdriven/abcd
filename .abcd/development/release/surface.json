@@ -2949,6 +2949,13 @@
           "hidden": false
         },
         {
+          "name": "narrow-sequence",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "preflight-state",
           "shorthand": "",
           "type": "string",

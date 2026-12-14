@@ -41,13 +41,15 @@ const MaxNarrowPackages = 3
 // narrowBoolFlags and narrowValueFlags are all the flags a narrow run may carry,
 // without their dashes. Each only selects or reports, or for -trimpath lets the
 // run reuse what another checkout compiled, so none can make a run heavier than
-// the packages it names. Any other flag is a whole run, -race first:
-// a race run stays where the rule keeping race stages apart can see it, whatever
-// its size, and -p, -parallel, -tags, -cover, -exec and the rest either widen the
-// run or are not known to be narrow.
+// the packages it names. -tags selects which files of those packages compile and
+// names no package of its own, so a tagged eval lane over one package is narrow
+// (make precheck's, iss-2612131723222298). Any other flag is a whole run, -race
+// first: a race run stays where the rule keeping race stages apart can see it,
+// whatever its size, and -p, -parallel, -cover, -exec and the rest either widen
+// the run or are not known to be narrow.
 var (
 	narrowBoolFlags  = []string{"v", "short", "failfast", "json", "trimpath"}
-	narrowValueFlags = []string{"run", "skip", "timeout", "count"}
+	narrowValueFlags = []string{"run", "skip", "timeout", "count", "tags"}
 )
 
 // IsNarrowCommand reports whether cmd, a command a waiter gates (the words after

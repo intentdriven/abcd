@@ -2717,7 +2717,7 @@ abcd/
 │   ├── abcd-gen-surface/               #   writes the command-surface snapshot and the surface chapters' appendices
 │   ├── abcd-gen-cli-ref/               #   writes the generated CLI reference page
 │   ├── test-parallelism/               #   prints the go test -p `make preflight`'s test stages take
-│   ├── precheck-audits/                #   runs `make precheck`'s tree-auditing tests in the packages it does not already cover
+│   ├── precheck-audits/                #   runs `make precheck`'s test lines at the narrow load gate, and `make preflight`'s early audits beside its wait
 │   ├── check-tests/                    #   runs `make preflight`'s test stages from the check directory, replaying what the test cache holds
 │   ├── ci-watchdog/                    #   the shell CI's test jobs run go test under, stopping a hang with its dumps before the job's cap
 │   ├── ci-shard/                       #   prints the packages one shard of CI's macOS suite tests, computed from `go list`, and with -part the part of internal/core/implement/loop's tests a shard of it runs

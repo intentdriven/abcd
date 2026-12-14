@@ -35,6 +35,10 @@ import (
 //
 // An entry lapses one of its first try's timeouts after the last try gave up: a
 // try that follows later than that is not that wait's retry, and starts afresh.
+//
+// A sequence of runs one caller takes under one --narrow-sequence token carries
+// its stand-aside time under the token instead (sequenceCarryKey), kept when a
+// run opens, so the whole sequence stands aside for at most WaitNarrowYieldCap.
 
 // WaitNarrowCarryFileName is the record of the narrow waits' carried budgets
 // under ~/.abcd.noindex/.
@@ -101,6 +105,19 @@ func narrowCarryKey(dir, stage string, words []string) string {
 		Stage string   `json:"stage"`
 		Words []string `json:"words"`
 	}{dir, stage, words})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// sequenceCarryKey is the key one caller's sequence of narrow runs carries its
+// stand-aside allowance under (dcn-2612132002106797): its token alone, which the
+// caller draws for that sequence, so the sequence's runs, each a different
+// command, give way to overdue whole runs for at most WaitNarrowYieldCap in all
+// rather than each run in turn. No command's own key is spelt this way.
+func sequenceCarryKey(token string) string {
+	raw, _ := json.Marshal(struct {
+		Sequence string `json:"sequence"`
+	}{token})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
