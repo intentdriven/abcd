@@ -511,10 +511,24 @@ func (s *Scanner) mergeConfig(cfg Config) error {
 	// use a new pattern name, which merges additively). Compiling all new-name
 	// regexes up front also makes the merge all-or-nothing, so a later invalid
 	// regex can no longer leave an earlier override half-applied on s.patterns.
+	// Bounds on untrusted repository-supplied custom regexes in
+	// .abcd/config/pii.json: RE2 prevents match-time backtracking, not
+	// compile-time NFA memory/CPU explosion from nested bounded repetitions
+	// or hundreds of large custom patterns.
+	const (
+		maxCustomPatterns  = 64
+		maxCustomRegexLen  = 512
+		maxCustomRegexInst = 4096
+	)
 	compiled := map[string]*regexp.Regexp{}
+	customCount := 0
 	for _, name := range names {
 		if _, bundled := floors[name]; bundled {
 			continue
+		}
+		customCount++
+		if customCount > maxCustomPatterns {
+			return errUnreadable("too many custom patterns (limit " + strconv.Itoa(maxCustomPatterns) + ")")
 		}
 		def := cfg.Patterns[name]
 		if def.Regex == "" {
@@ -530,9 +544,21 @@ func (s *Scanner) mergeConfig(cfg Config) error {
 			// regex is meaningless (iss-203's contract, closed here).
 			return errUnreadable("pattern " + name + " has no regex")
 		}
+		if len(def.Regex) > maxCustomRegexLen {
+			return errUnreadable("pattern " + name + " regex exceeds " + strconv.Itoa(maxCustomRegexLen) + " bytes")
+		}
 		expr := def.Regex
 		if def.CaseInsensitive {
 			expr = "(?i)" + expr
+		}
+		parsed, err := syntax.Parse(expr, syntax.Perl)
+		if err != nil {
+			// A malformed override regex is a config fault → fail-closed.
+			return errUnreadable("pattern " + name + " has an invalid regex")
+		}
+		prog, err := syntax.Compile(parsed.Simplify())
+		if err != nil || len(prog.Inst) > maxCustomRegexInst {
+			return errUnreadable("pattern " + name + " regex exceeds complexity bound (" + strconv.Itoa(maxCustomRegexInst) + " instructions)")
 		}
 		re, err := regexp.Compile(expr)
 		if err != nil {

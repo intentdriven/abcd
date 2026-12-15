@@ -226,6 +226,11 @@ type Limits struct {
 	// ExchangeWindow.
 	MaxExchangesPerAddr int
 	ExchangeWindow      time.Duration
+	// MaxVerifiesPerAddr sign-in verify messages are allowed from one
+	// address in VerifyWindow across all connections, bounding outbound
+	// Verifier API calls per address.
+	MaxVerifiesPerAddr int
+	VerifyWindow       time.Duration
 	// MaxQueuedBytes caps the bytes waiting on one connection's send queue,
 	// besides its count of items; the transport drops a connection that
 	// falls further behind. A log replay is not charged: its entries are the
@@ -297,6 +302,8 @@ func defaultLimits() Limits {
 		MaxSessionLife:      12 * time.Hour,
 		MaxExchangesPerAddr: 10,
 		ExchangeWindow:      10 * time.Minute,
+		MaxVerifiesPerAddr:  15,
+		VerifyWindow:        10 * time.Minute,
 		MaxQueuedBytes:      8 << 20,
 	}
 }
@@ -351,6 +358,8 @@ type Relay struct {
 	hosted   *addrWindow
 	// exchanges counts sign-in exchanges per address.
 	exchanges *addrWindow
+	// verifies counts WebSocket verify attempts per address across connections.
+	verifies *addrWindow
 	// allFailed counts wrong codes from every address together.
 	allFailed struct {
 		count       int
@@ -406,6 +415,7 @@ func New(o Options) *Relay {
 	fill(&l.MessageBurst, d.MessageBurst)
 	fill(&l.MaxRefusals, d.MaxRefusals)
 	fill(&l.MaxExchangesPerAddr, d.MaxExchangesPerAddr)
+	fill(&l.MaxVerifiesPerAddr, d.MaxVerifiesPerAddr)
 	fill(&l.MaxQueuedBytes, d.MaxQueuedBytes)
 	// A frame the session's byte burst cannot hold could never be sent.
 	if l.AwarenessBytesBurst < l.MaxAwarenessBytes {
@@ -435,6 +445,9 @@ func New(o Options) *Relay {
 	if l.ExchangeWindow <= 0 {
 		l.ExchangeWindow = d.ExchangeWindow
 	}
+	if l.VerifyWindow <= 0 {
+		l.VerifyWindow = d.VerifyWindow
+	}
 	r := &Relay{limits: l, verifier: o.Verifier, now: o.Now, rand: o.Rand, rooms: map[string]*room{}, seats: map[string]*seat{}, openBy: map[string]int{}}
 	if r.now == nil {
 		r.now = time.Now
@@ -452,6 +465,7 @@ func New(o Options) *Relay {
 	r.failed = newAddrWindow(l.MaxFailedJoins, l.FailedJoinWindow, l.MaxTrackedAddrs)
 	r.hosted = newAddrWindow(l.MaxHostsPerAddr, l.HostWindow, l.MaxTrackedAddrs)
 	r.exchanges = newAddrWindow(l.MaxExchangesPerAddr, l.ExchangeWindow, l.MaxTrackedAddrs)
+	r.verifies = newAddrWindow(l.MaxVerifiesPerAddr, l.VerifyWindow, l.MaxTrackedAddrs)
 	return r
 }
 
@@ -1042,6 +1056,12 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		r.mu.Unlock()
 		return
 	}
+	now := r.now()
+	if r.verifies.blocked(c.addr, now) {
+		c.fail("too-many-verifies", "too many sign-in attempts from this address; try again later")
+		r.mu.Unlock()
+		return
+	}
 	if c.room != nil {
 		if repo != "" && !strings.EqualFold(repo, c.room.repo) {
 			c.fail("bad-repo", "a session verifies against its own repository")
@@ -1066,6 +1086,7 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		return
 	}
 	c.verifies++
+	r.verifies.note(c.addr, now)
 	r.mu.Unlock()
 
 	login, push, err := r.verifier.Verify(ctx, token, repo)
@@ -1583,6 +1604,7 @@ func (r *Relay) Sweep() {
 	r.failed.sweep(now)
 	r.hosted.sweep(now)
 	r.exchanges.sweep(now)
+	r.verifies.sweep(now)
 }
 
 // Stats reports what the relay holds.

@@ -43,9 +43,12 @@ const maxSignInState = 2048
 // forwarded only to the page's own base path.
 var pageRouteRe = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/brief/$`)
 
-// ownOrigin is the relay's origin as the request reached it: https, or http
-// for a loopback host, where a local relay is reached directly.
-func ownOrigin(r *http.Request) string {
+// ownOrigin is the relay's configured public origin when set, else the origin
+// the request reached it on: https, or http for a loopback host.
+func (s *Server) ownOrigin(r *http.Request) string {
+	if s.cfg.OwnOrigin != "" {
+		return s.cfg.OwnOrigin
+	}
 	host := strings.ToLower(r.Host)
 	scheme := "https"
 	if h, _, err := splitHost(host); err == nil && isLoopbackName(h) {
@@ -55,7 +58,7 @@ func ownOrigin(r *http.Request) string {
 }
 
 // callbackURL is the relay's own callback, as GitHub was told it.
-func callbackURL(r *http.Request) string { return ownOrigin(r) + CallbackPath }
+func (s *Server) callbackURL(r *http.Request) string { return s.ownOrigin(r) + CallbackPath }
 
 func splitHost(host string) (string, string, error) {
 	u, err := url.Parse("//" + host)
@@ -136,7 +139,7 @@ func (s *Server) serveCallback(w http.ResponseWriter, r *http.Request) {
 		refuse()
 		return
 	}
-	out := url.Values{"state": {q.Get("state")}, "relay": {ownOrigin(r)}}
+	out := url.Values{"state": {q.Get("state")}, "relay": {s.ownOrigin(r)}}
 	switch code, gerr := q.Get("code"), q.Get("error"); {
 	case code != "" && oauthCodeRe.MatchString(code):
 		out.Set("code", code)

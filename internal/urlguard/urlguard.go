@@ -23,6 +23,7 @@ package urlguard
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"syscall"
 )
@@ -173,8 +174,16 @@ func DialControl(blocked func(net.IP) bool) func(network, address string, c sysc
 		if err != nil {
 			host = address
 		}
-		if ip := net.ParseIP(host); ip != nil && blocked(ip) {
-			return errors.New("refusing to connect to " + ip.String() +
+		addr, err := netip.ParseAddr(host)
+		if err != nil {
+			return errors.New("refusing to connect to unparseable address " + quote(host))
+		}
+		// Unmap IPv4-in-IPv6 and strip any IPv6 zone identifier (e.g.
+		// fe80::1%eth0), which net.ParseIP rejects with nil.
+		norm := addr.Unmap().WithZone("")
+		ip := net.IP(norm.AsSlice())
+		if blocked(ip) {
+			return errors.New("refusing to connect to " + norm.String() +
 				": link-local, loopback, private, or metadata range")
 		}
 		return nil

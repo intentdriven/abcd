@@ -961,7 +961,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	// GitHub sends a code only to a callback the team's app registers, so a
 	// code reaches the relay the person was returned to, and no other relay
 	// can pass one on here (callback.go).
-	if req.RedirectURI != callbackURL(r) {
+	if req.RedirectURI != s.callbackURL(r) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-redirect"})
 		return
 	}
