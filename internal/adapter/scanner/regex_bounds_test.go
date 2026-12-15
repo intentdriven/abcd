@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp/syntax"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,17 @@ func TestCustomRegexBoundsFailClosed(t *testing.T) {
 		return root
 	}
 
+	t.Run("valid custom pattern within bounds works", func(t *testing.T) {
+		cfg := `{"schema_version":1,"patterns":{"acme_tok":{"regex":"acme_[a-z0-9]{12}","severity":"warn","kind":"token:custom"}}}`
+		s, err := New(writeConfig(t, cfg))
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		if s.unavailable {
+			t.Fatalf("valid custom pattern marked scanner unavailable: %s", s.unavailReason)
+		}
+	})
+
 	t.Run("too many custom patterns", func(t *testing.T) {
 		var b strings.Builder
 		b.WriteString(`{"schema_version":1,"patterns":{`)
@@ -36,8 +48,8 @@ func TestCustomRegexBoundsFailClosed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
-		if !s.unavailable {
-			t.Fatal("expected scanner to fail closed (unavailable=true) when custom pattern count exceeds bound")
+		if !s.unavailable || !strings.Contains(s.unavailReason, "too many custom patterns") {
+			t.Fatalf("got unavailable=%v reason=%q; want too many custom patterns", s.unavailable, s.unavailReason)
 		}
 	})
 
@@ -48,19 +60,25 @@ func TestCustomRegexBoundsFailClosed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
-		if !s.unavailable {
-			t.Fatal("expected scanner to fail closed (unavailable=true) when custom regex exceeds length bound")
+		if !s.unavailable || !strings.Contains(s.unavailReason, "exceeds 512 bytes") {
+			t.Fatalf("got unavailable=%v reason=%q; want exceeds 512 bytes", s.unavailable, s.unavailReason)
 		}
 	})
 
-	t.Run("regex exceeds NFA instruction bound", func(t *testing.T) {
-		cfg := `{"schema_version":1,"patterns":{"nfa_bomb":{"regex":"(a{100}){100}","severity":"warn","kind":"token:custom"}}}`
+	t.Run("valid regex exceeds NFA instruction bound", func(t *testing.T) {
+		// Verify the pattern itself is valid Go syntax so this test exercises
+		// the NFA instruction bound rather than syntax.Parse's repeat-depth cap.
+		expr := `(abcdef){1000}`
+		if _, err := syntax.Parse(expr, syntax.Perl); err != nil {
+			t.Fatalf("test regex must parse cleanly: %v", err)
+		}
+		cfg := fmt.Sprintf(`{"schema_version":1,"patterns":{"nfa_heavy":{"regex":%q,"severity":"warn","kind":"token:custom"}}}`, expr)
 		s, err := New(writeConfig(t, cfg))
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
-		if !s.unavailable {
-			t.Fatal("expected scanner to fail closed (unavailable=true) when custom regex exceeds NFA instruction bound")
+		if !s.unavailable || !strings.Contains(s.unavailReason, "exceeds complexity bound") {
+			t.Fatalf("got unavailable=%v reason=%q; want exceeds complexity bound", s.unavailable, s.unavailReason)
 		}
 	})
 }

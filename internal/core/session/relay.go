@@ -226,9 +226,9 @@ type Limits struct {
 	// ExchangeWindow.
 	MaxExchangesPerAddr int
 	ExchangeWindow      time.Duration
-	// MaxVerifiesPerAddr sign-in verify messages are allowed from one
+	// MaxVerifiesPerAddr failed sign-in verify messages are allowed from one
 	// address in VerifyWindow across all connections, bounding outbound
-	// Verifier API calls per address.
+	// Verifier API abuse without blocking legitimate teams behind shared NAT.
 	MaxVerifiesPerAddr int
 	VerifyWindow       time.Duration
 	// MaxQueuedBytes caps the bytes waiting on one connection's send queue,
@@ -1086,7 +1086,6 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		return
 	}
 	c.verifies++
-	r.verifies.note(c.addr, now)
 	r.mu.Unlock()
 
 	login, push, err := r.verifier.Verify(ctx, token, repo)
@@ -1095,11 +1094,16 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if c.left {
+	if err != nil || login == "" {
+		// Charge failed verifications even if the client disconnected mid-call,
+		// while leaving successful team sign-ins behind shared NAT unpenalized.
+		r.verifies.note(c.addr, r.now())
+		if !c.left {
+			c.fail("verify-failed", "GitHub did not accept the sign-in")
+		}
 		return
 	}
-	if err != nil || login == "" {
-		c.fail("verify-failed", "GitHub did not accept the sign-in")
+	if c.left {
 		return
 	}
 	// The login and its grant are this verify's alone: a login that may not
