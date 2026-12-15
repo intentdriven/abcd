@@ -1,7 +1,7 @@
 ---
 name: agents
 description: "List the agents abcd started for this session and add them up: Writes nothing; refuses when launches are on record and no session or scope says whose."
-argument-hint: "[--run <id> | --session <id> | --all]"
+argument-hint: "[--run <id> | --session <id> | --all | held --session-dir <dir> [--after <duration>] [--watch [--poll <duration>]]]"
 block: people
 ---
 
