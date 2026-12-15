@@ -17,6 +17,7 @@ it runs in the process, touching no network.
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `held` | — | shipped |
 
 Bare, the verb adds up the launches of the session the command runs under: how
 many, by how they ended, the money spent per key, the estimate, the tokens and
@@ -26,6 +27,22 @@ ended, the session or run that asked for it, its work, billing route, model and
 figures, and the JSON carries that listing whichever form is asked. With no session to name
 and no scope given it says so in one line when nothing is on record, and refuses at
 exit 2 when launches are, as it does for two scopes at once.
+
+The sub-verb for held calls is the detection half of iss-2612011407194598
+(dcn-2612141233545122), and reads a host session's transcripts rather than the
+ledger. It names each sub-agent's foreground shell call with no result for
+longer than the host's own ten-minute limit allows (twelve minutes by default,
+never under eleven), which can only be waiting on a person: the agent's
+transcript, the age, the start and the command, clipped and made terminal-safe
+(`internal/core/heldcall`). It reads the sub-agents folder of the session folder
+it is named, skipping a transcript untouched for a day, reading each from its
+last 64 MiB and following no link, and refuses at exit 2 when no session folder
+is named, since a verb cannot learn a session's transcript path; only the hooks
+are handed one. It exits 1 when a call is held, as the other finding verbs do,
+and 0 when none is. Watching, it reads again every two minutes by default and
+exits on the first hold, so a session running it in the background is woken. It
+signals no agent. A drive needs no watch: its lanes run the host in print mode,
+where a permission question goes to abcd's guard or is refused.
 
 ## The record
 
