@@ -505,9 +505,9 @@ func actCheckoutFF(j ffJudgement, before func() error) (ffResult, error) {
 // ffExitedByItself reports whether err is a git merge that exited with a
 // status of its own, above zero: a refusal. A git killed by a signal (the
 // runner's own deadline among them), one that never started and one whose
-// output was cut are not. The hooked runner formats git's exit into its text
-// rather than wrapping it, so where the error's type carries no status the
-// runner's own words are read: "git merge: exit status <n> (". Anything else
+// output was cut are not. The error's type is read first, which the hooked
+// runner wraps git's exit in; where the type carries no status, the runner's
+// own words are read: "git merge: exit status <n> (". Anything else
 // is not a refusal, and the caller returns it as an error.
 func ffExitedByItself(err error) bool {
 	return ffExitStatus(err, "merge") > 0

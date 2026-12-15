@@ -287,7 +287,7 @@ func TestAFirstInterruptChangesNothingWhereTheAskIsAlreadySet(t *testing.T) {
 
 // TestAnInterruptBeforeTheLoopIsTheStopItWas: during the live proof there is
 // no lane in hand, so the first interrupt is the stop it always was, with its
-// words and its exit.
+// exit, its notice naming the live check the drive finishes first.
 func TestAnInterruptBeforeTheLoopIsTheStopItWas(t *testing.T) {
 	pinDriveStopClock(t)
 	w := newDriveWorld(t)
@@ -319,7 +319,7 @@ func TestAnInterruptBeforeTheLoopIsTheStopItWas(t *testing.T) {
 	if code != 3 {
 		t.Fatalf("a stop before the loop exits %d, want 3:\n%s", code, said)
 	}
-	if !strings.Contains(said, driveStopIdle) || !strings.Contains(said, "ended: stopped") {
+	if !strings.Contains(said, driveStopStep+"the live check\n"+driveStopQuit) || !strings.Contains(said, "ended: stopped") {
 		t.Fatalf("a stop before the loop does not say what it always said:\n%s", said)
 	}
 }

@@ -1,0 +1,392 @@
+package guard
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestHostHeldShapes: each shape the host holds for a person is found, and
+// named, in the commands that show it; the commands an unattended session runs
+// every day hold none (iss-2612011407194598).
+func TestHostHeldShapes(t *testing.T) {
+	held := []struct {
+		name, command, shape string
+	}{
+		// sh -c / bash -c strings the host cannot read whole.
+		{"bash -c with a substitution", `bash -c 'p=$(type -P git); echo "$p"'`, heldShellString},
+		{"sh -c with a parameter expansion", `sh -c 'echo ${HOME}'`, heldShellString},
+		{"bash -lc whose string is a variable", `bash -lc "$CMD"`, heldShellString},
+		{"zsh -c with a here-document", "zsh -c 'cat <<EOF\nx\nEOF'", heldShellString},
+		{"bash -c with nothing after it", `bash -c`, heldShellString},
+		{"bash -c whose string sets IFS", `bash -c 'IFS=: read -r a b <<< "x:y"; IFS=,; echo $a'`, heldShellString},
+		// Setting IFS.
+		{"IFS assigned", `IFS=:; for d in $PATH; do ls "$d"; done`, heldIFS},
+		{"IFS exported", `export IFS=,`, heldIFS},
+		{"IFS in front of a command", `IFS=, set -- a,b`, heldIFS},
+		// A delete beside a substitution or a path built from variables.
+		{"rm of a variable", `rm -rf $D`, heldDelete},
+		{"rm of a quoted variable path", `rm -f "$TMP/out.txt"`, heldDelete},
+		{"rmdir of a substitution", `rmdir "$(mktemp -d)"`, heldDelete},
+		{"unlink beside a substitution", `unlink build/x.o; echo $(date)`, heldDelete},
+		{"find -delete under a variable", `find "$DIR" -name '*.tmp' -delete`, heldDelete},
+		{"rm in a loop over a substitution", "for f in $(ls build); do\n  rm build/$f\ndone", heldDelete},
+		{"rm through xargs beside a substitution", `echo $(ls) | xargs rm -f`, heldDelete},
+		// A heredoc or printf body holding $(, $${ or a backtick that writes a
+		// file or feeds an interpreter.
+		{"cat heredoc with $( into a file", "cat > Makefile <<'EOF'\nall:\n\techo $(shell true)\nEOF", heldBody},
+		{"cat heredoc with $${ appended to a file", "cat >> notes.md <<'EOF'\nuse $${X-unset} here\nEOF", heldBody},
+		{"heredoc with a backtick through tee", "cat <<'EOF' | tee out.md\nrun `date` first\nEOF", heldBody},
+		{"heredoc with $( into python3 -", "python3 - <<'EOF'\nprint('$(x)')\nEOF", heldBody},
+		{"heredoc of escaped backslashes into python3 -", "python3 - <<'EOF'\nprint(\"a\\\\b\")\nEOF", heldBody},
+		{"heredoc with $( into make -f -", "make -f - <<'EOF'\nall:\n\techo $(shell true)\nEOF", heldBody},
+		{"printf with $( into a file", `printf 'all:\n\t@echo $(shell true)\n' > Makefile`, heldBody},
+		{"printf with $${ piped into sh", `printf 'echo $${X}\n' | sh`, heldBody},
+		{"echo with a backtick into a file", "echo 'run `date`' >> notes.md", heldBody},
+		// A string the shell runs holds a shape of its own.
+		{"bash -c string that deletes a variable", `bash -c 'rm -rf "$D"'`, heldShellString},
+		// A here-document inside a substitution is data up to its delimiter:
+		// an apostrophe in its body hides nothing after it (round 2, item 1).
+		{"a commit body with one apostrophe, then a variable delete",
+			"git commit -m \"$(cat <<'EOF'\nfix: it's done\nEOF\n)\" && rm -rf \"$TMP\"", heldDelete},
+		{"a pr body with one apostrophe, then a variable delete on the next line",
+			"gh pr create --body \"$(cat <<'EOF'\nthe guard's reason\nEOF\n)\"\nrm -rf \"$TMP\"", heldDelete},
+		// A `<<` in arithmetic opens no here-document (item 2).
+		{"an arithmetic shift, then a variable delete", "(( n = 1 << 4 ))\nrm -rf \"$D\"", heldDelete},
+		// A redirection between the shell and -c (item 3).
+		{"bash with a redirection before -c", `bash 2>/dev/null -c "echo $(date)"`, heldShellString},
+		// A shell string started by a word after the command's name (item 4).
+		{"find -exec sh -c deleting its argument", `find . -name '*.tmp' -exec sh -c 'rm "$1"' _ {} \;`, heldShellString},
+		{"find -execdir bash -c with a substitution", `find . -execdir bash -c 'echo $(pwd)' \;`, heldShellString},
+		{"xargs sh -c with a substitution", `ls | xargs -n1 sh -c 'echo $(basename "$1")' _`, heldShellString},
+		{"env bash -c with an expansion", `env FOO=1 bash -c 'echo ${FOO}'`, heldShellString},
+		{"nice bash -c with a substitution", `nice -n 5 bash -c 'x=$(date)'`, heldShellString},
+		{"timeout sh -c with a substitution", `timeout 5 sh -c 'echo $(date)'`, heldShellString},
+		{"$SHELL -c with a substitution", `"$SHELL" -c 'echo $(date)'`, heldShellString},
+		{"eval of a string setting IFS", `eval 'IFS=:; set -- $PATH'`, heldShellString},
+		// A redirection on a group writes what the printer inside prints (item 5).
+		{"a brace group printing into a file", `{ echo 'all: $(shell true)'; } > Makefile`, heldBody},
+		{"a subshell printing into a file", `( printf 'x $(y)\n' ) > out.txt`, heldBody},
+		// Round 3. A here-string in a multi-line substitution opens no
+		// here-document (B1), nor does a shift in an arithmetic expansion
+		// there (B2).
+		{"a here-string inside a multi-line substitution, then a shell string",
+			"x=$(tr a-z A-Z <<< \"hi\"\necho done)\nbash -c 'echo $(date)'", heldShellString},
+		{"a shift in an arithmetic expansion inside a multi-line substitution, then a shell string",
+			"x=$(echo $(( 1 << 2 ))\necho done)\nbash -c 'echo $(date)'", heldShellString},
+		// A `((` that does not close with `))` is two subshells, and a
+		// substitution inside arithmetic runs (B3).
+		{"nested subshells opening with two parens", `((rm -rf "$D"); true)`, heldDelete},
+		{"a substitution inside an arithmetic command", `(( n = $(rm -rf "$D") ))`, heldDelete},
+		// An unquoted here-document's body expands (B4).
+		{"a substitution in an unquoted here-document body", "cat <<EOF\n$(rm -rf \"$D\")\nEOF", heldDelete},
+		// A delimiter line ending in `)` is read differently by different
+		// shells, so it is refused rather than guessed at (B5).
+		{"a delimiter line closing the substitution", "x=$(cat <<'EOF'\nhi\nEOF)", heldDocParen},
+		{"a delimiter line with a blank before the paren, then prose and a shell string",
+			"x=$(cat <<'EOF'\nEOF )\nit's data\nEOF\nbash -c 'echo $(date)'\n)", heldDocParen},
+		// find -exec steps the same wrappers as a command does (B6).
+		{"find -exec env sh -c with a substitution", `find . -exec env sh -c 'echo $(pwd)' \;`, heldShellString},
+		{"find -exec nice bash -c with a substitution", `find . -exec nice -n 5 bash -c 'echo $(pwd)' \;`, heldShellString},
+		// The shell's pid before a brace in double quotes, held 14 Dec (C).
+		{"git grep for the pid before a brace in double quotes",
+			"git grep -n -F \"$${\" -- .abcd/work/issues/open/iss-1-held.md", heldPidBrace},
+		{"echo of the pid before a brace in double quotes", "echo \"$${HOME}\"", heldPidBrace},
+		// Round 4. A substitution in double quotes inside arithmetic runs
+		// (LOW 1); an arithmetic expansion ends where its arithmetic ends,
+		// so what follows it is read (LOW 2).
+		{"a quoted substitution inside an arithmetic command", `(( n = "$(rm -rf "$D")" ))`, heldDelete},
+		{"an arithmetic expansion with a paren in a quoted substitution, then a variable delete",
+			"echo $(( \"$(echo \"(\")\" ))\nrm -rf \"$D\"", heldDelete},
+		{"an arithmetic expansion with a paren in a backtick, then a variable delete",
+			"x=$(( `echo (` + 1 ))\nrm -rf \"$D\"", heldDelete},
+		// Every shape inside a substitution counts (LOW 3).
+		{"a shell string inside a substitution", `out=$(bash -c 'rm -rf "$D"')`, heldShellString},
+		{"a shell string beside an IFS setting inside a substitution", `x=$(bash -c 'echo $(date)'; IFS=:)`, heldShellString},
+		{"an expanding body inside a substitution", `x=$(printf 'a $(b)' > out.txt)`, heldBody},
+		// Nesting past the depth the guard reads is refused, not read as
+		// clean (LOW 4).
+		{"substitutions nested three deep around a variable delete", `echo $(echo $(echo $(rm -rf "$D")))`, heldUnreadable},
+		{"shell strings nested three deep", `bash -c "bash -c 'bash -c ls'"`, heldShellString},
+		// A `${…}` expansion runs the substitutions in it, and a quote in it
+		// quotes (round 5).
+		{"a substitution in an expansion's default", `echo ${X:-$(rm -rf "$D")}`, heldDelete},
+		{"a quoted brace in an expansion's default, then a variable delete", `echo ${X:-"}"}; rm -rf "$D"`, heldDelete},
+		// Inside double quotes an apostrophe in a `${…}` is a literal
+		// character, not a quote (round 6).
+		{"an apostrophe in a double-quoted expansion's default, then a variable delete", `echo "${X:-it's}"; rm -rf "$D"`, heldDelete},
+		// A budget spent inside a shell's string is unreadable, not a shell
+		// string (round 5).
+		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
+		// Text that spends the reading's budget is refused as unreadable
+		// (round 4): four thousand subshells, each `((` of which is tried as
+		// arithmetic and walked to its close.
+		{"subshells nested four thousand deep, no two closes adjacent",
+			strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000), heldUnreadable},
+	}
+	for _, tc := range held {
+		t.Run(tc.name, func(t *testing.T) {
+			shape, ok := hostHeldShapeOf(tc.command)
+			if !ok {
+				t.Fatalf("no held shape found in %q", tc.command)
+			}
+			if shape.id != tc.shape {
+				t.Errorf("shape = %s, want %s", shape.id, tc.shape)
+			}
+			dec, ok := HostHeld(tc.command)
+			if !ok || dec.Verdict != VerdictBlock || dec.EntryID != hostHeldEntryID {
+				t.Fatalf("HostHeld = %+v, %v; want a block under %s", dec, ok, hostHeldEntryID)
+			}
+			for _, want := range []string{shape.name, "nobody", "editor tool", "separate plain commands"} {
+				if !strings.Contains(dec.Message, want) {
+					t.Errorf("the message does not say %q:\n%s", want, dec.Message)
+				}
+			}
+		})
+	}
+
+	if !containsString(reservedEntryIDs, hostHeldEntryID) {
+		t.Errorf("reservedEntryIDs = %v, want %q listed", reservedEntryIDs, hostHeldEntryID)
+	}
+
+	plain := []string{
+		`git status`,
+		`git log --oneline -5`,
+		`git add internal/core/guard/hostheld.go && git commit -m "fix(guard): a plain message"`,
+		`make build`,
+		`make precheck-gates`,
+		`scripts/abcd.sh implement load --wait --narrow --timeout 90m -- go test -count=1 -run 'TestHostHeld' ./internal/core/guard/`,
+		"git commit -F - <<'EOF'\nfix: a plain message\n\nA body with no substitution.\nEOF",
+		"cat > notes.txt <<'EOF'\nplain text, a $HOME and a \\n escape\nEOF",
+		"python3 - <<'EOF'\nprint('hello')\nEOF",
+		`git commit -m "$(cat msg.txt)"`,
+		`echo "$(date)"`,
+		`printf '%s\n' "$(git rev-parse HEAD)"`,
+		`rm -f build/out.o`,
+		`git rm --cached old.txt`,
+		`bash -c 'go vet ./...'`,
+		`bash scripts/check.sh`,
+		`while IFS= read -r line; do echo "$line"; done < list.txt`,
+		`go test ./... 2>&1 | tee test.log`,
+		`echo "IFS=: is a setting" > notes.txt`,
+		`grep -rn 'rm -rf $D' internal/`,
+		"cat <<'EOF'\nprinted only: $(not run)\nEOF",
+		// The everyday pull-request and commit bodies (round 2, item 1): a
+		// close paren and backticked prose in the body are data.
+		"gh pr create --title \"guard: held shapes\" --body \"$(cat <<'EOF'\n## Summary\n1) the guard refuses `rm -rf $D` in a sub-agent\n2) attended sessions keep their verdict\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF'\nfix(guard): refuse held shapes\n\n1) a `bash -c` string it cannot read, and it's refused\nEOF\n)\"",
+		"git commit -m \"$(cat <<-EOF\n\tfix: tabs stripped (see `x`)\n\tEOF\n)\"",
+		`eval "$(ssh-agent -s)"`,
+		"(( n = 1 << 4 ))",
+		`echo $(( 1 << 4 ))`,
+		`{ echo hi; echo there; } > out.txt`,
+		`( cd sub && make )`,
+		`find . -name '*.go' -exec gofmt -l {} +`,
+		`xargs -n1 echo < list.txt`,
+		// Round 3: a literal pattern, the pid alone, and single quotes.
+		`git grep -n -F 'host-held-shape' -- internal/`,
+		`grep -rn "literal text" docs/`,
+		`echo "pid $$"`,
+		"git grep -n -F '$${' -- internal/",
+		"x=$(tr a-z A-Z <<< \"hi\")",
+		"(( n = 1 << 2 )) && echo ok",
+	}
+	for _, command := range plain {
+		t.Run("plain "+command, func(t *testing.T) {
+			if shape, ok := hostHeldShapeOf(command); ok {
+				t.Errorf("held shape %s found in a plain command %q", shape.id, command)
+			}
+			if _, ok := HostHeld(command); ok {
+				t.Errorf("HostHeld refused a plain command %q", command)
+			}
+		})
+	}
+}
+
+// TestHostHeldDeepNestingReturnsPromptly: the reading is bounded, so text
+// nested deep returns rather than doubling its work at each level, and
+// nesting past what the guard reads is held (round 4: the substitution and arithmetic readers called each other
+// with no memo, doubling the work at each level).
+func TestHostHeldDeepNestingReturnsPromptly(t *testing.T) {
+	cases := []struct {
+		name, command string
+		held          bool
+	}{
+		{"64 substitution and double-paren units", strings.Repeat("$( ((", 64), true},
+		{"64 balanced units of valid shell", strings.Repeat("$( ((", 64) + "true" + strings.Repeat(") ) )", 64), true},
+		{"60 nested subshells each opening with a double paren", strings.Repeat("((", 60) + "true" + strings.Repeat(") )", 60), false},
+		{"500 nested subshells each opening with a double paren", strings.Repeat("((", 500) + "true" + strings.Repeat(") )", 500), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			done := make(chan bool, 1)
+			go func() {
+				_, ok := HostHeld(tc.command)
+				done <- ok
+			}()
+			select {
+			case ok := <-done:
+				if tc.held && !ok {
+					t.Errorf("HostHeld read %d bytes nested this deep as clean", len(tc.command))
+				}
+			case <-time.After(heldHangGuard):
+				t.Fatalf("HostHeld did not return at all on %d bytes", len(tc.command))
+			}
+		})
+	}
+}
+
+// heldNestedArith is the round 4 review's nested arithmetic: d arithmetic
+// expansions, each inside the last, around one substitution.
+func heldNestedArith(d int) string {
+	return strings.Repeat("$(( ", d) + "$(true)" + strings.Repeat(" ))", d)
+}
+
+// heldFindExecEnv is find followed by n repeats of `-exec env`.
+func heldFindExecEnv(n int) string {
+	return "find ." + strings.Repeat(" -exec env", n)
+}
+
+// heldHangGuard is how long a test waits on a reading before calling it hung:
+// far past any bounded reading, under -race and load included, and far short
+// of an unbounded one (the round-4 doubling took 2^64 steps).
+const heldHangGuard = time.Minute
+
+// heldWithin runs f and reports whether it returned within d.
+func heldWithin(d time.Duration, f func()) bool {
+	done := make(chan struct{})
+	go func() {
+		f()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// TestHostHeldBoundedOnHostileText (round 5): text built to make the reading
+// slow or large is held as unreadable, whether the length cap stops it or,
+// under the cap, the reader's own bounds do. The bound is the assertion; the
+// clock only catches a reading that never returns.
+func TestHostHeldBoundedOnHostileText(t *testing.T) {
+	cases := []struct{ name, command string }{
+		{"nested arithmetic at D = 20000", heldNestedArith(20000)},
+		{"find with 50000 repeats of -exec env", heldFindExecEnv(50000)},
+		{"nested arithmetic at D = 8000, under the length cap", heldNestedArith(8000)},
+		{"find with 6000 repeats of -exec env, under the length cap", heldFindExecEnv(6000)},
+		{"a plain command of 70 KiB", "echo " + strings.Repeat("a", 70*1024)},
+		{"2500 nested brace groups, each writing a file, around 2500 commands",
+			strings.Repeat("{\n", 2500) + strings.Repeat("echo a\n", 2500) + strings.Repeat("} > out.txt\n", 2500)},
+		{"2500 nested subshells, each writing a file, around 2500 commands",
+			strings.Repeat("( ", 2500) + strings.Repeat("echo a; ", 2500) + strings.Repeat(") > out.txt ", 2500)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var shape hostHeldShape
+			var ok bool
+			if !heldWithin(heldHangGuard, func() { shape, ok = hostHeldShapeOf(tc.command) }) {
+				t.Fatalf("the reading did not return at all on %d bytes", len(tc.command))
+			}
+			if !ok || shape.id != heldUnreadable {
+				t.Errorf("shape = %q, %v; want %s on %d bytes", shape.id, ok, heldUnreadable, len(tc.command))
+			}
+		})
+	}
+}
+
+// TestHeldReaderBoundedPastTheCap (round 5): the reader's own bounds, its
+// nesting limit and the budget every word-step draws on, hold without the
+// length cap in front of them.
+func TestHeldReaderBoundedPastTheCap(t *testing.T) {
+	for name, command := range map[string]string{
+		"nested arithmetic at D = 20000":       heldNestedArith(20000),
+		"find with 50000 repeats of -exec env": heldFindExecEnv(50000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The bound is asserted, not the clock: the reading stopped
+			// because its budget was spent, and said so.
+			r := &heldRead{left: heldBudget(len(command))}
+			var found map[string]bool
+			if !heldWithin(heldHangGuard, func() { found = heldShapesIn(r, command, 0) }) {
+				t.Fatalf("the reader did not return at all on %d bytes", len(command))
+			}
+			if !r.over() {
+				t.Errorf("the reading finished with %d of its budget left; want it spent", r.left)
+			}
+			if !found[heldUnreadable] {
+				t.Errorf("found = %v; want %s", found, heldUnreadable)
+			}
+		})
+	}
+}
+
+// TestHostHeldKeepsARegistryBlock: a registry block keeps its own reason and
+// adds the held shape's after it; any other verdict becomes the held block,
+// with its matches and notes kept; no one-shot allow passes either.
+func TestHostHeldKeepsARegistryBlock(t *testing.T) {
+	held, ok := HostHeld(`bash -c 'git push --force origin $(git branch --show-current)'`)
+	if !ok {
+		t.Fatal("no held shape")
+	}
+	block := Decision{Verdict: VerdictBlock, EntryID: "git-force-push", Message: "Blocked by the abcd guard (git-force-push): no.",
+		Matches: []string{"git-force-push"}, AllowableOnce: true}
+	got := WithHostHeld(block, held)
+	if got.EntryID != "git-force-push" || !strings.HasPrefix(got.Message, block.Message) ||
+		!strings.Contains(got.Message, hostHeldEntryID) || got.AllowableOnce {
+		t.Errorf("a registry block held = %+v", got)
+	}
+	warn := Decision{Verdict: VerdictWarn, EntryID: syntheticEntryID, Matches: []string{syntheticEntryID}, Diagnostics: []string{"note"}}
+	got = WithHostHeld(warn, held)
+	if got.Verdict != VerdictBlock || got.EntryID != hostHeldEntryID || len(got.Diagnostics) != 1 ||
+		len(got.Matches) != 2 || got.Matches[0] != hostHeldEntryID || got.Matches[1] != syntheticEntryID {
+		t.Errorf("a warn held = %+v", got)
+	}
+}
+
+// TestHostHeldRepoCorpus reads the repository's mined corpus of everyday
+// commands for the held shapes and reports how many an unattended session would
+// now be refused. The registry's verdicts are not touched by the shapes (Check
+// never reads them); the count is the change an unattended session sees.
+func TestHostHeldRepoCorpus(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "corpus", "repo-mined.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	total, longest, hits := 0, 0, map[string]int{}
+	for sc.Scan() {
+		line := sc.Text()
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		total++
+		longest = max(longest, len(line))
+		if shape, ok := hostHeldShapeOf(line); ok {
+			hits[shape.id]++
+			t.Logf("held (%s): %s", shape.id, line)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range hits {
+		n += c
+	}
+	t.Logf("repo corpus: %d lines, %d would be refused unattended %v; the longest is %d bytes, under the %d-byte cap",
+		total, n, hits, longest, heldMaxText)
+	if longest > heldMaxText {
+		t.Errorf("a corpus line of %d bytes is past the %d-byte cap", longest, heldMaxText)
+	}
+	if total == 0 {
+		t.Fatal("the corpus is empty")
+	}
+}
