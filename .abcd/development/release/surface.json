@@ -102,6 +102,41 @@
       ]
     },
     {
+      "path": "abcd agents held",
+      "hidden": false,
+      "sentence": "Name each sub-agent shell call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
+      "flags": [
+        {
+          "name": "after",
+          "shorthand": "",
+          "type": "duration",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "poll",
+          "shorthand": "",
+          "type": "duration",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "session-dir",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "watch",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd ahoy",
       "hidden": false,
       "group": "set-up",

@@ -72,7 +72,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd agents`
 
-Sub-verbs: none.
+Sub-verbs: `abcd agents held`.
 
 | Flag | Type |
 |---|---|
@@ -80,5 +80,16 @@ Sub-verbs: none.
 | `--list` | bool |
 | `--run` | string |
 | `--session` | string |
+
+### `abcd agents held`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--after` | duration |
+| `--poll` | duration |
+| `--session-dir` | string |
+| `--watch` | bool |
 
 <!-- surface-appendix:end -->

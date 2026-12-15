@@ -477,6 +477,9 @@ var sentences = map[string]string{
 	"abcd agents": "List the agents abcd started for this session and add them up: " +
 		"Writes nothing; refuses when launches are on record and no session or scope says whose.",
 
+	"abcd agents held": "Name each sub-agent shell call waiting on a person, or watch for one: " +
+		"Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
+
 	"abcd land": "Push a branch whose preflight passed and queue its pull request: " +
 		"Writes a push to origin and arms a merge; refuses the default branch or a dirty tree.",
 

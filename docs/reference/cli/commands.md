@@ -88,6 +88,45 @@ refusal: launches on record and no session or scope to say whose, or two scopes 
 abcd agents --all
 ```
 
+#### `abcd agents held`
+
+Name each sub-agent shell call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.
+
+**Usage:** `abcd agents held [flags]`
+
+Name each sub-agent shell call that is waiting on a person. The host runs a foreground
+shell call for at most 10m and then writes its result, so a call with no result
+for longer than that never started: the host is holding it for a confirmation, and in a
+session nobody is watching, the sub-agent stands still until someone answers.
+
+It reads the transcripts in --session-dir's subagents folder, the host session's
+transcript path without its .jsonl, and reports each foreground shell call with no result
+for --after (default 12m, at least 11m): the agent's transcript, how long it has
+waited, when it started and the command. A call run in the background is never held. A
+transcript untouched for a day is skipped, each is read from its last 64 MiB, and no link
+is followed. With --watch it reads again every --poll (default 2m) and exits on the
+first hold, so a session running it in the background is woken. It signals no agent:
+stopping or answering the held one stays with the session that started it.
+
+It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
+no --session-dir, since abcd cannot know a session's transcripts from inside it, a
+folder it cannot read, or an --after under 11m, a minute past the host's own limit.
+
+**Flags:**
+
+```
+      --after duration       how long a call goes without a result before it counts as held; at least 11m (default 12m0s)
+      --poll duration        with --watch, the wait between two reads (default 2m0s)
+      --session-dir string   the host session's transcript folder, holding subagents/
+      --watch[=true|false]   read again every --poll and exit on the first held call
+```
+
+**Example:**
+
+```
+abcd agents held --session-dir /work/example-session --watch
+```
+
 ### `abcd ahoy`
 
 Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once.

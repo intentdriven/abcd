@@ -76,6 +76,8 @@ var nextSteps = map[string]Next{
 		step("abcd implement status", "to see the lanes those agents are working"),
 	),
 
+	"abcd agents held": none("a held call is stopped or answered in the host session that started its agent; abcd cannot signal it"),
+
 	"abcd ahoy": steps(
 		step("abcd ahoy install", "when it lists an install gap"),
 		step("abcd ahoy doctor", "to see every gap, user-scope state included"),

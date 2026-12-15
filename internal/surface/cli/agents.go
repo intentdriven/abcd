@@ -102,6 +102,7 @@ func newAgentsCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&session, "session", "", "list the launches this session asked for")
 	cmd.Flags().BoolVar(&all, "all", false, "list every launch the ledger holds")
 	cmd.Flags().BoolVar(&list, "list", false, "one row per launch: its id, how it ended, its work, route, model and figures; --json carries the same listing either way")
+	cmd.AddCommand(newAgentsHeldCommand(asJSON))
 	return cmd
 }
 

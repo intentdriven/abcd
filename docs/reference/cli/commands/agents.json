@@ -25,12 +25,43 @@
       ],
       "inputs": [],
       "example": "abcd agents --all",
+      "subcommands": [
+        "held"
+      ],
       "next": [
         {
           "command": "abcd implement status",
           "when": "to see the lanes those agents are working"
         }
       ]
+    },
+    {
+      "path": "abcd agents held",
+      "sentence": "Name each sub-agent shell call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
+      "usage": "abcd agents held [flags]",
+      "flags": [
+        {
+          "name": "after",
+          "type": "duration",
+          "default": "12m0s"
+        },
+        {
+          "name": "poll",
+          "type": "duration",
+          "default": "2m0s"
+        },
+        {
+          "name": "session-dir",
+          "type": "string"
+        },
+        {
+          "name": "watch",
+          "type": "bool"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd agents held --session-dir /work/example-session --watch",
+      "no_next": "a held call is stopped or answered in the host session that started its agent; abcd cannot signal it"
     }
   ]
 }
