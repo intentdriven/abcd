@@ -3,13 +3,18 @@ package gitutil
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/procgroup"
@@ -441,6 +446,221 @@ type floorConfig struct {
 	sparse   bool // core.sparseCheckout or index.sparse true
 }
 
+// floorConfigCache memoizes readFloorConfig per exact byte content of a
+// repository's local config (and worktree config, when present). Below git 2.44
+// (stock macOS Xcode CLT 2.39 and Ubuntu 24.04 LTS 2.43), lazyFetchGuard runs
+// before every isolated object read; without this cache, every object read
+// spawns an extra `git config -z --get-regexp` subprocess.
+//
+// Correctness & fail-closed guarantees:
+//   - Keyed by SHA-256 of (commonDir, gitDir, commonConfigBytes, worktreeConfigBytes),
+//     so any edit to .git/config or config.worktree invalidates immediately,
+//     even within the same filesystem mtime tick.
+//   - Any config containing an "include" token, exceeding 64 KiB, involving a
+//     symlinked .git/config, or inside an unrecognised git layout bypasses the
+//     cache and calls git directly.
+//   - Only successful git config reads are cached; errors always fail closed.
+const maxFloorConfigCacheEntries = 256
+
+type floorConfigCacheStore struct {
+	mu      sync.RWMutex
+	entries map[[32]byte]floorConfig
+}
+
+var (
+	floorCfgCache    = &floorConfigCacheStore{entries: make(map[[32]byte]floorConfig)}
+	floorConfigExecs atomic.Int64
+)
+
+// FloorConfigExecCountForTest reports how many times readFloorConfig actually
+// spawned `git config` in this process.
+func FloorConfigExecCountForTest() int64 { return floorConfigExecs.Load() }
+
+// ClearFloorConfigCacheForTest clears the in-process floorConfig cache.
+func ClearFloorConfigCacheForTest() {
+	floorCfgCache.mu.Lock()
+	clear(floorCfgCache.entries)
+	floorCfgCache.mu.Unlock()
+}
+
+func (c *floorConfigCacheStore) get(key [32]byte) (floorConfig, bool) {
+	c.mu.RLock()
+	v, ok := c.entries[key]
+	c.mu.RUnlock()
+	return v, ok
+}
+
+func (c *floorConfigCacheStore) put(key [32]byte, v floorConfig) {
+	c.mu.Lock()
+	if len(c.entries) >= maxFloorConfigCacheEntries {
+		clear(c.entries)
+	}
+	c.entries[key] = v
+	c.mu.Unlock()
+}
+
+func readSmallRegularFile(path string, maxBytes int64) ([]byte, bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxBytes {
+		return nil, false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil || int64(len(data)) > maxBytes {
+		return nil, false
+	}
+	return data, true
+}
+
+func resolveGitDirsForCache(root string) (gitDir, commonDir string, ok bool) {
+	if root == "" {
+		return "", "", false
+	}
+	start, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", false
+	}
+	cur := start
+	for {
+		dotGit := filepath.Join(cur, ".git")
+		info, err := os.Lstat(dotGit)
+		if err == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return "", "", false
+			}
+			if info.IsDir() {
+				return dotGit, dotGit, true
+			}
+			if !info.Mode().IsRegular() {
+				return "", "", false
+			}
+			raw, ok := readSmallRegularFile(dotGit, 4<<10)
+			if !ok {
+				return "", "", false
+			}
+			line := strings.TrimSpace(string(raw))
+			const prefix = "gitdir:"
+			if !strings.HasPrefix(strings.ToLower(line), prefix) {
+				return "", "", false
+			}
+			target := strings.TrimSpace(line[len(prefix):])
+			if target == "" {
+				return "", "", false
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Clean(filepath.Join(cur, target))
+			}
+			gdInfo, err := os.Lstat(target)
+			if err != nil || gdInfo.Mode()&os.ModeSymlink != 0 || !gdInfo.IsDir() {
+				return "", "", false
+			}
+			cdPath := filepath.Join(target, "commondir")
+			cdInfo, err := os.Lstat(cdPath)
+			if errors.Is(err, os.ErrNotExist) {
+				return target, target, true
+			}
+			if err != nil || !cdInfo.Mode().IsRegular() {
+				return "", "", false
+			}
+			cdRaw, ok := readSmallRegularFile(cdPath, 4<<10)
+			if !ok {
+				return "", "", false
+			}
+			cd := strings.TrimSpace(string(cdRaw))
+			if cd == "" {
+				return "", "", false
+			}
+			if !filepath.IsAbs(cd) {
+				cd = filepath.Clean(filepath.Join(target, cd))
+			}
+			cdDirInfo, err := os.Lstat(cd)
+			if err != nil || cdDirInfo.Mode()&os.ModeSymlink != 0 || !cdDirInfo.IsDir() {
+				return "", "", false
+			}
+			return target, cd, true
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", "", false
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	// Bare repository check at start itself.
+	if headInfo, err := os.Lstat(filepath.Join(start, "HEAD")); err == nil && headInfo.Mode().IsRegular() {
+		if objInfo, err := os.Lstat(filepath.Join(start, "objects")); err == nil && objInfo.IsDir() {
+			return start, start, true
+		}
+	}
+	return "", "", false
+}
+
+func hasFloorConfigHint(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	if bytes.IndexByte(b, '\\') >= 0 {
+		return true
+	}
+	lo := bytes.ToLower(b)
+	return bytes.Contains(lo, []byte("partialclone")) ||
+		bytes.Contains(lo, []byte("promisor")) ||
+		bytes.Contains(lo, []byte("sparse"))
+}
+
+func floorConfigFingerprint(root string) (key [32]byte, knownAbsent bool, cacheable bool) {
+	gitDir, commonDir, ok := resolveGitDirsForCache(root)
+	if !ok {
+		return [32]byte{}, false, false
+	}
+	commonBytes, ok := readSmallRegularFile(filepath.Join(commonDir, "config"), 64<<10)
+	if !ok {
+		return [32]byte{}, false, false
+	}
+	if bytes.Contains(bytes.ToLower(commonBytes), []byte("include")) {
+		return [32]byte{}, false, false
+	}
+	var wtBytes []byte
+	wtPath := filepath.Join(gitDir, "config.worktree")
+	if wtInfo, err := os.Lstat(wtPath); err == nil {
+		if !wtInfo.Mode().IsRegular() || wtInfo.Size() > 64<<10 {
+			return [32]byte{}, false, false
+		}
+		wtBytes, ok = readSmallRegularFile(wtPath, 64<<10)
+		if !ok {
+			return [32]byte{}, false, false
+		}
+		if bytes.Contains(bytes.ToLower(wtBytes), []byte("include")) {
+			return [32]byte{}, false, false
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return [32]byte{}, false, false
+	}
+	// Fast path: when neither local config file has includes, backslash
+	// continuations, or any promisor/partialclone/sparse token, none of the
+	// four guarded keys can possibly be set — zero git subprocesses needed.
+	if !hasFloorConfigHint(commonBytes) && !hasFloorConfigHint(wtBytes) {
+		return [32]byte{}, true, true
+	}
+	h := sha256.New()
+	h.Write([]byte(commonDir))
+	h.Write([]byte{0})
+	h.Write([]byte(gitDir))
+	h.Write([]byte{0})
+	h.Write(commonBytes)
+	h.Write([]byte{0})
+	h.Write(wtBytes)
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return sum, false, true
+}
+
 // readFloorConfig reads the repository's promisor and sparse settings: a
 // promisor remote is extensions.partialClone set or any remote.<name>.promisor
 // true; sparse is core.sparseCheckout or index.sparse true. It reads through
@@ -450,6 +670,16 @@ type floorConfig struct {
 // answer (exit other than 1, which is "no such key") is returned as an error,
 // and a listing past the cap counts as both: the guard fails closed.
 func readFloorConfig(ctx context.Context, root string) (floorConfig, error) {
+	key, knownAbsent, cacheable := floorConfigFingerprint(root)
+	if knownAbsent {
+		return floorConfig{}, nil
+	}
+	if cacheable {
+		if cfg, hit := floorCfgCache.get(key); hit {
+			return cfg, nil
+		}
+	}
+	floorConfigExecs.Add(1)
 	cmd := exec.CommandContext(ctx, "git", isolatedArgs(root, []string{"config", "-z", "--get-regexp",
 		`^(extensions\.partialclone|remote\..*\.promisor|core\.sparsecheckout|index\.sparse)$`})...)
 	cmd.Env = gitEnv()
@@ -464,23 +694,30 @@ func readFloorConfig(ctx context.Context, root string) (floorConfig, error) {
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() == 1 {
+			if cacheable {
+				floorCfgCache.put(key, floorConfig{})
+			}
 			return floorConfig{}, nil
 		}
 		return floorConfig{}, fmt.Errorf("reading the repository's promisor config before an object read: %w (stderr: %q)", err, strings.TrimSpace(string(e.buf)))
 	}
 	if w.overflowed {
-		return floorConfig{promisor: true, sparse: true}, nil
+		cfg := floorConfig{promisor: true, sparse: true}
+		if cacheable {
+			floorCfgCache.put(key, cfg)
+		}
+		return cfg, nil
 	}
 	var cfg floorConfig
 	for _, entry := range bytes.Split(w.buf, []byte{0}) {
 		if len(entry) == 0 {
 			continue
 		}
-		key, val, hasVal := strings.Cut(string(entry), "\n")
+		k, val, hasVal := strings.Cut(string(entry), "\n")
 		// A bare key is true; only a value git reads as false clears it, and
 		// an unparseable one counts as true.
 		on := !hasVal || !isGitFalse(val)
-		switch key {
+		switch k {
 		case "extensions.partialclone":
 			cfg.promisor = true
 		case "core.sparsecheckout", "index.sparse":
@@ -488,6 +725,9 @@ func readFloorConfig(ctx context.Context, root string) (floorConfig, error) {
 		default: // remote.<name>.promisor
 			cfg.promisor = cfg.promisor || on
 		}
+	}
+	if cacheable {
+		floorCfgCache.put(key, cfg)
 	}
 	return cfg, nil
 }

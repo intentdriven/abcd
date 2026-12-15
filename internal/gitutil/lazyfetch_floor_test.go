@@ -316,3 +316,72 @@ func TestAPartialCloneReadWhoseVersionProbeFailedIsNotTheFloor(t *testing.T) {
 		t.Fatalf("a version known to be below the floor = %v; want ErrLazyFetchFloor", err)
 	}
 }
+
+// TestFloorConfigCacheReducesSpawnsAndInvalidatesOnEdit verifies that repeated
+// isolated object reads below git 2.44 spawn `git config` at most once while
+// `.git/config` is unchanged, invalidate immediately when `.git/config` is
+// edited, and bypass the cache when `include.path` is present.
+func TestFloorConfigCacheReducesSpawnsAndInvalidatesOnEdit(t *testing.T) {
+	r := gittest.NewRepo(t)
+	r.Write("kept.txt", "kept\n")
+	r.Commit("c0")
+	root := r.Root()
+
+	gitutil.SetGitVersionSource(t, func() (string, error) { return "git version 2.39.5 (Apple Git-154)", nil })
+	gitutil.ClearFloorConfigCacheForTest()
+
+	before := gitutil.FloorConfigExecCountForTest()
+	for i := 0; i < 10; i++ {
+		if _, err := gitutil.Run(root, "cat-file", "blob", "HEAD:kept.txt"); err != nil {
+			t.Fatalf("read %d: %v", i, err)
+		}
+	}
+	if got := gitutil.FloorConfigExecCountForTest() - before; got != 0 {
+		t.Fatalf("10 reads on a normal non-promisor repo spawned git config %d times; want 0", got)
+	}
+
+	// Mutating .git/config to enable promisor must invalidate immediately,
+	// spawning git config once to verify and caching subsequent checks.
+	r.Git("config", "remote.origin.promisor", "true")
+	if _, err := gitutil.Run(root, "cat-file", "blob", "HEAD:kept.txt"); !errors.Is(err, gitutil.ErrLazyFetchFloor) {
+		t.Fatalf("after enabling promisor: got %v, want ErrLazyFetchFloor", err)
+	}
+	if got := gitutil.FloorConfigExecCountForTest() - before; got != 1 {
+		t.Fatalf("after enabling promisor spawned git config %d times total; want 1", got)
+	}
+
+	// Subsequent refused reads with unchanged config also hit the cache.
+	for i := 0; i < 5; i++ {
+		if _, err := gitutil.Run(root, "cat-file", "blob", "HEAD:kept.txt"); !errors.Is(err, gitutil.ErrLazyFetchFloor) {
+			t.Fatalf("repeat refused read %d: got %v, want ErrLazyFetchFloor", i, err)
+		}
+	}
+	if got := gitutil.FloorConfigExecCountForTest() - before; got != 1 {
+		t.Fatalf("5 repeat refused reads spawned git config %d times total; want 1", got)
+	}
+
+	// Setting promisor=false re-reads once (different bytes) and caches the false answer.
+	r.Git("config", "remote.origin.promisor", "false")
+	for i := 0; i < 5; i++ {
+		if _, err := gitutil.Run(root, "cat-file", "blob", "HEAD:kept.txt"); err != nil {
+			t.Fatalf("promisor=false read %d: %v", i, err)
+		}
+	}
+	if got := gitutil.FloorConfigExecCountForTest() - before; got != 2 {
+		t.Fatalf("promisor=false 5 reads spawned git config %d times total; want 2", got)
+	}
+
+	// An include directive must bypass the cache so edits to the included file
+	// are always observed.
+	r.Git("config", "--unset", "remote.origin.promisor")
+	r.Git("config", "include.path", "nonexistent-extra.cfg")
+	incBefore := gitutil.FloorConfigExecCountForTest()
+	for i := 0; i < 3; i++ {
+		if _, err := gitutil.Run(root, "cat-file", "blob", "HEAD:kept.txt"); err != nil {
+			t.Fatalf("include bypass read %d: %v", i, err)
+		}
+	}
+	if got := gitutil.FloorConfigExecCountForTest() - incBefore; got != 3 {
+		t.Fatalf("config with include.path spawned git config %d times over 3 reads; want 3", got)
+	}
+}
