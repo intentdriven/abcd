@@ -31,6 +31,38 @@ nothing in it. Under neither session, as in a plain terminal, with launches on
 record, it refuses (exit 2) and names the flags, since it cannot say whose to list.
 Two scopes at once are refused the same way.
 
+## A sub-agent waiting on a person: `agents held`
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" agents held --session-dir <dir> --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" agents held --session-dir <dir> --watch   # run it in the background
+```
+
+A sub-agent's foreground shell call that the host holds for a person to confirm
+stops that sub-agent, and its lane, until someone answers; in a session nobody is
+watching, nothing else says so. `agents held` reads the transcripts in
+`<dir>/subagents/` and names each foreground shell call with no result for longer
+than `--after` (default 12m, at least 11m). The host runs such a call for at most
+10 minutes before it writes the result, so one past that never started: it can only
+be waiting on a person. Each hold gives the agent's transcript, how long it has
+waited, when it started and the command, clipped and made terminal-safe. A call run
+in the background is never held.
+
+`<dir>` is the host session's transcript path with `.jsonl` taken off. abcd cannot
+learn it from inside the session, so a call without `--session-dir` is refused
+(exit 2) rather than guessed. A transcript untouched for a day is skipped, each is
+read from its last 64 MiB (named when capped), a line that does not decode is
+passed over, and no link is followed.
+
+With `--watch` it reads again every `--poll` (default 2m) and exits on the first
+hold. Start it in the background from the session that dispatches sub-agents, and
+when it wakes you, stop the held agent or answer it: abcd signals no agent. Exit 0
+when nothing is held, 1 when a call is held, 2 on a refusal.
+
+`abcd drain --drive` needs no watch: its lanes run the host in print mode, where a
+permission question is answered by abcd's guard or refused, never held for a
+person.
+
 ## What an entry says
 
 One launch per entry: the session or run that asked for it, the role and the
@@ -102,4 +134,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd agents --all`.
   - What usually follows:
     - `abcd implement status`, to see the lanes those agents are working.
+- `abcd agents held [flags]`
+  - An example call is `abcd agents held --session-dir /work/example-session --watch`.
+  - Nothing usually follows: a held call is stopped or answered in the host session that started its agent; abcd cannot signal it.
 <!-- /generated -->
