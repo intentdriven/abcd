@@ -323,11 +323,26 @@ func (r Repeats) validate() error {
 	return nil
 }
 
+// issueRe is an issue's record id.
+var issueRe = regexp.MustCompile(`^iss-[0-9]{1,20}$`)
+
+// TakesWork is the lab's answer to whether a code task may be the record id
+// names: nil for an intent, and the reason for anything else.
+func TakesWork(id string) error {
+	switch {
+	case intentRe.MatchString(id):
+		return nil
+	case issueRe.MatchString(id):
+		return errors.New("the lab takes no issue as a task yet")
+	}
+	return errors.New("it is no record the lab builds")
+}
+
 func (t Task) validate() error {
 	switch t.Kind {
 	case KindCode:
-		if !intentRe.MatchString(t.Intent) {
-			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q", clip(t.Intent))
+		if err := TakesWork(t.Intent); err != nil {
+			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q: %w", clip(t.Intent), err)
 		}
 		if err := t.validateHiddenTests(); err != nil {
 			return err
@@ -660,12 +675,18 @@ func (t Task) validateHiddenTests() error {
 		strings.IndexFunc(p, unicode.IsControl) >= 0 || termsafe.Sanitize(p) != p {
 		return fmt.Errorf("hidden_tests %q is not an absolute, clean path to a folder, at most %d bytes of plain text", clip(p), maxHiddenPathBytes)
 	}
-	if len(t.TestCommand) > maxCommandWords {
-		return fmt.Errorf("test_command has %d words; at most %d", len(t.TestCommand), maxCommandWords)
+	return commandWords("test_command", t.TestCommand)
+}
+
+// commandWords holds a command, called field in its refusal, to bounded plain
+// words.
+func commandWords(field string, words []string) error {
+	if len(words) > maxCommandWords {
+		return fmt.Errorf("%s has %d words; at most %d", field, len(words), maxCommandWords)
 	}
-	for i, w := range t.TestCommand {
+	for i, w := range words {
 		if !PlainWord(w) {
-			return fmt.Errorf("test_command word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", i+1, maxCommandWord)
+			return fmt.Errorf("%s word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", field, i+1, maxCommandWord)
 		}
 	}
 	return nil

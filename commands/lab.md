@@ -538,7 +538,9 @@ filed or written where the release gates read.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix report --json <lab-id> <run-id>
 ```
 
-`code` gives, per task, each builder cell's `pass_at_1` (passes of the attempts
+`code` gives, per task, which kind of check scored it (`check`:
+`hidden_tests`, or `declared_check` for an experiment's task scored by the
+repository's own check), then each builder cell's `pass_at_1` (passes of the attempts
 that count, the rate and its 95% `interval`), `host_reported` (how many of
 those rest on the host's own report of its hidden tests), `abcd_ran` (how many
 abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copies set

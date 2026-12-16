@@ -4,8 +4,8 @@ Almost nothing here is a decision anyone has to make. Installing abcd asks
 four questions and, at a terminal, a fifth about the README and two about live
 brief sessions, records the answers and whether it created the README, and gets
 on with it; `ahoy install --attribution` writes one more key and `ahoy install
---outbound` two more, and fifteen further keys can be hand-set and are read but
-never written. Beyond those twenty-five, the binary reads only keys a person
+--outbound` two more, and sixteen further keys can be hand-set and are read but
+never written. Beyond those twenty-six, the binary reads only keys a person
 opts into: the provider adapter's `oracle` keys (the reviewer route's
 `oracle.review` among them) and the interview's list style and redraft
 bound, both below, the implement loop's `pace` (`pace.work_minutes`, `pace.pause_minutes`,
@@ -53,7 +53,11 @@ every repository shares by the figures it read;
 cap `matrix.spend_cap` (an amount in usd for a run with a metered cell, set
 in the machine layer alone, a repository's refused, and with no default: a
 run's own `spend_cap` overrides it, and a metered run with neither is refused;
-`internal/core/matrix/cap.go`), the build's review set under `review`, the
+`internal/core/matrix/cap.go`), the person's price for one copy of each
+metered model `matrix.cost_per_copy` (an amount in usd by
+`<provider>/<model>`, from the machine layer alone, a repository's named as
+ignored: an experiment offers no metered model without one and puts it in its
+declaration; `internal/core/matrix/cap.go`), the build's review set under `review`, the
 class map `models.classes` and each class's effort `models.effort`
 (`internal/core/implement/loop/reviewset.go`), the question limits
 under `question` (below), the spot-check's window and sample under `spotcheck`
@@ -74,7 +78,7 @@ shipped behaviour. Everything after them is **staged**, per the truth rule in
 
 ### The keys the binary reads
 
-Twenty-five keys plus a `meta` block. Install asks about visibility, the docs target,
+Twenty-six keys plus a `meta` block. Install asks about visibility, the docs target,
 the oracle backend, the deep scan (the last only when visibility is private
 and the deep scanner is on `PATH`), and the README question (only of a person
 at a terminal, in a run without the approve-everything flag, once
@@ -94,7 +98,7 @@ written by `ahoy install --attribution`, and `outbound.hook` and
 switch; the shell guard reads `outbound.forge`, and an install
 completes a repository that records only one of the two and leaves the other
 absent, while a key set to `false` is the repository's choice and is left as it
-is. The remaining fifteen —
+is. The remaining sixteen —
 whether abcd should enable the forge's own secret scanning, the rules loader's
 refresh backstop, the filing-time match's threshold and compared fields,
 whether `abcd land` pushes and queues, whether a reservation may be made on
@@ -108,8 +112,9 @@ guard at the default branch's tip, where the repository's committed value
 decides and otherwise the person's own global setting in the machine layer
 does, [adr-2611262044127943](../../decisions/adrs/2611262044127943-the-project-s-committed-facilitator-mode.md)), the
 file a release cut appends its digest to (`release.digest`, read from the
-repository layer alone), whether abcd sweeps on its own (`sweep.automatic`)
-and the workflow `abcd status` watches
+repository layer alone), whether abcd sweeps on its own (`sweep.automatic`),
+the command an experiment scores a copy by (`experiment.check`, read at the
+commit it freezes) and the workflow `abcd status` watches
 (`status.scheduled_workflow`, read at the default branch's tip) — are
 hand-set: the binary reads them and never writes them.
 
@@ -212,6 +217,11 @@ hand-set: the binary reads them and never writes them.
                                         // the file each release cut appends its release to; absent
                                         //   writes no digest. Read from the repository layer alone
   },
+  "experiment": {
+    "check": ["make", "test"]           // the command that checks the repository, a list of words run with no
+                                        //   shell, by which an experiment scores a copy whose task has no hidden
+                                        //   tests; read at the commit the experiment freezes
+  },
   "sessions": {
     "live": "local"                     // "local" | "cloud" | "both" | "none": where live brief sessions
                                         //   may run. Written by install's question,
@@ -275,7 +285,7 @@ origin's push URLs a fork, so a malformed value (neither `"refuse"` nor one
 plain owner and one plain name), or a misspelt key under `reservation`, refuses
 a reservation on a fork naming the file and never stops one anywhere else. The machine layer's `reservation.github_username`
 (04-surfaces/37-reserve.md) shares the namespace; it is read from the machine
-layer alone and is not one of the twenty-five. The holder lookup reads the
+layer alone and is not one of the twenty-six. The holder lookup reads the
 machine's own file whatever origin is, so a misspelt key under `reservation`
 there refuses every reservation that reaches that lookup, on a fork or not.
 
@@ -328,6 +338,21 @@ misspelt key under it is refused naming the file, and a value outside 1 to 10
 in any layer is refused naming its origin, never replaced by another layer. A drain reads
 it once, when it starts, and keeps it on its state with the layer and origin
 it came from, so a running drain keeps its cap whatever the files say later.
+
+The `experiment.check` key is the command that checks the repository, a list
+of words run with no shell (`["make", "test"]`), by which an experiment scores
+each copy whose task has no hidden tests (itd-2612141509467149,
+dcn-2612160115343130). It is the repository's alone: it is read from
+`.abcd/config.json` as the commit the experiment freezes holds it, never from a
+working tree, from a copy or from `~/.abcd.noindex/config.json`, which does not
+hold it and is not asked. Absent, there is no such check. A value that is not a
+list of words, is empty, or holds more than 64 words or a word of more than
+1024 bytes or with a hidden character is refused naming the key and the file,
+and so is one whose first word is a program not on this machine or a path that
+is no executable file of that commit; a misspelt key under `experiment` is
+refused the same way. The command runs in an export of the copy, which holds no
+`.git`, as the person's account and not sandboxed, and the plan the person says
+yes to shows it ([`04-surfaces/31-lab.md`](../04-surfaces/31-lab.md)).
 An issue joins a lead's lane when it comes after the lead in the drain order,
 is eligible, has exactly the lead's category and has the lead's area (the
 directory holding its `found_at` path, or that path itself when it is a
@@ -1865,6 +1890,7 @@ provider blocks, `oracle.rp`, `oracle.bundled_context_providers`, the whole
 `runner` namespace (`runner.fallback_host`, every `runner.<name>` and
 `runner.local_servers`),
 `interview.list`, `matrix.spend_cap` (a repository's figure refused),
+`matrix.cost_per_copy` (a repository's ignored and named),
 `review.max_reviewers`, `models.classes` and `models.effort` (a repository's skipped with a warning),
 `reservation.github_username`, `load.preflights` (how many preflights the first
 gate admits at once, each a whole run, one race stage able to run beside

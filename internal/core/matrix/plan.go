@@ -119,6 +119,10 @@ type Plan struct {
 	// with the line the person consents to: abcd runs each copy's code with
 	// that command (decision 9). Absent where no task names any.
 	HiddenTests []HiddenTestsConsent `json:"hidden_tests,omitempty"`
+	// DeclaredCheck is the repository's own check, which scores an
+	// experiment's code tasks that name no hidden tests, with the line the
+	// person consents to. Absent where it scores none.
+	DeclaredCheck *DeclaredCheckConsent `json:"declared_check,omitempty"`
 	// Digest is the sha256 of the plan with Digest left blank: consent names
 	// it, so a plan that changed after it was shown is never started.
 	Digest string `json:"digest"`
@@ -196,6 +200,7 @@ func buildPlan(in PlanInputs) (Plan, error) {
 	p.Time = planTime(d, p.Copies)
 	p.Judges = judgesOf(d)
 	p.HiddenTests = hiddenTestsOf(d)
+	p.DeclaredCheck = declaredCheckOf(d)
 	if p.Digest, err = p.digest(); err != nil {
 		return Plan{}, err
 	}
@@ -369,7 +374,11 @@ func judgesOf(d Declaration) []JudgeNeed {
 	for _, t := range d.Tasks {
 		switch t.Kind {
 		case KindCode:
-			out = append(out, JudgeNeed{Task: t.ID, Kind: t.Kind, Who: "hidden tests and the reviewer models", Count: len(d.Reviewers)})
+			who := "hidden tests"
+			if t.scoredByDeclared(d) {
+				who = "the repository's declared check"
+			}
+			out = append(out, JudgeNeed{Task: t.ID, Kind: t.Kind, Who: who + " and the reviewer models", Count: len(d.Reviewers)})
 		case KindWriting:
 			// Each judge ranks at most eight copies, and every pair of
 			// builder models must meet in some judge's subset: one judge for

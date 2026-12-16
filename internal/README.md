@@ -163,7 +163,9 @@ plugin surface, and a future MCP server share one engine.
   machine and the caps, and lists every field it could not pin with
   `core/oracle`'s reasons; and the trial record, which carries the runners' and
   routes' receipts unchanged — plus the export that maps a trial onto a Harbor
-  trial result and an Inspect eval sample and back. A check task's copies are
+  trial result and an Inspect eval sample and back. A code copy is scored by its
+  task's hidden tests or, in an experiment, by the repository's own check
+  (`experiment.check`), either in an export of it. A check task's copies are
   compared, never filed: each copy's verdict is validated by the doc-fidelity
   recorder's own decoder (`docfidelity.ReportFindings`) without being saved
   where the release gates read, its findings are keyed by the one derivation
@@ -183,8 +185,11 @@ plugin surface, and a future MCP server share one engine.
   checked, written as a `core/matrix` declaration, planned in a lab minted for
   it (`lab.MintExperiment`), which refuses hand work and is discarded where the
   experiment is not started (`lab.DiscardExperiment`), and on the digest the
-  person said yes to recorded and launched, with the tries, the time ceiling and the cost reckoned for the
-  Start screen. No front door calls it yet, so it exports no name.
+  person said yes to recorded and launched, with the tries, the time ceiling
+  and the cost reckoned for the Start screen. What its steps may offer is the
+  lab's own answer: each configured model asked of the plan's and the launch's
+  checks in each role (`matrix.ModelOffers`), and the work ready in the records
+  of the commit it freezes. No front door calls it yet, so it exports no name.
 - **`core/sweep/`** — one sweep over everything a repository leaves lying
   around (itd-2610222214476887): its worktrees, local branches, merged branches
   on origin, reservation branches and waiting inbox reports, one row each with

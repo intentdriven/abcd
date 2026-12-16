@@ -125,12 +125,13 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	}
 	var judged []TrialRecord
 	for _, t := range trials {
-		if t.Key.Task == task && t.Score != nil && (t.Status == StatusPassed || t.Status == StatusFailed) {
+		// A copy that changed nothing has nothing to review.
+		if t.Key.Task == task && t.Score != nil && !t.changedNothing() && (t.Status == StatusPassed || t.Status == StatusFailed) {
 			judged = append(judged, t)
 		}
 	}
 	if len(judged) == 0 {
-		return nil, fmt.Errorf("the code task %s has no copy its hidden tests judged, so there is nothing to review", task)
+		return nil, fmt.Errorf("the code task %s has no copy its checks judged and that changed anything, so there is nothing to review", task)
 	}
 	reviewed := false
 	for _, p := range rec.Cells {

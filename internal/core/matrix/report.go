@@ -65,8 +65,10 @@ type Report struct {
 
 // CodeReport is a code task's rows.
 type CodeReport struct {
-	Task        string          `json:"task"`
-	Intent      string          `json:"intent"`
+	Task   string `json:"task"`
+	Intent string `json:"intent"`
+	// Check is which kind of check scored the task's copies.
+	Check       ScoreCheck      `json:"check"`
 	Cells       []CodeCell      `json:"cells"`
 	Comparisons []Comparison    `json:"comparisons"`
 	Reviewers   []ReviewerScore `json:"reviewers"`
@@ -604,8 +606,8 @@ func accountCopies(proc stateReader, rec RunRecord, d Declaration, trials []Tria
 						state, reason = UnreturnedInterrupted, h.Reason
 					case HandOffLaunched:
 						state = UnreturnedAwaitingScore
-						if h.Trial != nil && h.Trial.AbcdRanHiddenTests() {
-							// abcd's own run of its hidden tests is at work,
+						if h.Trial != nil && h.Trial.abcdScores() {
+							// abcd's own run of its check is at work,
 							// or ended with no outcome; the reason says so.
 							reason = h.Reason
 						}
@@ -668,6 +670,10 @@ func (b *reportBuilder) unreturnedLimits() {
 		case UnreturnedInterrupted:
 			b.limit("%d copies of %s on %s (%s) were launched and stopped before they were made (%s); that is the run's error, not the copies' score, so they are in no rate", n, u.Task, u.Cell, which, u.Reason)
 		case UnreturnedAwaitingScore:
+			if u.Reason != "" && slices.ContainsFunc(b.decl.Tasks, func(t Task) bool { return t.ID == u.Task && t.scoredByDeclared(b.decl) }) {
+				b.limit("%d copies of %s on %s (%s) were made by the cell's runner, and abcd's run of the repository's declared check is at work, or was stopped or could not run before it reached an outcome; they are in no rate", n, u.Task, u.Cell, which)
+				break
+			}
 			if u.Reason != "" {
 				b.limit("%d copies of %s on %s (%s) were made by the cell's runner, and abcd's run of their hidden tests is at work, or was stopped or could not run before it reached an outcome; they are in no rate", n, u.Task, u.Cell, which)
 				b.improve("once no launch of %s on %s is at work, hand back each copy its runner made with a made receipt and no score, so abcd runs its hidden tests again and the cell's figures count it", u.Task, u.Cell)
@@ -770,7 +776,11 @@ func (b *reportBuilder) seed(task string) [32]byte {
 
 // code builds a code task's rows.
 func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
-	cr := CodeReport{Task: task.ID, Intent: task.Intent, Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
+	cr := CodeReport{Task: task.ID, Intent: task.Intent, Check: ScoredByHiddenTests, Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
+	if task.scoredByDeclared(b.decl) {
+		cr.Check = ScoredByDeclaredCheck
+		b.limit("the copies of %s are scored by the repository's own check, which shows that nothing broke and not that the item was delivered", task.ID)
+	}
 	reviews := map[string]*CellReviews{}
 	if rr != nil {
 		scores, err := scoreReviewers(rr.Copies, b.rec.Cells, rr.Verdicts)

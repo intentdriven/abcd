@@ -176,8 +176,13 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, [
 	if err != nil {
 		return Plan{}, notes, err
 	}
-	if d.Experiment != nil && !at.experiment {
-		return Plan{}, notes, errExperimentBlock
+	if d.Experiment != nil {
+		if !at.experiment {
+			return Plan{}, notes, errExperimentBlock
+		}
+		if err := heldToCheck(repoRoot, at.pin, d.Experiment.Check); err != nil {
+			return Plan{}, notes, err
+		}
 	}
 	api, err := oracle.LoadAPI(roots)
 	if err != nil {
@@ -187,20 +192,24 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, [
 	if err != nil {
 		return Plan{}, notes, err
 	}
-	check := func(fr oracle.FlagRoute) error {
+	plan, err := buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
+		API: api, CheckRoute: routeCheck(roots), Cap: cap, Cores: cores})
+	return plan, notes, err
+}
+
+// routeCheck is the runner configuration's check of one cell's route, against
+// a configuration loaded from roots for the one question. A matrix cell's role
+// is checked as the loop role it plays: a builder is the implementer, a
+// reviewer, a matcher and a proposer the ruthless reviewer.
+func routeCheck(roots layered.Roots) func(oracle.FlagRoute) error {
+	return func(fr oracle.FlagRoute) error {
 		rc, err := runner.Load(roots)
 		if err != nil {
 			return err
 		}
-		// A matrix cell's role is checked as the loop role it plays: a
-		// builder is the implementer, a reviewer, a matcher and a proposer
-		// the ruthless reviewer.
 		fr.Agent = loopRole[Role(fr.Agent)]
 		return rc.OverrideCell([]oracle.FlagRoute{fr})
 	}
-	plan, err := buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
-		API: api, CheckRoute: check, Cap: cap, Cores: cores})
-	return plan, notes, err
 }
 
 // StartRun builds the plan again and starts the run with approve as the
