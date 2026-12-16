@@ -40,11 +40,11 @@ const machineConfig = `{"oracle":{"api":{
  "vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"},
  "vendor/other":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/other-20240723"}}},
 "local":{"base_url":"http://127.0.0.1:11535/v1","models":["a","b","c","d"],"pins":{"a":PIN,"b":PIN,"c":PIN,"d":PIN}},
-"paid":{"base_url":"https://api.anthropic.com/v1","key":"paid","models":["judge"]}}},
+"paid":{"base_url":"https://api.anthropic.com/v1","key":"paid","models":["judge","claude-opus-5-5"]}}},
 "runner":{"opencode":{"model":"openrouter/vendor/model"},"claude":{}},
 "matrix":{"spend_cap":{"amount":25,"unit":"usd"}}}`
 
-const localPin = `{"runtime":"ollama","runtime_version":"0.14.2","weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}`
+const localPin = `{"runtime":"ollama","runtime_version":"0.17.7","weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}`
 
 // machine is abcd's own repository (as far as the lab can tell) with no work
 // binary built anywhere, an account whose configuration is machineConfig, and
@@ -89,7 +89,7 @@ func chosen() answers {
 	return answers{
 		Build: buildIntents, Pick: pickManual,
 		Work:     []item{{Kind: kindIntent, ID: "itd-2610161733316518"}, {Kind: kindIntent, ID: "itd-2612141509467149"}},
-		Reviewer: modelAnswer{Runner: "claude", Model: "paid/judge", Level: "high", CostPerCopy: usd(0.15)},
+		Reviewer: modelAnswer{Runner: "claude", Model: "paid/claude-opus-5-5", Level: "high", CostPerCopy: usd(0.15)},
 		Builders: []modelAnswer{{Runner: "opencode", Model: "openrouter/vendor/model", Level: "medium", CostPerCopy: usd(0.05)},
 			{Runner: "opencode", Model: "openrouter/vendor/other", CostPerCopy: usd(0.10)}},
 		Tries: 3, LimitMinutes: 60,
@@ -626,7 +626,7 @@ func TestTheDeclarationCarriesTheAnswers(t *testing.T) {
 	_, h := machine(t)
 	a := chosen()
 	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)},
-		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low", CostPerCopy: usd(0.15)})
+		modelAnswer{Runner: "claude", Model: "paid/claude-opus-5-5", Level: "low", CostPerCopy: usd(0.15)})
 	a.Builders[0].Level = "on"
 	a.Metrics = []matrix.Metric{matrix.MetricGPUUse, matrix.MetricPowerDraw}
 	a.Tries = 2
@@ -651,8 +651,8 @@ func TestTheDeclarationCarriesTheAnswers(t *testing.T) {
 	for _, c := range append(slices.Clone(d.Builders), d.Reviewers...) {
 		byRoute[c.Route] = d.Experiment.Levels[c.ID]
 	}
-	if len(d.Experiment.Levels) != 3 || byRoute["builder=runner:opencode@local/a"] != "on" || byRoute["builder=runner:claude@paid/judge"] != "low" ||
-		byRoute["reviewer=runner:claude@paid/judge"] != "high" {
+	if len(d.Experiment.Levels) != 3 || byRoute["builder=runner:opencode@local/a"] != "on" || byRoute["builder=runner:claude@paid/claude-opus-5-5"] != "low" ||
+		byRoute["reviewer=runner:claude@paid/claude-opus-5-5"] != "high" {
 		t.Errorf("levels = %v by route %v", d.Experiment.Levels, byRoute)
 	}
 

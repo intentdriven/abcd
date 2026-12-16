@@ -576,6 +576,13 @@ func fakeDebugConfig(mode string) int {
 			for _, m := range models {
 				m.(map[string]any)["provider"] = map[string]any{"npm": "a-value-never-kept", "api": "https://elsewhere.example.invalid/v1"}
 			}
+		case "settings-variant":
+			models, _ := block["models"].(map[string]any)
+			for _, m := range models {
+				for _, v := range m.(map[string]any)["variants"].(map[string]any) {
+					v.(map[string]any)["reasoning"] = map[string]any{"effort": "low"}
+				}
+			}
 		case "settings-fewer":
 			block["models"] = map[string]any{}
 		case "settings-long":

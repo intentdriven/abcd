@@ -7,9 +7,9 @@ package matrix
 // to the rest. Only the experiment's own entries here take a declaration with
 // the block, in the lab it minted for itself, and every entry a person starts a
 // run through refuses both the block (planAt) and that lab
-// (lab.OpenProcedureAs). The launch keeps the limit (launch.go) and records the
-// metrics (load.go); nothing in this package acts on the levels yet, and a
-// person must not write, or launch, what nothing keeps.
+// (lab.OpenProcedureAs). The launch keeps the limit and the levels (launch.go)
+// and records the metrics (load.go); a person must not write, or launch, what
+// nothing keeps.
 
 import (
 	"context"
@@ -49,7 +49,7 @@ var metrics = []Metric{MetricGPUUse, MetricGPUMemory, MetricServerMemory, Metric
 
 // thinkingLevels are the levels a cell may be set to: the efforts a runner
 // may be asked for, and on and off for a model with only a switch. Which of
-// them a cell's route accepts is the runner's to say.
+// them a cell's route accepts is the runner's to say (runner.CheckThinking).
 var thinkingLevels = append([]string{"off", "on"}, runner.EffortLevels...)
 
 // Experiment is the declaration's experiment block.
@@ -93,6 +93,27 @@ func (e Experiment) validate(cells []roleCell) error {
 		return errors.New("check is empty; a run with no check of the repository's own leaves it out")
 	}
 	return commandWords("check", e.Check)
+}
+
+// level is the thinking level d sets cell to, "" where it sets none.
+func (d Declaration) level(cell string) string {
+	if d.Experiment == nil {
+		return ""
+	}
+	return d.Experiment.Levels[cell]
+}
+
+// cellLevel is the level d sets pc's cell to, refused where its route passes no
+// such level. A host cell runs in the host's own session, at the session's.
+func cellLevel(d Declaration, pc PlannedCell, api *oracle.APIConfig) (string, error) {
+	level := d.level(pc.Cell)
+	if level == "" {
+		return "", nil
+	}
+	if pc.Source == SourceHost {
+		return "", fmt.Errorf("the host runs this cell at its own session's thinking level, so abcd cannot set it to %q; leave the level out", level)
+	}
+	return level, runner.CheckThinking(api, pc.Runner, pc.Model, level)
 }
 
 // errExperimentBlock refuses a declaration's experiment block in a lab no
@@ -149,7 +170,7 @@ func ExperimentReady(ctx context.Context, repoRoot string, declaration []byte, p
 		if c.Source == SourceHost {
 			continue
 		}
-		if err := cellReady(ctx, repoRoot, cell, c.pin()); err != nil {
+		if err := cellReady(ctx, repoRoot, cell, c.pin(), d.level(c.Cell)); err != nil {
 			return err
 		}
 	}

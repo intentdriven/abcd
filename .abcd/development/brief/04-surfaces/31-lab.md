@@ -52,11 +52,15 @@ no more, and takes no smallest difference, so it is never sized and none of its
 comparisons is ranked. A declaration may also carry what an experiment asked
 the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
 copy's time limit, the metrics to record and each cell's thinking level). The
-digest covers the block. Only the experiment itself, in the lab it minted for its
-own run, starts such a declaration; every verb a person drives a lab with
-refuses it, since nothing in their launch acts on it. The experiment's own launch
-ends each copy at the limit and no other; the metrics and the levels are written
-down, and nothing records the ones or passes on the others yet.
+digest covers the block. A thinking level is also on its cell in the plan, and
+in what the cell's harness is started with, a builder's and a reviewer's of one
+model each at its own. One the cell's route cannot pass is refused as the plan
+is made, and one that a setting of the person's outranks before the run is
+recorded. A cell with none chosen starts as its route does by itself. Only the
+experiment itself, in the lab it minted for its own run, starts such a
+declaration; every verb a person drives a lab with refuses it, since nothing in
+their launch acts on it. The experiment's own launch ends each copy at the limit
+and no other, and records the metrics.
 
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone

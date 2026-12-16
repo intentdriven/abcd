@@ -1144,7 +1144,7 @@ func (c *Config) Quota(ctx context.Context, name string) (Quota, bool, error) {
 func (c *Config) adapter(rc RunnerConfig) Runner {
 	if rc.Name == OpenCode {
 		o := newOpenCode(rc.Model)
-		o.pin, o.local, o.localPin = rc.Pin, rc.Local, rc.LocalPin
+		o.pin, o.local, o.localPin, o.source = rc.Pin, rc.Local, rc.LocalPin, thinkingSource(c.api, rc.Model)
 		if rc.LocalPin != nil {
 			provider, model, _ := strings.Cut(rc.Model, "/")
 			if p, ok := c.api.Provider(provider); ok {

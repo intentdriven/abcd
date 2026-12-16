@@ -42,6 +42,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -77,7 +78,10 @@ type OpenCodeCLI struct {
 	local     bool
 	localPin  *oracle.LocalPin
 	localBase string
-	probe     func(context.Context) (*oracle.LocalServed, error)
+	// source is what the model's calls reach, as the thinking table names it
+	// (thinkingSource).
+	source string
+	probe  func(context.Context) (*oracle.LocalServed, error)
 	// key is the one key a model-matrix cell's run is handed (cellkey.go), nil
 	// for none and for every launch outside a cell.
 	key    *handedKey
@@ -98,6 +102,9 @@ func (o *OpenCodeCLI) args(req Request) []string {
 	if m := req.modelOr(o.model); m != "" {
 		a = append(a, "--model="+m)
 	}
+	if req.Thinking != "" {
+		a = append(a, "--variant="+variantPrefix+req.Thinking)
+	}
 	return append(a, "--", prompt(req))
 }
 
@@ -111,6 +118,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
+	}
+	if err := o.thinks(req.Thinking); err != nil {
+		return Answer{}, nil, fmt.Errorf("runner: %w", err)
 	}
 	// A parent that names a configuration for opencode is refused before
 	// anything is written or launched, pinned or not (pin.go).
@@ -130,9 +140,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 			return Answer{}, nil, err
 		}
 	}
-	// Every run reads a configuration made for it alone: its grant, and a
-	// pinned run's pin (pin.go).
-	cfg, err := o.sealedConfig()
+	// Every run reads a configuration made for it alone: its grant, a pinned
+	// run's pin (pin.go) and the thinking level chosen for it (thinking.go).
+	cfg, err := o.sealedConfig(req.Thinking)
 	if err != nil {
 		return Answer{}, nil, err
 	}
@@ -172,7 +182,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	if o.key != nil {
 		// The file is as the run will read it, so opencode is asked now where
 		// the key would go, and the run alone is started with it.
-		if err := o.keyAddress(ctx, bin, seal, req.Dir); err != nil {
+		if err := o.keyAddress(ctx, bin, seal, req.Dir, req.Thinking); err != nil {
 			return Answer{}, nil, err
 		}
 		run.carry = o.key.carry
@@ -212,9 +222,11 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
-	// names differ by provider, so no effort level is passed through it
+	// names differ by provider, so no class's effort is passed through it
 	// (itd-2611101419006280 criterion 12): the record says it was not passed.
+	// The level a person chose is a variant abcd wrote for the run.
 	unpassed := req.Effort != ""
+	ans.EffortAsked = req.Thinking
 	ans.Local = o.local
 	if o.pin != nil {
 		pin := *o.pin

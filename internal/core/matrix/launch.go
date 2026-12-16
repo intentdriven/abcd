@@ -268,25 +268,37 @@ func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
-		l.ready = func(ctx context.Context, pin CellPin) error { return cellReady(ctx, repoRoot, cell, pin) }
-		return func(pin CellPin) (cellDispatch, error) {
-			cfg, err := cell(pin)
-			if err != nil {
-				return nil, err
-			}
-			return dispatchOn(cfg), nil
+		l.ready = func(ctx context.Context, pin CellPin) error {
+			return cellReady(ctx, repoRoot, cell, pin, d.level(pin.Cell))
 		}
+		return declaredCells(cell, d)
 	})
 }
 
-// cellReady asks what pin's dispatch, configured by cell, would refuse as the
-// run's error.
-func cellReady(ctx context.Context, repoRoot string, cell func(CellPin) (*runner.Config, error), pin CellPin) error {
+// declaredCells is the dispatch of each cell d declares, on the configuration
+// cell gives it and at the thinking level d sets it to.
+func declaredCells(cell func(CellPin) (*runner.Config, error), d Declaration) func(CellPin) (cellDispatch, error) {
+	return func(pin CellPin) (cellDispatch, error) {
+		cfg, err := cell(pin)
+		if err != nil {
+			return nil, err
+		}
+		dispatch, level := dispatchOn(cfg), d.level(pin.Cell)
+		return func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
+			req.Thinking = level
+			return dispatch(ctx, req, check)
+		}, nil
+	}
+}
+
+// cellReady asks what pin's dispatch, configured by cell and at level, would
+// refuse as the run's error.
+func cellReady(ctx context.Context, repoRoot string, cell func(CellPin) (*runner.Config, error), pin CellPin, level string) error {
 	cfg, err := cell(pin)
 	if err != nil {
 		return err
 	}
-	if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot); err != nil {
+	if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot, level); err != nil {
 		return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
 	}
 	return nil

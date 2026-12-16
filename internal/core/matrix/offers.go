@@ -199,5 +199,5 @@ func (o offering) launches(ctx context.Context, d Declaration, pin CellPin) erro
 	if err != nil {
 		return err
 	}
-	return cfg.CellReady(ctx, loopRole[pin.Role], o.repoRoot)
+	return cfg.CellReady(ctx, loopRole[pin.Role], o.repoRoot, d.level(pin.Cell))
 }
