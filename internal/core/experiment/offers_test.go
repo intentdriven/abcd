@@ -49,10 +49,7 @@ func offerMachine(t *testing.T, replace ...string) (*gittest.Repo, host) {
 		}
 	}
 	t.Setenv("PATH", "/usr/bin:/bin")
-	for _, v := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "OPENROUTER_API_KEY", "CLAUDE_CONFIG_DIR",
-		"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
-		t.Setenv(v, "")
-	}
+	t.Setenv("ANTHROPIC_API_KEY", "")
 	return r, h
 }
 
