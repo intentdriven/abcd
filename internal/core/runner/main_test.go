@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,6 +69,12 @@ func fakeHarness(mode string) int {
 		name = "opencode"
 	}
 	logDir := os.Getenv(fakeLogEnv)
+	// The names mode writes the names it was given, a value never, one file
+	// for each thing it was started for, and otherwise answers as ok does.
+	if mode == "names" {
+		logNames(logDir, name)
+		mode, logDir = "ok", ""
+	}
 	// opencode's version, which a pinned run asks for before it runs; the
 	// badversion mode answers with something that is not one.
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
@@ -417,6 +424,19 @@ func fakeHarness(mode string) int {
 	return 2
 }
 
+// logNames writes the name of every variable this process was started with, in
+// order, to logDir, under the first word of its arguments.
+func logNames(logDir, harness string) {
+	var names []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	what := strings.TrimLeft(strings.Join(os.Args[1:min(2, len(os.Args))], ""), "-")
+	_ = os.WriteFile(filepath.Join(logDir, harness+"-"+what+".names"), []byte(strings.Join(names, "\n")), 0o600)
+}
+
 // fakePrompts plays the harness's side of the permission prompt tool: it
 // starts the one server --mcp-config names, as the harness does, shakes
 // hands, and calls the tool --permission-prompt-tool names once per command
@@ -562,7 +582,7 @@ func newFake(t *testing.T, mode string, harnesses ...string) fakeEnv {
 	t.Setenv("PATH", f.bin)
 	// The person's own opencode configuration, if the machine running the
 	// tests names one, is not the test's: a test that wants one sets it.
-	for _, name := range personsConfigVars {
+	for _, name := range PersonsConfigVarsForTest() {
 		t.Setenv(name, "")
 	}
 	t.Setenv(fakeModeEnv, mode)

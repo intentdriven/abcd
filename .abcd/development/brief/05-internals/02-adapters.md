@@ -494,7 +494,8 @@ review is skipped.
   its value, and the person keeps what it carries in opencode's own
   configuration in their home instead. One set empty is taken out of every
   launch's environment (dcn-2612100830190800). `HOME` and the `XDG_*`
-  variables pass through as every program reads them; the guard refuses a
+  variables pass through as every program reads them, save in a model-matrix
+  cell, whose `XDG_*` are not carried ([`31-lab.md`](../04-surfaces/31-lab.md)); the guard refuses a
   line that sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or
   `XDG_CACHE_HOME` for an
   abcd command that starts a runner (`abcd-runner-xdg-home-*`) or for

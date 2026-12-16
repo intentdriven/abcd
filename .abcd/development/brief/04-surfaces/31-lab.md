@@ -232,6 +232,21 @@ there removed as the link it is and never followed. A copy not yet scored keeps
 its clone, and one that cannot be bundled whole is kept and says why. The
 hand-back, the review draw and every launch sweep the run after their own step.
 
+A launched cell's harness, a builder's and a judge's alike, is started with a
+named part of the person's environment (spc-2612160118357936 step 3): the list
+a drive's walled launch carries, proxy addresses without their credentials,
+the one key its own route's provider block names, and the runner's own
+switches. A block that names no key is handed none, which is no error. The key
+is resolved by name from the person's credential store and is in no argument,
+error or record. What ends the launch with nothing started, rather than a copy
+scored without its key or the person's settings: a key the store refuses to
+give, a claude cell whose key is not set or whose block is at another address
+than Anthropic's, and a variable that moves the folder the harness reads the
+person's settings or sign-in from (`CLAUDE_CONFIG_DIR` for claude,
+`XDG_CONFIG_HOME` and `XDG_DATA_HOME` for opencode), which the list does not
+carry. A harness still reads the person's home, so a sign-in kept in a file
+there is in its reach.
+
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after
 every other cell's, beside its one server; another local cell's copies wait

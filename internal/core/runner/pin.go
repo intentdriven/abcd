@@ -271,10 +271,17 @@ var personsConfigVars = []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPEN
 	"NEON_AI_GATEWAY_BASE_URL", "OPENCODE_REPO_CLONE_GITHUB_BASE_URL"}
 
 // PersonsConfigVarsForTest is a copy of the variables an opencode launch refuses
-// (personsConfigVars), for a caller that must start one with none of them set:
+// (personsConfigVars), and the ones a cell's launch does when they move the
+// person's settings (settingsMoves), for a caller that must start one with none of them set:
 // a test whose fake opencode stands for the person's.
 func PersonsConfigVarsForTest() []string {
-	return append([]string(nil), personsConfigVars...)
+	names := append([]string(nil), personsConfigVars...)
+	for _, harness := range runnerNames {
+		for _, m := range settingsMoves[harness] {
+			names = append(names, m.name)
+		}
+	}
+	return names
 }
 
 // personsOpenCodeConfig refuses every opencode launch, pinned or not, while

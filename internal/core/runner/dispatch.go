@@ -48,7 +48,8 @@ type Dispatcher struct {
 	// not the model's; a runner that names its provider's throttling only as
 	// an API status (opencode's 429 error event) returns a failure whose
 	// ProviderDown holds when nothing was spent, which the caller retries as
-	// not started rather than scoring.
+	// not started rather than scoring. The harness is started with a named
+	// part of the environment and its own route's key (cellEnv).
 	Cell bool
 	// Validate is the contract's validator: the same check the host sub-agent's
 	// answer passes. It is handed the runner that ran the role, so a caller
@@ -250,6 +251,13 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			return Answer{}, fmt.Errorf("runner: %s is %q, %w", where, rc.Model, err)
 		}
 	}
+	adapter := d.Config.adapter(rc)
+	if d.Cell {
+		var err error
+		if adapter, err = d.Config.cellAdapter(rc); err != nil {
+			return Answer{}, err
+		}
+	}
 	if d.Prepare != nil {
 		if err := d.Prepare(name, req); err != nil {
 			return Answer{}, err
@@ -258,7 +266,7 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 	// Every launch passes through here, and so through the one door to the
 	// ledger: a launch it cannot record is not started.
 	end, err := RecordLaunch(ctx, d.Config.Ledger(), launchStartOf(name, rc.Model, req), func(ctx context.Context) LaunchEnd {
-		ans, transcript, err := d.Config.adapter(rc).Run(ctx, req)
+		ans, transcript, err := adapter.Run(ctx, req)
 		launchExited(ctx)
 		end := LaunchEnd{Answer: ans, Transcript: transcript, Err: err}
 		if len(transcript) > 0 {

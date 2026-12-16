@@ -12,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/matrix"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -122,6 +123,26 @@ func asTrial(t *testing.T, root, id string) {
 	}
 }
 
+// newCellEnv is newDriveEnv for a cell's claude. A cell's harness is started
+// with a named list and its route's key alone, so the fake's own two variables
+// do not reach it: the script in its place on PATH sets them itself.
+func newCellEnv(t *testing.T, mode string) driveEnv {
+	t.Helper()
+	e := newDriveEnv(t, mode)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "' " + loopFakeLogEnv + "='" + e.log + "' exec '" + self + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(e.bin, "claude"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range runner.PersonsConfigVarsForTest() {
+		t.Setenv(name, "")
+	}
+	return e
+}
+
 // TestATrialsRunnerFailureIsTheCellsFailure: inside a trial, the routed
 // runner's failure ends the lane as the cell's failure. Nothing falls back,
 // so no fallback receipt is written; the role is handed to no one, the host
@@ -129,7 +150,7 @@ func asTrial(t *testing.T, root, id string) {
 func TestATrialsRunnerFailureIsTheCellsFailure(t *testing.T) {
 	root, id, steps, o := startToImplement(t)
 	asTrial(t, root, id)
-	env := newDriveEnv(t, "notloggedin", "claude")
+	env := newCellEnv(t, "notloggedin")
 	routed := Runners{Config: runnerConfig(t, claudeImplementer, ""), Transcripts: &memTranscripts{}}
 	res, err := Drive(context.Background(), root, id, steps, o, routed)
 	if err != nil {
@@ -179,7 +200,7 @@ func TestACellFailedTrialLaneLeavesThePickUnfalsified(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	newDriveEnv(t, "notloggedin", "claude")
+	newCellEnv(t, "notloggedin")
 	res, err := Drive(context.Background(), root, id, steps, o, Runners{Config: runnerConfig(t, claudeImplementer, ""), Transcripts: &memTranscripts{}})
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +232,7 @@ func TestACellFailedTrialLaneLeavesThePickUnfalsified(t *testing.T) {
 func TestATrialsProviderOutageIsRetriedOnItsRoute(t *testing.T) {
 	root, id, steps, o := startToImplement(t)
 	asTrial(t, root, id)
-	newDriveEnv(t, "apicrash", "claude")
+	newCellEnv(t, "apicrash")
 	res, err := Drive(context.Background(), root, id, steps, o, Runners{Config: runnerConfig(t, claudeImplementer, ""), Transcripts: &memTranscripts{}})
 	if err != nil {
 		t.Fatal(err)
@@ -245,7 +266,7 @@ func TestATrialsProviderOutageIsRetriedOnItsRoute(t *testing.T) {
 func TestATrialStoppedMidLaunchIsNotTheCellsFailure(t *testing.T) {
 	root, id, steps, o := startToImplement(t)
 	asTrial(t, root, id)
-	env := newDriveEnv(t, "hang", "claude")
+	env := newCellEnv(t, "hang")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {

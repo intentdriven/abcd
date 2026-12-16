@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -349,6 +350,59 @@ func TestALaunchedCopyIsMadeInItsCloneInCellMode(t *testing.T) {
 	// Its score is handed back once.
 	if _, err := CollectCopy(r.Root(), home, m.ID, rec.RunID, key, CopyBack{Receipt: []byte(`{"schema_version":1,"outcome":"made","score":{"passed":4,"total":4}}`)}); err == nil {
 		t.Fatal("a second hand-back is refused")
+	}
+}
+
+// TestALaunchedCopysEnvironmentHoldsOnlyWhatItNeeds: the stand-in opencode of
+// a launched copy prints the names it was given, never a value: the list, its
+// adapter's switches and what its own shell adds, with its route's key and no
+// other, no forge token and nothing unknown.
+func TestALaunchedCopysEnvironmentHoldsOnlyWhatItNeeds(t *testing.T) {
+	r, home, m, rec, _ := checkLab(t)
+	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	awaitRunner(t, r, home, m, rec, key, KindCode)
+	logs := t.TempDir()
+	script := strings.Replace(fakeOpenCode(logs, string(madeReceipt), openCodeStream(t), 0), "#!/bin/sh\n",
+		"#!/bin/sh\nawk 'BEGIN { for (name in ENVIRON) print name }' > '"+filepath.Join(logs, "names")+"'\n", 1)
+	launchCell(t, home, script)
+	if _, err := credential.Set(home, "openrouter", credential.Choice{Home: credential.HomeABCD, Value: testsecret.Synthetic(960, 40)}); err != nil {
+		t.Fatal(err)
+	}
+	machine := `{"oracle":{"api":{"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"]}}},` +
+		`"runner":{"opencode":{}}}`
+	if err := os.WriteFile(abcdhome.Path(home, "config.json"), []byte(machine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := runner.Load(layered.Roots{Repo: t.TempDir(), Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role := loopRole[RoleBuilder]
+	routes, err := oracle.ParseRunnerRoutes([]string{role + "=runner:opencode@openrouter/vendor/model"}, []string{role})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.OverrideCell(routes); err != nil {
+		t.Fatal(err)
+	}
+	others := []string{"GH_TOKEN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "A_PERSONS_OWN", "ALL_PROXY", "openrouter_api_key"}
+	for _, name := range others {
+		t.Setenv(name, "a-value-never-passed")
+	}
+	t.Setenv("HTTPS_PROXY", "http://proxy.example.invalid:8080")
+	if _, err := launchOne(t, testLauncher(r, home, m, dispatchOn(cfg)), rec, key); err != nil {
+		t.Fatalf("launch = %v", err)
+	}
+	names := strings.Fields(readLog(t, logs, "names"))
+	for _, want := range []string{"PATH", "HOME", "HTTPS_PROXY", "OPENROUTER_API_KEY", "OPENCODE_CONFIG"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("the copy's harness was not given %s: %q", want, names)
+		}
+	}
+	for _, name := range others {
+		if slices.Contains(names, name) {
+			t.Errorf("the copy's harness was given %s", name)
+		}
 	}
 }
 

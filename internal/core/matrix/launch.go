@@ -21,6 +21,8 @@ package matrix
 //     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
 //     source and pin are read again and held to the run's record, so a copy
 //     never runs on a pin the person did not consent to.
+//   - The harness's environment is a named list and its own route's key
+//     (runner's cellenv.go), and nothing else the person's shell holds.
 //   - Nothing stands in for the cell's runner: a runner that fails, refuses or
 //     answers unparsably is the cell's failure, with no fallback receipt and no
 //     host dispatch; a provider down before the copy began is retried on the
