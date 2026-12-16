@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -49,6 +50,8 @@ type laneRun struct {
 	claimed bool
 	// results is how each pick came out, nil for one no lane reached.
 	results []*LaunchedCopy
+	// atWork is when each copy being made began (load.go).
+	atWork map[TrialKey]time.Time
 }
 
 // run makes every pick, each in its lane in the order it stands in picks, and
@@ -145,7 +148,9 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 		r.settle(s, nil, false)
 		return false
 	}
+	ended := r.began(p.h.Key)
 	lc, spent, took, err := r.l.one(ctx, r.rec, p, s)
+	ended()
 	// The copy's error is the run's before its lane or its place among the
 	// remote copies is given up, so no copy waiting for either runs after it.
 	if err != nil {

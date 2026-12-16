@@ -7,9 +7,9 @@ package matrix
 // to the rest. Only the experiment's own entries here take a declaration with
 // the block, in the lab it minted for itself, and every entry a person starts a
 // run through refuses both the block (planAt) and that lab
-// (lab.OpenProcedureAs). The launch keeps the limit (launch.go); nothing in
-// this package acts on the metrics or the levels yet, and a person must not
-// write, or launch, what nothing keeps.
+// (lab.OpenProcedureAs). The launch keeps the limit (launch.go) and records the
+// metrics (load.go); nothing in this package acts on the levels yet, and a
+// person must not write, or launch, what nothing keeps.
 
 import (
 	"context"
@@ -23,24 +23,25 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Metric is one reading of the machine an experiment may record.
-type Metric string
+type Metric = machineload.Metric
 
 // The metrics an experiment may record, in the order a person is shown them.
 const (
-	MetricGPUUse          Metric = "gpu_use"
-	MetricGPUMemory       Metric = "gpu_memory"
-	MetricServerMemory    Metric = "server_memory"
-	MetricFreeMemory      Metric = "free_memory"
-	MetricSwap            Metric = "swap"
-	MetricCPULoad         Metric = "cpu_load"
-	MetricTokensPerSecond Metric = "tokens_per_second"
-	MetricPowerDraw       Metric = "power_draw"
+	MetricGPUUse          = machineload.GPUUse
+	MetricGPUMemory       = machineload.GPUMemory
+	MetricServerMemory    = machineload.ServerMemory
+	MetricFreeMemory      = machineload.FreeMemory
+	MetricSwap            = machineload.Swap
+	MetricCPULoad         = machineload.CPULoad
+	MetricTokensPerSecond = machineload.TokensPerSecond
+	MetricPowerDraw       = machineload.PowerDraw
 )
 
 var metrics = []Metric{MetricGPUUse, MetricGPUMemory, MetricServerMemory, MetricFreeMemory,

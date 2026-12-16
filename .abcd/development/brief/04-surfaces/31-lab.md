@@ -151,6 +151,15 @@ to, a provider-bound clone passes the secret scan again, and a metered copy
 waits while the spending cap's remainder, less what the copies in flight hold,
 does not cover its declared cost.
 
+An experiment's run records what the machine was doing beside its copies
+(spc-2612160118357936 step 16), every 15 seconds from its first copy to its last:
+the metrics the person ticked where a builder is local, and the processor's
+load, the free memory and the swap where none is. Each reading is a record of
+its own with the copies running at it; one that cannot be taken is kept as
+missing with its reason, never as a zero, and never ends the run. The launch
+answers the peaks of the run and of each builder's own copies, free memory's as
+its lowest. A run launched by hand records none.
+
 The spending is added up while the copies run (spc-2612160118357936 step 5), and
 every metered copy in flight is ended once it reaches the cap; nothing metered
 starts after that, and the local lane goes on. Such a copy did not run, its
