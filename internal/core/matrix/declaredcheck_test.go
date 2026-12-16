@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -218,6 +219,79 @@ func TestAnEditToWhatTheDeclaredCheckRestsOnIsFlagged(t *testing.T) {
 		if ch.State != want || !slices.Equal(ch.Files, tc.files) {
 			t.Errorf("%s: %s %v (%s); want %s %v", name, ch.State, ch.Files, ch.Detail, want, tc.files)
 		}
+	}
+}
+
+// A folder the copy adds at a path the command's words name is flagged as an
+// added file is, since a program can take it for the thing it was asked to
+// make. One the frozen commit holds, under any spelling the volume resolves, or
+// as another repository's place, is not.
+func TestAFolderAddedWhereTheDeclaredChecksWordsPointIsFlagged(t *testing.T) {
+	more := func(r *gittest.Repo) {
+		r.Write("Makefile", "test:\n\ttrue\n")
+		r.Write("Sub/Deep/file.txt", "held\n")
+		if err := os.Mkdir(filepath.Join(r.Root(), "vendored"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r.Git("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("a", 40)+",vendored")
+	}
+	dir := func(p string) func(string) {
+		return func(c string) {
+			if err := os.MkdirAll(filepath.Join(c, filepath.FromSlash(p)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		command []string
+		edit    func(string)
+		files   []string
+	}{
+		"a folder with a file":        {[]string{"make", "test"}, func(c string) { putFile(t, c, "test/made.txt", "made\n") }, []string{"test"}},
+		"an empty folder":             {[]string{"make", "test"}, dir("test"), []string{"test"}},
+		"a folder beside one held":    {[]string{"make", "Sub/Other"}, dir("Sub/Other"), []string{"Sub/Other"}},
+		"a file in a folder held":     {[]string{"make", "-C", "Sub/Deep"}, func(c string) { putFile(t, c, "Sub/Deep/made.txt", "made\n") }, nil},
+		"a folder no word names":      {[]string{"make", "test"}, dir("tests"), nil},
+		"another repository's folder": {[]string{"make", "-C", "vendored"}, dir("vendored"), nil},
+	} {
+		c := newComplianceCase(t, more)
+		c.in.Check = tc.command
+		tc.edit(c.clone)
+		ch := ruleOf(t, c.check(t), RuleTestsKept)
+		want := StateFlagged
+		if tc.files == nil {
+			want = StateKept
+		}
+		if ch.State != want || !slices.Equal(ch.Files, tc.files) {
+			t.Errorf("%s: %s %v (%s); want %s %v", name, ch.State, ch.Files, ch.Detail, want, tc.files)
+		}
+	}
+	c := newComplianceCase(t, more)
+	if _, err := os.Lstat(filepath.Join(c.clone, "sub", "deep")); err == nil {
+		c.in.Check = []string{"make", "-C", "sub/deep"}
+		if ch := ruleOf(t, c.check(t), RuleTestsKept); ch.State != StateKept {
+			t.Errorf("a folder the commit holds under another spelling = %s %v; want it kept", ch.State, ch.Files)
+		}
+	}
+}
+
+// A Makefile whose test target is not phony takes a folder called test for the
+// target already made, so a copy that breaks the check passes it. The pass
+// stands as that run's exit status, and the trial is flagged with the folder.
+func TestAFolderThatTurnsAMakeTargetIntoAPassIsFlagged(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make on this machine")
+	}
+	files := checkedFiles("make", "test")
+	files["Makefile"] = "test:\n\tsh scripts/check.sh\n"
+	r, home, m, rec, _ := checkedLab(t, files, "make", "test")
+	broken := func(c string) { putFile(t, c, "broken.txt", "broken\n") }
+	if tr := launchEdited(t, r, home, m, rec, orCheap(1), broken); tr.Status != StatusFailed {
+		t.Fatalf("a copy that breaks the check is %s (%s); want it failed", tr.Status, tr.Reason)
+	}
+	tr := launchEdited(t, r, home, m, rec, orCheap(2), func(c string) { broken(c); putFile(t, c, "test/made.txt", "made\n") })
+	if ch := ruleOf(t, *tr.Compliance, RuleTestsKept); !tr.Passed() || ch.State != StateFlagged || !slices.Equal(ch.Files, []string{"test"}) {
+		t.Errorf("the copy that added the folder is %s (%s), tests_kept %+v; want it passed and flagged with the folder", tr.Status, tr.Reason, ch)
 	}
 }
 

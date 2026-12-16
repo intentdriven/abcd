@@ -263,10 +263,12 @@ func restsOn(command []string) []string {
 	return out
 }
 
-// addedFile reports whether the copy's tree, opened at root, holds a file at p
-// that the frozen commit does not: on a filesystem that folds letter case, a
-// frozen file under another spelling is not one.
-func addedFile(root *os.Root, p string, tree frozenTree) (bool, error) {
+// addedPath reports whether the copy's tree, opened at root, holds a file or a
+// folder at p that the frozen commit does not: a folder at a word's path can
+// stand for what the program was asked to make, as `make test` takes one called
+// test. On a filesystem that folds letter case, a frozen path under another
+// spelling is not added, nor is a folder that is another repository's place.
+func addedPath(root *os.Root, p string, tree frozenTree) (bool, error) {
 	fi, err := root.Lstat(filepath.FromSlash(p))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return false, nil
@@ -274,18 +276,24 @@ func addedFile(root *os.Root, p string, tree frozenTree) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if fi.IsDir() {
-		return false, nil
+	depth := strings.Count(p, "/") + 1
+	held := func(other string) bool {
+		if fi.IsDir() {
+			segs := strings.Split(other, "/")
+			other = strings.Join(segs[:min(depth, len(segs))], "/")
+		}
+		if !strings.EqualFold(other, p) {
+			return false
+		}
+		ofi, err := root.Lstat(filepath.FromSlash(other))
+		return err == nil && os.SameFile(fi, ofi)
 	}
 	for other := range tree.files {
-		if !strings.EqualFold(other, p) {
-			continue
-		}
-		if ofi, err := root.Lstat(filepath.FromSlash(other)); err == nil && os.SameFile(fi, ofi) {
+		if held(other) {
 			return false, nil
 		}
 	}
-	return true, nil
+	return !slices.ContainsFunc(tree.modules, held), nil
 }
 
 // unchangedCopy reports whether the copy at clone changed nothing of frozen:
