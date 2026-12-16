@@ -44,8 +44,6 @@ const (
 	// heldMinPoll is the shortest --poll taken: a hold is a call waiting past
 	// eleven minutes, so a shorter wait finds it no sooner.
 	heldMinPoll = 30 * time.Second
-	// heldIDMax bounds a tool_use id shown or written, in bytes.
-	heldIDMax = 128
 )
 
 // heldOutput is the verb's --json: the session read, the threshold, and the
@@ -74,15 +72,15 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 			"transcript path without its .jsonl, and reports each foreground shell call, edit, write\n" +
 			"or notebook edit with no result for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the\n" +
 			"agent's transcript, the call's id, how long it has waited, when it started and the\n" +
-			"command or file. A call queued behind another of the same turn starts when that one\n" +
-			"ends. A call run in the background, the agent tool and a server's tools can run long\n" +
+			"command or file. A call queued behind another of the same turn, of any tool, starts\n" +
+			"when that one ends. A call run in the background, the agent tool and a server's tools can run long\n" +
 			"and are never held. The floor follows the host's default shell limit: on a machine\n" +
 			"that raises that limit, raise --after to match. Each transcript is read from its last\n" +
-			"64 MiB, one untouched for a day from its last 64 KiB, at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed,\n" +
-			"and no link is followed. With --watch it reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at\n" +
-			"least " + heldDuration(heldMinPoll) + ") and exits on the first hold not skipped, so a session running it in\n" +
-			"the background is woken; --skip <id>, repeated, leaves out calls already reported, so\n" +
-			"a watch re-armed after one does not fire again on it. It signals no agent: stopping\n" +
+			"64 MiB; one untouched for a day from its last 64 KiB, read further back until it holds\n" +
+			"a call; at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed, and no link is followed. With --watch it\n" +
+			"reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at least " + heldDuration(heldMinPoll) + ") and exits on the first\n" +
+			"hold not skipped, so a session running it in the background is woken; --skip <id>,\n" +
+			"repeated, leaves out calls already reported, by the id as printed, so a watch re-armed after one does not fire again on it. It signals no agent: stopping\n" +
 			"or answering the held one stays with the session that started it.\n\n" +
 			"It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:\n" +
 			"no --session-dir, since abcd cannot know a session's transcripts from inside it, a\n" +
@@ -140,20 +138,19 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().DurationVar(&after, "after", heldcall.DefaultAfter, "how long a call goes without a result before it counts as held; at least "+heldDuration(heldcall.Floor))
 	cmd.Flags().BoolVar(&watch, "watch", false, "read again every --poll and exit on the first held call not skipped")
 	cmd.Flags().DurationVar(&poll, "poll", heldDefaultPoll, "with --watch, the wait between two reads; at least "+heldDuration(heldMinPoll))
-	cmd.Flags().StringArrayVar(&skip, "skip", nil, "leave out the call with this tool_use id, one already reported; repeat for more")
+	cmd.Flags().StringArrayVar(&skip, "skip", nil, "leave out the call with this tool_use id as printed, one already reported; repeat for more")
 	return cmd
 }
 
-// heldSafe is the report with every name, id and reason it took from the
-// transcripts and their folder made terminal-safe, and each id clipped, for
-// the plain report and --json alike.
+// heldSafe is the report with every name and reason it took from the
+// transcripts and their folder made terminal-safe, for the plain report and
+// --json alike. Each id already comes in its printed form
+// (heldcall.PrintedID), the form --skip matches, and is left as it is.
 func heldSafe(r heldcall.Report) heldcall.Report {
 	line := termsafe.SanitizeLine
 	for i := range r.Holds {
 		h := &r.Holds[i]
 		h.Command, h.Agent, h.Tool = line(h.Command), line(h.Agent), line(h.Tool)
-		id, _ := heldcall.Clip(h.ToolUseID, heldIDMax)
-		h.ToolUseID = line(id)
 	}
 	r.Capped = slices.Clone(r.Capped)
 	for i := range r.Capped {
@@ -216,17 +213,18 @@ func heldSummary(o heldOutput, after time.Duration) summary.Model {
 	return m
 }
 
-// heldStale is the sub-line naming transcripts read from their tail as a day
-// old, and calls skipped.
+// heldStale is the sub-line naming the calls skipped, first since a watch
+// re-armed past them reads it, and the transcripts a day old, read from their
+// tail. It stays short enough that the summary never cuts it.
 func heldStale(stale, skipped int) string {
 	var parts []string
-	if stale > 0 {
-		parts = append(parts, countOf(stale, "transcript")+" older than a day, read from its tail")
-	}
 	if skipped > 0 {
-		parts = append(parts, countOf(skipped, "held call")+" skipped")
+		parts = append(parts, fmt.Sprintf("%d %s skipped", skipped, nounFor(skipped, "held call", "held calls")))
 	}
-	return strings.Join(parts, "; ")
+	if stale > 0 {
+		parts = append(parts, fmt.Sprintf("%d day-old %s", stale, nounFor(stale, "transcript", "transcripts")))
+	}
+	return strings.Join(parts, " · ")
 }
 
 // heldDuration is d as a person writes it: 12m, 3h29m, 30s.

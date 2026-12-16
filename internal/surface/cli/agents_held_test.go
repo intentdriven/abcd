@@ -174,6 +174,67 @@ func TestAgentsHeldJSONWithAnOutOfRangeOffset(t *testing.T) {
 	}
 }
 
+// A year-0000 timestamp that UTC moves to year -1 still yields a document,
+// its call counted as malformed.
+func TestAgentsHeldJSONWithAYearZeroTimestamp(t *testing.T) {
+	now := time.Now().UTC()
+	line := `{"type":"assistant","timestamp":"0000-01-01T00:00:00+01:00","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"true"}}]}}` + "\n"
+	dir, _ := heldWorld(t, now, line)
+	code, js, errOut := reserveRun(t, t.TempDir(), "agents", "held", "--session-dir", dir, "--json")
+	var doc struct {
+		Holds     []json.RawMessage `json:"holds"`
+		Malformed int               `json:"malformed_lines"`
+	}
+	if code != 0 || json.Unmarshal([]byte(js), &doc) != nil || len(doc.Holds) != 0 || doc.Malformed != 1 {
+		t.Fatalf("exit %d, want 0 and a document with no hold and one malformed line\nstdout: %s\nstderr: %s", code, js, errOut)
+	}
+}
+
+// An id clipped and made safe for printing is skipped by the form printed.
+func TestAgentsHeldSkipTakesThePrintedID(t *testing.T) {
+	now := time.Now().UTC()
+	raw := "toolu_\u202e" + strings.Repeat("y", 191)
+	dir, _ := heldWorld(t, now, heldLine(t, raw, "true", now.Add(-time.Hour), false))
+	_, js, _ := reserveRun(t, t.TempDir(), "agents", "held", "--session-dir", dir, "--json")
+	var doc struct {
+		Holds []struct {
+			ID string `json:"tool_use_id"`
+		} `json:"holds"`
+	}
+	if json.Unmarshal([]byte(js), &doc) != nil || len(doc.Holds) != 1 {
+		t.Fatalf("no hold to skip: %s", js)
+	}
+	if code, out, errOut := reserveRun(t, t.TempDir(), "agents", "held", "--session-dir", dir, "--skip", doc.Holds[0].ID); code != 0 {
+		t.Fatalf("--skip with the printed id: exit %d\n%s\n%s", code, out, errOut)
+	}
+}
+
+// With nothing held, the plain sub-line names the skipped calls first, in the
+// right number, and fits the width uncut.
+func TestAgentsHeldSubLineNamesSkippedFirstUncut(t *testing.T) {
+	for _, tc := range []struct {
+		stale, skipped int
+		want           []string
+	}{
+		{3, 2, []string{"2 held calls skipped", "3 day-old transcripts"}},
+		{1, 1, []string{"1 held call skipped", "1 day-old transcript"}},
+		{12, 12, []string{"12 held calls skipped", "12 day-old transcripts"}},
+	} {
+		o := heldOutput{SessionDir: "/s", Report: heldcall.Report{Read: 1, Stale: tc.stale, HoldsSkipped: tc.skipped}}
+		var b strings.Builder
+		writeSummary(&b, heldSummary(o, heldcall.DefaultAfter), false)
+		out := b.String()
+		if strings.Contains(out, "…") {
+			t.Errorf("the sub-line is cut:\n%s", out)
+		}
+		first := strings.Index(out, tc.want[0])
+		second := strings.Index(out, tc.want[1])
+		if first < 0 || second < 0 || first > second {
+			t.Errorf("want %q before %q:\n%s", tc.want[0], tc.want[1], out)
+		}
+	}
+}
+
 // --json makes every name and id from the transcripts terminal-safe, and
 // clips an oversized id.
 func TestAgentsHeldJSONSanitisesNamesAndIDs(t *testing.T) {
@@ -212,8 +273,8 @@ func TestAgentsHeldJSONSanitisesNamesAndIDs(t *testing.T) {
 			t.Errorf("a raw bidi or C1 rune reached --json: %q", s)
 		}
 	}
-	if n := len(doc.Holds[0].ToolUseID); n > heldIDMax {
-		t.Errorf("the id is %d bytes, over %d", n, heldIDMax)
+	if n := len(doc.Holds[0].ToolUseID); n > heldcall.IDMax {
+		t.Errorf("the id is %d bytes, over %d", n, heldcall.IDMax)
 	}
 }
 
