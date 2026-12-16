@@ -217,7 +217,7 @@ func renderConsent(w io.Writer, command []string, consent string) {
 		words[i] = termsafe.SanitizeLine(strconv.QuoteToASCII(word))
 	}
 	fmt.Fprintf(w, "    command:   %s\n", strings.Join(words, " "))
-	fmt.Fprintf(w, "    consent:   %s\n", termsafe.SanitizeLine(consent))
+	fmt.Fprintf(w, "    consent:   %s\n", wholeField(summaryFrame(w, false), consent))
 }
 
 // renderMatrixPlan draws the plan for the person to read before consenting.
@@ -285,7 +285,7 @@ func renderMatrixPlan(w io.Writer, v labMatrixView) {
 	}
 	// The digest covers the repository's own check in the same way.
 	if c := v.DeclaredCheck; c != nil {
-		fmt.Fprintf(w, "  own check:   scores %s\n", termsafe.Sanitize(strings.Join(c.Tasks, ", ")))
+		fmt.Fprintf(w, "  own check:   scores %s\n", wholeField(summaryFrame(w, false), strings.Join(c.Tasks, ", ")))
 		renderConsent(w, c.Command, c.Consent)
 	}
 	fmt.Fprintf(w, "  sandbox:     none: %s\n", notSandboxed)
