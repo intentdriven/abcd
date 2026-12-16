@@ -660,12 +660,18 @@ func (t Task) validateHiddenTests() error {
 		strings.IndexFunc(p, unicode.IsControl) >= 0 || termsafe.Sanitize(p) != p {
 		return fmt.Errorf("hidden_tests %q is not an absolute, clean path to a folder, at most %d bytes of plain text", clip(p), maxHiddenPathBytes)
 	}
-	if len(t.TestCommand) > maxCommandWords {
-		return fmt.Errorf("test_command has %d words; at most %d", len(t.TestCommand), maxCommandWords)
+	return commandWords("test_command", t.TestCommand)
+}
+
+// commandWords holds a command, called field in its refusal, to bounded plain
+// words.
+func commandWords(field string, words []string) error {
+	if len(words) > maxCommandWords {
+		return fmt.Errorf("%s has %d words; at most %d", field, len(words), maxCommandWords)
 	}
-	for i, w := range t.TestCommand {
+	for i, w := range words {
 		if !PlainWord(w) {
-			return fmt.Errorf("test_command word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", i+1, maxCommandWord)
+			return fmt.Errorf("%s word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", field, i+1, maxCommandWord)
 		}
 	}
 	return nil

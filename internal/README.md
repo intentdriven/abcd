@@ -163,7 +163,9 @@ plugin surface, and a future MCP server share one engine.
   machine and the caps, and lists every field it could not pin with
   `core/oracle`'s reasons; and the trial record, which carries the runners' and
   routes' receipts unchanged — plus the export that maps a trial onto a Harbor
-  trial result and an Inspect eval sample and back. A check task's copies are
+  trial result and an Inspect eval sample and back. A code copy is scored by its
+  task's hidden tests or, in an experiment, by the repository's own check
+  (`experiment.check`), either in an export of it. A check task's copies are
   compared, never filed: each copy's verdict is validated by the doc-fidelity
   recorder's own decoder (`docfidelity.ReportFindings`) without being saved
   where the release gates read, its findings are keyed by the one derivation

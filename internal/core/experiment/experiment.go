@@ -138,9 +138,15 @@ func count(n int, noun string) string {
 // and plans it, so answers this machine refuses are refused here. Which models
 // are local, and which remote ones share a provider, is read from a first
 // plan's own cells and never from an answer's text, since the plan is what the
-// run is held to. Every copy is a pilot copy: the run is never sized past the
-// tries chosen. The notes are the configuration reader's.
+// run is held to. The repository's own check is read at the commit and carried
+// in it, so the person's yes covers the command that scores the tries. Every
+// copy is a pilot copy: the run is never sized past the tries chosen. The
+// notes are the configuration reader's.
 func (h host) declaration(a answers) ([]byte, []string, error) {
+	check, err := matrix.ExperimentCheck(h.RepoRoot, a.Commit)
+	if err != nil {
+		return nil, nil, err
+	}
 	// A load cap is declared for the first plan, which takes one whether or
 	// not a cell is local.
 	loadCap := max(1, h.Cores/4)
@@ -150,7 +156,7 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 		Repeats:       matrix.Repeats{Pilot: a.Tries, Max: a.Tries, QuickLook: a.Tries < matrix.MinPilot},
 		Concurrency:   1,
 		LoadCap:       &loadCap,
-		Experiment:    &matrix.Experiment{LimitMinutes: a.LimitMinutes, Metrics: []matrix.Metric{}, Levels: map[string]string{}},
+		Experiment:    &matrix.Experiment{LimitMinutes: a.LimitMinutes, Metrics: []matrix.Metric{}, Levels: map[string]string{}, Check: check},
 	}
 	for _, w := range a.Work {
 		d.Tasks = append(d.Tasks, matrix.Task{ID: w.ID, Kind: matrix.KindCode, Intent: w.ID})

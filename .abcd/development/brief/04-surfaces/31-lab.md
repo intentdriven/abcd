@@ -378,6 +378,25 @@ environment, its working folder and its lifetime only, and is no sandbox: the
 copy's code runs as the person's account, which the plan tells them before
 they consent (dcn-2611251934117439).
 
+In an experiment, a code task that names no hidden tests is scored by the
+repository's own check, the command its committed `experiment.check` names
+(spc-2612160118357936 step 6, dcn-2612160115343130;
+[`../05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+The command is read at the frozen commit and carried in the declaration, so the
+digest covers it and a copy that edits the setting changes nothing of what
+runs; a declaration carrying another is refused. The plan shows it with the
+line the person consents to. It runs as hidden tests do, in an export of the
+copy whose tree is the one recorded, under the same bounds. It shows that
+nothing broke, not that the item was delivered. A copy that changed nothing, as
+git reads its tree against the frozen commit, is not a pass, and the command
+does not run on it. A copy that edited a test the frozen commit holds, a file
+the command's words name or one its program reads by default (a Makefile for
+make), or added one of the last two, is scored all the same: its `tests_kept`
+rule reads flagged and names the files, where under hidden tests an edited test
+excludes the copy. A file only such a file names, a script a Makefile runs for
+one, is not followed. Every other rule excludes a copy as it does under hidden
+tests. The trial and the report name which kind of check was used.
+
 A model run is re-runnable, not reproducible. A re-run starts from a recorded
 run, named by its id in the lab or by a run's folder carried from elsewhere,
 and is planned from that run's own declaration under the person's consent to

@@ -88,7 +88,8 @@ const (
 	exportsDir = "exports"
 )
 
-// hiddenRunInputs is one run of a code copy's hidden tests.
+// hiddenRunInputs is one run of a code copy's hidden tests, or of the
+// repository's own check (declaredcheck.go), which adds no test to the export.
 type hiddenRunInputs struct {
 	// RepoRoot is the run's own checkout, whose scanner configuration the
 	// output is screened through.
@@ -109,8 +110,27 @@ type hiddenRunInputs struct {
 	// Command is the declaration's test command, run with no shell between:
 	// its first word is the program, found on the allowlisted PATH.
 	Command []string
+	// Declared is set where Command is the repository's own check: Tests is
+	// then empty, and nothing is read from the hidden tests' directory.
+	Declared bool
 	// Deadline bounds the export and the run together.
 	Deadline time.Duration
+}
+
+// by is the kind of check the run is.
+func (in hiddenRunInputs) by() ScoreCheck {
+	if in.Declared {
+		return ScoredByDeclaredCheck
+	}
+	return ScoredByHiddenTests
+}
+
+// score is a run's score by its exit status.
+func (in hiddenRunInputs) score(passed int) *Score {
+	if in.Declared {
+		return &Score{Passed: passed, Total: 1, Detail: declaredScoreDetail}
+	}
+	return &Score{Passed: passed, Total: 1, Detail: AbcdScoreDetail}
 }
 
 // hiddenOutcome is abcd's account of one run of a copy's hidden tests.
@@ -175,12 +195,15 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	// own stop. A stop abcd cannot catch is the backstop's (superviseScript).
 	ctx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stopSignals()
-	tests, err := readHiddenTests(in.Store, in.Run, in.Task, in.Tests)
-	if err != nil {
-		return hiddenOutcome{}, err
-	}
-	if err := hiddenApart(in.Clone, hiddenDir(in.Store, in.Run, in.Task)); err != nil {
-		return hiddenOutcome{}, err
+	called := in.by().called()
+	var tests []hiddenTest
+	if !in.Declared {
+		if tests, err = readHiddenTests(in.Store, in.Run, in.Task, in.Tests); err != nil {
+			return hiddenOutcome{}, err
+		}
+		if err := hiddenApart(in.Clone, hiddenDir(in.Store, in.Run, in.Task)); err != nil {
+			return hiddenOutcome{}, err
+		}
 	}
 	work, err := makeExport(in.Store, in.Run)
 	if err != nil {
@@ -189,11 +212,11 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	defer func() {
 		if rerr := removeExport(work); rerr != nil && err == nil {
 			// The outcome stands on an export abcd could not clear away, which
-			// still holds the hidden tests: the copy is not scored on it, and
+			// still holds any hidden tests: the copy is not scored on it, and
 			// the reason names what is left, under the clone store.
 			kept := out.Output
-			out = unexamined(fmt.Sprintf("the copy's export could not be removed after its hidden tests ran, and %s is left in the clone store; "+
-				"the copy is not scored until it is removed", labelled(work, in.Store, "<clone store>")))
+			out = unexamined(fmt.Sprintf("the copy's export could not be removed after its %s ran, and %s is left in the clone store; "+
+				"the copy is not scored until it is removed", called, labelled(work, in.Store, "<clone store>")))
 			out.Output = kept
 		}
 	}()
@@ -216,7 +239,7 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	}
 	switch {
 	case ctx.Err() != nil:
-		return hiddenOutcome{}, errors.New("the run was stopped before the copy's hidden tests ran; the copy is not scored")
+		return hiddenOutcome{}, fmt.Errorf("the run was stopped before the copy's %s ran; the copy is not scored", called)
 	case runCtx.Err() != nil:
 		return unexamined(fmt.Sprintf("the copy was not exported within its test run's deadline of %s", in.Deadline)), nil
 	case err != nil:
@@ -225,6 +248,15 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		return unexamined(why), nil
 	}
 
+	if p, ok := insidePath(in.Command[0]); in.Declared && ok && strings.Contains(in.Command[0], "/") {
+		// The frozen commit holds the program (ExperimentCheck), so a copy
+		// whose tree cannot start it took it away: that is the copy's failure,
+		// never the run's.
+		if _, err := exec.LookPath(filepath.Join(tree, filepath.FromSlash(p))); err != nil {
+			return hiddenOutcome{Status: StatusFailed, Reason: fmt.Sprintf("the copy took away %s, the program of its declared check, or made it one that cannot start", exportShown(p)),
+				Score: in.score(0)}, nil
+		}
+	}
 	beforeTestStart()
 	run, startErr := runTestCommand(runCtx, in.Command, tree, tmp, in.Deadline+hiddenBackstopMargin)
 	// Whether the run was cut, and by what, is read before the output is
@@ -235,7 +267,7 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		// The deadline passed between the export and the start: the command
 		// never ran, so the copy is unexamined, as any run abcd did not see
 		// end is.
-		return unexamined(fmt.Sprintf("the copy's hidden tests did not start within their deadline of %s", in.Deadline)), nil
+		return unexamined(fmt.Sprintf("the copy's %s did not start within the run's deadline of %s", called, in.Deadline)), nil
 	}
 	if startErr != nil && !stopped && errors.Is(startErr, errNoBackstop) {
 		return hiddenOutcome{}, fmt.Errorf("%w, so no copy is scored by it", startErr)
@@ -244,11 +276,11 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		return hiddenOutcome{}, fmt.Errorf("the test command %q could not be run, so no copy is scored by it", clip(termsafe.SanitizeLine(filepath.Base(in.Command[0]))))
 	}
 	if stopped {
-		return hiddenOutcome{}, errors.New("the run was stopped while the copy's hidden tests ran; the copy is not scored")
+		return hiddenOutcome{}, fmt.Errorf("the run was stopped while the copy's %s ran; the copy is not scored", called)
 	}
 	screenedOut := screenTestOutput(in, work, run.output)
 	if run.cut {
-		o := unexamined(fmt.Sprintf("the hidden tests did not end within their deadline of %s, and their process group was killed", in.Deadline))
+		o := unexamined(fmt.Sprintf("the %s did not end within the run's deadline of %s, and its process group was killed", called, in.Deadline))
 		o.Output = screenedOut
 		return o, nil
 	}
@@ -256,22 +288,22 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	var exit *exec.ExitError
 	switch {
 	case runErr == nil:
-		return hiddenOutcome{Status: StatusPassed, Reason: "its hidden tests passed: the test command exited 0",
-			Score: &Score{Passed: 1, Total: 1, Detail: AbcdScoreDetail}, Output: screenedOut}, nil
+		return hiddenOutcome{Status: StatusPassed, Reason: "its " + called + " passed: the test command exited 0",
+			Score: in.score(1), Output: screenedOut}, nil
 	case errors.As(runErr, &exit) && exit.ExitCode() < 0:
 		// The supervisor, which leads the group, ended on a signal: the group
 		// was ended, by its backstop or by a process in it, before abcd saw
 		// the command end, so the run did not see the copy through.
-		o := unexamined("the hidden tests' process group was ended before their command's end was seen, by its backstop or by a process in it")
+		o := unexamined("the process group of its " + called + " was ended before the command's end was seen, by its backstop or by a process in it")
 		o.Output = screenedOut
 		return o, nil
 	case errors.As(runErr, &exit):
-		reason := fmt.Sprintf("its hidden tests failed: the test command exited %d", exit.ExitCode())
+		reason := fmt.Sprintf("its %s failed: the test command exited %d", called, exit.ExitCode())
 		if exit.ExitCode() > 128 {
 			reason += ", the status a command a signal ends also gives"
 		}
 		return hiddenOutcome{Status: StatusFailed, Reason: reason,
-			Score: &Score{Passed: 0, Total: 1, Detail: AbcdScoreDetail}, Output: screenedOut}, nil
+			Score: in.score(0), Output: screenedOut}, nil
 	}
 	return hiddenOutcome{}, errors.New("the test command's end could not be read, so no copy is scored by it")
 }
@@ -928,67 +960,76 @@ func removeTree(dir string) error {
 // included; the declaration names none yet (dcn-2611280309536132).
 const hiddenRunDeadline = 30 * time.Minute
 
-// hiddenOutputRel is where what copy key's hidden tests printed is kept in
-// run's state, screened (screenTestOutput, then the secret screen again).
-func hiddenOutputRel(run string, key TrialKey) string {
-	return run + "/hidden-output/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + ".txt"
+// checkOutputRel is where what copy key's check printed is kept in run's
+// state, by its kind, screened (screenTestOutput, then the secret screen
+// again).
+func checkOutputRel(by ScoreCheck, run string, key TrialKey) string {
+	dir := "/hidden-output/"
+	if by == ScoredByDeclaredCheck {
+		dir = "/check-output/"
+	}
+	return run + dir + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + ".txt"
 }
 
-// digestForHiddenTests is code copy t as abcd reads its tree before its compliance
-// check, when abcd runs its hidden tests: t says so (HiddenTestsByAbcd) and
-// names its tree's digest (copyTreeDigest), so the tree the check judges and
-// the export the tests run in are proved to be one. A tree an export cannot
-// read whole leaves the copy unexamined, saying why; a tree that cannot be
-// read at all is an error, and the copy is not taken back.
-func digestForHiddenTests(clone string, t TrialRecord) (TrialRecord, error) {
+// digestForChecks is code copy t as abcd reads its tree before its compliance
+// check, when abcd scores it by: t says which kind of check that is
+// (HiddenTestsByAbcd, ScoredBy) and names its tree's digest (copyTreeDigest),
+// so the tree the compliance check judges and the export the scoring runs in
+// are proved to be one. A tree an export cannot read whole leaves the copy
+// unexamined, saying why; a tree that cannot be read at all is an error, and
+// the copy is not taken back.
+func digestForChecks(clone string, by ScoreCheck, t TrialRecord) (TrialRecord, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
 	defer cancel()
-	t.HiddenTests = HiddenTestsByAbcd
+	if by == ScoredByDeclaredCheck {
+		t.ScoredBy = by
+	} else {
+		t.HiddenTests = HiddenTestsByAbcd
+	}
 	digest, why, err := copyTreeDigest(ctx, clone)
 	switch {
 	case err != nil:
-		return t, fmt.Errorf("copy %s's tree could not be read for its hidden tests: %w", t.Key, err)
+		return t, fmt.Errorf("copy %s's tree could not be read for its %s: %w", t.Key, by.called(), err)
 	case why != "":
-		t.Status, t.Reason = StatusUnexamined, clipTo(termsafe.SanitizeLine("its hidden tests cannot run on it: "+why), maxReasonBytes)
+		t.Status, t.Reason = StatusUnexamined, clipTo(termsafe.SanitizeLine("its "+by.called()+" cannot run on it: "+why), maxReasonBytes)
 		return t, nil
 	}
 	t.TreeDigest = digest
 	return t, nil
 }
 
-// scoreByAbcd runs code copy t's hidden tests, placed for task as refs, in an
-// export of the copy's clone whose tree is the one t names (digestForHiddenTests), and
-// writes t as its trial with abcd's outcome: passed or failed by the test
+// scoreByAbcd runs code copy t's checks, its task's hidden tests or the
+// repository's own check, in an export of the copy's clone whose tree is the
+// one t names (digestForChecks), and writes t as its trial with abcd's outcome: passed or failed by the test
 // command's exit status, or unexamined where abcd did not see the run end.
-// What the tests printed is kept beside the trial once it is written. It
+// What the check printed is kept beside the trial once it is written. It
 // refuses a copy not awaiting its score, and a run that returns an error (a
 // stop, a command that could not start) writes nothing: the copy keeps
 // waiting, to be handed back again.
-func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, task Task, refs []ContentRef, clone string, t TrialRecord) (TrialRecord, error) {
-	if t.Status != "" || t.TreeDigest == "" || !t.AbcdRanHiddenTests() {
-		return TrialRecord{}, fmt.Errorf("copy %s is not one whose hidden tests abcd runs now", t.Key)
+func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, checks copyChecks, clone string, t TrialRecord) (TrialRecord, error) {
+	if t.Status != "" || t.TreeDigest == "" || !t.abcdScores() || t.CheckUsed() != checks.by {
+		return TrialRecord{}, fmt.Errorf("copy %s is not one whose %s abcd runs now", t.Key, checks.by.called())
 	}
-	out, err := runHiddenTests(ctx, hiddenRunInputs{RepoRoot: repoRoot, Store: store, Run: t.Run, Task: task.ID, Tests: refs,
-		Clone: clone, TreeDigest: t.TreeDigest, Command: task.TestCommand, Deadline: hiddenRunDeadline})
+	out, err := runHiddenTests(ctx, hiddenRunInputs{RepoRoot: repoRoot, Store: store, Run: t.Run, Task: t.Key.Task, Tests: checks.tests,
+		Clone: clone, TreeDigest: t.TreeDigest, Command: checks.command, Declared: checks.by == ScoredByDeclaredCheck, Deadline: hiddenRunDeadline})
 	if err != nil {
-		return TrialRecord{}, fmt.Errorf("copy %s's hidden tests did not run to an outcome, so it is not scored: %w", t.Key, err)
+		return TrialRecord{}, fmt.Errorf("copy %s's %s did not run to an outcome, so it is not scored: %w", t.Key, checks.by.called(), err)
 	}
 	t.Status, t.Reason, t.Score = out.Status, out.Reason, out.Score
 	if err := writeTrial(repoRoot, labID, t); err != nil {
 		return TrialRecord{}, err
 	}
 	if out.Output != "" {
-		if err := keepHiddenOutput(repoRoot, labID, t.Run, t.Key, out.Output); err != nil {
-			return t, afterWrite(fmt.Errorf("copy %s's trial is written, and what its hidden tests printed is not kept: %w", t.Key, err))
+		if err := keepCheckOutput(repoRoot, labID, checkOutputRel(checks.by, t.Run, t.Key), out.Output); err != nil {
+			return t, afterWrite(fmt.Errorf("copy %s's trial is written, and what its %s printed is not kept: %w", t.Key, checks.by.called(), err))
 		}
 	}
 	return t, nil
 }
 
-// keepHiddenOutput keeps what copy key's hidden tests printed, passed through
-// the secret screen once more, since it is the copy's code's words.
-func keepHiddenOutput(repoRoot, labID, run string, key TrialKey, output string) error {
-	rel := hiddenOutputRel(run, key)
+// keepCheckOutput keeps what a copy's check printed at rel, passed through the
+// secret screen once more, since it is the copy's code's words.
+func keepCheckOutput(repoRoot, labID, rel, output string) error {
 	data := []byte(output)
 	if err := screen(repoRoot, []screened{{lab.StateFile{Rel: rel, Data: data}, data}}); err != nil {
 		return err

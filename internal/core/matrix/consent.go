@@ -177,8 +177,13 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, [
 	if err != nil {
 		return Plan{}, notes, err
 	}
-	if d.Experiment != nil && !at.experiment {
-		return Plan{}, notes, errExperimentBlock
+	if d.Experiment != nil {
+		if !at.experiment {
+			return Plan{}, notes, errExperimentBlock
+		}
+		if err := heldToCheck(repoRoot, at.pin, d.Experiment.Check); err != nil {
+			return Plan{}, notes, err
+		}
 	}
 	api, err := oracle.LoadAPI(roots)
 	if err != nil {

@@ -53,7 +53,8 @@ every repository shares by the figures it read;
 cap `matrix.spend_cap` (an amount in usd for a run with a metered cell, set
 in the machine layer alone, a repository's refused, and with no default: a
 run's own `spend_cap` overrides it, and a metered run with neither is refused;
-`internal/core/matrix/cap.go`), the build's review set under `review`, the
+`internal/core/matrix/cap.go`), the repository's own check `experiment.check`
+(below; `internal/core/matrix/declaredcheck.go`), the build's review set under `review`, the
 class map `models.classes` and each class's effort `models.effort`
 (`internal/core/implement/loop/reviewset.go`), the question limits
 under `question` (below), the spot-check's window and sample under `spotcheck`
@@ -328,6 +329,21 @@ misspelt key under it is refused naming the file, and a value outside 1 to 10
 in any layer is refused naming its origin, never replaced by another layer. A drain reads
 it once, when it starts, and keeps it on its state with the layer and origin
 it came from, so a running drain keeps its cap whatever the files say later.
+
+The `experiment.check` key is the command that checks the repository, a list
+of words run with no shell (`["make", "test"]`), by which an experiment scores
+each copy whose task has no hidden tests (itd-2612141509467149,
+dcn-2612160115343130). It is the repository's alone: it is read from
+`.abcd/config.json` as the commit the experiment freezes holds it, never from a
+working tree, from a copy or from `~/.abcd.noindex/config.json`, which does not
+hold it and is not asked. Absent, there is no such check. A value that is not a
+list of words, is empty, or holds more than 64 words or a word of more than
+1024 bytes or with a hidden character is refused naming the key and the file,
+and so is one whose first word is a program not on this machine or a path that
+is no executable file of that commit; a misspelt key under `experiment` is
+refused the same way. The command runs in an export of the copy, which holds no
+`.git`, as the person's account and not sandboxed, and the plan the person says
+yes to shows it ([`04-surfaces/31-lab.md`](../04-surfaces/31-lab.md)).
 An issue joins a lead's lane when it comes after the lead in the drain order,
 is eligible, has exactly the lead's category and has the lead's area (the
 directory holding its `found_at` path, or that path itself when it is a

@@ -60,6 +60,10 @@ type Experiment struct {
 	// Levels is each cell's thinking level, by the cell's id. A cell it does
 	// not name had none chosen, and runs as its route does by itself.
 	Levels map[string]string `json:"levels,omitempty"`
+	// Check is the repository's own check as the frozen commit sets it
+	// (ExperimentCheck), run on each code copy whose task has no hidden
+	// tests; nil where the commit sets none.
+	Check []string `json:"check,omitempty"`
 }
 
 // validate holds the block to the cells declared beside it.
@@ -83,7 +87,10 @@ func (e Experiment) validate(cells []roleCell) error {
 			return fmt.Errorf("levels sets the cell %s to %q; a level is one of %s", id, clip(l), strings.Join(thinkingLevels, ", "))
 		}
 	}
-	return nil
+	if e.Check != nil && len(e.Check) == 0 {
+		return errors.New("check is empty; a run with no check of the repository's own leaves it out")
+	}
+	return commandWords("check", e.Check)
 }
 
 // errExperimentBlock refuses a declaration's experiment block in a lab no
