@@ -159,7 +159,7 @@ Two adversarial reviews, one on design and feasibility and one on record discipl
 - **"Identical"** (records F6): the press release now says the parity check shows what the plugin does or names where it cannot; whether Codex accepts any degradation is left open.
 - **Manual install** (records F7): reworded to the note's own scope (desktop plugins) and left open; the record review's point that an install channel is not a manifest entry stands, so no host-difference disposition is proposed.
 - **"Sandboxed"** (records F8): the claim now names Codex's own sandbox and abcd's lane check, and abcd's own fence is linked as out of scope.
-- **Claims with two homes** (records F9 a to e): replaced by pointers in scope item 10, and the receipt by a pointer to the runner seam.
+- **Claims with two homes** (records F9 a to e): replaced by pointers in scope item 11, and the receipt by a pointer to the runner seam.
 - **Decomposition and links** (records F10): added below.
 - **Separation criteria** (records F11): joined to criterion 7.
 - One proposal is not taken: the record review routes the runner to a new intent and keeps this id for the plugin. If the person splits, this id stays with the runner instead, since the umbrella's step 8 now names it and the person's direction puts the runner first; the plugin gets the new id, `blocked_by` itd-22 and this intent, and itd-22's decomposition row is split to name both.

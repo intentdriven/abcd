@@ -6,7 +6,9 @@ top, default, small) are the right ones, and whether abcd should add judgement
 kinds such as a selector, a classifier and a decider. It reports findings and a
 proposal. Nothing here is decided: the class words and the kinds are put to the
 product thinker in the draft's Open Questions, and no name is changed until
-they rule.
+they rule. They ruled later the same day: the class words hardest, strong,
+everyday and light (dcn-2612162156442887), and the judgement kinds gate,
+classify, select, rate and rank as a second setting (dcn-2612162156471224).
 
 ## Findings
 

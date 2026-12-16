@@ -268,11 +268,11 @@ The questions put each section to the product thinker in plain words; the answer
 - **Criterion 1 read back (Q12).** The product thinker accepted the rewritten criterion 1, which is now confirmed.
 - **The roster (Q13).** The product thinker confirmed the sorting: 22 roles of their own, 6 briefs over another role, and the build-stage agent type outside.
 - **One roster list (Q14a).** Accepted: criterion 13.
-- **Class, not vendor (Q14b).** Accepted: criterion 14. A research pass on whether its class words are the right ones, and on adding judgement kinds, was running at the time; its words wait on the product thinker's ruling (Open Questions).
+- **Class, not vendor (Q14b).** Accepted: criterion 14. A research pass on whether its class words are the right ones, and on adding judgement kinds, was running at the time; its words were ruled in round 3 (Q21 and Q22, below).
 - **Tools (Q14c).** Accepted with a change: a role also records which tools it used and when, so a retrospective can review it, and the policy runs in order, every tool allowed first, each problem traced to the call that caused it, then each role limited to what it needs. Later the same day the product thinker added that once a role is limited, every call abcd refuses it is recorded beside the calls that ran, so a retrospective sees what each limit blocked and whether one is too tight. Criterion 15 is rewritten to match.
 - **Answer shapes (Q14d).** Accepted: criterion 16.
 - **Instructions built into the program (Q15a).** The product thinker asked why three roles' instructions stay in the program, found it inconsistent, and allowed it only for an essential reason. None was found in the code (dcn-2612161708593608), so criterion 17 is rewritten to move them to role files.
-- **Routing (Q15b).** The product thinker widened the review judge's routing to every role, through a subscription or an API, in the cloud or on the person's own machine. Criterion 18 is rewritten, with four reversal flags held (Open Questions).
+- **Routing (Q15b).** The product thinker widened the review judge's routing to every role, through a subscription or an API, in the cloud or on the person's own machine. Criterion 18 is rewritten, with four reversal flags held, since ruled in round 3 (Q23 to Q26, below).
 - **New direction.** The product thinker asked that every role's instructions be revised to current practice, lean and precise, with tool use and actions enforced by abcd rather than left to the role following prose, and that each role be told which parts of the code, the docs and the records it may read and write, under a scope abcd enforces. Criteria 19 and 20 and In Scope item 11 carry it.
 
 ### Interview answers (16 Dec 2026, round 3, Q16 to Q29)
