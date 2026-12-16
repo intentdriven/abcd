@@ -179,6 +179,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}
 	spend := newSpendTap(req.Spend, openCodeSpend)
 	run.stdoutTap = tapped(run.stdoutTap, spend)
+	// What the launch names is looked at before it starts and after it ends
+	// (notrun.go).
+	names := namedPathsOf(req)
 	started = true
 	req.Spend.started()
 	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
@@ -204,7 +207,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 		}
 		return Answer{}, transcript, err
 	}
-	ans.endedOn = openCodeEndedOn(req, res.stdout)
+	if on := openCodeEndedOn(req, res.stdout); on != "" && names.stand() {
+		ans.endedOn = on
+	}
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
 	// names differ by provider, so no effort level is passed through it
@@ -385,9 +390,10 @@ func openCodeMeasuredSpend(ans Answer) bool {
 // keepOpenCodeSeen puts what a failed opencode launch's error event showed on
 // its failure, naming the status in abcd's words, so a provider down or
 // throttling (5xx, 429) before the run began reads as one
-// (Failure.ProviderDown). A failure whose stream
-// carries no error event is left as it was.
+// (Failure.ProviderDown), and whether its model had worked. A failure whose
+// stream carries no error event is told nothing else.
 func keepOpenCodeSeen(fl *Failure, res procResult) {
+	fl.Worked = openCodeWorked(res.stdout)
 	s := openCodeSeen(res)
 	if s == nil {
 		return

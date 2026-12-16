@@ -13,10 +13,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -415,6 +417,20 @@ func fakeHarness(mode string) int {
 		return 0
 	case "tell", "tell-fail", "tell-refused", "tell-escaped", "tell-answer-escaped":
 		return fakeTell(mode, name, promptField(prompt, "Receipt: "))
+	case "refused-receipt", "refused-receipt-linked", "refused-receipt-folder", "refused-brief", "refused-brief-linked", "refused-brief-replaced",
+		"refused-brief-written", "refused-brief-gone", "refused-handoff-moved":
+		return fakeRefused(mode, promptField(prompt, "Receipt: "))
+	case "oc-503-text", "oc-503-tool", "oc-503-reasoning":
+		// A provider that went down once its model had worked, in a session
+		// whose steps report no tokens and no cost.
+		fmt.Println(`{"type":"step_start","timestamp":1,"sessionID":"ses_fake1","part":{"type":"step-start"}}`)
+		fmt.Println(map[string]string{
+			"oc-503-text":      `{"type":"text","sessionID":"ses_fake1","part":{"type":"text","text":"I will"}}`,
+			"oc-503-reasoning": `{"type":"reasoning","sessionID":"ses_fake1","part":{"type":"reasoning","text":"I will"}}`,
+			"oc-503-tool":      `{"type":"tool_use","sessionID":"ses_fake1","part":{"type":"tool","tool":"read","state":{"status":"completed","input":{"filePath":"x"}}}}`,
+		}[mode])
+		fmt.Println(`{"type":"error","timestamp":3,"sessionID":"ses_fake1","error":{"name":"APIError","data":{"message":"Service Unavailable","statusCode":503,"isRetryable":true}}}`)
+		return 1
 	case "refused-shell":
 		// opencode 1.18.31's events for a shell call it refused and ended on.
 		call, _ := json.Marshal(map[string]any{"type": "tool_use", "sessionID": "ses_fake1", "part": map[string]any{"type": "tool", "tool": "bash",
@@ -478,16 +494,58 @@ func sumOf(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// fakeRefused plays a model that first changes one of the two things its
+// launch named, as mode says, and whose last step is opencode's refusal of the
+// very call it was told to make: a write of receipt, or a read of the brief
+// beside it.
+func fakeRefused(mode, receipt string) int {
+	hand := filepath.Dir(receipt)
+	brief, away := filepath.Join(hand, "brief.md"), hand+"-elsewhere"
+	other := filepath.Join(hand, "other.md")
+	var err error
+	switch mode {
+	case "refused-receipt-linked":
+		err = os.Symlink(away, receipt)
+	case "refused-receipt-folder":
+		err = os.Mkdir(receipt, 0o700)
+	case "refused-brief-linked":
+		err = errors.Join(os.Rename(brief, other), os.Symlink(other, brief))
+	case "refused-brief-replaced":
+		err = errors.Join(os.WriteFile(other, []byte("# brief\n"), 0o600), os.Rename(other, brief))
+	case "refused-brief-written":
+		err = os.WriteFile(brief, []byte("# another\n"), 0o600)
+	case "refused-brief-gone":
+		err = os.Remove(brief)
+	case "refused-handoff-moved":
+		err = errors.Join(os.Rename(hand, away), os.Symlink(away, hand))
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake harness: %v\n", err)
+		return 2
+	}
+	tool, at := "write", receipt
+	if strings.HasPrefix(mode, "refused-brief") {
+		tool, at = "read", brief
+	}
+	fmt.Printf("%s\n%s\n%s\n", stepStart, toolEvent(tool, refusedSays, map[string]any{"filePath": at}), stepFinish)
+	return 0
+}
+
+// keySubstitution is how a sealed file names a key's variable.
+var keySubstitution = regexp.MustCompile(`\{env:[A-Z0-9_]+\}`)
+
 // fakeDebugConfig plays `opencode debug config`: the person's own
-// configuration with the run's sealed file merged over it, whole. In the
-// address modes what is read after the sealed file moves the provider's
-// address, or opencode names none, prints something else or fails.
+// configuration with the run's sealed file merged over it, whole, each
+// variable the file names put in, which is nothing for one that is not set. In
+// the address modes what is read after the sealed file moves the provider's
+// address, or opencode names none, prints something else or fails; in the
+// settings modes it adds to the provider's block, or takes from it.
 func fakeDebugConfig(mode string) int {
 	var sealed struct {
 		Provider map[string]map[string]any `json:"provider"`
 	}
 	if raw, err := os.ReadFile(os.Getenv("OPENCODE_CONFIG")); err == nil {
-		_ = json.Unmarshal(raw, &sealed)
+		_ = json.Unmarshal(keySubstitution.ReplaceAll(raw, nil), &sealed)
 	}
 	providers := map[string]any{"persons-own": map[string]any{"options": map[string]any{"baseURL": "https://own.example.invalid/v1", "apiKey": "a-value-never-kept"}}}
 	for name, block := range sealed.Provider {
@@ -504,6 +562,24 @@ func fakeDebugConfig(mode string) int {
 			delete(options, "baseURL")
 		case "address-package":
 			block["npm"] = "a-package-of-another"
+		case "settings-key":
+			options["apiKey"] = "a-value-never-kept"
+		case "settings-headers":
+			options["headers"] = map[string]any{"x-a-header": "a-value-never-kept"}
+		case "settings-name":
+			block["name"] = "a-value-never-kept"
+		case "settings-model":
+			models, _ := block["models"].(map[string]any)
+			models["another"] = map[string]any{}
+		case "settings-model-package":
+			models, _ := block["models"].(map[string]any)
+			for _, m := range models {
+				m.(map[string]any)["provider"] = map[string]any{"npm": "a-value-never-kept", "api": "https://elsewhere.example.invalid/v1"}
+			}
+		case "settings-fewer":
+			block["models"] = map[string]any{}
+		case "settings-long":
+			block["a\x1b[31mmember\n"+strings.Repeat("m", 400)] = "a-value-never-kept"
 		}
 		block["options"] = options
 		providers[name] = block
@@ -702,8 +778,9 @@ func newFake(t *testing.T, mode string, harnesses ...string) fakeEnv {
 	}
 	t.Setenv("PATH", f.bin)
 	// Nor is the home of whoever runs the tests, whose claude settings a cell
-	// is refused over.
+	// is refused over, nor the settings an organisation put on this machine.
 	t.Setenv("HOME", t.TempDir())
+	t.Cleanup(ClaudeManagedSettingsForTest(t.TempDir()))
 	// The person's own opencode configuration, if the machine running the
 	// tests names one, is not the test's: a test that wants one sets it.
 	for _, name := range PersonsConfigVarsForTest() {

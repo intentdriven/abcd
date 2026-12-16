@@ -414,6 +414,7 @@ func refusalLab(t *testing.T, base, at string) (r *gittest.Repo, m lab.Minted, r
 	logs = t.TempDir()
 	script := fakeOpenCode(logs, string(madeReceipt), openCodeStream(t), 0)
 	launchCell(t, home, script)
+	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	if at != "" {
 		// The stand-in's own answer comes before the one launchCell gives it.
 		says := `case "$1 $2" in "debug config") echo '{"provider":{"openrouter":{"options":{"baseURL":"` + at + `"}}}}'; exit 0;; esac` + "\n"
