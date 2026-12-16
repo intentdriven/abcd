@@ -62,6 +62,9 @@ func prepare(ctx context.Context, h host, a answers) (prepared, error) {
 	if err != nil {
 		return prepared{Notes: notes}, err
 	}
+	if err := h.readable(ctx, a); err != nil {
+		return prepared{Notes: notes}, err
+	}
 	m, err := lab.MintExperiment(h.RepoRoot, "how do "+a.title()+"?", a.Commit)
 	if err != nil {
 		return prepared{}, err

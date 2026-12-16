@@ -242,7 +242,7 @@ type copyLauncher struct {
 	now func() time.Time
 	// gauges is this machine's gauges, which an experiment's launch records it
 	// with every loadEvery, 0 for the recorder's own pace; nil records nothing.
-	gauges    func() map[Metric]machineload.Gauge
+	gauges    gaugesOf
 	loadEvery time.Duration
 }
 

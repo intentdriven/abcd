@@ -13,12 +13,15 @@ import (
 
 // gauges.go is the gauges a Recorder reads the machine with. Each parser is a
 // pure function over what the system gave, with no build tag, so every platform
-// tests them all; only gauges_darwin.go and gauges_linux.go touch the machine.
+// tests them all; only gauges_darwin.go, gauges_linux.go and the Tool that
+// toolgauges_darwin.go asks touch the machine, and tokens.go the model server.
 // No gauge asks for an administrator's right: what this machine gives only to
 // one is an error that says so.
 
-// Gauges is this machine's gauge of each metric abcd can read on it.
-func Gauges() map[Metric]Gauge {
+// Gauges is this machine's gauge of every metric, run running the system's own
+// tools and server naming the model server the local try now uses. The gauges are
+// one recorder's: the token speed's keeps what it last read.
+func Gauges(run Tool, server func() Server) map[Metric]Gauge {
 	plain := func(read func() (float64, error)) Gauge {
 		return func(ctx context.Context) (Value, error) {
 			if err := ctx.Err(); err != nil {
@@ -28,7 +31,10 @@ func Gauges() map[Metric]Gauge {
 			return Value{Amount: v}, err
 		}
 	}
-	return map[Metric]Gauge{CPULoad: plain(readLoad1), FreeMemory: plain(readFreeMemory), Swap: plain(readSwap)}
+	out := toolGauges(run, server)
+	out[CPULoad], out[FreeMemory], out[Swap] = plain(readLoad1), plain(readFreeMemory), plain(readSwap)
+	out[TokensPerSecond] = tokenGauge(server)
+	return out
 }
 
 // parseSwapUsage reads macOS's vm.swapusage, the kernel's struct xsw_usage:

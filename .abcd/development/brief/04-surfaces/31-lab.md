@@ -160,6 +160,19 @@ missing with its reason, never as a zero, and never ends the run. The launch
 answers the peaks of the run and of each builder's own copies, free memory's as
 its lowest. A run launched by hand records none.
 
+Each metric is tried once before a person may tick it (step 17), and one this
+machine does not give, or gives only to an administrator, carries its reason
+and is refused where it is ticked all the same; abcd never asks for that right.
+On macOS the graphics chip and the power come from `ioreg`, the model server's
+memory from `footprint` for whatever listens at the server's address, looked
+for at every reading, so a server started again is found again; the power is
+the machine's own, renewed once a minute, and a reading carries when it was
+measured. The speed is what the server says it wrote between two readings, asked
+without a key: llama-server tells it once its metrics page is switched on, and
+no other server abcd knows does. On Linux the chip, the server's memory and the
+power have no reader, and say so. The tools run in one group abcd's supervisor
+leads, on the run's records as the others are, and end with the launch.
+
 The spending is added up while the copies run (spc-2612160118357936 step 5), and
 every metered copy in flight is ended once it reaches the cap; nothing metered
 starts after that, and the local lane goes on. Such a copy did not run, its

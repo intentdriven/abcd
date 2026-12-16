@@ -20,6 +20,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -100,16 +101,28 @@ func TestOutliveHelperProcess(t *testing.T) {
 		script := strings.TrimPrefix(atWork(dir), "#!/bin/sh\n")
 		l, run = testLauncher(r, home, m, (&fakeCell{entered: make(chan struct{}, 1), release: make(chan struct{})}).dispatch), rec.RunID
 		l.server = func(CellPin) (*serverSpec, error) { return &serverSpec{argv: []string{"/bin/sh", "-c", script}}, nil }
+	case "a reading":
+		r, home, m, rec := laneLab(t, 1, 1, func(d string) string {
+			return strings.Replace(d, `"concurrency": 1`, `"concurrency": 1, "experiment": {"limit_minutes": 60, "metrics": ["gpu_use"]}`, 1)
+		})
+		script := strings.TrimPrefix(atWork(dir), "#!/bin/sh\n")
+		l, run = testLauncher(r, home, m, held(time.Hour)), rec.RunID
+		l.gauges = func(tool machineload.Tool, _ func() machineload.Server) map[Metric]machineload.Gauge {
+			return map[Metric]machineload.Gauge{MetricGPUUse: func(ctx context.Context) (machineload.Value, error) {
+				_, err := tool(ctx, "/bin/sh", "-c", script)
+				return machineload.Value{}, err
+			}}
+		}
 	}
 	_, err := l.launch(context.Background(), run, nil, nil)
 	t.Fatalf("the launch ended before it was killed: %v", err)
 }
 
 // TestAbcdKilledOutrightLeavesNothingRunning: abcd killed with SIGKILL in the
-// middle of a try, of a review, and while a local model's server runs, leaves
-// neither the program it started nor that program's child alive.
+// middle of a try, of a review, of a reading of the machine, and while a local
+// model's server runs, leaves neither the program it started nor that program's child alive.
 func TestAbcdKilledOutrightLeavesNothingRunning(t *testing.T) {
-	for _, what := range []string{"a try", "a review", "the model server"} {
+	for _, what := range []string{"a try", "a review", "the model server", "a reading"} {
 		t.Run(what, func(t *testing.T) {
 			dir := t.TempDir()
 			log, err := os.Create(filepath.Join(dir, "log"))
