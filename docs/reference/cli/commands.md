@@ -2739,17 +2739,19 @@ nothing could say whether a try passed: no experiment.check committed in
 that cannot run. The first refusal catches a cooperating agent's mistake and is
 no more than that: it proves nothing about who typed.
 
-Past those it asks, one screen at a time, what to build, with which models, how
-many times and for how long at most. The last screen shows how many tries that
-is, the most time and money they take and the command that checks each one, and
-nothing is recorded or started until you type y there. ESC goes back to the
-question before, with every answer kept, and at the first one leaves, exit 0.
-Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away
-on every way out of it.
+Past those it asks, one screen at a time, what to build, which model reviews
+every try, which models build, how many times and for how long at most. Where
+no model can review, it says so and runs without reviews.
 
-The tries then run with nothing more to type, until the last one ends. Ctrl-C
-stops them, exit 130, and keeps the tries that had finished. A run that ended is
-exit 0, whatever its tries came to.
+The last screen shows how many tries that is, the most time and money they take
+and the command that checks each one, and nothing is recorded or started until
+you type y there. ESC goes back to the question before, with every answer kept,
+and at the first one leaves, exit 0. Ctrl-C leaves at any, exit 130. The lab
+made for the last screen is cleared away on every way out of it.
+
+The tries then run with nothing more to type, until the last one ends and its
+review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
+finished. A run that ended is exit 0, whatever its tries came to.
 
 **Example:**
 

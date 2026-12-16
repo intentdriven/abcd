@@ -35,12 +35,13 @@ func TestGoingBackAndForwardChangesNoAnswer(t *testing.T) {
 		left = append(left, s.sees())
 		s.presses(typeEnter)
 	}
-	answer()                                             // Build
-	answer()                                             // Pick
-	answer(" ", typeDown, typeDown, " ", typeDown)       // Work: the cursor on a row with no tick
-	answer(typeDown, " ", typeDown, " ", typeUp, typeUp) // Builders: and here
-	answer(typeUp)                                       // Tries
-	answer(typeDown, typeDown)                           // Time
+	answer()                                                   // Build
+	answer()                                                   // Pick
+	answer(" ", typeDown, typeDown, " ", typeDown)             // Work: the cursor on a row with no tick
+	answer(typeUp, " ", typeDown)                              // Reviewer: and here
+	answer(append(slices.Clone(twoPriced), typeUp, typeUp)...) // Builders: and here
+	answer(typeUp)                                             // Tries
+	answer(typeDown, typeDown)                                 // Time
 	s.drawn()
 	plan := s.sees()
 	if labs, _ := w.labs(t); len(labs) != 1 {
@@ -124,10 +125,12 @@ func TestAWrongSubmitDrawsOneRedLineAndLosesNoTick(t *testing.T) {
 	s.presses(typeEnter, typeEnter)
 	s.pictured("work-refused-80")
 	s.presses(" ", typeEnter)
+	s.asks(asksReviewer)
+	s.presses(typeEnter)
 	s.asks(asksBuilders)
 	s.presses(typeDown, " ", typeEnter, typeEnter)
 	s.pictured("builders-refused-80")
-	s.presses(typeDown, " ", typeEnter)
+	s.presses(typeDown, typeDown, " ", typeEnter)
 	s.asks(asksTries)
 	if got := s.sees(); strings.Contains(got, "«red»") {
 		t.Errorf("the red line outlives its question:\n%s", got)
@@ -201,7 +204,9 @@ func TestEveryExperimentScreenIsDrawnNarrowAndPlain(t *testing.T) {
 			s.presses(" ", typeDown, " ")
 			s.pictured("work-" + look.name)
 			s.presses(typeEnter)
-			screen("builders", typeDown, " ", typeDown, " ")
+			screen("reviewer")
+			s.presses(typeEnter)
+			screen("builders", twoPriced...)
 			s.presses(typeEnter)
 			screen("tries")
 			s.presses(typeUp, typeEnter)

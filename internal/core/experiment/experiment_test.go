@@ -187,7 +187,7 @@ func TestASetOfAnswersIsRecordedAndLaunchedInOneAct(t *testing.T) {
 		if runs := runDirs(t, h); len(runs) != 1 {
 			t.Errorf("the run is announced with %d recorded", len(runs))
 		}
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,8 @@ func TestAnExperimentWithNoReviewerAsksForNoReview(t *testing.T) {
 	if slices.ContainsFunc(p.Plan.Cells, func(c matrix.PlannedCell) bool { return c.Role == matrix.RoleReviewer }) || p.Estimate.Cost != *usd(0.15) {
 		t.Errorf("the plan's cells are %+v at %v; want two builders at 0.15 usd", p.Plan.Cells, p.Estimate.Cost)
 	}
-	if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil || Kept(res) != 2 {
+	reading := func() { t.Error("a run with no reviewer says it is being read") }
+	if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil, reading); err != nil || Kept(res) != 2 {
 		t.Errorf("the run ended with %+v (%v); want two tries kept", res.Copies, err)
 	}
 }
@@ -292,10 +293,10 @@ func TestAPlanChangedAfterItWasShownIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	never := func(matrix.RunRecord) { t.Error("a refused start is announced") }
-	if _, _, err := p.Start(context.Background(), "", never); !errors.Is(err, matrix.ErrNotConsented) {
+	if _, _, err := p.Start(context.Background(), "", never, nil); !errors.Is(err, matrix.ErrNotConsented) {
 		t.Errorf("a start with no yes = %v; want %v", err, matrix.ErrNotConsented)
 	}
-	if _, _, err := p.Start(context.Background(), strings.Repeat("0", 64), never); err == nil || !strings.Contains(err.Error(), "digest") {
+	if _, _, err := p.Start(context.Background(), strings.Repeat("0", 64), never, nil); err == nil || !strings.Contains(err.Error(), "digest") {
 		t.Errorf("a yes to another plan = %v; want it refused", err)
 	}
 	cfg := abcdhome.Path(h.Home, "config.json")
@@ -306,7 +307,7 @@ func TestAPlanChangedAfterItWasShownIsRefused(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(strings.Replace(string(raw), `"amount":25`, `"amount":250`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := p.Start(context.Background(), p.Plan.Digest, never); err == nil || !strings.Contains(err.Error(), "digest") {
+	if _, _, err := p.Start(context.Background(), p.Plan.Digest, never, nil); err == nil || !strings.Contains(err.Error(), "digest") {
 		t.Errorf("a start under another spending cap = %v; want it refused", err)
 	}
 	if runs := runDirs(t, h); len(runs) != 0 {
@@ -333,7 +334,7 @@ func TestTwoExperimentsAtOneCommitBothStart(t *testing.T) {
 		t.Fatalf("the labs are %s at %s and %s at %s", first.Plan.Lab, first.Plan.FrozenCommit, second.Plan.Lab, second.Plan.FrozenCommit)
 	}
 	for _, p := range []Prepared{first, second} {
-		if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil || len(res.Copies) != 2 {
+		if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err != nil || len(res.Copies) != 2 {
 			t.Errorf("the experiment in %s made %d copies (%v); want 2", p.Plan.Lab, len(res.Copies), err)
 		}
 	}
@@ -442,13 +443,13 @@ func TestAnExperimentNotStartedIsDiscarded(t *testing.T) {
 		t.Fatal(err)
 	}
 	noLabStands(t, h, 1)
-	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil); err == nil || !strings.Contains(err.Error(), "discarded") {
+	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err == nil || !strings.Contains(err.Error(), "discarded") {
 		t.Errorf("starting a discarded experiment = %v; want it refused", err)
 	}
 	if p, err = Prepare(context.Background(), h, a); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil {
+	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Discard(); !errors.Is(err, lab.ErrRefused) || len(runDirs(t, h)) != 1 {
@@ -492,7 +493,7 @@ func TestAnExperimentRunsOnAKeyTheShellHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil || len(res.Copies) != 2 {
+	if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err != nil || len(res.Copies) != 2 {
 		t.Errorf("the experiment made %d copies (%v); want 2", len(res.Copies), err)
 	}
 }

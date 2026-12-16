@@ -25,9 +25,13 @@ func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
+	said := 0
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil, func() { said++ })
 	if err != nil {
 		t.Fatal(err)
+	}
+	if said != 1 {
+		t.Errorf("the run said %d times that only the reading is left; want once", said)
 	}
 	if len(res.Judges) != 4 || len(res.Undrawn) != 0 {
 		t.Fatalf("the readings are %+v, undrawn %+v; want one for each of four tries", res.Judges, res.Undrawn)
@@ -68,7 +72,7 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +123,7 @@ func TestAnExperimentRunsWithoutReviewsOnlyWhereNoModelCanReview(t *testing.T) {
 	if len(p.Plan.Cells) != 2 {
 		t.Errorf("the plan holds the cells %+v; want the two builders alone", p.Plan.Cells)
 	}
-	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil)
 	if err != nil || len(res.Copies) != 2 || len(res.Judges) != 0 || len(res.Undrawn) != 0 {
 		t.Fatalf("the launch = %+v, %v; want two tries and no reading", res, err)
 	}

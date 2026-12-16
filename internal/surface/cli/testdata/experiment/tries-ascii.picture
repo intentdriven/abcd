@@ -3,6 +3,7 @@
   |- Build      Intents
   |- Pick       Manual
   |- Work       2 picked
+  |- Reviewer   claude-opus-5-5
   |- Builders   2 builders
   |- Tries      ...
   |- Time       .

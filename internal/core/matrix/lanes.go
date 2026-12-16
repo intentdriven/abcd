@@ -83,6 +83,9 @@ func (r *laneRun) run(ctx context.Context) {
 	}
 	go func() {
 		wg.Wait()
+		if r.l.reading != nil && ctx.Err() == nil && !r.stopped() {
+			r.l.reading()
+		}
 		close(r.reviews.due)
 	}()
 	r.reviews.run(ctx, r.budget, r.slot, r.stopped)

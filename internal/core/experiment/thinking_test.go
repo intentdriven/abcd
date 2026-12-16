@@ -47,7 +47,7 @@ func TestEveryCopyStartsAtTheLevelChosenForIt(t *testing.T) {
 	if len(planned) != 3 || planned["builder openrouter/vendor/model"] != "medium" || planned["builder openrouter/vendor/other"] != "" || planned["reviewer paid/claude-opus-5-5"] != "high" {
 		t.Errorf("the plan's levels are %v", planned)
 	}
-	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil {
+	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(runDirs(t, h)[0], "declaration.json"))

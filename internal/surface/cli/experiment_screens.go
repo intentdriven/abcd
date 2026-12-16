@@ -41,6 +41,7 @@ const (
 	expBuild    = "Build"
 	expPick     = "Pick"
 	expWork     = "Work"
+	expReviewer = "Reviewer"
 	expBuilders = "Builders"
 	expTries    = "Tries"
 	expTime     = "Time"
@@ -48,7 +49,7 @@ const (
 )
 
 // experimentSteps is the steps in the order they are asked.
-var experimentSteps = []string{expBuild, expPick, expWork, expBuilders, expTries, expTime, expStart}
+var experimentSteps = []string{expBuild, expPick, expWork, expReviewer, expBuilders, expTries, expTime, expStart}
 
 // tryCounts and tryLimits are the answers of the Tries and Time steps.
 var (
@@ -221,13 +222,27 @@ func (x *experimentScreens) held() *experiment.Prepared {
 	return x.unstarted
 }
 
+// unreviewed reports whether no model this machine offers can review, so the
+// experiment runs without reviews.
+func (x *experimentScreens) unreviewed() bool {
+	return !slices.ContainsFunc(x.models, func(m matrix.ModelOffer) bool { return m.Reviewer.Runner != "" })
+}
+
 // shown is step's answer as the tree draws it, "" until it is answered.
 func (x *experimentScreens) shown(step string) string {
 	a := x.answer[step].chosen
-	if !x.answer[step].given || len(a) == 0 {
+	if !x.answer[step].given {
+		return ""
+	}
+	if step == expReviewer && x.unreviewed() {
+		return "no reviews"
+	}
+	if len(a) == 0 {
 		return ""
 	}
 	switch step {
+	case expReviewer:
+		return x.models[slices.IndexFunc(x.models, func(m matrix.ModelOffer) bool { return m.Model == a[0] })].Name
 	case expBuild:
 		return buildWords[experiment.Build(a[0])].label
 	case expPick:
@@ -268,10 +283,13 @@ func (x *experimentScreens) terminal(step string) ask.Terminal {
 }
 
 // list asks step on l, as the person last left it, and keeps how they leave it
-// now: answered, or with ESC.
+// now: answered, or with ESC. What l has chosen is where a step never asked
+// starts.
 func (x *experimentScreens) list(step string, l ask.List) error {
-	was := x.answer[step]
-	l.Chosen = was.chosen
+	was, asked := x.answer[step]
+	if asked {
+		l.Chosen = was.chosen
+	}
 	if was.at != "" {
 		l.At = was.at
 	}
@@ -420,7 +438,7 @@ func (x *experimentScreens) ask(step string) error {
 			rows = append(rows, ask.MultiOption{Value: w.ID, Label: w.ID + "  " + x.shortTitle(w.Title), Note: note, Blocked: w.Reason != ""})
 		}
 		return x.list(step, ask.List{Title: "Which should it build?", Opts: rows, Refuse: atLeast(1, "tick at least one issue or intent")})
-	case expBuilders:
+	case expReviewer:
 		if x.models == nil {
 			if err := x.wait(step, func() (notes []string, err error) {
 				x.models, notes, err = x.host.Models(x.ctx)
@@ -432,18 +450,18 @@ func (x *experimentScreens) ask(step string) error {
 		if len(x.models) == 0 {
 			return errors.New("no model is set up on this machine; abcd ahoy connect sets one up")
 		}
-		var rows []ask.MultiOption
-		for _, m := range x.models {
-			note := m.Route
-			if m.Detail != "" {
-				note += " (" + m.Detail + ")"
-			}
-			if m.Builder.Runner == "" {
-				note = m.Builder.Reason
-			}
-			rows = append(rows, ask.MultiOption{Value: m.Model, Label: m.Name, Note: note, Blocked: m.Builder.Runner == ""})
+		l := ask.List{Kind: ask.ExactlyOne, Title: "Which model reviews every try?", Strong: "reviews",
+			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Reviewer }), Refuse: atLeast(1, "choose one reviewer")}
+		if usual := experiment.UsualReviewer(x.models); usual != "" {
+			l.Chosen = []string{usual}
 		}
-		return x.list(step, ask.List{Title: "Which model(s) build every try?", Strong: "build", Opts: rows, Refuse: atLeast(2, "select at least two models")})
+		if x.unreviewed() {
+			l.Under, l.Refuse = noReviewerLines, nil
+		}
+		return x.list(step, l)
+	case expBuilders:
+		return x.list(step, ask.List{Title: "Which model(s) build every try?", Strong: "build",
+			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Builder }), Refuse: atLeast(2, "select at least two models")})
 	case expTries:
 		var rows []ask.MultiOption
 		for _, c := range tryCounts {
@@ -460,6 +478,31 @@ func (x *experimentScreens) ask(step string) error {
 	return x.askStart(step)
 }
 
+// noReviewerLines is what stands under the Reviewer question where no model can
+// review here: what that means, and what to set up.
+var noReviewerLines = []string{
+	"no reviewer can run here: the experiment runs without reviews",
+	"to have reviews, connect an Anthropic model with a key of its own (abcd ahoy connect), then set runner.claude, " +
+		matrix.CostPerCopyKey + " and " + matrix.CapKey + " in ~/.abcd.noindex/config.json",
+}
+
+// modelRows is every model as a step that gives it the seat role lists it: where
+// it runs, or why it cannot have that seat.
+func (x *experimentScreens) modelRows(role func(matrix.ModelOffer) matrix.Seat) []ask.MultiOption {
+	var rows []ask.MultiOption
+	for _, m := range x.models {
+		seat, note := role(m), m.Route
+		if m.Detail != "" {
+			note += " (" + m.Detail + ")"
+		}
+		if seat.Runner == "" {
+			note = seat.Reason
+		}
+		rows = append(rows, ask.MultiOption{Value: m.Model, Label: m.Name, Note: note, Blocked: seat.Runner == ""})
+	}
+	return rows
+}
+
 // atLeast refuses fewer than n chosen, by rule.
 func atLeast(n int, rule string) func([]string) string {
 	return func(chosen []string) string {
@@ -472,13 +515,20 @@ func atLeast(n int, rule string) func([]string) string {
 
 // answers is what the steps come to.
 func (x *experimentScreens) answers() (experiment.Answers, error) {
-	a := experiment.Answers{Build: experiment.Build(x.first(expBuild)), Pick: experiment.PickManual, Commit: x.commit, NoReviews: true}
+	a := experiment.Answers{Build: experiment.Build(x.first(expBuild)), Pick: experiment.PickManual, Commit: x.commit, NoReviews: x.unreviewed()}
 	for _, w := range x.work {
 		if slices.Contains(x.answer[expWork].chosen, w.ID) {
 			a.Work = append(a.Work, w.Item)
 		}
 	}
 	for _, m := range x.models {
+		if slices.Contains(x.answer[expReviewer].chosen, m.Model) {
+			r, err := experiment.ChosenModel(m, matrix.RoleReviewer)
+			if err != nil {
+				return a, err
+			}
+			a.Reviewer = r
+		}
 		if slices.Contains(x.answer[expBuilders].chosen, m.Model) {
 			b, err := experiment.ChosenModel(m, matrix.RoleBuilder)
 			if err != nil {
@@ -518,7 +568,7 @@ func (x *experimentScreens) askStart(step string) error {
 	}
 	t := x.terminal(step)
 	t.Leaving = func() { _ = x.clear() }
-	if err := t.PutPlan("Start the experiment?", planRows(x.held()), "start"); err != nil {
+	if err := t.PutPlan("Start the experiment?", x.planRows(x.held()), "start"); err != nil {
 		return err
 	}
 	x.answer[step] = stepAnswer{chosen: []string{"y"}, given: true}
@@ -527,12 +577,15 @@ func (x *experimentScreens) askStart(step string) error {
 
 // planRows is the plan under the Start question. The check is the one the
 // plan's digest covers, with the line that says how it runs.
-func planRows(p *experiment.Prepared) []ask.PlanRow {
-	rows := []ask.PlanRow{
-		{Label: "Tries", Value: fmt.Sprint(p.Estimate.Tries)},
-		{Label: "Time", Value: hoursAtMost(p.Estimate), Note: "(at most)"},
-		{Label: "Cost", Value: fmt.Sprintf("~$%.2f", p.Estimate.Cost.Amount), Note: "(estimated)"},
+func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
+	rows := []ask.PlanRow{{Label: "Tries", Value: fmt.Sprint(p.Estimate.Tries)}}
+	within := "(at most, before the reviews)"
+	if x.unreviewed() {
+		rows, within = append(rows, ask.PlanRow{Label: "Reviews", Value: "no reviews", Note: "(no reviewer can run here)"}), "(at most)"
 	}
+	rows = append(rows,
+		ask.PlanRow{Label: "Time", Value: hoursAtMost(p.Estimate), Note: within},
+		ask.PlanRow{Label: "Cost", Value: fmt.Sprintf("~$%.2f", p.Estimate.Cost.Amount), Note: "(estimated)"})
 	if c := p.Plan.DeclaredCheck; c != nil {
 		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(), Note: "(runs each try's code as you, not in a sandbox)"})
 	}
@@ -557,7 +610,8 @@ func tookWords(d time.Duration) string {
 	return fmt.Sprintf("took %d h %d min", m/60, m%60)
 }
 
-// start records the run and waits for its last try, with nothing more to type.
+// start records the run and waits for its last try and the last review, with
+// nothing more to type.
 func (x *experimentScreens) start() error {
 	p := x.held()
 	if x.ctx.Err() != nil || p == nil {
@@ -567,13 +621,20 @@ func (x *experimentScreens) start() error {
 	var began time.Time
 	var rec matrix.RunRecord
 	var res matrix.LaunchResult
+	var reading []string
 	err := ask.Quiet(x.in, out, func() (err error) {
 		rec, res, err = p.Start(x.ctx, p.Plan.Digest, func(rec matrix.RunRecord) {
 			began = time.Now()
 			x.holds(nil)
 			_ = ask.WriteLines(out, append(x.tree(""), x.ending("Started", true, rec.RunID,
 				fmt.Sprintf("%d tries (%s)", p.Estimate.Tries, hoursAtMost(p.Estimate)))...)...)
+		}, func() {
+			reading = x.underEnding("the reviewer is reading the tries")
+			_ = ask.WriteLines(out, reading...)
 		})
+		if len(reading) > 0 {
+			_ = ask.EraseLines(out, len(reading))
+		}
 		return err
 	})
 	stopped := err != nil && x.ctx.Err() != nil
@@ -610,7 +671,6 @@ func (x *experimentScreens) start() error {
 // line under the id.
 func (x *experimentScreens) ending(word string, good bool, id, under string) []string {
 	f := summaryFrame(x.cmd.OutOrStdout(), false)
-	const column = len("Finished") + 2
 	mark, role := "✓", term.RolePositive
 	if f.ASCII {
 		mark = "+"
@@ -621,8 +681,22 @@ func (x *experimentScreens) ending(word string, good bool, id, under string) []s
 			mark = "x"
 		}
 	}
-	return []string{
-		"  " + f.Mode.Paint(role, mark) + " " + f.Mode.Paint(term.RoleCount, word) + strings.Repeat(" ", column-len(word)) + termsafe.Sanitize(id),
-		strings.Repeat(" ", 4+column) + f.Mode.Paint(term.RoleHint, under),
+	return append([]string{
+		"  " + f.Mode.Paint(role, mark) + " " + f.Mode.Paint(term.RoleCount, word) + strings.Repeat(" ", endingColumn-len(word)) + termsafe.Sanitize(id),
+	}, x.underEnding(under)...)
+}
+
+// endingColumn is how far a result's word goes before the run's id.
+const endingColumn = len("Finished") + 2
+
+// underEnding is grey text under a result's run id, on as many lines as the
+// window needs.
+func (x *experimentScreens) underEnding(text string) []string {
+	const at = 4 + endingColumn
+	cols, _ := term.Size(x.in, os.Getenv)
+	lines := textwidth.Wrap(text, max(cols-1-at, 10))
+	for i, ln := range lines {
+		lines[i] = strings.Repeat(" ", at) + summaryFrame(x.cmd.OutOrStdout(), false).Mode.Paint(term.RoleHint, ln)
 	}
+	return lines
 }

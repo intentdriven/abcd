@@ -183,9 +183,10 @@ func StartExperiment(repoRoot, labID string, declaration []byte, approve string,
 }
 
 // LaunchExperiment is LaunchCopies, every copy of it, for a run in the lab an
-// experiment minted for itself.
-func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string) (LaunchResult, error) {
-	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil)
+// experiment minted for itself. reading, where given, is called at most once,
+// when every copy is in and the run's reviewer still has copies to read.
+func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string, reading func()) (LaunchResult, error) {
+	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil, reading)
 }
 
 // ExperimentLoadCap is the cores an experiment's local cells may load on a

@@ -3,6 +3,7 @@
   |- Build      Intents
   |- Pick       Manual
   |- Work       2 picked
+  |- Reviewer   claude-opus-5-5
   |- Builders   2 builders
   |- Tries      1 each
   |- Time       60 min each
@@ -10,8 +11,8 @@
 
   Start the experiment?
   |- Tries     4
-  |- Time      ~4 h (at most)
-  |- Cost      ~$0.30 (estimated)
+  |- Time      ~4 h (at most, before the reviews)
+  |- Cost      ~$0.90 (estimated)
   |- Check     make test (runs each try's code as you, not in a sandbox)
   `- Account   the-account
 

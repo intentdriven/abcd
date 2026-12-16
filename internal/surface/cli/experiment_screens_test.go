@@ -34,6 +34,15 @@ func actAsExperimentChild(marker string, args []string) bool {
 	return marker == "1" && len(args) > 0 && args[0] == "experiment"
 }
 
+// settleExperimentChild keeps that child from what is the real machine's: the
+// settings an organisation gives claude on it.
+func settleExperimentChild() {
+	if os.Getenv(experimentChildEnv) == "" {
+		return
+	}
+	runner.ClaudeManagedSettingsForTest(filepath.Join(os.Getenv("HOME"), "no-managed-settings"))
+}
+
 // The keys the tests type.
 const (
 	typeEsc   = "\x1b"
@@ -43,20 +52,27 @@ const (
 	typeCtrlC = "\x03"
 )
 
-// experimentConfig is a machine with two priced builders on one provider, one
-// local model whose server never answers, and one the lab refuses.
+// experimentConfig is a machine with one model that can review, two priced
+// builders on one provider, one local model whose server never answers, and one
+// the lab refuses.
 const experimentConfig = `{"oracle":{"api":{
+"anthropic":{"base_url":"https://api.anthropic.com/v1","key":"anthropic","models":["claude-sonnet-5-5","claude-opus-5-5"]},
 "openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model","vendor/other"],"pins":{
  "vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"},
  "vendor/other":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/other-20240723"}}},
 "local":{"base_url":"http://127.0.0.1:1/v1","models":["Ornith-1.0-35B","Inkling-2-Mini"],"pins":{"Ornith-1.0-35B":
  {"runtime":"ollama","runtime_version":"0.14.2","weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}}}}},
-"runner":{"opencode":{}},
+"runner":{"opencode":{},"claude":{}},
 "matrix":{"spend_cap":{"amount":25,"unit":"usd"},"cost_per_copy":{
+ "anthropic/claude-sonnet-5-5":{"amount":0.10,"unit":"usd"},"anthropic/claude-opus-5-5":{"amount":0.15,"unit":"usd"},
  "openrouter/vendor/model":{"amount":0.05,"unit":"usd"},"openrouter/vendor/other":{"amount":0.10,"unit":"usd"}}}}`
 
+// noReviewerConfig is that machine with no model that can review: those of the
+// person's subscription in place of the one with a key of its own.
+var noReviewerConfig = regexp.MustCompile(`(?m)^.*"anthropic.*\n|,"claude":\{\}`).ReplaceAllString(experimentConfig, "")
+
 // experimentWorld is a machine and a repository an experiment can run on, its
-// one harness a stand-in.
+// harnesses stand-ins.
 type experimentWorld struct {
 	home, repo, bin string
 }
@@ -71,8 +87,10 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 		t.Fatal(err)
 	}
 	w.configure(t, experimentConfig)
-	if _, err := credential.Set(w.home, "openrouter", credential.Choice{Home: credential.HomeABCD, Value: testsecret.Synthetic(971, 40)}); err != nil {
-		t.Fatal(err)
+	for i, name := range []string{"openrouter", "anthropic"} {
+		if _, err := credential.Set(w.home, name, credential.Choice{Home: credential.HomeABCD, Value: testsecret.Synthetic(uint64(971+i), 40)}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	gitInitAt(t, w.repo)
 	writeRel(t, w.repo, "Makefile", "test:\n\t@test -f made.txt\n")
@@ -87,12 +105,14 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 	}
 	w.commit(t, "records")
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "core", "runner", "testdata", "opencode-run-1.18.31.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(w.bin, "stream.jsonl"), raw, 0o600); err != nil {
-		t.Fatal(err)
+	for name, recorded := range map[string]string{"stream.jsonl": "opencode-run-1.18.31.jsonl", "answers.jsonl": "claude-stream-2.1.302.jsonl"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "core", "runner", "testdata", recorded))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(w.bin, name), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Once hold names a number, the try after that many starts a child of its
 	// own, says both process ids and never ends.
@@ -109,13 +129,42 @@ if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
 	wait
 fi
 echo changed > made.txt
+echo changed > made.md # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
 cat BIN/stream.jsonl
 `, "BIN", w.bin)
 	if err := os.WriteFile(filepath.Join(w.bin, "opencode"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The reviewer finds no defect. While hold-review is there it starts a child
+	// of its own, says both process ids and never ends.
+	reviewer := strings.ReplaceAll(`#!/bin/sh
+case "$1" in --version|-v) echo '2.1.302 (Claude Code)'; exit 0;; esac
+echo review >> BIN/reviews
+if [ -e BIN/hold-review ]; then
+	sleep 600 &
+	echo "$$ $!" > BIN/pids.part && mv BIN/pids.part BIN/pids
+	wait
+fi
+for a in "$@"; do case "$a" in *'Receipt: '*) r=$(printf '%s\n' "$a" | sed -n 's/^Receipt: //p'); b=$(printf '%s\n' "$a" | sed -n 's/^Brief: //p');; esac; done
+l=$(/usr/bin/grep -o 'copy-[0-9a-f]\{8\}' "$b" | head -1)
+printf '{"label":"%s","verdict":"clean","findings":[],"author_guess":""}' "$l" > "$r"
+cat BIN/answers.jsonl
+`, "BIN", w.bin)
+	if err := os.WriteFile(filepath.Join(w.bin, "claude"), []byte(reviewer), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	return w
+}
+
+// reviews is how many readings the stand-in reviewer was asked for.
+func (w experimentWorld) reviews(t *testing.T) int {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(w.bin, "reviews"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return strings.Count(string(raw), "\n")
 }
 
 func (w experimentWorld) configure(t *testing.T, config string) {
@@ -416,7 +465,7 @@ func (s *experimentSession) pictured(name string) {
 		return
 	}
 	want, err := os.ReadFile(p)
-	if err != nil {
+	if err != nil && !os.IsNotExist(err) {
 		s.t.Fatal(err)
 	}
 	if got != string(want) {
@@ -429,6 +478,7 @@ const (
 	asksBuild    = "What should it build?"
 	asksPick     = "Which intents to build?"
 	asksWork     = "Which should it build?"
+	asksReviewer = " every try?"
 	asksBuilders = " every try?"
 	asksTries    = "How many times should each builder try each task?"
 	asksTime     = "How long may each try run before it is stopped?"
@@ -437,7 +487,14 @@ const (
 
 // toStart answers every question, one intent and the two priced builders once
 // each, and waits for the Start screen.
-func (s *experimentSession) toStart() { s.toStartWith(typeDown, " ", typeDown, " ") }
+func (s *experimentSession) toStart() { s.toStartWith(twoPriced...) }
+
+// twoPriced ticks the two priced builders of experimentConfig, and localAndPriced
+// the local model and the first of them.
+var (
+	twoPriced      = []string{typeDown, typeDown, typeDown, " ", typeDown, " "}
+	localAndPriced = []string{typeDown, typeDown, " ", typeDown, " "}
+)
 
 // toStartWith is toStart with the builders that keys tick.
 func (s *experimentSession) toStartWith(keys ...string) {
@@ -448,6 +505,8 @@ func (s *experimentSession) toStartWith(keys ...string) {
 	s.presses(typeEnter)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
+	s.asks(asksReviewer)
+	s.presses(typeEnter)
 	s.asks(asksBuilders)
 	s.presses(append(slices.Clone(keys), typeEnter)...)
 	s.asks(asksTries)
@@ -473,8 +532,11 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	s.presses(" ", typeDown, " ")
 	s.pictured("work-80")
 	s.presses(typeEnter)
+	s.asks(asksReviewer)
+	s.pictured("reviewer-80")
+	s.presses(typeEnter)
 	s.asks(asksBuilders)
-	s.presses(typeDown, " ", typeDown, " ")
+	s.presses(twoPriced...)
 	s.pictured("builders-80")
 	s.presses(typeEnter)
 	s.asks(asksTries)
@@ -497,6 +559,9 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	}
 	if got := trialsPassed(t, runs[0]); got != 4 {
 		t.Errorf("%d tries are recorded as passed, want 4", got)
+	}
+	if got := w.reviews(t); got != 4 {
+		t.Errorf("%d readings were asked for, want one of each try", got)
 	}
 }
 
@@ -592,7 +657,8 @@ func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
 func TestLeavingAQuestionStartsNothing(t *testing.T) {
 	w := newExperimentWorld(t)
 	questions := []struct{ title, answer string }{
-		{asksBuild, typeEnter}, {asksPick, typeEnter}, {asksWork, " " + typeEnter}, {asksBuilders, " " + typeDown + " " + typeEnter},
+		{asksBuild, typeEnter}, {asksPick, typeEnter}, {asksWork, " " + typeEnter}, {asksReviewer, typeEnter},
+		{asksBuilders, " " + typeDown + " " + typeEnter},
 		{asksTries, typeEnter}, {asksTime, typeEnter},
 	}
 	for n, last := range questions {
@@ -647,20 +713,7 @@ func TestStoppingARunKeepsItsFinishedTries(t *testing.T) {
 			s := w.start(t, 80, 40)
 			s.toStart()
 			s.presses("y")
-			var pids []int
-			for deadline := time.Now().Add(experimentWait); len(pids) != 2; time.Sleep(20 * time.Millisecond) {
-				raw, _ := os.ReadFile(filepath.Join(w.bin, "pids"))
-				for _, f := range strings.Fields(string(raw)) {
-					n, err := strconv.Atoi(f)
-					if err != nil {
-						t.Fatal(err)
-					}
-					pids = append(pids, n)
-				}
-				if time.Now().After(deadline) {
-					t.Fatalf("the second try never began; the terminal shows:\n%q", s.pty.Output())
-				}
-			}
+			pids := w.held(t, s)
 			stop(t, s)
 			if name != "the terminal closed" {
 				s.exitsWith(130)
@@ -682,12 +735,112 @@ func TestStoppingARunKeepsItsFinishedTries(t *testing.T) {
 	}
 }
 
+// Where no model can review, the Reviewer step says so and what to set up, ENTER
+// goes on, and the plan and the end say it too: the run asks no reading.
+func TestWhereNoModelCanReviewTheRunSaysSo(t *testing.T) {
+	w := newExperimentWorld(t)
+	w.configure(t, noReviewerConfig)
+	s := w.start(t, 80, 60)
+	s.asks(asksBuild)
+	s.presses(typeEnter)
+	s.asks(asksPick)
+	s.presses(typeEnter)
+	s.asks(asksWork)
+	s.presses(" ", typeEnter)
+	s.asks(asksReviewer)
+	s.pictured("reviewer-none-80")
+	s.presses(" ", typeDown, typeEnter)
+	s.asks(asksBuilders)
+	s.presses(typeDown, " ", typeDown, " ", typeEnter)
+	s.asks(asksTries)
+	s.presses(typeUp, typeEnter)
+	s.asks(asksTime)
+	s.presses(typeEnter)
+	s.asks(asksStart)
+	s.pictured("start-unreviewed-80")
+	s.presses("y")
+	s.exitsWith(0)
+	s.pictured("end-unreviewed-80")
+	if got := w.reviews(t); got != 0 {
+		t.Errorf("%d readings were asked for, want none", got)
+	}
+}
+
+// With a model that can review, the Reviewer step is not passed without one;
+// with Opus 5.5 among them it starts there.
+func TestTheReviewerStepIsNotPassedWithoutOne(t *testing.T) {
+	w := newExperimentWorld(t)
+	w.configure(t, strings.ReplaceAll(experimentConfig, "claude-opus-5-5", "claude-fable-5"))
+	s := w.start(t, 80, 40)
+	s.asks(asksBuild)
+	s.presses(typeEnter)
+	s.asks(asksPick)
+	s.presses(typeEnter)
+	s.asks(asksWork)
+	s.presses(" ", typeEnter)
+	s.asks(asksReviewer)
+	s.presses(typeEnter, typeEnter)
+	s.pictured("reviewer-refused-80")
+	s.presses(" ", typeDown, " ", typeEnter)
+	s.asks(asksBuilders)
+	if got := s.sees(); !strings.Contains(got, "├─ Reviewer   claude-fable-5") {
+		t.Errorf("the reviewer ticked last is not the answer:\n%s", got)
+	}
+}
+
+// While the reviewer reads the last tries the screen says so, and Ctrl-C then
+// ends the reviewer and its own child and keeps every try.
+func TestStoppingAReviewKeepsEveryTry(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "hold-review"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	pids := w.held(t, s)
+	s.pictured("reading-80")
+	s.pty.Type(t, typeCtrlC)
+	s.exitsWith(130)
+	if out := s.pty.Output(); !strings.Contains(out, "stopped; 2 of 2 tries are kept") {
+		t.Errorf("the stop does not say what is kept: %q", out[s.at:])
+	}
+	if rows := strings.Join(s.screen().Rows(), "\n"); strings.Contains(rows, "is reading") {
+		t.Errorf("the screen still says the reviewer reads:\n%s", rows)
+	}
+	for _, pid := range pids {
+		gone(t, pid)
+	}
+}
+
+// held waits for a stand-in that never ends and gives its process and its child's.
+func (w experimentWorld) held(t *testing.T, s *experimentSession) []int {
+	t.Helper()
+	for deadline := time.Now().Add(experimentWait); ; time.Sleep(20 * time.Millisecond) {
+		raw, _ := os.ReadFile(filepath.Join(w.bin, "pids"))
+		var pids []int
+		for _, f := range strings.Fields(string(raw)) {
+			n, err := strconv.Atoi(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pids = append(pids, n)
+		}
+		if len(pids) == 2 {
+			return pids
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing is held; the terminal shows:\n%q", s.pty.Output())
+		}
+	}
+}
+
 // A run one of whose tries never ran ends in Failed, with exit 0: here the
 // local model's server gives no answer.
 func TestARunWithATryThatNeverRanEndsInFailed(t *testing.T) {
 	w := newExperimentWorld(t)
 	s := w.start(t, 80, 40)
-	s.toStartWith(" ", typeDown, " ")
+	s.toStartWith(localAndPriced...)
 	s.presses("y")
 	s.exitsWith(0)
 	s.pictured("failed-80")

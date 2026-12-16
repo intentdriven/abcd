@@ -3,32 +3,17 @@
   «grey»├─ Build      Intents
   «grey»├─ Pick       Manual
   «grey»├─ Work       2 picked
+  «grey»├─ Reviewer   claude-opus-5-5
   «grey»├─ Builders   «blue»…
   «grey»├─ Tries      ·
   «grey»├─ Time       ·
   «grey»└─ Start      ·
 
   «bold»Which model(s) «bold yellow»build «bold»every try?
-    «grey»○ claude-fable-5
-      «grey»it runs on your subscription,
-      «grey»which an experiment cannot use
-      «grey»yet; a provider block with a
-      «grey»key of its own offers it
-    «grey»○ claude-opus-5-5
-      «grey»it runs on your subscription,
-      «grey»which an experiment cannot use
-      «grey»yet; a provider block with a
-      «grey»key of its own offers it
-    «grey»○ claude-sonnet-5-5
-      «grey»it runs on your subscription,
-      «grey»which an experiment cannot use
-      «grey»yet; a provider block with a
-      «grey»key of its own offers it
-    «grey»○ claude-haiku-4-5
-      «grey»it runs on your subscription,
-      «grey»which an experiment cannot use
-      «grey»yet; a provider block with a
-      «grey»key of its own offers it
+    ○ claude-sonnet-5-5
+      «grey»anthropic (~$0.10 a try)
+    ○ claude-opus-5-5
+      «grey»anthropic (~$0.15 a try)
     ○ Ornith-1.0-35B
       «grey»local (Q4_K_M)
     «grey»○ Inkling-2-Mini

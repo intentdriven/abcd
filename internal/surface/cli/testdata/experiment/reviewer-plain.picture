@@ -1,0 +1,32 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       Manual
+  ├─ Work       2 picked
+  ├─ Reviewer   …
+  ├─ Builders   ·
+  ├─ Tries      ·
+  ├─ Time       ·
+  └─ Start      ·
+
+  Which model reviews every try?
+    ○ claude-sonnet-5-5   anthropic (~$0.10 a try)
+  › ● claude-opus-5-5     anthropic (~$0.15 a try)
+    ○ Ornith-1.0-35B
+      a reviewer runs in the claude runner, which takes no model
+      that is local, on OpenRouter or pinned; choose one from a
+      provider block whose base_url is https://api.anthropic.com/v1
+    ○ Inkling-2-Mini
+      a reviewer runs in the claude runner, which takes no model
+      that is local, on OpenRouter or pinned; choose one from a
+      provider block whose base_url is https://api.anthropic.com/v1
+    ○ vendor/model
+      a reviewer runs in the claude runner, which takes no model
+      that is local, on OpenRouter or pinned; choose one from a
+      provider block whose base_url is https://api.anthropic.com/v1
+    ○ vendor/other
+      a reviewer runs in the claude runner, which takes no model
+      that is local, on OpenRouter or pinned; choose one from a
+      provider block whose base_url is https://api.anthropic.com/v1
+
+  ESC back   ↑↓ choose   SPACE select   ENTER done

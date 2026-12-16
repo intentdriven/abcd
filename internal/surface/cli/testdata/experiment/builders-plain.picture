@@ -3,24 +3,15 @@
   ├─ Build      Intents
   ├─ Pick       Manual
   ├─ Work       2 picked
+  ├─ Reviewer   claude-opus-5-5
   ├─ Builders   …
   ├─ Tries      ·
   ├─ Time       ·
   └─ Start      ·
 
   Which model(s) build every try?
-    ○ claude-fable-5
-      it runs on your subscription, which an experiment cannot
-      use yet; a provider block with a key of its own offers it
-    ○ claude-opus-5-5
-      it runs on your subscription, which an experiment cannot
-      use yet; a provider block with a key of its own offers it
-    ○ claude-sonnet-5-5
-      it runs on your subscription, which an experiment cannot
-      use yet; a provider block with a key of its own offers it
-    ○ claude-haiku-4-5
-      it runs on your subscription, which an experiment cannot
-      use yet; a provider block with a key of its own offers it
+    ○ claude-sonnet-5-5   anthropic (~$0.10 a try)
+    ○ claude-opus-5-5     anthropic (~$0.15 a try)
     ○ Ornith-1.0-35B      local (Q4_K_M)
     ○ Inkling-2-Mini
       the local model Inkling-2-Mini on local has no pin in

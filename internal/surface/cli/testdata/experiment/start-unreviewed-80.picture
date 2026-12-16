@@ -1,0 +1,20 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Reviewer   no reviews
+  «grey»├─ Builders   2 builders
+  «grey»├─ Tries      1 each
+  «grey»├─ Time       60 min each
+  «grey»└─ Start      «blue»…
+
+  «bold»Start the experiment?
+  «grey»├─ Tries     «plain»2
+  «grey»├─ Reviews   «plain»no reviews «grey»(no reviewer can run here)
+  «grey»├─ Time      «plain»~2 h «grey»(at most)
+  «grey»├─ Cost      «plain»~$0.15 «grey»(estimated)
+  «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)
+  «grey»└─ Account   «plain»the-account
+
+  «bold»ESC «grey»back   «bold»y «grey»start

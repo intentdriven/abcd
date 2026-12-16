@@ -247,6 +247,9 @@ type copyLauncher struct {
 	// with every loadEvery, 0 for the recorder's own pace; nil records nothing.
 	gauges    gaugesOf
 	loadEvery time.Duration
+	// reading is told, once, that every copy is in and an experiment's reviews
+	// are still being asked; nil is told nothing.
+	reading func()
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
@@ -262,13 +265,14 @@ type copyLauncher struct {
 // It is a person's launch, made by hand: a run in an experiment's own lab is
 // refused, and LaunchExperiment launches that one.
 func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *TrialKey) (LaunchResult, error) {
-	return launchCopies(ctx, repoRoot, home, labID, byHand, run, only)
+	return launchCopies(ctx, repoRoot, home, labID, byHand, run, only, nil)
 }
 
-// launchCopies is LaunchCopies for driver, who must be the lab's own.
-func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey) (LaunchResult, error) {
+// launchCopies is LaunchCopies for driver, who must be the lab's own, with
+// reading as LaunchExperiment takes it.
+func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey, reading func()) (LaunchResult, error) {
 	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, server: personsServer(repoRoot, home),
-		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges}
+		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
 		l.ready = func(ctx context.Context, pin CellPin) error {

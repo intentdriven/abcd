@@ -247,7 +247,7 @@ func TestEachKindOfListIsDrawnAsApproved(t *testing.T) {
 	}{
 		{"pick one", PickOne, []string{"  › Issues    open issues", "    Both      the lab takes no issue yet", "    Intents   planned intents"}, pickKeys, 5},
 		{"ticks", TickList, []string{"  › ● Issues    open issues", "    ○ Both      the lab takes no issue yet", "    ○ Intents   planned intents"}, tickKeys, 7},
-		{"exactly one", exactlyOne, []string{"  › ● Issues    open issues", "    ○ Both      the lab takes no issue yet", "    ○ Intents   planned intents"}, tickKeys, 7},
+		{"exactly one", ExactlyOne, []string{"  › ● Issues    open issues", "    ○ Both      the lab takes no issue yet", "    ○ Intents   planned intents"}, tickKeys, 7},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := putList(t, Terminal{Mode: term.Ansi16}, List{Kind: c.kind, Title: "What should it build?", Strong: "build", Opts: three(), Chosen: []string{"a"}})
@@ -290,6 +290,21 @@ func TestEachKindOfListIsDrawnAsApproved(t *testing.T) {
 	}
 }
 
+// TestWhatStandsUnderTheTitleIsGrey: the lines under a title are grey, between
+// it and the rows, and a list whose every row is blocked goes on at ENTER where
+// nothing refuses it.
+func TestWhatStandsUnderTheTitleIsGrey(t *testing.T) {
+	opts := []MultiOption{{Value: "a", Label: "Issues", Note: "no key", Blocked: true}}
+	p := putList(t, Terminal{Mode: term.Ansi16}, List{Kind: ExactlyOne, Title: "What should it build?", Under: []string{"none can", "set one up"}, Opts: opts})
+	v := p.shows("  What should it build?", "  none can", "  set one up", "    ○ Issues   no key", "", tickKeys)
+	for row := 2; row <= 3; row++ {
+		if got := v.StyleAt(row, 3); got != (vttest.Style{Dim: true}) {
+			t.Errorf("line %d is drawn %+v, want grey", row, got)
+		}
+	}
+	p.end(keyEnter)
+}
+
 // TestABlockedRowIsPassedOver: the arrows pass a row that cannot be chosen, at
 // either end and in the middle, the cursor never opens on one, and one
 // remembered as chosen is not.
@@ -297,7 +312,7 @@ func TestABlockedRowIsPassedOver(t *testing.T) {
 	blocked := func(v string) MultiOption { return MultiOption{Value: v, Label: v, Blocked: true} }
 	open := func(v string) MultiOption { return MultiOption{Value: v, Label: v} }
 	opts := []MultiOption{blocked("a"), open("b"), blocked("c"), blocked("d"), open("e"), blocked("f")}
-	for _, kind := range []ListKind{PickOne, TickList, exactlyOne} {
+	for _, kind := range []ListKind{PickOne, TickList, ExactlyOne} {
 		p := putList(t, Terminal{}, List{Kind: kind, Title: "Which?", Opts: opts, Chosen: []string{"a", "c"}, At: "d"})
 		for _, step := range []struct{ key, at string }{{"", "b"}, {keyUp, "b"}, {keyDown, "e"}, {keyDown, "e"}, {keyUp, "b"}} {
 			if step.key != "" {
@@ -326,7 +341,7 @@ func TestABlockedRowIsPassedOver(t *testing.T) {
 	p.press(keyDown, keyUp, keyEnter)
 	p.shows("  Which?", "    a", "    b", "", pickKeys)
 	p.end(keyEsc)
-	none.Kind = exactlyOne
+	none.Kind = ExactlyOne
 	p = putList(t, Terminal{}, none)
 	p.press(keyDown, " ")
 	p.end(keyEnter)
@@ -355,8 +370,8 @@ func TestEachKindOfListIsAnswered(t *testing.T) {
 		{"ticks", List{}, []string{" ", keyDown, keyDown, " ", keyUp, " ", " "}, keyEnter, []string{"a", "c"}, "b"},
 		{"ticks, none", List{}, nil, keyEnter, []string{}, "a"},
 		{"ticks, back", List{Chosen: []string{"b", "c"}}, []string{" "}, keyEsc, []string{"c"}, "b"},
-		{"exactly one", List{Kind: exactlyOne, Chosen: []string{"a"}}, []string{keyDown, " ", keyDown, " ", " "}, keyEnter, []string{"c"}, "c"},
-		{"exactly one, cursor moved off it", List{Kind: exactlyOne, Chosen: []string{"b", "c"}}, []string{keyUp}, keyEnter, []string{"b"}, "a"},
+		{"exactly one", List{Kind: ExactlyOne, Chosen: []string{"a"}}, []string{keyDown, " ", keyDown, " ", " "}, keyEnter, []string{"c"}, "c"},
+		{"exactly one, cursor moved off it", List{Kind: ExactlyOne, Chosen: []string{"b", "c"}}, []string{keyUp}, keyEnter, []string{"b"}, "a"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			c.l.Title, c.l.Opts = "Which?", opts
@@ -415,7 +430,7 @@ func TestAKeyWithNoMeaningWritesNothing(t *testing.T) {
 		}
 	}
 	nothing := []string{"x", "?", "7", "é", "\t", "\x7f", "\x1b[C", "\x1b[D", "\x1b[5~", "\x1b[6~", "\x1b[H", "\x1b[F", keyUp}
-	for _, kind := range []ListKind{PickOne, TickList, exactlyOne} {
+	for _, kind := range []ListKind{PickOne, TickList, ExactlyOne} {
 		p := putList(t, Terminal{}, List{Kind: kind, Title: "Which?", Opts: three()})
 		still(t, p, nothing...)
 		if kind == PickOne {
@@ -465,7 +480,7 @@ func TestTheCursorIsHiddenWhileAListIsUp(t *testing.T) {
 		}
 	}
 	for name, ask := range map[string]func(Terminal) ([]string, string, error){
-		"numbered": numbered, "pick one": plain(PickOne), "ticks": plain(TickList), "exactly one": plain(exactlyOne),
+		"numbered": numbered, "pick one": plain(PickOne), "ticks": plain(TickList), "exactly one": plain(ExactlyOne),
 	} {
 		for _, c := range []struct {
 			key   string
@@ -507,7 +522,7 @@ func TestTextFromOutsideIsMaskedAndEveryLineStartsAtTheMargin(t *testing.T) {
 	}
 	header := []string{"  ├─ Build  " + masked, "  └─ Start  ·", ""}
 	opts := []MultiOption{{Value: "a", Label: hostile, Note: hostile}, {Value: "b", Label: "Plain", Note: hostile, Blocked: true}, {Value: "c", Label: "Last"}}
-	for _, kind := range []ListKind{PickOne, TickList, exactlyOne} {
+	for _, kind := range []ListKind{PickOne, TickList, ExactlyOne} {
 		p := putList(t, Terminal{Mode: term.Ansi16, Above: above}, List{Kind: kind, Title: hostile, Opts: opts, red: hostile})
 		mark, keys := "○ ", tickKeys
 		if kind == PickOne {
@@ -585,7 +600,7 @@ func TestAListInASCIIDrawsNothingElse(t *testing.T) {
 	}{
 		{"pick one", plain(PickOne), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > Item 9 ", "UP/DOWN choose", "ENTER select"}},
 		{"ticks", plain(TickList), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > [x] Item 9 ", "    [ ] Item 8 ", "UP/DOWN choose", "SPACE select", "ENTER done"}},
-		{"exactly one", plain(exactlyOne), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > [x] Item 9 ", "    [ ] Item 8 ", "UP/DOWN choose", "SPACE select", "ENTER done"}},
+		{"exactly one", plain(ExactlyOne), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > [x] Item 9 ", "    [ ] Item 8 ", "UP/DOWN choose", "SPACE select", "ENTER done"}},
 		{"numbered", func(tm Terminal) ([]string, string, error) {
 			tm.Roots = layered.Roots{Home: t.TempDir()}
 			a := longList(24)

@@ -58,10 +58,13 @@ The command refuses, with exit 2 and nothing started:
   commit does not hold. The message gives the reason.
 
 Past those it asks the person, one screen at a time: what to build, which intents,
-which models build each, how many tries, and how long each may run. The last
-screen shows how many tries that comes to, the most time and money they take,
-which account they run as and the repository's own check, which runs each try's
-code as the person and not in a sandbox. Only `y` there starts anything. ESC
+which model reviews every try, which models build each, how many tries, and how
+long each may run. Where no model can review on this machine, that step says so
+and what to set up, and the experiment runs without reviews.
+
+The last screen shows how many tries that comes to, the most time and money they
+take, which account they run as and the repository's own check, which runs each
+try's code as the person and not in a sandbox. Only `y` there starts anything. ESC
 goes back to the question before, with every answer kept, and at the first one
 leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away on
 every way out of it.
@@ -69,10 +72,11 @@ every way out of it.
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.
 
-The run then needs nothing more typed. It ends with the run's id, the time taken
-and the line that reads it back. `Failed` there means that at least one try never
-ran, or that the run broke off; a try that ran and did not pass is a result, not a
-failure. Ctrl-C while it runs stops every runner and keeps the finished tries.
+The run then needs nothing more typed, and waits for the last review as it does for
+the last try. It ends with the run's id, the time taken and the line that reads it
+back. `Failed` there means that at least one try never ran, or that the run broke
+off; a try that ran and did not pass is a result, not a failure. Ctrl-C while it
+runs stops every runner and keeps the finished tries.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other

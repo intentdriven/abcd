@@ -28,7 +28,7 @@ func TestTheRepositorysOwnCheckScoresEveryTry(t *testing.T) {
 	if c := p.Plan.DeclaredCheck; c == nil || !slices.Equal(c.Command, []string{"sh", "-c", "test -f made.txt"}) {
 		t.Fatalf("the plan shows the check %+v", c)
 	}
-	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,12 +61,12 @@ func TestACheckChangedAfterItWasShownIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	never := func(matrix.RunRecord) { t.Error("a refused start is announced") }
-	if _, _, err := now.Start(context.Background(), shown.Plan.Digest, never); err == nil || !strings.Contains(err.Error(), "digest") {
+	if _, _, err := now.Start(context.Background(), shown.Plan.Digest, never, nil); err == nil || !strings.Contains(err.Error(), "digest") {
 		t.Errorf("a yes to the check shown before = %v; want the changed one refused", err)
 	}
 	swapped := shown
 	swapped.declaration = now.declaration
-	if _, _, err := swapped.Start(context.Background(), shown.Plan.Digest, never); err == nil || !strings.Contains(err.Error(), matrix.ExperimentCheckKey) {
+	if _, _, err := swapped.Start(context.Background(), shown.Plan.Digest, never, nil); err == nil || !strings.Contains(err.Error(), matrix.ExperimentCheckKey) {
 		t.Errorf("another check in the lab of the one shown = %v; want it refused", err)
 	}
 	if runs := runDirs(t, h); len(runs) != 0 {

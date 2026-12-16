@@ -160,6 +160,7 @@ func TestMain(m *testing.M) {
 		// Each question says when its ENTER is admitted, so the test waits
 		// for that rather than sleeping past the debounce.
 		term.EnterReadyHook = func() { _, _ = os.Stderr.WriteString(enterReadyMarker) }
+		settleExperimentChild()
 		os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	// The package is too long for one test process under the preflight's

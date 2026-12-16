@@ -12,10 +12,10 @@ import (
 
 // This file is the plain list: a title over rows with no numbers, its cursor a
 // yellow pointer, its keys on one line beneath. `abcd ahoy connect` puts one
-// (MultiSelect) and so does `abcd experiment` (PutList). The exactly-one kind
-// and the line a list opens with in red are staged for the experiment's later
-// screens (itd-2612141509467149, spc-2612160118357936 steps 14 and 20), and
-// until then they are unexported and reached by this package's tests alone.
+// (MultiSelect) and so does `abcd experiment` (PutList). The line a list opens
+// with in red is staged for the experiment's Repeat path (itd-2612141509467149,
+// spc-2612160118357936 step 20), and until then it is unexported and reached by
+// this package's tests alone.
 
 // ListKind is how a list is answered.
 type ListKind int
@@ -25,8 +25,8 @@ const (
 	TickList ListKind = iota
 	// PickOne is for a setting: ENTER selects the row under the cursor.
 	PickOne
-	// exactlyOne is for one thing: SPACE moves the single mark, ENTER is done.
-	exactlyOne
+	// ExactlyOne is for one thing: SPACE moves the single mark, ENTER is done.
+	ExactlyOne
 )
 
 // keys is the kind's key line, the arrows in letters where ascii is set.
@@ -49,7 +49,9 @@ type List struct {
 	// Strong is the word of the title that says what the step decides, drawn
 	// yellow as well as bold.
 	Strong string
-	Opts   []MultiOption
+	// Under is what stands under the title in grey, a line of text each.
+	Under []string
+	Opts  []MultiOption
 	// Chosen and At are the answer so far: the values ticked (a pick-one's,
 	// the one selected), and the row the cursor was on.
 	Chosen []string
@@ -181,7 +183,7 @@ func (s *listState) Apply(k Key) Outcome {
 	case KeyRune:
 		if s.cur >= 0 {
 			was := s.on[s.cur]
-			if s.Kind == exactlyOne {
+			if s.Kind == ExactlyOne {
 				clear(s.on)
 				was = false
 			}
@@ -252,6 +254,9 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 		head = append(head, "")
 	}
 	under(s.Title, boldLook, strongLook)
+	for _, text := range s.Under {
+		under(text, greyLook)
+	}
 
 	foot := append([]string{""}, keyLines(f.Mode, width, s.Kind.keys(f.ASCII)...)...)
 	if s.note != "" {

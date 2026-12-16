@@ -1,0 +1,47 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       2 picked
+  «grey»├─ Reviewer   «blue»…
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which model «bold yellow»reviews «bold»every try?
+    ○ claude-sonnet-5-5
+      «grey»anthropic (~$0.10 a try)
+  «yellow»› «green»● «yellow»claude-opus-5-5
+      «grey»anthropic (~$0.15 a try)
+    «grey»○ Ornith-1.0-35B
+      «grey»a reviewer runs in the claude
+      «grey»runner, which takes no model
+      «grey»that is local, on OpenRouter or
+      «grey»pinned; choose one from a
+      «grey»provider block whose base_url
+      «grey»is https://api.anthropic.com/v1
+    «grey»○ Inkling-2-Mini
+      «grey»a reviewer runs in the claude
+      «grey»runner, which takes no model
+      «grey»that is local, on OpenRouter or
+      «grey»pinned; choose one from a
+      «grey»provider block whose base_url
+      «grey»is https://api.anthropic.com/v1
+    «grey»○ vendor/model
+      «grey»a reviewer runs in the claude
+      «grey»runner, which takes no model
+      «grey»that is local, on OpenRouter or
+      «grey»pinned; choose one from a
+      «grey»provider block whose base_url
+      «grey»is https://api.anthropic.com/v1
+    «grey»○ vendor/other
+      «grey»a reviewer runs in the claude
+      «grey»runner, which takes no model
+      «grey»that is local, on OpenRouter or
+      «grey»pinned; choose one from a
+      «grey»provider block whose base_url
+      «grey»is https://api.anthropic.com/v1
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select
+  «bold»ENTER «grey»done

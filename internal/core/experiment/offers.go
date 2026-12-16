@@ -56,6 +56,21 @@ func (h Host) Models(ctx context.Context) ([]matrix.ModelOffer, []string, error)
 	return append(out, blocks...), notes, nil
 }
 
+// usualReviewer is the model the Reviewer step starts on.
+const usualReviewer = "claude-opus-5-5"
+
+// UsualReviewer is the model of models the Reviewer step starts on, "" where it
+// is not among those that can review. A dated or tagged name of it is it too.
+func UsualReviewer(models []matrix.ModelOffer) string {
+	for _, m := range models {
+		rest, ok := strings.CutPrefix(m.Name, usualReviewer)
+		if ok && (rest == "" || strings.ContainsAny(rest[:1], "-@[")) && m.Reviewer.Runner != "" {
+			return m.Model
+		}
+	}
+	return ""
+}
+
 // noReviewer refuses to leave the reviews out where a model can review here: a
 // reviewer that can run is never skipped (dcn-2612160115345506).
 func (h Host) noReviewer(ctx context.Context) error {

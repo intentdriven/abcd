@@ -118,8 +118,9 @@ var minted = func() {}
 // once, when the run is recorded and its copies handed off and before any is
 // launched; Start returns when every copy has ended and the reviewer has been
 // asked about each one it can read, or ctx does. An error after the run was
-// recorded comes with its record.
-func (p Prepared) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
+// recorded comes with its record. reading, where given, is called at most once,
+// when every copy is in and the reviewer still has some to read.
+func (p Prepared) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord), reading func()) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
 		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
@@ -129,7 +130,7 @@ func (p Prepared) Start(ctx context.Context, approve string, recorded func(matri
 	if recorded != nil {
 		recorded(rec)
 	}
-	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID)
+	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID, reading)
 	return rec, res, err
 }
 
