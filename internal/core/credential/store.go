@@ -189,6 +189,21 @@ func Where(home, name string) (string, error) {
 	return "", nil
 }
 
+// EnvPointer is the environment variable name's external home points at, ""
+// when name lives anywhere else or nowhere. It reads the index and never a
+// value: a caller that hands the credential to a program hands it under the
+// variable the person keeps it in.
+func EnvPointer(home, name string) (string, error) {
+	if home == "" {
+		return "", nil
+	}
+	idx, err := readIndex(home)
+	if err != nil {
+		return "", err
+	}
+	return idx[name].Env, nil
+}
+
 // Set stores a credential under name in the chosen home: the one write every
 // setup goes through (the walkthrough, Walk, is its only caller outside this
 // package's tests). It refuses, before writing a value or an index entry and

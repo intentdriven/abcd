@@ -234,3 +234,31 @@ func TestSetMachineNamesAnUnsafeLockRatherThanContention(t *testing.T) {
 		}
 	}
 }
+
+// TestEnvPointerNamesTheVariableAlone: the variable a credential's external
+// home points at, "" for every other home and for a name nothing holds, and a
+// refusal where the index cannot be read safely.
+func TestEnvPointerNamesTheVariableAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("WORK_LLM_KEY", secretValue)
+	if _, err := Set(home, "pointed", Choice{Home: HomeExternal, Pointer: Pointer{Env: "WORK_LLM_KEY"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Set(home, "kept", Choice{Home: HomeABCD, Value: secretValue}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"pointed": "WORK_LLM_KEY", "kept": "", "nobody": ""} {
+		if got, err := EnvPointer(home, name); err != nil || got != want {
+			t.Errorf("EnvPointer(%s) = %q, %v, want %q", name, got, err, want)
+		}
+	}
+	if got, err := EnvPointer("", "pointed"); err != nil || got != "" {
+		t.Errorf("with no home: %q, %v", got, err)
+	}
+	if err := os.Chmod(abcdhome.Path(home, IndexFileName), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnvPointer(home, "pointed"); err == nil {
+		t.Error("an index others can read is refused")
+	}
+}
