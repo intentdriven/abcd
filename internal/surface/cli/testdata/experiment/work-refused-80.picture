@@ -1,0 +1,19 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       «blue»…
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «red»✗ tick at least one issue or intent
+
+  «bold»Which should it build?
+  «yellow»› «plain»○ «yellow»itd-2612130913387452  The handover store                  «grey»small
+    ○ itd-2612141519352628  A lane's time budget                «grey»medium
+    ○ itd-2612141519367751  The bundled rules have almost no…   «grey»large
+    ○ itd-2612141519373071  The drive's wording                 «grey»size not known
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

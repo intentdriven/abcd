@@ -72,14 +72,22 @@ ready is not listed. Work the lab cannot take, and a model that cannot be a
 builder, is drawn grey with the reason the lab would give, and cannot be chosen.
 Work is chosen by hand.
 
+ESC goes back to the question before, and at the first one leaves. Every answer,
+tick and cursor row is as the person left it, and only what rests on a changed
+answer goes: building another kind of work drops the work it does not cover. An
+answer that breaks a question's rule, such as no work or one model, draws the rule
+in red above the question and loses nothing. In a narrow window a long value is
+broken under its own row and never cut, and where there is no colour or no Unicode
+the marks are plain text.
+
 The last screen shows the plan: the tries, the most time they take, the cost, the
 repository's own check with the fact that it runs each try's code as the person's
 account and not in a sandbox, and that account. The lab is made, and the plan
 checked in it, before the screen is drawn, so what is shown is what starts; a plan
 that changed since, as when the person's configuration did, is refused. One key
-starts it. Every other way out before the run is recorded clears the lab away: a
-question left with ESC (exit 0), an interrupt (exit 130), a termination, a closed
-terminal, or a start refused after the yes (exit 2).
+starts it. Every other way out before the run is recorded clears the lab away: ESC
+to the question before, an interrupt (exit 130), a termination, a closed terminal,
+or a start refused after the yes (exit 2).
 
 ## The run
 

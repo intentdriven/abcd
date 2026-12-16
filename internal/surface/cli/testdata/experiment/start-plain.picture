@@ -1,0 +1,18 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       Manual
+  ├─ Work       2 picked
+  ├─ Builders   2 builders
+  ├─ Tries      1 each
+  ├─ Time       60 min each
+  └─ Start      …
+
+  Start the experiment?
+  ├─ Tries     4
+  ├─ Time      ~4 h (at most)
+  ├─ Cost      ~$0.30 (estimated)
+  ├─ Check     make test (runs each try's code as you, not in a sandbox)
+  └─ Account   the-account
+
+  ESC back   y start

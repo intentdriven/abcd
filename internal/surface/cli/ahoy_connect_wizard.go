@@ -277,6 +277,14 @@ func stepTree(f summary.Frame, cols int, command string, steps []stepRow) []stri
 		}
 		val := termsafe.Sanitize(s.value)
 		row := pad(s.label, 10) + " "
+		// What stands beside the values keeps one column. A row with nothing
+		// there is not cut or wrapped in a narrow window for the blanks to it.
+		cell := func(val string) (value, gap string) {
+			if s.source == "" && textwidth.Columns("  "+br+" "+row)+25 >= cols {
+				return val, ""
+			}
+			return pad(val, 24), " "
+		}
 		if room := cols - 1 - textwidth.Columns("  "+br+" "+row); room > 0 && textwidth.Columns(val) > room {
 			// A value wider than the window (a long address) is broken by
 			// character onto rows of its own, never cut: the end of a host
@@ -289,12 +297,14 @@ func stepTree(f summary.Frame, cols int, command string, steps []stepRow) []stri
 			if val == "" {
 				val = more
 			}
-			out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row)+paintBlue(m, pad(val, 24))+" "+m.Paint(term.RoleHint, s.source))
+			value, gap := cell(val)
+			out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row)+paintBlue(m, value)+gap+m.Paint(term.RoleHint, s.source))
 			continue
 		case val == "":
 			val = dot
 		}
-		out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row+pad(val, 24)+" "+s.source))
+		value, gap := cell(val)
+		out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row+value+gap+s.source))
 	}
 	return append(out, "")
 }

@@ -88,9 +88,8 @@ type experimentScreens struct {
 	scored bool
 	work   []experiment.WorkRow
 	models []matrix.ModelOffer
-	// answer is each step's answer so far, the values chosen on its list;
-	// a step not answered has none.
-	answer map[string][]string
+	// answer is each step's answer so far.
+	answer map[string]stepAnswer
 	// said is every note already printed.
 	said map[string]bool
 
@@ -99,6 +98,15 @@ type experimentScreens struct {
 	// session's own goroutine.
 	mu        sync.Mutex
 	unstarted *experiment.Prepared
+}
+
+// stepAnswer is one step as the person last left it: the values chosen and the
+// row the cursor was on, kept when ESC goes back, and whether the step was
+// answered, since ticks made before ESC are no answer yet.
+type stepAnswer struct {
+	chosen []string
+	at     string
+	given  bool
 }
 
 // startExperiment asks the questions and runs what they come to.
@@ -124,7 +132,7 @@ func startExperiment(cmd *cobra.Command, root string) error {
 	if !ok {
 		return experimentNotStarted(errors.New("no keys can be read from standard input"))
 	}
-	x := &experimentScreens{cmd: cmd, in: in, ctx: ctx, answer: map[string][]string{}, said: map[string]bool{},
+	x := &experimentScreens{cmd: cmd, in: in, ctx: ctx, answer: map[string]stepAnswer{}, said: map[string]bool{},
 		host: experiment.Host{RepoRoot: root, Home: home, Executable: exe, Version: core.Version, Cores: runtime.NumCPU()}}
 	return x.conduct()
 }
@@ -150,7 +158,7 @@ func (x *experimentScreens) conduct() error {
 	return err
 }
 
-// errExperimentLeft is ESC with no question to go back to.
+// errExperimentLeft is ESC at the first question.
 var errExperimentLeft = errors.New("left before anything was started")
 
 // questions asks the steps and starts on the last one's yes.
@@ -165,15 +173,23 @@ func (x *experimentScreens) questions() error {
 		return experimentNotStarted(err)
 	}
 	x.scored = check != nil
-	for _, step := range experimentSteps {
-		err := x.ask(step)
+	for i := 0; i < len(experimentSteps); {
+		err := x.ask(experimentSteps[i])
 		switch {
 		case errors.Is(err, ask.ErrInterrupted):
 			return err
 		case errors.Is(err, ask.ErrBack):
-			return errExperimentLeft
+			// The plan shown is of the answers as they were.
+			if cerr := x.clear(); cerr != nil {
+				return experimentNotStarted(cerr)
+			}
+			if i--; i < 0 {
+				return errExperimentLeft
+			}
 		case err != nil:
 			return experimentNotStarted(err)
+		default:
+			i++
 		}
 	}
 	return x.start()
@@ -207,8 +223,8 @@ func (x *experimentScreens) held() *experiment.Prepared {
 
 // shown is step's answer as the tree draws it, "" until it is answered.
 func (x *experimentScreens) shown(step string) string {
-	a := x.answer[step]
-	if len(a) == 0 {
+	a := x.answer[step].chosen
+	if !x.answer[step].given || len(a) == 0 {
 		return ""
 	}
 	switch step {
@@ -251,16 +267,38 @@ func (x *experimentScreens) terminal(step string) ask.Terminal {
 	return ask.Terminal{In: x.in, Out: out, Getenv: os.Getenv, Mode: f.Mode, ASCII: f.ASCII, Above: x.tree(step)}
 }
 
-// list asks step on l and keeps what was chosen.
+// list asks step on l, as the person last left it, and keeps how they leave it
+// now: answered, or with ESC.
 func (x *experimentScreens) list(step string, l ask.List) error {
-	l.Chosen = x.answer[step]
-	chosen, _, err := x.terminal(step).PutList(l)
-	if err != nil {
-		return err
+	was := x.answer[step]
+	l.Chosen = was.chosen
+	if was.at != "" {
+		l.At = was.at
 	}
-	x.answer[step] = chosen
-	return nil
+	chosen, at, err := x.terminal(step).PutList(l)
+	if err == nil || errors.Is(err, ask.ErrBack) {
+		x.keep(step, stepAnswer{chosen: chosen, at: at, given: was.given || err == nil})
+	}
+	return err
 }
+
+// keep records step's answer and drops what rested on the one before: the work
+// chosen that is no longer built. Every other answer stands.
+func (x *experimentScreens) keep(step string, a stepAnswer) {
+	x.answer[step] = a
+	if step != expBuild || !a.given {
+		return
+	}
+	covered := x.offered(experiment.Build(a.chosen[0]))
+	w := x.answer[expWork]
+	w.chosen = slices.DeleteFunc(slices.Clone(w.chosen), func(id string) bool {
+		return !slices.ContainsFunc(covered, func(r experiment.WorkRow) bool { return r.ID == id })
+	})
+	x.answer[expWork] = w
+}
+
+// first is the one value chosen at step, a pick-one that was answered.
+func (x *experimentScreens) first(step string) string { return x.answer[step].chosen[0] }
 
 // wait shows the tree, step still to be answered, while do finds out what its
 // question needs; the question is drawn where it stood.
@@ -350,8 +388,8 @@ func (x *experimentScreens) shortTitle(title string) string {
 // ask asks one step and keeps its answer.
 func (x *experimentScreens) ask(step string) error {
 	build := experiment.BuildIntents
-	if a := x.answer[expBuild]; len(a) > 0 {
-		build = experiment.Build(a[0])
+	if x.answer[expBuild].given {
+		build = experiment.Build(x.first(expBuild))
 	}
 	switch step {
 	case expBuild:
@@ -434,14 +472,14 @@ func atLeast(n int, rule string) func([]string) string {
 
 // answers is what the steps come to.
 func (x *experimentScreens) answers() (experiment.Answers, error) {
-	a := experiment.Answers{Build: experiment.Build(x.answer[expBuild][0]), Pick: experiment.PickManual, Commit: x.commit}
+	a := experiment.Answers{Build: experiment.Build(x.first(expBuild)), Pick: experiment.PickManual, Commit: x.commit}
 	for _, w := range x.work {
-		if slices.Contains(x.answer[expWork], w.ID) {
+		if slices.Contains(x.answer[expWork].chosen, w.ID) {
 			a.Work = append(a.Work, w.Item)
 		}
 	}
 	for _, m := range x.models {
-		if slices.Contains(x.answer[expBuilders], m.Model) {
+		if slices.Contains(x.answer[expBuilders].chosen, m.Model) {
 			b, err := experiment.ChosenModel(m, matrix.RoleBuilder)
 			if err != nil {
 				return a, err
@@ -450,12 +488,12 @@ func (x *experimentScreens) answers() (experiment.Answers, error) {
 		}
 	}
 	for _, c := range tryCounts {
-		if c.label == x.answer[expTries][0] {
+		if c.label == x.first(expTries) {
 			a.Tries = c.tries
 		}
 	}
 	for _, l := range tryLimits {
-		if l.label == x.answer[expTime][0] {
+		if l.label == x.first(expTime) {
 			a.LimitMinutes = l.minutes
 		}
 	}
@@ -483,7 +521,7 @@ func (x *experimentScreens) askStart(step string) error {
 	if err := t.PutPlan("Start the experiment?", planRows(x.held()), "start"); err != nil {
 		return err
 	}
-	x.answer[step] = []string{"y"}
+	x.answer[step] = stepAnswer{chosen: []string{"y"}, given: true}
 	return nil
 }
 

@@ -62,8 +62,9 @@ which models build each, how many tries, and how long each may run. The last
 screen shows how many tries that comes to, the most time and money they take,
 which account they run as and the repository's own check, which runs each try's
 code as the person and not in a sandbox. Only `y` there starts anything. ESC
-leaves at any question and Ctrl-C does too, and the lab made for the last screen
-is cleared away.
+goes back to the question before, with every answer kept, and at the first one
+leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away on
+every way out of it.
 
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.

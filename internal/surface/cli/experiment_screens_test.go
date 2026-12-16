@@ -321,7 +321,7 @@ func (s *experimentSession) exitsWith(code int) {
 
 // screen is the window as a person sees it, which takes no escape but the
 // drawing's own and no line break that does not return to the margin. A run's
-// id, which no two runs share, is drawn as one of its length.
+// id and the minutes it took, which no two runs share, are drawn as one run's.
 func (s *experimentSession) screen() *vttest.Terminal {
 	s.t.Helper()
 	return experimentReplay(s.t, s.pty.Settled(s.t, 60*time.Millisecond), s.cols, s.rows)
@@ -331,6 +331,7 @@ func experimentReplay(t *testing.T, out string, cols, rows int) *vttest.Terminal
 	t.Helper()
 	out = strings.ReplaceAll(out, enterReadyMarker, "")
 	out = regexp.MustCompile(`mx-[0-9]{12}-[0-9a-f]{4}`).ReplaceAllString(out, "mx-261216120000-0000")
+	out = regexp.MustCompile(`took [0-9]+ min`).ReplaceAllString(out, "took 1 min")
 	for i := range out {
 		if out[i] == '\n' && (i == 0 || out[i-1] != '\r') {
 			t.Errorf("a line break does not return to the margin: %q", out[max(0, i-30):i+1])
@@ -520,8 +521,8 @@ func trialsPassed(t *testing.T, run string) int {
 }
 
 // On the Start screen a key that is neither y nor a way out writes nothing and
-// starts nothing, ESC leaves with exit 0, and each way out before the run is
-// recorded clears away the lab the plan was made in: ESC, Ctrl-C, a
+// starts nothing, and each way out before the run is recorded clears away the
+// lab the plan was made in: ESC, which goes to the question before, Ctrl-C, a
 // termination, the terminal closed, and a yes to a plan that changed while it
 // was shown.
 func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
@@ -541,11 +542,10 @@ func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
 			t.Errorf("a key that is not y recorded %v", runs)
 		}
 		s.presses(typeEsc)
-		s.exitsWith(0)
-		if rows := s.screen().Rows(); !slices.Equal(rows, []string{"  nothing was started"}) {
-			t.Errorf("what is left on the screen is %q", rows)
-		}
+		s.asks(asksTime)
 		w.nothingLeft(t, 1)
+		s.presses(typeCtrlC)
+		s.exitsWith(130)
 	})
 	t.Run("Ctrl-C", func(t *testing.T) {
 		w := newExperimentWorld(t)
@@ -712,6 +712,6 @@ func TestAnItemsTitleIsDrawnMasked(t *testing.T) {
 	if !strings.Contains(out, "Red ?[31mherring") {
 		t.Errorf("the masked title is not on the Work screen: %q", out)
 	}
-	s.presses(typeEsc)
-	s.exitsWith(0)
+	s.presses(typeCtrlC)
+	s.exitsWith(130)
 }
