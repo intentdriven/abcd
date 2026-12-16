@@ -3,11 +3,13 @@
 package gitutil_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -41,21 +43,21 @@ func TestEveryWorkingTreeAboveADirectoryIsNamed(t *testing.T) {
 
 	accountHomeIs(t, plain, nil)
 	want := []string{inner, outer}
-	if got := gitutil.WorkingTreesAround(sub); !slices.Equal(got, want) {
+	if got := treesAround(t, sub); !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(subdirectory) = %q, want %q", got, want)
 	}
-	if got := gitutil.WorkingTreesAround(link); !slices.Equal(got, want) {
+	if got := treesAround(t, link); !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(link to the subdirectory) = %q, want %q", got, want)
 	}
-	if got := gitutil.WorkingTreesAround(plain); len(got) != 0 {
+	if got := treesAround(t, plain); len(got) != 0 {
 		t.Errorf("WorkingTreesAround(a directory in no working tree) = %q, want none", got)
 	}
-	if got := gitutil.WorkingTreesAround(""); len(got) != 0 {
+	if got := treesAround(t, ""); len(got) != 0 {
 		t.Errorf("WorkingTreesAround(\"\") = %q, want none", got)
 	}
 
 	accountHomeIs(t, outer, nil)
-	if got := gitutil.WorkingTreesAround(sub); !slices.Equal(got, []string{inner}) {
+	if got := treesAround(t, sub); !slices.Equal(got, []string{inner}) {
 		t.Errorf("WorkingTreesAround with the outer tree as the account home = %q, want only %q", got, inner)
 	}
 }
@@ -94,10 +96,10 @@ func TestALinkedWorktreesMainCheckoutIsNamed(t *testing.T) {
 	write(filepath.Join(submodule, ".git"), "gitdir: "+module+"\n")
 
 	accountHomeIs(t, filepath.Join(base, "nobody"), nil)
-	if got, want := gitutil.WorkingTreesAround(sub), []string{wt, main}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, sub), []string{wt, main}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(inside a linked worktree) = %q, want %q", got, want)
 	}
-	if got, want := gitutil.WorkingTreesAround(submodule), []string{submodule}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, submodule), []string{submodule}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(a submodule's tree) = %q, want %q", got, want)
 	}
 	// A relative gitdir is read against the worktree.
@@ -106,12 +108,12 @@ func TestALinkedWorktreesMainCheckoutIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(filepath.Join(wt, ".git"), "gitdir: "+rel+"\n")
-	if got, want := gitutil.WorkingTreesAround(sub), []string{wt, main}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, sub), []string{wt, main}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(a relative gitdir) = %q, want %q", got, want)
 	}
 
 	accountHomeIs(t, main, nil)
-	if got, want := gitutil.WorkingTreesAround(sub), []string{wt}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, sub), []string{wt}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround with the main checkout as the account home = %q, want %q", got, want)
 	}
 }
@@ -158,10 +160,10 @@ func TestEveryLinkedWorktreeOfTheRepositoryIsNamed(t *testing.T) {
 	write(filepath.Join(common, "worktrees", "odd", "gitdir"), base+"\n")
 
 	accountHomeIs(t, filepath.Join(base, "nobody"), nil)
-	if got, want := gitutil.WorkingTreesAround(sub), []string{a, main, b}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, sub), []string{a, main, b}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(inside linked worktree a) = %q, want %q", got, want)
 	}
-	if got, want := gitutil.WorkingTreesAround(main), []string{main, a, b}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, main), []string{main, a, b}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(the main checkout) = %q, want %q", got, want)
 	}
 
@@ -174,12 +176,57 @@ func TestEveryLinkedWorktreeOfTheRepositoryIsNamed(t *testing.T) {
 		write(filepath.Join(admin, "commondir"), "../..\n")
 		write(filepath.Join(admin, "gitdir"), filepath.Join(dir, ".git")+"\n")
 	}
-	if got, want := gitutil.WorkingTreesAround(c), []string{c, d}; !slices.Equal(got, want) {
+	if got, want := treesAround(t, c), []string{c, d}; !slices.Equal(got, want) {
 		t.Errorf("WorkingTreesAround(a bare repository's worktree) = %q, want %q", got, want)
 	}
 
 	accountHomeIs(t, main, nil)
-	if got := gitutil.WorkingTreesAround(main); len(got) != 0 {
+	if got := treesAround(t, main); len(got) != 0 {
 		t.Errorf("WorkingTreesAround(the main checkout as the account home) = %q, want none", got)
 	}
+}
+
+// TestTheTreesAroundAHeldLaneAreAnError: what a held lane's .git file leads to
+// is the agent's to write, and a .git file that cannot be read may name it, so
+// the repository's other trees are not told there and none are given: a bound
+// made of them would be short without a word. From the main checkout, whose
+// own record names them, every tree is named throughout.
+func TestTheTreesAroundAHeldLaneAreAnError(t *testing.T) {
+	repo, lane, below := laneRepo(t)
+	accountHomeIs(t, filepath.Join(t.TempDir(), "nobody"), nil)
+	_, restore := gittest.HoldLane(t, lane)
+	for _, dir := range []string{lane, below} {
+		if got, err := gitutil.WorkingTreesAround(dir); !errors.Is(err, gitutil.ErrLaneHeld) || len(got) != 0 {
+			t.Errorf("held: %q, %v; want the held lane's own error and no tree", got, err)
+		}
+	}
+	real, err := filepath.EvalSymlinks(lane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := treesAround(t, repo.Root()); !slices.Contains(got, repo.Root()) || !slices.Contains(got, real) && !slices.Contains(got, lane) {
+		t.Errorf("the main checkout: %q, want it and the lane", got)
+	}
+	restore()
+	if got := treesAround(t, below); len(got) < 2 {
+		t.Errorf("after the launch: %q, want the lane and the main checkout", got)
+	}
+	if os.Getuid() == 0 {
+		return
+	}
+	if err := os.Chmod(filepath.Join(lane, ".git"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := gitutil.WorkingTreesAround(below); !errors.Is(err, gitutil.ErrGitFileUnread) || len(got) != 0 {
+		t.Errorf("unread: %q, %v; want the unread file's own error and no tree", got, err)
+	}
+}
+
+func treesAround(t *testing.T, dir string) []string {
+	t.Helper()
+	trees, err := gitutil.WorkingTreesAround(dir)
+	if err != nil {
+		t.Fatalf("WorkingTreesAround(%q): %v", dir, err)
+	}
+	return trees
 }

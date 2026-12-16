@@ -568,6 +568,12 @@ func makePreflight(out io.Writer) func(dir string) error {
 			return refuse("the repository has no preflight gate that mints a receipt (its make file declares no preflight target), so land pushes nothing",
 				"add a preflight target that mints "+ReceiptsRelDir+"/<commit> on a clean tree, or push the branch yourself")
 		}
+		// The preflight's gates run git in dir. Looked at first: from a held
+		// lane no make could be judged either.
+		dir, err := gitutil.HeldLane(dir)
+		if err != nil {
+			return fmt.Errorf("make preflight was not run: %w", err)
+		}
 		bin, err := tools.LookPath("make", dir)
 		if errors.Is(err, tools.ErrInsideWorkingTree) {
 			return refuse("the make PATH finds is never run: "+tools.ErrInsideWorkingTree.Error(),
@@ -575,11 +581,6 @@ func makePreflight(out io.Writer) func(dir string) error {
 		}
 		if err != nil {
 			return refuse("make is not installed, and the preflight runs through it", "install make, then run abcd land again; nothing was pushed")
-		}
-		// The preflight's gates run git in dir.
-		dir, err = gitutil.HeldLane(dir)
-		if err != nil {
-			return fmt.Errorf("make preflight was not run: %w", err)
 		}
 		// The preflight leads its own process group, so the bound, or an
 		// interrupt at the terminal (which a group of its own does not

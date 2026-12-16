@@ -82,7 +82,13 @@ type Refusal struct {
 	// typed but one judged beside it, as Go's gofmt is beside go; "" for the
 	// one typed.
 	Beside string
+	// Cause is why the path could not be examined, where the trees around a
+	// guard are what could not be told; nil otherwise.
+	Cause error
 }
+
+// Unwrap is Cause.
+func (r *Refusal) Unwrap() error { return r.Cause }
 
 func (r *Refusal) Error() string {
 	switch r.Kind {
@@ -102,6 +108,9 @@ func (r *Refusal) Error() string {
 		return fmt.Sprintf("%q is owned by an account other than this one or root, which chooses what runs", r.Path)
 	case NotRegular:
 		return fmt.Sprintf("%q is not a regular file", r.Path)
+	}
+	if r.Cause != nil {
+		return fmt.Sprintf("%q could not be examined: %v", r.Path, r.Cause)
 	}
 	return fmt.Sprintf("%q could not be examined", r.Path)
 }
@@ -162,8 +171,8 @@ func (r Rule) Admit(p string) (string, error) {
 			return "", &Refusal{Kind: Writable, Path: c}
 		}
 	}
-	if c := r.within(filepath.Clean(p), resolved, r.ReachedThrough); c != "" {
-		return "", &Refusal{Kind: Inside, Path: c}
+	if c := r.within(filepath.Clean(p), resolved, r.ReachedThrough); c != nil {
+		return "", c
 	}
 	// The route is walked as the system walks it (tools.Walk), and the
 	// location of every link on it is held to the guards, as is the file it
@@ -188,8 +197,8 @@ func (r Rule) Admit(p string) (string, error) {
 			onRoute = append(append(onRoute, rt.Real), rt.Links...)
 		}
 	}
-	if c := r.within(onRoute...); c != "" {
-		return "", &Refusal{Kind: Inside, Path: c}
+	if c := r.within(onRoute...); c != nil {
+		return "", c
 	}
 	return resolved, nil
 }
@@ -241,8 +250,8 @@ func (r Rule) Judge(name, p string) (Verdict, error) {
 	if err != nil {
 		return Verdict{}, err
 	}
-	if c := r.within(append(append(slices.Clone(chain), route.Real), route.Links...)...); c != "" {
-		return Verdict{}, &Refusal{Kind: Inside, Path: c}
+	if c := r.within(append(append(slices.Clone(chain), route.Real), route.Links...)...); c != nil {
+		return Verdict{}, c
 	}
 	// Whoever can write a directory a name on the route is looked up in
 	// chooses what that name is, so every directory above each step as
@@ -381,26 +390,33 @@ func held(p string, fi os.FileInfo) bool {
 	return err == nil && (uid == uint32(os.Getuid()) || uid == 0)
 }
 
-// within is the first of paths that lies within a guard, as written or at the
-// guard's real location (tools.GuardForms, the reading a route is in), ""
-// for none.
-func (r Rule) within(paths ...string) string {
+// within is the refusal of the first of paths that lies within a guard, as
+// written or at the guard's real location (tools.GuardForms, the reading a
+// route is in), nil for none.
+//
+// A guard whose trees cannot be told, as around a lane a fenced launch holds,
+// is an Unexaminable refusal of the first path: it may lie in one of them.
+func (r Rule) within(paths ...string) *Refusal {
 	var guards []string
 	for _, g := range r.Guards {
 		if g == "" {
 			continue
 		}
-		guards = append(guards, tools.GuardForms(g)...)
+		forms, err := tools.GuardForms(g)
+		if err != nil {
+			return &Refusal{Kind: Unexaminable, Path: paths[0], Cause: err}
+		}
+		guards = append(guards, forms...)
 	}
 	fold := fsutil.CaseFoldingFS()
 	for _, g := range guards {
 		for _, c := range paths {
 			if c != "" && fsutil.PathWithin(c, g, fold) {
-				return c
+				return &Refusal{Kind: Inside, Path: c}
 			}
 		}
 	}
-	return ""
+	return nil
 }
 
 // writable reports whether group or other can write what fi describes,

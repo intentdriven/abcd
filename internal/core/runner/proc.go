@@ -167,6 +167,9 @@ func (l launcher) admit(runner, name string, repos ...string) (string, error) {
 		return "", failAt(ErrRefused, runner, ReasonAbsent, "%s resolves inside the repository the role runs in or the checkout it belongs to; "+
 			"a program there is repository content and is never run", name)
 	}
+	if refused.Cause != nil {
+		return "", failAt(ErrRefused, runner, ReasonAbsent, "%s could not be examined before it is run: %v", name, refused.Cause)
+	}
 	return "", failAt(ErrRefused, runner, ReasonAbsent, "%s could not be examined before it is run", name)
 }
 
