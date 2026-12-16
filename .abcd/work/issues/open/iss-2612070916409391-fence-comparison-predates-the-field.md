@@ -14,3 +14,5 @@ decision_needed: "On a Linux host that restricts unprivileged user namespaces, i
 ---
 
 The fence spec's comparison of fences predates the field: it weighs nono without its host list or its advisories, names neither cplt nor the microVM tools one by one, and leaves open how a Landlock fence behaves on a Linux host that restricts unprivileged user namespaces.
+
+2026-12-16: the comparison is refreshed for nono, its advisories, its network default and the score of the re-run, and the choice is recorded in dcn-2612160420522891. It stays open for its question about a Linux host that restricts user namespaces, since nothing was run on Linux, and for the tools the first lab's table names one by one: that table is kept on another account and was not read.

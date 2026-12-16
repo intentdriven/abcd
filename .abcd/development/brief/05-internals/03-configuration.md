@@ -522,8 +522,8 @@ rather than skipped:
   `OPENCODE_DB`, `OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`,
   `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `NEON_AI_GATEWAY_BASE_URL` or
   `OPENCODE_REPO_CLONE_GITHUB_BASE_URL`: opencode is
-  started with none of them set, so a role runs under the configuration in
-  the person's home alone ([`02-adapters.md`](02-adapters.md)).
+  started with none of the person's set, so a role runs under the configuration
+  in their home and one abcd writes for the run ([`02-adapters.md`](02-adapters.md)).
 - **A local model's server is named by the person alone**
   (spc-2610161949559050 step 12). `runner.local_servers.<provider>/<model>`
   holds `command`, the absolute, clean path of the program that serves that

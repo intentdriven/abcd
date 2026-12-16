@@ -17,6 +17,7 @@ it runs in the process, touching no network.
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `held` | — | shipped |
 
 Bare, the verb adds up the launches of the session the command runs under: how
 many, by how they ended, the money spent per key, the estimate, the tokens and
@@ -26,6 +27,37 @@ ended, the session or run that asked for it, its work, billing route, model and
 figures, and the JSON carries that listing whichever form is asked. With no session to name
 and no scope given it says so in one line when nothing is on record, and refuses at
 exit 2 when launches are, as it does for two scopes at once.
+
+The sub-verb for held calls is the detection half of iss-2612011407194598
+(dcn-2612141233545122), and reads a host session's transcripts rather than the
+ledger. It names each sub-agent's foreground shell call, edit, write or
+notebook edit with no result for longer than the host's default ten-minute shell
+limit allows (twelve minutes by default, never under eleven; a machine that
+raises the host's limit raises the threshold to match), which can only be
+waiting on a person: the agent's transcript, the call's id, the age, the start
+and the command or file, clipped and made terminal-safe
+(`internal/core/heldcall`). A call queued behind another of its turn, of any
+tool, starts when that one ends. The agent tool and a server's tools can run
+long and are never held, so a stall behind one of them, such as a server call or
+a web fetch itself waiting on a person, is silent; every hold on record was a
+shell call, and reporting the long-running tools would wake a watch on agents
+still working. It reads the sub-agents folder of the session folder it is named,
+each transcript from its last 64 MiB; one untouched for a day, since a held
+agent writes nothing, is read from its last 64 KiB and further back, within the
+same 64 MiB, until the read holds the start of the turn of its first unanswered
+call, because a held write carries its whole content on one line, or, with
+every call in it answered, the end of a turn, because a turn's read-only shell
+calls run side by side and can be answered out of order. It follows no
+link and lists at most fifty holds. A call already reported is named back by its
+id as printed, in which every character but letters, digits and four marks is
+shown as an underscore. It refuses at exit 2 when no session folder is named, since a verb
+cannot learn a session's transcript path; only the hooks are handed one. It
+exits 1 when a call is held, as the other finding verbs do, and 0 when none is.
+Watching, it reads again every two minutes by default and exits on the first
+hold the caller has not named as already reported, so a session running it in
+the background is woken, and re-armed, is not woken again by the same call. It
+signals no agent. A drive needs no watch: its lanes run the host in print mode,
+where a permission question goes to abcd's guard or is refused.
 
 ## The record
 
@@ -72,7 +104,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd agents`
 
-Sub-verbs: none.
+Sub-verbs: `abcd agents held`.
 
 | Flag | Type |
 |---|---|
@@ -80,5 +112,17 @@ Sub-verbs: none.
 | `--list` | bool |
 | `--run` | string |
 | `--session` | string |
+
+### `abcd agents held`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--after` | duration |
+| `--poll` | duration |
+| `--session-dir` | string |
+| `--skip` | stringArray |
+| `--watch` | bool |
 
 <!-- surface-appendix:end -->

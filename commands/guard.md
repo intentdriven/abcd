@@ -803,7 +803,8 @@ command string the guard can read (`prompt-input-unread`) or whose command
 holds a NUL byte, which no shell passes on as written (`command-holds-nul`). A role whose contract grants no shell keeps its launch
 as it was, with every prompt refused unasked. The opencode runner has no
 per-launch prompt answerer, so its launches keep the permissions opencode's own
-configuration sets. A script the line runs is read for the registry's hazards
+configuration sets, beside access to the folders their own brief and receipt
+sit in. A script the line runs is read for the registry's hazards
 as everywhere, but the checks above read the line itself, not the script's own
 writes, and a command that writes into a directory (`tar -x`, `unzip -d`,
 `cp -r`) is judged by that directory and, for the writers the protected-path
@@ -2297,9 +2298,13 @@ whose title and body name an issue id (`iss-N`) without a `Resolves: iss-N` or
 rule CI's issue-resolution gate applies to the pull request (RS004), read from
 both halves together, since a title has no room for a trailer. Neither check
 judges a body the line does not fix or the guard could not read, and the mention
-check judges nothing when any of the pull request's text is hidden from it (a
-variable title, a body on standard input): the hidden part may hold the
-declaration. A pull request's body holding an HTML comment outside a fenced
+check judges nothing when a body is hidden from it (a variable body, a body on
+standard input): the hidden part may hold the declaration. A title hidden from
+it (a variable, a command substitution) beside a body it read whole turns the
+block into a **warn** under the same code, naming each undeclared id and the
+`Refs:` or `Resolves:` line to add, and the command runs: a title is one line,
+so it is unlikely to be the declaration, but it is not known not to be. Of
+two titles on one command the check reads the last, the one gh posts. A pull request's body holding an HTML comment outside a fenced
 block is a **warn** (`forge-text-comment`), naming its line: the rendered page
 hides it, and every gate reads it whole.
 
