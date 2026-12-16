@@ -226,11 +226,16 @@ func TestNoReadingStartsBeforeTheLastMeteredTryIsIn(t *testing.T) {
 	var mu sync.Mutex
 	ended := map[string]int{}
 	metered := false
+	early := make(chan struct{}, 1)
 	l := testLauncher(r, home, m, nil)
 	l.configure = building(t, r, m, rec, func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
 		mu.Lock()
 		if !metered {
 			t.Error("a copy is read while a metered try is still to be made")
+			select {
+			case early <- struct{}{}:
+			default:
+			}
 		}
 		mu.Unlock()
 		return c.dispatch(ctx, req, check)
@@ -242,8 +247,12 @@ func TestNoReadingStartsBeforeTheLastMeteredTryIsIn(t *testing.T) {
 			n := ended["feature-a"]
 			mu.Unlock()
 			if n == 3 {
-				// Every try of feature-a is made: its review would be asked now.
-				time.Sleep(300 * time.Millisecond)
+				// Every try of feature-a is made: once scored, its review would
+				// be drawn and asked.
+				select {
+				case <-early:
+				case <-time.After(4 * time.Second):
+				}
 				break
 			}
 		}
