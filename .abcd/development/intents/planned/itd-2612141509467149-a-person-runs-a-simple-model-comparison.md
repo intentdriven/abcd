@@ -138,7 +138,7 @@ The Start screen of a run of two intents with four local builders, three tries e
 - `d` opens a details screen for the row under the cursor, under the same header and tree, headed by the row's label in bold. It shows a connected tree, labels grey and values plain, columns aligned across rows:
   - Run: the id plain, then the date and time grey.
   - Work: each item's short title plain, then its id grey.
-  - Builders, and Reviewer.
+  - Builders, and Reviewer, which reads `no reviews` for a run made without them.
   - Settings: one row per model, its thinking level plain, then the other recorded settings grey, for example `Opus 5.5   thinking high` then grey `temperature 1.0 · seed not available`, or `Ornith-1.0-35B   thinking on` then grey `temperature 0.6 · top-p 0.95 · seed 1214 · 4-bit`. Where a row would not fit the terminal, the grey part goes on a line of its own.
   - Tries: `3 tries each` plain, then grey `up to 90 min`.
   - Results: per builder, passed of tried (`6/6`) coloured as above, then grey `(median 18 min)`.
@@ -153,7 +153,8 @@ Every try records the settings it ran with, wherever the route reports or accept
 
 - The chosen experiment supplies the work, which is fixed and not asked again, and the commit it was built from, so the new tries start where the earlier ones did.
 - The reviewer is kept, not asked: the Reviewer step is skipped and its tree row shows the earlier reviewer with a grey `(as before)`, so results stay comparable.
-- The Reviewer step is asked only when the earlier reviewer is no longer available. It then shows a red `✗ <model> is no longer available` line above the question, and nothing is preselected.
+- An earlier run made without reviews has no reviewer to keep: the Reviewer step is asked where one can run now, with nothing preselected, and where none can the row reads `no reviews` as for a new run.
+- Otherwise the Reviewer step is asked only when the earlier reviewer is no longer available. It then shows a red `✗ <model> is no longer available` line above the question, and nothing is preselected.
 - Builders, Thinking, Tries and Time are still shown, filled in from the earlier run (tree values, cursor and ticks), so ENTER through them repeats it exactly and any one can be changed. No grey line names where a prefilled answer came from.
 
 ### Endings
@@ -186,7 +187,7 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 
 - `Combine N models` is drawn grey with its reason, because the lab runs one local model at a time.
 - The note on `60 min` no longer says what today's local tries took, and the note on `90 min` no longer says it is the longest the lab allows: no valid run has measured a local try, and the lab allows longer.
-- The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`.
+- The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`. It does not count the time a paid builder waits while a reviewer that reports its cost only at its end holds what is left of the cap.
 - A row that cannot be chosen is drawn grey with its reason and passed over. The approved screens had no such row; it is used for `Combine N models`, for `Issues` and `Both`, for a model or a metric that cannot run here, and for an earlier run that cannot be repeated.
 - The Start plan gains a `Check` row. This is the technical facilitator's addition to an approved screen, made so that nobody says yes to running model-written code without seeing the command; the product thinker has not seen it.
 - Coming back to a stopped run shows the Start plan again and waits for `y`.
