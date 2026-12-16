@@ -145,7 +145,9 @@ func checkStarts(repoRoot, commit, program string) error {
 	if !ok {
 		return fmt.Errorf("the program %q is outside the repository", clip(program))
 	}
-	out, err := reviewGit(context.Background(), repoRoot, maxCommandWord+128, "ls-tree", "-z", "--full-tree", commit, "--", p)
+	// The word is a path and never one of git's patterns: the copy's export is
+	// asked for it as it stands.
+	out, err := reviewGit(context.Background(), repoRoot, maxCommandWord+128, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", p)
 	if err != nil {
 		return fmt.Errorf("the program %q cannot be looked up in the commit: %w", clip(program), err)
 	}

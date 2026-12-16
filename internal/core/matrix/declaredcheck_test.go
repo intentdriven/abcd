@@ -504,6 +504,9 @@ func TestAnExperimentsCheckThatCannotRunIsRefusedByName(t *testing.T) {
 		"no such file":              `["./scripts/none.sh"]`,
 		"a file that cannot run":    `["./README.md"]`,
 		"a program outside the try": `["../check.sh"]`,
+		// Each names scripts/check.sh to a git that reads it as a pattern.
+		"git's word for the top":      `[":/scripts/check.sh"]`,
+		"git's long word for the top": `[":(top)scripts/check.sh"]`,
 	} {
 		r := experimentCheckRepo(t, `{"experiment":{"check":`+value+`}}`)
 		if got, err := ExperimentCheck(r.Root(), ""); err == nil || !strings.Contains(err.Error(), "experiment.check") || !strings.Contains(err.Error(), ".abcd/config.json") {
