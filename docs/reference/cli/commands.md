@@ -5577,7 +5577,10 @@ cell route the runner rung or this machine's runner configuration refuses, a
 cell on a runner that names no model, a model its provider does not list, an
 OpenRouter or local cell with no pin, a metered cell with no spending cap, a
 local cell with no load cap or one at or above the cores, and an approval that
-is not the plan's digest. A halted lab exits 1.
+is not the plan's digest. So is any lab an experiment minted for its own run,
+here and in rerun, launch, copy's hand-back and review: its runs keep limits
+these verbs do not, so mint a lab of your own at its commit; report still
+reads it. A halted lab exits 1.
 
 **Flags:**
 
@@ -5942,8 +5945,10 @@ pin, unmodified; it is the same binary the first passing preflight pinned,
 since the work binary is never rebuilt; and bin/abcd-test, when present, is a
 separate file. The group holds a lab of abcd's own repository: its root
 commit is abcd's, or the pin carries cmd/abcd/main.go. For any other
-repository no bin/abcd can be built from the snapshot, so each binary check
-passes marked not applicable (n/a, and not_applicable in --json), saying why.
+repository no bin/abcd can be built from the snapshot, and a lab an experiment
+minted for its own run is driven by the abcd the person runs, whatever
+repository it studies: in both, each binary check passes marked not applicable
+(n/a, and not_applicable in --json), saying why.
 
 A failed check halts the lab naming it: exit 1, the refusal recorded as a
 gate finding. A preflight that passes lifts that halt.
@@ -5965,7 +5970,9 @@ input, argv, exit, stdout and stderr, empty, and record.md naming the
 artefact observed (the work binary's vintage and sha256, when there is one).
 The verb runs nothing: the probe's command is run by whoever runs the lab, with
 its output redirected into the scaffold. A probe is recorded once and never
-overwritten; a re-run is a new probe. Refused on a halted lab.
+overwritten; a re-run is a new probe. Refused on a halted lab, and in a lab an
+experiment minted for its own run (exit 2): that lab can be read, and work by
+hand goes in a lab of your own, minted at the same commit.
 
 **Example:**
 

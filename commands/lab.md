@@ -23,7 +23,9 @@ Pick the sub-verb from the user's input; with none, list the labs:
 ```
 
 The payload's `labs` each carry `id`, `pin`, `question`, `created`, `home`
-(tilde form), `probes` and `halted` (the gates holding the lab halted). An
+(tilde form), `probes` and `halted` (the gates holding the lab halted).
+`discarded`, when there are any, is the labs experiments minted and never
+started: each was cleared away, and no verb opens it. An
 absent store is an empty list and is not created. In a terminal, bare `abcd
 lab` counts the labs by what moves each on, and
 `abcd lab --list` lists each lab's id, probe count, question and halting
@@ -55,7 +57,10 @@ group (`binary.work`, `binary.pinned`, `binary.test`), each with `ok` and
 lab of abcd's own repository only — its root commit is abcd's, or the pin
 commit carries `cmd/abcd/main.go`: in any other repository no `bin/abcd` can be built
 from the snapshot, so each binary check passes with `not_applicable` true and a
-`detail` saying why — tell the user it was judged not applicable,
+`detail` saying why. The same holds in a lab an experiment minted for its own run
+(`driver` is `experiment` in the listing), abcd's own repository included: the
+abcd the person runs drives it, and each run records that binary's sha256. Tell
+the user a check was judged not applicable,
 never that it passed on its merits. On any failure `passed` is false,
 the exit is 1, and `finding` names the gate finding the halt recorded. Tell the
 user which checks failed and why. **Do not adapt around a failed check** — no
@@ -72,7 +77,11 @@ It scaffolds `state/probes/<probe-name>/` — `input`, `argv`, `exit`, `stdout`,
 `stderr` and `record.md` naming the artefact observed. The verb runs nothing:
 run the probe's command yourself and redirect its output into those files as
 `fill` shows. A halted lab refuses (exit 1); a probe already recorded is refused
-(exit 2) — a re-run is a new probe.
+(exit 2) — a re-run is a new probe. A lab an experiment minted is refused too
+(exit 2): nothing is recorded or run there by hand, here or through `lab matrix`
+(its plan, its approval, `rerun`, `launch`, `copy`'s hand-back and `review`).
+It can still be read: the listing, `lab matrix report` and a copy's hand-off. To
+work by hand at its commit, mint a lab with the `--pin` the refusal gives.
 
 **Sweep** the lab's retractions:
 

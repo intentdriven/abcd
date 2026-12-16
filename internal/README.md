@@ -181,8 +181,9 @@ plugin surface, and a future MCP server share one engine.
 - **`core/experiment/`** — the model comparison a person starts from one command
   (itd-2612141509467149): the answers its screens ask for as one plain value,
   checked, written as a `core/matrix` declaration, planned in a lab minted for
-  it (`lab.MintExperiment`), and on the digest the person said yes to recorded
-  and launched, with the tries, the time ceiling and the cost reckoned for the
+  it (`lab.MintExperiment`), which refuses hand work and is discarded where the
+  experiment is not started (`lab.DiscardExperiment`), and on the digest the
+  person said yes to recorded and launched, with the tries, the time ceiling and the cost reckoned for the
   Start screen. No front door calls it yet, so it exports no name.
 - **`core/sweep/`** — one sweep over everything a repository leaves lying
   around (itd-2610222214476887): its worktrees, local branches, merged branches
