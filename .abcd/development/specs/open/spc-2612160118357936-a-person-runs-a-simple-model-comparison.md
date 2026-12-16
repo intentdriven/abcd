@@ -207,12 +207,12 @@ command: gone, since the command is the start.
 20. The Repeat path
    - builds: the list of earlier runs across the repository's labs, newest first, those made by the lab's own verbs included; the earlier run's work, commit, hidden tests where it kept them, reviewer, builders, tries and limit as the starting answers; the Reviewer step skipped, asked with its red line when that model is gone, or asked with nothing preselected when the earlier run had no reviews and one can run now; an earlier run whose commit this checkout no longer has drawn grey with the reason
    - packages: internal/surface/cli, internal/core/experiment, internal/core/matrix
-   - tests: ENTER through every prefilled step records the same declaration; another builder changes only the builders; a second run at one commit starts; a missing reviewer, builder or commit; an earlier run without reviews, where a reviewer can run now and where none can, its details reading `no reviews`; a run recorded before this spec; an earlier run's text holding an escape sequence is drawn masked in the list; stored pictures
+   - tests: ENTER through every prefilled step records the same declaration; another builder changes only the builders; a second run at one commit starts; a missing reviewer, builder or commit; an earlier run without reviews, where a reviewer can run now and where none can; a run recorded before this spec; an earlier run's text holding an escape sequence is drawn masked in the list; stored pictures
    - needs: 12, 14
 21. An earlier run's details
    - builds: the details screen on `d`: run, work, builders, reviewer, tries, results and metrics, its columns aligned across rows; ESC back to the same row of the list
    - packages: internal/surface/cli, internal/core/experiment
-   - tests: the details of a run with all readings, with some and with none, which reads not recorded; a run with tries that never ran; a run's text holding control characters is drawn masked; stored pictures, one at 40 columns
+   - tests: the details of a run with all readings, with some and with none, which reads not recorded; a run made without reviews, whose Reviewer row reads `no reviews`; a run with tries that never ran; a run's text holding control characters is drawn masked; stored pictures, one at 40 columns
    - needs: 15, 17, 20
 22. A thinking level reaches each model
    - builds: the levels each route accepts, held in one table with the page of primary documentation each rests on, checked again when the step is built; the level carried into every copy's request and the reviewer's, and passed by each runner that can pass it
