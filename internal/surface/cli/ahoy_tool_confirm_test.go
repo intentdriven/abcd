@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/tools"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 )
 
 func gitleaksExplained() tools.Explanation {
@@ -26,7 +26,7 @@ func TestToolConfirmAsksOnlyAtATerminal(t *testing.T) {
 	e := gitleaksExplained()
 
 	var w bytes.Buffer
-	piped := &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w}
+	piped := &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w}
 	ans := toolConfirm(piped, nil, false, &w)(e)
 	if ans.Yes {
 		t.Fatal("a piped y installed a tool")
@@ -36,7 +36,7 @@ func TestToolConfirmAsksOnlyAtATerminal(t *testing.T) {
 	}
 
 	w.Reset()
-	tty := &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w, tty: true}
+	tty := &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w, tty: true}
 	ans = toolConfirm(tty, nil, false, &w)(e)
 	if !ans.Yes {
 		t.Fatalf("a y typed at a terminal was not a yes: %+v", ans)
@@ -49,7 +49,7 @@ func TestToolConfirmAsksOnlyAtATerminal(t *testing.T) {
 	}
 
 	w.Reset()
-	tty = &stdinPrompter{r: bufio.NewReader(strings.NewReader("\n")), w: &w, tty: true}
+	tty = &stdinPrompter{r: ask.NewLines(strings.NewReader("\n")), w: &w, tty: true}
 	if ans = toolConfirm(tty, nil, false, &w)(e); ans.Yes {
 		t.Fatal("a bare Enter at a terminal was a yes; the default is no")
 	}
@@ -60,11 +60,11 @@ func TestToolConfirmAsksOnlyAtATerminal(t *testing.T) {
 func TestToolConfirmNamedAndYes(t *testing.T) {
 	e := gitleaksExplained()
 	var w bytes.Buffer
-	tty := &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w, tty: true}
+	tty := &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w, tty: true}
 
 	// Off a terminal, and with nothing typed, the named tool is still a yes:
 	// the flag is the answer.
-	piped := &stdinPrompter{r: bufio.NewReader(strings.NewReader("")), w: &w}
+	piped := &stdinPrompter{r: ask.NewLines(strings.NewReader("")), w: &w}
 	if ans := toolConfirm(piped, map[string]bool{"gitleaks": true}, false, &w)(e); !ans.Yes {
 		t.Fatalf("a tool named with --install-tool was not a yes: %+v", ans)
 	}

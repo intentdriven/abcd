@@ -297,7 +297,8 @@ again on the way forward. An answer changed after going back clears what
 rested on it: a new kind of service asks again for where it is, where the key
 lives and the model; a new key home asks again for the key; a new name asks
 again for the key; a new address asks again for the key and the model. Keys typed ahead are dropped as
-each question appears, and ENTER is ignored for its first 300 ms, so
+each question appears, and for its first 300 ms ENTER is ignored, or every key
+but ESC and Ctrl-C at a question of a few answers with none to type, so
 a burst of ENTERs answers one question. A verification refused for its model
 asks for another model, and a key refused at the model list or at the
 verification asks for the key again, every other answer kept, the service's
@@ -1277,6 +1278,39 @@ anything, in this order:
 5. **One line each** (`setup_brief.go`). Every question is drawn on its one
    line with its answers' labels; `?` draws the whole question and asks again
    (`ask.ErrExplain`). The answers file setup writes keeps the whole question.
+   The commit-checks question says in its own line that the checks come from
+   this repository, and keeps its material on that form: the hooks git would
+   run, now or added later, read from the top of the working tree by the names
+   git documents, three named and the rest counted, those that run outside a
+   commit or a push (a checkout, a merge, a change of a ref or the index) named
+   first, with the folder's other programs counted and never named, so it fits
+   its rows whatever the folder holds. `?` lists every hook; asked on a line,
+   where there is no `?`, the same list is written above the question. An approval's list starts on no, the plan's on cancel and a
+   file's retirement on decide later (`question.Question.Default`), so Enter
+   alone approves nothing. Every drawn question of a few options is read as an
+   approval unless its builder names it a plain choice
+   (`question.Question.Choice`): at an approval letters narrow nothing and draw
+   a note, and the highlight moves only by the keys that move it or to the
+   answer whose number is typed, so what ENTER takes is always the one shown; `?` explains whatever is typed.
+   At a plain choice letters narrow the answers to those whose label starts with
+   them, decide later among them, and only where none does to those that hold
+   them; a long list and one with a typed part are searched anywhere in a name.
+
+   Every confirm at a terminal, here and at the other verbs, is asked through
+   `internal/surface/cli/ask`: the drawn list, `ask.Lines` for an answer typed
+   on a line, `ask.ConfirmKey` for one key. Each drops the input waiting when
+   the question appears, declines with a line saying so where that input cannot
+   be dropped, and takes the end of input as a no. The drawn list, the one key
+   and the drive's start (`ask.KeyGate`) also ignore a key inside the question's
+   first 300 ms and keys that arrive together, and the first two say so; ESC on
+   its own and Ctrl-C always act. A plain choice takes arrow keys that arrive
+   together, and a long list or a typed answer, which are searched and pasted
+   into, hold back ENTER alone. No caller switches this on. A piped stream is read as it comes, a
+   line an answer. `TestEveryTerminalReadIsListed` names each function under
+   `internal/` and `cmd/` that asks a yes or no, reads the terminal itself or
+   calls one that does, each in the front door that hands its input to another
+   package, and each question named a plain choice, and `confirmSites` puts each
+   confirm on a pseudo-terminal.
 6. **The report** (`setup_report.go`): done, one line per change with where;
    needs you, a numbered checklist of exact steps, each with why; next, one
    step. A change the person approved that then failed (a tool or abcd
@@ -1328,7 +1362,7 @@ approvals had before they listed anything.
 | `oracle-routing` | the offer of abcd's proposed model-tier routing table (itd-2609170822093401): the machine's `~/.abcd.noindex/oracle-routing.json`, then, as a separate question, the repository's `.abcd/config/oracle-routing.json` | the proposal said in counts (how many agents, how many at each tier, their fan-out bounds), naming no agent so the question fits, and each file written only on its own answered consent, the machine one owner-only; never under the approve-everything flag, and reported as optional work it skipped; a decline records nothing, so the next install offers again; uninstall leaves both files |
 | `drain-rule` | the offer of the repository's drain eligibility record (ruling BX2, itd-82): abcd's strict baseline as an accepted decision record carrying the four `drain_` fields, minted through the decision store's seam | the rule stated in one question and the record written only on a consent answered at a terminal; never under the approve-everything flag and never off a terminal, where neither its category nor the offer is asked (so a piped answer stream keeps its order), and reported as optional work it skipped; a decline records nothing, so the next install offers again; raised only while no accepted record states the rule, so a record stating it badly is never offered a second; only ever the baseline, never a loosened rule |
 | `conventions-file` | an agent tool's own conventions file at the repository root, read in place of `AGENTS.md` (itd-2610030814013772): `CLAUDE.md` and `.claude/CLAUDE.md` for Claude Code, `GEMINI.md` for Gemini CLI at its default settings, `.rules`, `.cursorrules` and `.github/copilot-instructions.md` for Zed, each classified with one guarded read inside the project and never through a link, and named as it is spelt on disk | a file holding the owner's words (or one that cannot be read whole) is never edited, moved, merged or removed and raises the warning `conventions.owner_file`, which install reports in `warnings`, printed first; a file that only repeats `AGENTS.md` (a link the system resolves to the root `AGENTS.md`, or, before there is one, a link whose target names it; that link's target saved as text, an exact copy, a lone `@AGENTS.md` line, or one blank once abcd's block is stripped; a dangling link's target, a saved target or an import counts only in its plain spelling, `AGENTS.md` or `../AGENTS.md`, never one stepping into a folder and back) raises the optional `conventions.retire_offered`, asked after the drain rule as one question per file (`retire`, `keep`, `later`, the default) and only at a terminal, as the drain rule is; on `retire` the file is classified again and removed from the working tree only if it still repeats, else left and named, and the removal takes the entry it checked, in its folder held open, so a folder swapped for a link cannot carry it elsewhere; keep and later record nothing, so the next install asks again |
-| `hooks-path` | pointing git at the committed hooks in this clone (`banlist.hooks_unarmed`, iss-2610241134315056): abcd's guard is committed and no hooks path is set at any scope | its own question at a terminal, never an approval: a yes sets `core.hooksPath` to `.githooks` in the clone's `.git/config` and reads it back; off a terminal, under the approve-everything flag or on a no, the report lists the command, and the install is never reported clean while the hooks it committed do not run; a hooks path set outside the clone, or a local one naming another directory, is never replaced |
+| `hooks-path` | pointing git at the committed hooks in this clone (`banlist.hooks_unarmed`, iss-2610241134315056): abcd's guard is committed and no hooks path is set at any scope | its own question at a terminal, never an approval, saying the checks come from this repository and naming the hooks: a yes sets `core.hooksPath` to `.githooks` in the clone's `.git/config` and reads it back; off a terminal, under the approve-everything flag or on a no, the report lists the command, and the install is never reported clean while the hooks it committed do not run; a hooks path set outside the clone, or a local one naming another directory, is never replaced |
 | `shell-path` | the `PATH` line in the person's shell settings (`path.shell_settings_offered`, itd-2610240919030303) | its own question at a terminal, never an approval (*Setup asks before it puts abcd's folder on the `PATH`*, above); off a terminal or under the approve-everything flag it is not asked and is reported under optional work it skipped |
 | `sessions` | the live brief session question, raised as the optional `sessions.offered` while `sessions.live` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after the README pair, only of a person at a terminal, in a run without the approve-everything flag, only once `.abcd/config.json` exists, and only in a run that asks nothing about the person's own account (the download, the shell settings, the status line, the commit identity), which holds it for the next run; the install flag that answers it does so in any run; every other run reports it under optional work it skipped |
 | `readme` | the README question (itd-2610031348087517), raised as the optional `readme.offered` while `readme.parts` is absent from `.abcd/config.json` | never asked as a category: the question pair is the consent, asked after `stepMarker` and before the status-line offer, only of a person at a terminal, in a run without the approve-everything flag, and only once `.abcd/config.json` exists; every other run reports the gap under optional work it skipped and names the install flag that answers the pair, which it does in any run; the chosen parts are written into `README.md` on every setup run (below) |

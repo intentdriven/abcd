@@ -48,6 +48,17 @@ func (f *checkingUpdater) Apply(_, tag string, _ io.Writer) (update.Report, erro
 // It returns stdout, stderr and the exit code.
 func runUpdateAtTerminal(t *testing.T, fake *checkingUpdater, answer string) (string, string, int) {
 	t.Helper()
+	updateAtTerminal(t, fake)
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"update"}, strings.NewReader(answer), &stdout, &stderr)
+	return stdout.String(), stderr.String(), code
+}
+
+// updateAtTerminal is runUpdateAtTerminal's machine: an installed binary, the
+// release client fake stands in for, and every stream passing the terminal
+// check.
+func updateAtTerminal(t *testing.T, fake *checkingUpdater) {
+	t.Helper()
 	home := t.TempDir()
 	binDir := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
@@ -67,9 +78,6 @@ func runUpdateAtTerminal(t *testing.T, fake *checkingUpdater, answer string) (st
 	orig := newUpdater
 	newUpdater = func() updater { return fake }
 	t.Cleanup(func() { newUpdater = orig })
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"update"}, strings.NewReader(answer), &stdout, &stderr)
-	return stdout.String(), stderr.String(), code
 }
 
 // TestUpdateAlreadyCurrentAsksNothing: with the installed binary already the

@@ -19,12 +19,13 @@ package ahoy
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -43,8 +44,9 @@ const HooksElsewhereGapID = "banlist.hooks_path_elsewhere"
 // committed hooks, which the report lists when the question is not answered.
 const ArmHooksCommand = "git config --local core.hooksPath " + guardHooksDirRelPath
 
-// armHooksAsk is the question the offer ends on.
-const armHooksAsk = "Run the commit checks: set core.hooksPath to " + guardHooksDirRelPath + " in .git/config?"
+// armHooksAsk is the question the offer ends on. Whose hooks they are is said
+// here, on the line every form of the question ends with.
+const armHooksAsk = "Run the commit checks that come from this repository: set core.hooksPath to " + guardHooksDirRelPath + " in .git/config?"
 
 // localHooksPathUnset reports whether this clone's own config sets no
 // core.hooksPath. known is false when git did not answer (not a repository,
@@ -194,15 +196,80 @@ func (a *applyCtx) stepArmHooks() {
 	a.changes = append(a.changes, "switched on the commit checks: core.hooksPath = "+guardHooksDirRelPath+" in this clone's .git/config")
 }
 
-// armHooksQuestion is what the person consents to: which hooks start
-// running, what stops running, how to undo it, and the question.
+// armHooksNamed and ownHooksNamed are how many of the hooks a yes runs, and of
+// those it skips, the question names; the rest are counted there and listed by
+// ArmHooksInFull, so the question fits its rows whatever the folders hold.
+const armHooksNamed, ownHooksNamed = 3, 1
+
+// armHooksQuestion is what the person consents to: which hooks start running,
+// what else is in their folder, what stops running, how to undo it, and whose
+// hooks they are in the question itself.
 func armHooksQuestion(cwd string) string {
-	text := "git does not run the hooks committed in " + guardHooksDirRelPath + " here: core.hooksPath is not set. " +
-		"Setting it runs them instead of .git/hooks"
-	if own := ownGitHooks(cwd); len(own) > 0 {
-		text += " (" + strings.Join(own, ", ") + " there stop running)"
+	theirs, others := hooksIn(filepath.Join(hooksTop(cwd), guardHooksDirRelPath))
+	return armHooksText(theirs, others, ownGitHooks(cwd))
+}
+
+// armHooksText is the question over the hooks a yes runs, the count of other
+// programs beside them, and the hooks it skips.
+func armHooksText(theirs []string, others int, own []string) string {
+	text := "A yes lets git run the hooks in " + guardHooksDirRelPath + ", any added or changed later too: " + named(theirs, armHooksNamed)
+	if others > 0 {
+		text += ", beside " + countOf(others, "program")
+	}
+	text += ". It skips .git/hooks"
+	if len(own) > 0 {
+		text += " (" + named(own, ownHooksNamed) + ")"
 	}
 	return text + "; `git config --local --unset core.hooksPath` undoes it.\n" + armHooksAsk
+}
+
+// ArmHooksInFull is the list behind the question with the id id, or nil for
+// any other: every hook a yes lets git run, and every one it then skips.
+func ArmHooksInFull(id, cwd string) []question.Block {
+	if id != HooksArmGapID {
+		return nil
+	}
+	theirs, _ := hooksIn(filepath.Join(hooksTop(cwd), guardHooksDirRelPath))
+	var blocks []question.Block
+	for _, l := range []struct {
+		lead  string
+		names []string
+	}{{"From this repository, a yes lets git run:", theirs}, {"Git then skips, from .git/hooks:", ownGitHooks(cwd)}} {
+		if len(l.names) > 0 {
+			blocks = append(blocks, question.Block{Kind: question.KindParagraph, Text: l.lead},
+				question.Block{Kind: question.KindList, Items: l.names})
+		}
+	}
+	return blocks
+}
+
+// named is the first most of names and how many more there are.
+func named(names []string, most int) string {
+	switch {
+	case len(names) == 0:
+		return "none yet"
+	case len(names) > most:
+		return strings.Join(names[:most], ", ") + fmt.Sprintf(" and %d more", len(names)-most)
+	}
+	return strings.Join(names, ", ")
+}
+
+// countOf is "1 thing" or "n things".
+func countOf(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
+}
+
+// hooksTop is the folder git resolves a relative core.hooksPath from: the top
+// of the working tree cwd is in (a linked worktree's own), which is cwd itself
+// wherever git does not answer.
+func hooksTop(cwd string) string {
+	if top, err := gitutil.Toplevel(cwd); err == nil && top != "" {
+		return top
+	}
+	return cwd
 }
 
 // isArmHooksQuestion reports whether text is the commit-checks offer.
@@ -211,31 +278,63 @@ func isArmHooksQuestion(text string) bool {
 	return ask == armHooksAsk
 }
 
-// ownGitHooks names the hooks in this clone's .git/hooks that git runs now,
-// the samples git ships left out.
+// ownGitHooks names the hooks in this clone's .git/hooks that git runs now.
 func ownGitHooks(cwd string) []string {
 	dir, err := gitCommonDir(cwd)
 	if err != nil {
 		return nil
 	}
-	return hookNames(filepath.Join(dir, "hooks"))
+	names, _ := hooksIn(filepath.Join(dir, "hooks"))
+	return names
 }
 
-// hookNames is the executable regular files in dir, sorted.
-func hookNames(dir string) []string {
+// gitHooks are the hooks git documents (githooks(5)), in the order the question
+// names them: those that run outside a commit or a push first (a checkout, a
+// merge or pull, a change of a ref or the index, then the rest), since a person
+// asked about commit checks expects the others, and last those a commit or a
+// push runs. git starts a file in its hooks folder by one of these names and no
+// other.
+var gitHooks = []string{
+	"post-checkout", "post-merge", "reference-transaction", "post-index-change",
+	"post-rewrite", "pre-rebase", "pre-auto-gc", "fsmonitor-watchman",
+	"applypatch-msg", "pre-applypatch", "post-applypatch", "sendemail-validate",
+	"push-to-checkout", "pre-receive", "update", "proc-receive", "post-receive", "post-update",
+	"p4-changelist", "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit",
+	"pre-commit", "commit-msg", "pre-push", "pre-merge-commit", "prepare-commit-msg", "post-commit",
+}
+
+// hooksIn is which of gitHooks dir holds as a file git would run, in that
+// order, and how many other executable files it holds. Each hook is looked up
+// by its own name, as git does, so a link is judged by what it points at and
+// a file system's own rule on letter case holds; no name is taken from the
+// folder.
+func hooksIn(dir string) (hooks []string, others int) {
+	runs := map[string]os.FileInfo{}
+	for _, name := range gitHooks {
+		if fi, err := os.Stat(filepath.Join(dir, name)); err == nil && runnable(fi) {
+			hooks = append(hooks, name)
+			runs[name] = fi
+		}
+	}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		return hooks, 0
 	}
-	var out []string
 	for _, e := range ents {
-		if strings.HasSuffix(e.Name(), ".sample") || !e.Type().IsRegular() {
+		if runs[e.Name()] != nil {
 			continue
 		}
-		if fi, err := e.Info(); err == nil && fi.Mode().Perm()&0o111 != 0 {
-			out = append(out, e.Name())
+		fi, err := os.Stat(filepath.Join(dir, e.Name()))
+		if err != nil || !runnable(fi) {
+			continue
 		}
+		if hook := runs[strings.ToLower(e.Name())]; hook != nil && os.SameFile(hook, fi) {
+			continue // the hook itself, spelt in other letters
+		}
+		others++
 	}
-	sort.Strings(out)
-	return out
+	return hooks, others
 }
+
+// runnable reports whether git would run the file fi describes.
+func runnable(fi os.FileInfo) bool { return fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 }
