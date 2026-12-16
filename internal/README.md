@@ -184,7 +184,9 @@ plugin surface, and a future MCP server share one engine.
   it (`lab.MintExperiment`), which refuses hand work and is discarded where the
   experiment is not started (`lab.DiscardExperiment`), and on the digest the
   person said yes to recorded and launched, with the tries, the time ceiling and the cost reckoned for the
-  Start screen. No front door calls it yet, so it exports no name.
+  Start screen. No front door starts one yet, so those names are unexported;
+  `abcd experiment report` calls what it exports, which finds a run in any of
+  the repository's labs and says which kind of check scored each task.
 - **`core/sweep/`** — one sweep over everything a repository leaves lying
   around (itd-2610222214476887): its worktrees, local branches, merged branches
   on origin, reservation branches and waiting inbox reports, one row each with
