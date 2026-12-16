@@ -1,14 +1,15 @@
 ---
 id: itd-2612141509467149
 slug: a-person-runs-a-simple-model-comparison
-spec_id: null
-kind: null
+spec_id: spc-2612160118357936
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2612131718202044, itd-2610161733316518]
 severity: minor
 origin: researcher-authored
 production_mode: hand-written
+impact: additive
 ---
 
 # A person runs a simple model-comparison experiment from one command
@@ -201,12 +202,12 @@ We expect one command to be enough because every part of a comparison after the 
 
 ## Scope Conditions
 
-- One machine and one person at its terminal: the experiment holds that terminal while it runs, and an agent cannot start one.
-- The models are ones the person has already set up with abcd; this command connects none, downloads none and asks for no key.
-- Each task is an issue or intent the repository already counts as ready to build, at one commit that every try starts from; nothing a try builds is merged.
-- The repository declares a command that checks it, or the task has hidden tests from an earlier run; without either there is nothing to count as passed.
-- Local models run one at a time, on a machine where abcd can read the load without administrator rights; a metric it cannot read there is not offered.
-- A comparison across routes compares a model together with the harness that runs it; only builders on one route compare models alone.
+- One machine and one person at its terminal: the experiment holds that terminal while it runs, and an agent cannot start one. <!-- cond: cond-2612160118359320 -->
+- The models are ones the person has already set up with abcd; this command connects none, downloads none and asks for no key. <!-- cond: cond-2612160118357132 -->
+- Each task is an issue or intent the repository already counts as ready to build, at one commit that every try starts from; nothing a try builds is merged. <!-- cond: cond-2612160118358981 -->
+- The repository declares a command that checks it, or the task has hidden tests from an earlier run; without either there is nothing to count as passed. <!-- cond: cond-2612160118357689 -->
+- Local models run one at a time, on a machine where abcd can read the load without administrator rights; a metric it cannot read there is not offered. <!-- cond: cond-2612160118355805 -->
+- A comparison across routes compares a model together with the harness that runs it; only builders on one route compare models alone. <!-- cond: cond-2612160118354278 -->
 
 ## Acceptance Criteria
 
