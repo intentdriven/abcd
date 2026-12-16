@@ -1,0 +1,89 @@
+# `/abcd:experiment` — Compare Models on a Repository's Own Work
+
+`/abcd:experiment` is the front door of a model comparison: the same tasks from
+this repository, done several times by each of a few models, scored by one check
+(itd-2612141509467149, spc-2612160118357936). Reading a run back is anyone's.
+Starting one is the person's own act, because a run spends their money and their
+machine's time and runs code the models wrote. It is a person's verb, listed in
+the checks group beside the lab verb, whose labs hold its runs
+([`31-lab.md`](31-lab.md)).
+
+## Sub-verbs
+
+> _Machine-checked (`surface_coverage`, spc-27): each row records the verb's
+> adr-40 bucket (`lint` / `review` / `audit` / `gate`, or `—` for a
+> non-assessment verb) and its existence (`shipped` / `staged`). The existence
+> fact is verified against the committed command-tree snapshot in both
+> directions. The bucket cell is checked for membership of the closed adr-40
+> vocabulary only: the snapshot carries no bucket field, so a bucket that is
+> wrong but legal passes, and that cell stays a review-grain claim._
+
+| Verb | Bucket | Status |
+|---|---|---|
+| `report` | — | shipped |
+
+## The report
+
+The report finds a run by its id in any of the repository's labs, or takes the
+latest when no id is given, and writes nothing. A run's id opens with the moment
+it started, so the latest is the run started last, whether an experiment or the
+lab's own verbs started it. It prints the kind of check that decided whether each
+task's tries passed, then the lab's own report of the run, unchanged: one set of
+figures, wherever it is read. No try records its kind of check, so the kind is
+read from the run: hidden tests where the run's declaration gave the task some or
+a try holds a hidden tests' result, and not recorded otherwise.
+
+An id no lab holds, and a repository with no run, are refused with exit 2, and
+the text given is not repeated. A run in a lab a gate holds halted is refused as
+the lab's own report refuses it, with exit 1, and no earlier run is shown in its
+place. Labs that cannot be read are counted, since a later run may stand in one.
+
+## Starting is the person's act
+
+The bare command refuses, with exit 2 and nothing started, in this order:
+
+1. **An agent.** One of the agent hosts' session markers
+   (`AgentSessionMarkers`), or a variable beginning `ABCD_STAGE_`, which a run's
+   stage sets for the agent abcd launched, is in the environment. No program name
+   is read, so a renamed build, a wrapper script and a `go run` are refused alike,
+   before any question.
+2. **No terminal** on standard input or standard output.
+3. **No checkout.**
+4. **No check to score by:** the configuration committed at HEAD does not set
+   `experiment.check`, and no earlier run had hidden tests. The refusal names the
+   setting. Only the committed file is read, as everything else that decides what
+   a run may execute is.
+
+Past those it starts nothing in this version, and says so with exit 2.
+
+The shell guard refuses an agent the same act
+([`17-guard.md`](17-guard.md)): the bare command and a return to a run, through
+the registry as `abcd-experiment-start` and under other program names as
+`abcd-experiment-start-any-program`, and a write below a run's records as
+`lab-matrix-store-write`, since an experiment's runs are recorded where every lab
+run is. The report is allowed, with any word after it.
+
+Both are a filter for a cooperating agent's mistakes and no more (adr-42). An
+agent of the same account that clears the variables, or opens a pseudo-terminal
+under a name the guard does not read, is not told apart by any check a process
+can make.
+
+<!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
+
+## Appendix: the shipped surface
+
+_Generated from the command tree; a drift test fails `go test` when this appendix and the tree disagree. It lists flags and sub-verbs only. What each flag means is in the [CLI reference](../../../../docs/reference/cli/commands.md), and exit codes, output fields and behaviour are the prose's to state._
+
+### `abcd experiment`
+
+Sub-verbs: `abcd experiment report`.
+
+Flags: none.
+
+### `abcd experiment report`
+
+Sub-verbs: none.
+
+Flags: none.
+
+<!-- surface-appendix:end -->

@@ -1,0 +1,36 @@
+{
+  "format_version": 3,
+  "commands": [
+    {
+      "path": "abcd experiment",
+      "sentence": "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+      "usage": "abcd experiment [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd experiment",
+      "subcommands": [
+        "report"
+      ],
+      "next": [
+        {
+          "command": "abcd experiment report",
+          "when": "to read what the latest run found"
+        }
+      ]
+    },
+    {
+      "path": "abcd experiment report",
+      "sentence": "Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.",
+      "usage": "abcd experiment report [<run-id>] [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd experiment report mx-260901000000-0a1b",
+      "next": [
+        {
+          "command": "abcd lab --list",
+          "when": "to see the labs this repository's runs are recorded in"
+        }
+      ]
+    }
+  ]
+}
