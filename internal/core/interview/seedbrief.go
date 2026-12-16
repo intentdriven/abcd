@@ -28,10 +28,6 @@ import (
 // MaxBriefBytes caps the planning brief abcd copies for a turn.
 const MaxBriefBytes = 4 << 20
 
-// maxUnreadName caps the file name a role gives as one it could not read, as
-// the end of the interview repeats it.
-const maxUnreadName = 300
-
 // HasBrief reports whether a planning brief stands at rel, slash-separated and
 // relative to repo, by reading it as a turn does. Only a brief that is not
 // there is none; one that cannot be read for any other reason (a permission, a
@@ -146,27 +142,58 @@ func (e *BriefUnreadError) Error() string {
 // that it could not read a file it was given.
 type RoleUnreadError struct {
 	ended
-	// Path is the file as the role named it, sanitised and cut to
-	// maxUnreadName; the planning brief where the person keeps it when the
-	// role named the turn's copy.
+	// Path is the file as the seed names it, the planning brief where the
+	// person keeps it when the role named the turn's copy; "" when the role
+	// gave a name the seed does not. The error prints it in abcd's own
+	// sentence, so nothing the role wrote reaches it.
 	Path string
 }
 
 func (e *RoleUnreadError) Error() string {
+	if e.Path == "" {
+		return fmt.Sprintf("the %s interview has ended: the AI writing its questions said it could not read a file, "+
+			"and what it named is not one of the files abcd gave it. %s Run `%s` again to start the interview afresh.",
+			e.Interview, e.kept(), e.Command)
+	}
 	return fmt.Sprintf("the %s interview has ended: the AI writing its questions could not read %s, a file it was given. %s "+
-		"Check that file, then run `%s` again to start the interview afresh.", e.Interview, e.Path, e.kept(), e.Command)
+		"Check that file, then run `%s` again to start the interview afresh.", e.Interview, termsafe.SanitizeLine(e.Path), e.kept(), e.Command)
 }
 
 // roleUnread is the interview's end on turn's receipt naming said as a file
-// the role could not read.
-func (w *Written) roleUnread(said string, turn, answered int) *RoleUnreadError {
-	p := strings.TrimPrefix(strings.TrimSpace(said), filepath.Clean(w.Repo)+string(filepath.Separator))
-	if w.PlanningBrief != "" && path.Base(filepath.ToSlash(p)) == briefCopy(turn) {
-		p = w.PlanningBrief
+// the role could not read; dirRel is the run's turn directory. Only a name the
+// seed gives is taken: one of SeedFiles, or the turn's copy of the planning
+// brief by its path or its file name.
+func (w *Written) roleUnread(said, dirRel string, turn, answered int) *RoleUnreadError {
+	e := &RoleUnreadError{ended: w.ended(answered)}
+	p := w.repoPath(said)
+	if name := briefCopy(turn); w.PlanningBrief != "" && (p == name || p == path.Join(dirRel, name)) {
+		e.Path = w.PlanningBrief
+		return e
 	}
-	p = termsafe.SanitizeLine(p)
-	if len(p) > maxUnreadName {
-		p = strings.ToValidUTF8(p[:maxUnreadName], "") + "..."
+	for _, f := range w.SeedFiles {
+		if p == path.Clean(f) {
+			e.Path = path.Clean(f)
+			break
+		}
 	}
-	return &RoleUnreadError{ended: w.ended(answered), Path: p}
+	return e
+}
+
+// repoPath is said, a path a role wrote, slash-separated, cleaned and relative
+// to Repo where it is written from the root of the file system.
+func (w *Written) repoPath(said string) string {
+	p := filepath.Clean(strings.TrimSpace(said))
+	if filepath.IsAbs(p) {
+		roots := []string{filepath.Clean(w.Repo)}
+		if real, err := filepath.EvalSymlinks(w.Repo); err == nil {
+			roots = append(roots, real)
+		}
+		for _, root := range roots {
+			if rest, ok := strings.CutPrefix(p, root+string(filepath.Separator)); ok {
+				p = rest
+				break
+			}
+		}
+	}
+	return filepath.ToSlash(p)
 }

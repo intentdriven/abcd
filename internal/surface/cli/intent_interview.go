@@ -150,7 +150,8 @@ func newIntentInterviewCommand(asJSON *bool) *cobra.Command {
 					s.PlanningBrief = given
 					return json.Marshal(s)
 				},
-				Tools: planningTools, MayChange: []string{filepath.ToSlash(it.Path)},
+				SeedFiles: []string{filepath.ToSlash(it.Path), path.Dir(filepath.ToSlash(it.Path))},
+				Tools:     planningTools, MayChange: []string{filepath.ToSlash(it.Path)},
 				CheckDone: func(raw json.RawMessage) error {
 					_, err := parsePlanningOutcome(raw)
 					return err

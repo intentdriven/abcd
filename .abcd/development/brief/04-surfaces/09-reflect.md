@@ -102,7 +102,9 @@ routed it to in their own machine's configuration, once per turn: each turn's
 brief carries the seed, the asking rules and the answers so far, and the role
 returns the next question as a receipt of the shared question type, or `done`
 with the answers object, or that it could not read a file it was given, which
-ends the interview, exit 1, naming the file and keeping the answers given. abcd
+ends the interview, exit 1, naming the file and keeping the answers given; a
+name the seed does not give is never repeated, only said to be none of the files
+the role was given. abcd
 checks each question before it is drawn (sanitised first, then the structural check and the asking limits), draws it
 when stdin, stdout and stderr are all terminals, and records each answer, marked
 as answered in the Terminal, in the answers record in the local tier. A question

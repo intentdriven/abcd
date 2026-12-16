@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/interview"
+	"github.com/intentdriven/abcd/internal/core/reflect"
 	"github.com/intentdriven/abcd/internal/term"
 )
 
@@ -113,15 +115,45 @@ func TestIntentInterviewRefusesAPlanningBriefItCannotLookAt(t *testing.T) {
 	}
 }
 
-// TestIntentInterviewEndsOnABriefTheRoleCouldNotRead: a receipt saying the
-// brief was not read ends the interview, exit 1, naming the planning brief
-// where the person keeps it, with no readiness reported.
-func TestIntentInterviewEndsOnABriefTheRoleCouldNotRead(t *testing.T) {
-	routeMachine(t, interview.RolePlanningInterviewer)
-	interviewStub(t, `{"unread":"turn-1.planning-brief.md"}`)
-	briefedPlanningRepo(t)
-	stderr, err := interviewRun(t, false, term.Mono, "intent", "interview", "itd-5", "--answers", planningAnswersFile(t))
-	if exitCodeOf(err) != 1 || !strings.Contains(err.Error(), planningBriefRel) || !strings.Contains(err.Error(), "`abcd intent interview itd-5`") {
-		t.Fatalf("exit %d, err %v\n%s", exitCodeOf(err), err, stderr)
+// TestIntentInterviewEndsOnAFileTheRoleCouldNotRead: a receipt saying a file
+// the seed names was not read ends the interview, exit 1, naming it as the
+// person knows it, the planning brief where they keep it, with no readiness
+// reported. A name the seed does not give is not repeated.
+func TestIntentInterviewEndsOnAFileTheRoleCouldNotRead(t *testing.T) {
+	const record = ".abcd/development/intents/drafts/itd-5-a-draft.md"
+	for said, want := range map[string]string{
+		"turn-1.planning-brief.md": "could not read " + planningBriefRel + ",",
+		record:                     "could not read " + record + ",",
+		path.Dir(record):           "could not read " + path.Dir(record) + ",",
+		"notes/elsewhere.md":       "not one of the files abcd gave it",
+	} {
+		t.Run(said, func(t *testing.T) {
+			routeMachine(t, interview.RolePlanningInterviewer)
+			interviewStub(t, `{"unread":"`+said+`"}`)
+			briefedPlanningRepo(t)
+			stderr, err := interviewRun(t, false, term.Mono, "intent", "interview", "itd-5", "--answers", planningAnswersFile(t))
+			if exitCodeOf(err) != 1 || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "`abcd intent interview itd-5`") ||
+				strings.Contains(err.Error(), "elsewhere") {
+				t.Fatalf("exit %d, err %v\n%s", exitCodeOf(err), err, stderr)
+			}
+		})
+	}
+}
+
+// TestReflectInterviewEndsOnARecordTheRoleCouldNotRead: the records the
+// retrospective's seed lists are the files its role was given.
+func TestReflectInterviewEndsOnARecordTheRoleCouldNotRead(t *testing.T) {
+	routeMachine(t, interview.RoleReflectionComposer)
+	r := retroRepo(t)
+	seed, err := reflect.BuildSeed(r.Root(), "v0.2.0")
+	if err != nil || len(seed.Records()) == 0 {
+		t.Fatalf("the seed names %q, %v", seed.Records(), err)
+	}
+	for _, rel := range seed.Records() {
+		interviewStub(t, `{"unread":"`+rel+`"}`)
+		_, err := interviewRun(t, false, term.Mono, "reflect", "interview", "v0.2.0", "--proceed", "--answers", retroAnswersFile(t))
+		if exitCodeOf(err) != 1 || !strings.Contains(err.Error(), "could not read "+rel+",") {
+			t.Errorf("%s: exit %d, err %v", rel, exitCodeOf(err), err)
+		}
 	}
 }

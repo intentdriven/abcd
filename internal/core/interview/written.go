@@ -120,6 +120,11 @@ type Written struct {
 	// SeedWith is the seed naming the planning brief at the path it is given,
 	// relative to Repo. A PlanningBrief needs it, and Seed is then not read.
 	SeedWith func(brief string) (json.RawMessage, error)
+	// SeedFiles are the files and folders the seed names besides the turn's
+	// copy of the planning brief, slash-separated and relative to Repo. A role
+	// that says it could not read one ends the interview with that name; any
+	// other name it gives is not repeated (*RoleUnreadError).
+	SeedFiles []string
 	// Tools are the tools the role's contract grants. Write is added, since
 	// the role writes its receipt.
 	Tools []string
@@ -455,7 +460,7 @@ func (w *Written) Run(ctx context.Context) (WrittenResult, error) {
 			return end(err)
 		}
 		if got.Unread != "" {
-			return end(w.roleUnread(got.Unread, turn, len(res.Answers)))
+			return end(w.roleUnread(got.Unread, dirRel, turn, len(res.Answers)))
 		}
 		carry = carried{bound: bound.V, again: carry.again}
 		atBound := false
@@ -675,7 +680,7 @@ func (w *Written) brief(turn, asked int, seed json.RawMessage, answers []Answer,
 	fmt.Fprintf(&b, "- `{\"ask\": {\"questions\": [<question>]}}`: the next question. Give it the id \"Q%d\" (abcd numbers the questions in order across the interview).\n", asked+1)
 	b.WriteString("- `{\"done\": <outcome>}`: the interview is over. " + w.Done + "\n")
 	b.WriteString("- `{\"unread\": \"<path>\"}`: a file you were given, one the seed names, could not be read. " +
-		"Write this in place of a question, and never go on without it: abcd ends the interview and names the file to the person.\n\n")
+		"Give its path as the seed gives it. Write this in place of a question, and never go on without it: abcd ends the interview and names the file to the person.\n\n")
 	b.WriteString("A question is:\n\n" + fence + "json\n" + asJSON(sampleQuestion(asked+1)) + "\n" + fence + "\n\n")
 	b.WriteString("abcd refuses a receipt that is not exactly one of these shapes, and the interview stops. ")
 	fmt.Fprintf(&b, "A question that breaks a rule below, or an outcome abcd's check refuses, is never shown to the person: "+

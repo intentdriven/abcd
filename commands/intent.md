@@ -722,7 +722,8 @@ exit 2, before anything runs, naming it. One gone or unreadable before a later
 turn ends the interview, exit 1, with no runner started for that turn, and so
 does the role saying in its receipt that it could not read a file it was given:
 each names the file and the command to run again, and the answers already given
-are kept. Relay that message; never take the interview as done.
+are kept. A name the role gives that the seed does not is not repeated: the
+message says only that it is none of the files abcd gave it. Relay that message; never take the interview as done.
 
 A question the role writes that breaks an asking rule, or a closing summary
 abcd's check refuses, is not shown to the person: it goes back to the role in

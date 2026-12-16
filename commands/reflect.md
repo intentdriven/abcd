@@ -131,7 +131,8 @@ records each answer in the answers record in the local tier, and files the
 answers through the write above. With no route of the person's to a runner it
 refuses, exit 2, writing nothing, and names the setting. A role that says in
 its receipt that it could not read a file it was given ends the interview,
-exit 1, naming the file, with the answers already given kept. Never run it from
+exit 1, naming the file, with the answers already given kept; a name the seed
+does not give is not repeated. Never run it from
 this page in place of steps 3 and 4: in a host session the interview is yours.
 
 Off a terminal the questions are answered from an answers file by ordinal
