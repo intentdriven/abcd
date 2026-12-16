@@ -88,6 +88,13 @@ type driveSignals struct {
 	// killed.
 	stopping, killing func()
 	now               func() time.Time
+	// heard is when the handling last received a signal, by the wall clock,
+	// whatever it did with it (heardAt).
+	heard time.Time
+	// atStop, where set (atStopNow), is told of the stop now as it is made, under
+	// the lock, so its notice, said later on a goroutine of its own, says what
+	// stood at that moment.
+	atStop func()
 
 	mu sync.Mutex
 	// said is every notice still being said; waiting is set once the
@@ -163,6 +170,7 @@ func signalExit(sig os.Signal) int {
 func (s *driveSignals) signal(sig os.Signal) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.heard = time.Now()
 	s.sigExit = signalExit(sig)
 	switch {
 	case s.killed:
@@ -207,6 +215,9 @@ func (s *driveSignals) stopNowLocked(code int) {
 		return
 	}
 	s.stopped, s.stopExit = true, code
+	if s.atStop != nil {
+		s.atStop()
+	}
 	if s.stopping == nil || s.waiting {
 		close(s.stop)
 		return
@@ -254,6 +265,38 @@ func (s *driveSignals) armAfterLane(after *loop.AfterLane, tell func(string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.after, s.tell = after, tell
+}
+
+// awaitStopNotice waits, where a stop now was asked, until its notice is
+// said and the stop's channel closes, driveNoticeWait at most, as the stop
+// itself does (stopNowLocked): what the drive says of its end comes after.
+func (s *driveSignals) awaitStopNotice() {
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if !stopped {
+		return
+	}
+	select {
+	case <-s.stop:
+	case <-time.After(driveNoticeWait):
+	}
+}
+
+// heardAt is when the handling last received a signal, zero for never
+// (loop.TerminalOptions.SignalHeard): where keys are read an interrupt opens
+// the stop question and asks no stop, yet it is the person's.
+func (s *driveSignals) heardAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.heard
+}
+
+// atStopNow sets what is told of the stop now as it is made (atStop).
+func (s *driveSignals) atStopNow(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.atStop = fn
 }
 
 // attachKeys attaches the key reader's seam: from here an interrupt opens the

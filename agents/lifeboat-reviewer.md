@@ -1,7 +1,7 @@
 ---
 name: lifeboat-reviewer
 description: Audit a packed lifeboat against its source repo; return a registered verdict (SHIP / NEEDS_WORK / MAJOR_RETHINK) and findings that each cite a packed lifeboat file. Host-delegated; feeds `abcd disembark review <lifeboat-dir> <source-repo> --review-json`.
-prompt_version: 0.1.2
+prompt_version: 0.1.4
 reads_untrusted_input: true
 capability_scope:
   task_classes: [oracle_review, audit]
@@ -50,7 +50,7 @@ fabricate a manifest hash or claim a verification you did not run. Emit:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.2",
+  "prompt_version": "0.1.4",
   "verdict": "NEEDS_WORK",
   "findings": [
     {
@@ -117,5 +117,5 @@ never manufacture a path to pass the gate.
 
 A sub-agent is not handed the shell rules the session is taught, so the rules for the commands you are most likely to write are restated here. The guard refuses a command that breaks one before it runs; write it the way the rule says from the start.
 
-- Refused by the guard (rm-unguarded-variable-path): `rm` with an operand that starts with a variable that can be empty followed by `/` (`"$VAR"/…`, `$VAR/…`, `"${VAR}"/…`, `${VAR}/…`). A path that starts with a variable followed by `/` names a path from the filesystem root when the variable is empty or unset — `rm -f "$VAR"/*` becomes `rm -f /*` — and nothing on the line says which, so whoever is asked to approve it cannot tell either. Instead: Write the variable as `"${VAR:?}"/...` (`rm -f -- "${VAR:?}"/*`), which stops the shell with an error when it is empty or unset, or use a literal path.
+- Refused by the guard (rm-unguarded-variable-path): `rm` with an operand that starts with a variable that can be empty followed by `/` (`"$VAR"/…`, `$VAR/…`, `"${VAR}"/…`, `${VAR}/…`). A path that starts with a variable followed by `/` names a path from the filesystem root when the variable is empty or unset — `rm -f "$VAR"/*` becomes `rm -f /*` — and nothing on the line says which, so whoever is asked to approve it cannot tell either. Instead: Write the variable as `"${VAR:?}"/...` (`rm -f -- "${VAR:?}"/*`), which stops the shell with an error when it is empty or unset, or use a literal path. Unattended (a sub-agent, or the person away), use a literal path or the file tools: a delete of a path built from a variable is refused there.
 <!-- /generated -->

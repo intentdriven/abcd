@@ -715,11 +715,15 @@ const retiredFourthConditionSentence = "Items come back unordered and unweighted
 // The comparative definition moved PATCH alone with iss-2609022226104492: its
 // item shape asks for the declared criterion's name alone, which is what the
 // ingest matches, where it had asked for the criterion quoted whole.
+//
+// All four moved PATCH twice together with iss-2612011407194598, once for each
+// change to the guard lesson their generated block carries (the unattended
+// exception for a delete of a variable path, then its shorter wording).
 var promptVersions = map[Position]string{
-	PositionWidening:    "0.2.4",
-	PositionEntailment:  "0.1.4",
-	PositionComparative: "0.1.5",
-	PositionDetection:   "0.1.5",
+	PositionWidening:    "0.2.6",
+	PositionEntailment:  "0.1.6",
+	PositionComparative: "0.1.7",
+	PositionDetection:   "0.1.7",
 }
 
 // TestComparativeItemShapeAsksForTheCriterionNameAlone is iss-2609022226104492.

@@ -34,6 +34,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -220,6 +221,16 @@ type TerminalOptions struct {
 	// Stop is closed when a stop is asked for. The context stays live, so a
 	// call in flight finishes.
 	Stop <-chan struct{}
+	// StopAsked reports whether a stop now has been asked, from the moment it is
+	// asked: Stop closes only once the stop's notice is said, a second at most
+	// later, and a start refused in that second is the stop all the same
+	// (startStopped). Nil reads Stop alone.
+	StopAsked func() bool
+	// SignalHeard is when the drive's own signal handling last received a
+	// signal, zero for never: an interrupt where keys are read opens the stop
+	// question and asks no stop, yet it is the person's own, and a git of the
+	// start's it killed is the stop (startStopped). Nil hears none.
+	SignalHeard func() time.Time
 	// BeforeStage is called before each move and each step, so before any
 	// stage starts; an error ends the run, TerminalWall. Nil checks nothing.
 	BeforeStage func() error
@@ -378,6 +389,9 @@ type TerminalResult struct {
 	// Swept is the line of the sweep the drive ran on its own at its end
 	// (autosweep.go), "" when it ran none or it said nothing.
 	Swept string `json:"swept,omitempty"`
+	// FastForwarded is the tip a start the person stopped had fast-forwarded the
+	// checkout to before it ended, "" where it moved nothing (startStopped).
+	FastForwarded string `json:"fast_forwarded,omitempty"`
 }
 
 // terminal is one run in progress.
@@ -460,6 +474,9 @@ type terminal struct {
 	// ffBlock is the checkout's block every state the drive writes carries
 	// (noteCheckout), nil where none stands. Guarded by stateMu.
 	ffBlock *DriveCheckout
+	// startMoved is the tip the start fast-forwarded the checkout to, "" where it
+	// moved nothing, for the end of a start the person stopped to name.
+	startMoved string
 	// ffLetGo are the runs this drive let go for its fast-forward (letGoForFF), so each
 	// is said once.
 	ffLetGo []string
@@ -1552,6 +1569,11 @@ func (t *terminal) run(ctx context.Context) (TerminalResult, error) {
 		if id, err = t.startHold(); err == nil {
 			break
 		}
+		if ended := t.startStopped(ctx, err); ended != "" {
+			res := t.ended(ended)
+			res.FastForwarded = t.startMoved
+			return res, nil
+		}
 		r, ok := AsRefusal(err)
 		if !ok || !r.Contention {
 			t.leaveSharedRun()
@@ -1994,6 +2016,83 @@ func (t *terminal) boundEnded(ctx context.Context) string {
 	return ""
 }
 
+// startStopWait is how long a start whose git died of an interrupt or a
+// termination waits for the drive to record the stop that signal was: the
+// terminal's signal reaches git and abcd together, and abcd's handling records
+// the stop moments later. With no stop recorded by then, the signal was not the
+// person's, and the start is refused. A seam the tests shorten.
+var startStopWait = 2 * time.Second
+
+// startStopped is how a start that failed with err ends where the person
+// stopped it, "" where it did not (iss-2612131550010961). A start refused once
+// a stop now was asked (stopAsked) is the stop, never a refusal. A git of the
+// start's that died of an interrupt, a termination or a hang-up
+// (procgroup.Interrupted, or a refusal marked interrupted) is the stop only
+// where the drive has a stop to show for it: the terminal's signal reaches git and abcd together, so the
+// start waits startStopWait for the stop now, the stop after the lane or the
+// context's end to be recorded, or for the drive's own signal handling to
+// have heard a signal in that window (awaitStop: an interrupt where keys are
+// read opens the stop question and asks no stop, yet it is the person's own);
+// a signal with none of them behind it (a peer's kill, a program git ran
+// signalling it) is refused. Where only
+// the stop after the lane was asked, the drive ends as that stop ends it
+// before the first move; a kill is the kill. A refusal kept over a stop
+// (keptOverStop: a fast-forward that did not finish, a held setting changed
+// just before the merge) stays refused.
+func (t *terminal) startStopped(ctx context.Context, err error) string {
+	r, isRefusal := AsRefusal(err)
+	if isRefusal && r.keptOverStop {
+		return ""
+	}
+	interrupted := (isRefusal && r.interrupted) || procgroup.Interrupted(err)
+	if !t.stopAsked() && !(interrupted && t.awaitStop(ctx)) {
+		return ""
+	}
+	switch {
+	case ctx.Err() != nil:
+		return TerminalKilled
+	case !t.stopAsked() && t.endsAfterLane():
+		return TerminalAfterLane
+	}
+	return TerminalStopped
+}
+
+// stopAsked reports whether a stop now is asked: Stop has closed, or the
+// signal handling has recorded it while its notice is still said (StopAsked).
+func (t *terminal) stopAsked() bool {
+	return t.stopped() || (t.o.StopAsked != nil && t.o.StopAsked())
+}
+
+// awaitStop waits, for startStopWait at most, for a stop to show behind a
+// signal that killed the start's git: a stop now, a stop after the lane
+// standing, or the context's end. It reports whether one did.
+func (t *terminal) awaitStop(ctx context.Context) bool {
+	shown := func() bool {
+		if ctx.Err() != nil || t.stopAsked() {
+			return true
+		}
+		if a := t.o.AfterLane; a != nil {
+			if _, ok := a.Asked(); ok {
+				return true
+			}
+		}
+		if h := t.o.SignalHeard; h != nil {
+			if at := h(); !at.IsZero() && time.Since(at) <= startStopWait {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.Now().Add(startStopWait)
+	for !shown() {
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return true
+}
+
 // startHold is one try at what the drive holds as it starts
 // (spc-2611251808377435, step 4), in order: it reads the hold
 // (readRemoteIdentity); asks origin once for its default branch's tip,
@@ -2037,6 +2136,9 @@ func (t *terminal) startHold() (*remoteIdentity, error) {
 		if err := rebaseParked(t.repoRoot, st, from); err != nil {
 			t.say("%s", parkedNotRebasedLine(t.repoRoot, err))
 		}
+	}
+	if moved != "" {
+		t.startMoved = moved
 	}
 	// A run the drive holds keeps the configuration it recorded when it
 	// began, so where a hooks file was brought up to origin's tip since (a
@@ -2129,6 +2231,7 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if r, ok := AsRefusal(held); ok {
 			named := *r
 			named.Reason = "the drive cannot start: before it fast-forwarded the checkout, " + r.Reason
+			named.keptOverStop = true
 			return nil, ffHold{}, "", &named
 		}
 		return nil, ffHold{}, "", held
@@ -2139,9 +2242,13 @@ func (t *terminal) startFastForward(id *remoteIdentity, st startTip) (*remoteIde
 		if errors.As(err, &stopped) && len(stopped.Paths) > 0 {
 			named += " (" + termsafe.Sanitize(strings.Join(nameChanges(t.repoRoot, stopped.Paths), ", ")) + ")"
 		}
-		return nil, ffHold{}, "", refuse(StageDrain, "", "",
+		// A stop that cut the merge short leaves the checkout part-way all
+		// the same, so this refusal stands over the stop (startStopped).
+		r := refuse(StageDrain, "", "",
 			"the drive cannot start: its fast-forward of the checkout to "+Remote+"'s tip "+st.tip[:12]+" did not finish: "+named,
 			"look at the checkout as git leaves it (`git status`) and settle it, then start the drive again; nothing else was made")
+		r.keptOverStop = true
+		return nil, ffHold{}, "", r
 	}
 	t.noteCheckout(st.branch, st.tip, res)
 	switch res.Outcome {

@@ -951,9 +951,22 @@ branch, and the last lines name the run, the lane and `abcd drain --drive`, whic
 the run over and resumes it, because that terminal's person is the one who stopped it.
 A stop now is said before anything it brings, the stop waiting on its notice for a
 second at most: before the drive's first move, one line (`stopping; press Ctrl-C again
-to quit now`), and the end below it says nothing started; after it, two short lines
+to quit now`), or, in the middle of a step the drive finishes first, two short lines
+naming it (`stopping once it finishes the live check`, then `press Ctrl-C again to quit
+now`), and the end below it says nothing started; after it, two short lines
 (`stopping after each agent's call; the end says what is kept`, then `press Ctrl-C again
-to quit now`).
+to quit now`). A start the person stops ends stopped, never refused, and records its
+end as stopped: where the interrupt reaches a git the start runs and git dies of it, or
+the start is refused once the stop now is asked, the drive ends on the stop alone, and
+where the start had already fast-forwarded the checkout, the end names the tip it moved
+to. An interrupt, a termination or a hang-up the drive itself received counts as the
+stop even where keys are read and Ctrl-C only opened the stop question. A git killed by
+a signal with no stop behind it (none asked or received within two seconds) is refused,
+naming the signal. A fast-forward of the checkout that the stop cut short, or a held
+setting found changed just before it, stays refused, since the person settles it first.
+On a drive going on after a release, a stop asked or a signal the drive received during
+such a start is the stop all the same: the start is not tried again and nothing goes
+back on its own; where an update moved the drive, the refusal says how to go back.
 Where the stop cannot be applied to a run, such as one whose file states another version
 and that the drive could not claim, the drive releases nothing of it: the run keeps its
 reservation, left to lapse at its lease unless a live driver renews it (where only some

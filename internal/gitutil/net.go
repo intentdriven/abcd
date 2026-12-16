@@ -399,7 +399,10 @@ func runHookedAs(parent context.Context, dir string, network, narrow bool, stdin
 		if len(out) > NetOutputCap {
 			out = out[:NetOutputCap]
 		}
-		return out, fmt.Errorf("%s: %v (%s)", what, err, msg)
+		// git's own exit is wrapped, so a caller reads how it ended (its
+		// status, or the signal that killed it) from the type (ExitCode,
+		// procgroup.Interrupted), never from these words.
+		return out, fmt.Errorf("%s: %w (%s)", what, err, msg)
 	}
 	if stdout.Len() > NetOutputCap {
 		return "", &OutputCapError{What: what, Cap: NetOutputCap}
