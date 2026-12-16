@@ -383,6 +383,10 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   model, its allowlist alone deciding under adr-2609300107513982
   (itd-2609081951381895).
   <https://openrouter.ai/docs>
+- **llama.cpp (ggml-org)** — the running counts its server tells of the tokens
+  it has written and the time it took, which an experiment's run reads a local
+  model's speed from. Read as behaviour from the server's source; nothing is
+  copied. <https://github.com/ggml-org/llama.cpp/tree/master/tools/server>
 - **PAUL (Plan-Apply-Unify Loop, Christopher Kahler, MIT)** — the
   mandatory-closure loop discipline whose four escalation states itd-1
   lifts into the intent lifecycle, alongside acceptance-criteria-first

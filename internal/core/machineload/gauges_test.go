@@ -73,7 +73,7 @@ func TestLinuxsThreeGaugesReadProc(t *testing.T) {
 // TestThisMachinesThreeGaugesRead reads the machine the test runs on.
 func TestThisMachinesThreeGaugesRead(t *testing.T) {
 	for _, m := range []Metric{CPULoad, FreeMemory, Swap} {
-		v, err := Gauges()[m](t.Context())
+		v, err := Gauges(nil, nil)[m](t.Context())
 		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 			if !errors.Is(err, ErrUnsupported) {
 				t.Errorf("%s = %v (%v)", m, v, err)
@@ -85,7 +85,7 @@ func TestThisMachinesThreeGaugesRead(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if v, err := Gauges()[m](ctx); err == nil || !strings.Contains(err.Error(), "canceled") {
+		if v, err := Gauges(nil, nil)[m](ctx); err == nil || !strings.Contains(err.Error(), "canceled") {
 			t.Errorf("%s answered %+v (%v) once its reading had ended", m, v, err)
 		}
 	}

@@ -18,7 +18,9 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -67,23 +69,47 @@ func (l *copyLauncher) recordLoad(ctx context.Context, rec RunRecord, d Declarat
 	if l.gauges == nil || len(metrics) == 0 {
 		return func() (*LoadPeaks, string) { return nil, "" }
 	}
-	have, ask := l.gauges(), map[Metric]machineload.Gauge{}
+	box := &toolbox{ctx: l.recordGroups(ctx, rec.RunID, "load"),
+		backstop: serverBackstop(len(lanes.picks), time.Duration(d.Experiment.LimitMinutes)*time.Minute)}
+	have, ask := l.gauges(box.run, l.serverNow(rec, lanes)), map[Metric]machineload.Gauge{}
 	for _, m := range metrics {
 		if ask[m] = have[m]; ask[m] == nil {
-			ask[m] = func(context.Context) (machineload.Value, error) {
-				return machineload.Value{}, errors.New("this abcd has no way to read it")
-			}
+			ask[m] = func(context.Context) (machineload.Value, error) { return machineload.Value{}, errNoGauge }
 		}
 	}
 	end := machineload.Recorder{Gauges: ask, Every: l.loadEvery, Tries: lanes.tries,
 		Keep: func(r machineload.Reading) error { return l.keepReading(rec.RunID, r) }}.Start(ctx)
 	return func() (*LoadPeaks, string) {
 		lost := end()
+		box.close()
 		peaks, err := l.loadPeaks(rec.RunID)
 		if err = errors.Join(lost, err); err != nil {
 			return peaks, clipTo(termsafe.SanitizeLine(err.Error()), maxReasonBytes)
 		}
 		return peaks, ""
+	}
+}
+
+// serverNow answers the model server the try now running on a local model uses.
+// The local lane makes one copy at a time, so there is at most one. An address
+// that does not read is no server: a launch cannot begin a copy on one either.
+func (l *copyLauncher) serverNow(rec RunRecord, lanes *laneRun) func() machineload.Server {
+	base := map[string]string{}
+	roots, _ := layered.RootsFor(l.repoRoot)
+	if api, err := oracle.LoadAPI(roots); err == nil {
+		for _, c := range rec.Cells {
+			if c.Source == SourceLocal {
+				base[c.Cell] = localBase(api, c.Model)
+			}
+		}
+	}
+	return func() machineload.Server {
+		for _, t := range lanes.tries() {
+			if base[t.Cell] != "" {
+				return machineload.Server{URL: base[t.Cell], Cell: t.Cell}
+			}
+		}
+		return machineload.Server{}
 	}
 }
 

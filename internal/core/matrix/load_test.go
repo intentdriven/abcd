@@ -58,8 +58,8 @@ func readingsOf(t *testing.T, r *gittest.Repo, m lab.Minted, run string) []loadR
 
 // fakeGauges is a machine whose metrics all read as one but the swap, which
 // fails; asked counts its readings.
-func fakeGauges(asked *atomic.Int64) func() map[Metric]machineload.Gauge {
-	return func() map[Metric]machineload.Gauge {
+func fakeGauges(asked *atomic.Int64) gaugesOf {
+	return func(machineload.Tool, func() machineload.Server) map[Metric]machineload.Gauge {
 		out := map[Metric]machineload.Gauge{}
 		for _, m := range []Metric{MetricGPUUse, MetricCPULoad, MetricFreeMemory} {
 			out[m] = func(context.Context) (machineload.Value, error) {
@@ -161,8 +161,8 @@ func TestAStoppedRunStopsItsRecorder(t *testing.T) {
 	defer cancel()
 	l := testLauncher(r, home, m, held(time.Minute))
 	l.loadEvery = 10 * time.Millisecond
-	l.gauges = func() map[Metric]machineload.Gauge {
-		out := fakeGauges(&asked)()
+	l.gauges = func(run machineload.Tool, server func() machineload.Server) map[Metric]machineload.Gauge {
+		out := fakeGauges(&asked)(run, server)
 		read := out[MetricGPUUse]
 		out[MetricGPUUse] = func(ctx context.Context) (machineload.Value, error) {
 			if asked.Load() == 10 {
