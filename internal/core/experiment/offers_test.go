@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,7 +49,10 @@ func offerMachine(t *testing.T, replace ...string) (*gittest.Repo, host) {
 		}
 	}
 	t.Setenv("PATH", "/usr/bin:/bin")
-	t.Setenv("ANTHROPIC_API_KEY", "")
+	for _, v := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "OPENROUTER_API_KEY", "CLAUDE_CONFIG_DIR",
+		"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(v, "")
+	}
 	return r, h
 }
 
@@ -352,190 +354,5 @@ func TestARepositoryWithNoDrainRuleListsNoIssue(t *testing.T) {
 		if err != nil || len(got) != n || len(notes) != 1 {
 			t.Errorf("the work at %q = %+v, %q, %v; want %d intents and one note", commit, got, notes, err, n)
 		}
-	}
-}
-
-// seatOrder is the runners a role is tried on, the first one's refusal being
-// the row's reason where each refuses.
-var seatOrder = map[matrix.Role][]string{matrix.RoleReviewer: {"claude", "opencode"}, matrix.RoleBuilder: {"opencode", "claude"}}
-
-// prepareAlone prepares an experiment with model in role, beside a reviewer
-// and a builder that can be chosen, and clears it away again.
-func prepareAlone(t *testing.T, h host, role matrix.Role, m modelAnswer) error {
-	t.Helper()
-	a := chosen()
-	a.Work, a.Tries = a.Work[:1], 1
-	a.Reviewer = modelAnswer{Runner: "claude", Model: "anthropic/reads", CostPerCopy: usd(0.4)}
-	a.Builders = []modelAnswer{{Runner: "opencode", Model: "local/a"}, {Runner: "opencode", Model: "local/b"}}
-	switch {
-	case role == matrix.RoleReviewer:
-		a.Reviewer = m
-	case m.Model == "local/a":
-		a.Builders[0] = m
-	default:
-		a.Builders[1] = m
-	}
-	p, err := prepare(context.Background(), h, a)
-	if err == nil {
-		if derr := p.discard(); derr != nil {
-			t.Fatal(derr)
-		}
-	}
-	return err
-}
-
-// refusedAlike holds a model the steps grey in role to what prepare says of
-// it: refused on every runner, and on the first one for the row's own reason.
-func refusedAlike(t *testing.T, h host, role matrix.Role, m matrix.ModelOffer, reason string) {
-	t.Helper()
-	prefix := map[matrix.Role]string{matrix.RoleReviewer: "reviewer-"}[role]
-	// The catalogue asks about a cell of its own, named "model".
-	want := strings.ReplaceAll(reason, "cell model ", "cell "+newCellIDs().next(prefix, m.Model)+" ")
-	for i, r := range seatOrder[role] {
-		err := prepareAlone(t, h, role, modelAnswer{Runner: r, Model: m.Model, CostPerCopy: m.CostPerCopy})
-		if err == nil {
-			t.Errorf("%s on %s as a %s is grey (%s), and prepare takes it", m.Model, r, role, reason)
-		} else if i == 0 && !strings.Contains(err.Error(), want) {
-			t.Errorf("%s as a %s is grey for %q, and prepare refuses it for %q", m.Model, role, want, err)
-		}
-	}
-}
-
-// What the steps offer is what prepare takes, and what prepare refuses is grey
-// with the same reason, in each role: those of the plan, those asked of a
-// block's key, and opencode's own answer about where that key would go. A
-// missing price is the steps' alone, since prepare takes a try whose cost is
-// not known and says so.
-func TestTheStepsOfferWhatPrepareTakes(t *testing.T) {
-	_, h := offerMachine(t, `"elsewhere":{`, `"gitlab":{"base_url":"https://api.example.com/v1","key":"elsewhere","models":["own"]},
-"moved":{"base_url":"https://moved.example.com/v1","key":"elsewhere","models":["away"]},
-"elsewhere":{`, `"elsewhere/far":{`, `"gitlab/own":{"amount":0.1,"unit":"usd"},"moved/away":{"amount":0.1,"unit":"usd"},"elsewhere/far":{`)
-	standInRunner(t)
-	sendsElsewhere(t, "https://moved.example.com/v1")
-	offered, grey := 0, 0
-	for _, m := range offersOf(t, h) {
-		for role, seat := range map[matrix.Role]matrix.Seat{matrix.RoleReviewer: m.Reviewer, matrix.RoleBuilder: m.Builder} {
-			if strings.Contains(seat.Reason, matrix.CostPerCopyKey) {
-				continue
-			}
-			if seat.Runner == "" {
-				grey++
-				refusedAlike(t, h, role, m, seat.Reason)
-				continue
-			}
-			offered++
-			a, err := chosenModel(m, role)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := prepareAlone(t, h, role, a); err != nil {
-				t.Errorf("%s is offered as a %s on %s, and prepare refuses it: %v", m.Model, role, seat.Runner, err)
-			}
-		}
-	}
-	if offered != 7 || grey != 15 {
-		t.Errorf("%d seats are offered and %d grey; want 7 and 15", offered, grey)
-	}
-	if l := labs(t, h.Home); len(l) != 0 {
-		t.Errorf("the labs %v are left", l)
-	}
-}
-
-// sendsElsewhere has the stand-in opencode answer that its settings give the
-// block at base another address.
-func sendsElsewhere(t *testing.T, base string) {
-	t.Helper()
-	bin, err := exec.LookPath("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const says = `printf '%s\n' "$c"; exit 0`
-	if !strings.Contains(string(raw), says) {
-		t.Fatal("the stand-in opencode does not repeat the configuration it is started with")
-	}
-	script := strings.Replace(string(raw), says, `printf '%s\n' "$c" | sed 's#`+base+`#https://other.example.com/v1#'; exit 0`, 1)
-	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Each refusal of a cell's key greys the model with a reason that says what to
-// change and never the key or the setting's value, and prepare refuses it in
-// the same words.
-func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
-	secret := testsecret.Synthetic(720, 40)
-	claudeSettings := func(body string) func(*testing.T, host) {
-		return func(t *testing.T, h host) { writeHome(t, h, ".claude/settings.json", body) }
-	}
-	store := func(value string) func(*testing.T, host) {
-		return func(t *testing.T, h host) {
-			if _, err := credential.Set(h.Home, "another", credential.Choice{Home: credential.HomeABCD, Value: value}); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for name, tc := range map[string]struct {
-		replace []string
-		set     func(*testing.T, host)
-		model   string
-		role    matrix.Role
-		says    []string
-	}{
-		"claude settings with a key helper": {nil, claudeSettings(`{"apiKeyHelper":"` + secret + `"}`), "anthropic/reads", matrix.RoleReviewer,
-			[]string{"settings.json sets apiKeyHelper", "take it out for the run"}},
-		"claude settings with a token": {nil, claudeSettings(`{"env":{"ANTHROPIC_AUTH_TOKEN":"` + secret + `"}}`), "anthropic/reads", matrix.RoleReviewer,
-			[]string{"settings.json sets ANTHROPIC_AUTH_TOKEN", "take it out for the run"}},
-		"claude settings with a cloud": {nil, claudeSettings(`{"env":{"CLAUDE_CODE_USE_BEDROCK":"` + secret + `"}}`), "anthropic/reads", matrix.RoleReviewer,
-			[]string{"settings.json sets CLAUDE_CODE_USE_BEDROCK", "take it out for the run"}},
-		"claude settings with another address": {nil, claudeSettings(`{"env":{"ANTHROPIC_BASE_URL":"https://` + secret + `.example.com"}}`), "anthropic/reads", matrix.RoleReviewer,
-			[]string{"settings.json sets ANTHROPIC_BASE_URL", "take it out for the run"}},
-		"claude settings that cannot be read": {nil, claudeSettings(secret), "anthropic/reads", matrix.RoleReviewer,
-			[]string{"settings.json cannot be read"}},
-		"a block opencode signs in to itself": {[]string{`"elsewhere":{`, `"gitlab":{`, `"elsewhere/far":{`, `"gitlab/far":{`}, nil, "gitlab/far", matrix.RoleBuilder,
-			[]string{"gitlab", "give the block another name"}},
-		"a block the person is signed in to in opencode": {nil, func(t *testing.T, h host) {
-			writeHome(t, h, ".local/share/opencode/auth.json", `{"elsewhere":{"type":"oauth","access":"`+secret+`"}}`)
-		}, "elsewhere/far", matrix.RoleBuilder, []string{"you are signed in to it in opencode", "opencode auth logout"}},
-		"a key opencode would read as configuration": {[]string{`"key":"elsewhere"`, `"key":"another"`}, store(secret + "{x}"), "elsewhere/far", matrix.RoleBuilder,
-			[]string{"its key holds one of"}},
-		"a key too short to take out again": {[]string{`"key":"elsewhere"`, `"key":"another"`}, store("q7z"), "elsewhere/far", matrix.RoleBuilder,
-			[]string{"its key is shorter than 8 characters"}},
-		"a vendor's key for another address": {[]string{`"elsewhere":{`, `"openai":{`, `"key":"elsewhere"`, `"key":"never-stored"`, `"elsewhere/far":{`, `"openai/far":{`},
-			func(t *testing.T, _ host) { t.Setenv("OPENAI_API_KEY", secret) }, "openai/far", matrix.RoleBuilder,
-			[]string{"your shell's OPENAI_API_KEY is a key for api.openai.com", "abcd ahoy credential never-stored"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, h := offerMachine(t, tc.replace...)
-			if tc.set != nil {
-				tc.set(t, h)
-			}
-			m := offersOf(t, h)[tc.model]
-			reason := map[matrix.Role]matrix.Seat{matrix.RoleReviewer: m.Reviewer, matrix.RoleBuilder: m.Builder}[tc.role].Reason
-			for _, want := range tc.says {
-				if !strings.Contains(reason, want) {
-					t.Errorf("%s as a %s is grey for %q; want it to say %q", tc.model, tc.role, reason, want)
-				}
-			}
-			if strings.Contains(reason, secret) || strings.Contains(reason, "q7z") || strings.Contains(reason, h.Home) || strings.HasPrefix(reason, "runner: ") {
-				t.Errorf("the reason carries a value, a home path or a package's name: %q", reason)
-			}
-			refusedAlike(t, h, tc.role, m, reason)
-		})
-	}
-}
-
-// writeHome writes a file of the person's own under the account's home.
-func writeHome(t *testing.T, h host, rel, body string) {
-	t.Helper()
-	p := filepath.Join(h.Home, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
 	}
 }

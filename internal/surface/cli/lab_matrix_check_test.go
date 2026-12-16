@@ -11,7 +11,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/lab"
-	"github.com/intentdriven/abcd/internal/core/matrix"
 )
 
 // matrixCheckRun records a consented run of one check task over the
@@ -223,37 +222,6 @@ func TestThePrintedPlanShowsEachCodeTasksHiddenTestsBeforeItsDigest(t *testing.T
 		if !strings.Contains(out[hidden:digest], want) {
 			t.Errorf("the printed plan's hidden tests lack %s:\n%s", want, out)
 		}
-	}
-}
-
-// The printed plan shows the repository's own check as it shows hidden tests:
-// the tasks it scores, its command word by word and the line consented to, all
-// before the digest; and a plan with none draws no such line. The plan is made
-// here, since this verb refuses an experiment's declaration, the one that
-// carries a check.
-func TestThePrintedPlanShowsTheRepositorysOwnCheckBeforeItsDigest(t *testing.T) {
-	view := labMatrixView{Plan: matrix.Plan{Lab: "lab-1", FrozenCommit: strings.Repeat("a", 40), Digest: strings.Repeat("b", 64)}}
-	var bare strings.Builder
-	renderMatrixPlan(&bare, view)
-	if strings.Contains(bare.String(), "own check") {
-		t.Errorf("a plan with no check draws one:\n%s", bare.String())
-	}
-	view.DeclaredCheck = &matrix.DeclaredCheckConsent{Tasks: []string{"itd-1", "itd-2"}, Command: []string{"make", "t\u0435st all"},
-		Consent: "abcd will run the repository's own check,\nand this is the line"}
-	var b strings.Builder
-	renderMatrixPlan(&b, view)
-	out := b.String()
-	check, digest := strings.Index(out, "own check:"), strings.Index(out, "digest:")
-	if check < 0 || digest < check {
-		t.Fatalf("the printed plan shows no check of the repository's before its digest:\n%s", out)
-	}
-	for _, want := range []string{"scores itd-1, itd-2\n", `command:   "make" "t\u0435st all"` + "\n", "consent:   abcd will run the repository's own check,", "and this is the line\n"} {
-		if !strings.Contains(out[check:digest], want) {
-			t.Errorf("the printed plan's own check lacks %q:\n%s", want, out)
-		}
-	}
-	if strings.Count(out[check:digest], "\n") != 4 {
-		t.Errorf("a line break in the check's text breaks the plan's lines:\n%s", out)
 	}
 }
 

@@ -209,17 +209,6 @@ func onOff(on bool) string {
 	return "off"
 }
 
-// renderConsent draws a command abcd runs on each copy, word by word and each
-// quoted, and the line that consents to it.
-func renderConsent(w io.Writer, command []string, consent string) {
-	words := make([]string, len(command))
-	for i, word := range command {
-		words[i] = termsafe.SanitizeLine(strconv.QuoteToASCII(word))
-	}
-	fmt.Fprintf(w, "    command:   %s\n", strings.Join(words, " "))
-	fmt.Fprintf(w, "    consent:   %s\n", termsafe.SanitizeLine(consent))
-}
-
 // renderMatrixPlan draws the plan for the person to read before consenting.
 func renderMatrixPlan(w io.Writer, v labMatrixView) {
 	fmt.Fprintf(w, "abcd lab matrix — plan for %s at %s\n", v.Lab, v.FrozenCommit[:12])
@@ -280,13 +269,13 @@ func renderMatrixPlan(w io.Writer, v labMatrixView) {
 	// The digest covers each code task's hidden tests, so the person reads
 	// them, every word of the command, before the line that consents to them.
 	for _, h := range v.HiddenTests {
+		words := make([]string, len(h.Command))
+		for i, word := range h.Command {
+			words[i] = termsafe.SanitizeLine(strconv.QuoteToASCII(word))
+		}
 		fmt.Fprintf(w, "  hidden tests: %s, from %s\n", termsafe.Sanitize(h.Task), termsafe.SanitizeLine(strconv.QuoteToASCII(h.Folder)))
-		renderConsent(w, h.Command, h.Consent)
-	}
-	// The digest covers the repository's own check in the same way.
-	if c := v.DeclaredCheck; c != nil {
-		fmt.Fprintf(w, "  own check:   scores %s\n", termsafe.Sanitize(strings.Join(c.Tasks, ", ")))
-		renderConsent(w, c.Command, c.Consent)
+		fmt.Fprintf(w, "    command:   %s\n", strings.Join(words, " "))
+		fmt.Fprintf(w, "    consent:   %s\n", termsafe.SanitizeLine(h.Consent))
 	}
 	fmt.Fprintf(w, "  sandbox:     none: %s\n", notSandboxed)
 	fmt.Fprintf(w, "  digest:      %s\n", v.Digest)
