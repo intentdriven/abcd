@@ -25,8 +25,9 @@ package matrix
 //     (runner's cellenv.go), and nothing else the person's shell holds.
 //   - Nothing stands in for the cell's runner: a runner that fails, refuses or
 //     answers unparsably is the cell's failure, with no fallback receipt and no
-//     host dispatch; a provider down before the copy began is retried on the
-//     same pin and recorded as not started, never scored (runCopy).
+//     host dispatch; a copy something apart from its model refused or ended is
+//     recorded as not started, never scored, and one whose provider was down
+//     before it began is retried on the same pin first (runCopy).
 //   - A host cell's copy and a refused cell's copy are never launched, and a
 //     provider-bound clone passes the launch bundle's scan again just before
 //     its runner starts.
@@ -168,6 +169,9 @@ type LaunchedCopy struct {
 	// start, and one it did not finish.
 	Status TrialStatus `json:"status,omitempty"`
 	Reason string      `json:"reason"`
+	// idle says the copy did not run and its model never began, so it spent
+	// nothing.
+	idle bool
 }
 
 // LaunchResult is one launch of a run's runner cells' copies.
@@ -790,7 +794,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			if rerr := release(); rerr != nil {
 				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
 			}
-			budget.settle(p.h.Key, p.pin, need, spent, took && lc.Status != StatusNotStarted)
+			budget.settle(p.h.Key, p.pin, need, spent, took && !lc.idle)
 			mu.Lock()
 			results[i] = &lc
 			claimed = claimed || took
@@ -982,6 +986,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
+	lc.idle = !t.began()
 	back := launchBack{transcript: check.transcript()}
 	if res.Made() {
 		answer, err := fsutil.ReadGuardedInRoot(root, receiptName(p.task.Kind), maxLaunchReceiptBytes)
@@ -1237,18 +1242,27 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			un.Add(f, oracle.NotReported)
 		}
 		t.Unpinned = un.List()
-		if f := res.Outcome.Failure; f != nil && f.Spent != nil {
-			spent = f.Spent.Cost
-		}
+		spent = failureCost(res.Outcome.Failure)
 	}
 	if t.Unpinned == nil {
 		t.Unpinned = []oracle.Unpinned{}
 	}
 	switch res.Status {
 	case StatusNotStarted:
-		// A copy that never started spent nothing a trial carries.
+		// A copy that never began spent nothing a trial carries; one whose
+		// model had begun keeps its time, which says so (began), and what its
+		// stream shows it spent.
 		t.Usage, t.Cost, t.ModelTimeMS = oracle.Usage{}, nil, 0
-		t.Status, t.Reason = StatusNotStarted, res.Reason
+		if f := res.Outcome.Failure; f != nil && f.Began() {
+			t.ModelTimeMS = max(1, min(finished.Sub(started).Milliseconds(), maxMS))
+			if f.Used != nil {
+				t.Cost = f.Used.Cost
+				if f.Used.Usage != nil {
+					t.Usage = *f.Used.Usage
+				}
+			}
+		}
+		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
 		t.Status, t.Reason = res.Status, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	}
@@ -1256,6 +1270,20 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		t.FinishedAt = started
 	}
 	return t, spent
+}
+
+// failureCost is what a launch that failed as f had spent, nil where f says
+// nothing of it.
+func failureCost(f *runner.Failure) *oracle.Cost {
+	switch {
+	case f == nil:
+		return nil
+	case f.Spent != nil:
+		return f.Spent.Cost
+	case f.Used != nil:
+		return f.Used.Cost
+	}
+	return nil
 }
 
 // madeTrial is t once its runner made the copy and its answer reads as its
@@ -1445,7 +1473,7 @@ func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed [
 	tried := map[TrialKey]bool{}
 	for _, t := range trials {
 		tried[t.Key] = true
-		if !t.Source.Metered() || t.Status == StatusNotStarted {
+		if !t.Source.Metered() || !t.began() {
 			continue
 		}
 		if !b.add(t.Key.Cell, t.Cost) && b.unknown == "" {

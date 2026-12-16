@@ -102,7 +102,13 @@ func (o *OpenCodeCLI) args(req Request) []string {
 }
 
 // Run runs the role through opencode.
-func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error) {
+func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, err error) {
+	started := false
+	defer func() {
+		if !started {
+			unstarted(err)
+		}
+	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
 	}
@@ -171,6 +177,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		}
 		run.carry = o.key.carry
 	}
+	started = true
 	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
 	transcript := res.transcript()
 	if err != nil {
@@ -193,6 +200,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		}
 		return Answer{}, transcript, err
 	}
+	ans.endedOn = openCodeEndedOn(req, res.stdout)
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
 	// names differ by provider, so no effort level is passed through it

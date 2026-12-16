@@ -340,7 +340,15 @@ declares, or with a key that copy alone. Each copy's runner is started in its
 clone, in the runners' cell mode, on the copy's blind brief, which sits with
 its answer in the hand-off store outside the clone; nothing stands in for the
 runner, and a provider down before the copy began is tried again on the same
-pin. `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
+pin. A copy whose launch something apart from its model refused or ended did
+not run: its `status` is `not_started`, whatever its model had done, with the
+`reason` (its program missing, its login or key refused, its route refusing it
+at a spending cap, its provider down, or its harness ending the session on the
+folder, brief or receipt abcd itself named in its launch). It is never scored
+and is not launched again, and what it had spent still counts against the cap.
+A copy that reached its time limit, changed nothing, or ended on a refused path
+its model chose is its cell's failure.
+`copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
 `refused` when the secret scan, run again first, refuses its clone; a copy left
 `awaiting_runner` names why, as when the spending cap's remainder does not cover
 it), `status` (its trial's, where one is written) and `reason`. A made code copy
@@ -393,8 +401,9 @@ recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something
 that does not validate, which is recorded (under a fixed reason where the
-secret screen refuses its own), never asked again and never handed to you; `not_started`, when its provider was down on every try, asked again by
-the next launch; or `held`, when the spending cap's remainder does not cover its
+secret screen refuses its own), never asked again and never handed to you; `not_started`, when something apart from its model kept it from
+beginning (its provider down on every try, its program missing, its login
+refused), asked again by the next launch; or `held`, when the spending cap's remainder does not cover its
 declared `cost_per_copy`. Last, `bundled` lists each scored copy whose clone is
 done with: `bundled` (its tree kept as a gzipped tar beside the run's clones,
 then the clone deleted), `kept` with why, or `removed` where a link or file
@@ -523,13 +532,19 @@ filed or written where the release gates read.
 that count, the rate and its 95% `interval`), `host_reported` (how many of
 those rest on the host's own report of its hidden tests), `abcd_ran` (how many
 abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copies set
-apart (`not_started`, `unexamined`, `excluded`, in no rate), `reviews`
+apart (`not_started`, the copies that did not run, `unexamined`, `excluded`, in
+no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
 `costs` by unit with `per_pass` and what the figure is `comparable` with, and
 `model_time_ms` apart from `gate_wait_ms`; and `comparisons`, each `ranked` only
 at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
-difference it could have detected, in its `note`; one resting on host-reported
+difference it could have detected, in its `note`; `limitations` names the copies
+that did not run by their repeats under each reason, and what they had spent is
+in `costs` but not in `per_pass`. A run recorded before abcd told these copies
+apart reads as it was scored: its records do not say whose failure one was, so
+such a copy stays a failure there, and only a new run tells it apart. A
+comparison resting on host-reported
 results says so in its `note`, with `host_reported` set, and a limitation names
 those copies. `writing` gives each model's
 `ratings` (a regularised Bradley–Terry rating, its `interval` and whether it is

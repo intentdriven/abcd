@@ -106,7 +106,20 @@ the same blind brief a host cell's copy is made from, so within a task the
 cells differ only by model and harness. Nothing stands in for the runner: one
 that fails, refuses or answers unparsably is the cell's failure, never handed
 to the host, and a provider down before the copy began is tried again on the
-same pin and recorded as not started, never scored. Before its runner starts, a
+same pin. A copy something apart from its model refused or ended did not run
+(iss-2612160134060530): it is recorded as not started with its reason, however
+far its model had got, and is never scored, checked, reviewed or used as a
+seed. Those reasons are a program missing or a launch abcd did not start, a
+login or key refused, a route refusing it at a spending cap, a provider down,
+and a harness that refused a path abcd itself named in that copy's launch (the
+folder it runs in or is handed its brief in, its brief, its receipt) and ended
+the session there. Such a path is read from the refused call's own path and
+compared as the model wrote it, so a sibling of the receipt, a link to it, a
+path a shell command reaches and a path in the model's text are the model's. So
+are a limit reached and a copy that changed nothing. What a copy that did not
+run had spent is kept on its record and held against the spending cap. A run
+recorded before the two were told apart is read as it was scored, since its
+records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented
 to, a provider-bound clone passes the secret scan again, and a metered copy
 waits while the spending cap's remainder, less what the copies in flight may
@@ -302,8 +315,9 @@ A recorded run's report is read from its records in the lab and writes nothing
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
 of its copies, its cost per passing build stated by source with what that cost
 is comparable with, and its model time apart from the time spent waiting on
-gates; a copy that never started, or one the compliance check set apart, is
-counted apart and in no rate. A pass rate resting on hidden tests' results the
+gates; a copy that did not run, or one the compliance check set apart, is
+counted apart and in no rate, and each that did not run is named with its
+reason. A pass rate resting on hidden tests' results the
 host reported counts them, a limitation names their copies, and every
 comparison on them says so, so no ranking on the host's word is shown
 unqualified; a result abcd placed and ran is counted as abcd's and takes no
@@ -322,7 +336,7 @@ it suggests for the next run.
 
 A check task is judged in two phases (spc-2610161949559050 step 9). The run
 first joins its copies' findings by their exact keys; a copy the compliance
-check set apart, or one never started, is in no comparison. Where the
+check set apart, or one that did not run, is in no comparison. Where the
 declaration names a matcher cell, the findings no key joins go to it alone, each
 under an opaque id with nothing of the copy, cell or model that raised it, and
 its answer is read as untrusted input, refused whole when any part of it fails;

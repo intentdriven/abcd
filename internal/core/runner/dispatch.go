@@ -48,7 +48,9 @@ type Dispatcher struct {
 	// not the model's; a runner that names its provider's throttling only as
 	// an API status (opencode's 429 error event) returns a failure whose
 	// ProviderDown holds when nothing was spent, which the caller retries as
-	// not started rather than scoring. The harness is started with a named
+	// not started rather than scoring. Failure.NotRun says which other
+	// failures are not the model's, and Failure.Used what such a launch had
+	// spent. The harness is started with a named
 	// part of the environment and its own route's key (cellEnv).
 	Cell bool
 	// Validate is the contract's validator: the same check the host sub-agent's
@@ -293,7 +295,9 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			if len(detail) > maxDetail {
 				detail = strings.ToValidUTF8(detail[:maxDetail], "") + "..."
 			}
-			end.Err = fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
+			fl := fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
+			fl.EndedOn = ans.endedOn
+			end.Err = fl
 		}
 		return end
 	})
@@ -301,6 +305,10 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 		return Answer{}, err
 	}
 	if end.Err != nil {
+		var fl *Failure
+		if d.Cell && errors.As(end.Err, &fl) {
+			keepUsed(fl, name, end.Transcript)
+		}
 		return Answer{}, end.Err
 	}
 	return end.Answer, nil

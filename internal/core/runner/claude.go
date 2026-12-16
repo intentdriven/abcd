@@ -294,7 +294,13 @@ func heldTools(grants []string) []string {
 
 // Run runs the role through the claude CLI. A launch reaches the ledger through
 // the dispatcher that called it (RecordLaunch).
-func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error) {
+func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, err error) {
+	started := false
+	defer func() {
+		if !started {
+			unstarted(err)
+		}
+	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
 	}
@@ -353,6 +359,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 	if tap != nil {
 		launch.stdoutTap = tap
 	}
+	started = true
 	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), seal, req.Dir, req.timeout())
 	tap.Close()
 	if tap != nil && req.ActivityLost != nil {

@@ -89,8 +89,9 @@ const (
 	// or gave an answer that does not validate, or a fallback ran it; it is
 	// recorded with why, and nothing stands in for it.
 	JudgeFailed JudgeState = "failed"
-	// JudgeNotStarted: the judge's provider was down before it began, on
-	// every try; nothing is recorded, and the next launch asks it again.
+	// JudgeNotStarted: something apart from the judge's model kept it from
+	// beginning (its provider down on every try, its program missing, its
+	// login refused); nothing is recorded, and the next launch asks it again.
 	JudgeNotStarted JudgeState = "not_started"
 	// JudgeHeld: the spending cap's remainder does not cover the judge, so
 	// it was not asked.
@@ -674,11 +675,12 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 		route := res.Outcome.Receipt.Route
 		call.ModelServed, call.ServedProvider, call.Usage, call.Cost = termsafe.SanitizeLine(route.Model), termsafe.SanitizeLine(route.ServedProvider), route.Usage, route.Cost
 		spent = route.Cost
-	} else if f := res.Outcome.Failure; f != nil && f.Spent != nil {
-		spent = f.Spent.Cost
-		call.Cost = spent
+	} else if c := failureCost(res.Outcome.Failure); c != nil {
+		spent, call.Cost = c, c
 	}
-	if res.Status == StatusNotStarted {
+	// One whose model had begun may have spent, so it is recorded failed: the
+	// cap counts it, and it is never paid for again.
+	if res.Status == StatusNotStarted && !res.Outcome.Failure.Began() {
 		ans.State, ans.Reason = JudgeNotStarted, res.Reason+"; the next launch asks it again"
 		return ans, nil, false, nil
 	}
