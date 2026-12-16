@@ -282,7 +282,8 @@ func buildPlan(root string) ([]rename, error) {
 
 // gitMove moves one tracked file with git, so the index records the rename.
 func gitMove(root, from, to string) error {
-	if err := gitutil.RefuseHeldLane(root, []string{"mv"}); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, []string{"mv"})
+	if err != nil {
 		return err
 	}
 	cmd := exec.Command("git", "-C", root, "mv", "--", from, to)
@@ -295,7 +296,8 @@ func gitMove(root, from, to string) error {
 
 // gitStage stages every change to a tracked file.
 func gitStage(root string) error {
-	if err := gitutil.RefuseHeldLane(root, []string{"add"}); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, []string{"add"})
+	if err != nil {
 		return err
 	}
 	cmd := exec.Command("git", "-C", root, "add", "--update", "--", ".")

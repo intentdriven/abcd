@@ -247,7 +247,8 @@ func listIdentityConfig(ctx context.Context, root string) (map[string]string, er
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := gitutil.RefuseHeldLane(root, []string{"config"}); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, []string{"config"})
+	if err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "-z", "--get-regexp", identityConfigKeys)
@@ -277,7 +278,8 @@ func listIdentityConfig(ctx context.Context, root string) (map[string]string, er
 // unset. Git exits 1 for an unset key; that is not an error here. Any other
 // failure (git absent, not a repo) is returned.
 func gitConfig(root, key string) (string, error) {
-	if err := gitutil.RefuseHeldLane(root, []string{"config"}); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, []string{"config"})
+	if err != nil {
 		return "", err
 	}
 	cmd := exec.Command("git", "-C", root, "config", "--get", key)
@@ -395,7 +397,8 @@ func isToolAsStamped(root string, role Role, eff Effective) bool {
 // under the environment git commits with (commitConfigEnv). It runs nothing a
 // configuration names. ok is false when git stamps nothing.
 func stampedIdentity(root string, role Role) (Effective, bool) {
-	if gitutil.RefuseHeldLane(root, []string{"var"}) != nil {
+	root, err := gitutil.RefuseHeldLane(root, []string{"var"})
+	if err != nil {
 		return Effective{}, false
 	}
 	cmd := exec.Command("git", "-C", root, "var", "GIT_"+strings.ToUpper(string(role))+"_IDENT")

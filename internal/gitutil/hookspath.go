@@ -26,7 +26,8 @@ const maxHooksPathBytes = 64 << 10
 // that places a directory from the last value handles it; one that reads the
 // values only to name directories skips it.
 func HooksPaths(root string) ([]string, error) {
-	if err := RefuseHeldLane(root, []string{"config"}); err != nil {
+	root, err := RefuseHeldLane(root, []string{"config"})
+	if err != nil {
 		return nil, err
 	}
 	// -z ends each value with a NUL rather than a newline: a value may hold a
@@ -36,7 +37,7 @@ func HooksPaths(root string) ([]string, error) {
 	w := &capWriter{remaining: maxHooksPathBytes}
 	e := &capWriter{remaining: 4096}
 	cmd.Stdout, cmd.Stderr = w, e
-	err := cmd.Run()
+	err = cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && ee.ExitCode() == 1 && len(w.buf) == 0 {
 		return nil, nil

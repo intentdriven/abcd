@@ -110,7 +110,8 @@ var heldRunners = map[string]heldRunner{
 	"MovedGitlinks":     runs(func(d string) error { _, err := gitutil.MovedGitlinks(d, "/ix"); return err }),
 	"HooksPaths":        runs(func(d string) error { _, err := gitutil.HooksPaths(d); return err }),
 	"LazyFetchGuard": runs(func(d string) error {
-		return gitutil.LazyFetchGuard(context.Background(), d, []string{"log"})
+		_, err := gitutil.LazyFetchGuard(context.Background(), d, []string{"log"})
+		return err
 	}),
 	"ResolveRangeBase":   runs(func(d string) error { _, _, err := gitutil.ResolveRangeBase(d, "HEAD"); return err }),
 	"ResolveCommit":      runs(func(d string) error { _, err := gitutil.ResolveCommit(d, "HEAD"); return err }),
@@ -290,7 +291,7 @@ func TestNoRunnerStartsGitInAHeldLane(t *testing.T) {
 			t.Fatalf("%s started git in a held lane: %q", name, got)
 		}
 	}
-	if err := gitutil.HeldLane(lane); !errors.Is(err, gitutil.ErrLaneHeld) {
+	if _, err := gitutil.HeldLane(lane); !errors.Is(err, gitutil.ErrLaneHeld) {
 		t.Errorf("HeldLane = %v", err)
 	}
 }
@@ -490,7 +491,7 @@ func TestGitRunsAsBeforeWhereNoLaunchHoldsTheLane(t *testing.T) {
 			"a submodule in a launch's temporary folder":       filepath.Join(temp, "repo", "sub"),
 			"a linked worktree in a folder of checks":          filepath.Join(checks, "lane"),
 		} {
-			if err := gitutil.HeldLane(dir); err != nil {
+			if _, err := gitutil.HeldLane(dir); err != nil {
 				t.Errorf("%s: HeldLane = %v", what, err)
 			}
 			if out, err := gitutil.Run(dir, "rev-parse", "HEAD"); err != nil || !gitutil.IsFullSHA(out) {
@@ -550,9 +551,39 @@ func TestAPointerIsALaunchsByTheRootCommitItNames(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+target+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := gitutil.HeldLane(dir); errors.Is(err, gitutil.ErrLaneHeld) != held || !held && err != nil {
+		if _, err := gitutil.HeldLane(dir); errors.Is(err, gitutil.ErrLaneHeld) != held || !held && err != nil {
 			t.Errorf("a .git file naming %s: %v, want held %v", strings.TrimPrefix(target, home), err, held)
 		}
+	}
+}
+
+// TestGitStartsInTheFolderTheLookResolved: asked for a folder by a link, every
+// runner starts git in the folder the look found behind it and never by the
+// link, so a link that is turned elsewhere after the look moves no git.
+func TestGitStartsInTheFolderTheLookResolved(t *testing.T) {
+	repo, _, _ := laneRepo(t)
+	real, err := filepath.EvalSymlinks(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "by-a-link")
+	if err := os.Symlink(repo.Root(), link); err != nil {
+		t.Fatal(err)
+	}
+	gitutil.ColdGitVersionForTest(t)
+	starts := gittest.RecordGit(t)
+	for name, r := range heldRunners {
+		before := len(starts())
+		_ = r.run(link)
+		for _, s := range starts()[before:] {
+			_, line, _ := strings.Cut(s, "\t")
+			if strings.Contains(line, "by-a-link") || strings.Contains(line, "-C ") && !strings.Contains(line+" ", "-C "+real+" ") {
+				t.Errorf("%s started git by the folder as written: git %s", name, line)
+			}
+		}
+	}
+	if len(starts()) == 0 {
+		t.Fatal("no runner started git: nothing was judged")
 	}
 }
 
@@ -571,7 +602,7 @@ func TestACommandIsJudgedByTheRepositoryItNames(t *testing.T) {
 		{"--git-dir=" + own, "--work-tree", below, "status"},
 		{"-C", filepath.Dir(lane), "--git-dir=" + own, "--work-tree=lane", "status"},
 	} {
-		if err := gitutil.RefuseHeldLane(repo.Root(), args); !errors.Is(err, gitutil.ErrLaneHeld) {
+		if _, err := gitutil.RefuseHeldLane(repo.Root(), args); !errors.Is(err, gitutil.ErrLaneHeld) {
 			t.Errorf("git %q: %v, want the held lane's own error", args, err)
 		}
 	}
@@ -580,12 +611,12 @@ func TestACommandIsJudgedByTheRepositoryItNames(t *testing.T) {
 		{"--git-dir=.git", "--work-tree", ".", "status"},
 		{"rev-parse", "--git-dir"},
 	} {
-		if err := gitutil.RefuseHeldLane(repo.Root(), args); err != nil {
+		if _, err := gitutil.RefuseHeldLane(repo.Root(), args); err != nil {
 			t.Errorf("git %q: %v, want git to start", args, err)
 		}
 	}
 	t.Setenv(gitutil.FenceGitDirEnv, gitDir)
-	if err := gitutil.RefuseHeldLane(repo.Root(), []string{"--git-dir", gitDir, "--work-tree", lane, "status"}); err != nil {
+	if _, err := gitutil.RefuseHeldLane(repo.Root(), []string{"--git-dir", gitDir, "--work-tree", lane, "status"}); err != nil {
 		t.Errorf("the launch's own: %v, want git to start", err)
 	}
 }

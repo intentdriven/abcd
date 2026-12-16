@@ -29,7 +29,8 @@ import (
 // that honours external-diff/textconv/pager config must not be added to the
 // probe without further hardening.
 //
-// Every isolated command passes lazyFetchGuard first: a refusal is set as the
+// Every isolated command takes the look at the lane first (RefuseHeldLane) and
+// starts in the folder it resolved, then passes lazyFetchGuard: a refusal is set as the
 // command's Err, so Run, Output and Start return it and git never starts.
 //
 // ExecPins does not blank content filters, textconv and external diff
@@ -38,8 +39,13 @@ import (
 // is run, as the hooked runners do; its refusal is set as the command's Err
 // in the same way.
 func isolatedGit(root string, args ...string) *exec.Cmd {
+	root, held := RefuseHeldLane(root, args)
 	cmd := exec.Command("git", isolatedArgs(root, args)...)
 	cmd.Env = gitEnv()
+	if held != nil {
+		cmd.Err = held
+		return cmd
+	}
 	guardObjectRead(context.Background(), cmd, root, args)
 	if cmd.Err == nil {
 		askIfContentRuns(cmd, root, args)
@@ -111,10 +117,15 @@ func withinCheck(ctx context.Context) bool {
 // networked runner (RunLimitedNetContext) has asked it already, for the
 // command as a whole, and does not ask twice.
 func isolatedGitContextAsking(ctx context.Context, root string, ask bool, args []string) *exec.Cmd {
+	root, held := RefuseHeldLane(root, args)
 	cmd := exec.CommandContext(ctx, "git", isolatedArgs(root, args)...)
 	cmd.Env = gitEnv()
 	if ctx.Done() != nil {
 		cmd.WaitDelay = contextWaitDelay
+	}
+	if held != nil {
+		cmd.Err = held
+		return cmd
 	}
 	if ask && !withinCheck(ctx) {
 		askIfContentRuns(cmd, root, args)
@@ -259,7 +270,7 @@ func WorkingTreeCommand(root string, args ...string) *exec.Cmd {
 // filteredCommand is WorkingTreeCommand bound to ctx, after the check
 // SetBeforeHookedGit set.
 func filteredCommand(ctx context.Context, root string, args []string) *exec.Cmd {
-	asked := askBeforeHooked(root, args)
+	root, asked := askBeforeHooked(root, args)
 	cmd := workingTreeCommand(ctx, root, ExecPins(), args)
 	if asked != nil {
 		cmd.Err = asked
@@ -331,6 +342,7 @@ func commitPins() []string {
 // workingTreeCommand is WorkingTreeCommand and WorkingTreeCommitCommand,
 // pinning pins, bound to ctx.
 func workingTreeCommand(ctx context.Context, root string, pins, args []string) *exec.Cmd {
+	root, held := RefuseHeldLane(root, args)
 	full := append(append(pins,
 		"-c", "core.quotePath=false",
 		"-c", "gc.auto=0",
@@ -338,6 +350,10 @@ func workingTreeCommand(ctx context.Context, root string, pins, args []string) *
 		"-C", root), args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Env = append(ScrubbedEnv(), "GIT_NO_LAZY_FETCH=1")
+	if held != nil {
+		cmd.Err = held
+		return cmd
+	}
 	guardObjectRead(ctx, cmd, root, args)
 	return cmd
 }
@@ -878,7 +894,8 @@ func runLimitedOverflow(ctx context.Context, root string, maxBytes int, network 
 		return "", false, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	if network {
-		if err := askBeforeHooked(root, args); err != nil {
+		var err error
+		if root, err = askBeforeHooked(root, args); err != nil {
 			return "", false, err
 		}
 	}

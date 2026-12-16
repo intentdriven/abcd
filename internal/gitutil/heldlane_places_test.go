@@ -14,7 +14,8 @@ import (
 )
 
 // takesTheLook marks a place whose function calls RefuseHeldLane, HeldLane or
-// LazyFetchGuard before it starts anything.
+// LazyFetchGuard before it starts anything, and keeps the folder the look
+// answers with, which is where it starts it.
 const takesTheLook = ""
 
 // placesThatStartGit is every place in abcd that starts git, or a program that
@@ -184,6 +185,10 @@ func usesOf(u *placeUse, body ast.Node) *placeUse {
 	}
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if folder, ok := n.Lhs[0].(*ast.Ident); ok && folder.Name != "_" && len(n.Rhs) == 1 && isLook(n.Rhs[0]) {
+				u.looks = true
+			}
 		case *ast.BasicLit:
 			u.git = u.git || slices.Contains(programsThatRunGit, n.Value)
 		case *ast.CallExpr:
@@ -199,12 +204,24 @@ func usesOf(u *placeUse, body ast.Node) *placeUse {
 			switch pkg.Name + "." + n.Sel.Name {
 			case "exec.Command", "exec.CommandContext", "runner.Exec":
 				u.starts = true
-			case "gitutil.RefuseHeldLane", "gitutil.HeldLane", "gitutil.LazyFetchGuard":
-				u.looks = true
 			}
 			u.env = u.env || pkg.Name == "gitutil" && slices.Contains(gitEnvironments, n.Sel.Name)
 		}
 		return true
 	})
 	return u
+}
+
+// isLook reports whether e calls the look.
+func isLook(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "gitutil" && slices.Contains([]string{"RefuseHeldLane", "HeldLane", "LazyFetchGuard"}, sel.Sel.Name)
 }

@@ -78,7 +78,8 @@ func runHost(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 		}
 	}
 	// The host's command may ask git about the folder it is run in.
-	if err := gitutil.HeldLane(dir); err != nil {
+	dir, err = gitutil.HeldLane(dir)
+	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostStepTimeout)

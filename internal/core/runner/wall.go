@@ -1085,7 +1085,8 @@ func readStageGit(p Profile) ([]byte, error) {
 	if dir == "" {
 		dir = p.Dir
 	}
-	if err := gitutil.RefuseHeldLane(dir, []string{"config"}); err != nil {
+	dir, err := gitutil.RefuseHeldLane(dir, []string{"config"})
+	if err != nil {
 		return nil, err
 	}
 	out, err := Exec(context.Background(), Command{Name: "git", Dir: dir, Timeout: stageProbeTimeout,

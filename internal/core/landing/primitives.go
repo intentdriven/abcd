@@ -461,7 +461,8 @@ func gh(parent context.Context, dir string, run func(context.Context, *exec.Cmd,
 		return "", ErrNoForgeClient
 	}
 	// gh asks git which repository dir is in.
-	if err := gitutil.HeldLane(dir); err != nil {
+	dir, err = gitutil.HeldLane(dir)
+	if err != nil {
 		return "", fmt.Errorf("gh was not run: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(parent, ForgeTimeout)

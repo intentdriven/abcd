@@ -139,7 +139,7 @@ func repositoryTrees(tree string) []string {
 	switch {
 	case fi.IsDir():
 	case fi.Mode().IsRegular():
-		if HeldLane(tree) != nil {
+		if _, err := HeldLane(tree); err != nil {
 			return nil
 		}
 		gitDir, ok := linkPointer(dotGit, "gitdir: ")

@@ -83,7 +83,7 @@ func repoKeyOf(root string) (repoKey, bool) {
 	root = filepath.Clean(root)
 	// A held lane's .git file leads into the launch's folder, which is not
 	// read from outside the fence; no key, and the git asked instead is refused.
-	if HeldLane(root) != nil {
+	if _, err := HeldLane(root); err != nil {
 		return repoKey{}, false
 	}
 	dotGit := filepath.Join(root, ".git")

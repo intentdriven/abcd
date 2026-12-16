@@ -68,7 +68,8 @@ func personalGitContext(parent context.Context, root, stdin string, env []string
 	if err := parent.Err(); err != nil {
 		return "", -1, fmt.Errorf("git %s: %w", args[0], err)
 	}
-	if err := gitutil.RefuseHeldLane(root, args); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, args)
+	if err != nil {
 		return "", -1, err
 	}
 	trace(args...)
@@ -79,7 +80,7 @@ func personalGitContext(parent context.Context, root, stdin string, env []string
 	cmd.Env = append(append(gitutil.ScrubbedEnv(), "GIT_TERMINAL_PROMPT=0"), env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
-	err := procgroup.RunToEOF(ctx, cmd, &stdout, &stderr)
+	err = procgroup.RunToEOF(ctx, cmd, &stdout, &stderr)
 	if err != nil {
 		code := -1
 		var ee *exec.ExitError

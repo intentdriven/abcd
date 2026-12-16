@@ -152,7 +152,8 @@ func changedPackages(root string, dirs map[string][]string) ([]string, string) {
 
 // gitText runs git in root and returns its output, trimmed.
 func gitText(root string, args ...string) (string, error) {
-	if err := gitutil.RefuseHeldLane(root, args); err != nil {
+	root, err := gitutil.RefuseHeldLane(root, args)
+	if err != nil {
 		return "", err
 	}
 	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()

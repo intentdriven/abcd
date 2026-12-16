@@ -314,7 +314,7 @@ func newBase(ctx context.Context, repoRoot string) *Scanner {
 		s.unavailReason = "identity probe cut short by its deadline: the caller's git identity was not read"
 		return s
 	}
-	if err := gitutil.HeldLane(repoRoot); err != nil {
+	if _, err := gitutil.HeldLane(repoRoot); err != nil {
 		s.unavailable = true
 		s.unavailReason = "the caller's git identity was not read: " + err.Error()
 		return s

@@ -27,7 +27,9 @@ import (
 // and the folders of checks that lie beside it: a repository a test makes in
 // there is nobody's lane.
 //
-// The look reads the .git entries from the folder up, and starts nothing.
+// The look reads the .git entries from the folder up, and starts nothing. It
+// answers with the folder it judged, its links resolved, and git is started
+// there: a link turned elsewhere after the look then moves no git.
 
 // ErrLaneHeld is this package's answer for a folder in a lane a fenced launch
 // holds. A caller says so, and reads the branch from the main checkout, whose
@@ -55,24 +57,31 @@ const gitFileCap = 1 << 20
 // ErrGitFileUnread where that cannot be told. It is for a caller that says
 // what it finds; one that starts git takes RefuseHeldLane.
 //
+// at is the folder judged, dir with its links resolved ("" for ""): a caller
+// that then starts a program there starts it in at, never in dir.
+//
 // The walk goes past a nearer repository to the filesystem root: whatever lies
 // below a held lane's top is the agent's to write, a planted repository
 // included. A .git entry that is there and cannot be read refuses wherever it
 // lies. A folder that cannot be asked for one is passed over above a nearer
 // repository, as git never asks it.
-func HeldLane(dir string) error {
+func HeldLane(dir string) (at string, err error) {
+	real := physicalDir(dir)
+	if dir != "" {
+		at = real
+	}
 	nearer := false
-	for d := physicalDir(dir); ; d = filepath.Dir(d) {
+	for d := real; ; d = filepath.Dir(d) {
 		target, entry, err := gitPointer(d)
 		switch {
 		case err != nil && (entry || !nearer):
-			return fmt.Errorf("%w (%w)", ErrGitFileUnread, pathless(err))
+			return at, fmt.Errorf("%w (%w)", ErrGitFileUnread, pathless(err))
 		case err == nil && target != "" && inFence(target) && !launchedWith(target):
-			return ErrLaneHeld
+			return at, ErrLaneHeld
 		}
 		nearer = nearer || entry
 		if filepath.Dir(d) == d {
-			return nil
+			return at, nil
 		}
 	}
 }
@@ -87,10 +96,16 @@ func HeldLane(dir string) error {
 // command, or starts a program that runs git for it, takes it too
 // (TestEveryPlaceThatStartsGitOutsideThePackageIsListed).
 //
-// A lane's path given any other way, as the remote of a fetch or a clone, is
+// at is dir with its links resolved, and git is started there. The folders
+// args names are judged as they resolve now and handed to git as written, and
+// a lane's path given any other way, as the remote of a fetch or a clone, is
 // not judged.
-func RefuseHeldLane(dir string, args []string) error {
+func RefuseHeldLane(dir string, args []string) (at string, err error) {
 	refuse := func(err error) error { return &NotRunError{Verb: gitVerb(args), Err: err} }
+	at, err = HeldLane(dir)
+	if err != nil {
+		return at, refuse(err)
+	}
 	sub := subcommandIndex(args)
 	global, rest := args, []string(nil)
 	if sub >= 0 {
@@ -114,7 +129,7 @@ func RefuseHeldLane(dir string, args []string) error {
 	for _, p := range named {
 		// A launch's git directory has no .git entry above it to find.
 		if p = under(dir, p); inFence(p) && !launchedWith(p) {
-			return refuse(ErrLaneHeld)
+			return at, refuse(ErrLaneHeld)
 		}
 		dirs = append(dirs, p)
 	}
@@ -130,11 +145,11 @@ func RefuseHeldLane(dir string, args []string) error {
 		}
 	}
 	for _, d := range dirs {
-		if err := HeldLane(d); err != nil {
-			return refuse(err)
+		if _, err := HeldLane(d); err != nil {
+			return at, refuse(err)
 		}
 	}
-	return nil
+	return at, nil
 }
 
 // under is p as git reads it from dir. The two are joined as written: cleaned,
