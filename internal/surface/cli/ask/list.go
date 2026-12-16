@@ -11,61 +11,61 @@ import (
 )
 
 // This file is the plain list: a title over rows with no numbers, its cursor a
-// yellow pointer, its keys on one line beneath. MultiSelect is its one caller
-// yet. The pick-one and exactly-one kinds, a row that cannot be chosen, the
-// red line and the remembered cursor are staged: `abcd experiment` puts them on
-// screen (itd-2612141509467149, spc-2612160118357936 steps 10 and 12), and
+// yellow pointer, its keys on one line beneath. `abcd ahoy connect` puts one
+// (MultiSelect) and so does `abcd experiment` (PutList). The exactly-one kind
+// and the line a list opens with in red are staged for the experiment's later
+// screens (itd-2612141509467149, spc-2612160118357936 steps 14 and 20), and
 // until then they are unexported and reached by this package's tests alone.
 
-// listKind is how a list is answered.
-type listKind int
+// ListKind is how a list is answered.
+type ListKind int
 
 const (
-	// tickList is for things: SPACE ticks or unticks, ENTER is done.
-	tickList listKind = iota
-	// pickOne is for a setting: ENTER selects the row under the cursor.
-	pickOne
+	// TickList is for things: SPACE ticks or unticks, ENTER is done.
+	TickList ListKind = iota
+	// PickOne is for a setting: ENTER selects the row under the cursor.
+	PickOne
 	// exactlyOne is for one thing: SPACE moves the single mark, ENTER is done.
 	exactlyOne
 )
 
 // keys is the kind's key line, the arrows in letters where ascii is set.
-func (k listKind) keys(ascii bool) []string {
+func (k ListKind) keys(ascii bool) []string {
 	arrows := "↑↓"
 	if ascii {
 		arrows = "UP/DOWN"
 	}
-	if k == pickOne {
+	if k == PickOne {
 		return []string{"ESC", "back", arrows, "choose", "ENTER", "select"}
 	}
 	return []string{"ESC", "back", arrows, "choose", "SPACE", "select", "ENTER", "done"}
 }
 
-// list is a list as its caller puts it. Its text may come from anywhere: the
+// List is a list as its caller puts it. Its text may come from anywhere: the
 // drawing masks it.
-type list struct {
-	kind  listKind
-	title string
-	// strong is the word of the title that says what the step decides, drawn
+type List struct {
+	Kind  ListKind
+	Title string
+	// Strong is the word of the title that says what the step decides, drawn
 	// yellow as well as bold.
-	strong string
-	opts   []MultiOption
-	// chosen and at are the answer so far: the values ticked (a pick-one's,
+	Strong string
+	Opts   []MultiOption
+	// Chosen and At are the answer so far: the values ticked (a pick-one's,
 	// the one selected), and the row the cursor was on.
-	chosen []string
-	at     string
+	Chosen []string
+	At     string
 	// red is a line to open with, above the title.
 	red string
-	// refuse is the rule a submit of chosen breaks, "" for none. A broken one
+	// Refuse is the rule a submit of the values chosen breaks, "" for none. A broken one
 	// is the red line, and the question stays as it was.
-	refuse func(chosen []string) string
+	Refuse func(chosen []string) string
 }
 
-// putList asks l on the terminal under Above and erases it once it ends. It
+// PutList asks l on the terminal under Above and erases it once it ends. It
 // returns the values chosen, in the options' order, and the row the cursor was
 // on. ESC is ErrBack, with both returned, so the step asked again keeps them;
 // Ctrl-C is ErrInterrupted.
-func (t Terminal) putList(l list) (chosen []string, at string, err error) {
+func (t Terminal) PutList(l List) (chosen []string, at string, err error) {
 	s := newListState(l)
 	out, err := t.run(s)
 	switch {
@@ -81,7 +81,7 @@ func (t Terminal) putList(l list) (chosen []string, at string, err error) {
 
 // listState is a list on screen, apart from the terminal.
 type listState struct {
-	list
+	List
 	on   []bool // the rows chosen
 	cur  int    // the cursor's row, -1 where none can be chosen
 	top  int    // the first row drawn
@@ -90,17 +90,17 @@ type listState struct {
 
 // newListState is l with its answer so far: the cursor is on its remembered
 // row, else on the first row chosen, else on the first that can be.
-func newListState(l list) *listState {
-	s := &listState{list: l, on: make([]bool, len(l.opts)), cur: -1}
+func newListState(l List) *listState {
+	s := &listState{List: l, on: make([]bool, len(l.Opts)), cur: -1}
 	at := func(wanted func(MultiOption) bool) int {
-		return slices.IndexFunc(l.opts, func(o MultiOption) bool { return !o.blocked && wanted(o) })
+		return slices.IndexFunc(l.Opts, func(o MultiOption) bool { return !o.Blocked && wanted(o) })
 	}
-	for i, o := range l.opts {
-		one := l.kind != tickList && slices.Contains(s.on, true)
-		s.on[i] = !o.blocked && !one && slices.Contains(l.chosen, o.Value)
+	for i, o := range l.Opts {
+		one := l.Kind != TickList && slices.Contains(s.on, true)
+		s.on[i] = !o.Blocked && !one && slices.Contains(l.Chosen, o.Value)
 	}
 	for _, i := range []int{
-		at(func(o MultiOption) bool { return l.at != "" && o.Value == l.at }),
+		at(func(o MultiOption) bool { return l.At != "" && o.Value == l.At }),
 		slices.Index(s.on, true),
 		at(func(MultiOption) bool { return true }),
 	} {
@@ -114,7 +114,7 @@ func newListState(l list) *listState {
 // values is the values chosen, in the options' order.
 func (s *listState) values() []string {
 	out := []string{}
-	for i, o := range s.opts {
+	for i, o := range s.Opts {
 		if s.on[i] {
 			out = append(out, o.Value)
 		}
@@ -127,7 +127,7 @@ func (s *listState) row() string {
 	if s.cur < 0 {
 		return ""
 	}
-	return s.opts[s.cur].Value
+	return s.Opts[s.cur].Value
 }
 
 func (s *listState) takes() pace { return moves }
@@ -139,7 +139,7 @@ func (s *listState) acts(k Key) bool {
 	case KeyUp, KeyDown, KeyEnter, KeyEscape, KeyInterrupt, KeySuspend:
 		return true
 	case KeyRune:
-		return k.Rune == ' ' && s.kind != pickOne
+		return k.Rune == ' ' && s.Kind != PickOne
 	}
 	return false
 }
@@ -181,7 +181,7 @@ func (s *listState) Apply(k Key) Outcome {
 	case KeyRune:
 		if s.cur >= 0 {
 			was := s.on[s.cur]
-			if s.kind == exactlyOne {
+			if s.Kind == exactlyOne {
 				clear(s.on)
 				was = false
 			}
@@ -194,8 +194,8 @@ func (s *listState) Apply(k Key) Outcome {
 // move takes the cursor to the next row by that can be chosen, passing every
 // other; where there is none it stays.
 func (s *listState) move(by int) {
-	for i := s.cur + by; s.cur >= 0 && i >= 0 && i < len(s.opts); i += by {
-		if !s.opts[i].blocked {
+	for i := s.cur + by; s.cur >= 0 && i >= 0 && i < len(s.Opts); i += by {
+		if !s.Opts[i].Blocked {
 			s.cur = i
 			return
 		}
@@ -204,15 +204,15 @@ func (s *listState) move(by int) {
 
 // submit is ENTER: done, or the rule the answer breaks in red.
 func (s *listState) submit() Outcome {
-	if s.kind == pickOne {
+	if s.Kind == PickOne {
 		if s.cur < 0 {
 			return Pending
 		}
 		clear(s.on)
 		s.on[s.cur] = true
 	}
-	if s.refuse != nil {
-		if rule := s.refuse(s.values()); rule != "" {
+	if s.Refuse != nil {
+		if rule := s.Refuse(s.values()); rule != "" {
 			s.red = rule
 			return Pending
 		}
@@ -238,11 +238,11 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 	under := func(text string, looks ...string) {
 		for _, ln := range wrapWhole(termsafe.Sanitize(text), min(width, proseColumns)-indent) {
 			runs := []run{{"", strings.Repeat(" ", indent)}}
-			before, after, found := strings.Cut(ln, s.strong)
-			if len(looks) == 1 || s.strong == "" || !found {
+			before, after, found := strings.Cut(ln, s.Strong)
+			if len(looks) == 1 || s.Strong == "" || !found {
 				runs = append(runs, run{looks[0], ln})
 			} else {
-				runs = append(runs, run{looks[0], before}, run{looks[1], s.strong}, run{looks[0], after})
+				runs = append(runs, run{looks[0], before}, run{looks[1], s.Strong}, run{looks[0], after})
 			}
 			head = append(head, paintLine(f.Mode, runs...))
 		}
@@ -251,9 +251,9 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 		under(cross+s.red, redLook)
 		head = append(head, "")
 	}
-	under(s.title, boldLook, strongLook)
+	under(s.Title, boldLook, strongLook)
 
-	foot := append([]string{""}, keyLines(f.Mode, width, s.kind.keys(f.ASCII)...)...)
+	foot := append([]string{""}, keyLines(f.Mode, width, s.Kind.keys(f.ASCII)...)...)
 	if s.note != "" {
 		foot = append([]string{"  " + s.note}, foot...)
 	}
@@ -271,24 +271,24 @@ func (s *listState) rowLines(f Frame, width int) [][]string {
 	if f.ASCII {
 		pointer, on, off = "> ", "[x] ", "[ ] "
 	}
-	if s.kind == pickOne {
+	if s.Kind == PickOne {
 		on, off = "", ""
 	}
 	const left, between = 2 * indent, 3
 	column := 0
-	for _, o := range s.opts {
+	for _, o := range s.Opts {
 		column = max(column, textwidth.Columns(termsafe.Sanitize(o.Label)))
 	}
 	at := left + textwidth.Columns(off)
-	out := make([][]string, len(s.opts))
-	for i, o := range s.opts {
+	out := make([][]string, len(s.Opts))
+	for i, o := range s.Opts {
 		lead, markLook, labelLook := run{"", strings.Repeat(" ", left)}, "", ""
 		mark := off
 		if s.on[i] {
 			mark, markLook = on, greenLook
 		}
 		switch {
-		case o.blocked:
+		case o.Blocked:
 			markLook, labelLook = greyLook, greyLook
 		case i == s.cur:
 			lead, labelLook = run{currentColour, strings.Repeat(" ", indent) + pointer}, currentColour
@@ -333,10 +333,10 @@ func (s *listState) window(body [][]string, room int, mode term.ColorMode) []str
 	room -= 2 // the lines that say how many more
 	cur := max(s.cur, 0)
 	first, last := cur, cur
-	for first > 0 && s.opts[first-1].blocked {
+	for first > 0 && s.Opts[first-1].Blocked {
 		first--
 	}
-	for last < len(body)-1 && s.opts[last+1].blocked {
+	for last < len(body)-1 && s.Opts[last+1].Blocked {
 		last++
 	}
 	s.top = min(s.top, first)
