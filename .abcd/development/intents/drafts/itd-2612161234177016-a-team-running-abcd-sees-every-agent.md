@@ -45,9 +45,9 @@ We expect a role whose instructions abcd carries, and whose repository configura
 
 ## Acceptance Criteria
 
-Proposed by the technical facilitator on 2026-12-16, revised the same day to the product thinker's four rulings, and not yet confirmed by the person; each is to be put to them in the planning interview.
+Proposed by the technical facilitator on 2026-12-16, revised the same day to the product thinker's four rulings, and confirmed by the product thinker on 16 Dec 2026 in the planning interview: criteria 2 to 12 as written, and criterion 1 rewritten to the product thinker's ruling that abcd keeps no backward compatibility before v1.0 (dcn-2612161456320921), its new wording to be read back to the person before the plan.
 
-- **Given** no role configuration in any layer, **when** a person runs `abcd build` or `abcd drain --drive`, **then** every role runs with the same instructions, tools and verdict shape as before this intent, the same reviewers run, and the run record gains only each role's instruction digest and the base commit it read.
+- **Given** no role configuration in any layer, **when** a person runs `abcd build` or `abcd drain --drive`, **then** abcd's bundled roster runs, and the run record carries each role's instruction digest and the base commit the role configuration was read from; the run is not held to the behaviour of the release before this intent, since abcd keeps no backward compatibility before v1.0 (dcn-2612161456320921).
 - **Given** a role routed to a runner, **when** abcd launches it, **then** the launch carries the role's instructions from abcd itself, not a path in the lane's tree, and the run record holds a digest of them equal to the one the read view shows for that role.
 - **Given** the same role in the drive, build and session contexts, **when** the person opens the routing draft's read view, **then** each row also shows the role's instruction digest, whether it runs and the project's minimum, with the layer and file that set each, and every repository value skipped is named beside the person's file.
 - **Given** a role definition, a project-written one included, that names a vendor, a model or a vendor's effort word, **when** abcd's checks read it, **then** it is refused naming the file, the field and the class names accepted.
@@ -123,6 +123,7 @@ Read from public documentation on 2026-12-16 (dcn-2612161303169336). Each harnes
 - dcn-2612161329264096: the product thinker ruled that a project may write a reviewer role of its own, which only adds a review and is marked as project-written.
 - dcn-2612161345258996: the product thinker ruled that only the security reviewer keeps an assurance floor; the product reviewers stay under the project's control.
 - dcn-2612161357509197: the product thinker ruled that on auto a roster change that weakens the review waits for the person, one that adds or strengthens lands, and one abcd cannot classify waits.
+- dcn-2612161456320921: the product thinker ruled that abcd keeps no backward compatibility before v1.0, since abcd is its only user, so criterion 1 promises the bundled roster and the run record's digests and base commit, not the previous release's behaviour.
 
 ## Resolved Questions (2026-12-16 planning interview)
 
@@ -131,6 +132,17 @@ Read from public documentation on 2026-12-16 (dcn-2612161303169336). Each harnes
 - **The floor is the security reviewer's alone.** The product thinker ruled that only the security reviewer keeps a floor no project setting can take it below, lowered only by the person's own settings and named on the result; the UX, accessibility and design-system reviewers stay under the project's control (dcn-2612161345258996).
 - **On auto, a weakening roster change waits.** The product thinker ruled that while the facilitator is on auto a roster change that switches a reviewer off, lowers one below its bundled class or effort, or lowers a project's minimum waits for the person; one that only adds or strengthens a reviewer lands on auto; and one abcd cannot classify from the base and the head waits (dcn-2612161357509197).
 
+### Interview answers (16 Dec 2026, Q5 to Q11)
+
+The questions put each section to the product thinker in plain words; the answers are restated here.
+
+- **Press release (Q5a to Q5d).** The product thinker confirmed all four paragraphs as written: the roles abcd carries and the class each names in place of a vendor; the project's say over the roster, its minimum and its own reviewers; the rule that a change cannot shape the reviewers that judge it; and the security reviewer's floor with the read view.
+- **Mechanism (Q6).** The product thinker confirmed the Mechanism and its falsifier as written.
+- **Scope conditions (Q7a to Q7c).** The product thinker confirmed all nine scope conditions as written.
+- **Grounds (Q8).** The product thinker ruled the intent pursued: it is planned now and built after the Vertex and Codex work, so the plan is ready when that work frees the build slot. The grounds are recorded on the intent's gate.
+- **Criterion 1 (Q9a).** The product thinker changed it: abcd keeps no backward compatibility before v1.0, since abcd is its only user, so the criterion no longer promises a run identical to the previous release. It keeps the bundled roster when no role settings exist, and the run record's instruction digest per role and the base commit the settings were read from (dcn-2612161456320921). The rewritten wording is to be read back to the person before the plan.
+- **Criteria 2 to 12 (Q9b to Q11d).** The product thinker accepted each as written.
+
 ## Open Questions
 
 _None. The four questions this draft carried were resolved in the 2026-12-16 planning interview (see Resolved Questions)._
@@ -138,3 +150,7 @@ _None. The four questions this draft carried were resolved in the 2026-12-16 pla
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: the product thinker expects every role to run with the same instructions, the same on or off state, the same added context and the same project minimum wherever abcd starts it, and expects that no review is judged by reviewer settings its own change brought in. This would be shown wrong by the Mechanism's falsifier: over thirty recorded launches of one role, the instruction fingerprint differs from the read view's in more than one, or any review is judged by reviewer settings the change under review brought in. It is planned now so the plan is ready once the Vertex and Codex work frees the build slot.
