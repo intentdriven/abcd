@@ -296,6 +296,27 @@ func newGuardHookCommand() *cobra.Command {
 			"The session's own calls, abcd's cold-reading agents and a drive's stage are\n" +
 			"never held, and what cannot be judged is not held: with no reading, its stop\n" +
 			"says so.\n\n" +
+			"In a session nobody attends, a sub-agent's call (the payload names an\n" +
+			"agent_id) or any call while the away mode holds, a shell command whose\n" +
+			"text the host cannot read with certainty is refused with the host's deny\n" +
+			"(host-held-shape), since the host would stop to ask a person about it\n" +
+			"and nobody is there to answer: a sh -c or bash -c string it cannot read\n" +
+			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
+			"beside a substitution, and a here-document, printf or echo whose text\n" +
+			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
+			"interpreter, a double-quoted $$ followed by a brace, and a here-document\n" +
+			"in a substitution whose delimiter line goes on to a close paren. Only a\n" +
+			"quoted delimiter makes a here-document's body data; an unquoted one's\n" +
+			"body expands and is read too. A command the reading cannot finish is\n" +
+			"refused as unreadable: strings or substitutions nested more than two\n" +
+			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
+			"the reading's work budget, or a reading that fails. A reading the hook\n" +
+			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
+			"the guard could not finish reading the command in time; send it again,\n" +
+			"or split it into plain commands. In both cases an attended call keeps\n" +
+			"the registry's verdict alone. The reason names the plain form: write the file with the\n" +
+			"editor tool and run the steps as separate plain commands. An attended\n" +
+			"session keeps the verdict it had.\n\n" +
 			"A call through any other tool never reaches the guard: a command a tool from\n" +
 			"another extension runs is neither checked nor warned about. That is the guard's\n" +
 			"standing scope, not a degradation, and the guard: line of abcd ahoy does\n" +
@@ -603,6 +624,22 @@ func guardHookDecide(cmd *cobra.Command) error {
 		}
 	}
 
+	// A command whose text the host cannot read with certainty makes the host
+	// stop and ask a person, and permission bypass does not waive the question
+	// (iss-2612011407194598). In a session nobody attends it waits for hours, so
+	// there the shape is refused, naming the plain form. The check runs after
+	// the registries: a registry block keeps its reason and the shape's is added
+	// after it, and any other verdict becomes the block. An attended session
+	// keeps the verdict it had. The registry's verdict is decided before the
+	// reading starts and never waits on it: the reading reads at most 64 KiB,
+	// draws the work that can repeat over the text on a budget proportional to
+	// it (guard.HostHeld names which), and the hook waits on it only until
+	// hostHeldDeadline, past which an unattended call is refused with the
+	// deadline's own reason and an attended one keeps its registry verdict.
+	if held, ok := unattendedHeld(in, candidate, cwd, cmd.ErrOrStderr()); ok {
+		dec = guard.WithHostHeld(dec, held)
+		allowable = false
+	}
 	// A stage's further agent stays refused whichever of the harness and the approver
 	// comes to answer for the line.
 	if stageActive() {
@@ -654,6 +691,81 @@ func guardHookDecide(cmd *cobra.Command) error {
 		}
 		return nil // allow: silent, and cheap
 	}
+}
+
+// hostHeldRead reads a command's text for the shapes the host holds for a
+// person; a test replaces it to force a slow or failing reading.
+var hostHeldRead = guard.HostHeld
+
+// hostHeldDeadline is how long the hook waits on that reading: the registry's
+// verdict, already decided, never waits longer. A bounded reading of the
+// longest text the reading takes (64 KiB) finishes in a small fraction of
+// it; two seconds leaves room for a machine under load or a process stalled
+// on a suspend, where a shorter deadline would refuse plain commands, and is
+// short beside the hours a held command waits.
+var hostHeldDeadline = 2 * time.Second
+
+// readHostHeld runs hostHeldRead on candidate under hostHeldDeadline. A
+// reading that has not returned by then is refused with the deadline's own
+// reason, and one that panics as unreadable: the hook answers at once, and
+// the goroutine left reading ends with the hook's process. A reading that has
+// returned when the deadline fires is the answer taken.
+func readHostHeld(candidate string) (guard.Decision, bool) {
+	// The seams are read once, here, before the reading starts, so a
+	// goroutine left reading never reads them again.
+	read, deadline, timer := hostHeldRead, hostHeldDeadline, hostHeldTimer
+	type reading struct {
+		held guard.Decision
+		ok   bool
+	}
+	done := make(chan reading, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- reading{guard.HostHeldUnreadable(), true}
+			}
+		}()
+		held, ok := read(candidate)
+		done <- reading{held, ok}
+	}()
+	select {
+	case r := <-done:
+		return r.held, r.ok
+	case <-timer(deadline):
+		// The timer and the reading can be ready together; the reading wins.
+		select {
+		case r := <-done:
+			return r.held, r.ok
+		default:
+		}
+		return guard.HostHeldOverrun(), true
+	}
+}
+
+// hostHeldTimer is the channel the deadline fires on; a test replaces it to
+// fire only once the reading has returned.
+var hostHeldTimer = time.After
+
+// unattendedHeld is the held-shape refusal for a shell call nobody attends,
+// so a host confirmation would wait on nobody (dcn-2612140750067858), and
+// false for any other call or a command holding no shape. Every shell call's
+// text is read, attended or not, under the bounds guard.HostHeld names and
+// the hook's deadline (readHostHeld); only a text holding a shape asks
+// whether the call is attended. A call whose payload names a sub-agent
+// (agent_id, absent from the session's own calls) is unattended; a session's
+// own call is unattended only while the away mode holds for the checkout
+// holding cwd, so the away store is read only for a text holding a shape. The
+// facilitator's auto mode is not read: it says who may land work, not whether
+// a person is at the terminal. A drive's lanes run headless and hand every
+// prompt to `abcd guard approve`, so they never wait on a person; they are
+// not exempt, and a lane's call is read here like any other. An away record
+// the store refuses reads as not away, named in one line on stderr.
+func unattendedHeld(in guardHookInput, candidate, cwd string, stderr io.Writer) (guard.Decision, bool) {
+	held, ok := readHostHeld(candidate)
+	if !ok || in.AgentID == "" && !awayForPrompt(cwd, "abcd guard", stderr) {
+		return guard.Decision{}, false
+	}
+	return held, true
 }
 
 // guardGitBudget bounds the guard hook's repository lookups, the first git

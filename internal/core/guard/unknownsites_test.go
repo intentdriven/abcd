@@ -440,6 +440,19 @@ var wordReaders = map[string]string{
 	"isStopDirName":     "exempt: reads a file name in a directory, not a word of the line",
 	"stopStoreUse":      "exempt: reads a path the line's reading already placed, not a word of the line",
 	"unfixedNames":      "exempt: reads the names a builtin is handed and only ever refuses; it approves no word",
+	// hostheld.go reads the host's own text for the shapes the host holds for
+	// a person (iss-2612011407194598). Its reading only ever adds a block to
+	// the verdict Check gave an unattended session; a word it cannot read
+	// leaves that verdict, which the unknown-word rule already judged.
+	"heldBodyFound":    "exempt: reads a command's name for a printer or interpreter only to refuse an expanding body unattended; a name it misses leaves Check's verdict",
+	"heldCommandName":  "exempt: steps keywords, assignments, redirections and wrapper options as written only to find the name the held readers judge; it approves no word",
+	"heldDeletes":      "exempt: reads a command's name and find's words for a delete only to refuse one of a built path unattended; a name it misses leaves Check's verdict",
+	"heldDocDelimAt":   "exempt: reads the `-` of `<<-` in the raw text only to strip a here-document's tabs while passing over its body; it reads no word's option or command name",
+	"heldInterpreter":  "exempt: reads a command's name and make's -f only to refuse an expanding body fed to an interpreter unattended; a name it misses leaves Check's verdict",
+	"heldShellName":    "exempt: reads a word's base name for a shell only to read its -c string for the unattended refusal; a name it misses leaves Check's verdict",
+	"heldShellUnread":  "exempt: steps a shell's option words as written only to find a -c string to refuse unattended; it approves no word",
+	"heldStringUnread": "exempt: reads find's -exec words and eval only to refuse a string the host cannot read unattended; it approves no word",
+	"heldWritesFile":   "exempt: reads a redirection or a writer's name (tee, sponge, dd of=) only to refuse an expanding body unattended; a writer it misses leaves Check's verdict",
 }
 
 // TestEveryWordReaderGoesThroughUnknown is the grep the rule promises, run as a
