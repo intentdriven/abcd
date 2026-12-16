@@ -1,7 +1,7 @@
 ---
 name: agents
 description: "List the agents abcd started for this session and add them up: Writes nothing; refuses when launches are on record and no session or scope says whose."
-argument-hint: "[--run <id> | --session <id> | --all]"
+argument-hint: "[--run <id> | --session <id> | --all | held --session-dir <dir> [--after <duration>] [--watch [--poll <duration>] [--skip <id>]]]"
 block: people
 ---
 
@@ -30,6 +30,60 @@ the API time; `--list` shows one row per launch. With nothing on record it shows
 nothing in it. Under neither session, as in a plain terminal, with launches on
 record, it refuses (exit 2) and names the flags, since it cannot say whose to list.
 Two scopes at once are refused the same way.
+
+## A sub-agent waiting on a person: `agents held`
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" agents held --session-dir <dir> --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" agents held --session-dir <dir> --watch   # run it in the background
+```
+
+A sub-agent's tool call that the host holds for a person to confirm stops that
+sub-agent, and its lane, until someone answers; in a session nobody is watching,
+nothing else says so. `agents held` reads the transcripts in `<dir>/subagents/` and
+names each foreground shell call, edit, write or notebook edit with no result for
+longer than `--after` (default 12m, at least 11m). The host runs a foreground shell
+call for at most 10 minutes by default before it writes the result, and a file edit
+takes seconds, so one past that never started: it can only be waiting on a person.
+The floor follows the host's default shell limit; on a machine that raises that
+limit, raise `--after` to match. A call queued behind another of the same turn,
+whatever tool that one is, starts when that one ends. Each hold gives the agent's
+transcript, the call's `tool_use` id, how long it has waited, when it started and
+the command or file, clipped and made terminal-safe; in the id, every character
+but letters, digits and `_ . : -` is shown as `_`. A shell call run in the
+background, the agent tool and a server's tools can legitimately run long, so they
+are never held.
+
+A stall behind one of those tools is silent. If a server tool, a web fetch or a
+read outside the workspace is itself waiting on a person, `agents held` reports
+nothing for that agent, and a call queued behind it is not reported either. Every
+hold on record was a shell call, and reporting the tools that can run long would
+wake a watch on agents that are still working.
+
+`<dir>` is the host session's transcript path with `.jsonl` taken off. abcd cannot
+learn it from inside the session, so a call without `--session-dir` is refused
+(exit 2) rather than guessed. Each transcript is read from its last 64 MiB (named
+when capped). One untouched for a day is still read: a sub-agent held on a person
+writes nothing, so its transcript ages while the hold lasts. The read starts from
+its last 64 KiB and reaches further back, up to the same 64 MiB, until it holds
+the start of the turn its first unanswered call belongs to, since a held write
+carries its whole content on one line and can be longer than that. When every
+call it holds is answered, it reaches back until it holds the end of a turn,
+since the host runs a turn's read-only shell calls side by side and a later one
+can be answered while an earlier one is held. A line that
+does not decode is passed over, at most 50 holds are listed and
+the rest counted, and no link is followed.
+
+With `--watch` it reads again every `--poll` (default 2m, at least 30s) and exits on
+the first hold not skipped. Start it in the background from the session that
+dispatches sub-agents, and when it wakes you, stop the held agent or answer it:
+abcd signals no agent. To re-arm the watch past the calls it reported, pass each
+one's id to `--skip` as it was printed, repeated; otherwise it fires again at once on a call still
+held. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal.
+
+`abcd drain --drive` needs no watch: its lanes run the host in print mode, where a
+permission question is answered by abcd's guard or refused, never held for a
+person.
 
 ## What an entry says
 
@@ -102,4 +156,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd agents --all`.
   - What usually follows:
     - `abcd implement status`, to see the lanes those agents are working.
+- `abcd agents held [flags]`
+  - An example call is `abcd agents held --session-dir /work/example-session --watch`.
+  - Nothing usually follows: a held call is stopped or answered in the host session that started its agent; abcd cannot signal it.
 <!-- /generated -->
