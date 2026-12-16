@@ -277,8 +277,9 @@ key is handed over only where both are as written. That shows no later file
 changed them, not where opencode's own code sends a key, so a block under a name
 opencode signs in to by itself (`gitlab`, `google-vertex`,
 `google-vertex-anthropic`), or one the person is signed in to in opencode, is
-refused. With the rest, opencode 1.18.31 was watched by hand sending a made-up
-key to the block's address alone. The launch
+refused. Under 34 other names opencode 1.18.31 was watched by hand sending a
+made-up key to the block's address; what it would have sent the other hosts it
+tried, which were cut off, was not seen. The launch
 ledger records the key's name, never its value: its name in the store, or the
 variable's for the shell's own. The value is in no argument or error, and is
 taken out, as it stands, of the transcript, the answer and a failure's text,

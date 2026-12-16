@@ -21,12 +21,13 @@ package runner
 // configuration, the person's own keys included, of which abcd reads those two
 // settings and keeps nothing.
 //
-// That is what opencode was told, and not where the key was seen to go. Where
-// it goes was watched by hand on 2026-12-16, opencode 1.18.31 sending a made-up
-// key under this file to a listener on this machine, under the names of the 37
-// providers it has code or a package of its own for: the key reached the
-// block's address and no other, but for the names and the sign-ins refused
-// here (signsInItself, openCodeSignIn).
+// That is what opencode was told, and not where the key goes. Where it goes was
+// watched by hand on 2026-12-16: opencode 1.18.31 with a made-up key, under 34
+// provider names it knows that are not refused here (signsInItself), each model
+// call sent to a listener on this machine. The key arrived at the block's
+// address each time. The other hosts opencode tried, its model list's and a
+// package registry's, were cut off before anything was sent, so what it would
+// have sent them was not seen, and neither was any other name or version.
 
 import (
 	"context"
