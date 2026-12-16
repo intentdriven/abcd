@@ -1393,7 +1393,7 @@ commit's full object name: the launches' temporary folders and the folders of
 checks lie beside those, and a repository a test makes in one is nobody's lane.
 A `.git` file it cannot read may name a launch's too, and is `ErrGitFileUnread`.
 git is started in the folder the look resolved, never by a link that may have
-been turned since. From a held lane no program is admitted to run, because the
+been turned since; a folder turned into a link after the look is still followed. From a held lane no program is admitted to run, because the
 trees it must lie outside are named in the launch's git directory. abcd
 inside the fence goes on: `ABCD_FENCE_GIT_DIR` names the launch's git directory,
 and only where the `.git` file names that same one. Each caller says the lane is
