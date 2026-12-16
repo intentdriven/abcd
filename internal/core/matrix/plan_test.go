@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -187,9 +188,10 @@ func TestThePlanShowsTheLoadCapTheCoresTimeAndJudges(t *testing.T) {
 	if p.LoadCap == nil || *p.LoadCap != 4 || p.Cores != 16 || p.Concurrency != 2 {
 		t.Fatalf("load cap %v of %d cores at concurrency %d", p.LoadCap, p.Cores, p.Concurrency)
 	}
-	// (6 + 2 + 2) minutes x 30 copies each, over a concurrency of 2.
-	if p.Time.BoundMinutes == nil || *p.Time.BoundMinutes != 150 {
-		t.Fatalf("time = %+v; want a 150-minute bound", p.Time)
+	// The host's 30 copies at 6 minutes beside the local model's at 2, then the
+	// reviewer's 40 readings at 2, of each copy and a seeded one, one at a time.
+	if p.Time.BoundMinutes == nil || *p.Time.BoundMinutes != 180+80 {
+		t.Fatalf("time = %+v; want a 260-minute bound", p.Time)
 	}
 	kinds := map[TaskKind]JudgeNeed{}
 	for _, j := range p.Judges {
@@ -202,6 +204,36 @@ func TestThePlanShowsTheLoadCapTheCoresTimeAndJudges(t *testing.T) {
 	p, err = plan(t, planDecl(`{"id":"host-big","route":"host"}`, ``, ``), ResolvedCap{})
 	if err != nil || p.Time.BoundMinutes != nil || p.Time.Note != "known after the pilot" {
 		t.Fatalf("time = %+v, %v; want known after the pilot", p.Time, err)
+	}
+}
+
+// TestThePlansTimeIsNeverBelowWhatTheLanesTake: each cell makes 30 copies at a
+// concurrency of 2, and the plan's time is at least what the launch's lanes take
+// to make them.
+func TestThePlansTimeIsNeverBelowWhatTheLanesTake(t *testing.T) {
+	cell := func(id, route string, minutes int) string {
+		return fmt.Sprintf(`{"id":%q,"route":%q,"minutes_per_copy":%d}`, id, route, minutes)
+	}
+	const opencode = "builder=runner:opencode@"
+	for _, tc := range []struct {
+		name  string
+		cells []string
+		want  float64
+	}{
+		{"a local model slower than the route beside it", []string{cell("l", opencode+"local/qwen", 10), cell("p", opencode+"paid/big", 1)}, 300},
+		{"a route slower than the local model beside it", []string{cell("l", opencode+"local/qwen", 1), cell("p", opencode+"paid/big", 10)}, 300},
+		{"two models in one provider's lane", []string{cell("p", opencode+"paid/big", 2), cell("q", opencode+"paid/judge", 2)}, 120},
+		{"three lanes over two places", []string{cell("h", "host", 2), cell("o", opencode+"openrouter/vendor/model", 2), cell("p", opencode+"paid/big", 2)}, 180.0/2 + 60},
+		{"metered copies that take turns over the cap", []string{cell("c", "builder=runner:claude@paid/judge", 2), cell("o", opencode+"openrouter/vendor/model", 2)}, 120},
+		{"turns, beside a longer local model", []string{cell("l", opencode+"local/qwen", 5), cell("c", "builder=runner:claude@paid/judge", 2), cell("o", opencode+"openrouter/vendor/model", 2)}, 150},
+	} {
+		p, err := plan(t, planDecl(strings.Join(tc.cells, ","), ``, `"load_cap": 4,`), usd25)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if p.Time.BoundMinutes == nil || *p.Time.BoundMinutes != tc.want {
+			t.Errorf("%s: the time is %v minutes at most; want %v", tc.name, *p.Time.BoundMinutes, tc.want)
+		}
 	}
 }
 

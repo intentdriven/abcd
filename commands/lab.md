@@ -156,7 +156,8 @@ cost per answer, a reviewer's counted at an answer for each builder copy and a
 seeded copy of each; a metered source with a
 cell that declared none says `not estimated; bounded by your cap`), `spend_cap`
 and where it came from, `load_cap` and `cores`, `time` (a bound when every cell
-declares `minutes_per_copy`, otherwise known after the pilot), `judges` (each
+declares `minutes_per_copy`, a reviewer's being its minutes per answer, otherwise
+known after the pilot), `judges` (each
 with its `note`), `hidden_tests` (each code task's `folder`, its test `command`
 word by word, and the `consent` line the person agrees to), and the `digest`
 naming exactly this plan, with `approve_with`, the command that starts it.

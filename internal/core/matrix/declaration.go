@@ -156,7 +156,7 @@ type Task struct {
 // CostPerCopy is the person's own expected cost of one copy on a metered cell
 // (decision 36): the plan reckons the expected cost from it, and never fetches
 // a price before consent (decision 12). MinutesPerCopy is the person's own
-// estimate of one copy's time (decision 35): with one on every cell the plan
+// estimate of one copy's time, a reviewer's of one answer (decision 35): with one on every cell the plan
 // shows a bound before the pilot; otherwise the time is known after it.
 type Cell struct {
 	ID             string          `json:"id"`
