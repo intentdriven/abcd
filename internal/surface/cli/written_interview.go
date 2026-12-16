@@ -170,6 +170,11 @@ func runWrittenInterview(cmd *cobra.Command, w *interview.Written, f writtenFlag
 // answer given in Terminal.
 func drawnAnswerer(tm ask.Terminal) func(question.Ask) ([]interview.Reply, error) {
 	return func(a question.Ask) ([]interview.Reply, error) {
+		// An answer here is recorded and changes nothing by itself.
+		a.Questions = slices.Clone(a.Questions)
+		for i := range a.Questions {
+			a.Questions[i].Choice = true
+		}
 		got, err := drawnPut(tm, a)
 		if err != nil {
 			return nil, err

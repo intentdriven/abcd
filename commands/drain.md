@@ -386,10 +386,11 @@ the rows are whole and the window wraps them. Where the drive reads keys at the 
 the question is one key line under the plan, `ESC cancel  y start  ? plan`: `y` starts,
 ESC or `n` cancels, and `?` shows the full plan with the key line again under it. Any
 other key does nothing, and so do keys that arrive together, as a paste's do; what the
-terminal held unread when the key line appeared is discarded, so a key typed ahead never
-answers, and an interrupt at the key line cancels. Where no key is read, the question is
+terminal held unread when the key line appeared is discarded, and `y`, `n` and `?` are
+ignored for its first 300 ms, so a key typed ahead never answers, and an interrupt at the key line cancels. Where no key is read, the question is
 typed, `Start? y start, anything else cancels`: `y` or `yes` starts, `?` shows the full
-plan and asks again, and any other answer is a no. The full plan is wrapped at word breaks
+plan and asks again, and any other answer is a no; at a terminal only a line typed after
+the question answers it. The full plan is wrapped at word breaks
 to the window: its cap and estimate in full (where
 the drain in progress carries a cap of its own, the `cap:` line names it and the lanes it
 has left, since that cap holds and the drive begins the next drain itself after it), the

@@ -158,10 +158,11 @@ var driveAnswerInput = func(in io.Reader) io.Reader { return in }
 // driveFlushInput discards what the terminal in holds unread, as the start's
 // key question appears: what was typed before it never answers it. A reader
 // that is no terminal holds nothing to discard. Tests stand in for it.
-var driveFlushInput = func(in io.Reader) {
-	if f, ok := in.(*os.File); ok {
-		_ = term.FlushInput(f)
+var driveFlushInput = func(in io.Reader) error {
+	if f, ok := in.(*os.File); ok && term.IsTerminal(f) {
+		return term.FlushInput(f)
 	}
+	return nil
 }
 
 // driveAnswerWait is how long a cursor report is waited for after its

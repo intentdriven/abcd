@@ -67,6 +67,7 @@ func ClassQuestion() question.Question {
 		},
 		Later: question.Option{Value: AnswerLater, Label: question.Default.LaterLabels[0],
 			Meaning: "Adds nothing. Run the command again with --private or --public."},
+		Choice:      true,
 		Now:         "nothing is added until you answer",
 		ChangeLater: "library declassify makes a private item public once published",
 	}

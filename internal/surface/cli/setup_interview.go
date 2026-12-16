@@ -179,19 +179,20 @@ func (p *drawnPrompter) AtTerminal() bool { return true }
 // any other failure ends it with exit 1. The words name no
 // verb: ahoy remote apply, site setup and the session verbs ask through this
 // door too.
-func (p *drawnPrompter) put(q question.Question) ask.Answer { return p.putExplaining(q, nil) }
+func (p *drawnPrompter) put(q question.Question) ask.Answer { return p.putExplaining(q, "", nil) }
 
 // putExplaining is put for a question whose ? also lists more than the
 // question holds: full is written on the terminal before the whole question
-// is drawn, as the plan screen lists every item its counts count.
-func (p *drawnPrompter) putExplaining(q question.Question, full []question.Block) ask.Answer {
+// is drawn under its heading, as the plan screen lists every item its counts
+// count.
+func (p *drawnPrompter) putExplaining(q question.Question, heading string, full []question.Block) ask.Answer {
 	// Setup asks each question on its one line first; ? shows the whole
 	// question and asks it again (itd-2610240823055889, criterion 6).
 	brief := p.term
 	brief.Explain = true
 	got, err := drawnPut(brief, question.Ask{Questions: []question.Question{ahoy.BriefQuestion(q)}})
 	if errors.Is(err, ask.ErrExplain) {
-		writePlanInFull(p.term.Out, full)
+		writeInFull(p.term.Out, heading, full)
 		got, err = drawnPut(p.term, question.Ask{Questions: []question.Question{q}})
 	}
 	// Only the setup interview writes its answers on a stop; the other verbs
@@ -244,7 +245,7 @@ func (p *drawnPrompter) PromptHelped(h ahoy.PromptHelp, choices []string, def st
 // Confirm draws the approval; deciding later declines.
 func (p *drawnPrompter) Confirm(text string) bool {
 	q := p.confirm(text)
-	a := p.put(q)
+	a := p.putExplaining(q, hooksInFullHeading, ahoy.ArmHooksInFull(q.ID, p.cwd))
 	p.record(q, a.Value, "", interview.Terminal)
 	return a.Value == "yes"
 }
@@ -256,7 +257,7 @@ func (p *drawnPrompter) Confirm(text string) bool {
 func (p *drawnPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 	p.n++
 	q := ahoy.SetupPlanQuestion(p.n, plan)
-	a := p.putExplaining(q, ahoy.PlanInFull(plan))
+	a := p.putExplaining(q, planInFullHeading, ahoy.PlanInFull(plan))
 	p.record(q, a.Value, "", interview.Terminal)
 	c, ok := ahoy.PlanChoiceOf(a.Value)
 	if !ok || a.Later {
@@ -474,7 +475,7 @@ func (p *answersPrompter) Confirm(text string) bool {
 func (p *answersPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 	p.n++
 	q := ahoy.SetupPlanQuestion(p.n, plan)
-	writePlanInFull(p.w, ahoy.PlanInFull(plan))
+	writeInFull(p.w, planInFullHeading, ahoy.PlanInFull(plan))
 	e, o := p.answer(q, "no flag answers it (--yes approves every kind of change without the plan)")
 	p.record(q, o.Value, e.Note, p.place(e))
 	c, ok := ahoy.PlanChoiceOf(o.Value)
@@ -487,15 +488,18 @@ func (p *answersPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 // planInFullHeading opens the plan's full list wherever a door writes it.
 const planInFullHeading = "The plan in full:"
 
-// writePlanInFull writes blocks, the plan's full list (ahoy.PlanInFull), as
-// plain lines on w: its heading, each paragraph on its own line after a
+// hooksInFullHeading opens the commit-checks question's full list.
+const hooksInFullHeading = "The hooks in full:"
+
+// writeInFull writes blocks, a question's full list (ahoy.PlanInFull), as
+// plain lines on w: heading, each paragraph on its own line after a
 // blank one, each list item indented under it, and a blank line after, every
 // line terminal-safe. Nothing is written for no blocks.
-func writePlanInFull(w io.Writer, blocks []question.Block) {
+func writeInFull(w io.Writer, heading string, blocks []question.Block) {
 	if len(blocks) == 0 || w == nil {
 		return
 	}
-	fmt.Fprintf(w, "%s\n", planInFullHeading)
+	fmt.Fprintf(w, "%s\n", heading)
 	for _, b := range blocks {
 		if b.Kind == question.KindList {
 			for _, it := range b.Items {

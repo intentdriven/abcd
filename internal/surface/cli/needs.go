@@ -11,7 +11,6 @@ package cli
 // from a program that made itself a terminal.
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -215,11 +215,9 @@ func confirmRegistration(cmd *cobra.Command, prefix, tool, typed, repo, home str
 		}
 	}
 	fmt.Fprintf(w, "Every repository that lists %s may choose these files, and any change to them voids this until a person registers them again.\n", tool)
-	fmt.Fprintf(w, "Register %s as shown? [y/N] ", tool)
-	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	yes := ask.NewLines(cmd.InOrStdin()).Confirm(w, fmt.Sprintf("Register %s as shown? [y/N] ", tool))
 	fmt.Fprintln(w)
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "y", "yes":
+	if yes {
 		return facts, rule, nil
 	}
 	return nil, rule, exitWith(1, refusal.None, prefix+": not confirmed, so nothing was registered")

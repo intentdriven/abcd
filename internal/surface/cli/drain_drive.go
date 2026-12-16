@@ -7,7 +7,6 @@ package cli
 // (loop.RunTerminal).
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -606,19 +605,18 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 			return yes, full, nil
 		}
 	}
-	// One reader serves every answer, so one typed ahead of the plan is kept.
-	// The question is an answer loop, so no key mode stands while it asks
-	// (driveAnswering).
-	in := bufio.NewReader(cmd.InOrStdin())
+	// One reader serves every answer; at a terminal each is a line typed at the
+	// question, never ahead of it (ask.Lines). The question is an answer loop,
+	// so no key mode stands while it asks (driveAnswering).
+	in := ask.NewLines(cmd.InOrStdin())
 	yes := false
 	err := driveAnswering(func() error {
 		for {
-			fmt.Fprint(w, "  "+drivescreen.Question+" ")
-			line, err := in.ReadString('\n')
+			line, err := in.Ask(w, "  "+drivescreen.Question+" ")
 			if err != nil && !errors.Is(err, io.EOF) {
 				return err
 			}
-			switch a := strings.ToLower(strings.TrimSpace(line)); a {
+			switch a := strings.ToLower(line); a {
 			case "?":
 				for _, l := range drivescreen.PlanLines(plan, frame) {
 					fmt.Fprintln(w, l)
@@ -644,14 +642,6 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 	return yes, full, nil
 }
 
-// driveTypeAhead is how long after the start's key line appears a read is
-// taken as typed before it: the second guard behind the flush of the
-// terminal's input as key mode begins (driveFlushInput), for bytes the reader
-// had already taken; they reach it at once, well inside the window, and no
-// person answers a question that fast. An ENTER answers nothing here, so FreshFor needs no
-// second guard.
-const driveTypeAhead = 2 * drivekeys.EscWait
-
 // driveKeysLineGone, written with the cursor under the start's key line,
 // goes back up to it and deletes it, so the plan stays and the keys go.
 const driveKeysLineGone = "\x1b[1A\r\x1b[1M"
@@ -660,8 +650,10 @@ const driveKeysLineGone = "\x1b[1A\r\x1b[1M"
 // be entered on in: the key line (drivescreen.LaunchKeys) under the plan, ESC
 // or n cancels, y starts, ? shows the full plan and the keys again under it,
 // and any other key does nothing, nor do keys that came together (a paste).
-// What the terminal held unread as key mode began is discarded, so a key
-// typed ahead never answers. An end of starting (the first interrupt or
+// What the terminal held unread as key mode began is discarded, and a key
+// answers under the rule every approval has (ask.KeyGate), so a key typed
+// ahead never does; where the input cannot be discarded the start is declined
+// and a line says so. An end of starting (the first interrupt or
 // termination) cancels, with the key line gone and the terminal restored.
 // It reports asked false, having drawn nothing, where key mode cannot be
 // entered: the typed question asks then. Key mode ends before it returns, and
@@ -673,7 +665,10 @@ func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io
 		return false, false
 	}
 	defer t.restore()
-	driveFlushInput(in)
+	if err := driveFlushInput(in); err != nil {
+		fmt.Fprintln(errOut, "abcd drain --drive: the terminal's waiting input could not be cleared, so the drive does not start: "+wholeField(summaryFrame(errOut, false), err.Error()))
+		return false, true
+	}
 	a := sharedDriveAnswers(driveAnswerInput(in))
 	reads := make(chan []byte, 16)
 	a.onKeys(func(b []byte) {
@@ -685,15 +680,23 @@ func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io
 	defer a.onKeys(nil)
 	keys := drivekeys.NewReader(ask.NewKeyStream())
 	fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
-	// shown is when the key line last appeared: what was typed before it,
-	// which reaches the reader at once, is dropped (driveTypeAhead).
-	shown := time.Now()
+	// What was typed before the key line last appeared can still reach the
+	// reader, at once: the gate admits no key that soon.
+	var gate ask.KeyGate
+	gate.Open()
 	// answer is what one read of keys came to: a decision, or none.
 	answer := func(r drivekeys.Read) (decided, start bool) {
 		if r.Unclean || r.Several {
 			return false, false
 		}
 		for _, name := range r.Keys {
+			key := ask.Key{Kind: ask.KeyRune}
+			if name == "ESC" {
+				key.Kind = ask.KeyEscape
+			}
+			if !gate.Admits(key) {
+				continue
+			}
 			switch name {
 			case "y":
 				return true, true
@@ -706,7 +709,7 @@ func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io
 				}
 				fmt.Fprintln(w)
 				fmt.Fprintln(w, frame.Print(drivescreen.LaunchKeys(frame)))
-				shown = time.Now()
+				gate.Open()
 				return false, false
 			}
 		}
@@ -723,15 +726,11 @@ func driveAskKeys(starting context.Context, w io.Writer, in io.Reader, errOut io
 		ended := false
 		select {
 		case b := <-reads:
-			// What came within driveTypeAhead of the key line was typed
-			// before it: never its answer.
-			if time.Since(shown) >= driveTypeAhead {
-				r := keys.Feed(b, time.Now())
-				if r.Overdue != nil {
-					got = append(got, *r.Overdue)
-				}
-				got = append(got, r)
+			r := keys.Feed(b, time.Now())
+			if r.Overdue != nil {
+				got = append(got, *r.Overdue)
 			}
+			got = append(got, r)
 		case <-expire:
 			got = append(got, keys.Expire(time.Now()))
 		case <-a.done:

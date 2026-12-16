@@ -459,7 +459,10 @@ func (w *connectWizard) chooseDefault(step, title string, choices []choice, def 
 	}
 	q := question.Question{ID: step, Chip: "Setup", Ask: title, Options: opts, Typed: t,
 		Default: def,
-		Later:   backRow}
+		// The key step sends a saved key where the person picks it, so it is
+		// read as an approval; every other step is a value of the setup.
+		Choice: step != stepKey,
+		Later:  backRow}
 	return w.put(step, question.Ask{Questions: []question.Question{q}})
 }
 
@@ -480,7 +483,7 @@ func (w *connectWizard) put(step string, a question.Ask) (string, error) {
 	in, _ := cmd.InOrStdin().(*os.File)
 	got, err := connectPut(ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
 		Mode: summaryFrame(cmd.ErrOrStderr(), false).Mode, ASCII: !term.UTF8Locale(os.Getenv), Roots: w.r.req.Roots,
-		Above: w.above(step), Back: true, Erase: true, Fresh: true}, a)
+		Above: w.above(step), Back: true, Erase: true}, a)
 	switch {
 	case errors.Is(err, ask.ErrInterrupted):
 		// Ctrl-C at a step's list is an interrupt, as at the paste and the
@@ -754,32 +757,19 @@ func keptSavedRefusal(name string) error {
 var connectConfirm = terminalConfirm
 
 // terminalConfirm draws "<question> (y/N)" on stderr and reads one key in
-// raw mode: y answers yes, Ctrl-C interrupts, and every other key is no.
-// Keys typed ahead are dropped first.
+// raw mode (ask.ConfirmKey): y answers yes, Ctrl-C interrupts, and every
+// other key is no.
 func terminalConfirm(cmd *cobra.Command, question string) (bool, error) {
 	in, ok := cmd.InOrStdin().(*os.File)
 	if !ok {
 		return false, nil
 	}
 	errOut := cmd.ErrOrStderr()
-	fmt.Fprintf(errOut, "  %s (y/N) ", wholeField(summaryFrame(errOut, false), question))
-	s, err := term.StartRaw(in, term.Hooks{})
-	if err != nil {
-		return false, err
+	yes, err := ask.ConfirmKey(in, errOut, fmt.Sprintf("  %s (y/N) ", wholeField(summaryFrame(errOut, false), question)))
+	if errors.Is(err, ask.ErrInterrupted) {
+		err = exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted; nothing was written")
 	}
-	defer s.Guard()
-	_ = term.DiscardInput(in)
-	buf := make([]byte, 16)
-	n, _ := in.Read(buf)
-	_ = s.Restore()
-	fmt.Fprint(errOut, "\r\n")
-	switch {
-	case n > 0 && buf[0] == 0x03:
-		return false, exitWith(ask.ExitInterrupted, refusal.None, "abcd ahoy connect: interrupted; nothing was written")
-	case n > 0 && (buf[0] == 'y' || buf[0] == 'Y'):
-		return true, nil
-	}
-	return false, nil
+	return yes, err
 }
 
 // connectSavedKey is the key the keychain already holds for name
