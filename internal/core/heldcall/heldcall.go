@@ -25,7 +25,8 @@
 // looks like, is read from its last StaleTailBytes, doubled back until the
 // read is settled, holding the start of the turn of its first unanswered call
 // (a held Write's line carries its whole content, and can be longer than the
-// tail), and never past MaxBytes. Each widening scans and parses its window
+// tail) or, with every call answered, the end of a turn, and never past
+// MaxBytes. Each widening scans and parses its window
 // again, so a stale transcript that never settles costs about four times
 // MaxBytes of reading in all. A line that does not decode
 // is passed over; at most MaxHolds holds are listed, the rest counted; and no
@@ -402,9 +403,13 @@ type reading struct {
 	// file order; a call starts no earlier than the last one after it.
 	resultTimes []time.Time
 	// sawUse says the read held a call; firstTurn is the turn of its first
-	// assistant line, the one turn that may have begun before the read.
+	// assistant line, the one turn that may have begun before the read; and
+	// laterTurn says an assistant line of another turn came after it, so the
+	// first turn had ended. A copy of a turn's calls (api-request-blob) is no
+	// assistant line and counts as no turn.
 	sawUse    bool
 	firstTurn string
+	laterTurn bool
 }
 
 // pendingResult is what pending read: the calls held so far, the lines
@@ -431,10 +436,11 @@ func compared() {
 // call queued behind an earlier call of its turn still open has not. The
 // read is settled when its first call with no result belongs to a turn that
 // provably begins inside it, an assistant line of another turn coming before
-// that turn's first line, or when every call it holds is answered; otherwise
-// a sibling the call waits behind may sit further back. A result line proves
-// nothing on its own, since the host writes a sibling's result between a
-// turn's own calls.
+// that turn's first line, or when every call it holds is answered and it
+// holds assistant lines of two turns or more, so its first turn had ended;
+// otherwise a sibling the call waits behind, or a held call answered out of
+// order, may sit further back. A result line proves nothing on its own, since
+// the host writes a sibling's result between a turn's own calls.
 func pending(r io.Reader) (pendingResult, error) {
 	rd := reading{open: map[string]bool{}, answered: map[string]bool{}}
 	br := bufio.NewReader(r)
@@ -462,7 +468,10 @@ func pending(r io.Reader) (pendingResult, error) {
 			latest[k] = latest[k+1]
 		}
 	}
-	res := pendingResult{malformed: rd.malformed, settled: rd.sawUse}
+	// With every call answered, the read settles only past a turn's end: the
+	// host runs a turn's read-only calls side by side, so a later sibling can
+	// be answered while an earlier call before the read is held.
+	res := pendingResult{malformed: rd.malformed, settled: rd.sawUse && rd.laterTurn}
 	first := true
 	turnOpen := map[string]bool{} // a turn with an earlier call still open
 	for _, c := range rd.calls {
@@ -532,8 +541,12 @@ func (rd *reading) take(line []byte) bool {
 	// The first assistant turn read may have begun before the read did; any
 	// later one began inside it. A result line proves nothing: the host
 	// writes a sibling's result between a turn's own calls.
-	if rec.Type == "assistant" && rd.firstTurn == "" {
-		rd.firstTurn = turn
+	if rec.Type == "assistant" {
+		if rd.firstTurn == "" {
+			rd.firstTurn = turn
+		} else if turn != rd.firstTurn {
+			rd.laterTurn = true
+		}
 	}
 	resulted := false
 	for _, raw := range items {

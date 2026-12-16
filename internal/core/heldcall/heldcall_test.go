@@ -596,6 +596,83 @@ func heldTurnM(at time.Time) []string {
 	}
 }
 
+// textLine is an assistant line of turn id carrying only text, as long as
+// size: the host writes one for a turn's reasoning between its calls.
+func textLine(id string, at time.Time, size int) string {
+	line, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": at.Format(time.RFC3339Nano),
+		"message": map[string]any{"id": id, "role": "assistant", "content": []any{map[string]any{"type": "text", "text": strings.Repeat("t", size)}}}})
+	return string(line)
+}
+
+// blobLine is the host's copy of a turn's calls and results, written as the
+// next request goes out; it is never a call of its own.
+func blobLine(at time.Time, items ...map[string]any) string {
+	content := make([]any, len(items))
+	for i, it := range items {
+		content[i] = it
+	}
+	line, _ := json.Marshal(map[string]any{"type": "api-request-blob", "timestamp": at.Format(time.RFC3339Nano),
+		"message": map[string]any{"role": "user", "content": content}})
+	return string(line)
+}
+
+// The host runs a turn's read-only shell calls side by side, so a later
+// sibling can be answered while an earlier call is held. A day-old read whose
+// tail holds only that answered sibling has not reached the held call, and a
+// copy of the turn's calls after it is no later turn: it widens and names the
+// held call.
+func TestHeldStaleReadOfOneAnsweredTurnWidens(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	a := use("toolu_a", "Bash", map[string]any{"command": "make preflight"})
+	b := use("toolu_b2", "Bash", map[string]any{"command": "git status"})
+	for name, tail := range map[string][]string{
+		"no copy":         nil,
+		"a copy after it": {blobLine(at, a, b)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lines := append([]string{
+				turnID("msg_m", at, a),
+				textLine("msg_m", at, 80<<10),
+				turnID("msg_m", at, b),
+				result("toolu_b2", at),
+			}, tail...)
+			r := scan(t, staleSession(t, map[string][]string{"agent-p.jsonl": lines}))
+			if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_a" {
+				t.Fatalf("want the held shell call named, got %+v", r.Holds)
+			}
+		})
+	}
+}
+
+// A day-old read holding two whole answered turns settles: the earlier turn
+// ended before the later began, so nothing held lies before it, and a line
+// further back is never read (were it, it would count as malformed).
+func TestHeldStaleReadOfTwoAnsweredTurnsSettles(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	far := `{"type":"assistant","tool_use":"` + strings.Repeat("y", 100<<10)
+	dir := staleSession(t, map[string][]string{"agent-p.jsonl": {
+		far,
+		turnID("msg_l", at, use("toolu_l", "Bash", map[string]any{"command": "true"})),
+		result("toolu_l", at),
+		turnID("msg_m", at, use("toolu_m", "Bash", map[string]any{"command": "true"})),
+		result("toolu_m", at),
+	}})
+	r := scan(t, dir)
+	if len(r.Holds) != 0 || r.MalformedLines != 0 {
+		t.Fatalf("holds %+v, malformed %d; want none and none", r.Holds, r.MalformedLines)
+	}
+}
+
+// A copy of a turn's calls is never read as a call, even with no result.
+func TestHeldCopyOfACallIsNeverACall(t *testing.T) {
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+		blobLine(now.Add(-time.Hour), use("toolu_copy", "Bash", map[string]any{"command": "make preflight"})),
+	}})
+	if r := scan(t, dir); len(r.Holds) != 0 {
+		t.Fatalf("a copied call was held: %+v", r.Holds)
+	}
+}
+
 // A sibling's result is written between a turn's own calls, so a result line
 // in the read does not prove the turn began inside it: a day-old read whose
 // tail starts inside the turn's long Write widens past that result and names

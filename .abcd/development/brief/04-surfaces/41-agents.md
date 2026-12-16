@@ -45,7 +45,9 @@ still working. It reads the sub-agents folder of the session folder it is named,
 each transcript from its last 64 MiB; one untouched for a day, since a held
 agent writes nothing, is read from its last 64 KiB and further back, within the
 same 64 MiB, until the read holds the start of the turn of its first unanswered
-call, because a held write carries its whole content on one line. It follows no
+call, because a held write carries its whole content on one line, or, with
+every call in it answered, the end of a turn, because a turn's read-only shell
+calls run side by side and can be answered out of order. It follows no
 link and lists at most fifty holds. A call already reported is named back by its
 id as printed, in which every character but letters, digits and four marks is
 shown as an underscore. It refuses at exit 2 when no session folder is named, since a verb
