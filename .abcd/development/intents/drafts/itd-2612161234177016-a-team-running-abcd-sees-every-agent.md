@@ -43,6 +43,69 @@ We expect a role whose instructions abcd carries, and whose repository configura
 - adr-2612161234535631, adr-2612100728170293 and adr-2612100728177286 are proposed. The criteria below bind only once the person accepts them.
 - The security reviewer's floor and a project's minimum on the host route are asked for, not confirmed: the host may serve another model, and the record says so, as it does for every class on that route.
 
+## Roster
+
+Proposed by the technical facilitator on 2026-12-16 from a role inventory of the tree, unconfirmed. Every role abcd ships or starts, with what it does, whether its verdict can block, where its instructions live today and how this intent treats it (dcn-2612161503354695). The roster widens the first scope condition by the review judge and the idea reviewer; that widening is put to the person with proposed criteria 13 to 18. Twenty-two roles are roles of their own, six are briefs over another role, and one agent type stays outside.
+
+### Reviewers
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| ruthless-reviewer | Reviews a change's code for correctness, error paths, resource handling and dead code. | Yes: `FIX FIRST` fails the round. | `agents/ruthless-reviewer.md`; verdict words also in `internal/core/implement/loop/validate.go`. | Role of its own. |
+| security-reviewer | Reviews a change for breaches of a trust boundary or a declared invariant. | Yes: `BLOCK` fails the round; it keeps the floor. | `agents/security-reviewer.md`; verdict words also in `validate.go`. | Role of its own. |
+| intent-auditor | Checks a shipped intent's promises against the delivered code, and the brief and intents against each other. | Yes: a criterion not met or undecided fails the round. | `agents/intent-auditor.md`. | Role of its own. |
+| docs-currency-reviewer | Checks every user-facing claim in the docs against the code before a release. | No verdict abcd reads; it names blockers to the person. | `agents/docs-currency-reviewer.md`. | Role of its own, returning text to the person (criterion 16). |
+| lifeboat-reviewer | Audits a packed lifeboat against its source repository. | A lifeboat only: `SHIP`, `NEEDS_WORK` or `MAJOR_RETHINK`. | `agents/lifeboat-reviewer.md`. | Role of its own. |
+| idea reviewer (the ideate reviewers) | Tries to kill one idea, as a fresh reviewer per idea. | An idea, not a change: `killed`. | Prose in `commands/ideate.md`; dispatched as fresh host agents with no agent file. | Role of its own: it reuses no agent file and returns a verdict shape no other role does. |
+| plan-review lenses (design, record) | Review a draft intent before its planning interview, one lens each. | The draft plan. | Go-built briefs naming `agents/ruthless-reviewer.md` (`internal/core/implement/loop/autoplan.go`). | Brief over the ruthless reviewer. |
+
+### Builders and fixers
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| implementer | Builds a lane's change. | No. | Go-built briefs in `internal/core/implement/loop`; no agent file. | Role of its own; its standing instructions become a text abcd carries (criterion 17). No bundled class until the routing draft's step 2 (dcn-2612161303057480). |
+| fix round | Fixes the findings a failed round hands on. | No. | The implementer, with a fix brief built in Go. | Brief over the implementer. |
+| matrix builder (lab) | Builds one cell of a lab matrix. | No. | Mapped to the implementer (`internal/core/matrix/consent.go`). | Brief over the implementer. |
+| abcd-lane-stage (the build-stage agent type) | Runs one host-routed lane stage with file and shell tools only. | Only as the role its brief names. | The person's own agent folder; abcd does not ship it. | Outside the intent as a role: it carries the walled tool limit of dcn-2611031722512037, not a role, and the stage it runs is the role its brief names, whose instructions reach it as In Scope item 2 requires. |
+
+### Judges
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| drain-judge | Decides whether a drained issue needs a person's decision or can be fixed unattended. | No: it hands an issue back. | Go (`internal/core/implement/loop/drain_judge.go`); no agent file. | Role of its own (criterion 17). |
+| review-judge | Where a role's two reviewers disagree, strikes the findings it rules false. | No: it never passes or fails a round. | Go (`internal/core/implement/loop/judge.go`); no agent file. | Role of its own, routable like the drain judge (criteria 17 and 18, dcn-2612161503440869). |
+| matrix matcher and proposer (lab) | Match and propose across a lab matrix's cells. | No. | Mapped to the ruthless reviewer (`consent.go`). | Brief over the ruthless reviewer. |
+
+### Writers and composers
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| release-changelog-composer | Writes a release's changelog lines and release page from the records that shipped. | No. | `agents/release-changelog-composer.md`. | Role of its own. |
+| reflection-composer | Drafts the answers of a release's retrospective interview. | No. | `agents/reflection-composer.md`. | Role of its own. |
+| press-release-composer | Writes a lifeboat's press release from its packed brief. | No. | `agents/press-release-composer.md`. | Role of its own. |
+| principle-distiller | Distils lasting principles from a lifeboat's decision record. | No. | `agents/principle-distiller.md`. | Role of its own. |
+| graveyard-interpreter | Says what a lifeboat's project tried and left behind, and why. | No. | `agents/graveyard-interpreter.md`. | Role of its own. |
+| scribe | Transcribes a returned reading and the researcher's dispositions into the ledger's shapes. | No. | `agents/scribe.md`. | Role of its own. |
+
+### Readers and researchers
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| cold-reading-widening | Names configurations a design admits but has not committed to. | No. | `agents/cold-reading-widening.md`; a fixture copy under `evals/testdata/cold-reading/baseline/`. | Role of its own. |
+| cold-reading-entailment | Names what a design commits to without stating it. | No. | `agents/cold-reading-entailment.md`. | Role of its own. |
+| cold-reading-comparative | Says how options of a candidate's shape ordinarily behave on each criterion. | No. | `agents/cold-reading-comparative.md`. | Role of its own. |
+| cold-reading-detection | Names where the shipped tree is in tension with the claim record. | No. | `agents/cold-reading-detection.md`. | Role of its own. |
+| sota-researcher | Researches the state of the art and ranks recommendations with evidence. | No. | `agents/sota-researcher.md`. | Role of its own, returning text to the person (criterion 16). |
+
+### Interviewers
+
+| Role | What it does | Can block | Instructions today | Treatment |
+|---|---|---|---|---|
+| planning-interviewer | Runs an intent's planning interview in a terminal, editing the intent after each answer. | No. | `agents/planning-interviewer.md`; started only by `abcd intent interview`. | Role of its own. |
+| question-drafter | Writes the question tool's input and checks it with `abcd guard question`. | No. | `agents/question-drafter.md`. | Role of its own, returning text to the person once the check passes it (criterion 16). |
+
+Outside the roster: the spot-check and landing facilitator roles, which are people; and the research stubs under `.abcd/development/research/prompting/agents/`, which name agents abcd does not ship.
+
 ## Acceptance Criteria
 
 Proposed by the technical facilitator on 2026-12-16, revised the same day to the product thinker's four rulings, and confirmed by the product thinker on 16 Dec 2026 in the planning interview: criteria 2 to 12 as written, and criterion 1 rewritten to the product thinker's ruling that abcd keeps no backward compatibility before v1.0 (dcn-2612161456320921), its new wording to be read back to the person before the plan.
@@ -60,6 +123,15 @@ Proposed by the technical facilitator on 2026-12-16, revised the same day to the
 - **Given** a roster change, **when** abcd opens its pull request and writes the review's result, **then** the body and the result name it as a roster change, and the result lists each role that did not run and the layer that switched it off; and **given** the facilitator on auto, **when** a roster change is ready to land, **then** one that switches a reviewer off, lowers one below its bundled class or effort, or lowers the project's minimum waits for the person, naming what it weakens; one that only adds a reviewer or strengthens one lands on auto like any other change; and one abcd cannot classify from the role configuration at its base and its head waits, naming why.
 - **Given** a session in a repository that holds its own agent file with a shipped role's name, **when** the session dispatches that name, **then** the sub-agent hook names the shadowing file and the shipped role to the session and records the dispatch as not abcd's role; and **given** a dispatch of abcd's own role, **then** the hook adds the role's project context as the merge base of the session's HEAD with the default branch's last fetched tip holds it, or names why it added none, and records the dispatch as detected, not held.
 
+Criteria 13 to 18 below were proposed by the technical facilitator on 2026-12-16 from the role inventory behind the Roster, one per gap it found, and are unconfirmed; criteria 1 to 12 are unchanged. Two overlap confirmed criteria and are written so as not to repeat them: criterion 14 takes criterion 4's refusal of a vendor or model as given and adds the bundled roster and the class vocabulary (dcn-2612161503395015), and criterion 17 takes the digests of criteria 2 and 3 as given and adds a text the read view shows for the roles built in Go. The other four have no confirmed criterion behind them.
+
+- **Given** the role record, **when** abcd starts a role, reads its configuration, grants it tools or reads its return, **then** it takes the role's name, whether it is a role of its own or a brief over another, and each property from that one list, and the lists kept by hand today are derived from the record or removed: the oracle proposal table's names (`internal/core/oracle/proposal.go`), the runner configuration's known roles (`internal/core/runner/config.go`), the loop's review roles (`internal/core/implement/loop/reviewset.go`), the findings reader's review roles (`internal/core/findings/read.go`), the loop's tool grants (`internal/core/implement/loop/drive.go`) and the lab matrix's role map (`internal/core/matrix/consent.go`); and **given** a role name in code or an agent file in the plugin that the record does not list, **then** abcd's checks refuse it naming the file and the record. *(Proposed criterion 13; unconfirmed.)*
+- **Given** abcd's bundled roster, **when** criterion 4's check reads it, **then** it passes: each shipped role states one class from research, top, default and small, the implementer excepted until itd-2612100728152309's step 2; the ruthless and security reviewers, which carry `model: opus` today, state class research; and the intent-auditor's sample verdict carries a placeholder version the run fills, not a model name; and **given** a role definition whose class is an oracle tier name (frontier, economy, local or host-decides), **then** it is refused naming the file and the class names accepted. *(Proposed criterion 14; unconfirmed.)*
+- **Given** a shipped role or a project-written one, **when** abcd's checks read its definition, **then** it declares the tools it needs, a definition that declares none is refused naming the file, and a runner's grant for the role is read from that declaration, never from a table of its own; which tools a runner may grant stays adr-2612100728177286's. Today 14 of the 18 agent files declare no tools and inherit every tool the host has. *(Proposed criterion 15; unconfirmed.)*
+- **Given** a shipped role, **when** abcd's checks read its record, **then** it declares either an output contract abcd reads back, naming the shape (verdict words, a JSON shape or an answers file) and the verb or loop stage that reads it, or that it returns text to the person; the docs-currency reviewer, the SOTA researcher and the question drafter are marked as returning text to the person, the last after `abcd guard question` passes it; and the loop reads the ruthless and security reviewers' verdict words from the record, not from its own copy (`reviewerVerdicts` in `internal/core/implement/loop/validate.go`). *(Proposed criterion 16; unconfirmed.)*
+- **Given** the implementer, the drain judge or the review judge, whose instructions are built in Go today, **when** the person opens the read view, **then** it shows each one's standing instructions as a text abcd carries, apart from the brief a run writes for one lane, and the digest criteria 2 and 3 record for the role is the digest of that text. *(Proposed criterion 17; unconfirmed.)*
+- **Given** `roles.review-judge.runner` in the person's layer and a run whose judge is active, **when** a round's reviewers disagree, **then** abcd launches the review judge through that runner with the instructions and tools its record carries, as it launches the drain judge, and the runner configuration no longer skips the name; the calibration gate still decides whether the judge launches at all, and its route and class resolve as itd-2612100728152309 says (dcn-2612161503440869). *(Proposed criterion 18; unconfirmed.)*
+
 ## What's In Scope
 
 1. **The role record, carried by abcd.** Each shipped role's instructions, the tools it needs and its verdict shape travel in the binary, with a digest per role. The role states the class it needs and never a vendor or a model, under prn-roles-name-a-need-not-a-vendor. The role record is the one list of the roles abcd ships and the home of each one's bundled class need, which the routing draft's resolver reads (dcn-2612161302523831); the implementer's record carries no bundled class until that draft's step 2 gives it one (dcn-2612161303057480). Which tools a runner may actually grant a role stays adr-2612100728177286's to decide.
@@ -71,6 +143,7 @@ Proposed by the technical facilitator on 2026-12-16, revised the same day to the
 7. **Session detection.** The sub-agent start hook names a shadowing agent file, adds a role's context as the merge base of the session's HEAD with the default branch's last fetched tip holds it, and records the dispatch as detected, not held (dcn-2612161247066704, dcn-2612161303251003).
 8. **Three columns for the read view.** The instruction digest, whether the role runs and the project's minimum, supplied to the routing draft's view.
 9. **Project-written reviewers.** A project writes a reviewer role of its own, with its own instructions and tools, read from the base as every other role input is. It only adds a review: its verdict can block a change, it never replaces, weakens or switches off a shipped role, and abcd marks each of its verdicts as project-written, since abcd neither wrote nor tested it (dcn-2612161329264096). Which tools a runner may grant it stays adr-2612100728177286's to decide.
+10. **The whole roster, proposed and unconfirmed.** Every role in the Roster section is in the role record, the briefs over another role included, so the record replaces the lists kept by hand; each role declares its class, its tools and its output contract; the three roles built in Go get a text abcd carries; and the review judge is routable (criteria 13 to 18, dcn-2612161503354695, dcn-2612161503395015, dcn-2612161503440869).
 
 ## What's Out of Scope
 
@@ -124,6 +197,9 @@ Read from public documentation on 2026-12-16 (dcn-2612161303169336). Each harnes
 - dcn-2612161345258996: the product thinker ruled that only the security reviewer keeps an assurance floor; the product reviewers stay under the project's control.
 - dcn-2612161357509197: the product thinker ruled that on auto a roster change that weakens the review waits for the person, one that adds or strengthens lands, and one abcd cannot classify waits.
 - dcn-2612161456320921: the product thinker ruled that abcd keeps no backward compatibility before v1.0, since abcd is its only user, so criterion 1 promises the bundled roster and the run record's digests and base commit, not the previous release's behaviour.
+- dcn-2612161503354695: the role record lists every role abcd ships or starts, as a role of its own or a brief over another; the ideate reviewers become the idea reviewer; the build-stage agent type stays outside as a carrier.
+- dcn-2612161503395015: a shipped role states a model class, not an oracle tier; the two `model: opus` hints become class research.
+- dcn-2612161503440869: the review judge becomes routable like the drain judge, the calibration gate unchanged.
 
 ## Resolved Questions (2026-12-16 planning interview)
 
@@ -145,7 +221,10 @@ The questions put each section to the product thinker in plain words; the answer
 
 ## Open Questions
 
-_None. The four questions this draft carried were resolved in the 2026-12-16 planning interview (see Resolved Questions)._
+The four questions this draft carried were resolved in the 2026-12-16 planning interview (see Resolved Questions). The additions of the same day wait for the product thinker:
+
+- **The roster.** Whether the intent covers every role in the Roster section, which widens the first scope condition by the review judge and the idea reviewer, and leaves the build-stage agent type outside.
+- **Criteria 13 to 18.** Whether each proposed criterion is accepted as written.
 
 ## Audit Notes
 
