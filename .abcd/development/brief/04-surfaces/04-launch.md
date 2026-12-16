@@ -340,8 +340,11 @@ empty build job.
 Opting in seeds the declaration, `.abcd/config/dependency-reauthor.conf`, and
 the declaration's presence keeps the repository opted in on every later run;
 without it nothing of this is written. Beside the release workflows the scaffold
-lays `dependency-reauthor.yml` and the script it runs (abcd keeps its copy at
-`scripts/dependency-reauthor.sh`, byte-exact with the template). The declaration
+lays `dependency-reauthor.yml` and the script it runs. abcd itself no longer opts
+in: its dependency bot authors its own bumps, admitted by the attribution gate
+inside the bound `.abcd/config/dependency-bot.conf` states
+([adr-2612162248157957](../../decisions/adrs/2612162248157957-the-dependency-bot-authors-its-own-bumps.md)),
+so it keeps no copy of the workflow or the script. The declaration
 is the repository's once written: the owner, empty until the person sets it, and
 one row per ecosystem naming the bot, its branch prefix, the directory the bot's
 own configuration declares and the manifest and lock files. The script and the
@@ -360,7 +363,7 @@ a lease by a GitHub App whose id and key are Dependabot secrets
 (`DEPENDENCY_REAUTHOR_APP_ID`, `DEPENDENCY_REAUTHOR_APP_KEY`), and recorded in
 the run's summary. A missing owner or secret refuses the bump by name; the
 workflow never pushes with its own token and never keeps the bot as author. The
-attribution gate is unchanged and judges the result like any other commit.
+attribution gate judges the result like any other commit.
 
 **While the workflow cannot re-author a bump, a person relands it through
 abcd's launch verb**

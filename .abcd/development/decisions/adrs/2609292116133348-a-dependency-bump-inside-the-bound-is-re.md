@@ -19,7 +19,7 @@ author or committer of any commit, so a pull request dependabot opens is not
 mergeable as authored, and every bump was landed by a person re-authoring it by
 hand. The rule is deliberate: the contributor graph is built from those two
 fields, and a squash merge re-appends a mis-identified branch author as a
-co-author. [iss-2609221820487644](../../../work/issues/open/iss-2609221820487644-the-attribution-gate-should-let-a.md)
+co-author. [iss-2609221820487644](../../../work/issues/resolved/iss-2609221820487644-the-attribution-gate-should-let-a.md)
 asked for bumps to land without that hand step, and said that because it
 reverses a stated rule it needs this record and a brief invariant.
 
