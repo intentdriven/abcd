@@ -334,12 +334,13 @@ func (a personAct) startAct(s segment, site arrival, inAbcd bool) bool {
 
 // startsWith reads the words as the registry entry does: options pass, the first
 // other word is the verb, and the next stands the act down where it is the sub-verb
-// but and the line leaves open no word before it. A help word is an option like
-// any other: it is not proof of what the command will do.
+// but and the line leaves open no word before it. No word past a "--" stands it
+// down. A help word is an option like any other: it is not proof of what the
+// command will do.
 func (a personAct) startsWith(words []actWord) bool {
 	verb, left := false, false
 	for _, w := range words {
-		left = left || w.unfixed
+		left = left || w.unfixed || w.text == "--"
 		switch {
 		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.unfixed && vanishable(w.text):
 		case verb:

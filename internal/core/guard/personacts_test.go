@@ -1190,6 +1190,8 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 				program + ` ` + verb + ` -- --help`,
 				program + ` --help ` + verb,
 				program + ` -h ` + verb + ` --help=false`,
+				program + ` ` + verb + ` -- report`,
+				program + ` -- ` + verb + ` report`,
 			} {
 				d, err := reg.Check(cmd)
 				if err != nil || d.Verdict != VerdictBlock || d.EntryID != id && !containsString(d.Matches, id) {
