@@ -3276,3 +3276,18 @@ The proposal: three gaps found while preparing a matrix run that compares a subs
 Verdict: FILE-AS-IS. Typed links: builds on itd-2610161733316518; advisory reversal flag on ruling RN2 (dcn-2610020000000016) for a matrix runner cell.
 
 Grade: the first routing filed each gap as its own issue; the technical facilitator rerouted all three to one capability intent before anything was captured, so the initial routing did not survive. No person confirmed the routing; it was settled on the technical facilitator's auto mode.
+## 2026-12-16: every agent abcd starts is a role a team can read and shape (the person)
+
+The proposal: a modular agent system, with predefined, configured roles shipped with abcd and configurable per repository, reframed by the private ideate verdict on modular agent roles of 16 December.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| each agent a portable role with a fixed identity and a stated need, a repository role layer, one effective view | capability | itd-2612161234177016 |
+| a change cannot alter the role judging it; an assurance role keeps a floor | trust rule | adr-2612161234535631 (proposed) |
+| roles name a need, never a vendor | stance | prn-roles-name-a-need-not-a-vendor |
+| a table of each strength against each vendor's reasoning-level names | plumbing | the brief's configuration chapter, written when the mapping is built |
+| UX, accessibility and design-system reviewers | capability | itd-2612161229129789, building on itd-2612161234177016 |
+
+Verdict: SPLIT. Typed links: builds on itd-2612100728152309 and itd-2611101419006280; the stance row lifts the hold the 2026-12-10 routing placed on the same stance.
+
+Grade: the person confirmed the proposed routing unchanged, so the initial routing survived.
