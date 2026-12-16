@@ -681,7 +681,11 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 	if err != nil {
 		return nil, err
 	}
-	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls)
+	kept, err := readSpending(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls, kept)
 	// Every sizing recorded before is resumed first, so each metered copy it
 	// still hands off is held against the remainder before a fresh task is
 	// sized from it, whichever task the run declares first.
@@ -728,11 +732,11 @@ func inTaskOrder(d Declaration, got map[string]TaskSizing) []TaskSizing {
 // off and awaiting its runner at its cell's declared cost per copy, since its
 // launch will spend that. unreckoned says why the remainder cannot be
 // reckoned, "" where it can.
-func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) (left float64, unreckoned string) {
+func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall, kept []spending) (left float64, unreckoned string) {
 	if rec.SpendCap == nil {
 		return 0, "the run names no spending cap"
 	}
-	b := newSpendBudget(rec, d, trials, handed, calls)
+	b := newSpendBudget(rec, d, trials, handed, calls, kept)
 	if b.unknown != "" {
 		return 0, "the spend of " + b.unknown + " is neither recorded nor declared"
 	}

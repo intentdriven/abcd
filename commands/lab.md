@@ -335,18 +335,20 @@ to run it in a plain terminal.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix launch --json <lab-id> <run-id> [<task>/<cell>/<repeat>]
 ```
 
-It launches every `awaiting_runner` copy, at most as many at once as the run
-declares, or with a key that copy alone. Each copy's runner is started in its
+It launches every `awaiting_runner` copy, or with a key that copy alone. The
+local models' copies are made one at a time, and beside them each remote
+provider's, one at a time too, the remote ones together at most as many at once
+as the run declares. Each copy's runner is started in its
 clone, in the runners' cell mode, on the copy's blind brief, which sits with
 its answer in the hand-off store outside the clone; nothing stands in for the
 runner, and a provider down before the copy began is tried again on the same
 pin. A copy whose launch something apart from its model refused or ended did
 not run: its `status` is `not_started`, whatever its model had done, with the
 `reason` (its program missing, its login or key refused, its route refusing it
-at a spending cap, its provider down, or its harness refusing the read of its
-brief or the write of its receipt that abcd asked for, and ending the session
-there). It is never scored
-and is not launched again, and what it had spent still counts against the cap.
+at a spending cap, the run's own cap reached while it ran, its provider down, or
+its harness refusing the read of its brief or the write of its receipt that abcd
+asked for, and ending the session there). It is never scored and is not launched
+again, and what it had spent still counts against the cap.
 Where its model had begun, its cell is drawn unranked until that copy is made
 again (see the report). The cap counts what each harness reports of its spend,
 so set a spending limit on the run's key at the provider as well.
@@ -368,8 +370,24 @@ and hand back its result alone with a receipt of `{"schema_version": 1,
 termination or a hangup kills every runner at work with its process group and
 leaves its copy `interrupted`: the run's error, never the copy's score, and it
 is not launched again; a launch killed outright leaves its copies read as
-`interrupted` once nothing holds the run. What the copies earlier launches
-made may spend counts against the cap until their scores are handed back.
+`interrupted` once nothing holds the run, and leaves none of their harnesses
+running: each runs in a process group that ends once abcd is gone. A process a
+harness moved out of that group is the one thing such an end does not reach.
+What the copies earlier launches made may spend counts against the cap until
+their scores are handed back.
+
+The run's spending is added up while its copies run. Once it reaches the
+spending cap every metered copy at work is ended, no other is started, and the
+local models' copies go on. `cap_reached` says the cap ended a copy or kept one
+from starting. A copy on claude, which reports its cost only at its end, is
+handed what is left of the cap as its own limit and holds it until it ends, so
+no other metered copy starts beside it until then. A claude copy stopped at its
+time limit counts as all that was left of the cap. Steps that report tokens at a
+cost of zero count at the cell's `cost_per_copy`. In a run started by hand, a
+model with no `cost_per_copy` whose harness reports no cost stops every later
+metered copy. The step that crosses the cap is paid for before it is reported,
+so a run can pass its cap by that much.
+
 Refused, exit 2, with nothing launched: a host cell's copy, a refused cell's,
 one already launched, a key the run did not hand off, and a cell whose route,
 source or pin on this machine is not the one the run recorded. One launch per

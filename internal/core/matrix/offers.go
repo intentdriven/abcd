@@ -180,7 +180,7 @@ func (o offering) ask(ctx context.Context, role Role, r string, m ModelOffer) er
 		return err
 	}
 	i := slices.IndexFunc(p.Cells, func(c PlannedCell) bool { return c.Role == role })
-	if err := unpriced(d, p.Cells); err != nil {
+	if err := refuseUnpriced(d, p.Cells); err != nil {
 		return err
 	}
 	provider, _, _ := strings.Cut(m.Model, "/")

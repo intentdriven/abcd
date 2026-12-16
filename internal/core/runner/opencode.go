@@ -177,11 +177,15 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 		}
 		run.carry = o.key.carry
 	}
+	spend := newSpendTap(req.Spend, openCodeSpend)
+	run.stdoutTap = tapped(run.stdoutTap, spend)
 	// What the launch names is looked at before it starts and after it ends
 	// (notrun.go).
 	names := namedPathsOf(req)
 	started = true
+	req.Spend.started()
 	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
+	spend.Close()
 	transcript := res.transcript()
 	if err != nil {
 		var fl *Failure
@@ -389,7 +393,7 @@ func openCodeMeasuredSpend(ans Answer) bool {
 // (Failure.ProviderDown), and whether its model had worked. A failure whose
 // stream carries no error event is told nothing else.
 func keepOpenCodeSeen(fl *Failure, res procResult) {
-	fl.Worked = openCodeWorked(res.stdout)
+	fl.Worked = openCodeWorked(res.stdout) || errors.Is(fl, ErrSpendCap) && atWork(OpenCode, res.stdout)
 	s := openCodeSeen(res)
 	if s == nil {
 		return

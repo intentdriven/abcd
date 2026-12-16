@@ -24,7 +24,8 @@ const (
 	NotRunUnstarted NotRun = "unstarted"
 	// NotRunLogin: the login or the key the launch ran on was refused.
 	NotRunLogin NotRun = "login"
-	// NotRunCap: the route refused it for want of credit under its cap.
+	// NotRunCap: the route refused it for want of credit under its cap, or it
+	// was ended over the run's own spending cap (ErrSpendCap).
 	NotRunCap NotRun = "spending_cap"
 	// NotRunProvider: the provider was down, or throttling, when it ended.
 	NotRunProvider NotRun = "provider"
@@ -40,6 +41,8 @@ const (
 // anything (ProviderDown).
 func (f *Failure) NotRun() NotRun {
 	switch {
+	case errors.Is(f, ErrSpendCap):
+		return NotRunCap
 	case f.EndedOn != "":
 		return NotRunNamedPath
 	case f.Unstarted, f.Reason == ReasonAbsent, errors.Is(f, ErrNotStarted):

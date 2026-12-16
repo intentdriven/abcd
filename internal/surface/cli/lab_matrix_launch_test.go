@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -208,6 +210,18 @@ func TestTheLaunchFixtureClearsEveryVariableALaunchRefuses(t *testing.T) {
 	for _, v := range runner.PersonsConfigVarsForTest() {
 		if os.Getenv(v) != "" {
 			t.Errorf("the fixture leaves %s set", v)
+		}
+	}
+}
+
+// TestALaunchSaysItsSpendingCapWasReached: the launch's summary says the cap
+// ended a copy, or kept one from starting, and says nothing of it otherwise.
+func TestALaunchSaysItsSpendingCapWasReached(t *testing.T) {
+	for _, reached := range []bool{true, false} {
+		var out bytes.Buffer
+		renderLaunch(&out, "Launched", matrix.LaunchResult{Run: "mx-1", CapReached: reached, Copies: []matrix.LaunchedCopy{{State: matrix.HandOffLaunched}}})
+		if strings.Contains(out.String(), "the spending cap was reached") != reached {
+			t.Errorf("a launch whose cap was reached %v says:\n%s", reached, out.String())
 		}
 	}
 }

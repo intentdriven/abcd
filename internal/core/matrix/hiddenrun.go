@@ -192,7 +192,7 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	// An interrupt, a termination or a hangup abcd receives while the run is
 	// at work is a stop: the run's group is killed whole, through the handle
 	// it holds, before abcd returns, so the copy's code never outlives abcd's
-	// own stop. A stop abcd cannot catch is the backstop's (superviseScript).
+	// own stop. A stop abcd cannot catch is the supervisor's (procgroup).
 	ctx, stopSignals := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stopSignals()
 	called := in.by().called()
@@ -666,10 +666,12 @@ type testRun struct {
 // its deadline. ctx's end kills the whole group through the handle cmd holds;
 // once the leader is reaped, what it left in its group is killed, and only
 // then is the pipe drained, within hiddenGrace, since a process that left the
-// group could hold it open. The group is led by superviseScript, which runs
-// argv and ends the group itself, with no word from abcd, once backstop
-// passes or once abcd is gone. It returns an error only when the command could
-// not be started, or its program not found.
+// group could hold it open. The group is led by abcd's supervisor
+// (procgroup.SuperviseArgs), which runs argv and ends the group itself, with no
+// word from abcd, once backstop passes or once abcd is gone. The supervisor
+// itself ending on a signal means the group was ended before abcd saw the
+// command end. It returns an error only when the command could not be started or
+// held, or its program not found.
 func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backstop time.Duration) (testRun, error) {
 	// A bare name is found on abcd's PATH, as exec.Command finds it; a name
 	// holding a slash is read against the export, the command's working
@@ -685,9 +687,9 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	}
 	// The supervisor's arguments are settled before any pipe is made, so a
 	// system with no backstop refuses the run with nothing to close.
-	sargs, err := superviseArgs(prog, argv[1:], backstop)
+	sargs, err := procgroup.SuperviseArgs("abcd-hidden-tests", prog, argv[1:], backstop)
 	if err != nil {
-		return testRun{}, err
+		return testRun{}, fmt.Errorf("%w: %w", errNoBackstop, err)
 	}
 	if ctx.Err() != nil {
 		return testRun{cut: true}, ctx.Err()
@@ -705,12 +707,13 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 		return testRun{}, err
 	}
 	defer alive.Close()
-	cmd := exec.CommandContext(ctx, superviseShell, sargs...)
+	cmd := exec.CommandContext(ctx, procgroup.SuperviseShell, sargs...)
 	cmd.Dir = dir
 	cmd.Env = testEnv(os.Environ(), tmp)
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.ExtraFiles = []*os.File{lr}
 	procgroup.Bound(cmd, hiddenGrace)
+	forked := time.Now()
 	if err := cmd.Start(); err != nil {
 		_ = pw.Close()
 		_ = pr.Close()
@@ -719,6 +722,10 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	}
 	_ = pw.Close()
 	_ = lr.Close()
+	ended, unrecorded := procgroup.Record(ctx, cmd.Process.Pid, forked)
+	if unrecorded != nil {
+		_ = procgroup.Kill(cmd)
+	}
 	out := &boundedBuffer{limit: maxHiddenOutputRead}
 	drained := make(chan struct{})
 	go func() {
@@ -728,6 +735,7 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	werr := cmd.Wait()
 	cut := ctx.Err() != nil
 	procgroup.KillLeft(cmd)
+	ended()
 	select {
 	case <-drained:
 	case <-time.After(hiddenGrace):
@@ -736,12 +744,11 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	}
 	_ = pr.Close()
 	<-drained
+	if unrecorded != nil {
+		return testRun{}, fmt.Errorf("%w: %w", errNoBackstop, unrecorded)
+	}
 	return testRun{output: out.buf.Bytes(), err: werr, cut: cut}, nil
 }
-
-// superviseShell runs superviseScript; it is the system's own shell on every
-// system abcd targets.
-const superviseShell = "/bin/sh"
 
 // hiddenBackstopMargin is how long past a run's deadline its backstop waits
 // before it ends the group itself: long enough that abcd's own kill at the
@@ -749,58 +756,10 @@ const superviseShell = "/bin/sh"
 // lives.
 const hiddenBackstopMargin = 30 * time.Second
 
-// superviseScript leads a test run's process group and is the run's backstop
-// for a stop abcd cannot catch (SIGKILL, a crash, a power cut of abcd alone).
-// It starts two watchers in the group, in the background, that end the group
-// whole with kill -9 0, which names the group the watcher is in and no other,
-// so no number that could be reused is ever signalled: one once the
-// backstop's seconds pass, timed by the system's own sleep named by its path,
-// the other once abcd's end of the pipe on fd 3 closes, which happens when
-// abcd is gone. Neither holds the output pipe or the command's input. It then
-// runs the test command in its own foreground, never as a job: a shell
-// without job control starts a job with interrupts and quits ignored, and the
-// copy's code keeps their default actions. It exits with the command's status
-// as the shell reports it and raises no signal on itself, so a status the
-// command chooses, a stop signal's among them, is never taken for one; a
-// command a signal ended reads as 128 and its number, a failure either way.
-// What is left in the group, the watchers among them, abcd then kills
-// (procgroup.KillLeft). The supervisor itself ending on a signal means the
-// group was ended before abcd saw the command end. A process that leaves the
-// group by setsid is out of every kill's reach (dcn-2611251934117439). Why a
-// shell supervisor rather than a CPU limit is dcn-2611280309537858.
-const superviseScript = `s=$1; z=$2; shift 2
-("$z" "$s"; kill -9 0) 3<&- </dev/null >/dev/null 2>&1 &
-(read _ <&3; kill -9 0) </dev/null >/dev/null 2>&1 &
-exec 3<&-
-"$@" </dev/null
-exit "$?"`
-
-// backstopSleeps are where the backstop's timer is looked for, in order: the
-// system's own sleep, never one found through the PATH the run carries.
-var backstopSleeps = []string{"/bin/sleep", "/usr/bin/sleep"}
-
-// errNoBackstop is a run refused because its backstop cannot be set: the
-// run's error, naming what is missing, never the test command's.
-var errNoBackstop = errors.New("the hidden tests' run has no backstop")
-
-// superviseArgs is superviseShell's arguments for running prog with args
-// under superviseScript, its backstop at backstop rounded up to a second. It
-// refuses a system with no sleep at a path it knows, since the run would have
-// no backstop.
-func superviseArgs(prog string, args []string, backstop time.Duration) ([]string, error) {
-	sleep := ""
-	for _, p := range backstopSleeps {
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
-			sleep = p
-			break
-		}
-	}
-	if sleep == "" {
-		return nil, fmt.Errorf("%w: there is no sleep program at %s", errNoBackstop, strings.Join(backstopSleeps, " or "))
-	}
-	secs := int64((backstop + time.Second - 1) / time.Second)
-	return append([]string{"-c", superviseScript, "abcd-hidden-tests", strconv.FormatInt(max(secs, 1), 10), sleep, prog}, args...), nil
-}
+// errNoBackstop is a run refused because its group cannot be held to abcd (its
+// backstop cannot be set, or the run's records cannot name it): the run's
+// error, naming what is missing, never the test command's.
+var errNoBackstop = errors.New("the hidden tests' run could not be held to abcd")
 
 // testEnvNames are what a test run carries of abcd's environment: what finds
 // programs and the person's toolchain and caches, and the locale. Nothing

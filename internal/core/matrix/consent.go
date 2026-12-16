@@ -170,7 +170,7 @@ type planLab struct {
 }
 
 // planAt is PlanForLab once its lab is known. An experiment's is refused in its
-// own words (plainly), and where a cell that spends has no price.
+// own words (plainly), and where abcd could not hold a cell that spends to the cap.
 func planAt(repoRoot string, at planLab, declaration []byte, cores int) (plan Plan, notes []string, err error) {
 	if at.experiment {
 		defer func() { err = plainly(err) }()
@@ -199,7 +199,7 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (plan Pl
 	plan, err = buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
 		API: api, CheckRoute: routeCheck(roots), Cap: cap, Cores: cores})
 	if err == nil && at.experiment {
-		err = unpriced(d, plan.Cells)
+		err = experimentSpends(d, plan)
 	}
 	if err != nil {
 		return Plan{}, notes, err

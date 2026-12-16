@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
@@ -149,11 +150,11 @@ func TestTheBackstopEndsTheGroupPastItsDeadlineWithoutAbcd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer alive.Close()
-	args, err := superviseArgs("/bin/sh", []string{"-c", `sleep 300 & echo $! > "$1"; wait`, "sh", pidFile}, time.Second)
+	args, err := procgroup.SuperviseArgs("abcd-hidden-tests", "/bin/sh", []string{"-c", `sleep 300 & echo $! > "$1"; wait`, "sh", pidFile}, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(superviseShell, args...)
+	cmd := exec.Command(procgroup.SuperviseShell, args...)
 	cmd.ExtraFiles = []*os.File{lr}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -285,9 +286,7 @@ func openFiles(t *testing.T) int {
 func TestARunWithNoBackstopSleepNamesItAndLeavesNoPipeOpen(t *testing.T) {
 	hr := newHiddenRun(t, nil)
 	hr.in.Command = sh(`exit 0`)
-	saved := backstopSleeps
-	backstopSleeps = []string{filepath.Join(t.TempDir(), "no-sleep")}
-	t.Cleanup(func() { backstopSleeps = saved })
+	t.Cleanup(procgroup.NoBackstopForTest(filepath.Join(t.TempDir(), "no-sleep")))
 	// A first refused run settles what the process opens once, on first use
 	// (its poller among them); the second is the one counted.
 	_, _ = runHiddenTests(context.Background(), hr.in)

@@ -100,18 +100,32 @@ that differ only in the model they name are never matched as one finding. A
 check copy's own words are scrubbed before they are made one line, so a name
 broken across lines is withheld from them too.
 
-A runner cell's copies are launched in the foreground, at most as many at once
-as the run declares (spc-2610161949559050 step 11). Each
+A runner cell's copies are launched in the foreground, in lanes
+(spc-2612160118357936 step 2): one lane for all local models, so one local copy
+at a time uses the machine, and beside it one for each remote provider. A lane
+makes its copies one after another, and the concurrency the run declares bounds
+the remote lanes together. The limit an experiment chose for each copy ends
+that copy alone, as tried and not passed; a run launched by hand keeps its
+runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
-cells differ only by model and harness. Nothing stands in for the runner: one
+cells differ only by model and harness. The harness joins a process group abcd's
+own supervisor leads (spc-2612160118357936 step 4), which ends the group whole
+once abcd is gone, killed outright included, and once the longest the load gate
+lets the copy run has passed, never at its limit, so a copy that waited there is
+not cut short; a judge's harness, a copy's hidden tests and a local model's
+server are held the same way. The run's records name each group's leader, and
+when it started, while it lives. A process that leaves its group is out of every
+such end's reach: the known limit, named in the copy's reason where the process
+still holds the copy's output. Nothing stands in for the runner: one
 that fails, refuses or answers unparsably is the cell's failure, never handed
 to the host, and a provider down before the copy began is tried again on the
 same pin. A copy something apart from its model refused or ended did not run
 (iss-2612160134060530): it is recorded as not started with its reason, however
 far its model had got, and is never scored, checked, reviewed or used as a
 seed. Those reasons are a program missing or a launch abcd did not start, a
-login or key refused, a route refusing it at a spending cap, a provider down,
+login or key refused, a route refusing it at a spending cap, the run's own cap
+reached while it ran, a provider down,
 and a harness that refused one of the two things abcd told the model to do,
 reading its brief or writing its receipt, and ended the session there. That is
 read from the refused call's own path, compared as the model wrote it, and
@@ -121,22 +135,46 @@ file: a link or another file put in either's place is the model's own. Every oth
 is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's
-choice. So are a limit reached and a copy that changed nothing. What a copy
+choice. So are a time limit reached, which leaves its cell ranked, and a copy
+that changed nothing. What a copy
 that did not run had spent is kept on its record and held against the spending cap,
 which counts what the harness reports, so a run's key should carry a limit set
 at the provider too. A copy that ended so once its model had begun might have
 gone either way, so the report draws its cell unranked on that task until the
 copy is made again, by a re-run or a new experiment, and says which copies and
-why; its rates stand over the copies that count. A run
+why; its rates stand over the copies that count. A copy the run's own cap ended
+had begun where its harness showed the model at work, a step not yet finished
+included. A run
 recorded before the two were told apart is read as it was scored, since its
 records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented
 to, a provider-bound clone passes the secret scan again, and a metered copy
-waits while the spending cap's remainder, less what the copies in flight may
-spend, does not cover its declared cost. The remainder is reckoned from the
-run's records, so a copy an earlier launch made and left without a trial still
-counts, at its reported cost or else its declared one; a copy whose cost is
-neither stops every further metered launch. The brief and the copy's answer sit in
+waits while the spending cap's remainder, less what the copies in flight hold,
+does not cover its declared cost.
+
+The spending is added up while the copies run (spc-2612160118357936 step 5), and
+every metered copy in flight is ended once it reaches the cap; nothing metered
+starts after that, and the local lane goes on. Such a copy did not run, its
+spend kept. A harness that reports each step's cost (opencode) is followed step
+by step. One that reports its cost only at its end (claude) is handed what is
+left of the cap as its own limit, and holds all of it until it ends: no other
+metered copy starts meanwhile, and one already at work is ended once it spends
+past its own declared cost into what is held. A cost that is not known is never
+counted as nothing: steps that report tokens at a cost of zero count at the
+cell's declared cost, once a copy, and where none is declared leave the spending
+unknown, as below; a step that cannot be read ends its copy; a copy cut off
+counts at its declared cost at least; and an end with no cost, on a harness that
+reports there, counts at all the copy held. So a claude copy stopped at its time
+limit counts as all that was left of the cap. The step or the response that
+crosses the cap is paid for before it is reported, so a run can pass its cap by
+that much. Each copy's hold,
+and then what it is counted at, is written to the run's records, so the next
+launch counts the same, after one killed outright too. An experiment's plan
+refuses a metered cell that names no cost per copy; a run planned by hand may
+leave it out, and there a model with no price whose harness reports no cost stops
+every later metered copy.
+
+The brief and the copy's answer sit in
 a third store, outside the clone, the clone store and the lab's state, one
 folder per copy under its alias, and a copy whose transcript names another
 copy's folder there read outside its copy, by its absolute path or by a climb
@@ -243,8 +281,8 @@ recorded failed with why, as is one whose answer the secret screen refuses,
 never asked again and never handed to the host (where the screen refuses the
 reason its runner's words make, the failure is recorded under a reason that
 carries none of them, its spend kept), and the judging says why it stops there.
-A metered judge is held to the spending cap's remainder at its declared cost
-per answer, and every judge answer recorded counts in the remainder a launch
+A metered judge is held to the spending cap as a metered copy is, at its declared
+cost per answer, and every judge answer recorded counts in the remainder a launch
 and a sizing reckon; one whose brief the screen refused was never sent, and
 counts as spending nothing. The plan counts a reviewer at an answer for each
 copy a code task's review can ask about: every builder's copies at the most,

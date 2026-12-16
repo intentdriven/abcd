@@ -529,7 +529,11 @@ plugin surface, and a future MCP server share one engine.
   pattern; `Lead` and `Kill` are the same two halves for a caller that keeps
   its own timer and select. The `abcd land` preflight and the status line's
   previous command use `Bound`; the runner's launcher and the tool installer
-  use `Lead` and `Kill`. `RunToEOF` reads a command's output to EOF before
+  use `Lead` and `Kill`. `Supervise` and `SuperviseArgs` give a group a leader
+  that ends it with no word from abcd, once abcd is gone or a backstop passes: a
+  model-matrix cell's harness, its hidden tests and a local model's server run
+  under one, and `OnGroup` tells the run of each so its records name it.
+  `RunToEOF` reads a command's output to EOF before
   it is waited for, so a command that answered is never reported as a wait
   that ran out (exec times its own copy from the command's exit): gitutil's
   context-bound runners, the forge clients, lsof, tailscale and the status
