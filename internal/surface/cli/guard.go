@@ -316,7 +316,9 @@ func newGuardHookCommand() *cobra.Command {
 			"body too: an apostrophe, a backslash, or a double-quoted span holding\n" +
 			"anything but word characters, spaces, parameters and substitutions is\n" +
 			"refused. So are an apostrophe inside a brace expansion within double\n" +
-			"quotes or arithmetic, or inside a brace expansion's subscript;\n" +
+			"quotes or arithmetic, or inside a brace expansion's subscript (after\n" +
+			"a nested expansion, an at-sign, a star or zsh's flags, inside any\n" +
+			"square bracket);\n" +
 			"square-bracket arithmetic, the process id before a paren (in double\n" +
 			"quotes, before a square bracket too), and a line continuation straight\n" +
 			"after a dollar sign, a paren or a dollar and a paren, where the shell\n" +
@@ -325,8 +327,10 @@ func newGuardHookCommand() *cobra.Command {
 			"brace group. Text between backticks is read one level down with the\n" +
 			"backslash taken off before a dollar sign, a backtick or a backslash,\n" +
 			"and before a double quote when the backticks open directly in a\n" +
-			"double-quoted string; in a brace expansion within double quotes, where\n" +
-			"the shells part on that last, an escaped double quote is refused. The\n" +
+			"double-quoted string; in a brace expansion within double quotes, in a\n" +
+			"double-quoted string inside one, and in a double-quoted span in\n" +
+			"arithmetic, where the shells part on that last, an escaped double\n" +
+			"quote is refused. The\n" +
 			"reading refuses the forms named here; it is no proof against every\n" +
 			"line written to fool it, since the guard is a mistake filter, not a\n" +
 			"boundary. A reading the hook gives up on after its 2 s deadline is\n" +

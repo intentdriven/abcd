@@ -2153,7 +2153,9 @@ nothing in it is passed over. A `}` in the middle of a command inside a
 brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
 in bash. An apostrophe in a `${…}` subscript (`${x[ ' … ' ]}`), which zsh
 reads as arithmetic, is refused too; a `[` elsewhere in one
-(`${x:-['a']}`) is no subscript. Square-bracket arithmetic, `$[…]`,
+(`${x:-['a']}`) is no subscript, except where no plain name opens it (a
+nested `${…}`, `@`, `*`) or zsh's flags do, where zsh reads a subscript
+wherever their text ends, so every `[` in it counts. Square-bracket arithmetic, `$[…]`,
 which both shells deprecate and the reading does not read; the process id
 before a paren, `$$(`, which a shell finding a word's end reads as a
 substitution, and in double quotes before a square bracket, `"$$[`, which
@@ -2167,8 +2169,10 @@ Text between backticks is read one level down with a backslash taken off
 before a `$`, a backtick or a backslash, so ``echo `rm -rf \$D` `` reads
 as the delete it is, and before a `"` too when the backticks open directly
 in a double-quoted string, as both shells take it off there. In a `${…}`
-within double quotes zsh takes that last one off and bash does not, so an
-escaped `"` in backticks there is refused as unreadable. The reading refuses the
+within double quotes, and in a double-quoted string inside one, zsh takes
+that last one off and bash does not, and in a double-quoted span in
+arithmetic bash takes it off and zsh does not, so an escaped `"` in
+backticks there is refused as unreadable. The reading refuses the
 forms named here; it is no proof against every line written to fool it,
 since the guard is a mistake filter, not a boundary, and a form found that
 needs such a line is recorded as an open issue. The registry's
