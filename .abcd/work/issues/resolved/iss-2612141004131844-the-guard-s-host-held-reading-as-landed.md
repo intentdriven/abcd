@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/guard"
 remedy: "refuse an apostrophe inside a double-quoted dollar-brace or arithmetic as unreadable rather than choose a shell's reading, record a group closed by a second closing brace, and give the panic case a 2 s deadline and the prefer-result test a wider window, each with a fail-first test"
+resolution: "the held reading refuses an apostrophe inside a double-quoted brace or arithmetic expansion as unreadable, records a brace group closed after an inner one, and its deadline tests no longer race the clock"
+impact: fix
+resolved_by:
+  commit: "b7370e6494"
 ---
 
 the guard's host-held reading, as it stands on branch heldguard-1214 at 1f7acb3334 (this record lands after that branch), leaves review notes open: an apostrophe inside a double-quoted dollar-brace is read the zsh way and may differ under bash; the quoting context does not reach arithmetic; a brace group closed straight after an inner group's closing brace loses its redirection; an attended call can wait up to 2 s on a stalled reading; and two cli tests depend on a 20 ms deadline and a 10 ms sleep
