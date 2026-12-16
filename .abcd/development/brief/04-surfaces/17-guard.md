@@ -400,8 +400,10 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
 not. Starting a model comparison is refused through the binary as
-`abcd-experiment-start`, whatever follows the verb but its report or a call for
-help ([`45-experiment.md`](45-experiment.md)). As
+`abcd-experiment-start`, whatever follows the verb but its report
+([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
+help word is not proof of what a command will do; `abcd explain experiment` and
+`abcd help experiment` print the help and are left alone. As
 `abcd-experiment-start-any-program` a return to a run is refused under any
 program name, and the bare verb, whose name is a common word, only under a
 program whose name the line fixes as abcd's or a `go run` of abcd, so a branch, a

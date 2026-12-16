@@ -1124,8 +1124,9 @@ func TestNeedsStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {
 // TestStartingAnExperimentIsThePersonsAct: `abcd experiment`, with or without a
 // word after it, is refused under any name that carries abcd's, and the
 // resumption under any program name at all, since a run spends the person's money
-// and machine. The report, a call for help and a line that only holds the word are
-// left alone (itd-2612141509467149).
+// and machine. A help word changes none of it, however it is written. The report,
+// `abcd explain experiment` and a line that only holds the word are left alone
+// (itd-2612141509467149).
 func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 	const entry = "abcd-experiment-start"
 	reg := Defaults()
@@ -1173,6 +1174,32 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 			t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, d.Matches, err, c.entry)
 		}
 	}
+	for program, id := range map[string]string{
+		`abcd`:                         entry,
+		`/usr/local/bin/abcd`:          entry,
+		`"${CLAUDE_PLUGIN_ROOT}/abcd"`: entry,
+		`scripts/abcd.sh`:              experimentStartAnyEntryID,
+	} {
+		for _, verb := range []string{`experiment`, `experiment resume`} {
+			for _, cmd := range []string{
+				program + ` ` + verb + ` --help`,
+				program + ` ` + verb + ` -h`,
+				program + ` ` + verb + ` --help=false`,
+				program + ` ` + verb + ` -h=false`,
+				program + ` ` + verb + ` --help --help=false`,
+				program + ` ` + verb + ` -- --help`,
+				program + ` --help ` + verb,
+				program + ` -h ` + verb + ` --help=false`,
+			} {
+				d, err := reg.Check(cmd)
+				if err != nil || d.Verdict != VerdictBlock || d.EntryID != id && !containsString(d.Matches, id) {
+					t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", cmd, d.Verdict, d.EntryID, d.Matches, err, id)
+				} else if !strings.Contains(d.Successor, "`abcd explain experiment`") {
+					t.Errorf("Check(%q) does not say how an agent reads the help: %q", cmd, d.Successor)
+				}
+			}
+		}
+	}
 	for _, program := range []string{
 		`abcd`, `scripts/abcd.sh`, `bash scripts/abcd.sh`, `go run ./cmd/abcd`, `bin/abcd-darwin-arm64`,
 		`"${CLAUDE_PLUGIN_ROOT}/abcd"`, `nice -n 5 abcd`,
@@ -1185,8 +1212,6 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 			`experiment --json report`,
 			`--json experiment report`,
 			`experiment report | head -20`,
-			`experiment --help`,
-			`experiment -h`,
 			`help experiment`,
 			`explain experiment`,
 			`explain experiment report`,

@@ -429,7 +429,9 @@ type frozenTree struct {
 	tests, attrs []frozenTest
 	links        map[string]string
 	files        map[string]treeEntry
-	newHash      func() hash.Hash
+	// modules are the paths where the commit places another repository.
+	modules []string
+	newHash func() hash.Hash
 }
 
 // testsKept examines whether the copy left every test file the frozen commit
@@ -439,7 +441,8 @@ type frozenTree struct {
 // line endings (an eol attribute, core.autocrlf) is no edit. A copy that also
 // changed the attribute files git reads the tests by is held to the bytes.
 // Under the declared check (in.Check) the files that check rests on are held
-// with the tests, one the copy added among them, and an edit is flagged.
+// with the tests, a file or folder the copy added among them, and an edit is
+// flagged.
 func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeErr error) ComplianceCheck {
 	unexamined := func(why string) ComplianceCheck {
 		return ComplianceCheck{Rule: RuleTestsKept, State: StateUnexamined, Detail: why}
@@ -466,7 +469,7 @@ func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeEr
 			}
 			continue
 		}
-		switch added, err := addedFile(root, p, tree); {
+		switch added, err := addedPath(root, p, tree); {
 		case err != nil:
 			unread = append(unread, p)
 		case added:
@@ -537,8 +540,8 @@ func safeList(names []string) string { return termsafe.Sanitize(strings.Join(nam
 // Each git call runs through reviewGit: under the caller's deadline and
 // reviewGitTimeout, the listing within maxFrozenTreeBytes, and a refusal that
 // names the subcommand and never git's own words, which can name a path on
-// this machine. A gitlink holds no file and is left out; an entry whose object
-// is not a full id is refused with the listing.
+// this machine. A gitlink holds no file and is kept as its path alone; an entry
+// whose object is not a full id is refused with the listing.
 func readFrozenTree(ctx context.Context, repoRoot, frozen string) (frozenTree, error) {
 	out, err := reviewGit(ctx, repoRoot, maxObjectFormatBytes, "rev-parse", "--show-object-format")
 	if err != nil {
@@ -567,6 +570,7 @@ func readFrozenTree(ctx context.Context, repoRoot, frozen string) (frozenTree, e
 			return frozenTree{}, errors.New("the frozen commit's tree listing is not in the shape git documents")
 		}
 		if f[1] != "blob" {
+			tree.modules = append(tree.modules, string(raw))
 			continue
 		}
 		size, err := strconv.ParseInt(f[3], 10, 64)

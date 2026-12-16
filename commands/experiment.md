@@ -34,6 +34,10 @@ In the JSON, `checks` holds a `task` and a `check` for each task, `run` the lab'
 report, `latest` whether no run was named, and `unread_labs` how many labs could
 not be read, where a later run may stand.
 
+A try that edited a test, or something the repository's own check rests on, is
+counted and flagged: the report names it and its files under its builder's rate,
+and in the JSON `run.flagged` lists it. Name those tries with the rate.
+
 Relay the limitations with any figure you quote: a pass rate from few tries has a
 wide interval, and the report says when it cannot rank two models.
 
@@ -77,7 +81,9 @@ failure. Ctrl-C while it runs stops every runner and keeps the finished tries.
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other
 program names), and any write below a run's records
-(`lab-matrix-store-write`). The report is allowed.
+(`lab-matrix-store-write`). The report is allowed. A help flag on either is
+refused too: read the help with `abcd explain experiment` or
+`abcd help experiment`.
 
 These checks catch a cooperating agent's mistake and are no more than that. They
 prove nothing about who typed the line, and an agent that clears the variables

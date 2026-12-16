@@ -5861,21 +5861,23 @@ Print a recorded matrix run's report, its limitations and suggested improvements
 abcd lab matrix report <lab-id> <run-id>
 
 Print a recorded run's report from its records in the lab, writing nothing.
-A code task gives each builder's pass rate on its hidden tests with a 95%
-interval, its pass^k, what the reviewers caught, its cost per passing build
-by source and its model time apart from gate waits; each pair of builders is
-ranked only at the repeats its power estimate asks for, otherwise it states
+A code task names the check that scored it, its hidden tests or the repository's
+own check, and gives each builder's pass rate on it with a 95% interval, its
+pass^k, what the reviewers caught, its cost per passing build by source and its
+model time apart from gate waits; each pair of builders is ranked only at the
+repeats its power estimate asks for, otherwise it states
 the smallest difference it could have detected. A pass rate resting on hidden
 tests' results the host reported counts them, a limitation names their
 copies, and a comparison on them says so. A copy ended by something apart
 from its model once that had begun is in no rate: its cell is not ranked until
-the copy is made again, and the report says which and why. A written doc gives
-each model's rating from all the judges' rankings with its interval, whether it is
-separable, the judges' agreement and each copy's length; below three judges,
-each judge's ranking and the good-enough counts only. A check gives the table
-the person's locked verdicts unlocked. A re-run's report shows, field by field,
-where it drifted from the run it repeats. Every report ends with its
-limitations and suggested improvements.
+the copy is made again, and the report says which and why. A copy that edited a
+test, or something the repository's own check rests on, is counted and flagged
+with its files. A written doc gives each model's rating from all the judges'
+rankings with its interval, whether it is separable, the judges' agreement and
+each copy's length; below three judges, each judge's ranking and the good-enough
+counts only. A check gives the table the person's locked verdicts unlocked. A
+re-run's report shows, field by field, where it drifted from the run it
+repeats. Every report ends with its limitations and suggested improvements.
 
 Refused, exit 2: a run id that is not one, and a run the lab never recorded.
 A halted lab exits 1.

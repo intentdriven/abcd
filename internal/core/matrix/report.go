@@ -62,9 +62,13 @@ type Report struct {
 	// CutShort is every copy something apart from its model ended once the
 	// model had begun, by task, cell and reason. None is in any rate, and its
 	// cell is unranked on that task (cutshort.go).
-	CutShort     []CutShortCopies `json:"cut_short"`
-	Limitations  []string         `json:"limitations"`
-	Improvements []string         `json:"improvements"`
+	CutShort []CutShortCopies `json:"cut_short"`
+	// Flagged is every copy that edited a test, or something the repository's
+	// own check rests on, by task, cell and files; each is counted as it would
+	// be without the flag (flagged.go).
+	Flagged      []FlaggedCopies `json:"flagged"`
+	Limitations  []string        `json:"limitations"`
+	Improvements []string        `json:"improvements"`
 }
 
 // CodeReport is a code task's rows.
@@ -102,8 +106,8 @@ type CodeCell struct {
 	// NotHandedBack, AwaitingRunner, Launched, Refused and NeverHandedOff
 	// count the copies with no trial, by where they stand; none is in any
 	// rate. Launched counts a runner cell's copies whose launch began and
-	// wrote no trial: at work, stopped, or made and awaiting their hidden
-	// tests' result.
+	// wrote no trial: at work, stopped, or made and awaiting the result of
+	// their task's check.
 	NotHandedBack  int         `json:"not_handed_back"`
 	AwaitingRunner int         `json:"awaiting_runner"`
 	Launched       int         `json:"launched"`
@@ -132,8 +136,8 @@ const (
 	// UnreturnedInterrupted: a runner cell's copy whose launch was stopped
 	// before the copy was made; it is not launched again.
 	UnreturnedInterrupted UnreturnedState = "interrupted"
-	// UnreturnedAwaitingScore: a code copy its runner made, waiting for its
-	// hidden tests' result.
+	// UnreturnedAwaitingScore: a code copy its runner made, waiting for the
+	// result of its task's check.
 	UnreturnedAwaitingScore UnreturnedState = "awaiting_score"
 	// UnreturnedRefused: its cell's clone was refused before the copy started.
 	UnreturnedRefused UnreturnedState = "refused"
@@ -479,7 +483,7 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	}
 	b := reportBuilder{rec: rec, decl: d, trials: trials, unreturned: unreturned, cutShort: cutShortCopies(trials)}
 	rep := Report{SchemaVersion: ReportSchema, Run: run, Lab: rec.Lab, FrozenCommit: rec.FrozenCommit, Trials: len(trials),
-		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned, CutShort: b.cutShort}
+		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned, CutShort: b.cutShort, Flagged: flaggedCopies(trials)}
 	if rep.Unreturned == nil {
 		rep.Unreturned = []UnreturnedCopies{}
 	}

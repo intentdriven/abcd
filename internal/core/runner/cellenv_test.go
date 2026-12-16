@@ -493,6 +493,40 @@ func TestADeviceProfilesSettingsForClaudeRefuseACell(t *testing.T) {
 	}
 }
 
+// TestAPersonsDeviceProfileIsNamedWithoutTheirLogin: macOS keeps it in a folder
+// named for the account's login, which none of the three refusals over it prints.
+func TestAPersonsDeviceProfileIsNamedWithoutTheirLogin(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS has managed preferences")
+	}
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const open = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>`
+	for says, plist := range map[string]string{
+		"cannot be read":    `{"env":`,
+		"sets policyHelper": open + `<key>policyHelper</key><string>/x</string></dict></plist>`,
+		"sets apiKeyHelper": open + `<key>apiKeyHelper</key><string>/x</string></dict></plist>`,
+	} {
+		organisations := t.TempDir()
+		t.Cleanup(ClaudeManagedSettingsForTest(organisations))
+		at := filepath.Join(organisations, "Managed Preferences", me.Username, "com.anthropic.claudecode.plist")
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(plist), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", t.TempDir())
+		err := claudeOwnSignIn()
+		if err == nil || !strings.Contains(err.Error(), says) || !strings.Contains(err.Error(), "Managed Preferences/<you>/com.anthropic.claudecode.plist") ||
+			strings.Contains(err.Error(), "/"+me.Username+"/com.anthropic") {
+			t.Errorf("the refusal that the profile %s = %v; want it named without the login", says, err)
+		}
+	}
+}
+
 // TestAProviderBlockOpencodeHoldsMoreOfIsRefused: what opencode holds for the
 // key's provider is the block abcd wrote, member for member, the key's reading
 // empty, since it is not there yet. One more, one fewer or one that differs
