@@ -57,7 +57,7 @@ The product thinker approved the screens of `abcd experiment` on 14 Dec 2026 aft
 Each step is given as its tree label, its question, and its rows with their grey notes. A word between asterisks is drawn bold yellow inside the question.
 
 1. **Build**: `What should it build?` (setting)
-   - `Issues`: open issues ready to build
+   - `Issues`: open issues ready to build; grey until the lab takes an issue as a task, as `Both` is
    - `Intents`: planned intents with a ready spec
    - `Both`: issues and intents together
 2. **Pick**: `Which issues to build?`, `Which intents to build?` or `Which issues and intents to build?` (setting)
@@ -117,6 +117,7 @@ The Start screen of a run of two intents with four local builders, three tries e
   ├─ Thinking  reviewer high, builders medium
   ├─ Time      ~24 h (at most, before the reviews)
   ├─ Cost      ~$0.00 (estimated)
+  ├─ Check     make test (runs each try's code as you, not in a sandbox)
   ├─ Records   all metrics (every 15 s)
   └─ Account   <the OS user running it>
 
@@ -125,7 +126,8 @@ The Start screen of a run of two intents with four local builders, three tries e
 
 - **Tries** is the work items times the builders times the tries. The reviewer's readings are not tries and are not counted.
 - **Time** is a ceiling and not a forecast: the larger of (a) the local builders' tries times the limit, since local models run one at a time, and (b) the busiest remote route's tries times the limit, since remote routes run beside the local one. Two intents, four local builders, three tries and 60 minutes give 24 hours.
-- **Cost** is reckoned from the prices the person declared for each metered model, as the lab's own plan reckons it. A metered model with no price shows `not estimated; stops at your cap`.
+- **Cost** is reckoned from the price of one copy the person has set for each metered model on their own machine; a model's grey note shows the same price. When any metered model has none, the row is `not estimated` with a grey `(stops at your cap)`, and that model's note gives its route alone. Local and subscription models add nothing to it.
+- **Check** is the command that decides whether a try passed, word by word, or `hidden tests` when every task has them. It is inside what the `y` approves: a command that changed after the plan was shown starts nothing.
 - **Thinking** is `reviewer high, builders medium`, or `set per model` when the builders differ.
 - **Records** is `all metrics`, `5 metrics` or `nothing`, with a grey `(every 15 s)` after the first two. With no local builder the Metrics step is not asked and the row is `load` with the grey `(every 15 s)`: the processor load, the free memory and the swap.
 
@@ -164,13 +166,13 @@ Every try records the settings it ran with, wherever the route reports or accept
               took 17 h 40 min
 
   Ornith-1.0-35B       4/6   (median 52 min · no defect found in 3 · peak GPU memory 61 GB, lowest free memory 45%)
-  Qwen3.8-Flash-Next   3/5   (median 48 min · no defect found in 2 · 1 not run · peak GPU memory 88 GB, lowest free memory 20%)
+  Qwen3.8-Flash-Next   3/5   (median 48 min · no defect found in 2 · 2 edited existing tests · 1 not run · peak GPU memory 88 GB, lowest free memory 20%)
 
   Run abcd experiment report mx-…
 ```
 
   The second line of each pair is grey, and `✓ Finished` is a red `✗ Failed` when any try failed to run. Each builder's row is laid out as the details screen lays out its Results: the count coloured, the rest grey. The last line is for more detail only: everything the person was promised is already on the screen, and `abcd experiment report` with no id shows the latest run. There is no "you can close this window" line.
-- **Too few tries:** with one or two tries each, a grey line under the rows reads `too few tries to rank the builders`.
+- **Too few tries:** whenever the report ranks no pair of builders, a grey line under the rows reads `too few tries to rank the builders`. The lab ranks a pair only when someone declared the smallest difference that matters and the tries are enough to detect it, which this command does not ask, so the line is there at one, three and five tries alike.
 - **Left while running:** Ctrl-C, or closing the window, stops the running tries and keeps every finished one. Where there is still a terminal it prints `stopped; 7 of 24 tries are kept` and `Run abcd experiment resume`, exit 130.
 - **ESC on the first step:** `nothing was started`, exit 0.
 - **Ctrl-C at any step:** `interrupted; nothing was started`, exit 130.
@@ -183,14 +185,16 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 - `Combine N models` is drawn grey with its reason, because the lab runs one local model at a time.
 - The note on `60 min` no longer says what today's local tries took, and the note on `90 min` no longer says it is the longest the lab allows: no valid run has measured a local try, and the lab allows longer.
 - The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`.
+- A row that cannot be chosen is drawn grey with its reason and passed over. The approved screens had no such row; it is used for `Combine N models`, for `Issues` and `Both`, for a model or a metric that cannot run here, and for an earlier run that cannot be repeated.
+- The Start plan gains a `Check` row. This is the technical facilitator's addition to an approved screen, made so that nobody says yes to running model-written code without seeing the command; the product thinker has not seen it.
 - The end screen gains one row per builder between `Finished` and the `Run` line, because the press release promises the findings there.
-- A run that is stopped, and one with too few tries, each gain a line.
+- A run that is stopped, and one in which no pair could be ranked, each gain a line.
 
 ## Evidence (2026-12-14, read again on 2026-12-16)
 
 The first local-model comparison was run by hand on 14 Dec 2026, on one Apple-silicon machine of the 128 GB class, its local model server running one local copy at a time: two intents, four local models and three tries each, so 24 local copies, plus six copies on the subscription host that were never made.
 
-- **Outcome: none of the 24 local copies passed, and that says nothing about the models.** Run without a person at the keyboard, the harness refuses any file outside its working directory and ends the session on the first refusal, and abcd kept each copy's brief and receipt outside that directory. 20 of the 24 ended so, some within 5 to 31 seconds. Of the other four, one reached the three-hour limit, one stopped to ask whether to go on, and two reached the limit on output length. No reviews were spent.
+- **Outcome: none of the 24 local copies passed, and that says nothing about the models.** Run without a person at the keyboard, the harness refuses any file outside its working directory and ends the session on the first refusal, and abcd kept each copy's brief and receipt outside that directory (iss-2612160104546713). 20 of the 24 ended so, some within 5 to 31 seconds. Of the other four, one reached the three-hour limit, one stopped to ask whether to go on, and two reached the limit on output length. No reviews were spent.
 - **Time per try is not known.** The copies were cut short by the fault, so their lengths are not representative, and an early reading of 1 to 1.5 hours a copy is withdrawn. Until a valid run measures it, a time shown is the limit times the copies and is called a ceiling.
 - **Load,** sampled every 15 seconds by a hand-written recorder. In the first four hours free memory stayed above 42%, nothing was swapped out, and the graphics chip ran near 95%. Overnight, with the largest models, GPU memory rose to about 88 GB, free memory fell to 20% and stayed below 30% for about 25 minutes, and the first 128 swap-outs came as the model server loaded another model. One model at a time is safe on that machine, and its largest models sit near the limit. Two at once has never been tried.
 - **Context** grew past what the models' pins assume, to about 574 thousand tokens for one model and over a million for another, so a try records the context length it was given and the tokens it used.
@@ -217,26 +221,27 @@ We expect one command to be enough because every part of a comparison after the 
 - **Given** two or more local builders and a builder on another route, **when** the run is under way, **then** at most one local model is running a try at any moment, tries on the other route run beside it, each try is stopped at the chosen limit, and the Time on the Start screen is the larger of the local tries times the limit and the busiest other route's tries times the limit, marked as at most.
 - **Given** metrics ticked on the Metrics step, **when** a local model runs its tries, **then** each ticked metric is read every 15 seconds and stored with the run, each reading names the try it fell in, an unticked metric is not stored, a reading that could not be taken is stored as missing, and the details screen shows each metric's peak; with no local builder the processor load, free memory and swap are stored instead.
 - **Given** an experiment has run to its end, **when** the last review is in, **then** the same terminal shows, for each builder, the tries passed of those tried, how many the reviewer found no defect in, the median minutes of a try and the peak load while it ran, without the person typing anything; `abcd experiment report` gives more detail, on the latest run when no id is given.
-- **Given** a try whose harness ended it before the model could work (a path refused, a login refused, a program missing), **when** the results are counted, **then** it is shown as not run with its reason, it is in neither the passed nor the tried count, and the finish line is a red `✗ Failed`; a try that reached its limit or that the model ended without a working change is counted as tried and not passed.
-- **Given** a task with no hidden tests in a repository that declares its check command, **when** a try ends, **then** abcd runs that command, read from the commit the run froze, on an exported copy of the try and scores it by the result; a try that changed nothing does not pass; the report says which kind of check was used; and in a repository with neither, the command refuses before the first question and names the setting to add.
-- **Given** one or two tries each, **when** the run ends, **then** the summary says there are too few tries to rank the builders and the report ranks none of them; with three or five the report compares them as the lab's report does.
-- **Given** a run that the person stopped, or whose window closed, **when** they run `abcd experiment resume`, **then** it continues that run with every finished try kept and every cut-short one made again from the start in a fresh copy, and the record says which were made again.
+- **Given** a try that the harness or the route ended for a reason that is not the model's (a path refused, a login refused, a program missing, an outage), **when** the results are counted, **then** it is shown as not run with its reason, it is in neither the passed nor the tried count, and the finish line is a red `✗ Failed`; a try that reached its limit or that the model ended without a working change is counted as tried and not passed.
+- **Given** a task with no hidden tests in a repository that declares its check command, **when** a try ends, **then** abcd runs that command, read from the commit the run froze, on an exported copy of the try and scores it by the result; a try that changed nothing does not pass; a try that edited an existing test is counted and flagged beside its result; the Start plan showed the command and a command changed since starts nothing; the report says which kind of check was used; and in a repository with neither, the command refuses before the first question and names the setting to add.
+- **Given** a run of one, three or five tries each, **when** it ends and the lab's report ranks no pair of builders, **then** the summary says there are too few tries to rank them, and nothing on the screen or in the report calls one builder better than another.
+- **Given** a run under way, **when** the person presses Ctrl-C or closes the window, **then** every process the run started is gone and every finished try is kept; **and when** they run `abcd experiment resume`, it continues that run with every finished try kept and every cut-short one made again from the start in a fresh copy, and the record says which were made again.
 - **Given** an experiment with a reviewer and builders on different routes, some of whose models take a thinking level and some not, **when** the person sets a level per model and the run completes, **then** the Thinking step offered each model only the levels its route accepts and showed `not available` for a model without one, each model ran at the level chosen, every try's record holds the thinking level, temperature, top-p, top-k, seed, maximum output tokens and context length, plus quantisation and model server version for a local model or the model snapshot for a cloud one, each either as the route reported or accepted it or as not available, and the details screen shows them in a Settings row per model.
 - **Given** the Random path, **when** the person ticks sizes and a number, **then** abcd picks that many ready items of those sizes, shows each one's id and title in the Work rows of the report and the details screen, and an item whose size cannot be told is never picked.
 - **Given** an earlier run, **when** the person repeats it with another builder, **then** the new run uses the same work at the same commit, and starts even when the lab already built that commit.
-- **Given** an agent's shell or file tool, **when** it tries to start or resume an experiment or to write one's records, **then** the guard refuses it, because a run spends the person's machine, subscription and money.
+- **Given** an agent's shell or file tool, **when** it tries to start or resume an experiment or to write one's records, **then** the guard refuses it, and the command itself refuses to start or resume in an agent's session under whatever name or wrapper it was started, at a terminal or not, because a run spends the person's machine, subscription and money.
 
 ## Decisions
 
 Taken by the technical facilitator, 2026-12-16, after a review of the draft. The product thinker approved the screens on 14 Dec and has not yet walked the criteria added since; they may change any of these.
 
-1. **How a run is driven:** by the one command, every copy through a runner; local models one at a time with remote routes beside them; one or two tries as a quick look; left and returned to without losing finished tries (dcn-2612160115345506).
+1. **How a run is driven:** by the one command, every copy through a runner; local models one at a time with remote routes beside them; one or two tries as a quick look; left and returned to without losing finished tries; no pair ranked unless the lab's own rule ranks it (dcn-2612160115345506).
 2. **What passed means:** the checks abcd itself ran, and a try that never ran is not a try (dcn-2612160115343130).
 3. **The report line is optional detail.** The approved end screen closes on `Run abcd experiment report <run id>`; the findings now stand above it, so the press release's promise is kept without it.
 4. **Overlapping test runs are not a metric.** The approved Metrics list has eight and this is not one of them, so the press release no longer promises it.
 5. **Sizes are derived, since no record holds one.** An intent's size comes from the packages its ready spec names for the work still to do, an issue's from the paths in its `found_at`: one package and a single step is Small, up to two packages is Medium, more is Large. Items naming none have no size: Manual shows them as `size not known` and Random leaves them out.
 6. **Ready** means what the rest of abcd means by it, read at the commit the run freezes: an issue the drain rule would take, and a planned intent that `abcd intent ready` accepts with no open question and that no other record blocks.
-7. **Issues as tasks, and a subscription model as a runner outside a drive,** belong to itd-2612131718202044, which this intent builds on. The Build step offers Issues and Both, and the model steps offer subscription models, from the day the lab accepts them; until then those rows are grey with the reason. Nothing else here waits for them.
+7. **Issues as tasks** belong to itd-2612131718202044, which this intent builds on and which has no spec yet. Until it ships, the `Issues` and `Both` rows are grey with the reason, and they turn selectable with no change here.
+8. **Subscription models are built here,** as reviewer and as builder, under the conditions an unattended drive already meets (dcn-2612160134342588). The steps that do so wait for the product thinker's yes; until they land those rows are grey.
 
 ## Decomposition
 
@@ -244,7 +249,8 @@ Taken by the technical facilitator, 2026-12-16, after a review of the draft. The
 | --- | --- | --- |
 | one command that asks, runs and reports a comparison | capability | this intent |
 | how a run is driven, and what passed means | decision | dcn-2612160115345506, dcn-2612160115343130 |
-| issues as tasks, a pin written when a local server is connected, a subscription model as a runner | capability | itd-2612131718202044 |
+| a subscription model as a runner in an experiment | capability and trust rule | this intent, dcn-2612160134342588 |
+| issues as tasks, a pin written when a local server is connected | capability | itd-2612131718202044 |
 | adding a local model without a hand-written script | plumbing | iss-2612131720077122 |
 | the load gate does not see a local model | plumbing | iss-2612131735552461 |
 
@@ -253,7 +259,7 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2610161733316518 and itd-2612131
 ## Open Questions
 
 - **Deferred** to the product thinker: whether `Combine N models` stays as a grey row, is hidden, or is built. It is drawn grey until they say, and no step depends on the answer.
-- **Deferred** to the technical facilitator's ruling on iss-2610240932215918: the conditions under which a subscription model runs outside an unattended drive. itd-2612131718202044 holds the work. Until it lands those rows are grey, so an experiment needs a reviewer on a route with a key of its own.
+- **Deferred** to the product thinker: whether a subscription model may run in an experiment as it does in an unattended drive, on its separate login behind the same wall (dcn-2612160134342588). Their ruling for the drive left other commands open. Only the two subscription steps wait for it.
 
 ## Audit Notes
 

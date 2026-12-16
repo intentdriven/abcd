@@ -76,6 +76,8 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2610161733316518. Advisory rever
 
 The subscription half overlaps the draft itd-2612100728152309 (any role on any route per context); this intent is the matrix's case of it and either may absorb the other when one is planned.
 
+On 2026-12-16 the technical facilitator moved the third part, for the one command `abcd experiment`, to itd-2612141509467149 (dcn-2612160134342588), whose spec plans it under the drive's wall and waits for the product thinker's yes. When this intent is planned, what is left of that part is the lab's own verbs.
+
 ## Open Questions
 
 - Does a matrix cell on a subscription harness take the drive's wall as it is (a walled login, a start typed in a terminal), or does the matrix's own consent screen stand in for the typed start?
