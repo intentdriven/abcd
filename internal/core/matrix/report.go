@@ -58,9 +58,13 @@ type Report struct {
 	// Unreturned is every copy the run handed off, or its pilot asked for
 	// once it began handing copies off, that holds no trial, by task, cell and
 	// where it stands. None of them is in any rate.
-	Unreturned   []UnreturnedCopies `json:"unreturned"`
-	Limitations  []string           `json:"limitations"`
-	Improvements []string           `json:"improvements"`
+	Unreturned []UnreturnedCopies `json:"unreturned"`
+	// CutShort is every copy something apart from its model ended once the
+	// model had begun, by task, cell and reason. None is in any rate, and its
+	// cell is unranked on that task (cutshort.go).
+	CutShort     []CutShortCopies `json:"cut_short"`
+	Limitations  []string         `json:"limitations"`
+	Improvements []string         `json:"improvements"`
 }
 
 // CodeReport is a code task's rows.
@@ -470,9 +474,9 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	b := reportBuilder{rec: rec, decl: d, trials: trials, unreturned: unreturned}
+	b := reportBuilder{rec: rec, decl: d, trials: trials, unreturned: unreturned, cutShort: cutShortCopies(trials)}
 	rep := Report{SchemaVersion: ReportSchema, Run: run, Lab: rec.Lab, FrozenCommit: rec.FrozenCommit, Trials: len(trials),
-		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned}
+		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned, CutShort: b.cutShort}
 	if rep.Unreturned == nil {
 		rep.Unreturned = []UnreturnedCopies{}
 	}
@@ -546,6 +550,7 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	}
 	b.unreturnedLimits()
 	b.notRunLimits()
+	b.cutShortLimits()
 	b.runLimits()
 	rep.Limitations, rep.Improvements = b.limits, b.improves
 	return rep, nil
@@ -683,14 +688,15 @@ func (b *reportBuilder) unreturnedLimits() {
 	}
 }
 
-// notRunLimits names every copy that did not run, whatever its task's kind, by
-// task, cell and reason.
+// notRunLimits names every copy that did not run and whose model never began,
+// whatever its task's kind, by task, cell and reason; cutShortLimits names the
+// rest.
 func (b *reportBuilder) notRunLimits() {
 	type group struct{ task, cell, reason string }
 	var order []group
 	repeats := map[group][]int{}
 	for _, t := range b.trials {
-		if t.Attempted() {
+		if t.Attempted() || t.cutShort() {
 			continue
 		}
 		g := group{t.Key.Task, t.Key.Cell, t.Reason}
@@ -725,6 +731,7 @@ type reportBuilder struct {
 	decl       Declaration
 	trials     []TrialRecord
 	unreturned []UnreturnedCopies
+	cutShort   []CutShortCopies
 	limits     []string
 	improves   []string
 }
@@ -930,6 +937,7 @@ func comparable(src Source) string {
 // at the repeats the power estimate asks for.
 func (b *reportBuilder) compare(task string, a, c CodeCell) Comparison {
 	cmp := b.comparison(task, a, c)
+	b.unrank(task, &cmp)
 	if a.HostReported > 0 || c.HostReported > 0 {
 		cmp.HostReported = true
 		cmp.Note += "; its pass rates rest on hidden tests' results that are the host's report, which abcd neither placed nor ran"
@@ -1089,6 +1097,7 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 	}
 	seed := b.seed(task.ID)
 	row.Ratings = rateModels(res.Members, seed)
+	b.unrankModels(task.ID, row.Ratings)
 	ge, order := agreement(res.Members, seed)
 	row.Agreement = &WritingAgreement{GoodEnough: ge, Order: order}
 	for _, a := range []Agreement{ge, order} {
@@ -1098,7 +1107,7 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 		}
 	}
 	for _, r := range row.Ratings {
-		if !r.Separable && len(row.Ratings) > 1 {
+		if !r.Separable && !r.Unranked && len(row.Ratings) > 1 {
 			b.limit("on %s the model %s cannot be separated from any other at this run's judges and copies", task.ID, r.Model)
 			b.improve("add judges or copies to %s, so %s can be separated from the others", task.ID, r.Model)
 		}

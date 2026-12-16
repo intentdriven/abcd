@@ -121,7 +121,12 @@ is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's
 choice. So are a limit reached and a copy that changed nothing. What a copy
-that did not run had spent is kept on its record and held against the spending cap. A run
+that did not run had spent is kept on its record and held against the spending cap,
+which counts what the harness reports, so a run's key should carry a limit set
+at the provider too. A copy that ended so once its model had begun might have
+gone either way, so the report draws its cell unranked on that task until the
+copy is made again, by a re-run or a new experiment, and says which copies and
+why; its rates stand over the copies that count. A run
 recorded before the two were told apart is read as it was scored, since its
 records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented

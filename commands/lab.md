@@ -347,6 +347,9 @@ at a spending cap, its provider down, or its harness refusing the read of its
 brief or the write of its receipt that abcd asked for, and ending the session
 there). It is never scored
 and is not launched again, and what it had spent still counts against the cap.
+Where its model had begun, its cell is drawn unranked until that copy is made
+again (see the report). The cap counts what each harness reports of its spend,
+so set a spending limit on the run's key at the provider as well.
 A copy that reached its time limit, changed nothing, or ended on any other
 refusal, every refused shell call among them, is its cell's failure.
 `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
@@ -556,7 +559,12 @@ at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
 difference it could have detected, in its `note`; `limitations` names the copies
 that did not run by their repeats under each reason, and what they had spent is
-in `costs` but not in `per_pass`. A run recorded before abcd told these copies
+in `costs` but not in `per_pass`. `cut_short` lists the ones whose model had
+begun, by `task`, `cell`, `repeats` and `reason`: such a cell is not ranked on
+that task until its copy is made again (by `lab matrix rerun`, or a new
+experiment), so its comparisons are not `ranked`, a writing model's rating is
+`unranked`, and its rates stand over the copies that count. Say which copies
+and why when you show it. A run recorded before abcd told these copies
 apart reads as it was scored: its records do not say whose failure one was, so
 such a copy stays a failure there, and only a new run tells it apart. A
 comparison resting on host-reported

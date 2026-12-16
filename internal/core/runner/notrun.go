@@ -67,7 +67,27 @@ func (f *Failure) NotRun() NotRun {
 // Began reports whether the launch's model is known to have worked before it
 // ended, so the launch may have spent.
 func (f *Failure) Began() bool {
-	return f.EndedOn != "" || f.Seen != nil && f.Seen.Spent
+	return f.EndedOn != "" || f.Worked || f.Seen != nil && f.Seen.Spent
+}
+
+// openCodeWorked reports whether an opencode launch's stream shows its model at
+// work: something it said, reasoned or called a tool for.
+func openCodeWorked(out []byte) bool {
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev openCodeEvent
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "tool_use":
+			return true
+		case "text", "reasoning":
+			if strings.TrimSpace(ev.Part.Text) != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // unstarted marks the failure err is, if it is one, as a launch whose harness

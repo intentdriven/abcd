@@ -39,6 +39,7 @@ func TestAFailedLaunchSaysWhoseFailureItIs(t *testing.T) {
 		{"the provider went down at work", &Failure{Reason: ReasonRefused, Seen: seen("503", true)}, NotRunProvider, true},
 		{"the provider throttled it at work", &Failure{Reason: ReasonRefused, Seen: seen("429", true)}, NotRunProvider, true},
 		{"it ended retrying the provider", &Failure{Reason: ReasonFailed, Seen: &HarnessSeen{Retrying: true, Spent: true}}, NotRunProvider, true},
+		{"the provider went down at work that reported no spend", &Failure{Reason: ReasonRefused, Worked: true, Seen: seen("503", false)}, NotRunProvider, true},
 		{"it ended on its receipt", &Failure{Reason: ReasonInvalid, EndedOn: "receipt"}, NotRunNamedPath, true},
 
 		{"its time ran out", failAt(ErrKilled, OpenCode, ReasonFailed, "x"), "", false},
@@ -225,6 +226,24 @@ func TestACellKeepsWhatALaunchThatDidNotRunHadSpent(t *testing.T) {
 		}
 		if tc.used && (fl.Used.Cost == nil || fl.Used.Cost.Amount != 0.01 || fl.Used.Usage == nil || fl.Used.Usage.PromptTokens != 100) {
 			t.Fatalf("%s: used %+v, want its step's 0.01 and 100 prompt tokens", tc.mode, fl.Used)
+		}
+	}
+}
+
+// TestAModelThatWorkedBeganWhateverItsStreamReportsOfItsSpend: a model that
+// had said something, reasoned or called a tool had begun, in a session whose
+// steps report no tokens and no cost; one the provider never answered had not.
+func TestAModelThatWorkedBeganWhateverItsStreamReportsOfItsSpend(t *testing.T) {
+	for mode, began := range map[string]bool{"oc-503-text": true, "oc-503-tool": true, "oc-503-reasoning": true, "oc-503": false} {
+		f := newFake(t, mode, Claude, OpenCode)
+		h := newHarness(t, mustLoad(t, routed(routedMachine), ""), true)
+		h.d.Cell = true
+		out, err := h.d.Dispatch(context.Background(), f.request("ruthless-reviewer"))
+		if err != nil || out.Failure == nil {
+			t.Fatalf("%s: the cell came out %v %+v", mode, err, out.Failure)
+		}
+		if fl := out.Failure; fl.Began() != began || fl.NotRun() != NotRunProvider || fl.Seen.Spent {
+			t.Errorf("%s: Began = %v, NotRun = %q, Seen %+v; want Began %v on a provider that went down", mode, fl.Began(), fl.NotRun(), fl.Seen, began)
 		}
 	}
 }

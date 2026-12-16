@@ -386,9 +386,10 @@ func openCodeMeasuredSpend(ans Answer) bool {
 // keepOpenCodeSeen puts what a failed opencode launch's error event showed on
 // its failure, naming the status in abcd's words, so a provider down or
 // throttling (5xx, 429) before the run began reads as one
-// (Failure.ProviderDown). A failure whose stream
-// carries no error event is left as it was.
+// (Failure.ProviderDown), and whether its model had worked. A failure whose
+// stream carries no error event is told nothing else.
 func keepOpenCodeSeen(fl *Failure, res procResult) {
+	fl.Worked = openCodeWorked(res.stdout)
 	s := openCodeSeen(res)
 	if s == nil {
 		return
