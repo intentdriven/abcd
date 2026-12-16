@@ -911,7 +911,8 @@ lock, in the lane's worktree, with the brief and the receipt path the host would
 be handed, the claude runner with the role's tools granted without a prompt,
 any tool the role is refused outright in its deny list, and everything else
 refused rather than asked, and
-opencode under the permissions its own configuration sets; the runner's
+opencode under the permissions its own configuration sets, with access to the folders
+its brief and receipt sit in unless that configuration denies them; the runner's
 transcript lands in abcd's history store, keyed on the repository's root
 commit, and its receipt is handed back through the same receipt verb and
 verified by the stage's own verifier, so a verified one completes the stage in
@@ -948,7 +949,9 @@ Bare mode skips every hook, a `--settings` file's included, which is why the
 guard reaches the launch as a prompt tool rather than a hook. A launch whose
 contract grants no shell refuses every prompt unasked, as before, and opencode
 has no per-launch prompt answerer, so it keeps the permissions its own
-configuration sets. An
+configuration sets, beside access to the folders its brief and receipt sit in
+(dcn-2612160133564383), and a refused path outside them reaches the agent as an
+error rather than ending its session. An
 interrupt or a termination kills the runner's process group. The status and
 record verbs count the fallbacks per runner and per role. A host session
 always drives this: the no-host path, where a host-routed role goes to the

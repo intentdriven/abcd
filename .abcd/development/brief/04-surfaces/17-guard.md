@@ -1459,7 +1459,8 @@ included (probed on the harness's 2.1.301 release), while an MCP server
 settings are never written, and a session the person drives never starts the
 approver. A launch whose contract grants no shell refuses every prompt unasked,
 as before; the opencode runner has no per-launch prompt answerer, so its
-launches keep the permissions opencode's own configuration sets.
+launches keep the permissions opencode's own configuration sets, beside access
+to the folders their brief and receipt sit in (dcn-2612160133564383).
 
 ## A delete it cannot prove safe
 

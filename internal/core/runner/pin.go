@@ -3,7 +3,10 @@ package runner
 // pin.go is the opencode runner's half of iss-2610161734413178: a role routed
 // through opencode to a model this machine pins to one OpenRouter provider
 // (oracle.Pin) runs against a sealed opencode configuration carrying the pin,
-// written for that run alone.
+// written for that run alone. A run with no pin reads a sealed configuration
+// too, for the access and the setting every run is given and nothing else
+// (opencode_grant.go, dcn-2612160133564383); it records neither the file's
+// SHA-256 nor opencode's version, so it never reads as a pinned one.
 //
 // opencode 1.18.31 loads OPENCODE_CONFIG, the path of one more configuration
 // file, after the person's global configuration (the opencode.json of its
@@ -33,12 +36,13 @@ package runner
 // A person who points opencode at a configuration of their own, a file
 // through OPENCODE_CONFIG, a directory through OPENCODE_CONFIG_DIR or inline
 // through OPENCODE_CONFIG_CONTENT, would lose it to the sealed file, or have
-// it override the pin, and with it the key, permission denies and servers it
-// carries. abcd never changes how the person's tools work, so a pinned run is
-// refused before anything is written or launched while any of the three is
-// set and not empty (personsOpenCodeConfig). opencode is started with none of
-// these variables set, nor OPENCODE_PERMISSION, OPENCODE_TEST_HOME,
-// OPENCODE_TEST_MANAGED_CONFIG_DIR, OPENCODE_MODELS_PATH,
+// it override the pin or the run's grant, and with it the key, permission
+// denies and servers it carries. abcd never changes how the person's tools
+// work, so a run, pinned or not, is refused before anything is written or
+// launched while any of the three is set and not empty
+// (personsOpenCodeConfig). opencode is started with none of these variables
+// set but OPENCODE_CONFIG, naming the run's own file, nor OPENCODE_PERMISSION,
+// OPENCODE_TEST_HOME, OPENCODE_TEST_MANAGED_CONFIG_DIR, OPENCODE_MODELS_PATH,
 // OPENCODE_MODELS_URL, OPENCODE_AUTH_CONTENT, OPENCODE_DB,
 // OPENCODE_TUI_CONFIG, OPENCODE_PLUGIN_META_FILE, ANTHROPIC_BASE_URL,
 // OPENAI_BASE_URL, NEON_AI_GATEWAY_BASE_URL or
@@ -67,14 +71,12 @@ package runner
 // (oracle's ProbeLocal, held to tool calls and a context it can say it
 // serves, since every role a runner runs uses tools), and only then is the
 // sealed configuration written, naming the provider's base URL so opencode
-// reaches the server the probe read (localConfig).
+// reaches the server the probe read (localBlock).
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -96,18 +98,18 @@ const versionTimeout = 15 * time.Second
 // harnessVersionRe is a version as a harness prints one (1.18.31, v1.2.3-rc1).
 var harnessVersionRe = regexp.MustCompile(`^v?[0-9][0-9A-Za-z.+-]{0,31}$`)
 
-// sealedPin is one run's sealed configuration: the directory made for it,
+// sealedConfig is one run's sealed configuration: the directory made for it,
 // the file in it and the file's SHA-256.
-type sealedPin struct {
+type sealedConfig struct {
 	dir, path, sha256 string
 }
 
-// pinConfig is the sealed configuration's text for model, a
+// pinnedBlock is the sealed configuration's provider block for model, a
 // <provider>/<model> route, pinned by pin: the routing object under the
 // model's options, and nothing else. Every value in it was checked when the
 // configuration was read, and none can carry a brace, so opencode reads no
 // {env:} or {file:} substitution from it.
-func pinConfig(model string, pin oracle.Pin) ([]byte, error) {
+func pinnedBlock(model string, pin oracle.Pin) map[string]any {
 	provider, name, _ := strings.Cut(model, "/")
 	type options struct {
 		Provider any `json:"provider"`
@@ -118,22 +120,10 @@ func pinConfig(model string, pin oracle.Pin) ([]byte, error) {
 	type block struct {
 		Models map[string]entry `json:"models"`
 	}
-	cfg := struct {
-		Schema   string           `json:"$schema"`
-		Provider map[string]block `json:"provider"`
-	}{Schema: openCodeConfigSchema, Provider: map[string]block{
-		provider: {Models: map[string]entry{name: {Options: options{Provider: pin.Routing()}}}},
-	}}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(cfg); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	return map[string]any{provider: block{Models: map[string]entry{name: {Options: options{Provider: pin.Routing()}}}}}
 }
 
-// localConfig is the sealed configuration's text for model, a
+// localBlock is the sealed configuration's provider block for model, a
 // <provider>/<model> route to a server on this machine at base: the
 // provider's base URL, so opencode reaches the server the probe read, and
 // the model's entry, and nothing else. opencode pins no served context on any
@@ -141,7 +131,7 @@ func pinConfig(model string, pin oracle.Pin) ([]byte, error) {
 // limit.context is opencode's reckoning, which requires limit.output beside
 // it and would replace the person's), so the probe confirms the context and
 // the configuration names none.
-func localConfig(model, base string) ([]byte, error) {
+func localBlock(model, base string) (map[string]any, error) {
 	provider, name, _ := strings.Cut(model, "/")
 	if strings.ContainsAny(base, "{}") {
 		return nil, errors.New("the base URL carries a brace, which opencode would read as a substitution")
@@ -153,35 +143,25 @@ func localConfig(model, base string) ([]byte, error) {
 		Options options                   `json:"options"`
 		Models  map[string]map[string]any `json:"models"`
 	}
-	cfg := struct {
-		Schema   string           `json:"$schema"`
-		Provider map[string]block `json:"provider"`
-	}{Schema: openCodeConfigSchema, Provider: map[string]block{
-		provider: {Options: options{BaseURL: base}, Models: map[string]map[string]any{name: {}}},
-	}}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(cfg); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	return map[string]any{provider: block{Options: options{BaseURL: base}, Models: map[string]map[string]any{name: {}}}}, nil
 }
 
-// sealedConfig is the run's sealed configuration: the OpenRouter pin's, or
-// the local pin's.
-func (o *OpenCodeCLI) sealedConfig() ([]byte, error) {
-	var raw []byte
-	var err error
-	if o.localPin != nil {
-		raw, err = localConfig(o.model, o.localBase)
-	} else {
-		raw, err = pinConfig(o.model, *o.pin)
+// sealedConfig is the run's sealed configuration before its grant: the
+// OpenRouter pin's provider block, the local pin's, or none for a run with no
+// pin.
+func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
+	c := openCodeConfig{Schema: openCodeConfigSchema, Experimental: openCodeExperimental{ContinueLoopOnDeny: true}}
+	switch {
+	case o.localPin != nil:
+		p, err := localBlock(o.model, o.localBase)
+		if err != nil {
+			return openCodeConfig{}, fail(OpenCode, ReasonFailed, "the pinned configuration could not be built")
+		}
+		c.Provider = p
+	case o.pin != nil:
+		c.Provider = pinnedBlock(o.model, *o.pin)
 	}
-	if err != nil {
-		return nil, fail(OpenCode, ReasonFailed, "the pinned configuration could not be built")
-	}
-	return raw, nil
+	return c, nil
 }
 
 // probeLocal probes the local pin's server before the run, refusing it when
@@ -197,29 +177,42 @@ func (o *OpenCodeCLI) probeLocal(ctx context.Context) (*oracle.LocalServed, erro
 	return served, nil
 }
 
-// sealPin writes raw, the run's sealed configuration, for one run of req,
-// outside the repository and the checkout, and returns where.
-func (o *OpenCodeCLI) sealPin(req Request, raw []byte) (sealedPin, error) {
-	dir, err := os.MkdirTemp("", "abcd-opencode-pin-")
+// seal makes the directory of one run of req's sealed configuration, outside
+// the repository and the checkout, and writes cfg there.
+func (o *OpenCodeCLI) seal(req Request, cfg openCodeConfig) (sealedConfig, error) {
+	dir, err := os.MkdirTemp("", "abcd-opencode-")
 	if err != nil {
-		return sealedPin{}, fail(OpenCode, ReasonFailed, "no directory could be made for the run's pinned configuration")
+		return sealedConfig{}, fail(OpenCode, ReasonFailed, "no directory could be made for the run's sealed configuration")
 	}
 	if inside(dir, req.Dir, req.Checkout) {
 		_ = os.Remove(dir)
-		return sealedPin{}, fail(OpenCode, ReasonFailed, "the temporary directory resolves inside the repository the role runs in, "+
-			"and the run's pinned configuration is never written there; point TMPDIR outside it")
+		return sealedConfig{}, fail(OpenCode, ReasonFailed, "the temporary directory resolves inside the repository the role runs in, "+
+			"and the run's sealed configuration is never written there; point TMPDIR outside it")
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		_ = os.RemoveAll(dir)
-		return sealedPin{}, fail(OpenCode, ReasonFailed, "the run's configuration directory could not be made private")
+		return sealedConfig{}, fail(OpenCode, ReasonFailed, "the run's configuration directory could not be made private")
 	}
-	path := filepath.Join(dir, "opencode.json")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	s := sealedConfig{dir: dir, path: filepath.Join(dir, "sealed.json")}
+	if err := s.write(cfg); err != nil {
 		_ = os.RemoveAll(dir)
-		return sealedPin{}, fail(OpenCode, ReasonFailed, "the run's pinned configuration could not be written")
+		return sealedConfig{}, err
+	}
+	return s, nil
+}
+
+// write puts cfg in the run's file, over what is there, and keeps its SHA-256.
+func (s *sealedConfig) write(cfg openCodeConfig) error {
+	raw, err := cfg.text()
+	if err == nil {
+		err = os.WriteFile(s.path, raw, 0o600)
+	}
+	if err != nil {
+		return fail(OpenCode, ReasonFailed, "the run's sealed configuration could not be written")
 	}
 	sum := sha256.Sum256(raw)
-	return sealedPin{dir: dir, path: path, sha256: hex.EncodeToString(sum[:])}, nil
+	s.sha256 = hex.EncodeToString(sum[:])
+	return nil
 }
 
 // inside reports whether dir is, lexically or through a link, within any of
@@ -250,8 +243,8 @@ func inside(dir string, roots ...string) bool {
 }
 
 // personsConfigVars are the variables opencode 1.18 reads its configuration
-// or permissions through, none of which a launch carries: OPENCODE_CONFIG (a
-// file, which a pinned run's sealed file would set aside), OPENCODE_CONFIG_DIR
+// or permissions through, none of which a launch carries from its parent:
+// OPENCODE_CONFIG (a file, which the run's sealed file would set aside), OPENCODE_CONFIG_DIR
 // (a directory whose opencode.json is merged after it), OPENCODE_CONFIG_CONTENT
 // (text merged after both), OPENCODE_PERMISSION (permission rules over the
 // configuration), OPENCODE_TEST_HOME (the home its home configuration is read
@@ -299,19 +292,19 @@ func personsOpenCodeConfig(pinned bool) error {
 				"the run is not started: unset %s for pinned runs, or route the role to a model without a pin",
 				name, name)
 		}
-		return fail(OpenCode, ReasonFailed, "%s is set, and a role runs on opencode under the configuration in your home "+
-			"alone, with none of opencode's configuration variables set; abcd neither drops nor follows it, so the run "+
+		return fail(OpenCode, ReasonFailed, "%s is set, and a role runs on opencode under the configuration in your home, "+
+			"with none of your opencode configuration variables set; abcd neither drops nor follows it, so the run "+
 			"is not started: unset %s for abcd's runs, and keep what it carries in opencode's own configuration in your home",
 			name, name)
 	}
 	return nil
 }
 
-// pinnedSeal is the seal of a pinned run: opencode's own and the run's
-// configuration. personsOpenCodeConfig has refused a parent that names one
-// of its own, so nothing the person set is replaced.
-func pinnedSeal(p sealedPin) []string {
-	return append(slices.Clone(openCodeSeal), "OPENCODE_CONFIG="+p.path)
+// env is the seal of a run under s: opencode's own and the run's
+// configuration. personsOpenCodeConfig has refused a parent that names one of
+// its own, so nothing the person set is replaced.
+func (s sealedConfig) env() []string {
+	return append(slices.Clone(openCodeSeal), "OPENCODE_CONFIG="+s.path)
 }
 
 // version asks bin for its version under seal, "" when it gives none that

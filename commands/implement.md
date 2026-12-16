@@ -400,7 +400,11 @@ and under /bin/bash with its profile, rc and environment start-up files
 ignored (-p), and anything else is
 refused with the guard's reason, which the agent is handed. opencode runs with `--pure` and its project configuration, its
 `CLAUDE.md` reading and its external skills switched off, so the repository's
-instruction files, settings, agents, skills and plugins do not reach it. A route
+instruction files, settings, agents, skills and plugins do not reach it. It is
+given access to the folders its brief and receipt sit in, outside its worktree,
+and to no other folder there, under a configuration abcd writes for the run and
+deletes after it; a run is refused where your own opencode configuration denies
+one of them, and any other refused path reaches the agent as an error. A route
 the repository's `.abcd/config.json` sets to a runner is skipped with a warning
 on stderr: the role is the host's, as if unrouted, and no fallback is recorded.
 One it sets to `host` keeps the role on the host over the machine's route to a
