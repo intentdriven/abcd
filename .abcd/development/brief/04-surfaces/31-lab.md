@@ -114,7 +114,9 @@ login or key refused, a route refusing it at a spending cap, a provider down,
 and a harness that refused one of the two things abcd told the model to do,
 reading its brief or writing its receipt, and ended the session there. That is
 read from the refused call's own path, compared as the model wrote it, and
-counts only where no other call of the session reached it. Every other refusal
+counts only where no other call of the session reached it and, as the launch
+ends, the brief is still the file abcd wrote and the receipt is absent or a
+file: a link or another file put in either's place is the model's own. Every other refusal
 is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's

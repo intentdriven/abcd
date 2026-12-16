@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -225,6 +226,47 @@ func TestACellKeepsWhatALaunchThatDidNotRunHadSpent(t *testing.T) {
 		if tc.used && (fl.Used.Cost == nil || fl.Used.Cost.Amount != 0.01 || fl.Used.Usage == nil || fl.Used.Usage.PromptTokens != 100) {
 			t.Fatalf("%s: used %+v, want its step's 0.01 and 100 prompt tokens", tc.mode, fl.Used)
 		}
+	}
+}
+
+// TestARefusalIsTheLaunchsOnlyWhereWhatItNamedStands: the refusal of the very
+// call the launch told the model to make is the launch's only while the brief
+// is still the file abcd wrote and the receipt is absent or a file. Where the
+// model had put something else there, what was refused is the model's making,
+// and the failure is the model's.
+func TestARefusalIsTheLaunchsOnlyWhereWhatItNamedStands(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		want NotRun
+	}{
+		{"refused-receipt", NotRunNamedPath},
+		{"refused-brief", NotRunNamedPath},
+		{"refused-receipt-linked", ""},
+		{"refused-receipt-folder", ""},
+		{"refused-brief-linked", ""},
+		{"refused-brief-replaced", ""},
+		{"refused-brief-written", ""},
+		{"refused-brief-gone", ""},
+		{"refused-handoff-moved", ""},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := newFake(t, tc.mode, OpenCode)
+			c, _ := cellMachine(t)
+			h := newHarness(t, c, false)
+			h.d.Cell = true
+			// No key, so nothing else of a cell looks at the answer's file.
+			if err := routeCell(c, "implementer", OpenCode, "local/qwen"); err != nil {
+				t.Fatal(err)
+			}
+			h.d.Validate = func(string, Request, Answer) error { return errors.New("there is no answer") }
+			out, err := h.d.Dispatch(context.Background(), f.request("implementer"))
+			if err != nil || out.Failure == nil || out.Failure.Reason != ReasonInvalid {
+				t.Fatalf("the cell came out %v %+v", err, out.Failure)
+			}
+			if got := out.Failure.NotRun(); got != tc.want {
+				t.Errorf("NotRun = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
