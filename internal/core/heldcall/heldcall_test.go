@@ -3,11 +3,13 @@ package heldcall
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // now is the injected clock every scan in this file reads against.
@@ -137,20 +139,6 @@ func TestHeldMalformedLineIsSkipped(t *testing.T) {
 	}
 }
 
-// A transcript not written to in the last day is skipped unread and counted.
-func TestHeldStaleFileIsSkipped(t *testing.T) {
-	dir := session(t, map[string][]string{"agent-old.jsonl": {call("toolu_1", "true", now.Add(-48*time.Hour), false)}})
-	p := filepath.Join(dir, SubagentsDir, "agent-old.jsonl")
-	old := now.Add(-FreshWithin - time.Minute)
-	if err := os.Chtimes(p, old, old); err != nil {
-		t.Fatal(err)
-	}
-	r := scan(t, dir)
-	if len(r.Holds) != 0 || r.Stale != 1 || r.Read != 0 {
-		t.Fatalf("a stale file was read: holds %+v, stale %d, read %d", r.Holds, r.Stale, r.Read)
-	}
-}
-
 // A transcript over the byte cap is read from its last MaxBytes only, where a
 // hold is, and the report names it as capped.
 func TestHeldByteCapIsHonoured(t *testing.T) {
@@ -161,7 +149,9 @@ func TestHeldByteCapIsHonoured(t *testing.T) {
 	}
 	lines = append(lines, call("toolu_late", "echo late", now.Add(-time.Hour), false))
 	dir := session(t, map[string][]string{"agent-big.jsonl": lines})
-	limit := int64(len(filler)+1)*10 + int64(len(lines[len(lines)-1])+1)
+	// The cap lands seven bytes into a filler line, so the read starts mid-line
+	// and that partial line must be passed over, not counted as malformed.
+	limit := int64(len(filler)+1)*10 + int64(len(lines[len(lines)-1])+1) + int64(len(filler)+1) - 7
 	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, MaxBytes: limit})
 	if err != nil {
 		t.Fatal(err)
@@ -171,6 +161,9 @@ func TestHeldByteCapIsHonoured(t *testing.T) {
 	}
 	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_late" {
 		t.Fatalf("want the hold in the tail alone, got %+v", r.Holds)
+	}
+	if r.MalformedLines != 0 {
+		t.Errorf("the line the cap cut was read as malformed (%d); it is passed over", r.MalformedLines)
 	}
 }
 
@@ -233,17 +226,185 @@ func TestHeldThresholdBelowTheFloorIsRefused(t *testing.T) {
 	}
 }
 
-// A long command is clipped to CommandMax bytes of valid text, and says so.
+// A long command is clipped to CommandMax bytes of valid text, and says so;
+// the cut lands inside a two-byte rune, so the clip steps back to its start.
 func TestHeldLongCommandIsClipped(t *testing.T) {
-	long := strings.Repeat("é", CommandMax)
+	long := "a" + strings.Repeat("é", CommandMax)
+	if utf8.RuneStart(long[CommandMax]) {
+		t.Fatal("the fixture's cut does not land inside a rune")
+	}
 	dir := session(t, map[string][]string{"agent-a1.jsonl": {call("toolu_1", long, now.Add(-time.Hour), false)}})
 	r := scan(t, dir)
 	if len(r.Holds) != 1 {
 		t.Fatalf("holds %+v", r.Holds)
 	}
 	h := r.Holds[0]
-	if !h.CommandClipped || len(h.Command) > CommandMax || !strings.HasPrefix(long, h.Command) {
-		t.Errorf("the command was not clipped to %d bytes of valid text: %d bytes, clipped %v", CommandMax, len(h.Command), h.CommandClipped)
+	if !h.CommandClipped || len(h.Command) != CommandMax-1 || !utf8.ValidString(h.Command) || !strings.HasPrefix(long, h.Command) {
+		t.Errorf("the command was not clipped back to %d bytes of valid text: %d bytes, valid %v, clipped %v",
+			CommandMax-1, len(h.Command), utf8.ValidString(h.Command), h.CommandClipped)
+	}
+}
+
+// turn is one assistant line making several tool calls at once.
+func turn(at time.Time, items ...map[string]any) string {
+	content := make([]any, len(items))
+	for i, it := range items {
+		content[i] = it
+	}
+	line, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": at.Format(time.RFC3339Nano),
+		"message": map[string]any{"role": "assistant", "content": content}})
+	return string(line)
+}
+
+func use(id, tool string, input map[string]any) map[string]any {
+	return map[string]any{"type": "tool_use", "id": id, "name": tool, "input": input}
+}
+
+// A call queued behind a sibling in the same turn only begins when the sibling
+// ends, so its age runs from the sibling's result, not from the turn.
+func TestHeldQueuedCallStartsWhenItsSiblingEnds(t *testing.T) {
+	t0 := now.Add(-20 * time.Minute)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+		turn(t0, use("toolu_1", "Bash", map[string]any{"command": "go test ./..."}), use("toolu_2", "Bash", map[string]any{"command": "go vet ./..."})),
+		result("toolu_1", t0.Add(7*time.Minute)),
+	}})
+	r, err := Scan(Options{SessionDir: dir, Now: t0.Add(12 * time.Minute), After: DefaultAfter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != 0 {
+		t.Fatalf("at minute 12 a call that began at minute 7 was reported: %+v", r.Holds)
+	}
+	r, err = Scan(Options{SessionDir: dir, Now: t0.Add(20 * time.Minute), After: DefaultAfter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_2" || !r.Holds[0].Started.Equal(t0.Add(7*time.Minute)) || r.Holds[0].Age != 13*time.Minute {
+		t.Fatalf("at minute 20 want toolu_2 held 13m from minute 7, got %+v", r.Holds)
+	}
+}
+
+// A file tool waiting on a permission question holds as a shell call does and
+// is reported with its tool and file; the agent tool and a server's tools can
+// run long, so they are never held.
+func TestHeldFileToolsAreTrackedAndLongRunnersAreNot(t *testing.T) {
+	at := now.Add(-time.Hour)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+		turn(at, use("toolu_e", "Edit", map[string]any{"file_path": "/w/a.go"})),
+		turn(at.Add(time.Second), use("toolu_w", "Write", map[string]any{"file_path": "/w/b.go"})),
+		turn(at.Add(2*time.Second), use("toolu_n", "NotebookEdit", map[string]any{"notebook_path": "/w/c.ipynb"})),
+		turn(at.Add(3*time.Second), use("toolu_a", "Agent", map[string]any{"prompt": "x"})),
+		turn(at.Add(4*time.Second), use("toolu_t", "Task", map[string]any{"prompt": "x"})),
+		turn(at.Add(5*time.Second), use("toolu_m", "mcp__server__tool", map[string]any{})),
+	}})
+	r := scan(t, dir)
+	got := map[string]string{}
+	for _, h := range r.Holds {
+		got[h.ToolUseID] = h.Tool + " " + h.Command
+	}
+	want := map[string]string{"toolu_e": "Edit /w/a.go", "toolu_w": "Write /w/b.go", "toolu_n": "NotebookEdit /w/c.ipynb"}
+	if len(got) != len(want) {
+		t.Fatalf("held %v, want %v", got, want)
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s: got %q, want %q", id, got[id], w)
+		}
+	}
+}
+
+// A call the host copies into a later line before its result is one call,
+// not two.
+func TestHeldCallCopiedBeforeItsResultIsOneHold(t *testing.T) {
+	at := now.Add(-time.Hour)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+		call("toolu_1", "make build", at, false),
+		call("toolu_1", "make build", at.Add(time.Minute), false),
+	}})
+	r := scan(t, dir)
+	if len(r.Holds) != 1 || !r.Holds[0].Started.Equal(at) {
+		t.Fatalf("want one hold from the first line, got %+v", r.Holds)
+	}
+}
+
+// A timestamp with a zone offset is read as the instant it names, and held in
+// UTC; an offset the JSON encoder cannot write is held in UTC too.
+func TestHeldTimestampWithAZoneOffset(t *testing.T) {
+	for _, stamp := range []string{"2026-12-01T12:00:00+01:00", "2026-12-01T00:00:00+24:00"} {
+		line := `{"type":"assistant","timestamp":"` + stamp + `","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"true"}}]}}`
+		dir := session(t, map[string][]string{"agent-a1.jsonl": {line}})
+		r := scan(t, dir)
+		if len(r.Holds) != 1 {
+			t.Fatalf("%s: holds %+v", stamp, r.Holds)
+		}
+		want, _ := time.Parse(time.RFC3339, stamp)
+		h := r.Holds[0]
+		if !h.Started.Equal(want) || h.Started.Location() != time.UTC {
+			t.Errorf("%s: started %v, want %v in UTC", stamp, h.Started, want.UTC())
+		}
+		if _, err := json.Marshal(r); err != nil {
+			t.Errorf("%s: the report does not encode: %v", stamp, err)
+		}
+	}
+}
+
+// A held agent writes nothing, so its transcript goes a day untouched: its
+// tail is still read, and a call left unanswered there is reported. A stale
+// transcript whose calls are all answered holds nothing.
+func TestHeldStaleFileTailIsStillRead(t *testing.T) {
+	started := now.Add(-30 * time.Hour)
+	dir := session(t, map[string][]string{
+		"agent-held.jsonl": {call("toolu_h", "rm -rf build", started, false)},
+		"agent-done.jsonl": {call("toolu_d", "true", started, false), result("toolu_d", started.Add(time.Second))},
+	})
+	old := now.Add(-FreshWithin - time.Hour)
+	for _, name := range []string{"agent-held.jsonl", "agent-done.jsonl"} {
+		if err := os.Chtimes(filepath.Join(dir, SubagentsDir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := scan(t, dir)
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_h" {
+		t.Fatalf("want the stale file's unanswered call held, got %+v", r.Holds)
+	}
+	if r.Stale != 2 {
+		t.Errorf("stale %d, want both files read from their tail", r.Stale)
+	}
+}
+
+// A stale transcript is read from its last StaleTailBytes only.
+func TestHeldStaleFileIsReadFromItsTailOnly(t *testing.T) {
+	filler := result("toolu_none", now.Add(-40*time.Hour))
+	lines := []string{call("toolu_early", "echo early", now.Add(-40*time.Hour), false)}
+	for len(strings.Join(lines, "\n")) < StaleTailBytes+1024 {
+		lines = append(lines, filler)
+	}
+	dir := session(t, map[string][]string{"agent-old.jsonl": lines})
+	old := now.Add(-FreshWithin - time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, SubagentsDir, "agent-old.jsonl"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if r := scan(t, dir); len(r.Holds) != 0 {
+		t.Fatalf("a call before a stale file's tail was read: %+v", r.Holds)
+	}
+}
+
+// Holds past MaxHolds are counted, not listed; skipped calls are left out.
+func TestHeldReportIsBoundedAndSkipsNamedCalls(t *testing.T) {
+	var lines []string
+	for i := range MaxHolds + 3 {
+		lines = append(lines, call(fmt.Sprintf("toolu_%03d", i), "true", now.Add(-time.Hour+time.Duration(i)*time.Second), false))
+	}
+	dir := session(t, map[string][]string{"agent-a1.jsonl": lines})
+	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, Skip: []string{"toolu_000"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != MaxHolds || r.HoldsOmitted != 2 || r.HoldsSkipped != 1 {
+		t.Fatalf("listed %d, omitted %d, skipped %d; want %d, 2, 1", len(r.Holds), r.HoldsOmitted, r.HoldsSkipped, MaxHolds)
+	}
+	if r.Holds[0].ToolUseID != "toolu_001" {
+		t.Errorf("the skipped call is listed: first is %s", r.Holds[0].ToolUseID)
 	}
 }
 
