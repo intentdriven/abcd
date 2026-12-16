@@ -97,7 +97,7 @@ func TestAhoyWorktreeListEscapesGitsReasons(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, text)
 	}
-	if strings.ContainsAny(text, "\x1b\x9b") || !strings.Contains(text, "locked: paused?[31m red?forged  row  clean") {
+	if strings.ContainsAny(text, "\x1b\x9b") || !strings.Contains(text, "locked: paused?[31m red?forged ?row ?clean") {
 		t.Fatalf("the text form masks the reason in its row:\n%q", text)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
