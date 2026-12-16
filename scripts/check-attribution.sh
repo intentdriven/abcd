@@ -46,6 +46,11 @@
 # MESSAGE half skips merges, because `Merge pull request #N from …` is composed by
 # the forge and carries no trailer of its own.
 #
+# One machine is admitted in commits mode, and only there: the dependency bot
+# .abcd/config/dependency-bot.conf names, as author and committer of a commit
+# inside the bound that file states, with no trailer required
+# (dcn-2612162243070521; see load_dependency_bots below).
+#
 # Exit 0 clean, 1 a violation, 2 a usage/environment fault.
 set -euo pipefail
 
@@ -192,6 +197,202 @@ AUTHOR_ONLY_MAIL_RE="$(identity_pattern author_only_mail)"
 
 fail=0
 note() { echo "  $1" >&2; }
+
+# --- The one admitted machine: a dependency bot inside its bound ---------------
+#
+# The person ruled that the dependency bot authors its own bumps
+# (dcn-2612162243070521, adr-2612162248157957 superseding adr-2609292116133348,
+# which had a workflow re-author each bump as the owner). So this gate admits
+# that bot as author and committer, and waives the trailer, on a commit inside
+# the bound .abcd/config/dependency-bot.conf states, and on no other commit. No
+# other machine identity is admitted, and with the declaration absent no bot is.
+#
+# Resolved against this script's own location, like the identity list: the
+# declaration is the checkout's, and the cases harness runs the gate from inside
+# a scratch repository.
+#
+# THE BOUND IS JUDGED FROM THE COMMIT ALONE: its author and committer, its one
+# parent, and the paths its diff against that parent touches and how. The
+# re-author workflow also judged the pull request's branch (the bot's prefix,
+# one commit on it, this repository's own), but this gate runs on merge results
+# too: a queue entry's base..head and a push's before..sha carry no branch at
+# all, and a squash merge of the bot's pull request is a new commit on main. So
+# the branch half is not judged here; each bot commit is judged on its own
+# parent instead, which holds what it may change to the same files whatever
+# branch carried it. The row's prefix stays in the declaration for the reader.
+#
+# THE RESIDUALS, stated. Identity fields are text the committer writes, so a
+# commit can claim the bot's identity; what it can then change is the declared
+# files and nothing else, and the pull request carrying it is a person's to
+# review. And the bound judges which files a bump changes, never what it writes
+# in them: a manifest's content is the reviewer's to read.
+DEPENDENCY_BOT_DECL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.abcd/config/dependency-bot.conf"
+# DEP_BOTS holds "<login> <email>" lines; DEP_ROWS holds "<login> <path>..."
+# lines, each path its row's directory joined to a declared name.
+DEP_BOTS=""
+DEP_ROWS=""
+
+# load_dependency_bots parses the declaration, failing closed at exit 2 on a
+# malformed line: a bound the gate cannot read has admitted nothing.
+load_dependency_bots() {
+	local line key val lineno=0 login prefix dir name paths
+	[ -f "$DEPENDENCY_BOT_DECL" ] || return 0
+	while IFS= read -r line || [ -n "$line" ]; do
+		lineno=$((lineno + 1))
+		line="${line%%#*}"
+		line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+		[ -n "$line" ] || continue
+		case "$line" in
+		*=*) ;;
+		*)
+			echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno is not key=value" >&2
+			exit 2
+			;;
+		esac
+		key="${line%%=*}"
+		val="${line#*=}"
+		# No pathname expansion while the row is split: a login such as
+		# dependabot[bot] is a bracket expression to the globber.
+		set -f
+		# shellcheck disable=SC2086 # word-splitting the row is the point
+		set -- $val
+		set +f
+		case "$key" in
+		bot)
+			if [ $# -ne 2 ]; then
+				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: a bot line is <login> <email>" >&2
+				exit 2
+			fi
+			DEP_BOTS="$DEP_BOTS$1 $2
+"
+			;;
+		ecosystem)
+			if [ $# -lt 4 ]; then
+				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: an ecosystem row is <bot> <branch prefix> <directory> <file>..." >&2
+				exit 2
+			fi
+			login="$1"
+			prefix="$2"
+			dir="$3"
+			shift 3
+			case "$dir" in
+			/*) ;;
+			*)
+				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: '$dir' is not a directory such as / or /docs" >&2
+				exit 2
+				;;
+			esac
+			case "/$dir/" in
+			*/../* | */./*)
+				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: the directory '$dir' is not a plain path" >&2
+				exit 2
+				;;
+			esac
+			: "$prefix" # the branch half: stated, not judged (see above)
+			while :; do
+				case "$dir" in
+				/*) dir="${dir#/}" ;;
+				*/) dir="${dir%/}" ;;
+				*) break ;;
+				esac
+			done
+			paths=""
+			for name in "$@"; do
+				paths="$paths ${dir:+$dir/}$name"
+			done
+			DEP_ROWS="$DEP_ROWS$login$paths
+"
+			;;
+		*)
+			echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: unknown key '$key'" >&2
+			exit 2
+			;;
+		esac
+	done <"$DEPENDENCY_BOT_DECL"
+}
+
+# is_dependency_bot <name> <email> succeeds when the identity is exactly one the
+# declaration names, both fields whole.
+is_dependency_bot() {
+	local login mail
+	while read -r login mail; do
+		[ -n "$login" ] || continue
+		if [ "$1" = "$login" ] && [ "$2" = "$mail" ]; then
+			return 0
+		fi
+	done <<<"$DEP_BOTS"
+	return 1
+}
+
+# in_dependency_bound <sha> <author-name> <parents> succeeds when the commit is
+# inside the bound for its (already declared) author: one parent, and a diff
+# against it that only modifies regular files one row of that bot names, every
+# path in the same row. On failure BOUND_REASON says which clause it broke.
+BOUND_REASON=""
+in_dependency_bound() {
+	local sha="$1" login="$2" parents="$3" diff raw meta path newmode status row rlogin rpaths want covered changed
+	case "$parents" in
+	"" | *" "*)
+		BOUND_REASON="a bump has exactly one parent"
+		return 1
+		;;
+	esac
+	if ! diff="$(git diff --raw --no-renames --no-abbrev "$parents" "$sha")"; then
+		BOUND_REASON="its diff could not be read"
+		return 1
+	fi
+	# Each row of this bot is tried whole: the commit is inside the bound when
+	# one row names every path it changes.
+	while IFS= read -r row; do
+		[ -n "$row" ] || continue
+		rlogin="${row%% *}"
+		rpaths=" ${row#* } "
+		[ "$rlogin" = "$login" ] || continue
+		covered=1
+		changed=0
+		while IFS= read -r raw; do
+			[ -n "$raw" ] || continue
+			# :<old mode> <new mode> <old sha> <new sha> <status>\t<path>
+			meta="${raw%%	*}"
+			path="${raw#*	}"
+			set -f
+			# shellcheck disable=SC2086
+			set -- $meta
+			set +f
+			newmode="$2"
+			status="$5"
+			# Modified only: an added manifest carves a new module or project
+			# out of the tree the checks run over, so it is never a bump.
+			if [ "$status" != M ]; then
+				BOUND_REASON="$path is $status in its diff; a bump only modifies"
+				return 1
+			fi
+			case "$newmode" in
+			100644 | 100755) ;;
+			*)
+				BOUND_REASON="$path has mode $newmode; a bump changes regular files"
+				return 1
+				;;
+			esac
+			# Compared whole against each declared path, never as a substring:
+			# a file named "go.mod go.sum" is neither of them. A path git had to
+			# quote never equals a declared one, so it falls outside.
+			want=0
+			case "$rpaths" in
+			*" $path "*) want=1 ;;
+			esac
+			[ "$want" -eq 1 ] || covered=0
+			changed=$((changed + 1))
+		done <<<"$diff"
+		if [ "$changed" -eq 0 ]; then
+			BOUND_REASON="it changes no file"
+			return 1
+		fi
+		[ "$covered" -eq 1 ] && return 0
+	done <<<"$DEP_ROWS"
+	BOUND_REASON="it changes a file no single row of $DEPENDENCY_BOT_DECL names for $login"
+	return 1
+}
 
 # --- The session-URL half, delegated ------------------------------------------
 #
@@ -512,7 +713,9 @@ check_ident() {
 	note "does not hold. Fix the commit identity (git commit --amend --reset-author with"
 	note "user.name/user.email set to the human) and disclose any assistance in the"
 	note "trailer: Assisted-by: <Vendor>:<model-version>"
-	note "A dependency bump proposed by a bot is landed by a human, not merged as authored."
+	note "The one admitted machine is the dependency bot declared in"
+	note ".abcd/config/dependency-bot.conf, on a commit inside the bound it states;"
+	note "any other bot's change is landed by a human, not merged as authored."
 	fail=1
 	return 1
 }
@@ -521,8 +724,13 @@ check_ident() {
 # absent, and the trailer must be present. The caller decides whether fenced
 # quotation was removed first: the body arm strips, the commits arm does not (see
 # strip_fenced_blocks).
+#
+# A third argument, waive-trailer, drops only the missing-trailer refusal: the
+# commits arm passes it for the declared dependency bot inside its bound, whose
+# message the bot writes and which has nothing to disclose. The footer, the
+# co-authorship ban and the abcd-label shape still apply to that message.
 check_text() {
-	local label="$1" text="$2"
+	local label="$1" text="$2" waive="${3:-}"
 	# Normalise CRLF to LF first. A pull-request body authored or edited in the
 	# GitHub web UI arrives with \r\n line endings, and the $-anchored trailer and
 	# None presence checks below would otherwise read a valid final line as
@@ -564,6 +772,7 @@ check_text() {
 		fail=1
 		return
 	fi
+	[ "$waive" != waive-trailer ] || return 0
 	if ! grep -Eq "$TRAILER_RE" <<<"$text" && ! grep -Eq "$NONE_RE" <<<"$text" &&
 		! grep -Eq "$ABCD_RE" <<<"$text"; then
 		echo "check-attribution: $label has no 'Assisted-by:' trailer" >&2
@@ -582,6 +791,7 @@ commits)
 	[ $# -eq 3 ] || usage
 	base="$2"
 	head="$3"
+	load_dependency_bots
 	# Every commit, MERGES INCLUDED. The identity half is what needs them: a merge
 	# commit carries an author and a committer like any other, and the contributor
 	# graph counts them, so `--no-merges` here was a blind spot rather than an
@@ -625,8 +835,24 @@ commits)
 		# acceptable.
 		check_outbound "commit ${sha:0:12}" "$(git show -s --format='%B' "$sha")"
 		ident_ok=1
-		check_ident "$label" author "$author_name" "$author_email" || ident_ok=0
-		check_ident "$label" committer "$committer_name" "$committer_email" || ident_ok=0
+		dep_bot=0
+		# The declared dependency bot, inside its bound, is admitted as the
+		# author, and as the committer when it is that too; any other committer
+		# is judged as usual. Outside the bound the bot is refused like any
+		# machine, with the clause it broke named first.
+		if is_dependency_bot "$author_name" "$author_email"; then
+			if in_dependency_bound "$sha" "$author_name" "$parents"; then
+				dep_bot=1
+			else
+				echo "check-attribution: $label is by the declared dependency bot but outside its bound: $BOUND_REASON" >&2
+			fi
+		fi
+		if [ "$dep_bot" -eq 0 ]; then
+			check_ident "$label" author "$author_name" "$author_email" || ident_ok=0
+		fi
+		if [ "$dep_bot" -eq 0 ] || [ "$committer_name" != "$author_name" ] || [ "$committer_email" != "$author_email" ]; then
+			check_ident "$label" committer "$committer_name" "$committer_email" || ident_ok=0
+		fi
 		[ "$ident_ok" -eq 1 ] || continue
 		# A merge commit's MESSAGE is exempt: `Merge pull request #N from …` is
 		# composed by the forge, not authored here, and carries no trailer of its
@@ -634,7 +860,11 @@ commits)
 		case "$parents" in
 		*" "*) continue ;;
 		esac
-		check_text "$label" "$(git show -s --format='%B' "$sha")"
+		if [ "$dep_bot" -eq 1 ]; then
+			check_text "$label" "$(git show -s --format='%B' "$sha")" waive-trailer
+		else
+			check_text "$label" "$(git show -s --format='%B' "$sha")"
+		fi
 	done <<<"$range"
 	;;
 body)

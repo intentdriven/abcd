@@ -591,12 +591,13 @@ commits_case accept "human name containing an AI name"
 # identity that is not an AI VENDOR matched neither identity list, so three
 # dependabot[bot] commits authored dependency bumps directly into main. The
 # exemption's own reasoning ("failing its PRs would train the maintainer to
-# discount a red gate") is answered by the consequence rather than by the gate: a
-# dependency bump is landed by a human, and the gate is correct to be red until
-# one does.
+# discount a red gate") was a blanket waiver for every bot. Its successor is the
+# one bounded admission below (dcn-2612162243070521): the declared dependency
+# bot, on a commit that only modifies the files its declaration names. An empty
+# commit changes none of them, so it stays refused.
 commit_as 'dependabot[bot]' '49699333+dependabot[bot]@users.noreply.github.com' \
 	'GitHub' 'noreply@github.com' 'chore(deps): bump something'
-commits_case reject "bot author, forge bot mailbox"
+commits_case reject "bot author, forge bot mailbox, no file changed"
 
 # The `[bot]` suffix is the signal, not the name that carries it — a second
 # automation appears in the right place without an edit here.
@@ -691,6 +692,162 @@ commits_case accept "human whose local part ends .bot"
 commit_as 'Jan Bot' 'jan@example.invalid' \
 	'Jan Bot' 'jan@example.invalid' "$MSG_OK"
 commits_case accept "human whose surname is Bot"
+
+# --- The one admitted machine: a dependency bot inside its bound ---------------
+# dcn-2612162243070521: the dependency bot authors its own bumps, and the gate
+# admits that one bot, named in .abcd/config/dependency-bot.conf, as author and
+# committer on a commit inside the bound the declaration states, with no
+# trailer. Everything outside the bound, and every other machine, is refused as
+# before. These cases run against the real declaration, so they prove it too.
+#
+# The bound is judged from the commit itself (its identity, its one parent, the
+# paths its diff touches and how), so each case below builds a real change on a
+# base that holds the declared files.
+deprepo="$tmp/deprepo"
+git init -q "$deprepo"
+mkdir -p "$deprepo/docs" "$deprepo/sub"
+printf 'module example.com/m\n\ngo 1.25\n' >"$deprepo/go.mod"
+printf 'example.com/lib v1.0.0 h1:old=\n' >"$deprepo/go.sum"
+printf 'mkdocs==1.0\n' >"$deprepo/docs/requirements.txt"
+printf 'module example.com/m/sub\n' >"$deprepo/sub/go.mod"
+printf 'readme\n' >"$deprepo/README.md"
+git -C "$deprepo" add -A
+git -C "$deprepo" -c user.name=Alice -c user.email=human@example.invalid \
+	commit -q -m 'base
+
+Assisted-by: None'
+depbase="$(git -C "$deprepo" rev-parse HEAD)"
+
+DEPBOT='dependabot[bot]'
+DEPBOT_MAIL='49699333+dependabot[bot]@users.noreply.github.com'
+# The message dependabot writes: no Assisted-by trailer, a Signed-off-by line.
+DEPBOT_MSG='chore(deps): bump example.com/lib from 1.0.0 to 1.1.0
+
+Bumps example.com/lib from 1.0.0 to 1.1.0.
+
+---
+updated-dependencies:
+- dependency-name: example.com/lib
+  dependency-version: 1.1.0
+
+Signed-off-by: dependabot[bot] <support@github.com>'
+
+# dep_commit <author-name> <author-email> <committer-name> <committer-email> <msg>
+# commits whatever the case staged in the dependency scratch repository.
+dep_commit() {
+	GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" \
+		GIT_COMMITTER_NAME="$3" GIT_COMMITTER_EMAIL="$4" \
+		git -C "$deprepo" commit -q -m "$5" || {
+		echo "FAIL: could not create the dependency scratch commit" >&2
+		exit 1
+	}
+}
+
+# dep_case <want> <label> — checks depbase..HEAD there, then resets.
+dep_case() {
+	local want="$1" label="$2" got
+	if (cd "$deprepo" && bash "$SCRIPT_ABS" commits "$depbase" HEAD >/dev/null 2>&1); then
+		got=accept
+	else
+		got=reject
+	fi
+	if [ "$got" = "$want" ]; then
+		pass=$((pass + 1))
+	else
+		fail=$((fail + 1))
+		echo "FAIL: $label — wanted $want, got $got" >&2
+	fi
+	git -C "$deprepo" reset -q --hard "$depbase"
+}
+
+# dep_bump stages a modification of the two root Go files.
+dep_bump() {
+	printf 'module example.com/m\n\ngo 1.25\n\nrequire example.com/lib v1.1.0\n' >"$deprepo/go.mod"
+	printf 'example.com/lib v1.1.0 h1:new=\n' >"$deprepo/go.sum"
+	git -C "$deprepo" add -A
+}
+
+dep_bump
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case accept "dependabot bump inside the bound, forge committer, no trailer"
+
+printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" "$DEPBOT" "$DEPBOT_MAIL" "$DEPBOT_MSG"
+dep_case accept "dependabot bump inside the bound, the bot as committer too"
+
+# Two bumps that landed one after the other: each is judged on its own parent.
+dep_bump
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case accept "two dependabot bumps, each inside the bound"
+
+dep_bump
+printf 'readme, changed\n' >"$deprepo/README.md"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit that also touches a file no row names"
+
+dep_bump
+printf 'go 1.25\n' >"$deprepo/go.work"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit that adds a file"
+
+printf 'module example.com/m\n\ngo 1.26\n' >"$deprepo/go.mod"
+git -C "$deprepo" rm -q go.sum
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit that deletes a declared file"
+
+git -C "$deprepo" mv go.sum go.sum.old
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit that renames a declared file"
+
+printf 'module example.com/m/sub\n\nrequire example.com/lib v1.1.0\n' >"$deprepo/sub/go.mod"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit modifying a declared name in another directory"
+
+dep_bump
+printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit spanning two declared ecosystems"
+
+GIT_AUTHOR_NAME="$DEPBOT" GIT_AUTHOR_EMAIL="$DEPBOT_MAIL" \
+	GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
+	git -C "$deprepo" commit -q --allow-empty -m "$DEPBOT_MSG"
+dep_case reject "dependabot commit that changes no file"
+
+dep_bump
+dep_commit 'renovate[bot]' '29139614+renovate[bot]@users.noreply.github.com' \
+	GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "another bot's bump of the declared files"
+
+dep_bump
+dep_commit "$DEPBOT" 'dependabot@example.invalid' GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "the bot's name at a mailbox the declaration does not name"
+
+dep_bump
+dep_commit Alice human@example.invalid "$DEPBOT" "$DEPBOT_MAIL" "$MSG_OK"
+dep_case reject "a person's bump committed by the bot"
+
+dep_bump
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG
+Co-authored-by: Someone <someone@example.invalid>"
+dep_case reject "dependabot bump inside the bound carrying a co-authorship trailer"
+
+# A person's commit is judged exactly as before: the waiver is the bot's alone.
+dep_bump
+dep_commit Alice human@example.invalid Alice human@example.invalid "$MSG_OK"
+dep_case accept "a person's bump with a trailer"
+
+dep_bump
+dep_commit Alice human@example.invalid Alice human@example.invalid "$DEPBOT_MSG"
+dep_case reject "a person's bump with no trailer"
 
 # --- Merge commits carry an identity too (iss-2609082001204831) ----------------
 # The first hole: the commits arm walked `--no-merges`, so a merge commit's
