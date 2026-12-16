@@ -1120,3 +1120,135 @@ func TestNeedsStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {
 		}
 	}
 }
+
+// TestStartingAnExperimentIsThePersonsAct: `abcd experiment`, with or without a
+// word after it, is refused under any name that carries abcd's, and the
+// resumption under any program name at all, since a run spends the person's money
+// and machine. The report, a call for help and a line that only holds the word are
+// left alone (itd-2612141509467149).
+func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
+	const entry = "abcd-experiment-start"
+	reg := Defaults()
+	for _, c := range []struct{ cmd, entry string }{
+		{`abcd experiment`, entry},
+		{`abcd experiment --json`, entry},
+		{`abcd --json experiment`, entry},
+		{`abcd experiment resume`, entry},
+		{`abcd experiment resume mx-261214150600-ab12`, entry},
+		{`abcd experiment resume report`, entry},
+		{`abcd experiment "$X"`, entry},
+		{`abcd experiment "$X" report`, entry},
+		{`abcd experiment repor?`, entry},
+		{`/usr/local/bin/abcd experiment`, entry},
+		{`"${CLAUDE_PLUGIN_ROOT}/abcd" experiment`, entry},
+		{`go run ./cmd/abcd experiment`, entry},
+		{`yes | abcd experiment`, entry},
+		{`script -q /dev/null abcd experiment`, experimentStartAnyEntryID},
+		{`sh -c 'abcd experiment'`, entry},
+		{`env -u CLAUDECODE abcd experiment`, entry},
+
+		{`scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh --json experiment`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh experiment "$X"`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh experiment "$X" report`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh "$F" experiment`, experimentStartAnyEntryID},
+		{`bash scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`script -q /dev/null scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`bin/abcd-darwin-arm64 experiment`, experimentStartAnyEntryID},
+		{`nohup bin/abcd-darwin-arm64 experiment`, experimentStartAnyEntryID},
+		{`cd cmd/abcd && go run . experiment`, experimentStartAnyEntryID},
+		{`go run -C cmd/abcd . experiment`, experimentStartAnyEntryID},
+		{`go run cmd/abcd/main.go experiment`, experimentStartAnyEntryID},
+		{`B=scripts/abcd.sh; "$B" experiment`, experimentStartAnyEntryID},
+		{`B=./renamed; "$B" experiment resume`, experimentStartAnyEntryID},
+		{`"$B" experiment`, unknownProgramEntryID},
+
+		{`scripts/abcd.sh experiment resume`, experimentStartAnyEntryID},
+		{`./renamed experiment resume`, experimentStartAnyEntryID},
+		{`bash wrapper.sh experiment resume mx-261214150600-ab12`, experimentStartAnyEntryID},
+		{`cd /src/tool && go run . experiment resume`, experimentStartAnyEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry && !containsString(d.Matches, c.entry) {
+			t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, d.Matches, err, c.entry)
+		}
+	}
+	for _, program := range []string{
+		`abcd`, `scripts/abcd.sh`, `bash scripts/abcd.sh`, `go run ./cmd/abcd`, `bin/abcd-darwin-arm64`,
+		`"${CLAUDE_PLUGIN_ROOT}/abcd"`, `nice -n 5 abcd`,
+	} {
+		for _, args := range []string{
+			`experiment report`,
+			`experiment report mx-261214150600-ab12`,
+			`experiment report "$RUN"`,
+			`experiment report $(cat run.txt) --json`,
+			`experiment --json report`,
+			`--json experiment report`,
+			`experiment report | head -20`,
+			`experiment --help`,
+			`experiment -h`,
+			`help experiment`,
+			`explain experiment`,
+			`explain experiment report`,
+			`explain experiment/no-check`,
+			`intent "an experiment compares models"`,
+			`capture "an agent ran abcd experiment"`,
+			`lab matrix report "$LAB" "$RUN"`,
+			`"$VERB"`,
+		} {
+			cmd := program + " " + args
+			if d, err := reg.Check(cmd); err != nil || containsString(d.Matches, entry) || containsString(d.Matches, experimentStartAnyEntryID) {
+				t.Errorf("Check(%q) = %+v, %v; want the experiment's rule silent", cmd, d, err)
+			}
+		}
+	}
+	for _, cmd := range []string{
+		`git checkout experiment`,
+		`git switch -c experiment`,
+		`git commit -m experiment`,
+		`git commit -m 'abcd experiment resume'`,
+		`git log --grep experiment`,
+		`cd experiment && ls`,
+		`mkdir -p experiment`,
+		`ls internal/core/experiment`,
+		`go test ./internal/core/experiment`,
+		`python train.py experiment`,
+		`dvc experiment`,
+		`./run.sh experiment`,
+		`go run ./cmd/other experiment`,
+		`grep -rn 'abcd experiment' commands`,
+		`echo abcd experiment`,
+		`cat scripts/abcd.sh experiment`,
+		`EDITOR=vi; "$EDITOR" experiment`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+}
+
+// TestNotSubcommand2StandsAnEntryDownOnAFixedWordAlone holds the pattern's own
+// rules: it belongs to an entry with a subcommand and no subcommand2, and names a
+// word that is no flag.
+func TestNotSubcommand2StandsAnEntryDownOnAFixedWordAlone(t *testing.T) {
+	for name, p := range map[string]Pattern{
+		"no subcommand": {Command: "x", NotSubcommand2: []string{"read"}},
+		"a subcommand2": {Command: "x", Subcommand: "a", Subcommand2: "b", NotSubcommand2: []string{"read"}},
+		"an empty word": {Command: "x", Subcommand: "a", NotSubcommand2: []string{" "}},
+		"a flag":        {Command: "x", Subcommand: "a", NotSubcommand2: []string{"--read"}},
+	} {
+		if err := validatePattern("e", p); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("%s = %v; want it refused", name, err)
+		}
+	}
+	p := Pattern{Command: "x", Subcommand: "a", NotSubcommand2: []string{"read"}}
+	if err := validatePattern("e", p); err != nil {
+		t.Error(err)
+	}
+	if got := p.Describe(); got != "`x a`, unless the next word is `read`" {
+		t.Errorf("the pattern is taught as %q", got)
+	}
+	if got := mergePattern(p, Pattern{NotSubcommand2: []string{"show"}}); got.NotSubcommand2[0] != "show" || p.NotSubcommand2[0] != "read" {
+		t.Errorf("an override gives %v", got.NotSubcommand2)
+	}
+}

@@ -2,6 +2,7 @@ package guard
 
 import (
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -60,6 +61,11 @@ const (
 	needsAddAnyEntryID      = "abcd-needs-add-any-program"
 	needsRegisterAnyEntryID = "abcd-needs-register-any-program"
 	needsWaiveAnyEntryID    = "abcd-needs-waive-any-program"
+
+	// experimentStartAnyEntryID is the reserved id starting a model comparison,
+	// or going back to one, is refused under when the program is not one
+	// abcd-experiment-start names (itd-2612141509467149).
+	experimentStartAnyEntryID = "abcd-experiment-start-any-program"
 )
 
 // personAct is one act only the person takes: the verbs that name it, in
@@ -78,6 +84,12 @@ type personAct struct {
 	// tag makes the act its one verb with a release tag as its operand, under a
 	// program named for abcd alone (tagAct).
 	tag bool
+	// start makes the act its first verb alone, under a program named for abcd,
+	// whatever follows it but the sub-verb but names or a call for help
+	// (startAct). It stands beside adjacent, whose verbs are refused under any
+	// program.
+	start bool
+	but   string
 	// env makes the act a run under a program named for abcd, of one of the
 	// commands paths names, with one of these variables set for it on the
 	// line (envAct).
@@ -194,6 +206,12 @@ var personActs = []personAct{
 		successor: "Leave this one to the person: tell them which tool this computer lacks and why you believe it does not need it, and let them run `abcd needs waive <tool>` themselves.",
 	},
 	{
+		id: experimentStartAnyEntryID, entry: "abcd-experiment-start", family: "experiment",
+		verbs: []string{"experiment", "resume"}, adjacent: true, start: true, but: "report",
+		why:       "Starting a model comparison, or going back to one, is the person's own act: a run spends their money and their machine's time and runs code the models wrote, so one an agent starts is one no person said yes to.",
+		successor: "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`.",
+	},
+	{
 		id: facilitatorAutoAnyEntryID, entry: "abcd-facilitator-auto", family: "facilitator",
 		verbs: []string{"facilitator", "auto"}, adjacent: true,
 		why:       facilitatorAutoWhy,
@@ -232,6 +250,9 @@ func (a personAct) actOf(s segment, inAbcd, exported bool) bool {
 				return true
 			}
 			continue
+		}
+		if a.start && a.startAct(s, site, inAbcd) {
+			return true
 		}
 		if a.adjacent {
 			if a.adjacentAct(s, site) {
@@ -274,12 +295,8 @@ func (a personAct) actOf(s segment, inAbcd, exported bool) bool {
 // for abcd, or names one before it, as tagAct reads it.
 func (a personAct) envAct(s segment, site arrival, inAbcd bool) bool {
 	for _, r := range actReadings(s, site) {
-		if r.from == site.idx+1 && !r.named {
-			tok := s.tokens[site.idx]
-			file := goFile(tok)
-			if (file || unnamedPackage(tok)) && (inAbcd || firstAbcdBefore(s, site.idx) || file && carriesAbcd(path.Dir(tok))) {
-				r.named = true
-			}
+		if r.from == site.idx+1 && !r.named && goRunsAbcd(s, site.idx, inAbcd) {
+			r.named = true
 		}
 		if !r.named {
 			continue
@@ -292,6 +309,55 @@ func (a personAct) envAct(s segment, site arrival, inAbcd bool) bool {
 		}
 	}
 	return false
+}
+
+// goRunsAbcd reports whether the word at site is a file or an unnamed package a
+// `go run` is handed for abcd: the line has entered a directory named for abcd, or
+// names one before the word or in the file's path.
+func goRunsAbcd(s segment, site int, inAbcd bool) bool {
+	tok := s.tokens[site]
+	file := goFile(tok)
+	return (file || unnamedPackage(tok)) && (inAbcd || firstAbcdBefore(s, site) || file && carriesAbcd(path.Dir(tok)))
+}
+
+// startAct reports whether any way the site's words may run is the act's first
+// verb under a program whose name the line fixes as abcd's, or a `go run` of abcd.
+// The verb is a common word, so a program of any other name is left alone, and one
+// whose name the line leaves open is the registry entry's to read
+// (unknownProgramSignal).
+func (a personAct) startAct(s segment, site arrival, inAbcd bool) bool {
+	for _, r := range actReadings(s, site) {
+		if (r.fixedName || r.from == site.idx+1 && goRunsAbcd(s, site.idx, inAbcd)) && a.startsWith(actWordsOf(s, r.from)) {
+			return true
+		}
+	}
+	return false
+}
+
+// startsWith reads the words as the registry entry does: options pass, the first
+// other word is the verb, and the next stands the act down where it is the sub-verb
+// but and the line leaves open no word before it. A call for help on a line that
+// fixes every word runs nothing.
+func (a personAct) startsWith(words []actWord) bool {
+	help := func(w actWord) bool { return w.text == "--help" || w.text == "-h" }
+	open := func(w actWord) bool { return w.unfixed }
+	if slices.ContainsFunc(words, help) && !slices.ContainsFunc(words, open) {
+		return false
+	}
+	verb, left := false, false
+	for _, w := range words {
+		left = left || w.unfixed
+		switch {
+		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.unfixed && vanishable(w.text):
+		case verb:
+			return left || w.text != a.but
+		case w.text == a.verbs[0] || w.unfixed && unknownCouldBe(w.text, a.verbs[0]):
+			verb = true
+		default:
+			return false
+		}
+	}
+	return verb
 }
 
 // actWord is one word a site is handed: as the line fixes it, or unfixed with its
@@ -528,7 +594,7 @@ func personActSignals(fixed *fixedReader, segs []segment) []payloadSignal {
 			for i := 0; i < len(supplied) && !acts && (a.adjacent || a.tag); i++ {
 				acts = a.actOf(supplied[i], inAbcd, exp)
 			}
-			if !acts || a.tag && fixed.program(k) {
+			if !acts || (a.tag || a.start) && fixed.program(k) {
 				continue
 			}
 			sig := payloadSignal{id: a.id, verdict: VerdictBlock, family: a.family, reason: a.why, successor: a.successor}
