@@ -117,6 +117,18 @@ type Seed struct {
 	Output string `json:"output"`
 }
 
+// Records are the repository paths of the records the seed names.
+func (s Seed) Records() []string {
+	var paths []string
+	for _, it := range s.Intents {
+		paths = append(paths, it.Path)
+	}
+	for _, it := range s.Unshipped {
+		paths = append(paths, it.Path)
+	}
+	return paths
+}
+
 // BuildSeed reads what the release tag shipped. It refuses a malformed tag, a
 // tag the repository does not hold, a release that already has a
 // retrospective, and a release that shipped no intent (NothingShippedError).

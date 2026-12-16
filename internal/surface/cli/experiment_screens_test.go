@@ -1,0 +1,737 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/term/ptytest"
+	"github.com/intentdriven/abcd/internal/term/vttest"
+	"github.com/intentdriven/abcd/internal/testsecret"
+	"github.com/intentdriven/abcd/internal/textwidth"
+)
+
+// experimentChildEnv marks a child of this test binary that runs `experiment`
+// on a pseudo-terminal as the abcd binary does.
+const experimentChildEnv = "ABCD_CLI_EXPERIMENT_PTY_CHILD"
+
+// actAsExperimentChild reports whether the process is that child.
+func actAsExperimentChild(marker string, args []string) bool {
+	return marker == "1" && len(args) > 0 && args[0] == "experiment"
+}
+
+// The keys the tests type.
+const (
+	typeEsc   = "\x1b"
+	typeEnter = "\r"
+	typeDown  = "\x1b[B"
+	typeUp    = "\x1b[A"
+	typeCtrlC = "\x03"
+)
+
+// experimentConfig is a machine with two priced builders on one provider, one
+// local model whose server never answers, and one the lab refuses.
+const experimentConfig = `{"oracle":{"api":{
+"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model","vendor/other"],"pins":{
+ "vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"},
+ "vendor/other":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/other-20240723"}}},
+"local":{"base_url":"http://127.0.0.1:1/v1","models":["Ornith-1.0-35B","Inkling-2-Mini"],"pins":{"Ornith-1.0-35B":
+ {"runtime":"ollama","runtime_version":"0.14.2","weights_sha256":"sha256:06C1097EFCE0431C2045FE7B2E5108366E43BEE1B4603A7ADED8F21689E90BCA","quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}}}}},
+"runner":{"opencode":{}},
+"matrix":{"spend_cap":{"amount":25,"unit":"usd"},"cost_per_copy":{
+ "openrouter/vendor/model":{"amount":0.05,"unit":"usd"},"openrouter/vendor/other":{"amount":0.10,"unit":"usd"}}}}`
+
+// experimentWorld is a machine and a repository an experiment can run on, its
+// one harness a stand-in.
+type experimentWorld struct {
+	home, repo, bin string
+}
+
+// newExperimentWorld commits four planned intents that are ready and a check
+// that a try passes by leaving made.txt.
+func newExperimentWorld(t *testing.T) experimentWorld {
+	t.Helper()
+	w := experimentWorld{home: filepath.Join(t.TempDir(), "xq9zhome"), bin: t.TempDir()}
+	w.repo = filepath.Join(w.home, "repo")
+	if err := os.MkdirAll(filepath.Dir(abcdhome.Path(w.home, "config.json")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.configure(t, experimentConfig)
+	if _, err := credential.Set(w.home, "openrouter", credential.Choice{Home: credential.HomeABCD, Value: testsecret.Synthetic(971, 40)}); err != nil {
+		t.Fatal(err)
+	}
+	gitInitAt(t, w.repo)
+	writeRel(t, w.repo, "Makefile", "test:\n\t@test -f made.txt\n")
+	writeRel(t, w.repo, ".abcd/config.json", `{"experiment":{"check":["make","test"]}}`)
+	for _, i := range []struct{ id, title, packages string }{
+		{"2612130913387452", "The handover store", "internal/core/one"},
+		{"2612141519352628", "A lane's time budget", "internal/core/one, internal/core/two"},
+		{"2612141519367751", "The bundled rules have almost no room left", "internal/core/one, internal/core/two, internal/core/three"},
+		{"2612141519373071", "The drive's wording", ""},
+	} {
+		w.intent(t, i.id, i.title, i.packages)
+	}
+	w.commit(t, "records")
+
+	raw, err := os.ReadFile(filepath.Join("..", "..", "core", "runner", "testdata", "opencode-run-1.18.31.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(w.bin, "stream.jsonl"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Once hold names a number, the try after that many starts a child of its
+	// own, says both process ids and never ends.
+	script := strings.ReplaceAll(`#!/bin/sh
+case "$1" in --version|-v) echo 1.18.31; exit 0;; esac
+case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac
+case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac
+r=''
+for a in "$@"; do case "$a" in *'Receipt: '*) r=$(printf '%s\n' "$a" | sed -n 's/^Receipt: //p');; esac; done
+echo try >> BIN/tries
+while [ -e BIN/gate ] && [ ! -e BIN/open ]; do sleep 0.05; done
+if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
+	sleep 600 &
+	echo "$$ $!" > BIN/pids.part && mv BIN/pids.part BIN/pids
+	wait
+fi
+if [ -e BIN/tstp ]; then
+	/bin/rm -f BIN/ranon
+	sh -c 'kill -TSTP $$; echo ran > BIN/ranon' &
+	c=$!
+	sleep 1
+	if [ -e BIN/ranon ]; then echo went-on > BIN/tstpresult; else echo stopped > BIN/tstpresult; fi
+	kill -CONT $c; wait $c
+fi
+echo changed > made.txt
+printf '{"schema_version": 1, "outcome": "made"}' > "$r"
+cat BIN/stream.jsonl
+`, "BIN", w.bin)
+	if err := os.WriteFile(filepath.Join(w.bin, "opencode"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func (w experimentWorld) configure(t *testing.T, config string) {
+	t.Helper()
+	if err := os.WriteFile(abcdhome.Path(w.home, "config.json"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (w experimentWorld) intent(t *testing.T, id, title, packages string) {
+	t.Helper()
+	writeRel(t, w.repo, ".abcd/development/intents/planned/itd-"+id+"-s.md", "---\nid: itd-"+id+"\nslug: s\nspec_id: spc-"+id+"\nkind: standalone\n---\n# "+title+"\n\n"+
+		"## Mechanism\n\nWe expect it to work because it is small; shown wrong if it is not.\n\n"+
+		"## Scope Conditions\n\nNone stated.\n\n## Acceptance Criteria\n\n- Given x, when y, then z.\n\n"+
+		"## Grounds\n\n- pursued: we expect it to read true; shown wrong if it does not\n")
+	step := "1. one\n   - builds: it\n   - tests: it\n"
+	if packages != "" {
+		step = "1. one\n   - builds: it\n   - packages: " + packages + "\n   - tests: it\n"
+	}
+	writeRel(t, w.repo, ".abcd/development/specs/open/spc-"+id+"-s.md", "---\nid: spc-"+id+"\nslug: s\nintent: itd-"+id+"\n---\n# s\n\n## Summary\n\nA written design record.\n\n## Steps\n\n"+step)
+}
+
+func (w experimentWorld) commit(t *testing.T, message string) {
+	t.Helper()
+	gitCmd(t, w.repo, "add", "-A")
+	gitCommit(t, w.repo, "commit", "-q", "-m", message)
+}
+
+// holdAfter has every try after the first n never end.
+func (w experimentWorld) holdAfter(t *testing.T, n int) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(w.bin, "hold"), []byte(strconv.Itoa(n)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// labs is every lab home left in the account's store, and runs every run
+// recorded in them.
+func (w experimentWorld) labs(t *testing.T) (labs, runs []string) {
+	t.Helper()
+	labs, err := filepath.Glob(filepath.Join(abcdhome.Path(w.home, "lab"), "*", "lab-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range labs {
+		found, err := filepath.Glob(filepath.Join(l, "state", "matrix", "mx-*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runs = append(runs, found...)
+	}
+	return labs, runs
+}
+
+// nothingLeft holds an experiment that was not started to its word: no lab
+// stands, and the registry says n were made and discarded.
+func (w experimentWorld) nothingLeft(t *testing.T, n int) {
+	t.Helper()
+	if labs, _ := w.labs(t); len(labs) != 0 {
+		t.Errorf("the labs %v are left", labs)
+	}
+	index, err := filepath.Glob(filepath.Join(abcdhome.Path(w.home, "lab"), "*", "index.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	discarded := 0
+	for _, f := range index {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		discarded += strings.Count(string(raw), `"discarded"`)
+	}
+	if discarded != n {
+		t.Errorf("the registry says %d labs were discarded, want %d", discarded, n)
+	}
+}
+
+// experimentSession is one `abcd experiment` at a terminal of its own.
+type experimentSession struct {
+	t          *testing.T
+	pty        *ptytest.Pty
+	shell      *exec.Cmd
+	dir        string // what the shell says of the command
+	pid        int    // the command's
+	before     syscall.Termios
+	cols, rows int
+	at         int // how far the output is read
+}
+
+const experimentWait = 60 * time.Second
+
+// underAShell runs its arguments as a person's shell does: the shell leads the
+// window's session and outlives the command, so the terminal can be read after
+// the command ends, and a window that is closed ends the shell, whose end is
+// what hangs the command up. DIR/pid is the command's process and DIR/status
+// how it ended; the shell goes once DIR/seen is there.
+const underAShell = `trap : INT TERM
+/bin/sh -c 'echo $$ > "$DIR/pid.part"; mv "$DIR/pid.part" "$DIR/pid"; exec "$0" "$@"' "$@"
+echo $? > "$DIR/status.part"; mv "$DIR/status.part" "$DIR/status"
+while [ ! -e "$DIR/seen" ]; do sleep 0.05; done`
+
+// underAJobShell is underAShell with job control on, as a person's shell has:
+// the command leads a process group of its own, which is not orphaned, so the
+// terminal's stop can really stop it.
+const underAJobShell = "set -m\n" + underAShell
+
+// start runs `abcd experiment` in w at a window of cols by rows.
+func (w experimentWorld) start(t *testing.T, cols, rows int, env ...string) *experimentSession {
+	t.Helper()
+	return w.startUnder(t, underAShell, cols, rows, env...)
+}
+
+// startUnder is start under the shell the script names.
+func (w experimentWorld) startUnder(t *testing.T, script string, cols, rows int, env ...string) *experimentSession {
+	t.Helper()
+	s := &experimentSession{t: t, pty: ptytest.Open(t, cols, rows), dir: t.TempDir(), cols: cols, rows: rows}
+	var err error
+	if s.before, err = ptytest.Attrs(s.pty.Terminal); err != nil {
+		t.Fatal(err)
+	}
+	s.shell = exec.Command("/bin/sh", "-c", script, "sh", os.Args[0], "experiment")
+	s.shell.Dir = w.repo
+	s.shell.Env = []string{experimentChildEnv + "=1", "DIR=" + s.dir, "HOME=" + w.home, "PATH=" + w.bin + ":/usr/bin:/bin", "TMPDIR=" + os.TempDir(),
+		"TERM=xterm", "LANG=en_US.UTF-8", "USER=" + os.Getenv("USER")}
+	for _, name := range runner.PersonsConfigVarsForTest() {
+		s.shell.Env = append(s.shell.Env, name+"=")
+	}
+	s.shell.Env = append(s.shell.Env, env...)
+	s.shell.Stdin, s.shell.Stdout, s.shell.Stderr = s.pty.Terminal, s.pty.Terminal, s.pty.Terminal
+	s.shell.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := s.shell.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = s.shell.Process.Kill()
+		_ = s.shell.Wait()
+		if s.pid != 0 {
+			gone(t, s.pid)
+		}
+	})
+	s.pid = s.says("pid")
+	return s
+}
+
+// says waits for a number the shell writes of the command.
+func (s *experimentSession) says(name string) int {
+	s.t.Helper()
+	for deadline := time.Now().Add(2 * experimentWait); ; time.Sleep(10 * time.Millisecond) {
+		if raw, err := os.ReadFile(filepath.Join(s.dir, name)); err == nil {
+			n, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			return n
+		}
+		if time.Now().After(deadline) {
+			s.t.Fatalf("the shell never said the command's %s; the terminal shows:\n%q", name, s.pty.Output())
+		}
+	}
+}
+
+// signalled sends the command, and nothing else, a signal.
+func (s *experimentSession) signalled(sig syscall.Signal) {
+	s.t.Helper()
+	if err := syscall.Kill(s.pid, sig); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// closed closes the window, as its shell sees it: the shell is hung up and
+// ends, and its end hangs up the command and takes the terminal from it. It
+// returns once the command has ended. (The test's own end cannot close while
+// its reader waits on it.)
+func (s *experimentSession) closed() {
+	s.t.Helper()
+	if err := s.shell.Process.Signal(syscall.SIGHUP); err != nil {
+		s.t.Fatal(err)
+	}
+	_ = s.shell.Wait()
+	gone(s.t, s.pid)
+}
+
+// asks waits for the question title, and until it takes an answer.
+func (s *experimentSession) asks(title string) {
+	s.t.Helper()
+	s.at = s.pty.WaitFor(s.t, s.at, title, experimentWait)
+	s.at = s.pty.WaitFor(s.t, s.at, enterReadyMarker, experimentWait)
+}
+
+// presses types keys one at a time, each once the one before is drawn.
+func (s *experimentSession) presses(keys ...string) {
+	s.t.Helper()
+	for _, k := range keys {
+		s.pty.Type(s.t, k)
+		s.pty.Settled(s.t, 60*time.Millisecond)
+	}
+}
+
+// exitsWith holds the command's end to the status a shell reads, code, and the
+// terminal it leaves to the one it was given.
+func (s *experimentSession) exitsWith(code int) {
+	s.t.Helper()
+	if got := s.says("status"); got != code {
+		s.t.Errorf("the command ended with %d, want %d; the terminal shows:\n%s", got, code, strings.Join(s.screen().Rows(), "\n"))
+	}
+	if after, err := ptytest.Attrs(s.pty.Terminal); err != nil || !ptytest.Same(s.before, after) {
+		s.t.Errorf("the terminal is left in another mode (%v)", err)
+	}
+	if s.screen().CursorHidden {
+		s.t.Error("the cursor is left hidden")
+	}
+}
+
+// screen is the window as a person sees it, which takes no escape but the
+// drawing's own and no line break that does not return to the margin. A run's
+// id and the minutes it took, which no two runs share, are drawn as one run's.
+func (s *experimentSession) screen() *vttest.Terminal {
+	s.t.Helper()
+	return experimentReplay(s.t, s.pty.Settled(s.t, 60*time.Millisecond), s.cols, s.rows)
+}
+
+func experimentReplay(t *testing.T, out string, cols, rows int) *vttest.Terminal {
+	t.Helper()
+	out = strings.ReplaceAll(out, enterReadyMarker, "")
+	out = regexp.MustCompile(`mx-[0-9]{12}-[0-9a-f]{4}`).ReplaceAllString(out, "mx-261216120000-0000")
+	out = regexp.MustCompile(`took [0-9]+ min`).ReplaceAllString(out, "took 1 min")
+	for i := range out {
+		if out[i] == '\n' && (i == 0 || out[i-1] != '\r') {
+			t.Errorf("a line break does not return to the margin: %q", out[max(0, i-30):i+1])
+		}
+	}
+	v := vttest.New(t, cols, rows)
+	fmt.Fprint(v, strings.ReplaceAll(out, "\x1b[2K", "\x1b[K"))
+	return v
+}
+
+var updatePictures = flag.Bool("update-experiment-pictures", false, "rewrite the stored pictures of the experiment's screens")
+
+// looks names the styles a picture may hold.
+var looks = map[vttest.Style]string{
+	{}:                      "plain",
+	{Bold: true}:            "bold",
+	{Dim: true}:             "grey",
+	{FG: 31}:                "red",
+	{FG: 32}:                "green",
+	{FG: 33}:                "yellow",
+	{FG: 34}:                "blue",
+	{FG: 36}:                "cyan",
+	{Bold: true, FG: 33}:    "bold yellow",
+	{Bold: true, FG: 36}:    "bold cyan",
+	{Underline: true}:       "underlined",
+	{FG: 31, Bold: true}:    "bold red",
+	{FG: 32, Bold: true}:    "bold green",
+	{Dim: true, FG: 36}:     "grey cyan",
+	{Reverse: true}:         "reversed",
+	{Dim: true, Bold: true}: "bold grey",
+}
+
+// picture is the window as text a person can read and compare: each row with
+// its runs of one style named before them, «grey» and the like, a plain run
+// «plain». A blank takes the style of what it follows, since none shows on it.
+// The account, which no two machines share, is masked.
+func picture(t *testing.T, v *vttest.Terminal) string {
+	t.Helper()
+	var b strings.Builder
+	rows := v.Screen()
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+	for i, row := range rows {
+		col, look := 1, "plain"
+		for _, r := range strings.TrimRight(row, " ") {
+			if st := v.StyleAt(i+1, col); r != ' ' || st.Reverse || st.Underline {
+				name, ok := looks[st]
+				if !ok {
+					t.Errorf("row %d, column %d is drawn in a style no picture names: %+v", i+1, col, st)
+				}
+				if name != look {
+					look = name
+					b.WriteString("«" + name + "»")
+				}
+			}
+			b.WriteRune(r)
+			col += textwidth.Columns(string(r))
+		}
+		b.WriteByte('\n')
+	}
+	out := b.String()
+	if u, err := user.Current(); err == nil {
+		out = strings.ReplaceAll(out, "Account   «plain»"+u.Username, "Account   «plain»the-account")
+		out = strings.ReplaceAll(out, "Account   "+u.Username, "Account   the-account")
+	}
+	return out
+}
+
+// pictured holds the window to the picture stored under name.
+func (s *experimentSession) pictured(name string) {
+	s.t.Helper()
+	got := picture(s.t, s.screen())
+	p := filepath.Join("testdata", "experiment", name+".picture")
+	if *updatePictures {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			s.t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
+			s.t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(p)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if got != string(want) {
+		s.t.Errorf("the screen %s shows\n%s\nwant\n%s", name, got, want)
+	}
+}
+
+// The questions' titles.
+const (
+	asksBuild    = "What should it build?"
+	asksPick     = "Which intents to build?"
+	asksWork     = "Which should it build?"
+	asksBuilders = " every try?"
+	asksTries    = "How many times should each builder try each task?"
+	asksTime     = "How long may each try run before it is stopped?"
+	asksStart    = "Start the experiment?"
+)
+
+// toStart answers every question, one intent and the two priced builders once
+// each, and waits for the Start screen.
+func (s *experimentSession) toStart() { s.toStartWith(typeDown, " ", typeDown, " ") }
+
+// toStartWith is toStart with the builders that keys tick.
+func (s *experimentSession) toStartWith(keys ...string) {
+	s.t.Helper()
+	s.asks(asksBuild)
+	s.presses(typeEnter)
+	s.asks(asksPick)
+	s.presses(typeEnter)
+	s.asks(asksWork)
+	s.presses(" ", typeEnter)
+	s.asks(asksBuilders)
+	s.presses(append(slices.Clone(keys), typeEnter)...)
+	s.asks(asksTries)
+	s.presses(typeUp, typeEnter)
+	s.asks(asksTime)
+	s.presses(typeEnter)
+	s.asks(asksStart)
+}
+
+// Every screen of the path, at 80 columns in colour, against its stored
+// picture: the first question to the end screen, which follows the y with
+// nothing typed. The y records one run, every copy of it made and checked.
+func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
+	w := newExperimentWorld(t)
+	s := w.start(t, 80, 40)
+	s.asks(asksBuild)
+	s.pictured("build-80")
+	s.presses(typeEnter)
+	s.asks(asksPick)
+	s.pictured("pick-80")
+	s.presses(typeEnter)
+	s.asks(asksWork)
+	s.presses(" ", typeDown, " ")
+	s.pictured("work-80")
+	s.presses(typeEnter)
+	s.asks(asksBuilders)
+	s.presses(typeDown, " ", typeDown, " ")
+	s.pictured("builders-80")
+	s.presses(typeEnter)
+	s.asks(asksTries)
+	s.pictured("tries-80")
+	s.presses(typeUp, typeEnter)
+	s.asks(asksTime)
+	s.pictured("time-80")
+	s.presses(typeEnter)
+	s.asks(asksStart)
+	s.pictured("start-80")
+	if _, runs := w.labs(t); len(runs) != 0 {
+		t.Errorf("%v is recorded before the yes", runs)
+	}
+	s.presses("y")
+	s.exitsWith(0)
+	s.pictured("end-80")
+	labs, runs := w.labs(t)
+	if len(labs) != 1 || len(runs) != 1 {
+		t.Fatalf("the labs %v hold the runs %v; want one of each", labs, runs)
+	}
+	if got := trialsPassed(t, runs[0]); got != 4 {
+		t.Errorf("%d tries are recorded as passed, want 4", got)
+	}
+}
+
+// trialsPassed is how many of run's tries are recorded as passed.
+func trialsPassed(t *testing.T, run string) int {
+	t.Helper()
+	n := 0
+	err := filepath.WalkDir(filepath.Join(run, "trials"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		if strings.Contains(string(raw), `"status": "passed"`) || strings.Contains(string(raw), `"status":"passed"`) {
+			n++
+		}
+		return err
+	})
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// On the Start screen a key that is neither y nor a way out writes nothing and
+// starts nothing, and each way out before the run is recorded clears away the
+// lab the plan was made in: ESC, which goes to the question before, Ctrl-C, a
+// termination, the terminal closed, and a yes to a plan that changed while it
+// was shown.
+func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
+	t.Run("ESC, after keys that mean nothing", func(t *testing.T) {
+		w := newExperimentWorld(t)
+		s := w.start(t, 80, 40)
+		s.toStart()
+		if labs, runs := w.labs(t); len(labs) != 1 || len(runs) != 0 {
+			t.Fatalf("the Start screen stands on the labs %v and the runs %v; want one lab and no run", labs, runs)
+		}
+		before := len(s.pty.Output())
+		s.presses("n", "x", " ", typeEnter, typeUp, typeDown, "\t", "1")
+		if out := s.pty.Output(); len(out) != before {
+			t.Errorf("a key with no meaning wrote %q", out[before:])
+		}
+		if _, runs := w.labs(t); len(runs) != 0 {
+			t.Errorf("a key that is not y recorded %v", runs)
+		}
+		s.presses(typeEsc)
+		s.asks(asksTime)
+		w.nothingLeft(t, 1)
+		s.presses(typeCtrlC)
+		s.exitsWith(130)
+	})
+	t.Run("Ctrl-C", func(t *testing.T) {
+		w := newExperimentWorld(t)
+		s := w.start(t, 80, 40)
+		s.toStart()
+		s.presses(typeCtrlC)
+		s.exitsWith(130)
+		if out := s.pty.Output(); !strings.Contains(out, "interrupted; nothing was started") {
+			t.Errorf("the interrupt does not say so: %q", out[s.at:])
+		}
+		w.nothingLeft(t, 1)
+	})
+	t.Run("a termination", func(t *testing.T) {
+		w := newExperimentWorld(t)
+		s := w.start(t, 80, 40)
+		s.toStart()
+		s.signalled(syscall.SIGTERM)
+		s.exitsWith(128 + int(syscall.SIGTERM))
+		w.nothingLeft(t, 1)
+	})
+	t.Run("the terminal closed", func(t *testing.T) {
+		w := newExperimentWorld(t)
+		s := w.start(t, 80, 40)
+		s.toStart()
+		s.closed()
+		w.nothingLeft(t, 1)
+	})
+	t.Run("a yes to a plan that changed", func(t *testing.T) {
+		w := newExperimentWorld(t)
+		s := w.start(t, 80, 40)
+		s.toStart()
+		w.configure(t, strings.Replace(experimentConfig, `"amount":25`, `"amount":250`, 1))
+		s.presses("y")
+		s.exitsWith(2)
+		if out := s.pty.Output()[s.at:]; !strings.Contains(out, "experiment/not-started") || !strings.Contains(out, "nothing was started") {
+			t.Errorf("the refusal does not say nothing was started: %q", out)
+		}
+		w.nothingLeft(t, 1)
+	})
+}
+
+// Ctrl-C at any question ends with exit 130 and nothing started; ESC at the
+// first, with exit 0.
+func TestLeavingAQuestionStartsNothing(t *testing.T) {
+	w := newExperimentWorld(t)
+	questions := []struct{ title, answer string }{
+		{asksBuild, typeEnter}, {asksPick, typeEnter}, {asksWork, " " + typeEnter}, {asksBuilders, " " + typeDown + " " + typeEnter},
+		{asksTries, typeEnter}, {asksTime, typeEnter},
+	}
+	for n, last := range questions {
+		s := w.start(t, 80, 40)
+		for _, q := range questions[:n] {
+			s.asks(q.title)
+			for _, k := range regexp.MustCompile(`\x1b\[.|.|\r`).FindAllString(q.answer, -1) {
+				s.presses(k)
+			}
+		}
+		s.asks(last.title)
+		s.presses(typeCtrlC)
+		s.exitsWith(130)
+		if out := s.pty.Output(); !strings.Contains(out, "interrupted; nothing was started") {
+			t.Errorf("Ctrl-C at %q does not say so: %q", last.title, out[s.at:])
+		}
+	}
+	s := w.start(t, 80, 40)
+	s.asks(asksBuild)
+	s.presses(typeEsc)
+	s.exitsWith(0)
+	if rows := s.screen().Rows(); !slices.Equal(rows, []string{"  nothing was started"}) {
+		t.Errorf("ESC at the first question leaves %q", rows)
+	}
+	w.nothingLeft(t, 0)
+}
+
+// gone waits for a process to end.
+func gone(t *testing.T, pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("the process %d the run started is still alive", pid)
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			return
+		}
+	}
+}
+
+// Ctrl-C, a termination and a closed terminal in the middle of a try each end
+// the try's runner and the runner's own child, and keep the try that had
+// ended, with what is kept said where there is still a terminal.
+func TestStoppingARunKeepsItsFinishedTries(t *testing.T) {
+	for name, stop := range map[string]func(*testing.T, *experimentSession){
+		"Ctrl-C":              func(t *testing.T, s *experimentSession) { s.pty.Type(t, typeCtrlC) },
+		"a termination":       func(_ *testing.T, s *experimentSession) { s.signalled(syscall.SIGTERM) },
+		"the terminal closed": func(_ *testing.T, s *experimentSession) { s.closed() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newExperimentWorld(t)
+			w.holdAfter(t, 1)
+			s := w.start(t, 80, 40)
+			s.toStart()
+			s.presses("y")
+			var pids []int
+			for deadline := time.Now().Add(experimentWait); len(pids) != 2; time.Sleep(20 * time.Millisecond) {
+				raw, _ := os.ReadFile(filepath.Join(w.bin, "pids"))
+				for _, f := range strings.Fields(string(raw)) {
+					n, err := strconv.Atoi(f)
+					if err != nil {
+						t.Fatal(err)
+					}
+					pids = append(pids, n)
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("the second try never began; the terminal shows:\n%q", s.pty.Output())
+				}
+			}
+			stop(t, s)
+			if name != "the terminal closed" {
+				s.exitsWith(130)
+				if out := s.pty.Output(); !strings.Contains(out, "stopped; 1 of 2 tries are kept") || strings.Contains(out, "Finished") {
+					t.Errorf("the stop does not say what is kept: %q", out[s.at:])
+				}
+			}
+			for _, pid := range pids {
+				gone(t, pid)
+			}
+			_, runs := w.labs(t)
+			if len(runs) != 1 {
+				t.Fatalf("the runs are %v; want the one that was stopped", runs)
+			}
+			if got := trialsPassed(t, runs[0]); got != 1 {
+				t.Errorf("%d finished tries are kept, want 1", got)
+			}
+		})
+	}
+}
+
+// A run one of whose tries never ran ends in Failed, with exit 0: here the
+// local model's server gives no answer.
+func TestARunWithATryThatNeverRanEndsInFailed(t *testing.T) {
+	w := newExperimentWorld(t)
+	s := w.start(t, 80, 40)
+	s.toStartWith(" ", typeDown, " ")
+	s.presses("y")
+	s.exitsWith(0)
+	s.pictured("failed-80")
+	if rows := strings.Join(s.screen().Rows(), "\n"); !strings.Contains(rows, "✗ Failed") || strings.Contains(rows, "Finished") {
+		t.Errorf("the end is\n%s\nwant Failed", rows)
+	}
+}
+
+// An item's title that holds an escape sequence reaches the terminal masked,
+// on the Work screen and on every one after it.
+func TestAnItemsTitleIsDrawnMasked(t *testing.T) {
+	w := newExperimentWorld(t)
+	w.intent(t, "2612010000000001", "Red \x1b[31mherring", "internal/core/one")
+	w.commit(t, "a title from elsewhere")
+	s := w.start(t, 80, 40)
+	s.toStart()
+	out := s.pty.Output()
+	if strings.Contains(out, "\x1b[31mherring") {
+		t.Error("the title's escape sequence reaches the terminal")
+	}
+	s.screen() // fails the test on an escape the drawing does not make
+	if !strings.Contains(out, "Red ?[31mherring") {
+		t.Errorf("the masked title is not on the Work screen: %q", out)
+	}
+	s.presses(typeCtrlC)
+	s.exitsWith(130)
+}

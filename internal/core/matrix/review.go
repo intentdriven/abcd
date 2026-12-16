@@ -697,6 +697,10 @@ func (r redactor) redact(s string) (string, int) {
 // names the subcommand and how it failed, never git's own words, which can
 // name a path on this machine.
 func reviewGit(parent context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	dir, err := gitutil.RefuseHeldLane(dir, args)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(parent, reviewGitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
@@ -705,7 +709,7 @@ func reviewGit(parent context.Context, dir string, limit int, args ...string) ([
 	procgroup.Bound(cmd, time.Second)
 	out := &boundedBuffer{limit: limit}
 	cmd.Stdout = out
-	err := cmd.Run()
+	err = cmd.Run()
 	switch {
 	case parent.Err() != nil:
 		return nil, fmt.Errorf("the review's deadline passed while git %s ran", args[0])

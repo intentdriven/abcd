@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -106,7 +107,7 @@ func experimentMachine(t *testing.T) *gittest.Repo {
 }
 
 const experimentDecl = `{"schema_version":1,"name":"two tries","tasks":[{"id":"feature-a","kind":"code","intent":"itd-2610161733316518"}],` +
-	`"builders":[{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"}],"repeats":{"pilot":3,"max":3},"concurrency":1,` +
+	`"builders":[{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model","cost_per_copy":{"amount":0.05,"unit":"usd"}}],"repeats":{"pilot":3,"max":3},"concurrency":1,` +
 	`"judging":{"guests_may_judge":false},"experiment":{"limit_minutes":60,"metrics":[]}}`
 
 // Nothing but an experiment's own lab takes a declaration with an experiment
@@ -155,6 +156,38 @@ func TestAnExperimentBlockIsTakenByAnExperimentsLabAlone(t *testing.T) {
 	}
 	if _, _, err := PlanExperiment(r.Root(), hand.Pin, []byte(strings.Replace(experimentDecl, "vendor/model", "vendor/unknown", 1)), 16); err == nil {
 		t.Error("a model this machine does not list is planned")
+	}
+}
+
+// A model that spends and has no price is refused an experiment, before its lab
+// is minted and in it, and a plan of the person's own lab still takes it.
+func TestOnlyAnExperimentIsRefusedAModelWithNoPrice(t *testing.T) {
+	unpriced := strings.Replace(experimentDecl, `,"cost_per_copy":{"amount":0.05,"unit":"usd"}`, "", 1)
+	// A repository for each lab, since a second lab of one second is refused.
+	minted := func(f func(string, string, string) (lab.Minted, error)) (*gittest.Repo, lab.Minted) {
+		r := experimentMachine(t)
+		m, err := f(r.Root(), "how do two models compare?", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lab.Preflight(r.Root(), m.ID); err != nil {
+			t.Fatal(err)
+		}
+		return r, m
+	}
+	r, own := minted(lab.MintExperiment)
+	_, _, before := PlanExperiment(r.Root(), own.Pin, []byte(unpriced), 16)
+	_, _, in := PlanExperimentIn(r.Root(), own.ID, []byte(unpriced), 16)
+	for name, err := range map[string]error{"before its lab": before, "in its lab": in} {
+		if err == nil || !strings.Contains(err.Error(), CostPerCopyKey) || !strings.Contains(err.Error(), "openrouter/vendor/model") {
+			t.Errorf("an experiment with no price, %s = %v; want it refused naming %s and the model", name, err, CostPerCopyKey)
+		}
+	}
+	r, hand := minted(lab.Mint)
+	plain := strings.Replace(unpriced, `,"experiment":{"limit_minutes":60,"metrics":[]}`, "", 1)
+	p, _, err := PlanForLab(r.Root(), hand.ID, []byte(plain), 16)
+	if err != nil || len(p.Cost) != 1 || p.Cost[0].Expected != nil {
+		t.Errorf("the lab's own plan with no price = %+v, %v; want it planned with its cost not estimated", p.Cost, err)
 	}
 }
 
@@ -236,5 +269,83 @@ func TestAPlainWordCarriesNothingHidden(t *testing.T) {
 		if PlainWord(w) {
 			t.Errorf("a word that is %s is plain", name)
 		}
+	}
+}
+
+// An experiment that spends where abcd could not count it is refused before any
+// lab is made: a builder or a reviewer with no price, and one with no cap. The
+// lab's own plan keeps its rule: it names a cap, and a price is the person's to
+// leave out.
+func TestAnExperimentWithAnUnpricedOrUncappedCellIsRefused(t *testing.T) {
+	r := experimentMachine(t)
+	m, err := lab.Mint(r.Root(), "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lab.Preflight(r.Root(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	config := func(cap string) {
+		writeMachineConfig(t, os.Getenv("HOME"), `{"oracle":{"api":{"anthropic":{"base_url":"https://api.anthropic.com/v1","key":"anthropic","models":["claude-opus-5-5"]},`+
+			`"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"],`+
+			`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}}}},`+
+			`"runner":{"opencode":{"model":"openrouter/vendor/model"},"claude":{}}`+cap+`}`)
+	}
+	config(`,"matrix":{"spend_cap":{"amount":25,"unit":"usd"}}`)
+	const price = `,"cost_per_copy":{"amount":0.05,"unit":"usd"}`
+	unpriced := strings.Replace(experimentDecl, price, "", 1)
+	reviewed := strings.Replace(experimentDecl, `"repeats"`, `"reviewers":[{"id":"rev","route":"reviewer=runner:claude@anthropic/claude-opus-5-5"}],"repeats"`, 1)
+	for cell, decl := range map[string]string{"or-cheap": unpriced, "rev": reviewed} {
+		if _, _, err := PlanExperiment(r.Root(), m.Pin, []byte(decl), 16); err == nil || !strings.Contains(err.Error(), cell) || !strings.Contains(err.Error(), "cost_per_copy") {
+			t.Errorf("an experiment whose %s names no price = %v; want it refused, naming both", cell, err)
+		}
+	}
+	priced := strings.Replace(reviewed, `opus-5-5"}]`, `opus-5-5"`+price+`}]`, 1)
+	if _, _, err := PlanExperiment(r.Root(), m.Pin, []byte(priced), 16); err != nil {
+		t.Errorf("an experiment whose every cell names a price = %v", err)
+	}
+	const block = `,"experiment":{"limit_minutes":60,"metrics":[]}`
+	if _, _, err := PlanForLab(r.Root(), m.ID, []byte(strings.Replace(unpriced, block, "", 1)), 16); err != nil {
+		t.Errorf("the lab's own plan of an unpriced cell = %v; want it planned as before", err)
+	}
+	config("")
+	if _, _, err := PlanExperiment(r.Root(), m.Pin, []byte(experimentDecl), 16); err == nil || !strings.Contains(err.Error(), "cap") {
+		t.Errorf("an experiment with no spending cap = %v; want it refused", err)
+	}
+}
+
+// A model whose harness neither reports a cost nor takes a limit could not be
+// held to the spending cap: a screen greys it with that reason, in the words the
+// start refuses it in, and a local one, which spends nothing, stays.
+func TestAModelNoCapCanHoldIsNotOffered(t *testing.T) {
+	const pinned = `{"runtime":"ollama","runtime_version":"0.14.2","weights_sha256":"sha256:06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",` +
+		`"quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}`
+	old := costReportOf
+	costReportOf = func(string) runner.CostReport { return "" }
+	t.Cleanup(func() { costReportOf = old })
+	r := experimentMachine(t)
+	home := os.Getenv("HOME")
+	writeMachineConfig(t, home, `{"oracle":{"api":{"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"],`+
+		`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}},`+
+		`"local":{"base_url":"http://127.0.0.1:11535/v1","models":["a"],"pins":{"a":`+pinned+`}}}},"runner":{"opencode":{}},`+
+		`"matrix":{"spend_cap":{"amount":25,"unit":"usd"},"cost_per_copy":{"openrouter/vendor/model":{"amount":0.05,"unit":"usd"}}}}`)
+	offers, _, err := ModelOffers(t.Context(), r.Root(), 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const why = `it spends money on the runner "opencode", which reports no cost and takes no limit, so an experiment could not hold it to the spending cap`
+	for _, m := range offers {
+		switch {
+		case m.Model == "local/a" && m.Builder.Runner == "":
+			t.Errorf("the local model is refused: %s", m.Builder.Reason)
+		case m.Model == "openrouter/vendor/model" && (m.Builder.Runner != "" || m.Builder.Reason != why):
+			t.Errorf("the model no cap can hold = %+v; want it refused, %q", m.Builder, why)
+		}
+	}
+	if len(offers) != 2 {
+		t.Errorf("%d models are listed; want both", len(offers))
+	}
+	if _, _, err := PlanExperiment(r.Root(), "", []byte(experimentDecl), 16); err == nil || !strings.HasSuffix(err.Error(), why) {
+		t.Errorf("an experiment with it = %v; want it refused for %q", err, why)
 	}
 }

@@ -156,7 +156,7 @@ type Task struct {
 // CostPerCopy is the person's own expected cost of one copy on a metered cell
 // (decision 36): the plan reckons the expected cost from it, and never fetches
 // a price before consent (decision 12). MinutesPerCopy is the person's own
-// estimate of one copy's time (decision 35): with one on every cell the plan
+// estimate of one copy's time, a reviewer's of one answer (decision 35): with one on every cell the plan
 // shows a bound before the pilot; otherwise the time is known after it.
 type Cell struct {
 	ID             string          `json:"id"`
@@ -323,11 +323,26 @@ func (r Repeats) validate() error {
 	return nil
 }
 
+// issueRe is an issue's record id.
+var issueRe = regexp.MustCompile(`^iss-[0-9]{1,20}$`)
+
+// TakesWork is the lab's answer to whether a code task may be the record id
+// names: nil for an intent, and the reason for anything else.
+func TakesWork(id string) error {
+	switch {
+	case intentRe.MatchString(id):
+		return nil
+	case issueRe.MatchString(id):
+		return errors.New("the lab takes no issue as a task yet")
+	}
+	return errors.New("it is no record the lab builds")
+}
+
 func (t Task) validate() error {
 	switch t.Kind {
 	case KindCode:
-		if !intentRe.MatchString(t.Intent) {
-			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q", clip(t.Intent))
+		if err := TakesWork(t.Intent); err != nil {
+			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q: %w", clip(t.Intent), err)
 		}
 		if err := t.validateHiddenTests(); err != nil {
 			return err
@@ -491,8 +506,9 @@ func (d Declaration) judgesConfined() error {
 			return fmt.Errorf("cell %s: %w", c.ID, declaredRoute(c.Route, err))
 		}
 		if r := routes[0].Runner; !confinedRunners[r] {
-			return fmt.Errorf("the %s cell %s runs on the runner %s, which cannot be confined to the judge's folder: a judge cell runs only on a runner whose tool grants abcd can rely on (claude)",
-				c.role, c.ID, clip(r))
+			return plainRefusal{fmt.Errorf("the %s cell %s runs on the runner %s, which cannot be confined to the judge's folder: a judge cell runs only on a runner whose tool grants abcd can rely on (claude)",
+				c.role, c.ID, clip(r)),
+				fmt.Sprintf("cell %s: a %s runs in the claude runner alone, and not in %s, which cannot be confined to what it is handed", c.ID, c.role, clip(r))}
 		}
 	}
 	return nil
@@ -527,7 +543,41 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	if !api.IsOpenRouter(provider) && !api.IsLocal(provider) && !pinned && !local {
 		return nil
 	}
-	return fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: %s", c.role, c.ID, clip(fr.Model), takes)
+	return plainRefusal{fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: %s", c.role, c.ID, clip(fr.Model), takes),
+		fmt.Sprintf("a %s runs in the %s runner, which takes no model that is local, on OpenRouter or pinned; "+
+			"choose one from a provider block whose base_url is https://api.anthropic.com/v1", c.role, fr.Runner)}
+}
+
+// plainRefusal is a refusal with the words an experiment shows in its place:
+// the whole text names the route, the cell's role in the lab and what a
+// declaration may write, which a person who picked a model from a list never
+// wrote.
+type plainRefusal struct {
+	error
+	plain string
+}
+
+// plainly is err as an experiment shows it: a plainRefusal's own words, with
+// what was written before the refusal kept, and any other error as it stands.
+func plainly(err error) error {
+	var p plainRefusal
+	if !errors.As(err, &p) {
+		return err
+	}
+	return errors.New(strings.Replace(err.Error(), p.Error(), p.plain, 1))
+}
+
+// plainRoute is the runner configuration's refusal of fr's route, err, in an
+// experiment's words.
+func plainRoute(fr oracle.FlagRoute, api *oracle.APIConfig, err error) string {
+	provider, _, _ := strings.Cut(fr.Model, "/")
+	if p, ok := api.Provider(provider); ok && p.Kind() != oracle.KindOpenAI {
+		return fmt.Sprintf("the provider %s uses the %s API, which no runner can call; choose a model from a provider block that does not set api", provider, p.Kind())
+	}
+	if _, says, ok := strings.Cut(err.Error(), "--route "+oracle.RoutePosition(0)+" "); ok {
+		return "the route " + says
+	}
+	return err.Error()
 }
 
 // judgeOnBuilder is the refusal of a judge named as a builder cell.
@@ -660,12 +710,18 @@ func (t Task) validateHiddenTests() error {
 		strings.IndexFunc(p, unicode.IsControl) >= 0 || termsafe.Sanitize(p) != p {
 		return fmt.Errorf("hidden_tests %q is not an absolute, clean path to a folder, at most %d bytes of plain text", clip(p), maxHiddenPathBytes)
 	}
-	if len(t.TestCommand) > maxCommandWords {
-		return fmt.Errorf("test_command has %d words; at most %d", len(t.TestCommand), maxCommandWords)
+	return commandWords("test_command", t.TestCommand)
+}
+
+// commandWords holds a command, called field in its refusal, to bounded plain
+// words.
+func commandWords(field string, words []string) error {
+	if len(words) > maxCommandWords {
+		return fmt.Errorf("%s has %d words; at most %d", field, len(words), maxCommandWords)
 	}
-	for i, w := range t.TestCommand {
+	for i, w := range words {
 		if !PlainWord(w) {
-			return fmt.Errorf("test_command word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", i+1, maxCommandWord)
+			return fmt.Errorf("%s word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", field, i+1, maxCommandWord)
 		}
 	}
 	return nil

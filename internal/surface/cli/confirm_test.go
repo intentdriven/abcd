@@ -160,6 +160,10 @@ func confirmSites() []confirmSite {
 				yes, _ := terminalConfirm(ttyCommand(tty, false), "Replace it?")
 				return yes
 			}},
+		{name: "an experiment's plan", prompt: "y start", early: early, no: "\x1b", yes: []string{"y"},
+			ask: func(_ *testing.T, tty *ptytest.Pty) bool {
+				return ask.Terminal{In: tty.Terminal, Out: tty.Terminal, Getenv: os.Getenv}.PutPlan("Start the experiment?", []ask.PlanRow{{Label: "Tries", Value: "24"}}, "start") == nil
+			}},
 	}
 }
 

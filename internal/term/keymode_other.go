@@ -12,12 +12,12 @@ type termAttrs struct{}
 // be read: the caller draws without the key mode, as it does off a terminal.
 var errNoKeyMode = errors.New("key mode is not available on this platform")
 
-func getAttrs(int) (termAttrs, error)        { return termAttrs{}, errNoKeyMode }
-func setAttrs(int, termAttrs) error          { return errNoKeyMode }
-func foregroundGroup(int) (int, error)       { return 0, errNoKeyMode }
-func keyAttrs(a termAttrs, _ bool) termAttrs { return a }
-func sessionOf(int) (int, error)             { return 0, errNoKeyMode }
-func flushInput(int) error                   { return errNoKeyMode }
+func getAttrs(int) (termAttrs, error)             { return termAttrs{}, errNoKeyMode }
+func setAttrs(int, termAttrs) error               { return errNoKeyMode }
+func foregroundGroup(int) (int, error)            { return 0, errNoKeyMode }
+func keyAttrs(a termAttrs, _ KeyOption) termAttrs { return a }
+func sessionOf(int) (int, error)                  { return 0, errNoKeyMode }
+func flushInput(int) error                        { return errNoKeyMode }
 
 // stopSelf is never reached here: sessionOf's refusal makes every stop read
 // as discarded (stopDiscarded), so nothing stops.

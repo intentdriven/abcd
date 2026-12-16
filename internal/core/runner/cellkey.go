@@ -5,10 +5,10 @@ package runner
 // other (dcn-2612161057230220).
 //
 // The key is the credential the block names, resolved by that name as for
-// abcd's own calls. Where the store holds none, it is the value the person's
-// shell holds of the one variable that key would arrive in, and nothing else
-// of the shell's. Either way it is handed over in one variable, and the launch
-// ledger is told its name and never its value.
+// abcd's own calls. Where the store holds none, the person's shell gives one
+// thing alone: a vendor's own key, for a block at that vendor's own address.
+// Either way it is handed over in one variable, and the launch ledger is told
+// its name and never its value.
 //
 // The claude harness calls Anthropic's own address, so there the block must
 // sit at it, and it takes a key, a sign-in or an address its settings name over
@@ -17,9 +17,12 @@ package runner
 // opencode is told the block's address in the run's own file, as it is for a
 // server on this machine, and the package that calls it, and is then asked,
 // before it holds the key, what its settings for the block come to: a file it
-// reads after abcd's could change either. Its answer is its whole
-// configuration, the person's own keys included, of which abcd reads those two
-// settings and keeps nothing.
+// reads before or after abcd's could change them, or add a header, or a model's
+// own address. They must be the block abcd wrote, whole, the key reading empty.
+// Asked by hand on 2026-12-16 about 25 provider names, opencode 1.18.31 added
+// nothing to a block of its own accord, so nothing more is let pass. Its answer
+// is its whole configuration, the person's own keys included, of which abcd
+// reads that block alone and keeps nothing.
 //
 // That is what opencode was told, and not where the key goes. Where it goes was
 // watched by hand on 2026-12-16: opencode 1.18.31 with a made-up key, under 34
@@ -30,21 +33,28 @@ package runner
 // have sent them was not seen, and neither was any other name or version.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // claudeKeyVar is the variable the claude harness reads its key from,
@@ -66,10 +76,12 @@ var vendorHosts = map[string]string{
 }
 
 // compatiblePackage is the package opencode calls a block through: the one for
-// any OpenAI-compatible address, which a block is, and which sends to the
-// block's base URL alone. A provider opencode knows by name has a package of its
-// own that may build an address from other settings, so that package is named
-// only for the four in ownPackage, whose routes need it.
+// any OpenAI-compatible address, which a block is. In the hand run above, every
+// name tried through it sent the key to the block's base URL, but xai, whose
+// calls failed through it and reached that address through its own package. A
+// provider opencode knows by name has a package of its own that may build an
+// address from other settings, so that one is named only for the four in
+// ownPackage, whose routes need it.
 const compatiblePackage = "@ai-sdk/openai-compatible"
 
 var ownPackage = map[string]string{
@@ -79,8 +91,12 @@ var ownPackage = map[string]string{
 	"xai":        "@ai-sdk/xai",
 }
 
-// signsInItself are the names opencode has code for that signs in, or calls an
-// address, of its own whatever the block and its package say.
+// signsInItself are the names found, by hand, to sign in or to call an address
+// of their own whatever the block says. gitlab sent the key to the block's
+// address and called gitlab.com as well; google-vertex-anthropic asked for a
+// Google sign-in; and google-vertex, read in opencode's source and not watched,
+// puts a Google token in the key's place where a project is set. They are the
+// ones seen in 1.18.31, not every one there may be.
 var signsInItself = map[string]bool{"gitlab": true, "google-vertex": true, "google-vertex-anthropic": true}
 
 // shellKey is what the ledger calls a key from the person's shell whose
@@ -119,9 +135,11 @@ func (k *handedKey) carry(env []string) []string {
 // opencode is started with none where neither the store nor the shell holds
 // one, since it may hold a sign-in of its own in the person's home, and a
 // server on this machine whose block names none needs none. The claude harness
-// in print mode has no other sign-in, so there it is refused. Nor is the shell's
-// value taken for a block that names no key, but a vendor's own at its own
-// address: nothing says any other is meant for that block.
+// in print mode has no other sign-in, so there it is refused. The shell's value
+// is taken for a vendor's own variable at that vendor's own address alone:
+// nothing says any other is meant for the block, whatever it is called after.
+// Where the block names a key, so that one was meant, the cell is refused with
+// the way to store it; where it names none, opencode is started with none.
 func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
 	claude := rc.Name == Claude
 	provider, _, _ := strings.Cut(rc.Model, "/")
@@ -180,10 +198,15 @@ func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
 			return nil, nil
 		}
 		host := vendorHosts[k.env]
-		if p.Key == "" && host == "" {
-			return nil, nil
+		if host == "" {
+			if p.Key == "" {
+				return nil, nil
+			}
+			return refuse("the store holds no key named %s, and your shell's %s is not taken in its place, since nothing says it is this block's; "+
+				"store the key with `%s`, or keep it in that variable and store a pointer to it with `%s --home external --env %s`",
+				p.Key, k.env, credential.Walkthrough(p.Key), credential.Walkthrough(p.Key), k.env)
 		}
-		if host != "" && !atHost(p.BaseURL, host) {
+		if !atHost(p.BaseURL, host) {
 			return refuse("the store holds no key for it, and your shell's %s is a key for %s, which is not handed to another address; %s", k.env, host, storeOne)
 		}
 		if err := credential.CheckValue(value); err != nil {
@@ -250,14 +273,77 @@ func settingsFile(path string) ([]byte, error) {
 	return fsutil.ReadGuarded(path, maxSettingsBytes)
 }
 
-// claudeManagedDir is where an organisation's settings for claude sit, which no
-// flag leaves out: managed-settings.json and the parts beside it.
-var claudeManagedDir = func() string {
+// claudeManagedDir is where an organisation's settings files for claude sit,
+// which no flag leaves out: managed-settings.json and the parts beside it. And
+// claudeManagedPrefs is where macOS keeps what a device-management profile gives
+// an application, "" on a system that has none.
+var claudeManagedDir, claudeManagedPrefs = func() (string, string) {
 	if runtime.GOOS == "darwin" {
-		return "/Library/Application Support/ClaudeCode"
+		return "/Library/Application Support/ClaudeCode", "/Library/Managed Preferences"
 	}
-	return "/etc/claude-code"
+	return "/etc/claude-code", ""
 }()
+
+// claudePrefsFile is the property list macOS keeps claude's managed preferences
+// in, and plutilTool the system's reader of one, by absolute path.
+const (
+	claudePrefsFile = "com.anthropic.claudecode.plist"
+	plutilTool      = "/usr/bin/plutil"
+	plutilTimeout   = 10 * time.Second
+)
+
+// claudeSettings is one place claude reads settings from, and whether an
+// organisation put them there.
+type claudeSettings struct {
+	path    string
+	managed bool
+}
+
+// read is the settings as JSON, fs.ErrNotExist where there are none.
+func (s claudeSettings) read() ([]byte, error) {
+	raw, err := settingsFile(s.path)
+	if err != nil || filepath.Ext(s.path) != ".plist" {
+		return raw, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), plutilTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, plutilTool, "-convert", "json", "-o", "-", "-")
+	cmd.Env, cmd.Stdin = []string{}, bytes.NewReader(raw)
+	return cmd.Output()
+}
+
+// shown is the settings' path as a refusal names it: its home folder as ~, and
+// the folder macOS keeps one person's managed preferences in, which is named for
+// the account's login, as <you>.
+func (s claudeSettings) shown() string {
+	if claudeManagedPrefs != "" && filepath.Dir(filepath.Dir(s.path)) == claudeManagedPrefs {
+		return filepath.Join(claudeManagedPrefs, "<you>", filepath.Base(s.path))
+	}
+	return fsutil.RedactHome(s.path)
+}
+
+// claudeSettingsRead is every place on this machine claude's own documentation
+// says a cell's harness takes settings from (code.claude.com, read 2026-12-16):
+// the person's file; the copy claude keeps of what an organisation's server last
+// sent it; the organisation's file and its parts; and, on macOS, a device
+// profile's, for everybody and for this person. What a server sends as the
+// harness starts, when that is not the copy kept, cannot be read before it does.
+func claudeSettingsRead() []claudeSettings {
+	own := filepath.Join(os.Getenv("HOME"), ".claude")
+	places := []claudeSettings{{filepath.Join(own, "settings.json"), false}, {filepath.Join(own, "remote-settings.json"), true},
+		{filepath.Join(claudeManagedDir, "managed-settings.json"), true}}
+	parts, _ := filepath.Glob(filepath.Join(claudeManagedDir, "managed-settings.d", "*.json"))
+	for _, part := range parts {
+		places = append(places, claudeSettings{part, true})
+	}
+	if claudeManagedPrefs != "" {
+		places = append(places, claudeSettings{filepath.Join(claudeManagedPrefs, claudePrefsFile), true})
+		if me, err := user.Current(); err == nil && me.Username != "" {
+			places = append(places, claudeSettings{filepath.Join(claudeManagedPrefs, me.Username, claudePrefsFile), true})
+		}
+	}
+	return places
+}
 
 // claudeOwnSignIns are the variables, beside its key and its address, that have
 // the harness sign in some other way than with the key it is started with, and
@@ -274,23 +360,29 @@ var (
 // ledger does not name, or send its own elsewhere. It is started without the
 // working tree's settings (userSettingsOnly).
 func claudeOwnSignIn() error {
-	parts, _ := filepath.Glob(filepath.Join(claudeManagedDir, "managed-settings.d", "*.json"))
-	files := append([]string{filepath.Join(os.Getenv("HOME"), ".claude", "settings.json"), filepath.Join(claudeManagedDir, "managed-settings.json")}, parts...)
-	for _, path := range files {
-		raw, err := settingsFile(path)
+	for _, place := range claudeSettingsRead() {
+		path := place.shown()
+		raw, err := place.read()
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		var settings struct {
 			Env       map[string]any `json:"env"`
 			KeyHelper any            `json:"apiKeyHelper"`
+			// Policy is a program whose output claude takes as an
+			// organisation's settings in place of these.
+			Policy any `json:"policyHelper"`
 		}
 		if err != nil || json.Unmarshal(raw, &settings) != nil {
-			return fmt.Errorf("%s cannot be read, so whether it gives claude another key or address is not known", fsutil.RedactHome(path))
+			return fmt.Errorf("%s cannot be read, so whether it gives claude another key or address is not known", path)
+		}
+		if place.managed && settings.Policy != nil {
+			return fmt.Errorf("%s sets policyHelper, a program that works out your organisation's settings as claude starts, "+
+				"so whether they give claude another key or address is not known; run the cell on a machine without it", path)
 		}
 		if name := ownSignIn(settings.Env, settings.KeyHelper); name != "" {
 			return fmt.Errorf("%s sets %s, which claude takes over the key a cell is handed and the address that key is for (%s); take it out for the run",
-				fsutil.RedactHome(path), name, claudeHost)
+				path, name, claudeHost)
 		}
 	}
 	return nil
@@ -349,8 +441,8 @@ func openCodeSignIn(provider string) error {
 
 // block is the sealed configuration's provider block for model under the key:
 // the package that calls it, the block's own address, the key by its variable's
-// name and never its value,
-// and the model's entry, with pin's routing where the machine pins it. Without
+// name and never its value, empty where it has none, and the model's entry, with
+// pin's routing where the machine pins it. Without
 // the name a provider opencode does not know would be sent no key, and one
 // whose key the person keeps in opencode itself would be sent that one.
 func (k *handedKey) block(model string, pin *oracle.Pin) map[string]any {
@@ -368,13 +460,18 @@ func (k *handedKey) block(model string, pin *oracle.Pin) map[string]any {
 	if pin != nil {
 		entry["options"] = map[string]any{"provider": pin.Routing()}
 	}
-	return map[string]any{k.provider: block{NPM: k.pkg, Options: options{BaseURL: k.base, APIKey: "{env:" + k.env + "}"}, Models: map[string]map[string]any{name: entry}}}
+	key := ""
+	if k.env != "" {
+		key = "{env:" + k.env + "}"
+	}
+	return map[string]any{k.provider: block{NPM: k.pkg, Options: options{BaseURL: k.base, APIKey: key}, Models: map[string]map[string]any{name: entry}}}
 }
 
 // keyAddress asks bin, under seal and without the key, what its settings for the
-// key's provider come to, and refuses unless the address is the block's and the
-// package the one abcd named. Its error is the run's, never the cell's failure,
-// and quotes nothing opencode printed.
+// key's provider come to, and refuses unless they are the block abcd wrote for
+// the run's model, whole, with the key's own setting empty: the variable it
+// names is not there yet. Its error is the run's, never the cell's failure, and
+// of what opencode printed names a member alone.
 func (o *OpenCodeCLI) keyAddress(ctx context.Context, bin string, seal []string, dir string) error {
 	if o.key == nil {
 		return nil
@@ -383,26 +480,93 @@ func (o *OpenCodeCLI) keyAddress(ctx context.Context, bin string, seal []string,
 	if ctx.Err() != nil && err != nil {
 		return err
 	}
-	at, pkg := "", ""
+	at, pkg, member := "", "", ""
 	if err == nil {
 		block := jsonAt(res.stdout, "provider", o.key.provider)
 		_ = json.Unmarshal(jsonAt(block, "options", "baseURL"), &at)
 		_ = json.Unmarshal(jsonAt(block, "npm"), &pkg)
+		bare := *o.key
+		bare.env = ""
+		wrote, err := json.Marshal(bare.block(o.model, o.pin))
+		if err != nil {
+			return fmt.Errorf("runner: the block of provider %s is not written as JSON: %w", o.key.provider, err)
+		}
+		member = changedMember(jsonAt(wrote, o.key.provider), block)
 	}
 	switch {
-	case at == o.key.base && pkg == o.key.pkg:
+	case at == o.key.base && pkg == o.key.pkg && member == "":
 		return nil
 	case at == "":
 		return fmt.Errorf("runner: opencode did not say which address its settings give provider %s (`opencode debug config`), "+
 			"so the key is not handed over and the cell is not started", o.key.provider)
-	case at == o.key.base:
+	case at != o.key.base:
+		return fmt.Errorf("runner: opencode would send provider %s's key to another address than its block's base_url, so the key is not handed over "+
+			"and the cell is not started: a configuration opencode reads after abcd's names that address (~/.opencode/opencode.json or an organisation's); "+
+			"take it out there, or name a block at that address in the route", o.key.provider)
+	case pkg != o.key.pkg:
 		return fmt.Errorf("runner: opencode would call provider %s through another package than the one abcd names, so which address the key would "+
 			"go to is not known, and the cell is not started: a configuration opencode reads after abcd's names that package (npm, in "+
 			"~/.opencode/opencode.json or an organisation's); take it out there", o.key.provider)
 	}
-	return fmt.Errorf("runner: opencode would send provider %s's key to another address than its block's base_url, so the key is not handed over "+
-		"and the cell is not started: a configuration opencode reads after abcd's names that address (~/.opencode/opencode.json or an organisation's); "+
-		"take it out there, or name a block at that address in the route", o.key.provider)
+	return fmt.Errorf("runner: opencode's settings for provider %s are not the ones abcd wrote: %s is not as abcd wrote it, so which address the key "+
+		"would go to, and what would go with it, is not known, and the cell is not started: another configuration opencode reads sets it (your own "+
+		"opencode.json, in ~/.config/opencode or ~/.opencode, or an organisation's); take it out there for the run, or give the block another name",
+		o.key.provider, member)
+}
+
+// maxMember bounds a member's path as a refusal names it.
+const maxMember = 120
+
+// changedMember is the first member, by its path, that got holds otherwise than
+// want does, more and fewer included; "" where the two are the same. It names a
+// member as JSON spells it, in printable characters, and never a value.
+func changedMember(want, got json.RawMessage) string {
+	var w, g any
+	if json.Unmarshal(want, &w) != nil || json.Unmarshal(got, &g) != nil {
+		return "the block"
+	}
+	var differs func(w, g any, at []string) []string
+	differs = func(w, g any, at []string) []string {
+		wm, isMap := w.(map[string]any)
+		gm, both := g.(map[string]any)
+		if !isMap || !both {
+			if reflect.DeepEqual(w, g) {
+				return nil
+			}
+			return at
+		}
+		names := slices.Collect(maps.Keys(wm))
+		for name := range gm {
+			if _, ok := wm[name]; !ok {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		for _, name := range names {
+			here := append(slices.Clone(at), name)
+			wv, wrote := wm[name]
+			gv, holds := gm[name]
+			if !wrote || !holds {
+				return here
+			}
+			if d := differs(wv, gv, here); d != nil {
+				return d
+			}
+		}
+		return nil
+	}
+	at := differs(w, g, []string{})
+	switch {
+	case at == nil:
+		return ""
+	case len(at) == 0:
+		return "the block"
+	}
+	member := termsafe.SanitizeLine(strings.Join(at, "."))
+	if len(member) > maxMember {
+		member = strings.ToValidUTF8(member[:maxMember], "") + "..."
+	}
+	return member
 }
 
 // jsonAt is the value at path in raw, each member by its exact name, since

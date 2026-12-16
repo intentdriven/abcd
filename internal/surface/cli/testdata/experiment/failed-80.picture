@@ -1,0 +1,16 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Builders   2 builders
+  «grey»├─ Tries      1 each
+  «grey»├─ Time       60 min each
+  «grey»└─ Start      y
+
+  «green»✓ «bold»Started   «plain»mx-261216120000-0000
+              «grey»2 tries (~1 h)
+  «red»✗ «bold»Failed    «plain»mx-261216120000-0000
+              «grey»took 1 min
+
+  «bold»Run «cyan»abcd experiment report mx-261216120000-0000

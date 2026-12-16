@@ -23,8 +23,10 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 		Use: "launch <lab-id> <run-id> [<task>/<cell>/<repeat>]",
 		Long: "abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>]\n\n" +
 			"Launch, in the foreground, the copies of a consented run that wait for their\n" +
-			"cell's runner, at most as many at once as the run's declared concurrency; with a\n" +
-			"key, that one copy alone. Each copy's runner is started in its own clone, in the\n" +
+			"cell's runner; with a key, that one copy alone. The copies of the local models\n" +
+			"are made one at a time, and beside them those of each remote provider, one at a\n" +
+			"time for each, the remote ones together at most as many at once as the run's\n" +
+			"declared concurrency. Each copy's runner is started in its own clone, in the\n" +
 			"runners' cell mode, on the blind brief a host cell's copy is made from, with the\n" +
 			"cell's route for this launch alone. Nothing stands in for the runner: one that\n" +
 			"fails, refuses or answers unparsably is the cell's failure, never handed to the\n" +
@@ -38,7 +40,10 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"compliance and written as its trial through the secret screen, as a host copy's\n" +
 			"hand-back is; a made code copy waits for its hidden tests' result, handed back\n" +
 			"with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the\n" +
-			"spending cap's remainder does not cover is left waiting and named. Every launch\n" +
+			"spending cap's remainder does not cover is left waiting and named. Once what the\n" +
+			"copies spend reaches the cap while they run, every metered copy at work is\n" +
+			"ended and recorded as not started, no other is started, and the local models'\n" +
+			"copies go on; the launch says the cap was reached. Every launch\n" +
 			"then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix\n" +
 			"copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or\n" +
 			"left held, and the copies it hands off past the pilot wait for the next launch.\n" +
@@ -59,7 +64,8 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"is killed with its process group, and each copy it was making is left\n" +
 			"interrupted, which is the run's error and never the copy's score; such a copy is\n" +
 			"not launched again. A launch killed outright leaves its copies interrupted too,\n" +
-			"once its run's launch lock is free.\n\n" +
+			"once its run's launch lock is free, and none of their runners at work: each runs\n" +
+			"in a process group that ends once abcd is gone.\n\n" +
 			"Refused, exit 2, with nothing launched: a key that is not one, a copy the run\n" +
 			"did not hand off, a host cell's copy, a refused cell's, one already launched,\n" +
 			"and a cell whose route, source or pin on this machine is not the one the run\n" +
@@ -142,6 +148,9 @@ func renderLaunch(w io.Writer, verb string, res matrix.LaunchResult) {
 		return
 	}
 	fmt.Fprintf(w, "%s %s: %d copies\n", verb, termsafe.Sanitize(res.Run), len(res.Copies))
+	if res.CapReached {
+		fmt.Fprintln(w, "  the spending cap was reached: it ended a copy, or kept one from starting")
+	}
 	for _, c := range res.Copies {
 		status := string(c.Status)
 		if status == "" {

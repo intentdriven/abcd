@@ -58,15 +58,26 @@ type Report struct {
 	// Unreturned is every copy the run handed off, or its pilot asked for
 	// once it began handing copies off, that holds no trial, by task, cell and
 	// where it stands. None of them is in any rate.
-	Unreturned   []UnreturnedCopies `json:"unreturned"`
-	Limitations  []string           `json:"limitations"`
-	Improvements []string           `json:"improvements"`
+	Unreturned []UnreturnedCopies `json:"unreturned"`
+	// CutShort is every copy something apart from its model ended once the
+	// model had begun, by task, cell and reason. None is in any rate, and its
+	// cell is unranked on that task (cutshort.go).
+	CutShort []CutShortCopies `json:"cut_short"`
+	// Flagged is every copy that edited a test, or something the repository's
+	// own check rests on, by task, cell and files; each is counted as it would
+	// be without the flag (flagged.go).
+	Flagged      []FlaggedCopies `json:"flagged"`
+	Limitations  []string        `json:"limitations"`
+	Improvements []string        `json:"improvements"`
 }
 
 // CodeReport is a code task's rows.
 type CodeReport struct {
-	Task        string          `json:"task"`
-	Intent      string          `json:"intent"`
+	Task   string `json:"task"`
+	Intent string `json:"intent"`
+	// Check is which kind of check scored the task's copies, or is to; ""
+	// where the run names none and holds no result of any.
+	Check       ScoreCheck      `json:"check"`
 	Cells       []CodeCell      `json:"cells"`
 	Comparisons []Comparison    `json:"comparisons"`
 	Reviewers   []ReviewerScore `json:"reviewers"`
@@ -95,8 +106,8 @@ type CodeCell struct {
 	// NotHandedBack, AwaitingRunner, Launched, Refused and NeverHandedOff
 	// count the copies with no trial, by where they stand; none is in any
 	// rate. Launched counts a runner cell's copies whose launch began and
-	// wrote no trial: at work, stopped, or made and awaiting their hidden
-	// tests' result.
+	// wrote no trial: at work, stopped, or made and awaiting the result of
+	// their task's check.
 	NotHandedBack  int         `json:"not_handed_back"`
 	AwaitingRunner int         `json:"awaiting_runner"`
 	Launched       int         `json:"launched"`
@@ -125,8 +136,8 @@ const (
 	// UnreturnedInterrupted: a runner cell's copy whose launch was stopped
 	// before the copy was made; it is not launched again.
 	UnreturnedInterrupted UnreturnedState = "interrupted"
-	// UnreturnedAwaitingScore: a code copy its runner made, waiting for its
-	// hidden tests' result.
+	// UnreturnedAwaitingScore: a code copy its runner made, waiting for the
+	// result of its task's check.
 	UnreturnedAwaitingScore UnreturnedState = "awaiting_score"
 	// UnreturnedRefused: its cell's clone was refused before the copy started.
 	UnreturnedRefused UnreturnedState = "refused"
@@ -470,9 +481,9 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	b := reportBuilder{rec: rec, decl: d, trials: trials, unreturned: unreturned}
+	b := reportBuilder{rec: rec, decl: d, trials: trials, unreturned: unreturned, cutShort: cutShortCopies(trials)}
 	rep := Report{SchemaVersion: ReportSchema, Run: run, Lab: rec.Lab, FrozenCommit: rec.FrozenCommit, Trials: len(trials),
-		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned}
+		Code: []CodeReport{}, Writing: []WritingRow{}, Check: []CheckReport{}, Unreturned: unreturned, CutShort: b.cutShort, Flagged: flaggedCopies(trials)}
 	if rep.Unreturned == nil {
 		rep.Unreturned = []UnreturnedCopies{}
 	}
@@ -546,6 +557,7 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	}
 	b.unreturnedLimits()
 	b.notRunLimits()
+	b.cutShortLimits()
 	b.runLimits()
 	rep.Limitations, rep.Improvements = b.limits, b.improves
 	return rep, nil
@@ -604,8 +616,8 @@ func accountCopies(proc stateReader, rec RunRecord, d Declaration, trials []Tria
 						state, reason = UnreturnedInterrupted, h.Reason
 					case HandOffLaunched:
 						state = UnreturnedAwaitingScore
-						if h.Trial != nil && h.Trial.AbcdRanHiddenTests() {
-							// abcd's own run of its hidden tests is at work,
+						if h.Trial != nil && h.Trial.abcdScores() {
+							// abcd's own run of its check is at work,
 							// or ended with no outcome; the reason says so.
 							reason = h.Reason
 						}
@@ -668,6 +680,10 @@ func (b *reportBuilder) unreturnedLimits() {
 		case UnreturnedInterrupted:
 			b.limit("%d copies of %s on %s (%s) were launched and stopped before they were made (%s); that is the run's error, not the copies' score, so they are in no rate", n, u.Task, u.Cell, which, u.Reason)
 		case UnreturnedAwaitingScore:
+			if u.Reason != "" && slices.ContainsFunc(b.decl.Tasks, func(t Task) bool { return t.ID == u.Task && t.scoredByDeclared(b.decl) }) {
+				b.limit("%d copies of %s on %s (%s) were made by the cell's runner, and abcd's run of the repository's declared check is at work, or was stopped or could not run before it reached an outcome; they are in no rate", n, u.Task, u.Cell, which)
+				break
+			}
 			if u.Reason != "" {
 				b.limit("%d copies of %s on %s (%s) were made by the cell's runner, and abcd's run of their hidden tests is at work, or was stopped or could not run before it reached an outcome; they are in no rate", n, u.Task, u.Cell, which)
 				b.improve("once no launch of %s on %s is at work, hand back each copy its runner made with a made receipt and no score, so abcd runs its hidden tests again and the cell's figures count it", u.Task, u.Cell)
@@ -683,14 +699,15 @@ func (b *reportBuilder) unreturnedLimits() {
 	}
 }
 
-// notRunLimits names every copy that did not run, whatever its task's kind, by
-// task, cell and reason.
+// notRunLimits names every copy that did not run and whose model never began,
+// whatever its task's kind, by task, cell and reason; cutShortLimits names the
+// rest.
 func (b *reportBuilder) notRunLimits() {
 	type group struct{ task, cell, reason string }
 	var order []group
 	repeats := map[group][]int{}
 	for _, t := range b.trials {
-		if t.Attempted() {
+		if t.Attempted() || t.cutShort() {
 			continue
 		}
 		g := group{t.Key.Task, t.Key.Cell, t.Reason}
@@ -725,6 +742,7 @@ type reportBuilder struct {
 	decl       Declaration
 	trials     []TrialRecord
 	unreturned []UnreturnedCopies
+	cutShort   []CutShortCopies
 	limits     []string
 	improves   []string
 }
@@ -768,9 +786,30 @@ func (b *reportBuilder) seed(task string) [32]byte {
 	return sha256.Sum256([]byte("abcd matrix report\x00" + b.rec.RunID + "\x00" + task))
 }
 
+// checkUsed is the kind of check task's copies are scored by: what the
+// declaration gives it, or else what its trials say (TrialRecord.CheckUsed),
+// a task that names no tests being scored by the host's report of its own.
+func (b *reportBuilder) checkUsed(task Task) ScoreCheck {
+	switch {
+	case task.HiddenTests != "":
+		return ScoredByHiddenTests
+	case task.scoredByDeclared(b.decl):
+		return ScoredByDeclaredCheck
+	}
+	for _, t := range b.trials {
+		if by := t.CheckUsed(); t.Key.Task == task.ID && by != "" {
+			return by
+		}
+	}
+	return ""
+}
+
 // code builds a code task's rows.
 func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
-	cr := CodeReport{Task: task.ID, Intent: task.Intent, Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
+	cr := CodeReport{Task: task.ID, Intent: task.Intent, Check: b.checkUsed(task), Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
+	if cr.Check == ScoredByDeclaredCheck {
+		b.limit("the copies of %s are scored by the repository's own check, which shows that nothing broke and not that the item was delivered", task.ID)
+	}
 	reviews := map[string]*CellReviews{}
 	if rr != nil {
 		scores, err := scoreReviewers(rr.Copies, b.rec.Cells, rr.Verdicts)
@@ -930,6 +969,7 @@ func comparable(src Source) string {
 // at the repeats the power estimate asks for.
 func (b *reportBuilder) compare(task string, a, c CodeCell) Comparison {
 	cmp := b.comparison(task, a, c)
+	b.unrank(task, &cmp)
 	if a.HostReported > 0 || c.HostReported > 0 {
 		cmp.HostReported = true
 		cmp.Note += "; its pass rates rest on hidden tests' results that are the host's report, which abcd neither placed nor ran"
@@ -1089,6 +1129,7 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 	}
 	seed := b.seed(task.ID)
 	row.Ratings = rateModels(res.Members, seed)
+	b.unrankModels(task.ID, row.Ratings)
 	ge, order := agreement(res.Members, seed)
 	row.Agreement = &WritingAgreement{GoodEnough: ge, Order: order}
 	for _, a := range []Agreement{ge, order} {
@@ -1098,7 +1139,7 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 		}
 	}
 	for _, r := range row.Ratings {
-		if !r.Separable && len(row.Ratings) > 1 {
+		if !r.Separable && !r.Unranked && len(row.Ratings) > 1 {
 			b.limit("on %s the model %s cannot be separated from any other at this run's judges and copies", task.ID, r.Model)
 			b.improve("add judges or copies to %s, so %s can be separated from the others", task.ID, r.Model)
 		}

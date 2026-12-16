@@ -77,6 +77,11 @@ func runHost(s copies.Step, stdin io.Reader, stderr io.Writer) error {
 			dir = h
 		}
 	}
+	// The host's command may ask git about the folder it is run in.
+	dir, err = gitutil.HeldLane(dir)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), hostStepTimeout)
 	defer cancel()
 	// #nosec G204 -- bin is the host's fixed name admitted above; the

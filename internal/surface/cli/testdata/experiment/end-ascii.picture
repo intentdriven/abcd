@@ -1,0 +1,16 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Manual
+  |- Work       2 picked
+  |- Builders   2 builders
+  |- Tries      1 each
+  |- Time       60 min each
+  `- Start      y
+
+  + Started   mx-261216120000-0000
+              4 tries (~4 h)
+  + Finished  mx-261216120000-0000
+              took 1 min
+
+  Run abcd experiment report mx-261216120000-0000

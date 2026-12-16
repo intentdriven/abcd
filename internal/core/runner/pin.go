@@ -287,6 +287,19 @@ func PersonsConfigVarsForTest() []string {
 	return names
 }
 
+// ClaudeManagedSettingsForTest has abcd read the settings an organisation gives
+// claude on this machine from dir, its device profile's from a folder of it, so
+// no test that starts a keyed claude cell depends on the ones of whoever runs it.
+// It returns the way back.
+func ClaudeManagedSettingsForTest(dir string) (restore func()) {
+	was, prefs := claudeManagedDir, claudeManagedPrefs
+	claudeManagedDir, claudeManagedPrefs = dir, ""
+	if prefs != "" {
+		claudeManagedPrefs = filepath.Join(dir, "Managed Preferences")
+	}
+	return func() { claudeManagedDir, claudeManagedPrefs = was, prefs }
+}
+
 // personsOpenCodeConfig refuses every opencode launch, pinned or not, while
 // the environment the harness would inherit sets one of personsConfigVars:
 // the variable is named, its value never quoted. It runs before anything is

@@ -205,7 +205,7 @@ func newReflectInterviewCommand(asJSON *bool) *cobra.Command {
 			w := &interview.Written{
 				Name: interview.Retrospective, Verb: "abcd reflect interview", Role: interview.RoleReflectionComposer,
 				Target: tag, Repo: root, Task: interview.RetrospectiveTask, Done: interview.RetrospectiveDone,
-				Seed: seedJSON, Tools: retrospectiveTools,
+				Seed: seedJSON, SeedFiles: seed.Records(), Tools: retrospectiveTools,
 				CheckDone: func(raw json.RawMessage) error {
 					_, err := reflect.ParseAnswers(raw)
 					return err

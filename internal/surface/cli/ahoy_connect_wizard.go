@@ -28,6 +28,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
@@ -235,6 +236,29 @@ func useLabels() map[string]string {
 // dot. cur "" asks nothing.
 func (w *connectWizard) tree(cur string) []string {
 	f := summaryFrame(w.r.cmd.ErrOrStderr(), false)
+	var rows []stepRow
+	for _, s := range w.steps() {
+		src := ""
+		if from := w.vals[s].from; strings.HasPrefix(from, "--") || from == fromDefault {
+			src = from
+		}
+		rows = append(rows, stepRow{label: stepLabel(s), value: w.shown(s), source: src, current: s == cur})
+	}
+	return stepTree(f, w.cols(), "abcd ahoy connect", rows)
+}
+
+// stepRow is one step of a run of questions: its value, "" until it is
+// answered, where the value came from, and whether it is the one being asked.
+type stepRow struct {
+	label, value, source string
+	current              bool
+}
+
+// stepTree draws the title of command's questions and its steps as a connected
+// tree, every row grey, the step being asked with its value, or … until it is
+// answered, in blue, and a later one a grey dot; a blank line stands above and
+// below.
+func stepTree(f summary.Frame, cols int, command string, steps []stepRow) []string {
 	m := f.Mode
 	version := core.Version
 	if version == "" {
@@ -244,39 +268,43 @@ func (w *connectWizard) tree(cur string) []string {
 	if f.ASCII {
 		mid, last, dot, more = "|-", "`-", ".", "..."
 	}
-	out := []string{"", "  " + m.Paint(term.RoleTitle, "abcd ahoy connect") + "  " + m.Paint(term.RoleMode, termsafe.Sanitize(version))}
-	steps := w.steps()
+	out := []string{"", "  " + m.Paint(term.RoleTitle, command) + "  " + m.Paint(term.RoleMode, termsafe.Sanitize(version))}
 	pad := func(s string, n int) string { return s + strings.Repeat(" ", max(n-textwidth.Columns(s), 1)) }
-	cols := w.cols()
 	for i, s := range steps {
 		br := mid
 		if i == len(steps)-1 {
 			br = last
 		}
-		val := termsafe.Sanitize(w.shown(s))
-		src := ""
-		if from := w.vals[s].from; strings.HasPrefix(from, "--") || from == fromDefault {
-			src = from
+		val := termsafe.Sanitize(s.value)
+		row := pad(s.label, 10) + " "
+		// What stands beside the values keeps one column. A row with nothing
+		// there is not cut or wrapped in a narrow window for the blanks to it.
+		cell := func(val string) (value, gap string) {
+			if s.source == "" && textwidth.Columns("  "+br+" "+row)+25 >= cols {
+				return val, ""
+			}
+			return pad(val, 24), " "
 		}
-		row := pad(stepLabel(s), 10) + " "
 		if room := cols - 1 - textwidth.Columns("  "+br+" "+row); room > 0 && textwidth.Columns(val) > room {
 			// A value wider than the window (a long address) is broken by
 			// character onto rows of its own, never cut: the end of a host
 			// says who receives the key.
-			out = append(out, brokenRow(m, br, row, val, src, room, s == cur, f.ASCII, i == len(steps)-1)...)
+			out = append(out, brokenRow(m, br, row, val, s.source, room, s.current, f.ASCII, i == len(steps)-1)...)
 			continue
 		}
 		switch {
-		case s == cur:
+		case s.current:
 			if val == "" {
 				val = more
 			}
-			out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row)+paintBlue(m, pad(val, 24))+" "+m.Paint(term.RoleHint, src))
+			value, gap := cell(val)
+			out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row)+paintBlue(m, value)+gap+m.Paint(term.RoleHint, s.source))
 			continue
 		case val == "":
 			val = dot
 		}
-		out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row+pad(val, 24)+" "+src))
+		value, gap := cell(val)
+		out = append(out, "  "+m.Paint(term.RoleHint, br+" "+row+value+gap+s.source))
 	}
 	return append(out, "")
 }

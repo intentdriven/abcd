@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -22,7 +24,8 @@ const (
 	NotRunUnstarted NotRun = "unstarted"
 	// NotRunLogin: the login or the key the launch ran on was refused.
 	NotRunLogin NotRun = "login"
-	// NotRunCap: the route refused it for want of credit under its cap.
+	// NotRunCap: the route refused it for want of credit under its cap, or it
+	// was ended over the run's own spending cap (ErrSpendCap).
 	NotRunCap NotRun = "spending_cap"
 	// NotRunProvider: the provider was down, or throttling, when it ended.
 	NotRunProvider NotRun = "provider"
@@ -38,6 +41,8 @@ const (
 // anything (ProviderDown).
 func (f *Failure) NotRun() NotRun {
 	switch {
+	case errors.Is(f, ErrSpendCap):
+		return NotRunCap
 	case f.EndedOn != "":
 		return NotRunNamedPath
 	case f.Unstarted, f.Reason == ReasonAbsent, errors.Is(f, ErrNotStarted):
@@ -65,7 +70,27 @@ func (f *Failure) NotRun() NotRun {
 // Began reports whether the launch's model is known to have worked before it
 // ended, so the launch may have spent.
 func (f *Failure) Began() bool {
-	return f.EndedOn != "" || f.Seen != nil && f.Seen.Spent
+	return f.EndedOn != "" || f.Worked || f.Seen != nil && f.Seen.Spent
+}
+
+// openCodeWorked reports whether an opencode launch's stream shows its model at
+// work: something it said, reasoned or called a tool for.
+func openCodeWorked(out []byte) bool {
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev openCodeEvent
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "tool_use":
+			return true
+		case "text", "reasoning":
+			if strings.TrimSpace(ev.Part.Text) != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // unstarted marks the failure err is, if it is one, as a launch whose harness
@@ -154,6 +179,47 @@ func openCodeEndedOn(req Request, out []byte) string {
 		return ""
 	}
 	return on
+}
+
+// namedPaths is what a launch named, as it stood just before the launch: the
+// brief's file, and the folder each of the two paths leads to.
+type namedPaths struct {
+	brief, receipt string
+	was            os.FileInfo
+	folders        [2]string
+}
+
+// namedPathsOf looks at what req names.
+func namedPathsOf(req Request) namedPaths {
+	n := namedPaths{brief: req.Brief, receipt: req.Receipt}
+	n.was, _ = os.Lstat(n.brief)
+	for i, p := range []string{n.brief, n.receipt} {
+		n.folders[i], _ = filepath.EvalSymlinks(filepath.Dir(p))
+	}
+	return n
+}
+
+// stand reports whether the two paths still hold what abcd put there: the brief
+// the very file it wrote, unchanged, and the receipt nothing or a file, each in
+// the folder it was in. A model can put a link, a folder or another file in
+// their place, and a refusal of that is of the model's own making, whichever
+// way a harness treats a link (opencode 1.18.31, tried by hand, judges the path
+// as it is written).
+func (n namedPaths) stand() bool {
+	now, err := os.Lstat(n.brief)
+	if err != nil || n.was == nil || !now.Mode().IsRegular() || !os.SameFile(n.was, now) ||
+		now.Mode() != n.was.Mode() || now.Size() != n.was.Size() || !now.ModTime().Equal(n.was.ModTime()) {
+		return false
+	}
+	if at, err := os.Lstat(n.receipt); err != nil && !errors.Is(err, fs.ErrNotExist) || err == nil && !at.Mode().IsRegular() {
+		return false
+	}
+	for i, p := range []string{n.brief, n.receipt} {
+		if at, err := filepath.EvalSymlinks(filepath.Dir(p)); err != nil || at != n.folders[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // named is which path of the launch p is, as the model spelled it: "brief",

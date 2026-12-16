@@ -125,12 +125,13 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	}
 	var judged []TrialRecord
 	for _, t := range trials {
-		if t.Key.Task == task && t.Score != nil && (t.Status == StatusPassed || t.Status == StatusFailed) {
+		// A copy that changed nothing has nothing to review.
+		if t.Key.Task == task && t.Score != nil && !t.changedNothing() && (t.Status == StatusPassed || t.Status == StatusFailed) {
 			judged = append(judged, t)
 		}
 	}
 	if len(judged) == 0 {
-		return nil, fmt.Errorf("the code task %s has no copy its hidden tests judged, so there is nothing to review", task)
+		return nil, fmt.Errorf("the code task %s has no copy its checks judged and that changed anything, so there is nothing to review", task)
 	}
 	reviewed := false
 	for _, p := range rec.Cells {
@@ -680,7 +681,11 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 	if err != nil {
 		return nil, err
 	}
-	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls)
+	kept, err := readSpending(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls, kept)
 	// Every sizing recorded before is resumed first, so each metered copy it
 	// still hands off is held against the remainder before a fresh task is
 	// sized from it, whichever task the run declares first.
@@ -727,11 +732,11 @@ func inTaskOrder(d Declaration, got map[string]TaskSizing) []TaskSizing {
 // off and awaiting its runner at its cell's declared cost per copy, since its
 // launch will spend that. unreckoned says why the remainder cannot be
 // reckoned, "" where it can.
-func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) (left float64, unreckoned string) {
+func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall, kept []spending) (left float64, unreckoned string) {
 	if rec.SpendCap == nil {
 		return 0, "the run names no spending cap"
 	}
-	b := newSpendBudget(rec, d, trials, handed, calls)
+	b := newSpendBudget(rec, d, trials, handed, calls, kept)
 	if b.unknown != "" {
 		return 0, "the spend of " + b.unknown + " is neither recorded nor declared"
 	}

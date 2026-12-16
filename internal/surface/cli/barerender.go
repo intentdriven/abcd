@@ -24,6 +24,9 @@ var bareRenderExceptions = map[string]string{
 		"add it, and writes nothing; what a drain would do renders with --dry-run",
 	"embark": "a parent whose sub-verbs act on a named lifeboat; with no operand there " +
 		"is no state to render, so bare prints its sub-verbs",
+	"experiment": "bare is the start of a comparison, the person's own act, so it is not a render; " +
+		"anywhere but a person's terminal it refuses (exit 2) and writes nothing; a finished " +
+		"comparison renders through `abcd experiment report`",
 	"explain": "its operand is the command it explains, and it keeps no state of its own, " +
 		"so bare prints its help and writes nothing (spc-2610301431075964)",
 	"land": "bare is the landing itself, of the checkout's current branch: it gates, " +

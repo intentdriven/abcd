@@ -98,7 +98,10 @@ that field yet: it is schema-only until one does (dcn-2611281556487425). An
 unknown id, an unknown state, a reference that is not `branch:<name>`,
 `pr:<number>` or a record id, a `set` that names nothing to change, a
 `--promise` without `=>`, no local tier and no checkout are refused the same
-way. Relay the refusal to the user as it is.
+way. So is a working copy in a fenced launch, whose list is neither shown nor
+changed from outside it until the launch ends, because abcd starts no git
+there to ask whether the list is tracked. Relay the refusal to the user as it
+is.
 
 Write the checklist only through these verbs. The host's own file tools are
 refused `checklist.json` and `checklist.last-good.json`, and the refusal names

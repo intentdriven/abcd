@@ -2515,6 +2515,8 @@ type entryMatcher struct {
 	// absentAlts are the entry's absent_flags alternatives: one written as
 	// text the line fixes, before the stop, stands the entry down.
 	absentAlts []string
+	// notSub2 are the entry's not_subcommand2 words (namesAnother).
+	notSub2 []string
 	// nextSig[i] is the first index at or after i holding a word the command
 	// reads as its signal (signalWordCommands), or len(tokens); nil for a
 	// command that reads none.
@@ -2567,7 +2569,7 @@ func newEntryMatcher(p Pattern, tokens []string, spelled map[int][]string, varLe
 	for _, group := range p.NotFlags {
 		m.notAlts = append(m.notAlts, strings.Split(group, "|")...)
 	}
-	m.tokens, m.valueFlags, m.opts = tokens, p.ValueFlags, opts
+	m.tokens, m.valueFlags, m.opts, m.notSub2 = tokens, p.ValueFlags, opts, p.NotSubcommand2
 	for _, group := range p.AbsentFlags {
 		m.absentAlts = append(m.absentAlts, strings.Split(group, "|")...)
 	}
@@ -2596,6 +2598,9 @@ func (m entryMatcher) matchesAfter(site int) bool {
 	if len(m.absentAlts) > 0 && m.writesAbsent(start, stop) {
 		return false
 	}
+	if len(m.notSub2) > 0 && m.namesAnother(start, stop) {
+		return false
+	}
 	for c, nh := range m.nextHit {
 		h := nh[start]
 		// The command's first signal word is its signal, never a flag.
@@ -2614,12 +2619,13 @@ func (m entryMatcher) matchesAfter(site int) bool {
 // its flags: before it `-n` is a global option's value (`git --namespace -n
 // prune`). The reading is the one line that can be sure of it, so a word a
 // substitution helps to write, anywhere in the arguments, stands nothing down,
-// nor does a line that also undoes the flag.
+// nor does an empty word before the subcommand, nor a line that also undoes the
+// flag.
 func (m entryMatcher) standsDown(start, stop int) bool {
 	i := start
 	for i < stop {
 		r := readWord(m.tokens[i], m.valueFlags)
-		if isUnknown(m.tokens[i]) {
+		if r.vanish || isUnknown(m.tokens[i]) {
 			return false
 		}
 		if r.operand {
@@ -2639,6 +2645,30 @@ func (m entryMatcher) standsDown(start, stop int) bool {
 		found = found || notFlagHit(m.notAlts, tok, m.opts)
 	}
 	return found
+}
+
+// namesAnother reports whether the second operand of tokens[start:stop], a
+// command's arguments, is one of the entry's not_subcommand2 words. A word the
+// line does not fix before it, or in its place, could be any, so the entry
+// stands.
+func (m entryMatcher) namesAnother(start, stop int) bool {
+	operands := 0
+	for i := start; i < stop; i++ {
+		tok := m.tokens[i]
+		if isUnknown(tok) {
+			return false
+		}
+		r := readWord(tok, m.valueFlags)
+		if r.operand {
+			if operands++; operands == 2 {
+				return containsString(m.notSub2, tok)
+			}
+		}
+		if r.takes {
+			i++
+		}
+	}
+	return false
 }
 
 // globMatches reports whether the shell pattern can produce the literal.

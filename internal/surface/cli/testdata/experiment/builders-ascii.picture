@@ -1,0 +1,31 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Manual
+  |- Work       2 picked
+  |- Builders   ...
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  Which model(s) build every try?
+    [ ] claude-fable-5
+        it runs on your subscription, which an experiment cannot
+        use yet; a provider block with a key of its own offers it
+    [ ] claude-opus-5-5
+        it runs on your subscription, which an experiment cannot
+        use yet; a provider block with a key of its own offers it
+    [ ] claude-sonnet-5-5
+        it runs on your subscription, which an experiment cannot
+        use yet; a provider block with a key of its own offers it
+    [ ] claude-haiku-4-5
+        it runs on your subscription, which an experiment cannot
+        use yet; a provider block with a key of its own offers it
+    [ ] Ornith-1.0-35B      local (Q4_K_M)
+    [ ] Inkling-2-Mini
+        the local model Inkling-2-Mini on local has no pin in
+        ~/.abcd.noindex/config.json; a local cell is pinned down to its weights
+    [x] vendor/model        openrouter (~$0.05 a try)
+  > [x] vendor/other        openrouter (~$0.10 a try)
+
+  ESC back   UP/DOWN choose   SPACE select   ENTER done

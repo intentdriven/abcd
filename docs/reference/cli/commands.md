@@ -2720,6 +2720,67 @@ Report what a lifeboat would write into a target, coverage blanks first: Writes 
 abcd embark probe ../lifeboat
 ```
 
+### `abcd experiment`
+
+Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+
+**Usage:** `abcd experiment`
+
+A comparison of models on this repository's own work. Starting one is the
+person's own act, at their own terminal: it spends their money and their
+machine's time, and it runs code the models wrote. `abcd experiment report`
+reads back what a comparison found, and anyone may run it.
+
+A start is refused, exit 2, where an agent host's session marker or a run's
+ABCD_STAGE_ variable is set, whatever name abcd was started under; where
+standard input or output is not a terminal; outside a git checkout; and where
+nothing could say whether a try passed: no experiment.check committed in
+.abcd/config.json and no earlier run that had hidden tests, or a setting there
+that cannot run. The first refusal catches a cooperating agent's mistake and is
+no more than that: it proves nothing about who typed.
+
+Past those it asks, one screen at a time, what to build, with which models, how
+many times and for how long at most. The last screen shows how many tries that
+is, the most time they take (not counting each try's check or any wait at the
+load gate), what they cost (an estimate: the run stops at the spending cap) and
+the command that checks each one, and nothing is recorded or started until you
+type y there. ESC goes back to the question before, with every answer kept, and
+at the first one leaves, exit 0.
+Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away
+on every way out of it.
+
+The tries then run with nothing more to type, until the last one ends. Ctrl-C
+stops them, exit 130, and keeps the tries that had finished; Ctrl-Z does nothing
+while they run. A run that ended is exit 0, whatever its tries came to.
+
+**Example:**
+
+```
+abcd experiment
+```
+
+#### `abcd experiment report`
+
+Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.
+
+**Usage:** `abcd experiment report [<run-id>]`
+
+Print what a recorded run found, the latest one when no run is named, from
+whichever of this repository's labs holds it. Before the lab's own report, the
+one `abcd lab matrix report` prints, stands the kind of check that decided
+whether each task's tries passed, or that none is recorded. The latest is the
+run started last, whatever started it. It writes nothing.
+
+Refused, exit 2: a run this repository's labs do not hold, no run at all, and a
+call outside a checkout. A run in a lab a gate holds halted exits 1, and no
+earlier run is shown in its place.
+
+**Example:**
+
+```
+abcd experiment report mx-260901000000-0a1b
+```
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.
@@ -5735,8 +5796,10 @@ Launch a run's waiting copies through their cells' runners, each in its clone: W
 abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>]
 
 Launch, in the foreground, the copies of a consented run that wait for their
-cell's runner, at most as many at once as the run's declared concurrency; with a
-key, that one copy alone. Each copy's runner is started in its own clone, in the
+cell's runner; with a key, that one copy alone. The copies of the local models
+are made one at a time, and beside them those of each remote provider, one at a
+time for each, the remote ones together at most as many at once as the run's
+declared concurrency. Each copy's runner is started in its own clone, in the
 runners' cell mode, on the blind brief a host cell's copy is made from, with the
 cell's route for this launch alone. Nothing stands in for the runner: one that
 fails, refuses or answers unparsably is the cell's failure, never handed to the
@@ -5750,7 +5813,10 @@ the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
 with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the
-spending cap's remainder does not cover is left waiting and named. Every launch
+spending cap's remainder does not cover is left waiting and named. Once what the
+copies spend reaches the cap while they run, every metered copy at work is
+ended and recorded as not started, no other is started, and the local models'
+copies go on; the launch says the cap was reached. Every launch
 then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
 copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
 left held, and the copies it hands off past the pilot wait for the next launch.
@@ -5772,7 +5838,8 @@ An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
 interrupted, which is the run's error and never the copy's score; such a copy is
 not launched again. A launch killed outright leaves its copies interrupted too,
-once its run's launch lock is free.
+once its run's launch lock is free, and none of their runners at work: each runs
+in a process group that ends once abcd is gone.
 
 Refused, exit 2, with nothing launched: a key that is not one, a copy the run
 did not hand off, a host cell's copy, a refused cell's, one already launched,
@@ -5796,19 +5863,23 @@ Print a recorded matrix run's report, its limitations and suggested improvements
 abcd lab matrix report <lab-id> <run-id>
 
 Print a recorded run's report from its records in the lab, writing nothing.
-A code task gives each builder's pass rate on its hidden tests with a 95%
-interval, its pass^k, what the reviewers caught, its cost per passing build
-by source and its model time apart from gate waits; each pair of builders is
-ranked only at the repeats its power estimate asks for, otherwise it states
+A code task names the check that scored it, its hidden tests or the repository's
+own check, and gives each builder's pass rate on it with a 95% interval, its
+pass^k, what the reviewers caught, its cost per passing build by source and its
+model time apart from gate waits; each pair of builders is ranked only at the
+repeats its power estimate asks for, otherwise it states
 the smallest difference it could have detected. A pass rate resting on hidden
 tests' results the host reported counts them, a limitation names their
-copies, and a comparison on them says so. A written doc gives each
-model's rating from all the judges' rankings with its interval, whether it is
-separable, the judges' agreement and each copy's length; below three judges,
-each judge's ranking and the good-enough counts only. A check gives the table
-the person's locked verdicts unlocked. A re-run's report shows, field by field,
-where it drifted from the run it repeats. Every report ends with its
-limitations and suggested improvements.
+copies, and a comparison on them says so. A copy ended by something apart
+from its model once that had begun is in no rate: its cell is not ranked until
+the copy is made again, and the report says which and why. A copy that edited a
+test, or something the repository's own check rests on, is counted and flagged
+with its files. A written doc gives each model's rating from all the judges'
+rankings with its interval, whether it is separable, the judges' agreement and
+each copy's length; below three judges, each judge's ranking and the good-enough
+counts only. A check gives the table the person's locked verdicts unlocked. A
+re-run's report shows, field by field, where it drifted from the run it
+repeats. Every report ends with its limitations and suggested improvements.
 
 Refused, exit 2: a run id that is not one, and a run the lab never recorded.
 A halted lab exits 1.

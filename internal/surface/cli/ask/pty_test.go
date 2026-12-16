@@ -195,7 +195,8 @@ func (c *child) continued(t *testing.T, offset int, sub string, send func(os.Sig
 	}
 }
 
-// restored asserts the terminal's attributes equal those before the child.
+// restored asserts the terminal's attributes equal those before the child, and
+// that its cursor, hidden while the list was up, is shown.
 func (c *child) restored(t *testing.T, when string) {
 	t.Helper()
 	after, err := ptytest.Attrs(c.pty.Terminal)
@@ -207,6 +208,10 @@ func (c *child) restored(t *testing.T, when string) {
 	}
 	if !ptytest.Same(after, c.before) {
 		t.Errorf("%s the terminal is %+v, want %+v", when, after, c.before)
+	}
+	out := c.pty.Settled(t, 100*time.Millisecond)
+	if hid := strings.LastIndex(out, hideCursor); hid < 0 || hid > strings.LastIndex(out, showCursor) {
+		t.Errorf("%s the terminal's cursor is not shown again:\n%q", when, out)
 	}
 }
 
@@ -349,7 +354,7 @@ func TestLongListRestoresTerminalOnInterrupt(t *testing.T) {
 // TestArrowListAnswersOnATerminal drives the arrow-key loop on a
 // pseudo-terminal end to end: Down then Enter chooses the second name, the
 // list collapses to the one plain line, the drawing moves the cursor with
-// cursor-up and erase-line alone and never takes the alternate screen, and a
+// cursor-up and erase-line alone, hides and shows it, and never takes the alternate screen, and a
 // resize redraws at the new width.
 func TestArrowListAnswersOnATerminal(t *testing.T) {
 	c := startChild(t, "answer")
@@ -374,10 +379,10 @@ func TestArrowListAnswersOnATerminal(t *testing.T) {
 	}
 	for _, seq := range escapeSequences(out) {
 		switch {
-		case seq == "\x1b[2K":
+		case seq == "\x1b[2K", seq == hideCursor, seq == showCursor:
 		case strings.HasSuffix(seq, "A") && strings.TrimLeft(seq[2:len(seq)-1], "0123456789") == "":
 		default:
-			t.Errorf("the loop wrote %q; only cursor-up and erase-line are drawn in Mono", seq)
+			t.Errorf("the loop wrote %q; only cursor-up, erase-line and the cursor's hiding are drawn in Mono", seq)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -98,7 +100,7 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 		// question until the run's configuration gives access.
 		// The whole configuration one would have, asked for where it is handed
 		// a key: the sealed file's own address.
-		`case "$1 $2" in "debug config") read -r c < "$OPENCODE_CONFIG"; printf '%s\n' "$c"; exit 0;; esac` + "\n" +
+		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"printf '# README\\n\\nIt is the root.\\n' > \"$r\"\n" +
@@ -208,6 +210,18 @@ func TestTheLaunchFixtureClearsEveryVariableALaunchRefuses(t *testing.T) {
 	for _, v := range runner.PersonsConfigVarsForTest() {
 		if os.Getenv(v) != "" {
 			t.Errorf("the fixture leaves %s set", v)
+		}
+	}
+}
+
+// TestALaunchSaysItsSpendingCapWasReached: the launch's summary says the cap
+// ended a copy, or kept one from starting, and says nothing of it otherwise.
+func TestALaunchSaysItsSpendingCapWasReached(t *testing.T) {
+	for _, reached := range []bool{true, false} {
+		var out bytes.Buffer
+		renderLaunch(&out, "Launched", matrix.LaunchResult{Run: "mx-1", CapReached: reached, Copies: []matrix.LaunchedCopy{{State: matrix.HandOffLaunched}}})
+		if strings.Contains(out.String(), "the spending cap was reached") != reached {
+			t.Errorf("a launch whose cap was reached %v says:\n%s", reached, out.String())
 		}
 	}
 }

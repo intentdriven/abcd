@@ -1,0 +1,13 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       «blue»…
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which intents to build?
+  «yellow»› Manual   «grey»select the ones to build
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

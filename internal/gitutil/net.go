@@ -156,14 +156,15 @@ func RunNetEachContext(ctx context.Context, root string, maxLine int, each func(
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
-	if err := askBeforeHooked(root, args); err != nil {
+	root, err := askBeforeHooked(root, args)
+	if err != nil {
 		return err
 	}
 	cmd := isolatedGitContextAsking(ctx, root, false, append(fetchRecursionOff(args), args...))
 	cmd.Env = netEnv(cmd.Env)
 	w := &lineSink{max: maxLine, each: each}
 	e := &capWriter{remaining: 4096}
-	err := procgroup.RunToEOF(ctx, cmd, w, e)
+	err = procgroup.RunToEOF(ctx, cmd, w, e)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
 	}
@@ -256,13 +257,15 @@ func runHooked(dir string, network bool, stdin string, args []string, sink io.Wr
 // beforeHooked is the check SetBeforeHookedGitAt sets, nil for none.
 var beforeHooked atomic.Pointer[func(dir string, args []string) error]
 
-// NotRunError is a git command abcd did not run. It has two makers: the
-// check SetBeforeHookedGit set refused the command (askBeforeHooked, for a
-// hooked or networked runner, and askIfContentRuns, for an isolated one), or,
-// for a networked command, the read of core.sshCommand that decides the ssh
-// command it runs gave no answer of git's (hookedCommand). Verb is its
-// subcommand; Err is the check's refusal or the failed read. Whatever exit
-// status Err wraps is not the command's: ExitCode reads none.
+// NotRunError is a git command abcd did not run. It has three makers: the look
+// at the lane (RefuseHeldLane) found that a fenced launch holds it, or could
+// not tell; the check SetBeforeHookedGit set refused the command
+// (askBeforeHooked, for a hooked or networked runner, and askIfContentRuns,
+// for an isolated one); or, for a networked command, the read of
+// core.sshCommand that decides the ssh command it runs gave no answer of git's
+// (hookedCommand). Verb is its subcommand; Err is the refusal or the failed
+// read. Whatever exit status Err wraps is not the command's: ExitCode reads
+// none.
 type NotRunError struct {
 	Verb string
 	Err  error
@@ -324,9 +327,9 @@ func SetBeforeHookedGit(f func(args []string) error) (clear func(), err error) {
 }
 
 // SetBeforeHookedGitAt is SetBeforeHookedGit for a check that is also given
-// the directory the command runs in, as its runner was given it (the
-// directory of a WorkingTreeCommand, the root of an isolated command, the
-// dir of Net): a drive's comparison reads a lane worktree's own settings
+// the directory the command runs in, the one its runner was given with its
+// links resolved (the directory of a WorkingTreeCommand, the root of an
+// isolated command, the dir of Net): a drive's comparison reads a lane worktree's own settings
 // only for a git that runs in that worktree.
 func SetBeforeHookedGitAt(f func(dir string, args []string) error) (clear func(), err error) {
 	if f == nil {
@@ -342,7 +345,21 @@ func SetBeforeHookedGitAt(f func(dir string, args []string) error) (clear func()
 // askBeforeHooked asks the check SetBeforeHookedGitAt set, when one is set,
 // for the git command args would run in dir: its error is a NotRunError
 // naming the subcommand.
-func askBeforeHooked(dir string, args []string) error {
+//
+// The look at the lane comes before it (RefuseHeldLane): the check's own reads
+// run git in dir.
+// at is the folder the look resolved, which the check is asked about and git
+// is then started in.
+func askBeforeHooked(dir string, args []string) (at string, err error) {
+	if at, err = RefuseHeldLane(dir, args); err != nil {
+		return at, err
+	}
+	return at, askCheck(at, args)
+}
+
+// askCheck asks the check SetBeforeHookedGitAt set, when one is set, about a
+// folder the look has judged.
+func askCheck(dir string, args []string) error {
 	if f := beforeHooked.Load(); f != nil {
 		if err := (*f)(dir, args); err != nil {
 			return &NotRunError{Verb: gitVerb(args), Err: err}
@@ -360,7 +377,8 @@ func runHookedContext(parent context.Context, dir string, network bool, stdin st
 // runHookedAs is runHookedContext with narrow saying whether the narrowing
 // SetHookedEnv set applies (hookedCommandAs).
 func runHookedAs(parent context.Context, dir string, network, narrow bool, stdin string, args []string, sink io.Writer) (string, error) {
-	if err := askBeforeHooked(dir, args); err != nil {
+	dir, err := askBeforeHooked(dir, args)
+	if err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(parent, NetTimeout)
@@ -434,14 +452,16 @@ func hookedCommand(ctx context.Context, dir string, network bool, args []string)
 // that composes it: the command line and every other variable are the same.
 // It is for a command that reaches no remote (NetAskContext), which no ssh
 // command can change.
-func hookedCommandNoSSH(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
+// at is the folder it starts in, dir as the look at the lane resolved it.
+func hookedCommandNoSSH(ctx context.Context, dir string, network, narrow bool, args []string) (cmd *exec.Cmd, at string) {
+	at, held := RefuseHeldLane(dir, args)
 	full := []string{"-c", "core.quotePath=false"}
 	if network {
 		full = append(full, "-c", "http.lowSpeedLimit="+netLowSpeedLimit, "-c", "http.lowSpeedTime="+netLowSpeedTime)
 		full = append(full, fetchRecursionOff(args)...)
 	}
-	full = append(append(full, "-C", dir), args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
+	full = append(append(full, "-C", at), args...)
+	cmd = exec.CommandContext(ctx, "git", full...)
 	cmd.Env = append(ScrubbedEnv(), "GIT_TERMINAL_PROMPT=0")
 	if narrow {
 		cmd.Env = narrowHooked(cmd.Env)
@@ -449,16 +469,19 @@ func hookedCommandNoSSH(ctx context.Context, dir string, network, narrow bool, a
 	if network {
 		cmd.Env = netEnv(cmd.Env)
 	}
-	return cmd
+	if held != nil {
+		cmd.Err = held
+	}
+	return cmd, at
 }
 
 // hookedCommandAs is hookedCommand with narrow saying whether the narrowing
 // SetHookedEnv set applies: LocalGit's is narrowed, PersonLocalGit's and a
 // networked command's are not.
 func hookedCommandAs(ctx context.Context, dir string, network, narrow bool, args []string) *exec.Cmd {
-	cmd := hookedCommandNoSSH(ctx, dir, network, narrow, args)
-	if network {
-		ssh, err := netSSHCommand(ctx, dir)
+	cmd, at := hookedCommandNoSSH(ctx, dir, network, narrow, args)
+	if network && cmd.Err == nil {
+		ssh, err := netSSHCommand(ctx, at)
 		if err != nil {
 			cmd.Err = &NotRunError{Verb: gitVerb(args), Err: err}
 		} else if ssh != "" {
@@ -511,7 +534,7 @@ func NetAskContext(ctx context.Context, dir string, limit int, args ...string) (
 	if err := askOnly(args); err != nil {
 		return "", err
 	}
-	cmd := hookedCommandNoSSH(ctx, dir, true, false, args)
+	cmd, _ := hookedCommandNoSSH(ctx, dir, true, false, args)
 	cmd.WaitDelay = netContextWaitDelay
 	out := &capWriter{remaining: limit}
 	errOut := &capWriter{remaining: netStderrCap}

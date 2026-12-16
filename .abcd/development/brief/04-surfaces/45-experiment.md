@@ -1,0 +1,149 @@
+# `/abcd:experiment` — Compare Models on a Repository's Own Work
+
+`/abcd:experiment` is the front door of a model comparison: the same tasks from
+this repository, done several times by each of a few models, scored by one check
+(itd-2612141509467149, spc-2612160118357936). Reading a run back is anyone's.
+Starting one is the person's own act, because a run spends their money and their
+machine's time and runs code the models wrote. It is a person's verb, listed in
+the checks group beside the lab verb, whose labs hold its runs
+([`31-lab.md`](31-lab.md)).
+
+## Sub-verbs
+
+> _Machine-checked (`surface_coverage`, spc-27): each row records the verb's
+> adr-40 bucket (`lint` / `review` / `audit` / `gate`, or `—` for a
+> non-assessment verb) and its existence (`shipped` / `staged`). The existence
+> fact is verified against the committed command-tree snapshot in both
+> directions. The bucket cell is checked for membership of the closed adr-40
+> vocabulary only: the snapshot carries no bucket field, so a bucket that is
+> wrong but legal passes, and that cell stays a review-grain claim._
+
+| Verb | Bucket | Status |
+|---|---|---|
+| `report` | — | shipped |
+
+## The report
+
+The report finds a run by its id in any of the repository's labs, or takes the
+latest when no id is given, and writes nothing. A run's id opens with the moment
+it started, so the latest is the run started last, whether an experiment or the
+lab's own verbs started it. It prints the kind of check that decides whether each
+task's tries passed, then the lab's own report of the run, unchanged: one set of
+figures, wherever it is read. The kind is the lab's own report's: hidden tests
+where the run's declaration gave the task some or a try holds a hidden tests'
+result, the repository's own check where the declaration carries one for the task
+([`31-lab.md`](31-lab.md)), and not recorded where the run has neither.
+
+An id no lab holds, and a repository with no run, are refused with exit 2, and
+the text given is not repeated. A run in a lab a gate holds halted is refused as
+the lab's own report refuses it, with exit 1, and no earlier run is shown in its
+place. Labs that cannot be read are counted, since a later run may stand in one.
+
+## Starting is the person's act
+
+The bare command refuses, with exit 2 and nothing started, in this order:
+
+1. **An agent.** One of the agent hosts' session markers
+   (`AgentSessionMarkers`), or a variable beginning `ABCD_STAGE_`, which a run's
+   stage sets for the agent abcd launched, is in the environment. No program name
+   is read, so a renamed build, a wrapper script and a `go run` are refused alike,
+   before any question.
+2. **No terminal** on standard input or standard output.
+3. **No checkout.**
+4. **No check to score by:** the configuration committed at HEAD does not set
+   `experiment.check`, and no earlier run had hidden tests. The refusal names the
+   setting. Only the committed file is read, as everything else that decides what
+   a run may execute is.
+5. **A check that cannot run:** `experiment.check` is set and is refused where a
+   run would be prepared
+   ([`../05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+   It is refused here for the same reason and never read as no check, whatever an
+   earlier run had.
+
+Past those it asks the person, at that terminal.
+
+## The questions
+
+Each question is one screen, under a tree of the steps with the answers so far:
+what to build, how to choose it, which work, which models build it, how many times
+each, and how long a try may run. The commit checked out when the command was
+typed is the one the work is read at and every try starts from. Work that is not
+ready is not listed. Work the lab cannot take, and a model that cannot be a
+builder, is drawn grey with the reason the lab would give, and cannot be chosen.
+Work is chosen by hand.
+
+ESC goes back to the question before, and at the first one leaves. Every answer,
+tick and cursor row is as the person left it, and only what rests on a changed
+answer goes: building another kind of work drops the work it does not cover. An
+answer that breaks a question's rule, such as no work or one model, draws the rule
+in red above the question and loses nothing. In a narrow window a long value is
+broken under its own row and never cut, and where there is no colour or no Unicode
+the marks are plain text.
+
+The last screen shows the plan: the tries, the most time they take, the cost (an estimate; the run stops at the spending cap), the
+repository's own check with the fact that it runs each try's code as the person's
+account and not in a sandbox, and that account. The lab is made, and the plan
+checked in it, before the screen is drawn, so what is shown is what starts; a plan
+that changed since, as when the person's configuration did, is refused. One key
+starts it. Every other way out before the run is recorded clears the lab away: ESC
+to the question before, an interrupt (exit 130), a termination, a closed terminal,
+or a start refused after the yes (exit 2).
+
+## The run
+
+The run is recorded, then said to have started, with its id. Every try is then
+launched with nothing more typed, each held to its time limit and the run to the
+spending cap. When the last one ends the command says `Finished`, or `Failed`
+where at least one try never ran or the run broke off, with the time taken and the
+line that reads the run back. It exits 0 for either: what the tries came to is the
+report's to say. A run that is recorded and cannot be carried through exits 1.
+
+An interrupt, a termination and a closed terminal each stop every runner with its
+process group and keep the tries that had ended. The first two say how many, and
+exit 130. Ctrl-Z does nothing while the tries run: the terminal's suspend key is
+switched off for the run and put back after, since stopping the command would
+leave the runners, the hidden tests and the local server running with nothing
+watching their costs or their limits, so Ctrl-C is the one way to stop. No signal
+is ignored, so what a try's check runs behaves as in any shell.
+
+The last screen's time is the tries times the longest one may run, and leaves out
+each try's check (up to 30 minutes) and any wait at the load gate.
+
+No review is asked of any try, and the last screen shows no figures: the report
+gives them.
+
+## Who may not start one
+
+The shell guard refuses an agent the same act
+([`17-guard.md`](17-guard.md)): the bare command and a return to a run, through
+the registry as `abcd-experiment-start` and under other program names as
+`abcd-experiment-start-any-program`, and a write below a run's records as
+`lab-matrix-store-write`, since an experiment's runs are recorded where every lab
+run is. The report is allowed, with any word after it. A help flag on the command
+or on a return is refused with them; an agent reads the help with
+`abcd explain experiment` or `abcd help experiment`.
+
+Both are a filter for a cooperating agent's mistakes and no more (adr-42). An
+agent of the same account that clears the variables, or opens a pseudo-terminal
+under a name the guard does not read, is not told apart by any check a process
+can make.
+
+<!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
+
+## Appendix: the shipped surface
+
+_Generated from the command tree; a drift test fails `go test` when this appendix and the tree disagree. It lists flags and sub-verbs only. What each flag means is in the [CLI reference](../../../../docs/reference/cli/commands.md), and exit codes, output fields and behaviour are the prose's to state._
+
+### `abcd experiment`
+
+Sub-verbs: `abcd experiment report`.
+
+Flags: none.
+
+### `abcd experiment report`
+
+Sub-verbs: none.
+
+Flags: none.
+
+<!-- surface-appendix:end -->

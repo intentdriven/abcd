@@ -63,6 +63,9 @@ func ResolveCommit(root, ref string) (string, error) {
 		return "", fmt.Errorf("refusing ref %q: an empty or option-shaped ref would reach git as a flag", ref)
 	}
 	sha, err := Run(root, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if laneRefused(err) {
+		return "", fmt.Errorf("the commit %q names was not read: %w", ref, laneCause(err))
+	}
 	if err != nil || sha == "" {
 		return "", fmt.Errorf("%q names no commit in this repository", ref)
 	}

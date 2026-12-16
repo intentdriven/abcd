@@ -560,10 +560,16 @@ func checkIgnoredStrict(root string, candidates []string) (map[string]struct{}, 
 	if len(candidates) == 0 {
 		return out, nil
 	}
+	// Looked at before the probe, which answers a lane a fenced launch holds as
+	// no repository: nothing in it is proven unignored.
+	dir, err := gitutil.RefuseHeldLane(root, []string{"check-ignore"})
+	if err != nil {
+		return nil, err
+	}
 	// Probe first so a directory that is simply not a repo (or git-absent) carries
 	// no gitignore semantics — never a fail-closed rejection. Only a repo whose own
 	// check-ignore then errors is a real failure.
-	if !gitutil.InRepo(root) {
+	if !gitutil.InRepo(dir) {
 		return out, nil
 	}
 	// The same exec pins gitutil.isolatedGit forces (core.hooksPath=/dev/null,
@@ -572,7 +578,7 @@ func checkIgnoredStrict(root string, candidates []string) (map[string]struct{}, 
 	// is defence-in-depth here rather than the live hole (GHSA-h2gm-w3hm-8xpq) —
 	// but a probe pointed at a possibly-hostile clone must not depend on one flag
 	// to stay non-executing. A clone's own .git/config is fully trusted by git.
-	cmd := exec.Command("git", "-C", root,
+	cmd := exec.Command("git", "-C", dir,
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "core.fsmonitor=false",
 		"-c", "core.quotePath=false",

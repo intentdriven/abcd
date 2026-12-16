@@ -306,8 +306,14 @@ func TestThePreflightsAskOfOriginIsComparedFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The check is given the folder with its links resolved (the look at
+			// the lane resolves it first), and a temp dir may stand behind one.
+			real, err := filepath.EvalSymlinks(r.Root())
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !slices.ContainsFunc(asked, func(a []string) bool {
-				return a[0] == r.Root() && slices.Contains(a, "ls-remote") && slices.Contains(a, "origin")
+				return a[0] == real && slices.Contains(a, "ls-remote") && slices.Contains(a, "origin")
 			}) {
 				t.Errorf("the drive's check was not asked before the ask of origin in the checkout: %q", asked)
 			}

@@ -1056,6 +1056,13 @@ and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, mov
 file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
 not refused (`commands/needs.md`).
 
+**Nor `abcd experiment`.** Starting a model comparison, or going back to one, is the person's act: a run spends their
+money and their machine's time and runs code the models wrote. The bare command, and any word after it but `report`, is
+refused as `abcd-experiment-start`, and under other names that carry abcd's as `abcd-experiment-start-any-program`, as
+`experiment resume` is under any program name. A help flag does not change that: read the help with
+`abcd explain experiment` or `abcd help experiment`, which are not refused. Nor is `abcd experiment report`; a write
+below a run's records is, as `lab-matrix-store-write` (`commands/experiment.md`).
+
 **Nor setting the facilitator's mode.** It is the person's act, done by hand today, since no abcd verb sets it
 yet: a run of the verb itd-2611252049031692 plans, under abcd's name with `auto` or `human`, is refused as `abcd-facilitator-auto` and
 `abcd-facilitator-human`, and under other program names as `abcd-facilitator-auto-any-program` and

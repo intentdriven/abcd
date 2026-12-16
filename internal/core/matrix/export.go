@@ -75,9 +75,6 @@ import (
 // metadataKey is the one member abcd writes into a target's metadata.
 const metadataKey = "abcd"
 
-// hiddenTestsScore is the score's name in either target.
-const hiddenTestsScore = "hidden_tests"
-
 // checksumPrefix marks Harbor's task_checksum as a git object name: the frozen
 // commit is the task's identity at the moment every copy started from.
 const checksumPrefix = "git:"
@@ -171,6 +168,7 @@ type harborAbcd struct {
 	Reason           string                   `json:"reason"`
 	Score            *Score                   `json:"score"`
 	HiddenTests      string                   `json:"hidden_tests,omitempty"`
+	ScoredBy         ScoreCheck               `json:"scored_by,omitempty"`
 	TreeDigest       string                   `json:"tree_digest,omitempty"`
 	Compliance       *Compliance              `json:"compliance"`
 	Roles            []runner.RoleReceipt     `json:"roles"`
@@ -199,7 +197,7 @@ func (t TrialRecord) Harbor() (HarborTrialResult, error) {
 	}
 	meta := harborAbcd{
 		SchemaVersion: t.SchemaVersion, Run: t.Run, Kind: t.Kind, Intent: t.Intent, Source: t.Source,
-		ServedProvider: t.ServedProvider, Settings: t.Settings, Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, TreeDigest: t.TreeDigest, Compliance: t.Compliance,
+		ServedProvider: t.ServedProvider, Settings: t.Settings, Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance,
 		Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
 		ReasoningTokens: u.ReasoningTokens, CacheWriteTokens: u.CacheWriteTokens,
 		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned,
@@ -233,7 +231,7 @@ func (t TrialRecord) Harbor() (HarborTrialResult, error) {
 		h.AgentInfo.ModelInfo = &HarborModelInfo{Name: t.ModelServed, Provider: vendor(t.ModelServed)}
 	}
 	if s := t.Score; s != nil && s.Total > 0 {
-		h.VerifierResult = &HarborVerifierResult{Rewards: map[string]float64{hiddenTestsScore: float64(s.Passed) / float64(s.Total)}}
+		h.VerifierResult = &HarborVerifierResult{Rewards: map[string]float64{string(t.CheckUsed()): float64(s.Passed) / float64(s.Total)}}
 	}
 	if kind := exception(t); kind != "" {
 		h.ExceptionInfo = &HarborExceptionInfo{ExceptionType: kind, ExceptionMessage: t.Reason, OccurredAt: t.FinishedAt}
@@ -280,7 +278,7 @@ func (h HarborTrialResult) Trial() (TrialRecord, error) {
 	t := TrialRecord{
 		SchemaVersion: meta.SchemaVersion, Run: meta.Run, Key: key, Kind: meta.Kind, Intent: meta.Intent,
 		FrozenCommit: commit, Source: meta.Source, Runner: h.AgentInfo.Name, HarnessVersion: h.AgentInfo.Version,
-		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, Score: meta.Score, HiddenTests: meta.HiddenTests, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance,
+		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance,
 		Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks,
 		Usage: oracle.Usage{PromptTokens: int(prompt), CompletionTokens: a.NOutputTokens, ReasoningTokens: meta.ReasoningTokens,
 			CacheReadTokens: a.NCacheTokens, CacheWriteTokens: meta.CacheWriteTokens},
@@ -394,6 +392,7 @@ type inspectAbcd struct {
 	Reason         string                   `json:"reason"`
 	Score          *Score                   `json:"score"`
 	HiddenTests    string                   `json:"hidden_tests,omitempty"`
+	ScoredBy       ScoreCheck               `json:"scored_by,omitempty"`
 	TreeDigest     string                   `json:"tree_digest,omitempty"`
 	Compliance     *Compliance              `json:"compliance"`
 	Roles          []runner.RoleReceipt     `json:"roles"`
@@ -417,7 +416,7 @@ func (t TrialRecord) Inspect() (InspectSample, error) {
 		SchemaVersion: t.SchemaVersion, Run: t.Run, Cell: t.Key.Cell, Kind: t.Kind, Intent: t.Intent,
 		FrozenCommit: t.FrozenCommit, Source: t.Source, Runner: t.Runner, HarnessVersion: t.HarnessVersion,
 		ModelAsked: t.ModelAsked, ServedProvider: t.ServedProvider, Settings: t.Settings,
-		Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, TreeDigest: t.TreeDigest, Compliance: t.Compliance, Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
+		Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance, Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
 		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned,
 	}
 	s := InspectSample{
@@ -451,7 +450,7 @@ func (t TrialRecord) Inspect() (InspectSample, error) {
 	}
 	s.ModelFallbacks = inspectFallbacks(t)
 	if sc := t.Score; sc != nil && sc.Total > 0 {
-		s.Scores = map[string]InspectScore{hiddenTestsScore: {Value: json.RawMessage(strconv.FormatFloat(float64(sc.Passed)/float64(sc.Total), 'g', -1, 64))}}
+		s.Scores = map[string]InspectScore{string(t.CheckUsed()): {Value: json.RawMessage(strconv.FormatFloat(float64(sc.Passed)/float64(sc.Total), 'g', -1, 64))}}
 	}
 	if !t.StartedAt.IsZero() && !t.FinishedAt.IsZero() {
 		total := t.FinishedAt.Sub(t.StartedAt).Seconds()
@@ -487,7 +486,7 @@ func (s InspectSample) Trial() (TrialRecord, error) {
 		Kind: meta.Kind, Intent: meta.Intent, FrozenCommit: meta.FrozenCommit, Source: meta.Source,
 		Runner: meta.Runner, HarnessVersion: meta.HarnessVersion, ModelAsked: meta.ModelAsked,
 		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason,
-		Score: meta.Score, HiddenTests: meta.HiddenTests, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance, Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks, Cost: meta.Cost,
+		Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance, Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks, Cost: meta.Cost,
 		StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.CompletedAt),
 		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned,
 	}
