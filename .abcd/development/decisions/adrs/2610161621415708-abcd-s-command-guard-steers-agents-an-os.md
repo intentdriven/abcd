@@ -28,7 +28,7 @@ On 2026-10-16 the product thinker named sandboxing these runs an important featu
 
 We will run every agent abcd's runner launches inside a boundary the operating system enforces around the whole launched process, so that its file tools, hooks and servers are confined along with its shell commands.
 
-We will derive what the launched agent may write from the run itself: its worktree; its receipt folder in the main checkout's local tier, with the run's state readable only; the main checkout's git directory without its hooks and configuration; the Go caches, read-only or one per run; the temporary directory; and the host's own state, with the paths the host loads configuration from held read-only. abcd's home stays readable to the agent and writable only at that agent's own worktree, so the next launch's policy (the runner routes, the rules, the trusted roots) is the person's alone to change.
+We will derive what the launched agent may write from the run itself: its worktree; its receipt folder in the main checkout's local tier, with the run's state out of reach for writes; a git directory of its own for its commits, while the main checkout's is only read; the Go caches, one per run; the temporary directory; and the host's own state, with the paths the host loads configuration from held read-only. abcd's home is readable to the agent only where a list names a file, and writable only at that agent's own worktree and the folders abcd makes for its run, so the next launch's policy (the runner routes, the rules, the trusted roots) is the person's alone to change.
 
 We will run the machine-load gate and every other check that reads the machine in abcd, before the launch and outside the boundary, where the whole machine is visible.
 
