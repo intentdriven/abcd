@@ -1387,8 +1387,14 @@ spc-2610161751056096 step 5). While a launch runs in a fence, its worktree's
 outside the fence would take a program from a configuration the agent wrote. So
 `internal/gitutil` reads the `.git` file that governs the folder it is asked
 about, and every one above it, before it starts git, and where one names a
-folder under a fence folder it starts nothing and answers `ErrLaneHeld`. A
-`.git` file it cannot read may name one too, and is `ErrGitFileUnread`. abcd
+launch's git directory under the fence folder it starts nothing and answers
+`ErrLaneHeld`. A launch's is the one whose folder there is named by a root
+commit's full object name: the launches' temporary folders and the folders of
+checks lie beside those, and a repository a test makes in one is nobody's lane.
+A `.git` file it cannot read may name a launch's too, and is `ErrGitFileUnread`.
+git is started in the folder the look resolved, never by a link that may have
+been turned since. From a held lane no program is admitted to run, because the
+trees it must lie outside are named in the launch's git directory. abcd
 inside the fence goes on: `ABCD_FENCE_GIT_DIR` names the launch's git directory,
 and only where the `.git` file names that same one. Each caller says the lane is
 in a fenced launch and takes the branch from the main checkout's own record of
