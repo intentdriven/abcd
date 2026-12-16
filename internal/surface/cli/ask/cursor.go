@@ -29,10 +29,17 @@ type session struct {
 	left atomic.Bool
 }
 
-// startSession puts in into raw mode and hides the cursor on out.
+// startSession puts in into raw mode and hides the cursor on out. h's Leaving
+// is called once the cursor is shown again.
 func startSession(in *os.File, out io.Writer, h term.Hooks) (*session, error) {
 	s := &session{out: out}
-	h.Leaving = s.show
+	caller := h.Leaving
+	h.Leaving = func() {
+		s.show()
+		if caller != nil {
+			caller()
+		}
+	}
 	raw, err := term.StartRaw(in, h)
 	if err != nil {
 		return nil, err
@@ -82,5 +89,39 @@ func (s *session) suspend() error {
 	fmt.Fprint(s.out, showCursor)
 	err := s.raw.Suspend()
 	s.hide()
+	return err
+}
+
+// Quiet runs do with in's cursor hidden on out and nothing typed echoed: what
+// a screen's caller does between two questions, or after the last. The
+// terminal's own keys still act, so Ctrl-C is the interrupt the caller's
+// context catches and Ctrl-Z stops the process, its cursor shown until it
+// continues. What was typed meanwhile is dropped. A terminal that takes no key
+// mode, one this process is not in the foreground of among them, is an error,
+// with do not run and nothing written.
+func Quiet(in *os.File, out io.Writer, do func() error) error {
+	show := func() { fmt.Fprint(out, showCursor) }
+	hide := func() { fmt.Fprint(out, hideCursor) }
+	keys, err := term.StartKeys(in, term.Hooks{Leaving: show})
+	if err != nil {
+		return err
+	}
+	defer keys.Guard()
+	defer func() { _ = discard(in) }()
+	term.OnSuspend(func() func() { show(); return hide })
+	defer term.OnSuspend(nil)
+	hide()
+	defer show()
+	return do()
+}
+
+// WriteLines writes lines on out, each starting at the margin whatever mode
+// the terminal was left in. The lines are the caller's own drawing.
+func WriteLines(out io.Writer, lines ...string) error { return writeLines(out, lines...) }
+
+// EraseLines clears the n lines last written on out, each of one row, and
+// leaves the cursor where the first of them began.
+func EraseLines(out io.Writer, n int) error {
+	_, err := fmt.Fprintf(out, "\x1b[%dA\r\x1b[J", n)
 	return err
 }

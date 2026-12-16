@@ -31,7 +31,7 @@ func TestAMetricThisMachineDoesNotGiveIsRefused(t *testing.T) {
 	a := chosen()
 	a.Builders = localBuilders("a", "b")
 	a.Metrics = []matrix.Metric{matrix.MetricGPUUse, matrix.MetricPowerDraw}
-	_, err := prepare(context.Background(), h, a)
+	_, err := Prepare(context.Background(), h, a)
 	if err == nil || !strings.Contains(err.Error(), "power_draw") || !strings.Contains(err.Error(), "only to an administrator") || len(labs(t, h.Home)) != 0 {
 		t.Errorf("a metric this machine does not give: %v, with the labs %v", err, labs(t, h.Home))
 	}

@@ -15,9 +15,9 @@ type MultiOption struct {
 	Value string
 	Label string
 	Note  string
-	// blocked is a row that cannot be chosen: it is drawn grey whole, its note
+	// Blocked is a row that cannot be chosen: it is drawn grey whole, its note
 	// the reason, and the cursor passes it.
-	blocked bool
+	Blocked bool
 }
 
 // MultiSelect asks title over opts on out, under the lines above (already
@@ -30,7 +30,7 @@ type MultiOption struct {
 // stood. The terminal is restored, its cursor shown, on every return.
 func MultiSelect(in *os.File, out io.Writer, above []string, title string, opts []MultiOption, ticked []string, mode term.ColorMode, ascii bool) ([]string, error) {
 	t := Terminal{In: in, Out: out, Getenv: os.Getenv, Mode: mode, ASCII: ascii, Above: above}
-	got, _, err := t.putList(list{title: title, opts: opts, chosen: ticked})
+	got, _, err := t.PutList(List{Title: title, Opts: opts, Chosen: ticked})
 	return got, err
 }
 

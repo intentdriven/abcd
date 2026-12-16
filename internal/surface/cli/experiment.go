@@ -41,7 +41,16 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			".abcd/config.json and no earlier run that had hidden tests, or a setting there\n" +
 			"that cannot run. The first refusal catches a cooperating agent's mistake and is\n" +
 			"no more than that: it proves nothing about who typed.\n\n" +
-			"This version starts no comparison: past those refusals it says so, exit 2.",
+			"Past those it asks, one screen at a time, what to build, with which models, how\n" +
+			"many times and for how long at most. The last screen shows how many tries that\n" +
+			"is, the most time and money they take and the command that checks each one, and\n" +
+			"nothing is recorded or started until you type y there. ESC goes back to the\n" +
+			"question before, with every answer kept, and at the first one leaves, exit 0.\n" +
+			"Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away\n" +
+			"on every way out of it.\n\n" +
+			"The tries then run with nothing more to type, until the last one ends. Ctrl-C\n" +
+			"stops them, exit 130, and keeps the tries that had finished. A run that ended is\n" +
+			"exit 0, whatever its tries came to.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd experiment"
@@ -68,7 +77,7 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 					" is not set in the .abcd/config.json committed at HEAD, and no earlier run had hidden tests; commit "+matrix.ExperimentCheckKey+
 					", the command that says whether a try passed, and run it again; nothing was started")
 			}
-			return refused(2, refusal.ExperimentNotStarted, verb+": starting an experiment from here is not built in this version; nothing was started")
+			return startExperiment(cmd, root)
 		},
 	}
 	cmd.AddCommand(newExperimentReportCommand(asJSON))

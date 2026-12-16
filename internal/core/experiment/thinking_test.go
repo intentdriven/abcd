@@ -36,7 +36,7 @@ func TestEveryCopyStartsAtTheLevelChosenForIt(t *testing.T) {
 	seen := seenRunner(t)
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 2
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestEveryCopyStartsAtTheLevelChosenForIt(t *testing.T) {
 	if len(planned) != 3 || planned["builder openrouter/vendor/model"] != "medium" || planned["builder openrouter/vendor/other"] != "" || planned["reviewer paid/claude-opus-5-5"] != "high" {
 		t.Errorf("the plan's levels are %v", planned)
 	}
-	if _, _, err := p.start(context.Background(), p.Plan.Digest, nil); err != nil {
+	if _, _, err := p.Start(context.Background(), p.Plan.Digest, nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(runDirs(t, h)[0], "declaration.json"))
@@ -98,13 +98,13 @@ func TestEveryCopyStartsAtTheLevelChosenForIt(t *testing.T) {
 // before any run of it is recorded.
 func TestALevelTheRouteCannotPassLeavesNoLabBehind(t *testing.T) {
 	_, h := machine(t)
-	for name, change := range map[string]func(*answers){
-		"a reviewer switched off": func(a *answers) { a.Reviewer.Level = "off" },
-		"a builder switched on":   func(a *answers) { a.Builders[0].Level = "on" },
+	for name, change := range map[string]func(*Answers){
+		"a reviewer switched off": func(a *Answers) { a.Reviewer.Level = "off" },
+		"a builder switched on":   func(a *Answers) { a.Builders[0].Level = "on" },
 	} {
 		a := chosen()
 		change(&a)
-		if _, err := prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "low, medium, high, xhigh, max") {
+		if _, err := Prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "low, medium, high, xhigh, max") {
 			t.Errorf("%s = %v; want it refused, naming the levels the model takes", name, err)
 		}
 	}

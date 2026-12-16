@@ -42,6 +42,7 @@ var terminalReads = map[string]string{
 	"internal/surface/cli/ask/confirm.go: ConfirmKey":            "the shared one-key confirm",
 	"internal/surface/cli/ask/confirm.go: NewLines":              "the shared line reader",
 	"internal/surface/cli/ask/cursor.go: startSession":           "raw mode for the shared loop; reads no key",
+	"internal/surface/cli/ask/cursor.go: Quiet":                  "keeps typed keys off the screen; reads none",
 	"internal/surface/cli/ask/loop.go: run":                      "the shared loop of every drawn list",
 	"internal/surface/cli/ask/multi.go: WaitBackOrDone":          "back or done on a finished screen",
 	"internal/surface/cli/ask/numbered.go: line":                 "the shared numbered list",
@@ -54,7 +55,7 @@ var terminalReads = map[string]string{
 }
 
 // terminalCallers is every function that calls one of terminalReads and is not
-// in confirmFuncs, and what it asks there. What calls putList or MultiSelect,
+// in confirmFuncs, and what it asks there. What calls PutList or MultiSelect,
 // a plain list put on the terminal, is held with them (plainLists).
 var terminalCallers = map[string]string{
 	"cmd/ci-watchdog/main.go: main":                                 "runs a command; asks nothing",
@@ -70,7 +71,12 @@ var terminalCallers = map[string]string{
 	"internal/surface/cli/ahoy_connect_flow.go: connectBackOrDone":  "leaves a finished screen",
 	"internal/surface/cli/ahoy_connect_flow.go: terminalChooseUses": "ticks uses; nothing is ticked to start",
 	"internal/surface/cli/ask/confirm.go: Confirm":                  "the shared line confirm",
-	"internal/surface/cli/ask/list.go: putList":                     "the shared plain list",
+	"internal/surface/cli/ask/list.go: PutList":                     "the shared plain list",
+	"internal/surface/cli/ask/plan.go: PutPlan":                     "the shared plan to say yes to",
+	"internal/surface/cli/experiment_screens.go: askStart":          "an experiment's start, on the shared plan",
+	"internal/surface/cli/experiment_screens.go: list":              "an experiment's questions, on the shared plain list",
+	"internal/surface/cli/experiment_screens.go: start":             "keeps the keys quiet while the tries run",
+	"internal/surface/cli/experiment_screens.go: wait":              "keeps the keys quiet while a question is made ready",
 	"internal/surface/cli/ask/loop.go: arrows":                      "the shared numbered list",
 	"internal/surface/cli/ask/loop.go: run":                         "the shared loop of every drawn list",
 	"internal/surface/cli/ask/multi.go: MultiSelect":                "the shared list of ticks; nothing is ticked to start but what its caller says",
@@ -82,7 +88,8 @@ var terminalCallers = map[string]string{
 // plainLists are the functions that put a plain list on the terminal through
 // the shared loop; whatever calls one is listed in terminalCallers.
 var plainLists = map[string]string{
-	"internal/surface/cli/ask/list.go: putList":      "the shared plain list",
+	"internal/surface/cli/ask/list.go: PutList":      "the shared plain list",
+	"internal/surface/cli/ask/plan.go: PutPlan":      "the shared plan to say yes to",
 	"internal/surface/cli/ask/multi.go: MultiSelect": "the shared list of ticks",
 }
 

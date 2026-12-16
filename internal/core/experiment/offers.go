@@ -31,9 +31,9 @@ const subscriptionVendor = "anthropic/"
 // onSubscription is why a subscription's model is not offered.
 const onSubscription = "it runs on your subscription, which an experiment cannot use yet; a provider block with a key of its own offers it"
 
-// models is every model the steps list: the subscription's, which the
+// Models is every model the steps list: the subscription's, which the
 // machine's class map names, then those its provider blocks list.
-func (h host) models(ctx context.Context) ([]matrix.ModelOffer, []string, error) {
+func (h Host) Models(ctx context.Context) ([]matrix.ModelOffer, []string, error) {
 	blocks, notes, err := matrix.ModelOffers(ctx, h.RepoRoot, h.Cores)
 	if err != nil {
 		return nil, notes, err
@@ -58,8 +58,8 @@ func (h host) models(ctx context.Context) ([]matrix.ModelOffer, []string, error)
 
 // noReviewer refuses to leave the reviews out where a model can review here: a
 // reviewer that can run is never skipped (dcn-2612160115345506).
-func (h host) noReviewer(ctx context.Context) error {
-	all, _, err := h.models(ctx)
+func (h Host) noReviewer(ctx context.Context) error {
+	all, _, err := h.Models(ctx)
 	if err != nil {
 		return err
 	}
@@ -71,26 +71,26 @@ func (h host) noReviewer(ctx context.Context) error {
 	return nil
 }
 
-// chosenModel is a row's answer for a role, its price with it, which the
+// ChosenModel is a row's answer for a role, its price with it, which the
 // declaration carries. A model that cannot be used there has none.
-func chosenModel(m matrix.ModelOffer, role matrix.Role) (modelAnswer, error) {
+func ChosenModel(m matrix.ModelOffer, role matrix.Role) (ModelAnswer, error) {
 	seat := m.Builder
 	if role == matrix.RoleReviewer {
 		seat = m.Reviewer
 	}
 	if seat.Runner == "" {
-		return modelAnswer{}, fmt.Errorf("%s cannot be the %s: %s", quoted(m.Model), role, seat.Reason)
+		return ModelAnswer{}, fmt.Errorf("%s cannot be the %s: %s", quoted(m.Model), role, seat.Reason)
 	}
-	return modelAnswer{Runner: seat.Runner, Model: m.Model, CostPerCopy: m.CostPerCopy}, nil
+	return ModelAnswer{Runner: seat.Runner, Model: m.Model, CostPerCopy: m.CostPerCopy}, nil
 }
 
-// workRow is one ready item: an issue the drain rule would take, or a planned
+// WorkRow is one ready item: an issue the drain rule would take, or a planned
 // intent the build would start.
-type workRow struct {
-	item
+type WorkRow struct {
+	Item
 	Title string
 	// Size is "" where the record names no package.
-	Size size
+	Size Size
 	// Reason is why the lab cannot take the item, "" where it can.
 	Reason string
 }
@@ -106,12 +106,12 @@ func clipTitle(t string) string {
 	return t
 }
 
-// work is every item ready at commit, the checked-out one where it is empty:
+// Work is every item ready at commit, the checked-out one where it is empty:
 // the issues in the order a drain takes them, then the intents. The records
 // are read out of the commit and never from the working tree; the drain's rule
 // and the release tags are the checkout's, as they are for a drain. The notes
 // say why a family is missing.
-func (h host) work(ctx context.Context, commit string) ([]workRow, []string, error) {
+func (h Host) Work(ctx context.Context, commit string) ([]WorkRow, []string, error) {
 	if commit == "" {
 		commit = "HEAD"
 	}
@@ -137,7 +137,7 @@ func (h host) work(ctx context.Context, commit string) ([]workRow, []string, err
 
 // readyIssues is every issue the repository's drain rule takes. A repository
 // that records no rule has none, which the note says.
-func (h host) readyIssues(ctx context.Context, r records) ([]workRow, []string, error) {
+func (h Host) readyIssues(ctx context.Context, r records) ([]WorkRow, []string, error) {
 	plan, err := capture.PlanDrainContext(ctx, capture.DrainPlanRequest{RepoRoot: h.RepoRoot, Ledger: r.ledger(), Files: r.files})
 	if errors.Is(err, drainrule.ErrUnrecorded) {
 		return nil, []string{"no issue is listed: " + err.Error()}, nil
@@ -145,12 +145,12 @@ func (h host) readyIssues(ctx context.Context, r records) ([]workRow, []string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	var out []workRow
+	var out []WorkRow
 	for _, v := range plan.Dispositions {
 		if v.Outcome != capture.DrainEligible {
 			continue
 		}
-		w := workRow{item: item{Kind: kindIssue, ID: v.ID}, Title: clipTitle(v.Title)}
+		w := WorkRow{Item: Item{Kind: KindIssue, ID: v.ID}, Title: clipTitle(v.Title)}
 		if iss, ok := plan.OpenIssue(v.ID); ok {
 			if p, ok := capture.FoundAtPathIn(h.RepoRoot, iss.FoundAt); ok {
 				w.Size = sizeOf([]string{p}, 1)
@@ -167,7 +167,7 @@ func (h host) readyIssues(ctx context.Context, r records) ([]workRow, []string, 
 // readyIntents is every planned intent that is ready and that the build's own
 // checks of the record would start: no open question, no hold, no unshipped
 // blocker and a step left to build.
-func readyIntents(r records) ([]workRow, error) {
+func readyIntents(r records) ([]WorkRow, error) {
 	corpus, err := intent.Load(r.root)
 	if err != nil {
 		return nil, err
@@ -176,7 +176,7 @@ func readyIntents(r records) ([]workRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []workRow
+	var out []WorkRow
 	for _, it := range corpus.Intents {
 		if it.Bucket != intent.BucketPlanned {
 			continue
@@ -210,7 +210,7 @@ func readyIntents(r records) ([]workRow, error) {
 			}
 			packages = spec.ReadFootprint(text).Packages
 		}
-		w := workRow{item: item{Kind: kindIntent, ID: it.ID}, Title: clipTitle(l.Title), Size: sizeOf(packages, len(start.Steps))}
+		w := WorkRow{Item: Item{Kind: KindIntent, ID: it.ID}, Title: clipTitle(l.Title), Size: sizeOf(packages, len(start.Steps))}
 		if err := matrix.TakesWork(it.ID); err != nil {
 			w.Reason = err.Error()
 		}
@@ -222,7 +222,7 @@ func readyIntents(r records) ([]workRow, error) {
 // sizeOf is how large work over the packages named, in steps steps, is: one
 // package in one step is small, up to two packages medium and more large. No
 // package is no size.
-func sizeOf(entries []string, steps int) size {
+func sizeOf(entries []string, steps int) Size {
 	var packages []string
 	for _, e := range entries {
 		if p := packageOf(e); p != "" && !slices.Contains(packages, p) {

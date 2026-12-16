@@ -1,0 +1,22 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       2 picked
+  «grey»├─ Builders   2 builders
+  «grey»├─ Tries      «blue»…
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»How many times should each
+  «bold»builder try each task?
+    1 try
+    «grey»quickest; one result per builder
+  «yellow»› 3 tries
+    «grey»shows whether a builder's
+    «grey»result holds up
+    5 tries
+    «grey»the firmest comparison,
+    «grey»and the longest
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

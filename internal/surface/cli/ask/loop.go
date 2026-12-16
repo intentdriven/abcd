@@ -43,7 +43,8 @@ const ExitInterrupted = 130
 // SIGTERM or SIGHUP) must not draw: while an arrow-key list is up, such a
 // signal from outside restores the terminal and is raised again with its
 // default action (term.RawSession), so the process ends as on an unhandled
-// signal, and neither the caller's handler nor any deferred cleanup runs.
+// signal, and neither the caller's handler nor any deferred cleanup runs. What
+// such an end must clear away is Leaving's to do.
 type Terminal struct {
 	// In is the terminal the person answers at.
 	In *os.File
@@ -69,6 +70,11 @@ type Terminal struct {
 	// instead of leaving its one-line record: the caller draws the next
 	// step where it stood.
 	Erase bool
+	// Leaving, where set, runs when a signal from outside ends the process
+	// while a list is up: what the caller must clear away then, since nothing
+	// after the question runs. It runs on the session's signal goroutine,
+	// before the process ends.
+	Leaving func()
 	// Roots are where Put reads the interview.list setting from
 	// (layered.InterviewList): the machine's ~/.abcd.noindex/config.json under
 	// Roots.Home, a repository's under Roots.Repo refused.
@@ -192,7 +198,7 @@ type rawRefused struct{ err error }
 func (r *rawRefused) Error() string { return r.err.Error() }
 
 // asked is what the loop holds on the terminal: a question's numbered list
-// (Picker), or a plain list (listState).
+// (Picker), a plain list (listState), or a plan to say yes to (planState).
 type asked interface {
 	// Apply takes one key and says what the loop then does.
 	Apply(Key) Outcome
@@ -256,7 +262,7 @@ func (t Terminal) run(q asked) (Outcome, error) {
 	// The session's goroutine may call a hook before s is set below, so mu is
 	// held until it is.
 	l.mu.Lock()
-	s, err := startSession(t.In, t.Out, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh})
+	s, err := startSession(t.In, t.Out, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh, Leaving: t.Leaving})
 	l.s = s
 	l.mu.Unlock()
 	if err != nil {

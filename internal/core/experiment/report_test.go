@@ -17,11 +17,11 @@ import (
 // recorded is one run of one intent, two builders and one try, recorded and its
 // copies handed off with none launched, and its lab. hidden, where not "", is the
 // folder of hidden tests its task is given.
-func recorded(t *testing.T, h host, hidden string) (labID, run string) {
+func recorded(t *testing.T, h Host, hidden string) (labID, run string) {
 	t.Helper()
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestACheckThatCannotRunIsNotNoCheck(t *testing.T) {
 			if !errors.Is(err, matrix.ErrCheckSetting) {
 				t.Fatalf("HasCheck = %v; want %v", err, matrix.ErrCheckSetting)
 			}
-			if _, perr := prepare(context.Background(), h, chosen()); perr == nil || perr.Error() != err.Error() {
+			if _, perr := Prepare(context.Background(), h, chosen()); perr == nil || perr.Error() != err.Error() {
 				t.Errorf("HasCheck refuses it for %q, and prepare for %v", err, perr)
 			}
 		})

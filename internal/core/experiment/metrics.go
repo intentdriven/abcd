@@ -16,7 +16,7 @@ var metricOffers = matrix.MetricOffers
 // abcd, with the reason: a run holds it as missing at every reading, so it is
 // never offered. Metrics kept from a path with a local builder are no answer
 // where none is local, and are not looked at.
-func (h host) readable(ctx context.Context, a answers) error {
+func (h Host) readable(ctx context.Context, a Answers) error {
 	if len(a.Metrics) == 0 {
 		return nil
 	}

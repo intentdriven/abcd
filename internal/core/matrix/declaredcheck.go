@@ -68,6 +68,10 @@ type DeclaredCheckConsent struct {
 	Consent string   `json:"consent"`
 }
 
+// CommandLine is the check's command as the person reads it: its words, each
+// that holds a space, a quote or a letter outside ASCII quoted.
+func (c DeclaredCheckConsent) CommandLine() string { return commandLine(c.Command) }
+
 // ErrCheckSetting is a repository's own check that is set and cannot be used,
 // told apart from a configuration that cannot be read.
 var ErrCheckSetting = errors.New(ExperimentCheckKey + " cannot be used")

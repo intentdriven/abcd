@@ -14,16 +14,16 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
-// host is where the experiment runs, which no answer may name: the checkout,
+// Host is where the experiment runs, which no answer may name: the checkout,
 // the account's home, the abcd that drives it and the machine's cores.
-type host struct {
+type Host struct {
 	RepoRoot, Home      string
 	Executable, Version string
 	Cores               int
 }
 
-// estimate is what the Start screen says of an experiment's size.
-type estimate struct {
+// Estimate is what the Start screen says of an experiment's size.
+type Estimate struct {
 	// Tries is every copy a builder makes; a review is none.
 	Tries int
 	// CeilingMinutes is the longest the tries may take, not a forecast: the
@@ -35,55 +35,55 @@ type estimate struct {
 	Cost matrix.Money
 }
 
-// prepared is an experiment ready to start: its lab minted and checked, and
+// Prepared is an experiment ready to start: its lab minted and checked, and
 // the plan whose digest is the person's to say yes to. Nothing is recorded or
-// launched until start, and one that is not started is discarded.
-type prepared struct {
+// launched until Start, and one that is not started is discarded.
+type Prepared struct {
 	Plan     matrix.Plan
-	Estimate estimate
+	Estimate Estimate
 	// Notes are the configuration reader's, for the front door to print.
 	Notes []string
 
-	host        host
+	host        Host
 	lab         string
 	declaration []byte
 }
 
-// prepare turns the answers into a plan in a lab of the experiment's own. The
+// Prepare turns the answers into a plan in a lab of the experiment's own. The
 // plan is built before the lab is minted (declaration), so answers this machine
 // refuses leave no lab behind, and again in the lab, whose id its digest
 // covers. Each cell is then asked whether it can run here, since a run that is
 // recorded keeps its lab. Whatever fails once the lab is minted discards it.
-func prepare(ctx context.Context, h host, a answers) (prepared, error) {
+func Prepare(ctx context.Context, h Host, a Answers) (Prepared, error) {
 	if err := a.check(); err != nil {
-		return prepared{}, err
+		return Prepared{}, err
 	}
 	if a.NoReviews {
 		if err := h.noReviewer(ctx); err != nil {
-			return prepared{}, err
+			return Prepared{}, err
 		}
 	}
 	decl, notes, err := h.declaration(a)
 	if err != nil {
-		return prepared{Notes: notes}, err
+		return Prepared{Notes: notes}, err
 	}
 	if err := h.readable(ctx, a); err != nil {
-		return prepared{Notes: notes}, err
+		return Prepared{Notes: notes}, err
 	}
 	m, err := lab.MintExperiment(h.RepoRoot, "how do "+a.title()+"?", a.Commit)
 	if err != nil {
-		return prepared{}, err
+		return Prepared{}, err
 	}
 	minted()
-	p := prepared{host: h, lab: m.ID, declaration: decl}
+	p := Prepared{host: h, lab: m.ID, declaration: decl}
 	if p.Plan, p.Notes, err = p.planInLab(); err == nil {
 		err = matrix.ExperimentReady(ctx, h.RepoRoot, decl, p.Plan)
 	}
 	if err != nil {
-		if derr := p.discard(); derr != nil {
+		if derr := p.Discard(); derr != nil {
 			err = fmt.Errorf("%w; and the lab made for the experiment is not cleared away: %w", err, derr)
 		}
-		return prepared{Notes: p.Notes}, err
+		return Prepared{Notes: p.Notes}, err
 	}
 	p.Estimate = estimateOf(a, p.Plan)
 	return p, nil
@@ -92,7 +92,7 @@ func prepare(ctx context.Context, h host, a answers) (prepared, error) {
 // planInLab checks the experiment's lab and builds its plan there. A check
 // that fails is named with its reason, since the lab, and the finding the
 // preflight wrote in it, are discarded.
-func (p prepared) planInLab() (matrix.Plan, []string, error) {
+func (p Prepared) planInLab() (matrix.Plan, []string, error) {
 	res, err := lab.Preflight(p.host.RepoRoot, p.lab)
 	if errors.Is(err, lab.ErrHalted) {
 		var why []string
@@ -112,14 +112,14 @@ func (p prepared) planInLab() (matrix.Plan, []string, error) {
 // minted is a test's seam: called once the lab is minted, before its checks.
 var minted = func() {}
 
-// start records the run and launches its copies, with approve the digest of
+// Start records the run and launches its copies, with approve the digest of
 // the plan the person said yes to: the plan is built again, and one that
 // changed since it was shown starts nothing. recorded, where given, is called
 // once, when the run is recorded and its copies handed off and before any is
-// launched; start returns when every copy has ended and the reviewer has been
+// launched; Start returns when every copy has ended and the reviewer has been
 // asked about each one it can read, or ctx does. An error after the run was
 // recorded comes with its record.
-func (p prepared) start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
+func (p Prepared) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
 		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
@@ -133,19 +133,32 @@ func (p prepared) start(ctx context.Context, approve string, recorded func(matri
 	return rec, res, err
 }
 
-// findings is what the run rec found, for the screen that ends the experiment:
-// res is what start answered with it.
-func (p prepared) findings(rec matrix.RunRecord, res matrix.LaunchResult) (matrix.Findings, error) {
+// Findings is what the run rec found, for the screen that ends the experiment:
+// res is what Start answered with it.
+func (p Prepared) Findings(rec matrix.RunRecord, res matrix.LaunchResult) (matrix.Findings, error) {
 	return matrix.ReadFindings(p.host.RepoRoot, rec.Lab, rec.RunID, res)
 }
 
-// discard clears away the experiment's lab, the clone in it and all, where it
-// was not started: a front door calls it on every way out between prepare and
+// Discard clears away the experiment's lab, the clone in it and all, where it
+// was not started: a front door calls it on every way out between Prepare and
 // a run being recorded. A lab a run is recorded in is refused and kept.
-func (p prepared) discard() error { return lab.DiscardExperiment(p.host.RepoRoot, p.lab) }
+func (p Prepared) Discard() error { return lab.DiscardExperiment(p.host.RepoRoot, p.lab) }
+
+// Kept is how many of a launch's tries were made and have their result: one
+// stopped before its end, refused, held back by the spending cap or that an
+// outage kept from its model is none of them.
+func Kept(res matrix.LaunchResult) int {
+	n := 0
+	for _, c := range res.Copies {
+		if c.State == matrix.HandOffLaunched && c.Status != "" && c.Status != matrix.StatusNotStarted {
+			n++
+		}
+	}
+	return n
+}
 
 // title says what is compared, in one bounded line.
-func (a answers) title() string {
+func (a Answers) title() string {
 	return fmt.Sprintf("%d builders compare on %s", len(a.Builders), count(len(a.Work), "item"))
 }
 
@@ -164,7 +177,7 @@ func count(n int, noun string) string {
 // in it, so the person's yes covers the command that scores the tries. Every
 // copy is a pilot copy: the run is never sized past the tries chosen. The
 // notes are the configuration reader's.
-func (h host) declaration(a answers) ([]byte, []string, error) {
+func (h Host) declaration(a Answers) ([]byte, []string, error) {
 	check, err := matrix.ExperimentCheck(h.RepoRoot, a.Commit)
 	if err != nil {
 		return nil, nil, err
@@ -184,7 +197,7 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 		d.Tasks = append(d.Tasks, matrix.Task{ID: w.ID, Kind: matrix.KindCode, Intent: w.ID})
 	}
 	ids := newCellIDs()
-	cell := func(prefix string, role matrix.Role, m modelAnswer) (matrix.Cell, error) {
+	cell := func(prefix string, role matrix.Role, m ModelAnswer) (matrix.Cell, error) {
 		route, err := matrix.RunnerRoute(role, m.Runner, m.Model)
 		id := ids.next(prefix, m.Model)
 		if m.Level != "" {
@@ -199,12 +212,12 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 		}
 		d.Builders = append(d.Builders, c)
 	}
-	if !a.NoReviews {
-		reviewer, err := cell("reviewer-", matrix.RoleReviewer, a.Reviewer)
+	for _, m := range a.reviewers() {
+		c, err := cell("reviewer-", matrix.RoleReviewer, m)
 		if err != nil {
 			return nil, nil, err
 		}
-		d.Reviewers = []matrix.Cell{reviewer}
+		d.Reviewers = append(d.Reviewers, c)
 	}
 
 	_, first, notes, err := h.plan(a.Commit, d)
@@ -235,7 +248,7 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 
 // plan is the plan of d at commit, in no lab yet, with the bytes it was made
 // from.
-func (h host) plan(commit string, d matrix.Declaration) ([]byte, matrix.Plan, []string, error) {
+func (h Host) plan(commit string, d matrix.Declaration) ([]byte, matrix.Plan, []string, error) {
 	raw, err := json.Marshal(d)
 	if err != nil {
 		return nil, matrix.Plan{}, nil, err
@@ -274,9 +287,9 @@ func (c *cellIDs) next(prefix, model string) string {
 // the others (takesTurns), all their tries count as one provider's. A reviewer
 // reads every try once, none before the last metered try is in, so no try waits
 // for a reading; the readings' own time is not counted.
-func estimateOf(a answers, p matrix.Plan) estimate {
+func estimateOf(a Answers, p matrix.Plan) Estimate {
 	perBuilder := len(a.Work) * a.Tries
-	e := estimate{Tries: perBuilder * len(a.Builders)}
+	e := Estimate{Tries: perBuilder * len(a.Builders)}
 	type chosen struct {
 		role          matrix.Role
 		runner, model string

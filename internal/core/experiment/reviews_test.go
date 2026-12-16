@@ -21,11 +21,11 @@ func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	r.Commit("declare the check")
 	a := chosen()
 	a.Tries = 1
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, res, err := p.start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 			t.Errorf("the reading %+v; want it answered", j)
 		}
 	}
-	f, err := p.findings(rec, res)
+	f, err := p.Findings(rec, res)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,11 +64,11 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 	r.Commit("declare the check")
 	a := chosen()
 	a.Tries = 1
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, res, err := p.start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 	if len(res.Judges) != 4 || states[matrix.JudgeAnswered] != 3 || states[matrix.JudgeFailed] != 1 || res.CapReached {
 		t.Fatalf("run %s's readings are %+v, cap reached %v; want three answered and one failed inside the cap", rec.RunID, res.Judges, res.CapReached)
 	}
-	f, err := p.findings(rec, res)
+	f, err := p.Findings(rec, res)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,20 +106,20 @@ func TestAnExperimentRunsWithoutReviewsOnlyWhereNoModelCanReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := chosen()
-	a.Work, a.Tries, a.Reviewer, a.NoReviews = a.Work[:1], 1, modelAnswer{}, true
-	if _, err := prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "can review here") {
+	a.Work, a.Tries, a.Reviewer, a.NoReviews = a.Work[:1], 1, ModelAnswer{}, true
+	if _, err := Prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "can review here") {
 		t.Fatalf("an experiment without reviews where a model can review = %v; want it refused", err)
 	}
 	noLabStands(t, h, 0)
 	t.Setenv("ANTHROPIC_API_KEY", "")
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(p.Plan.Cells) != 2 {
 		t.Errorf("the plan holds the cells %+v; want the two builders alone", p.Plan.Cells)
 	}
-	rec, res, err := p.start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil)
 	if err != nil || len(res.Copies) != 2 || len(res.Judges) != 0 || len(res.Undrawn) != 0 {
 		t.Fatalf("the launch = %+v, %v; want two tries and no reading", res, err)
 	}
@@ -130,11 +130,11 @@ func TestAnExperimentRunsWithoutReviewsOnlyWhereNoModelCanReview(t *testing.T) {
 	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, "the run has no reviewer, so nobody read the copies") {
 		t.Errorf("the report does not say it has no reviews:\n%s", said)
 	}
-	if f, err := p.findings(rec, res); err != nil || f.Reviewed || f.Read != 0 {
+	if f, err := p.Findings(rec, res); err != nil || f.Reviewed || f.Read != 0 {
 		t.Errorf("the findings = %+v, %v; want a run with no reviewer", f, err)
 	}
 	a.Reviewer = chosen().Reviewer
-	if _, err := prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "names no reviewer") {
+	if _, err := Prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "names no reviewer") {
 		t.Errorf("a reviewer named in an experiment without reviews = %v; want it refused", err)
 	}
 }
