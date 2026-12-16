@@ -927,7 +927,7 @@ func TestARunWithATryThatNeverRanEndsInFailed(t *testing.T) {
 // on the Work screen and on every one after it.
 func TestAnItemsTitleIsDrawnMasked(t *testing.T) {
 	w := newExperimentWorld(t)
-	w.intent(t, "2612010000000001", "Red \x1b[31mherring", "internal/core/one")
+	w.intent(t, "2612010000000001", "Red \x1b[31mherring\u2028two", "internal/core/one")
 	w.commit(t, "a title from elsewhere")
 	s := w.start(t, 80, 40)
 	s.toStart()
@@ -936,6 +936,9 @@ func TestAnItemsTitleIsDrawnMasked(t *testing.T) {
 		t.Error("the title's escape sequence reaches the terminal")
 	}
 	s.screen() // fails the test on an escape the drawing does not make
+	if strings.ContainsAny(out, "\u2028\u2029") {
+		t.Error("the title's line separator reaches the terminal")
+	}
 	if !strings.Contains(out, "Red ?[31mherring") {
 		t.Errorf("the masked title is not on the Work screen: %q", out)
 	}

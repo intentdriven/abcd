@@ -294,7 +294,7 @@ func (s *listState) rowLines(f Frame, width int) [][]string {
 	const left, between = 2 * indent, 3
 	column := 0
 	for _, o := range s.Opts {
-		column = max(column, textwidth.Columns(termsafe.Sanitize(o.Label)))
+		column = max(column, textwidth.Columns(termsafe.SanitizeLine(o.Label)))
 	}
 	at := left + textwidth.Columns(off)
 	out := make([][]string, len(s.Opts))
@@ -310,7 +310,7 @@ func (s *listState) rowLines(f Frame, width int) [][]string {
 		case i == s.cur:
 			lead, labelLook = run{currentColour, strings.Repeat(" ", indent) + pointer}, currentColour
 		}
-		text, note := termsafe.Sanitize(o.Label), termsafe.Sanitize(o.Note)
+		text, note := termsafe.SanitizeLine(o.Label), termsafe.SanitizeLine(o.Note)
 		if at+column+between+textwidth.Columns(note) <= width {
 			pad := strings.Repeat(" ", column-textwidth.Columns(text)+between)
 			if note == "" {

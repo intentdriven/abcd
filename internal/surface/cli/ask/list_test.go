@@ -543,6 +543,17 @@ func TestTextFromOutsideIsMaskedAndEveryLineStartsAtTheMargin(t *testing.T) {
 	}
 }
 
+// TestALineSeparatorInARowIsMasked: U+2028 and U+2029 end a line in some
+// terminals, so a row's label and note show them as a question mark.
+func TestALineSeparatorInARowIsMasked(t *testing.T) {
+	l := newListState(List{Kind: TickList, Title: "Which?", Opts: []MultiOption{
+		{Value: "a", Label: "a\u2028b", Note: "c\u2029d"}, {Value: "b", Label: "Last"}}})
+	rows := strings.Join(l.draw(Frame{Width: 80, Mode: term.Ansi16}, 24, 0), "\n")
+	if strings.ContainsAny(rows, "\u2028\u2029") || !strings.Contains(rows, "a?b") || !strings.Contains(rows, "c?d") {
+		t.Errorf("the row's line separators are not masked:\n%q", rows)
+	}
+}
+
 // TestAListFitsItsWindow: in a narrow window a note stands under its label and
 // the key line breaks between keys, so no line is cut and the redraw finds
 // every row; a list taller than the window is drawn round the cursor, with how

@@ -449,7 +449,7 @@ func (x *experimentScreens) shortTitle(title string) string {
 		more = "..."
 		beside += 2 // the mark in plain text
 	}
-	return textwidth.Fit(termsafe.Sanitize(title), max(cols, 80)-beside, more)
+	return textwidth.Fit(termsafe.SanitizeLine(title), max(cols, 80)-beside, more)
 }
 
 // ask asks one step and keeps its answer.
