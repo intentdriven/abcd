@@ -68,7 +68,7 @@ func prepare(h host, a answers) (prepared, error) {
 	if _, err := lab.Preflight(h.RepoRoot, m.ID); err != nil {
 		return prepared{}, fmt.Errorf("the experiment's lab %s: %w", m.ID, err)
 	}
-	plan, notes, err := matrix.PlanForLab(h.RepoRoot, m.ID, decl, h.Cores)
+	plan, notes, err := matrix.PlanExperimentIn(h.RepoRoot, m.ID, decl, h.Cores)
 	if err != nil {
 		return prepared{Notes: notes}, err
 	}
@@ -83,7 +83,7 @@ func prepare(h host, a answers) (prepared, error) {
 // after the run was recorded comes with its record.
 func (p prepared) start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
-	rec, _, err := matrix.StartRun(h.RepoRoot, p.Plan.Lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
+	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.Plan.Lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
 		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
 	if err != nil {
 		return rec, matrix.LaunchResult{}, err
@@ -91,7 +91,7 @@ func (p prepared) start(ctx context.Context, approve string, recorded func(matri
 	if recorded != nil {
 		recorded(rec)
 	}
-	res, err := matrix.LaunchCopies(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID, nil)
+	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID)
 	return rec, res, err
 }
 

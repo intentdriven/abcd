@@ -1,6 +1,7 @@
 package matrix
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -137,7 +138,7 @@ func TestAnExperimentBlockIsTakenByAnExperimentsLabAlone(t *testing.T) {
 		t.Fatalf("PlanExperiment = %v", err)
 	}
 	own := minted(lab.MintExperiment)
-	after, _, err := PlanForLab(r.Root(), own.ID, decl, 16)
+	after, _, err := PlanExperimentIn(r.Root(), own.ID, decl, 16)
 	if err != nil {
 		t.Fatalf("the experiment's own lab's plan = %v", err)
 	}
@@ -148,12 +149,78 @@ func TestAnExperimentBlockIsTakenByAnExperimentsLabAlone(t *testing.T) {
 	if d, err := before.digest(); err != nil || d != after.Digest {
 		t.Errorf("the plan before the lab, its id filled in, has the digest %s (%v); want the lab's plan's %s", d, err, after.Digest)
 	}
-	longer, _, err := PlanForLab(r.Root(), own.ID, []byte(strings.Replace(experimentDecl, `"limit_minutes":60`, `"limit_minutes":90`, 1)), 16)
+	longer, _, err := PlanExperimentIn(r.Root(), own.ID, []byte(strings.Replace(experimentDecl, `"limit_minutes":60`, `"limit_minutes":90`, 1)), 16)
 	if err != nil || longer.Digest == after.Digest {
 		t.Errorf("another limit has the digest %s (%v); want one of its own", longer.Digest, err)
 	}
 	if _, _, err := PlanExperiment(r.Root(), hand.Pin, []byte(strings.Replace(experimentDecl, "vendor/model", "vendor/unknown", 1)), 16); err == nil {
 		t.Error("a model this machine does not list is planned")
+	}
+}
+
+// The lab an experiment minted is the experiment's alone. Every verb a person
+// records or runs a matrix with refuses it, whatever the declaration holds, so
+// no run of it starts under a verb that does not keep its limits; its report
+// and its copies are still read.
+func TestAnExperimentsLabTakesNoMatrixWorkByHand(t *testing.T) {
+	r := experimentMachine(t)
+	m, err := lab.MintExperiment(r.Root(), "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lab.Preflight(r.Root(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	home, decl := os.Getenv("HOME"), []byte(experimentDecl)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, _, err := PlanExperimentIn(r.Root(), m.ID, decl, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, _, err := StartExperiment(r.Root(), m.ID, decl, plan.Digest, 16, exe, "1.0", &Launcher{RepoRoot: r.Root(), Home: home})
+	if err != nil {
+		t.Fatalf("the experiment's own start = %v", err)
+	}
+	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	bare := []byte(strings.Replace(experimentDecl, `,"experiment":{"limit_minutes":60,"metrics":[]}`, "", 1))
+	// Nothing but the system's own programs: no runner is here to start.
+	t.Setenv("PATH", "/usr/bin:/bin")
+	never := &countingStarter{}
+	for name, by := range map[string]func() error{
+		"a plan":               func() error { _, _, err := PlanForLab(r.Root(), m.ID, decl, 16); return err },
+		"a plan with no block": func() error { _, _, err := PlanForLab(r.Root(), m.ID, bare, 16); return err },
+		"an approval": func() error {
+			_, _, err := StartRun(r.Root(), m.ID, decl, plan.Digest, 16, exe, "1.0", never)
+			return err
+		},
+		"a re-run's plan": func() error { _, _, err := PlanRerun(r.Root(), m.ID, rec.RunID, 16); return err },
+		"a re-run's approval": func() error {
+			_, _, err := StartRerun(r.Root(), m.ID, rec.RunID, plan.Digest, 16, exe, "1.0", never)
+			return err
+		},
+		"a launch": func() error { _, err := LaunchCopies(t.Context(), r.Root(), home, m.ID, rec.RunID, nil); return err },
+		"a copy handed back": func() error {
+			_, err := CollectCopy(r.Root(), home, m.ID, rec.RunID, key, CopyBack{Receipt: []byte(`{"schema_version":1,"outcome":"made"}`)})
+			return err
+		},
+		"a review drawn":          func() error { _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); return err },
+		"a review's answers kept": func() error { _, err := RecordReviewAnswers(r.Root(), m.ID, rec.RunID, "feature-a", nil); return err },
+	} {
+		if err := by(); !errors.Is(err, lab.ErrRefused) || !strings.Contains(err.Error(), "an experiment minted") || !strings.Contains(err.Error(), "abcd lab mint --pin "+m.Pin) {
+			t.Errorf("%s by hand in an experiment's lab = %v; want it refused, saying whose lab it is and what to do", name, err)
+		}
+	}
+	if never.starts != 0 {
+		t.Errorf("a refused verb started %d runs", never.starts)
+	}
+	if _, err := BuildReport(r.Root(), m.ID, rec.RunID); err != nil {
+		t.Errorf("the run's report = %v; want it read", err)
+	}
+	if h, err := ReadHandOff(r.Root(), m.ID, rec.RunID, key); err != nil || h.State != HandOffAwaitingRunner {
+		t.Errorf("the copy = %+v, %v; want it read, and still waiting for its runner", h, err)
 	}
 }
 

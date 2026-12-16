@@ -97,7 +97,7 @@ func (r rerun) screens(prefix string) ([]lab.StateFile, []screened) {
 // folder) to be repeated in that lab, refusing one whose frozen commit is not
 // the lab's pin, and one whose records the secret screen refuses.
 func loadRerun(repoRoot, labID, from string) (rerun, error) {
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return rerun{}, err
 	}

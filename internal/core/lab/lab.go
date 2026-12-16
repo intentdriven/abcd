@@ -123,6 +123,21 @@ type Entry struct {
 	Driver string `json:"driver,omitempty"`
 }
 
+// drivenBy refuses work in the lab by any driver but its own, "" for a person
+// working by hand. A lab with a driver is that driver's alone: it is held to no
+// work binary (noWorkBinary) and its runs keep limits only their driver knows
+// of, so nothing done by hand may stand among them.
+func (e Entry) drivenBy(driver string) error {
+	switch {
+	case e.Driver == driver:
+		return nil
+	case e.Driver == "":
+		return fmt.Errorf("%w: %s is a lab a person minted, and an experiment runs only in a lab it minted for itself", ErrRefused, e.ID)
+	}
+	return fmt.Errorf("%w: %s is a lab an experiment minted for its own run, so nothing is recorded or run in it by hand; "+
+		"it can be read, and to work by hand at its commit, mint a lab of your own: abcd lab mint --pin %s \"<question>\"", ErrRefused, e.ID, e.Pin)
+}
+
 // studiesAbcd reports whether a lab studies abcd's own repository: the one
 // keyed on rootSHA, whose snapshot is snap, pinned at pin. The dual-binary gate
 // ties a lab's claims to an abcd binary built once from the pristine snapshot,

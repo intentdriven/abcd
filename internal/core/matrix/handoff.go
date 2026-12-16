@@ -593,7 +593,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	if err != nil {
 		return TrialRecord{}, err
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return TrialRecord{}, err
 	}

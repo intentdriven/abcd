@@ -4,11 +4,14 @@ package matrix
 // beyond the matrix itself: how long each copy may run, what to record while
 // the local models run, and how much each model thinks. It sits in the
 // declaration, so the plan's digest covers it and the person's yes is to it as
-// to the rest. Only a lab an experiment minted for itself takes a declaration
-// with the block (planAt): nothing in this package acts on it yet, and a person
-// who drives a lab by hand must not write a limit that nothing keeps.
+// to the rest. Only the experiment's own entries here take a declaration with
+// the block, in the lab it minted for itself, and every entry a person starts a
+// run through refuses both the block (planAt) and that lab
+// (lab.OpenProcedureAs): nothing in this package acts on the block yet, and a
+// person must not write, or launch, a limit that nothing keeps.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -18,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -93,6 +97,23 @@ var errExperimentBlock = errors.New("the declaration's experiment block holds wh
 // before a lab is made.
 func PlanExperiment(repoRoot, commit string, declaration []byte, cores int) (Plan, []string, error) {
 	return planAt(repoRoot, planLab{pin: commit, experiment: true}, declaration, cores)
+}
+
+// PlanExperimentIn is PlanForLab in the lab labID an experiment minted for
+// itself, and in no other: the one plan that takes an experiment block.
+func PlanExperimentIn(repoRoot, labID string, declaration []byte, cores int) (Plan, []string, error) {
+	return planIn(repoRoot, labID, lab.DriverExperiment, declaration, cores)
+}
+
+// StartExperiment is StartRun in the lab an experiment minted for itself.
+func StartExperiment(repoRoot, labID string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
+	return startRun(repoRoot, labID, lab.DriverExperiment, declaration, approve, cores, executable, version, s)
+}
+
+// LaunchExperiment is LaunchCopies, every copy of it, for a run in the lab an
+// experiment minted for itself.
+func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string) (LaunchResult, error) {
+	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil)
 }
 
 // PlainWord reports whether w is one value a record, a command or a terminal

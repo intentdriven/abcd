@@ -11,8 +11,7 @@ import (
 
 // An experiment's lab of abcd's own repository is held to no work binary: its
 // preflight passes with none built, each dual-binary check says why it does
-// not apply, and neither the INTENTION nor a probe record asks for bin/abcd. A
-// lab minted by hand at the same commit is still held to one.
+// not apply, and the INTENTION asks for no bin/abcd. A lab minted by hand at the same commit is still held to one.
 func TestAnExperimentsLabIsHeldToNoWorkBinary(t *testing.T) {
 	r, home := fixture(t)
 	m, err := MintExperiment(r.Root(), "how do two models compare?", "")
@@ -47,13 +46,6 @@ func TestAnExperimentsLabIsHeldToNoWorkBinary(t *testing.T) {
 	}
 	if next := strings.Join(m.Next, "\n"); strings.Contains(next, "bin/abcd") {
 		t.Errorf("the next steps ask for a work binary: %s", next)
-	}
-	p, err := Record(r.Root(), m.ID, "p1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(p.Artefact, "not applicable") || !strings.Contains(p.Artefact, "experiment") {
-		t.Errorf("a probe's artefact = %q; want the work binary named not applicable", p.Artefact)
 	}
 	proc, err := OpenProcedure(r.Root(), m.ID)
 	if err != nil {
@@ -105,5 +97,98 @@ func TestTwoExperimentLabsInOneSecondAreBothMinted(t *testing.T) {
 	}
 	if _, err := Mint(r.Root(), "by hand", ""); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("a hand mint of a taken id = %v; want the refusal it always gave", err)
+	}
+}
+
+// refusesHand reports whether err refuses hand work in an experiment's lab: it
+// says whose lab it is, and how to mint one of one's own at the same commit.
+func refusesHand(err error, m Minted) bool {
+	return errors.Is(err, ErrRefused) && strings.Contains(err.Error(), "experiment") &&
+		strings.Contains(err.Error(), "abcd lab mint --pin "+m.Pin)
+}
+
+// An experiment's lab belongs to it alone: nothing is recorded or opened for a
+// run there by hand, so the work binary it is not held to is never hand work's
+// to skip. It is still read: listed, and opened by a procedure that only
+// reads. Neither does an experiment drive a lab a person minted.
+func TestAnExperimentsLabRefusesHandWorkAndIsStillRead(t *testing.T) {
+	r, home := fixture(t)
+	m, err := MintExperiment(r.Root(), "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Before its preflight, the refusal is whose lab it is, never the gate to
+	// pass first.
+	if _, err := OpenProcedureAs(r.Root(), m.ID, ""); !refusesHand(err, m) {
+		t.Errorf("a procedure by hand before the preflight = %v; want the experiment's lab refused", err)
+	}
+	if _, err := Preflight(r.Root(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Record(r.Root(), m.ID, "p1"); !refusesHand(err, m) {
+		t.Errorf("a probe recorded by hand = %v; want the experiment's lab refused", err)
+	}
+	if _, err := os.Lstat(filepath.Join(labDir(home, m), "state", "probes", "p1")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the refused probe left a record (%v)", err)
+	}
+	if _, err := OpenProcedureAs(r.Root(), m.ID, ""); !refusesHand(err, m) {
+		t.Errorf("a procedure by hand = %v; want the experiment's lab refused", err)
+	}
+	own, err := OpenProcedureAs(r.Root(), m.ID, DriverExperiment)
+	if err != nil {
+		t.Fatalf("the experiment's own procedure = %v", err)
+	}
+	own.Close()
+	read, err := OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatalf("a procedure that reads = %v", err)
+	}
+	read.Close()
+	if ls, err := List(r.Root()); err != nil || len(ls.Labs) != 1 || ls.Labs[0].Missing || ls.Labs[0].Driver != DriverExperiment {
+		t.Errorf("the listing = %+v, %v; want the experiment's lab in it", ls, err)
+	}
+
+	notAbcd(t)
+	now = func() time.Time { return time.Date(2026, 9, 25, 10, 11, 13, 0, time.UTC) }
+	hand := mint(t, r)
+	if _, err := Preflight(r.Root(), hand.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenProcedureAs(r.Root(), hand.ID, DriverExperiment); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "a person minted") {
+		t.Errorf("an experiment in a person's lab = %v; want it refused", err)
+	}
+	if p, err := OpenProcedureAs(r.Root(), hand.ID, ""); err != nil {
+		t.Errorf("hand work in a person's lab = %v", err)
+	} else {
+		p.Close()
+	}
+}
+
+// The decision adapter's pairs are the person's shadow run, so they go to the
+// newest lab a person minted, never to an experiment's.
+func TestAShadowPairNeverGoesToAnExperimentsLab(t *testing.T) {
+	r, home := fixture(t)
+	pair := Pair{Type: "duplicate-match", Kind: "choose", StateSHA256: strings.Repeat("a", 64), Host: "iss-1"}
+	hand := mint(t, r)
+	now = func() time.Time { return time.Date(2026, 9, 25, 10, 11, 13, 0, time.UTC) }
+	m, err := MintExperiment(r.Root(), "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, _, err := RecordPair(r.Root(), pair); err != nil || id != hand.ID {
+		t.Errorf("the pair went to %s (%v); want the person's lab %s", id, err, hand.ID)
+	}
+	if _, err := os.Lstat(filepath.Join(labDir(home, m), pairsName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the experiment's lab holds a pair (%v)", err)
+	}
+}
+
+func TestARepositoryOfOnlyExperimentsLabsHasNoLabForAPair(t *testing.T) {
+	r, _ := fixture(t)
+	if _, err := MintExperiment(r.Root(), "how do two models compare?", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := RecordPair(r.Root(), Pair{Type: "duplicate-match", Kind: "choose", StateSHA256: strings.Repeat("a", 64), Host: "iss-1"}); !errors.Is(err, ErrNoLab) {
+		t.Errorf("a pair with no lab but an experiment's = %v; want %v", err, ErrNoLab)
 	}
 }
