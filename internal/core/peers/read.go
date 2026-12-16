@@ -50,10 +50,13 @@ const (
 
 // The starts of the not-read reasons a caller tells apart to choose a peer's
 // repair: git would not answer for a worktree (most often a git file that
-// points nowhere), and a ledger holds one id in two folders.
+// points nowhere), a ledger holds one id in two folders, and a fenced launch
+// holds the worktree or, its git file unread, may (gitutil.HeldLane).
 const (
 	NotReadGitRefused = "git refused to answer for it: "
 	NotReadSplit      = "its ledger holds one id in two places"
+	NotReadFenced     = "it is in a fenced launch, so its files are not read until the launch ends"
+	NotReadGitFile    = "its .git file cannot be read, so whether a fenced launch holds it is unknown"
 )
 
 // holding is one record file a tree holds.
@@ -104,6 +107,8 @@ type SeenWorktree struct {
 	Spent bool `json:"spent,omitempty"`
 	// Gone is a worktree git lists whose directory is not there (SkipGone).
 	Gone bool `json:"gone,omitempty"`
+	// Fenced is a worktree a fenced launch holds (NotReadFenced).
+	Fenced bool `json:"fenced,omitempty"`
 }
 
 // Worktrees lists every linked worktree the scan saw, sorted by path: each
@@ -115,7 +120,7 @@ func (r Report) Worktrees() []SeenWorktree {
 	out := []SeenWorktree{}
 	for _, p := range r.Peers {
 		if p.Source == SourceWorktree {
-			out = append(out, SeenWorktree{Path: p.Path, Branch: p.Branch})
+			out = append(out, SeenWorktree{Path: p.Path, Branch: p.Branch, Fenced: p.NotRead == NotReadFenced})
 		}
 	}
 	for _, s := range r.Skipped {
@@ -128,11 +133,11 @@ func (r Report) Worktrees() []SeenWorktree {
 }
 
 // HeldUnder counts the linked worktrees the scan saw whose real path lies
-// beneath dir, and the spent ones among them: the board's worktrees line,
-// with dir the repository's lane in the worktree store. A gone worktree is
+// beneath dir, the spent ones among them, and the ones a fenced launch holds:
+// the board's worktrees line, with dir the repository's lane in the worktree store. A gone worktree is
 // not counted, because it no longer occupies dir. Paths compare resolved, so
 // a lane reached through a symlinked home still holds what git reports.
-func (r Report) HeldUnder(dir string) (held, spent int) {
+func (r Report) HeldUnder(dir string) (held, spent, fenced int) {
 	base := realPath(dir)
 	for _, w := range r.Worktrees() {
 		if w.Gone {
@@ -146,8 +151,11 @@ func (r Report) HeldUnder(dir string) (held, spent int) {
 		if w.Spent {
 			spent++
 		}
+		if w.Fenced {
+			fenced++
+		}
 	}
-	return held, spent
+	return held, spent, fenced
 }
 
 // Read returns the peer picture for the checkout at root, which is a checkout
@@ -270,8 +278,9 @@ func embargoStore(home, p string) bool {
 }
 
 // readWorktree reads one linked worktree, or says why it is spent. viaBranch
-// reports that its disk could not be read at all (gone, or refused by git), so
-// its branch, if any, is left to the branch source.
+// reports that its disk could not be read at all (gone, refused by git, or
+// held by a fenced launch), so its branch, if any, is left to the branch
+// source.
 func readWorktree(root, common string, wt worktree, merged map[string]bool, defaultRef string) (_ Peer, _ *Skipped, viaBranch bool) {
 	p := Peer{Source: SourceWorktree, Branch: wt.branch, Path: wt.path, Rows: []Row{}, base: wt.head, checkedOut: true}
 	if _, err := os.Lstat(wt.path); err != nil {
@@ -286,7 +295,17 @@ func readWorktree(root, common string, wt worktree, merged map[string]bool, defa
 	// have been replaced by another repository, and reading it would report that
 	// repository's records as this one's.
 	theirs, err := gitutil.CommonDir(wt.path)
-	if err != nil {
+	switch {
+	case errors.Is(err, gitutil.ErrLaneHeld):
+		// What its branch commits is read from this repository's own store, so
+		// only a detached one leaves what it holds unknown: were every held
+		// worktree unjudged, one launch would stop every other start.
+		p.NotRead, p.unjudged = NotReadFenced, wt.branch == ""
+		return p, nil, true
+	case errors.Is(err, gitutil.ErrGitFileUnread):
+		p.NotRead, p.unjudged = NotReadGitFile, true
+		return p, nil, true
+	case err != nil:
 		p.NotRead = NotReadGitRefused + firstLine(err.Error())
 		// Where the git file points is read from the file, not left to git's
 		// refusal: Linux's git names a broken git file's target "(null)", so

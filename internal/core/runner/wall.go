@@ -1085,6 +1085,9 @@ func readStageGit(p Profile) ([]byte, error) {
 	if dir == "" {
 		dir = p.Dir
 	}
+	if err := gitutil.RefuseHeldLane(dir, []string{"config"}); err != nil {
+		return nil, err
+	}
 	out, err := Exec(context.Background(), Command{Name: "git", Dir: dir, Timeout: stageProbeTimeout,
 		Args: []string{"config", "--includes", "--null", "--get-regexp", `^(user\.(name|email)|filter\..*)$`}})
 	noIdentity := &WallError{WallIdentity, "git names no user.name and user.email for this checkout, so a stage's commits would read as an invented author; set them"}

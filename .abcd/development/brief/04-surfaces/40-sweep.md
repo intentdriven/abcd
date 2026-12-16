@@ -59,7 +59,8 @@ One row per item, in this order:
   with it unarchived, how many and the first few, or says they could not be
   listed; the person decides, and the applying form removes it all the same
   (dcn-2611161805215819). A dirty worktree no live session holds has its uncommitted work
-  saved as a patch in the notes archive, and is kept. The embargo store is
+  saved as a patch in the notes archive, and is kept. One a fenced launch holds
+  is kept on the launch, and no git starts in it. The embargo store is
   never read, saved or removed, and a stray is listed and never touched.
 - **Local branches** with no worktree. A merged one is deleted the way git
   checks the merge again as it deletes.

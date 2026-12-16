@@ -677,6 +677,9 @@ func CheckoutRootContext(ctx context.Context, cwd, store string) (string, error)
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	if laneRefused(err) {
+		return "", fmt.Errorf("%w: %s cannot be addressed from here: %w", ErrNoCheckoutRoot, store, laneCause(err))
+	}
 	// Neither message carries the working directory: an error envelope never
 	// leaks an absolute local path (iss-76), and the caller already knows where
 	// they are standing.
@@ -756,6 +759,9 @@ func trackedOutput(ctx context.Context, root string, env []string, args ...strin
 // trackedFiles is TrackedFilesContext with env appended to each git's own.
 func trackedFiles(ctx context.Context, root string, env ...string) ([]string, error) {
 	in, err := trackedOutput(ctx, root, env, "rev-parse", "--is-inside-work-tree")
+	if laneRefused(err) {
+		return nil, fmt.Errorf("tracked files cannot be listed: %w", laneCause(err))
+	}
 	if err != nil || strings.TrimSpace(string(in)) != "true" {
 		if RepoShaped(root) {
 			// Repo-shaped, but git could not answer: absent from PATH, an

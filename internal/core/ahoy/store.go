@@ -46,6 +46,9 @@ func originURL(cwd string) string {
 }
 
 func runGit(cwd string, args ...string) (string, error) {
+	if err := gitutil.RefuseHeldLane(cwd, args); err != nil {
+		return "", err
+	}
 	full := append([]string{"-C", cwd}, args...)
 	cmd := exec.Command("git", full...)
 	// Isolate: an inherited GIT_DIR/GIT_WORK_TREE overrides `-C cwd` and answers

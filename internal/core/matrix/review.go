@@ -697,6 +697,9 @@ func (r redactor) redact(s string) (string, int) {
 // names the subcommand and how it failed, never git's own words, which can
 // name a path on this machine.
 func reviewGit(parent context.Context, dir string, limit int, args ...string) ([]byte, error) {
+	if err := gitutil.RefuseHeldLane(dir, args); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(parent, reviewGitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)

@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // BundleFile is the minimal descriptor ScanBundle needs. It is defined here
@@ -311,6 +312,11 @@ func newBase(ctx context.Context, repoRoot string) *Scanner {
 	if ctx.Err() != nil {
 		s.unavailable = true
 		s.unavailReason = "identity probe cut short by its deadline: the caller's git identity was not read"
+		return s
+	}
+	if err := gitutil.HeldLane(repoRoot); err != nil {
+		s.unavailable = true
+		s.unavailReason = "the caller's git identity was not read: " + err.Error()
 		return s
 	}
 	root, err := os.OpenRoot(repoRoot)

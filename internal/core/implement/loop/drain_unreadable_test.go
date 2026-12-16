@@ -388,6 +388,8 @@ func TestEachUnreadableReasonGetsItsOwnRemedy(t *testing.T) {
 		{"git's word for another account", peers.Peer{Source: peers.SourceWorktree, Branch: "b", Path: wt,
 			NotRead: "git refused to answer for it: fatal: detected dubious ownership in repository at '" + wt + "'"},
 			[]string{"is owned by another account, not this account"}, []string{"git worktree", "safe.directory"}},
+		{"a worktree a fenced launch holds", peers.Peer{Source: peers.SourceWorktree, Path: wt, NotRead: peers.NotReadFenced},
+			[]string{"let its launch end"}, []string{"`git", "repair"}},
 		{"a branch git cannot list", peers.Peer{Source: peers.SourceBranch, Branch: "b", NotRead: "git could not list its records: fatal: bad object"},
 			[]string{"settle what its reason names, or delete the branch once its work is spent"}, []string{"git worktree"}},
 		{"a worktree whose folders cannot be read", peers.Peer{Source: peers.SourceWorktree, Branch: "b", Path: wt,

@@ -26,6 +26,9 @@ const maxHooksPathBytes = 64 << 10
 // that places a directory from the last value handles it; one that reads the
 // values only to name directories skips it.
 func HooksPaths(root string) ([]string, error) {
+	if err := RefuseHeldLane(root, []string{"config"}); err != nil {
+		return nil, err
+	}
 	// -z ends each value with a NUL rather than a newline: a value may hold a
 	// newline, and is one path all the same.
 	cmd := exec.Command("git", "-C", root, "config", "-z", "--type=path", "--get-all", "core.hooksPath")

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,7 +55,13 @@ const (
 	reasonEmbargo      = "abcd's embargo store (`abcd embargo`), never judged or pruned"
 	reasonForeignOwner = "owned by another account; state unknown"
 	reasonOwnerUnread  = "its owner could not be read; state unknown"
+	reasonGitFileShut  = "its .git file cannot be read, so whether a fenced launch holds it is unknown"
 )
+
+// ReasonFenced is a row's reason for a worktree a fenced launch holds: abcd
+// asks git nothing there, because its .git file names a git directory the
+// agent can write (gitutil.HeldLane).
+const ReasonFenced = "in a fenced launch; its state is unknown until the launch ends"
 
 // ownerOf is the uid owning a worktree's root directory: fsutil.OwnerUID, the
 // one ownership lookup. It is a variable only so a test can stand in for a
@@ -312,11 +319,24 @@ func belongs(wt gitutil.Worktree, own string) string {
 	common, err := gitutil.CommonDir(wt.Path)
 	switch {
 	case err != nil:
-		return reasonCheckoutGone
+		return notAsked(err, reasonCheckoutGone)
 	case fsutil.RealExistingPath(common) != own:
 		return reasonOtherCommon
 	}
 	return ""
+}
+
+// notAsked is the reason a worktree is left unjudged after err: the look's,
+// when gitutil started no git there because a fenced launch holds it or may,
+// and other for a git that ran and failed.
+func notAsked(err error, other string) string {
+	switch {
+	case errors.Is(err, gitutil.ErrLaneHeld):
+		return ReasonFenced
+	case errors.Is(err, gitutil.ErrGitFileUnread):
+		return reasonGitFileShut
+	}
+	return other
 }
 
 // unjudged is every entry with no reason not to judge it.
@@ -342,7 +362,7 @@ func judgeAll(dir string, lane Lane, judged []*entry, forge GH) string {
 	for _, e := range judged {
 		st, err := gitutil.Status(e.path, statusCap, gitutil.StatusOptions{})
 		if err != nil {
-			e.reason = "git could not read its status: " + firstLine(err.Error())
+			e.reason = notAsked(err, "git could not read its status: "+firstLine(err.Error()))
 			continue
 		}
 		e.clean, e.status = len(st) == 0, st
@@ -479,7 +499,11 @@ func ListAll(opts AllOptions) (AllListing, error) {
 			out.Lanes = append(out.Lanes, ll)
 			continue
 		}
-		es, reason, note, err := scanLane(lane, opts.Forge)
+		at := ""
+		if here != nil && here.RootSHA == n {
+			at = opts.Here
+		}
+		es, reason, note, err := scanLane(lane, at, opts.Forge)
 		if err != nil {
 			return AllListing{}, err
 		}
@@ -496,7 +520,12 @@ func ListAll(opts AllOptions) (AllListing, error) {
 // .git file is a worktree of whichever checkout that file names; its checkout
 // lists it and judges it. A lane whose every worktree's .git file names a
 // checkout that is gone is one reason, with no rows for those worktrees.
-func scanLane(lane Lane, forge GH) ([]entry, string, string, error) {
+//
+// The .git file of a worktree a fenced launch holds names the launch's own git
+// directory, so no git is asked there: its branch is the one its checkout's
+// list gives, the checkout being one another worktree of the lane names, or
+// here, the repository's checkout the caller stands in ("" for none).
+func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error) {
 	names, err := dirNames(lane.Dir)
 	if err != nil {
 		return nil, "", "", err
@@ -507,6 +536,7 @@ func scanLane(lane Lane, forge GH) ([]entry, string, string, error) {
 	byCommon := map[string][]int{}
 	var commons []string
 	gone, live := 0, 0
+	var fenced []int
 	for _, n := range names {
 		if n == startsDir {
 			continue
@@ -532,8 +562,12 @@ func scanLane(lane Lane, forge GH) ([]entry, string, string, error) {
 			}
 			common, err := gitutil.CommonDir(p)
 			if err != nil {
-				gone++
-				e.reason = reasonCheckoutGone
+				if e.reason = notAsked(err, reasonCheckoutGone); e.reason == reasonCheckoutGone {
+					gone++
+					break
+				}
+				live++
+				fenced = append(fenced, len(es))
 				break
 			}
 			live++
@@ -546,16 +580,34 @@ func scanLane(lane Lane, forge GH) ([]entry, string, string, error) {
 		es = append(es, e)
 	}
 	note := ""
+	// The folder each checkout is asked from, and here last, under no common
+	// directory, where a held worktree's branch may be read from it.
+	from := map[string]string{"": here}
+	for c, idx := range byCommon {
+		from[c] = es[idx[0]].path
+	}
+	if len(fenced) > 0 && here != "" {
+		commons = append(commons, "")
+	}
+	// Every worktree the checkouts asked list, by its real path.
+	known := map[string]gitutil.Worktree{}
 	for _, c := range commons {
-		idx := byCommon[c]
-		first := es[idx[0]].path
+		idx, first := byCommon[c], from[c]
 		wts, err := gitutil.ListWorktrees(first, gitutil.MaxWorktreeListing)
+		if err != nil && c == "" {
+			// here cannot list them, which leaves their branch unsaid.
+			break
+		}
 		if err != nil {
 			return nil, "", "", fmt.Errorf("listing the worktrees of %s's checkout: %w", fsutil.RedactHome(first), err)
 		}
 		listed := map[string]gitutil.Worktree{}
 		for _, wt := range wts {
 			listed[fsutil.RealExistingPath(wt.Path)] = wt
+		}
+		maps.Copy(known, listed)
+		if c == "" {
+			break
 		}
 		group := make([]*entry, 0, len(idx))
 		for _, i := range idx {
@@ -574,6 +626,9 @@ func scanLane(lane Lane, forge GH) ([]entry, string, string, error) {
 		if n := judgeAll(first, lane, group, forge); n != "" && note == "" {
 			note = n
 		}
+	}
+	for _, i := range fenced {
+		es[i].wt = known[fsutil.RealExistingPath(es[i].path)]
 	}
 	if gone > 0 && live == 0 {
 		kept := es[:0]

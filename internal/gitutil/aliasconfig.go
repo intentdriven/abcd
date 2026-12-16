@@ -27,6 +27,9 @@ func AliasDefinedContext(ctx context.Context, root, home, name string) (bool, er
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	if err := RefuseHeldLane(root, []string{"config"}); err != nil {
+		return false, err
+	}
 	cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "--get", "alias."+name)
 	cmd.WaitDelay = time.Second
 	env := ScrubbedEnv()
