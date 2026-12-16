@@ -2619,12 +2619,13 @@ func (m entryMatcher) matchesAfter(site int) bool {
 // its flags: before it `-n` is a global option's value (`git --namespace -n
 // prune`). The reading is the one line that can be sure of it, so a word a
 // substitution helps to write, anywhere in the arguments, stands nothing down,
-// nor does a line that also undoes the flag.
+// nor does an empty word before the subcommand, nor a line that also undoes the
+// flag.
 func (m entryMatcher) standsDown(start, stop int) bool {
 	i := start
 	for i < stop {
 		r := readWord(m.tokens[i], m.valueFlags)
-		if isUnknown(m.tokens[i]) {
+		if r.vanish || isUnknown(m.tokens[i]) {
 			return false
 		}
 		if r.operand {

@@ -109,6 +109,9 @@ type actPath struct {
 func (p actPath) matches(words []actWord) bool {
 	next, on := 0, p.flag == ""
 	for _, w := range words {
+		if w.text == "" {
+			continue
+		}
 		if !w.unfixed && strings.HasPrefix(w.text, "-") {
 			on = on || boolFlagOn(w.text, p.flag)
 			continue
@@ -340,9 +343,9 @@ func (a personAct) startAct(s segment, site arrival, inAbcd bool) bool {
 func (a personAct) startsWith(words []actWord) bool {
 	verb, left := false, false
 	for _, w := range words {
-		left = left || w.unfixed || w.text == "--"
+		left = left || w.unfixed || w.text == "" || w.text == "--"
 		switch {
-		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.unfixed && vanishable(w.text):
+		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.vanishes():
 		case verb:
 			return left || w.text != a.but
 		case w.text == a.verbs[0] || w.unfixed && unknownCouldBe(w.text, a.verbs[0]):
@@ -359,6 +362,12 @@ func (a personAct) startsWith(words []actWord) bool {
 type actWord struct {
 	text          string
 	unfixed, glob bool
+}
+
+// vanishes reports whether the word may be none at all to the parser it is handed
+// to: an empty one, or one that is nothing but substitutions.
+func (w actWord) vanishes() bool {
+	return w.text == "" || w.unfixed && vanishable(w.text)
 }
 
 // actWordsOf is the words after a site, a word the line assigned read as what it holds.
@@ -487,7 +496,7 @@ func (a personAct) adjacentAct(s segment, site arrival) bool {
 // to a sub-command. It passes over --x=y alone and a fixed --x with the word after it,
 // but for the flags that take no word; a "--" ends its way. A word the line does not
 // fix may be a flag or a flag's value: the word after it passes, breaking nothing, and
-// counts if it is the next verb. On a program named for abcd, or one the line does not
+// counts if it is the next verb. An empty word is none at all. On a program named for abcd, or one the line does not
 // fix, an unfixed word that can print the next verb counts as that verb where a verb
 // is due: the sub-command's own place, or straight after the verb before it. On a
 // program the line does not fix, one verb at least must be spelled.
@@ -503,6 +512,9 @@ func (a personAct) adjacentFrom(s segment, r actReading) bool {
 		}
 		if !w.unfixed && w.text == "--" {
 			break
+		}
+		if w.text == "" {
+			continue
 		}
 		known := knownText(w.text)
 		if strings.HasPrefix(known, "-") && known != "-" {

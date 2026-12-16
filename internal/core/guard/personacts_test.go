@@ -1168,6 +1168,7 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 		{`./renamed experiment resume`, experimentStartAnyEntryID},
 		{`bash wrapper.sh experiment resume mx-261214150600-ab12`, experimentStartAnyEntryID},
 		{`cd /src/tool && go run . experiment resume`, experimentStartAnyEntryID},
+		{`./renamed '' experiment "" resume`, experimentStartAnyEntryID},
 	} {
 		d, err := reg.Check(c.cmd)
 		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry && !containsString(d.Matches, c.entry) {
@@ -1192,6 +1193,10 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 				program + ` -h ` + verb + ` --help=false`,
 				program + ` ` + verb + ` -- report`,
 				program + ` -- ` + verb + ` report`,
+				program + ` '' ` + verb,
+				program + ` "" ` + verb + ` mx-261214150600-ab12`,
+				program + ` --json '' "" ` + verb,
+				program + ` ` + strings.Replace(verb, ` `, ` '' `, 1) + ` ''`,
 			} {
 				d, err := reg.Check(cmd)
 				if err != nil || d.Verdict != VerdictBlock || d.EntryID != id && !containsString(d.Matches, id) {
@@ -1247,6 +1252,39 @@ func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
 		`echo abcd experiment`,
 		`cat scripts/abcd.sh experiment`,
 		`EDITOR=vi; "$EDITOR" experiment`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+}
+
+// TestAnEmptyWordHidesNoSubVerb: a command line's parser may drop an empty word
+// on its way to a sub-command, so one before the words an entry is keyed on, or
+// between them, leaves the entry standing under either reader.
+func TestAnEmptyWordHidesNoSubVerb(t *testing.T) {
+	reg := Defaults()
+	for _, c := range []struct{ cmd, entry string }{
+		{`abcd '' needs waive jq`, "abcd-needs-waive"},
+		{`abcd needs "" waive jq`, "abcd-needs-waive"},
+		{`scripts/abcd.sh '' needs waive jq`, needsWaiveAnyEntryID},
+		{`scripts/abcd.sh needs "" waive jq`, needsWaiveAnyEntryID},
+		{`gh '' repo delete owner/name`, "gh-repo-delete"},
+		{`gh repo "" delete owner/name`, "gh-repo-delete"},
+		{`scripts/abcd.sh '' update v1.2.3`, updateTagAnyEntryID},
+		{`XDG_CONFIG_HOME=/x scripts/abcd.sh "" implement '' step`, runnerXDGAnyEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry && !containsString(d.Matches, c.entry) {
+			t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, d.Matches, err, c.entry)
+		}
+	}
+	for _, cmd := range []string{
+		`git commit --allow-empty-message -m ''`,
+		`git log --author '' --grep push`,
+		`gh repo list '' --json name`,
+		`scripts/abcd.sh needs --why '' list`,
+		`grep '' notes.txt`,
 	} {
 		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
 			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
