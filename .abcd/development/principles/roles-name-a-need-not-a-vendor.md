@@ -3,7 +3,7 @@ id: prn-roles-name-a-need-not-a-vendor
 claim_type: criterion
 reference: "abcd's agent roles"
 comparison: "A role that states the model class it needs, resolved by the person's own settings, compared with a role that names a vendor, a model or a vendor's effort word in its own definition."
-evidence: [dcn-2612161240062877, adr-2612100728170293, itd-2611101419006280]
+evidence: [dcn-2612161240062877, adr-2612100728170293, itd-2611101419006280, dcn-2612161515497836]
 ---
 
 # Roles name a need, never a vendor
@@ -49,6 +49,8 @@ belong.
   record owns such a pairing yet.
 - The table of each class against each vendor's effort words is plumbing for
   the brief's configuration chapter, written when the mapping is built.
+  Which model meets each class is settled as the person's own setting, with
+  abcd's classes as suggestions (dcn-2612161515497836).
 
 **Promotion.** The rule is unenforced. The check that refuses a role
 definition naming a vendor, a model or a vendor's effort word, which

@@ -200,6 +200,7 @@ Read from public documentation on 2026-12-16 (dcn-2612161303169336). Each harnes
 - dcn-2612161503354695: the role record lists every role abcd ships or starts, as a role of its own or a brief over another; the ideate reviewers become the idea reviewer; the build-stage agent type stays outside as a carrier.
 - dcn-2612161503395015: a shipped role states a model class, not an oracle tier; the two `model: opus` hints become class research.
 - dcn-2612161503440869: the review judge becomes routable like the drain judge, the calibration gate unchanged.
+- dcn-2612161515497836: the product thinker ruled that the map from each model class to a real model is the person's own setting and abcd's classes are suggestions, so the project-minimum check of criterion 8 and the security reviewer's floor of criterion 10 judge against the person's own map; the second half is the technical facilitator's reading, for the person to confirm (see Open Questions).
 
 ## Resolved Questions (2026-12-16 planning interview)
 
@@ -225,6 +226,7 @@ The four questions this draft carried were resolved in the 2026-12-16 planning i
 
 - **The roster.** Whether the intent covers every role in the Roster section, which widens the first scope condition by the review judge and the idea reviewer, and leaves the build-stage agent type outside.
 - **Criteria 13 to 18.** Whether each proposed criterion is accepted as written.
+- **What a minimum and a floor mean under the person's own map (dcn-2612161515497836), for the person to confirm.** Since each person sets which model meets each class, a project's minimum and the security reviewer's floor are met by a class name, whatever model the person put behind it. Two people with the same class can therefore review with models of very different strength, and a person who maps every class to one weak model meets every minimum and the floor. Confirm that the checks judge the class the person's map resolves, and not the model behind it.
 
 ## Audit Notes
 

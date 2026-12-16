@@ -3292,3 +3292,21 @@ The proposal: a modular agent system, with predefined, configured roles shipped 
 Verdict: SPLIT. Typed links: builds on itd-2612100728152309 and itd-2611101419006280; the stance row lifts the hold the 2026-12-10 routing placed on the same stance.
 
 Grade: the person confirmed the proposed routing unchanged (dcn-2612161240062877), so the initial routing survived. The design and records reviews of the filed draft then moved one boundary: the capability row had claimed the effective view, which the routing draft already owned, so the view, a role's route and class and the sub-agent model hook stay with itd-2612100728152309, and this intent keeps the role record, the repository layer, delivery of a role's identity and the floor data (dcn-2612161246455344). Missed part: the trust rule's base was undefined and covered too few inputs, settled by the technical facilitator on auto (dcn-2612161246550053, dcn-2612161247003859).
+
+## 2026-12-16: who decides which model meets each class (the product thinker's ruling, routed by the technical facilitator)
+
+The proposal: the product thinker's answer to who decides which real models count for each model class (dcn-2612161515497836): the classes are abcd's suggestions and the map is the person's own setting; the model behind each role is recorded on every commit and pull request; a team may ignore a pull request by its models; setup finds the person's options and helps them map the classes.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the map from each class to a model is the person's own setting, never a repository's | trust rule | adr-2612100728170293 point 2 and brief invariant 33, already; no new ADR |
+| abcd's classes are suggestions | stance | prn-roles-name-a-need-not-a-vendor, its Bounds line settled by citation |
+| each role's model on every commit and pull request | capability | itd-2612161516007424 |
+| a team may ignore or flag a pull request by its models, optional | capability | itd-2612161516081322 |
+| guided model setup in ahoy, basic on the command line now, full in a later web interface or native app | capability | itd-2612161516090811 |
+| a project minimum and the security floor judge against the person's map | capability refinement | itd-2612161234177016, a decision line and an open question |
+| the trailer's shape for per-role models | plumbing | the attribution convention (adr-43, `scripts/check-attribution.sh`), at planning |
+
+Verdict: SPLIT. Typed links: itd-2612161516007424 builds on itd-166 and itd-2611101419006280 and refines itd-91, with an advisory reversal flag on itd-91's option of no acknowledgement; itd-2612161516081322 builds on itd-2612161516007424; itd-2612161516090811 builds on itd-2611101419006280, itd-2610030821294016 and itd-2612092118041024.
+
+Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
