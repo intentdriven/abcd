@@ -540,7 +540,8 @@ filed or written where the release gates read.
 
 `code` gives, per task, which kind of check scored it (`check`:
 `hidden_tests`, or `declared_check` for an experiment's task scored by the
-repository's own check), then each builder cell's `pass_at_1` (passes of the attempts
+repository's own check; empty where the run names neither and holds no result),
+then each builder cell's `pass_at_1` (passes of the attempts
 that count, the rate and its 95% `interval`), `host_reported` (how many of
 those rest on the host's own report of its hidden tests), `abcd_ran` (how many
 abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copies set

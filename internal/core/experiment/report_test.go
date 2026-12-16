@@ -151,19 +151,25 @@ func TestAHaltedLabsRunIsNotPassedOverForAnEarlierOne(t *testing.T) {
 	}
 }
 
-// A task given no hidden tests still says hidden tests where its tries hold a
-// result, measured or reported, since no other kind could have made one.
-func TestTheKindOfCheckIsReadFromTheResultsARunHolds(t *testing.T) {
-	for want, cells := range map[string][][]matrix.CodeCell{
-		checkHiddenTests: {{{Cell: "a"}, {Cell: "b", AbcdRan: 1}}, {{Cell: "a", HostReported: 2}}},
-		checkNotRecorded: {nil, {{Cell: "a"}, {Cell: "b"}}},
-	} {
-		for _, c := range cells {
-			if got := checkOf(matrix.Declaration{}, matrix.CodeReport{Task: "x", Cells: c}); got != want {
-				t.Errorf("checkOf(%+v) = %q; want %q", c, got, want)
-			}
+// A run whose tries the repository's own check scores says so from its start,
+// and only a run that has neither kind says none is recorded.
+func TestARunScoredByTheRepositorysOwnCheckSaysSo(t *testing.T) {
+	r, h := machine(t)
+	kind := func(want string) {
+		t.Helper()
+		_, run := recorded(t, h, "")
+		rep, err := ReadReport(h.RepoRoot, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Checks) != 1 || rep.Checks[0].Check != want {
+			t.Errorf("the checks are %+v; want %q", rep.Checks, want)
 		}
 	}
+	kind("not recorded")
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","true"]}}`)
+	r.Commit("set the check")
+	kind("the repository's own check")
 }
 
 // A try can be scored where the committed configuration sets experiment.check
@@ -180,7 +186,7 @@ func TestATryCanBeScoredByACommittedCheckOrEarlierHiddenTests(t *testing.T) {
 	has(false, "nothing set")
 	recorded(t, h, "")
 	has(false, "an earlier run with no hidden tests")
-	r.Write(".abcd/config.json", `{"experiment":{"check":["make","check"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","true"]}}`)
 	has(false, "a setting not committed")
 	r.Commit("set the check")
 	has(true, "a committed setting")
@@ -189,13 +195,35 @@ func TestATryCanBeScoredByACommittedCheckOrEarlierHiddenTests(t *testing.T) {
 	has(false, "a committed file with no check")
 	r.Write(".abcd/config.json", `{`)
 	r.Commit("break the file")
-	if _, err := HasCheck(h.RepoRoot); err == nil {
-		t.Error("a committed file that does not parse is read")
+	if _, err := HasCheck(h.RepoRoot); err == nil || errors.Is(err, matrix.ErrCheckSetting) {
+		t.Errorf("a committed file that does not parse = %v; want it refused as that", err)
 	}
 	r.Write(".abcd/config.json", `{}`)
 	r.Commit("mend the file")
 	recorded(t, h, hiddenTests(t))
 	has(true, "an earlier run with hidden tests")
+}
+
+// A setting that could not run is refused for the reason prepare refuses it,
+// and is never taken for no check, whether or not an earlier run had hidden
+// tests.
+func TestACheckThatCannotRunIsNotNoCheck(t *testing.T) {
+	r, h := machine(t)
+	recorded(t, h, hiddenTests(t))
+	for name, setting := range map[string]string{"a line": `{"check":"make test"}`, "empty": `{"check":[]}`, "a program not here": `{"check":["no-such-program-here"]}`,
+		"a script the commit lacks": `{"check":["scripts/check.sh"]}`, "a misspelt key": `{"chek":["sh"]}`} {
+		t.Run(name, func(t *testing.T) {
+			r.Write(".abcd/config.json", `{"experiment":`+setting+`}`)
+			r.Commit("set " + name)
+			_, err := HasCheck(h.RepoRoot)
+			if !errors.Is(err, matrix.ErrCheckSetting) {
+				t.Fatalf("HasCheck = %v; want %v", err, matrix.ErrCheckSetting)
+			}
+			if _, perr := prepare(context.Background(), h, chosen()); perr == nil || perr.Error() != err.Error() {
+				t.Errorf("HasCheck refuses it for %q, and prepare for %v", err, perr)
+			}
+		})
+	}
 }
 
 // A write below an experiment's records is refused to an agent on a shell line

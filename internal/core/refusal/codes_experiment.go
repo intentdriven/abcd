@@ -54,9 +54,10 @@ func init() {
 		Entry{
 			Code:    ExperimentNotStarted,
 			Summary: "the experiment was not started, and the message says why",
-			Explanation: "The call came from a terminal, in a checkout with a check to score by, and the\n" +
-				"experiment still could not be started from it. The message names the reason.\n" +
-				"Nothing was started.",
+			Explanation: "The call came from a person's terminal, in a checkout that says how to score a try,\n" +
+				"and the experiment still could not be started from it. The message names the\n" +
+				"reason, such as an experiment.check that is set and cannot run. Nothing was\n" +
+				"started.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd experiment"},
 		},

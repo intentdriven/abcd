@@ -117,7 +117,11 @@ func TestExperimentRefusesWhoeverCannotStartOne(t *testing.T) {
 	}
 	refusal("no-check", "experiment.check")
 	commitCheck(t, repo)
-	refusal("not-started", "nothing was started")
+	refusal("not-started", "not built in this version", "nothing was started")
+	writeRel(t, repo, ".abcd/config.json", `{"experiment":{"check":"make check"}}`)
+	gitCmd(t, repo, "add", "-A")
+	gitCommit(t, repo, "commit", "-q", "-m", "set the check to a line")
+	refusal("not-started", "experiment.check cannot be used", "it is not a list of words", "nothing was started")
 	streamsAre(t, false)
 	refusal("outside-a-terminal", "your own terminal")
 	streamsAre(t, true)

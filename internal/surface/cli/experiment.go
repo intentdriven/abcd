@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/intentdriven/abcd/internal/core/experiment"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -29,17 +30,17 @@ const experimentNothing = "; nothing was read or started"
 func newExperimentCommand(asJSON *bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "experiment",
-		Long: "Compare models on this repository's own work. Starting a comparison is the\n" +
+		Long: "A comparison of models on this repository's own work. Starting one is the\n" +
 			"person's own act, at their own terminal: it spends their money and their\n" +
 			"machine's time, and it runs code the models wrote. `abcd experiment report`\n" +
 			"reads back what a comparison found, and anyone may run it.\n\n" +
 			"A start is refused, exit 2, where an agent host's session marker or a run's\n" +
 			"ABCD_STAGE_ variable is set, whatever name abcd was started under; where\n" +
 			"standard input or output is not a terminal; outside a git checkout; and where\n" +
-			"nothing could say whether a try passed: no " + experiment.CheckSetting + " committed in\n" +
-			".abcd/config.json and no earlier run that had hidden tests. The first refusal\n" +
-			"catches a cooperating agent's mistake and is no more than that: it proves\n" +
-			"nothing about who typed.\n\n" +
+			"nothing could say whether a try passed: no " + matrix.ExperimentCheckKey + " committed in\n" +
+			".abcd/config.json and no earlier run that had hidden tests, or a setting there\n" +
+			"that cannot run. The first refusal catches a cooperating agent's mistake and is\n" +
+			"no more than that: it proves nothing about who typed.\n\n" +
 			"This version starts no comparison: past those refusals it says so, exit 2.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -56,12 +57,15 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 				return err
 			}
 			has, err := experiment.HasCheck(root)
+			if errors.Is(err, matrix.ErrCheckSetting) {
+				return refused(2, refusal.ExperimentNotStarted, verb+": "+termsafe.Sanitize(fsutil.RedactHome(scrubPaths(err)))+"; nothing was started")
+			}
 			if err != nil {
 				return experimentFault(verb, err)
 			}
 			if !has {
-				return refused(2, refusal.ExperimentNoCheck, verb+": there is no check to score a try by: "+experiment.CheckSetting+
-					" is not set in the .abcd/config.json committed at HEAD, and no earlier run had hidden tests; commit "+experiment.CheckSetting+
+				return refused(2, refusal.ExperimentNoCheck, verb+": there is no check to score a try by: "+matrix.ExperimentCheckKey+
+					" is not set in the .abcd/config.json committed at HEAD, and no earlier run had hidden tests; commit "+matrix.ExperimentCheckKey+
 					", the command that says whether a try passed, and run it again; nothing was started")
 			}
 			return refused(2, refusal.ExperimentNotStarted, verb+": starting an experiment from here is not built in this version; nothing was started")

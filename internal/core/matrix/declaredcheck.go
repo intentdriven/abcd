@@ -68,12 +68,16 @@ type DeclaredCheckConsent struct {
 	Consent string   `json:"consent"`
 }
 
+// ErrCheckSetting is a repository's own check that is set and cannot be used,
+// told apart from a configuration that cannot be read.
+var ErrCheckSetting = errors.New(ExperimentCheckKey + " cannot be used")
+
 // ExperimentCheck is the repository's own check as commit sets it, the
 // checked-out commit where commit is empty, or nil where it sets none. It
 // refuses, naming the setting and its file, one that is not a list of bounded
 // plain words, and one whose program could not start: a program not on this
 // machine, or a path that is no executable file of the commit, which no copy
-// could pass by.
+// could pass by; each is ErrCheckSetting.
 func ExperimentCheck(repoRoot, commit string) ([]string, error) {
 	if commit == "" {
 		commit = "HEAD"
@@ -87,14 +91,14 @@ func ExperimentCheck(repoRoot, commit string) ([]string, error) {
 		return nil, err
 	}
 	if err := s.Claim("experiment", "check"); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrCheckSetting, err)
 	}
 	found, err := s.Lookup(ExperimentCheckKey)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
 	refuse := func(err error) ([]string, error) {
-		return nil, fmt.Errorf("%s: %s: %w", found[0].Origin, ExperimentCheckKey, err)
+		return nil, fmt.Errorf("%s: %w: %w", found[0].Origin, ErrCheckSetting, err)
 	}
 	words, err := layered.Decode[[]string](found[0].Raw)
 	if err != nil {

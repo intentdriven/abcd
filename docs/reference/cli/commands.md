@@ -2726,7 +2726,7 @@ Refuse whoever cannot start a model comparison, or read one back with report: Wr
 
 **Usage:** `abcd experiment`
 
-Compare models on this repository's own work. Starting a comparison is the
+A comparison of models on this repository's own work. Starting one is the
 person's own act, at their own terminal: it spends their money and their
 machine's time, and it runs code the models wrote. `abcd experiment report`
 reads back what a comparison found, and anyone may run it.
@@ -2735,9 +2735,9 @@ A start is refused, exit 2, where an agent host's session marker or a run's
 ABCD_STAGE_ variable is set, whatever name abcd was started under; where
 standard input or output is not a terminal; outside a git checkout; and where
 nothing could say whether a try passed: no experiment.check committed in
-.abcd/config.json and no earlier run that had hidden tests. The first refusal
-catches a cooperating agent's mistake and is no more than that: it proves
-nothing about who typed.
+.abcd/config.json and no earlier run that had hidden tests, or a setting there
+that cannot run. The first refusal catches a cooperating agent's mistake and is
+no more than that: it proves nothing about who typed.
 
 This version starts no comparison: past those refusals it says so, exit 2.
 

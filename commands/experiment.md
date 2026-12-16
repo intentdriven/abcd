@@ -25,8 +25,10 @@ yours to run; starting one is the person's.
 
 It finds the run in whichever of this repository's labs recorded it and writes
 nothing. The latest is the run started last, whatever started it. First comes
-the kind of check that decided whether each task's tries passed: its hidden
-tests, or `not recorded` where the run names none and holds no result of any. Then comes the
+the kind of check that decides whether each task's tries passed: its hidden
+tests, the repository's own check (`experiment.check`), or `not recorded` where
+the run names neither and holds no result of any. The repository's own check
+shows that nothing broke, not that the item was delivered. Then comes the
 lab's own report, the one `abcd lab matrix report` prints, with its limitations.
 In the JSON, `checks` holds a `task` and a `check` for each task, `run` the lab's
 report, `latest` whether no run was named, and `unread_labs` how many labs could
@@ -50,7 +52,10 @@ The command refuses, with exit 2 and nothing started:
 - a call outside a git checkout;
 - a repository with no check to score by: no `experiment.check` in the
   `.abcd/config.json` committed at HEAD, and no earlier run that had hidden
-  tests.
+  tests;
+- an `experiment.check` that is set and cannot run, whatever an earlier run had:
+  it is not a list of words, is empty, or names a program this machine or the
+  commit does not hold. The message gives the reason.
 
 Past those it starts nothing in this version, and says so with exit 2.
 

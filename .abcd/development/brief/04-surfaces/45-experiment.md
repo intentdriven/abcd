@@ -27,11 +27,12 @@ the checks group beside the lab verb, whose labs hold its runs
 The report finds a run by its id in any of the repository's labs, or takes the
 latest when no id is given, and writes nothing. A run's id opens with the moment
 it started, so the latest is the run started last, whether an experiment or the
-lab's own verbs started it. It prints the kind of check that decided whether each
+lab's own verbs started it. It prints the kind of check that decides whether each
 task's tries passed, then the lab's own report of the run, unchanged: one set of
-figures, wherever it is read. No try records its kind of check, so the kind is
-read from the run: hidden tests where the run's declaration gave the task some or
-a try holds a hidden tests' result, and not recorded otherwise.
+figures, wherever it is read. The kind is the lab's own report's: hidden tests
+where the run's declaration gave the task some or a try holds a hidden tests'
+result, the repository's own check where the declaration carries one for the task
+([`31-lab.md`](31-lab.md)), and not recorded where the run has neither.
 
 An id no lab holds, and a repository with no run, are refused with exit 2, and
 the text given is not repeated. A run in a lab a gate holds halted is refused as
@@ -53,6 +54,11 @@ The bare command refuses, with exit 2 and nothing started, in this order:
    `experiment.check`, and no earlier run had hidden tests. The refusal names the
    setting. Only the committed file is read, as everything else that decides what
    a run may execute is.
+5. **A check that cannot run:** `experiment.check` is set and is refused where a
+   run would be prepared
+   ([`../05-internals/03-configuration.md`](../05-internals/03-configuration.md)).
+   It is refused here for the same reason and never read as no check, whatever an
+   earlier run had.
 
 Past those it starts nothing in this version, and says so with exit 2.
 

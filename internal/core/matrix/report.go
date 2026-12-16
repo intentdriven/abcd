@@ -67,7 +67,8 @@ type Report struct {
 type CodeReport struct {
 	Task   string `json:"task"`
 	Intent string `json:"intent"`
-	// Check is which kind of check scored the task's copies.
+	// Check is which kind of check scored the task's copies, or is to; ""
+	// where the run names none and holds no result of any.
 	Check       ScoreCheck      `json:"check"`
 	Cells       []CodeCell      `json:"cells"`
 	Comparisons []Comparison    `json:"comparisons"`
@@ -774,11 +775,28 @@ func (b *reportBuilder) seed(task string) [32]byte {
 	return sha256.Sum256([]byte("abcd matrix report\x00" + b.rec.RunID + "\x00" + task))
 }
 
+// checkUsed is the kind of check task's copies are scored by: what the
+// declaration gives it, or else what its trials say (TrialRecord.CheckUsed),
+// a task that names no tests being scored by the host's report of its own.
+func (b *reportBuilder) checkUsed(task Task) ScoreCheck {
+	switch {
+	case task.HiddenTests != "":
+		return ScoredByHiddenTests
+	case task.scoredByDeclared(b.decl):
+		return ScoredByDeclaredCheck
+	}
+	for _, t := range b.trials {
+		if by := t.CheckUsed(); t.Key.Task == task.ID && by != "" {
+			return by
+		}
+	}
+	return ""
+}
+
 // code builds a code task's rows.
 func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
-	cr := CodeReport{Task: task.ID, Intent: task.Intent, Check: ScoredByHiddenTests, Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
-	if task.scoredByDeclared(b.decl) {
-		cr.Check = ScoredByDeclaredCheck
+	cr := CodeReport{Task: task.ID, Intent: task.Intent, Check: b.checkUsed(task), Cells: []CodeCell{}, Comparisons: []Comparison{}, Reviewers: []ReviewerScore{}}
+	if cr.Check == ScoredByDeclaredCheck {
 		b.limit("the copies of %s are scored by the repository's own check, which shows that nothing broke and not that the item was delivered", task.ID)
 	}
 	reviews := map[string]*CellReviews{}
