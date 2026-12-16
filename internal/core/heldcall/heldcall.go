@@ -12,21 +12,23 @@
 // JSON line at a time, and keeps every tracked call (a Bash call that does not
 // ask to run in the background, an Edit, a Write or a NotebookEdit) until a
 // tool_result with its id appears. The agent tool and a server's tools are not
-// tracked: they can run for a long time and still be working. A call's start
-// is the later of its own line's time and the time of the last result written
-// after it, since the host runs one turn's calls one after another and a call
-// queued behind a sibling only begins when the sibling ends. What is left,
-// older than the threshold, is held. It reads only, and the clock is the
-// caller's.
+// tracked: they can run for a long time and still be working, but they are
+// kept for ordering. The host runs one turn's calls one after another, so a
+// call queued behind a sibling of its turn still open has not begun and is
+// not aged, and a call's start is the later of its own line's time and the
+// time of the last result written after it. What is left, older than the
+// threshold, is held. It reads only, and the clock is the caller's.
 //
-// The reading is bounded: a transcript is read from its last MaxBytes only (a
-// hold sits at the end of one, since the sub-agent writes nothing while it
-// waits); one not written to in the last day, which is what a transcript held
-// that long looks like, is read from its last StaleTailBytes only; a line that
-// does not decode is passed over; at most MaxHolds holds are listed, the rest
-// counted; and no link is followed, neither the subagents directory nor a
-// transcript in it. The directory listing itself is not bounded: a session
-// holds one transcript per sub-agent it started.
+// The reading is bounded: a transcript is read from the complete lines of its
+// last MaxBytes only, since the sub-agent writes nothing while it waits. One
+// not written to in the last day, which is what a transcript held that long
+// looks like, is read from its last StaleTailBytes, widened back until the read
+// holds a call (a held Write's line carries its whole content, and can be
+// longer than the tail) and never past MaxBytes. A line that does not decode
+// is passed over; at most MaxHolds holds are listed, the rest counted; and no
+// link is followed, neither the subagents directory nor a transcript in it.
+// The directory listing itself is not bounded: a session holds one transcript
+// per sub-agent it started.
 package heldcall
 
 import (
@@ -46,6 +48,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 const (
@@ -59,11 +62,13 @@ const (
 	// DefaultAfter is the threshold when the caller names none.
 	DefaultAfter = 12 * time.Minute
 	// FreshWithin is how recently a transcript must have been written to for
-	// it to be read in full. An older one is read from its last StaleTailBytes
-	// only: a sub-agent held on a person writes nothing, so its transcript ages
-	// while the hold lasts, and its last lines are where the hold is.
+	// it to be read up to MaxBytes. An older one is read from its last
+	// StaleTailBytes, widened back until the read holds a call: a sub-agent
+	// held on a person writes nothing, so its transcript ages while the hold
+	// lasts, and the hold is in its last calls.
 	FreshWithin = 24 * time.Hour
-	// StaleTailBytes is how much of a transcript older than FreshWithin is read.
+	// StaleTailBytes is how much of a transcript older than FreshWithin is
+	// read first.
 	StaleTailBytes = 64 << 10
 	// DefaultMaxBytes is how much of a fresh transcript is read, from its end.
 	DefaultMaxBytes = 64 << 20
@@ -109,7 +114,9 @@ type Hold struct {
 	Agent string `json:"agent"`
 	// Tool is the host's tool the call is to: Bash, Edit, Write or
 	// NotebookEdit.
-	Tool      string `json:"tool"`
+	Tool string `json:"tool"`
+	// ToolUseID is the call's id in its printed form (PrintedID), the form
+	// Options.Skip matches.
 	ToolUseID string `json:"tool_use_id"`
 	// Started is when the call began, in UTC: its own line's time, or the
 	// last result written after it, whichever is later.
@@ -210,11 +217,7 @@ func Scan(o Options) (Report, error) {
 			continue
 		}
 		stale := o.Now.Sub(fi.ModTime()) > FreshWithin
-		read := limit
-		if stale {
-			read = StaleTailBytes
-		}
-		calls, capped, malformed, err := readFile(root, name, fi, read)
+		calls, capped, malformed, err := readFile(root, name, fi, limit, stale)
 		if err != nil {
 			r.Skipped = append(r.Skipped, Skipped{File: name, Why: err.Error()})
 			continue
@@ -233,12 +236,13 @@ func Scan(o Options) (Report, error) {
 			if age < o.After {
 				continue
 			}
-			if slices.Contains(o.Skip, c.id) {
+			id := PrintedID(c.id)
+			if slices.Contains(o.Skip, id) || slices.Contains(o.Skip, c.id) {
 				r.HoldsSkipped++
 				continue
 			}
 			cmd, clipped := clip(c.command)
-			holds = append(holds, Hold{Agent: name, Tool: c.tool, ToolUseID: c.id, Started: c.started, Age: age,
+			holds = append(holds, Hold{Agent: name, Tool: c.tool, ToolUseID: id, Started: c.started, Age: age,
 				AgeSeconds: int64(age / time.Second), Command: cmd, CommandClipped: clipped})
 		}
 	}
@@ -256,15 +260,22 @@ func Scan(o Options) (Report, error) {
 	return r, nil
 }
 
-// pendingCall is a tracked call with no result yet.
+// pendingCall is a call with no result yet. An untracked one is kept only so
+// a tracked call queued behind it in its turn is known not to have begun.
 type pendingCall struct {
 	id, tool, command string
+	turn              string
+	tracked           bool
 	started           time.Time
 }
 
-// readFile opens name inside root, held to the file lstat saw, and reads its
-// last limit bytes for the calls with no result.
-func readFile(root *os.Root, name string, seen os.FileInfo, limit int64) ([]pendingCall, bool, int, error) {
+// readFile opens name inside root, held to the file lstat saw, and reads the
+// calls with no result from the complete lines of its last limit bytes. A
+// stale transcript is read from its last StaleTailBytes, widened back until
+// the read holds a call, since a held call's own line or a long queued
+// sibling's can be longer than the tail, and never past limit. It reports
+// whether a fresh transcript was capped.
+func readFile(root *os.Root, name string, seen os.FileInfo, limit int64, stale bool) ([]pendingCall, bool, int, error) {
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, false, 0, err
@@ -277,14 +288,84 @@ func readFile(root *os.Root, name string, seen os.FileInfo, limit int64) ([]pend
 	if !fi.Mode().IsRegular() || !os.SameFile(seen, fi) {
 		return nil, false, 0, errors.New("replaced between its check and its open")
 	}
-	capped := fi.Size() > limit
-	if capped {
-		if _, err := f.Seek(fi.Size()-limit, io.SeekStart); err != nil {
-			return nil, false, 0, err
+	size := fi.Size()
+	window := limit
+	if stale {
+		window = min(int64(StaleTailBytes), limit)
+	}
+	from, err := lineStart(f, size, window)
+	for err == nil && stale && window < size && window < limit {
+		var has bool
+		if has, err = holdsCall(f, from, size); err != nil || has {
+			break
+		}
+		window = min(window*2, limit)
+		from, err = lineStart(f, size, window)
+	}
+	if err != nil {
+		return nil, false, 0, err
+	}
+	calls, malformed, err := pending(io.NewSectionReader(f, from, size-from))
+	return calls, !stale && size > limit, malformed, err
+}
+
+// lineStart is where the first complete line of f's last window bytes
+// starts: the window's own start when a line begins there, else just past
+// the first newline in it, or size when the window holds no line's start.
+func lineStart(f *os.File, size, window int64) (int64, error) {
+	if window >= size {
+		return 0, nil
+	}
+	off := size - window
+	var prev [1]byte
+	if _, err := f.ReadAt(prev[:], off-1); err != nil {
+		return 0, err
+	}
+	if prev[0] == '\n' {
+		return off, nil
+	}
+	br := bufio.NewReader(io.NewSectionReader(f, off, size-off))
+	n := off
+	for {
+		chunk, err := br.ReadSlice('\n')
+		n += int64(len(chunk))
+		if err == nil {
+			return n, nil
+		}
+		if errors.Is(err, io.EOF) {
+			return size, nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return 0, err
 		}
 	}
-	calls, malformed, err := pending(io.LimitReader(f, limit), capped)
-	return calls, capped, malformed, err
+}
+
+// holdsCall reports whether f from from to size names a tool call.
+func holdsCall(f *os.File, from, size int64) (bool, error) {
+	key := toolKeys[0]
+	const chunk = 64 << 10
+	buf := make([]byte, len(key)-1+chunk)
+	keep := 0 // bytes carried from the last read, so a key split across two is found
+	for off := from; off < size; {
+		n, err := f.ReadAt(buf[keep:keep+int(min(chunk, size-off))], off)
+		if n > 0 {
+			end := keep + n
+			if bytes.Contains(buf[:end], key) {
+				return true, nil
+			}
+			off += int64(n)
+			keep = min(len(key)-1, end)
+			copy(buf, buf[end-keep:end])
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return false, err
+		}
+		if n == 0 {
+			break
+		}
+	}
+	return false, nil
 }
 
 // toolKeys are the item types a line must name to be worth decoding.
@@ -292,41 +373,52 @@ var toolKeys = [][]byte{[]byte(`"tool_use"`), []byte(`"tool_result"`)}
 
 // reading is one transcript's calls as its lines are read.
 type reading struct {
-	calls    []pendingCall
-	open     map[string]int
-	answered map[string]bool
+	calls     []pendingCall
+	open      map[string]int
+	answered  map[string]bool
+	lines     int
+	malformed int
 }
 
 // pending reads a transcript's lines and returns the tracked calls still
-// without a result, in the order they were made. partial says the first line
-// was cut by the cap and is passed over unread.
-func pending(r io.Reader, partial bool) ([]pendingCall, int, error) {
+// without a result that have begun, in the order they were made: a tracked
+// call queued behind an earlier call of its turn still open has not.
+func pending(r io.Reader) ([]pendingCall, int, error) {
 	rd := reading{open: map[string]int{}, answered: map[string]bool{}}
-	malformed := 0
 	br := bufio.NewReader(r)
 	for {
 		line, err := br.ReadBytes('\n')
-		if partial {
-			partial = false
-		} else if len(bytes.TrimSpace(line)) > 0 && hasAny(line, toolKeys) {
+		rd.lines++
+		if len(bytes.TrimSpace(line)) > 0 && hasAny(line, toolKeys) {
 			if !rd.take(line) {
-				malformed++
+				rd.malformed++
 			}
 		}
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, malformed, err
+			return nil, rd.malformed, err
 		}
 	}
 	var out []pendingCall
-	for _, c := range rd.calls {
-		if !rd.answered[c.id] {
-			out = append(out, c)
+	for i, c := range rd.calls {
+		if !c.tracked || rd.answered[c.id] || rd.queued(i) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, rd.malformed, nil
+}
+
+// queued reports whether an earlier call of call i's turn is still open.
+func (rd *reading) queued(i int) bool {
+	for _, c := range rd.calls[:i] {
+		if c.turn == rd.calls[i].turn && !rd.answered[c.id] {
+			return true
 		}
 	}
-	return out, malformed, nil
+	return false
 }
 
 func hasAny(line []byte, keys [][]byte) bool {
@@ -338,16 +430,18 @@ func hasAny(line []byte, keys [][]byte) bool {
 	return false
 }
 
-// take reads one line, adding the tracked calls an assistant turn makes and
-// answering those a result names. A call once answered is never added again,
-// nor one already open, since the host copies calls into later lines. A
-// result moves every call still open to start no earlier than the result. It
-// reports false for a line that does not decode.
+// take reads one line, adding the calls an assistant turn makes and answering
+// those a result names. A call once answered is never added again, nor one
+// already open, since the host copies calls into later lines. A result moves
+// every call still open to start no earlier than the result. A call whose
+// time falls outside the years JSON can write, in UTC, is dropped and counted
+// as malformed. It reports false for a line that does not decode.
 func (rd *reading) take(line []byte) bool {
 	var rec struct {
 		Type      string `json:"type"`
 		Timestamp string `json:"timestamp"`
 		Message   struct {
+			ID      string          `json:"id"`
 			Content json.RawMessage `json:"content"`
 		} `json:"message"`
 	}
@@ -359,8 +453,15 @@ func (rd *reading) take(line []byte) bool {
 		return true // a turn of plain text, not of tool items
 	}
 	at, err := time.Parse(time.RFC3339Nano, rec.Timestamp)
-	timed := err == nil
 	at = at.UTC()
+	badYear := err == nil && (at.Year() < 0 || at.Year() > 9999)
+	timed := err == nil && !badYear
+	// The host writes each item of one turn on a line of its own, all carrying
+	// the turn's message id; a line with none is a turn of its own.
+	turn := "msg:" + rec.Message.ID
+	if rec.Message.ID == "" {
+		turn = fmt.Sprintf("line:%d", rd.lines)
+	}
 	resulted := false
 	for _, raw := range items {
 		var item struct {
@@ -381,18 +482,22 @@ func (rd *reading) take(line []byte) bool {
 				resulted = true
 			}
 		case "tool_use":
-			if rec.Type != "assistant" || item.ID == "" || rd.answered[item.ID] || !timed {
-				continue // a call with no time cannot be aged
+			if rec.Type != "assistant" || item.ID == "" || rd.answered[item.ID] {
+				continue
 			}
 			if _, dup := rd.open[item.ID]; dup {
 				continue
 			}
-			subject, ok := tracked(item.Name, item.Input)
-			if !ok {
+			if badYear {
+				rd.malformed++
 				continue
 			}
+			if !timed {
+				continue // a call with no time cannot be aged
+			}
+			subject, ok := tracked(item.Name, item.Input)
 			rd.open[item.ID] = len(rd.calls)
-			rd.calls = append(rd.calls, pendingCall{id: item.ID, tool: item.Name, command: subject, started: at})
+			rd.calls = append(rd.calls, pendingCall{id: item.ID, tool: item.Name, command: subject, turn: turn, tracked: ok, started: at})
 		}
 	}
 	if resulted && timed {
@@ -428,6 +533,17 @@ func tracked(tool string, input json.RawMessage) (string, bool) {
 	}
 	path, _ := in[field].(string)
 	return path, true
+}
+
+// IDMax bounds a tool_use id as a hold carries it, in bytes.
+const IDMax = 128
+
+// PrintedID is a tool_use id as a hold carries it, printed and written to
+// --json alike: clipped to IDMax bytes and made terminal-safe. Skip matches
+// this form, so an id read off a report always skips its call.
+func PrintedID(id string) string {
+	clipped, _ := Clip(id, IDMax)
+	return termsafe.SanitizeLine(clipped)
 }
 
 // clip bounds s to CommandMax bytes of valid text.

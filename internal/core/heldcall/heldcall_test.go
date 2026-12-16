@@ -372,11 +372,12 @@ func TestHeldStaleFileTailIsStillRead(t *testing.T) {
 	}
 }
 
-// A stale transcript is read from its last StaleTailBytes only.
-func TestHeldStaleFileIsReadFromItsTailOnly(t *testing.T) {
+// A stale transcript is read from its last StaleTailBytes, widened back until
+// the read holds its last call, and never past MaxBytes.
+func TestHeldStaleFileReadWidensToItsLastCallWithinTheCap(t *testing.T) {
 	filler := result("toolu_none", now.Add(-40*time.Hour))
 	lines := []string{call("toolu_early", "echo early", now.Add(-40*time.Hour), false)}
-	for len(strings.Join(lines, "\n")) < StaleTailBytes+1024 {
+	for len(strings.Join(lines, "\n")) < 3*StaleTailBytes {
 		lines = append(lines, filler)
 	}
 	dir := session(t, map[string][]string{"agent-old.jsonl": lines})
@@ -384,8 +385,130 @@ func TestHeldStaleFileIsReadFromItsTailOnly(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(dir, SubagentsDir, "agent-old.jsonl"), old, old); err != nil {
 		t.Fatal(err)
 	}
+	if r := scan(t, dir); len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_early" {
+		t.Fatalf("the read did not widen back to the last call: %+v", r.Holds)
+	}
+	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, MaxBytes: 2 * StaleTailBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != 0 {
+		t.Fatalf("the widened read passed MaxBytes: %+v", r.Holds)
+	}
+}
+
+// staleSession is session with every transcript's mtime a day and an hour
+// old.
+func staleSession(t *testing.T, files map[string][]string) string {
+	t.Helper()
+	dir := session(t, files)
+	old := now.Add(-FreshWithin - time.Hour)
+	for name := range files {
+		if err := os.Chtimes(filepath.Join(dir, SubagentsDir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A held Write carries its whole content on its line, so a day-old
+// transcript's tail can land inside it: the read widens back to the line's
+// start rather than drop it.
+func TestHeldStaleWriteLongerThanTheTailIsReported(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	dir := staleSession(t, map[string][]string{"agent-w.jsonl": {
+		turn(at, use("toolu_w", "Write", map[string]any{"file_path": "/w/big.txt", "content": strings.Repeat("x", 70<<10)})),
+	}})
+	if r := scan(t, dir); len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_w" {
+		t.Fatalf("a held Write longer than the tail was missed: %+v", r.Holds)
+	}
+}
+
+// A held shell call followed by a long queued Write of the same turn, both a
+// day old: the read widens past the Write, and the shell call is held.
+func TestHeldStaleCallBehindALongQueuedWriteIsReported(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	dir := staleSession(t, map[string][]string{"agent-q.jsonl": {
+		turnID("msg_1", at, use("toolu_b", "Bash", map[string]any{"command": "make preflight"})),
+		turnID("msg_1", at, use("toolu_w", "Write", map[string]any{"file_path": "/w/big.txt", "content": strings.Repeat("x", 80<<10)})),
+	}})
+	r := scan(t, dir)
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_b" {
+		t.Fatalf("want the shell call held and the Write queued behind it, got %+v", r.Holds)
+	}
+}
+
+// A read whose cut lands exactly on a line's start keeps that line.
+func TestHeldCutOnALineStartKeepsTheLine(t *testing.T) {
+	first := call("toolu_a", "true", now.Add(-time.Hour), false)
+	last := call("toolu_z", "echo last", now.Add(-time.Hour), false)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {first, last}})
+	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, MaxBytes: int64(len(last) + 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_z" {
+		t.Fatalf("the line the cut began on was dropped: %+v", r.Holds)
+	}
+}
+
+// turnID is turn with the host's message id, which every line of one turn
+// carries.
+func turnID(id string, at time.Time, items ...map[string]any) string {
+	content := make([]any, len(items))
+	for i, it := range items {
+		content[i] = it
+	}
+	line, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": at.Format(time.RFC3339Nano),
+		"message": map[string]any{"id": id, "role": "assistant", "content": content}})
+	return string(line)
+}
+
+// A tracked call queued behind an untracked one of the same turn that has
+// not answered has not begun, so it is not held.
+func TestHeldCallBehindAnOpenUntrackedSiblingIsNotHeld(t *testing.T) {
+	t0 := now.Add(-15 * time.Minute)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+		turn(t0, use("toolu_m", "mcp__x__y", map[string]any{}), use("toolu_b", "Bash", map[string]any{"command": "go test ./..."})),
+	}})
 	if r := scan(t, dir); len(r.Holds) != 0 {
-		t.Fatalf("a call before a stale file's tail was read: %+v", r.Holds)
+		t.Fatalf("a call queued behind an open server call was held: %+v", r.Holds)
+	}
+}
+
+// A timestamp whose instant falls outside years 0 to 9999 in UTC cannot be
+// written as JSON: its call is dropped and counted as malformed.
+func TestHeldTimestampOutsideTheEncodableYearsIsMalformed(t *testing.T) {
+	line := `{"type":"assistant","timestamp":"0000-01-01T00:00:00+01:00","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"true"}}]}}`
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {line}})
+	r := scan(t, dir)
+	if len(r.Holds) != 0 || r.MalformedLines != 1 {
+		t.Fatalf("holds %+v, malformed %d; want none and 1", r.Holds, r.MalformedLines)
+	}
+	if _, err := json.Marshal(r); err != nil {
+		t.Fatalf("the report does not encode: %v", err)
+	}
+}
+
+// A hold carries the id in the form it is printed, clipped and made
+// terminal-safe, and that form skips it.
+func TestHeldSkipMatchesThePrintedID(t *testing.T) {
+	raw := "toolu_‮" + strings.Repeat("y", 191)
+	dir := session(t, map[string][]string{"agent-a1.jsonl": {call(raw, "true", now.Add(-time.Hour), false)}})
+	r := scan(t, dir)
+	if len(r.Holds) != 1 {
+		t.Fatalf("holds %+v", r.Holds)
+	}
+	printed := r.Holds[0].ToolUseID
+	if printed != PrintedID(raw) || len(printed) > IDMax || strings.Contains(printed, "‮") {
+		t.Fatalf("the hold's id %q is not the printed form", printed)
+	}
+	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, Skip: []string{printed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Holds) != 0 || r.HoldsSkipped != 1 {
+		t.Fatalf("the printed id did not skip the call: %+v, skipped %d", r.Holds, r.HoldsSkipped)
 	}
 }
 
