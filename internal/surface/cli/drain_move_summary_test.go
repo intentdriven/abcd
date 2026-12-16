@@ -163,7 +163,7 @@ func TestDrainMoveSummaryWaits(t *testing.T) {
 	res = labDrainMove()
 	res.Start, res.Lane, res.Stopped = nil, nil, loop.DrainStoppedEmpty
 	m = drainMoveSummary(res, false, drainNow)
-	if m.Title.Mode != "ended" || m.Facts[0].Sub != "nothing eligible is left" || m.Run.Command != drainInterviewCmd {
+	if m.Title.Mode != "ended" || m.Facts[0].Sub != "nothing eligible is left" || m.Run.Command != drainLookCmd {
 		t.Errorf("an ended drain: %+v", m)
 	}
 	res.Stopped = loop.DrainStoppedOutage
