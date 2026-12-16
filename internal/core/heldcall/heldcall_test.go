@@ -537,3 +537,110 @@ func TestHeldMissingSessionDirectoryIsAnError(t *testing.T) {
 		t.Fatal("a missing session directory read as no hold")
 	}
 }
+
+// A day-old turn of a held shell call, a long queued Write and a last call
+// after it: the read widens back to the turn's start, wherever the tail cuts,
+// and names the shell call, never a call queued behind it.
+func TestHeldStaleReadWidensToTheStartOfTheHeldTurn(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	big := strings.Repeat("x", 80<<10)
+	for name, last := range map[string]map[string]any{
+		"a server call":           use("toolu_last", "mcp__x__y", map[string]any{}),
+		"a background shell call": use("toolu_last", "Bash", map[string]any{"command": "sleep 600", "run_in_background": true}),
+		"a tracked call":          use("toolu_last", "Bash", map[string]any{"command": "echo queued"}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := staleSession(t, map[string][]string{"agent-q.jsonl": {
+				turnID("msg_1", at, use("toolu_b", "Bash", map[string]any{"command": "make preflight"})),
+				turnID("msg_1", at, use("toolu_w", "Write", map[string]any{"file_path": "/w/big.txt", "content": big})),
+				turnID("msg_1", at, last),
+			}})
+			r := scan(t, dir)
+			if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_b" {
+				t.Fatalf("want the held shell call named alone, got %+v", r.Holds)
+			}
+		})
+	}
+}
+
+// A call whose turn provably starts inside the tail, after a result line,
+// stops the widening: a line further back than the tail is never read (were
+// it, it would count as malformed).
+func TestHeldStaleReadStopsWhenTheTurnStartIsProven(t *testing.T) {
+	at := now.Add(-25 * time.Hour)
+	far := `{"type":"assistant","tool_use":"` + strings.Repeat("y", 100<<10)
+	dir := staleSession(t, map[string][]string{"agent-p.jsonl": {
+		far,
+		result("toolu_far", at.Add(time.Second)),
+		turnID("msg_1", at.Add(2*time.Second), use("toolu_b", "Bash", map[string]any{"command": "make preflight"})),
+	}})
+	r := scan(t, dir)
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_b" {
+		t.Fatalf("holds %+v", r.Holds)
+	}
+	if r.MalformedLines != 0 {
+		t.Fatalf("the read widened past a proven turn start: %d malformed", r.MalformedLines)
+	}
+}
+
+// The host writes each call of one turn on its own line under the turn's
+// message id: a shell call behind an open server call of the same message
+// has not begun, and one under another message id has.
+func TestHeldTurnsAreGroupedByMessageID(t *testing.T) {
+	t0 := now.Add(-15 * time.Minute)
+	bash := use("toolu_b", "Bash", map[string]any{"command": "go test ./..."})
+	mcp := use("toolu_m", "mcp__x__y", map[string]any{})
+	same := session(t, map[string][]string{"agent-a1.jsonl": {turnID("msg_1", t0, mcp), turnID("msg_1", t0, bash)}})
+	if r := scan(t, same); len(r.Holds) != 0 {
+		t.Fatalf("a call behind an open sibling on its own line was held: %+v", r.Holds)
+	}
+	apart := session(t, map[string][]string{"agent-a1.jsonl": {turnID("msg_1", t0, mcp), turnID("msg_2", t0, bash)}})
+	if r := scan(t, apart); len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_b" {
+		t.Fatalf("a call of another message was taken as queued: %+v", r.Holds)
+	}
+}
+
+// holdsCall finds the call key when a read's chunk boundary splits it.
+func TestHeldCallKeySplitAcrossTwoChunksIsFound(t *testing.T) {
+	key := string(toolKeys[0])
+	for _, split := range []int{1, len(key) / 2, len(key) - 1} {
+		body := strings.Repeat("x", (64<<10)-split) + key + strings.Repeat("z", 100)
+		path := filepath.Join(t.TempDir(), "t.jsonl")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		has, err := holdsCall(f, 0, int64(len(body)))
+		f.Close()
+		if err != nil || !has {
+			t.Fatalf("split %d: the key across a chunk boundary was missed (err %v)", split, err)
+		}
+	}
+}
+
+// The reading is linear in the calls it holds open: many open one-call
+// turns, and results for other calls between them, cost a bounded number of
+// steps per call.
+func TestHeldReadingIsLinearInOpenCalls(t *testing.T) {
+	const n = 3000
+	var b strings.Builder
+	for i := range n {
+		b.WriteString(turnID(fmt.Sprintf("msg_%d", i), now.Add(-time.Hour), use(fmt.Sprintf("toolu_%d", i), "Bash", map[string]any{"command": "true"})))
+		b.WriteByte('\n')
+		b.WriteString(result(fmt.Sprintf("toolu_other_%d", i), now.Add(-time.Hour)))
+		b.WriteByte('\n')
+	}
+	res, err := pending(strings.NewReader(b.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.calls) != n {
+		t.Fatalf("calls %d, want %d", len(res.calls), n)
+	}
+	if res.steps > 4*n {
+		t.Fatalf("%d steps for %d open calls, over %d", res.steps, n, 4*n)
+	}
+}

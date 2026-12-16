@@ -48,7 +48,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 const (
@@ -267,14 +266,21 @@ type pendingCall struct {
 	turn              string
 	tracked           bool
 	started           time.Time
+	// results is how many timed result lines came before the call, so the
+	// ones after it are those its start moves to.
+	results int
+	// proven says a result line or a line of another turn came before the
+	// call in the read, so its turn begins inside the read.
+	proven bool
 }
 
 // readFile opens name inside root, held to the file lstat saw, and reads the
 // calls with no result from the complete lines of its last limit bytes. A
-// stale transcript is read from its last StaleTailBytes, widened back until
-// the read holds a call, since a held call's own line or a long queued
-// sibling's can be longer than the tail, and never past limit. It reports
-// whether a fresh transcript was capped.
+// stale transcript is read from its last StaleTailBytes, doubled back until
+// the read is settled (pending) and never past limit: a held call's own line,
+// or a long queued sibling's, can be longer than the tail, and a call the tail
+// does hold may be queued behind one further back. It reports whether a fresh
+// transcript was capped.
 func readFile(root *os.Root, name string, seen os.FileInfo, limit int64, stale bool) ([]pendingCall, bool, int, error) {
 	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -293,20 +299,32 @@ func readFile(root *os.Root, name string, seen os.FileInfo, limit int64, stale b
 	if stale {
 		window = min(int64(StaleTailBytes), limit)
 	}
-	from, err := lineStart(f, size, window)
-	for err == nil && stale && window < size && window < limit {
-		var has bool
-		if has, err = holdsCall(f, from, size); err != nil || has {
-			break
+	for {
+		from, err := lineStart(f, size, window)
+		if err != nil {
+			return nil, false, 0, err
+		}
+		more := stale && window < size && window < limit
+		// A read naming no call cannot be settled, so it widens unparsed.
+		if more {
+			has, err := holdsCall(f, from, size)
+			if err != nil {
+				return nil, false, 0, err
+			}
+			if !has {
+				window = min(window*2, limit)
+				continue
+			}
+		}
+		res, err := pending(io.NewSectionReader(f, from, size-from))
+		if err != nil {
+			return nil, false, 0, err
+		}
+		if !more || res.settled {
+			return res.calls, !stale && size > limit, res.malformed, nil
 		}
 		window = min(window*2, limit)
-		from, err = lineStart(f, size, window)
 	}
-	if err != nil {
-		return nil, false, 0, err
-	}
-	calls, malformed, err := pending(io.NewSectionReader(f, from, size-from))
-	return calls, !stale && size > limit, malformed, err
 }
 
 // lineStart is where the first complete line of f's last window bytes
@@ -374,17 +392,39 @@ var toolKeys = [][]byte{[]byte(`"tool_use"`), []byte(`"tool_result"`)}
 // reading is one transcript's calls as its lines are read.
 type reading struct {
 	calls     []pendingCall
-	open      map[string]int
+	open      map[string]bool
 	answered  map[string]bool
 	lines     int
 	malformed int
+	steps     int // work done past one pass over the lines, for the bound test
+	// resultTimes holds the time of each timed line carrying a result, in
+	// file order; a call starts no earlier than the last one after it.
+	resultTimes []time.Time
+	// sawUse, sawResult, firstTurn and mixedTurns say what the lines read so
+	// far were, for proving where a call's turn begins.
+	sawUse, sawResult bool
+	firstTurn         string
+	mixedTurns        bool
+}
+
+// pendingResult is what pending read: the calls held so far, the lines
+// passed over, and whether the read reaches back far enough to be judged.
+type pendingResult struct {
+	calls     []pendingCall
+	malformed int
+	settled   bool
+	steps     int
 }
 
 // pending reads a transcript's lines and returns the tracked calls still
 // without a result that have begun, in the order they were made: a tracked
-// call queued behind an earlier call of its turn still open has not.
-func pending(r io.Reader) ([]pendingCall, int, error) {
-	rd := reading{open: map[string]int{}, answered: map[string]bool{}}
+// call queued behind an earlier call of its turn still open has not. The
+// read is settled when its first call with no result provably begins its
+// turn inside it, a result line or a line of another turn coming before that
+// call, or when every call it holds is answered; otherwise a sibling the call
+// waits behind may sit further back.
+func pending(r io.Reader) (pendingResult, error) {
+	rd := reading{open: map[string]bool{}, answered: map[string]bool{}}
 	br := bufio.NewReader(r)
 	for {
 		line, err := br.ReadBytes('\n')
@@ -398,27 +438,40 @@ func pending(r io.Reader) ([]pendingCall, int, error) {
 			break
 		}
 		if err != nil {
-			return nil, rd.malformed, err
+			return pendingResult{malformed: rd.malformed}, err
 		}
 	}
-	var out []pendingCall
-	for i, c := range rd.calls {
-		if !c.tracked || rd.answered[c.id] || rd.queued(i) {
+	// latest[k] is the last time among resultTimes[k:].
+	latest := make([]time.Time, len(rd.resultTimes)+1)
+	for k := len(rd.resultTimes) - 1; k >= 0; k-- {
+		latest[k] = rd.resultTimes[k]
+		if latest[k+1].After(latest[k]) {
+			latest[k] = latest[k+1]
+		}
+	}
+	res := pendingResult{malformed: rd.malformed, settled: rd.sawUse}
+	first := true
+	turnOpen := map[string]bool{} // a turn with an earlier call still open
+	for _, c := range rd.calls {
+		rd.steps++
+		if rd.answered[c.id] {
 			continue
 		}
-		out = append(out, c)
-	}
-	return out, rd.malformed, nil
-}
-
-// queued reports whether an earlier call of call i's turn is still open.
-func (rd *reading) queued(i int) bool {
-	for _, c := range rd.calls[:i] {
-		if c.turn == rd.calls[i].turn && !rd.answered[c.id] {
-			return true
+		if first {
+			res.settled, first = c.proven, false
 		}
+		queued := turnOpen[c.turn]
+		turnOpen[c.turn] = true
+		if !c.tracked || queued {
+			continue
+		}
+		if latest[c.results].After(c.started) {
+			c.started = latest[c.results]
+		}
+		res.calls = append(res.calls, c)
 	}
-	return false
+	res.steps = rd.steps
+	return res, nil
 }
 
 func hasAny(line []byte, keys [][]byte) bool {
@@ -432,8 +485,9 @@ func hasAny(line []byte, keys [][]byte) bool {
 
 // take reads one line, adding the calls an assistant turn makes and answering
 // those a result names. A call once answered is never added again, nor one
-// already open, since the host copies calls into later lines. A result moves
-// every call still open to start no earlier than the result. A call whose
+// already open, since the host copies calls into later lines. A result's time
+// is kept, for pending to move each call still open to start no earlier than
+// the last result after it. A call whose
 // time falls outside the years JSON can write, in UTC, is dropped and counted
 // as malformed. It reports false for a line that does not decode.
 func (rd *reading) take(line []byte) bool {
@@ -462,6 +516,14 @@ func (rd *reading) take(line []byte) bool {
 	if rec.Message.ID == "" {
 		turn = fmt.Sprintf("line:%d", rd.lines)
 	}
+	// A call on this line begins its turn inside the read when a line before
+	// it carried a result or belonged to another turn.
+	proven := rd.sawResult || rd.mixedTurns || (rd.firstTurn != "" && rd.firstTurn != turn)
+	if rd.firstTurn == "" {
+		rd.firstTurn = turn
+	} else if rd.firstTurn != turn {
+		rd.mixedTurns = true
+	}
 	resulted := false
 	for _, raw := range items {
 		var item struct {
@@ -482,12 +544,10 @@ func (rd *reading) take(line []byte) bool {
 				resulted = true
 			}
 		case "tool_use":
-			if rec.Type != "assistant" || item.ID == "" || rd.answered[item.ID] {
+			if rec.Type != "assistant" || item.ID == "" || rd.answered[item.ID] || rd.open[item.ID] {
 				continue
 			}
-			if _, dup := rd.open[item.ID]; dup {
-				continue
-			}
+			rd.sawUse = true
 			if badYear {
 				rd.malformed++
 				continue
@@ -496,15 +556,15 @@ func (rd *reading) take(line []byte) bool {
 				continue // a call with no time cannot be aged
 			}
 			subject, ok := tracked(item.Name, item.Input)
-			rd.open[item.ID] = len(rd.calls)
-			rd.calls = append(rd.calls, pendingCall{id: item.ID, tool: item.Name, command: subject, turn: turn, tracked: ok, started: at})
+			rd.open[item.ID] = true
+			rd.calls = append(rd.calls, pendingCall{id: item.ID, tool: item.Name, command: subject, turn: turn, tracked: ok,
+				started: at, results: len(rd.resultTimes), proven: proven})
 		}
 	}
-	if resulted && timed {
-		for _, i := range rd.open {
-			if at.After(rd.calls[i].started) {
-				rd.calls[i].started = at
-			}
+	if resulted {
+		rd.sawResult = true
+		if timed {
+			rd.resultTimes = append(rd.resultTimes, at)
 		}
 	}
 	return true
@@ -539,11 +599,28 @@ func tracked(tool string, input json.RawMessage) (string, bool) {
 const IDMax = 128
 
 // printedID is a tool_use id as a hold carries it, printed and written to
-// --json alike: clipped to IDMax bytes and made terminal-safe. Skip matches
-// this form, so an id read off a report always skips its call.
+// --json alike: clipped to IDMax bytes, every byte outside letters, digits
+// and _ . : - masked as an underscore. No renderer redraws such a form, and
+// none of it is active in a shell, so an id read off a report and passed to
+// Skip always skips its call.
 func printedID(id string) string {
 	clipped, _ := clipTo(id, IDMax)
-	return termsafe.SanitizeLine(clipped)
+	b := []byte(clipped)
+	for i, c := range b {
+		if !idByte(c) {
+			b[i] = '_'
+		}
+	}
+	return string(b)
+}
+
+// idByte reports whether c stands as itself in a printed id.
+func idByte(c byte) bool {
+	switch {
+	case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		return true
+	}
+	return c == '_' || c == '.' || c == ':' || c == '-'
 }
 
 // clip bounds s to CommandMax bytes of valid text.
