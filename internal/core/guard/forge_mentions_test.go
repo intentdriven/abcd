@@ -109,13 +109,19 @@ func TestForgeMentionWarnsBesideAnOpaqueTitle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A substitution on the line leaves the directory it runs in unknown to the
-	// guard, so a body file beside one is named by its full path.
+	// The registry reads from root, so a relative body file resolves there; a
+	// full path is read the same.
 	prose, declared := filepath.Join(root, "prose.md"), filepath.Join(root, "declared.md")
 	warned := []string{
 		`gh pr create --title "$(git log -1 --format=%s)" --body-file ` + prose,
+		`gh pr create --title "$(git log -1 --format=%s)" --body-file prose.md`,
 		"cd " + root + ` && gh pr create --title "$TITLE" -F prose.md`,
 		`gh pr create --title "$TITLE" --body "Fixes iss-12.` + disclosed + `"`,
+		// The attached title forms, read from the word's head.
+		`gh pr create --title="$TITLE" -F prose.md`,
+		`gh pr create -t"$TITLE" -F prose.md`,
+		// gh posts the last of two titles: here the hidden one.
+		`gh pr create --title fix --title "$TITLE" -F prose.md`,
 	}
 	for _, cmd := range warned {
 		t.Run(cmd, func(t *testing.T) {
@@ -134,6 +140,13 @@ func TestForgeMentionWarnsBesideAnOpaqueTitle(t *testing.T) {
 		// An opaque body still judges nothing: the hidden part may declare it.
 		`gh pr create --title "$TITLE" --body "$BODY"`,
 		`gh pr create --title "$(git log -1 --format=%s)" --body-file -`,
+		// A body read whole beside a hidden second body is not judged either,
+		// whichever comes first, and with the title fixed a hidden body taken
+		// for a hidden title would warn.
+		`gh pr create --title fix --body-file prose.md --body "$BODY"`,
+		`gh pr create --title fix --body "$BODY" --body-file prose.md`,
+		`gh pr create --title fix --body-file prose.md --body="$BODY"`,
+		`gh pr create --title fix -F prose.md -b"$BODY"`,
 	}
 	for _, cmd := range quiet {
 		t.Run(cmd, func(t *testing.T) {
@@ -141,6 +154,32 @@ func TestForgeMentionWarnsBesideAnOpaqueTitle(t *testing.T) {
 				t.Fatalf("Check = %q via %q, want no mention verdict: %s", d.Verdict, d.EntryID, d.Message)
 			}
 		})
+	}
+	// gh posts the last of two titles: here the fixed one, so the body is held
+	// to the block as a text read whole.
+	cmd := `gh pr create --title "$TITLE" --title fix -F prose.md`
+	if d := forgeCheck(t, reg, cmd); d.Verdict != VerdictBlock || d.EntryID != forgeMentionEntryID {
+		t.Fatalf("%s: Check = %q via %q (matches %v), want block via %q", cmd, d.Verdict, d.EntryID, d.Matches, forgeMentionEntryID)
+	}
+}
+
+// TestForgeMentionCdBeforeASubstitutionLeavesTheBodyUnread pins the open gap
+// iss-2612160621141365: a `cd <dir> &&` earlier on a line whose posting
+// command holds a command substitution leaves the directory unknown to the
+// guard, so a relative body file goes unread (forge-text-unread) and the
+// mention check never sees it, though the substitution runs only once the cd
+// has succeeded, in that directory. The same line with a variable title, or
+// with no cd, is read (TestForgeMentionWarnsBesideAnOpaqueTitle). When the gap
+// is closed this test flips to expect the mention warn.
+func TestForgeMentionCdBeforeASubstitutionLeavesTheBodyUnread(t *testing.T) {
+	root, reg := forgeRepo(t, forgeMentionsOptedIn)
+	if err := os.WriteFile(filepath.Join(root, "prose.md"), []byte("Fixes the walk.\n\nRefs: iss-12 for the walk"+disclosed+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := "cd " + root + ` && gh pr create --title "$(git log -1 --format=%s)" --body-file prose.md`
+	d := forgeCheck(t, reg, cmd)
+	if !contains(d.Matches, forgeUnreadEntryID) || contains(d.Matches, forgeMentionEntryID) {
+		t.Fatalf("Check = %q via %q (matches %v), want %q alone of the two: %s", d.Verdict, d.EntryID, d.Matches, forgeUnreadEntryID, d.Message)
 	}
 }
 

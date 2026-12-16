@@ -2281,7 +2281,8 @@ standard input): the hidden part may hold the declaration. A title hidden from
 it (a variable, a command substitution) beside a body it read whole turns the
 block into a **warn** under the same code, naming each undeclared id and the
 `Refs:` or `Resolves:` line to add, and the command runs: a title is one line,
-so it is unlikely to be the declaration, but it is not known not to be. A pull request's body holding an HTML comment outside a fenced
+so it is unlikely to be the declaration, but it is not known not to be. Of
+two titles on one command the check reads the last, the one gh posts. A pull request's body holding an HTML comment outside a fenced
 block is a **warn** (`forge-text-comment`), naming its line: the rendered page
 hides it, and every gate reads it whole.
 

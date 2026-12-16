@@ -189,12 +189,15 @@ type forgePost struct {
 // forgeValue is one value of --title, --body or --body-file. tok is the token
 // index of a value written as its own word, -1 for one attached to its flag;
 // fixed reports whether the line fixes the word (no substitution whose output
-// is unknown, no variable).
+// is unknown, no variable). shadowed marks a title a later title flag on the
+// same command overrides: gh, through pflag, posts the last value of a
+// repeated string flag, so the mention check reads only that one.
 type forgeValue struct {
-	flag  string
-	text  string
-	tok   int
-	fixed bool
+	flag     string
+	text     string
+	tok      int
+	fixed    bool
+	shadowed bool
 }
 
 // forgePosting reports whether `gh <group> <verb>` posts text to the forge.
@@ -304,14 +307,23 @@ func forgeFlag(w string) (name, val string, attached bool) {
 
 // forgeValues reads the text flags in the words from start on, up to `--`.
 // opaque reports a body or body-file flag the line sets to a value it does not
-// fix, opaqueTitle a title flag.
+// fix. opaqueTitle reports the same of the title gh posts, the last title flag
+// (pflag keeps the last value of a repeated string flag); every title before
+// it is marked shadowed.
 func forgeValues(s segment, start int) (out []forgeValue, opaque, opaqueTitle bool) {
+	lastTitle := -1 // the index in out of the posted title, when the line fixes it
 	hide := func(name string) {
 		if name == forgeTitle {
-			opaqueTitle = true
+			opaqueTitle, lastTitle = true, -1
 		} else {
 			opaque = true
 		}
+	}
+	add := func(v forgeValue) {
+		if v.flag == forgeTitle {
+			opaqueTitle, lastTitle = false, len(out)
+		}
+		out = append(out, v)
 	}
 	for j := start; j < len(s.tokens); j++ {
 		w, fixed, ok := forgeWord(s, j)
@@ -331,7 +343,7 @@ func forgeValues(s segment, start int) (out []forgeValue, opaque, opaqueTitle bo
 			continue
 		}
 		if attached {
-			out = append(out, forgeValue{flag: name, text: val, tok: -1, fixed: fixed})
+			add(forgeValue{flag: name, text: val, tok: -1, fixed: fixed})
 			continue
 		}
 		if j+1 >= len(s.tokens) {
@@ -344,7 +356,12 @@ func forgeValues(s segment, start int) (out []forgeValue, opaque, opaqueTitle bo
 			hide(name)
 			continue
 		}
-		out = append(out, forgeValue{flag: name, text: v, tok: j, fixed: vfixed})
+		add(forgeValue{flag: name, text: v, tok: j, fixed: vfixed})
+	}
+	for i := range out {
+		if out[i].flag == forgeTitle && i != lastTitle {
+			out[i].shadowed = true
+		}
 	}
 	return out, opaque, opaqueTitle
 }
@@ -418,6 +435,12 @@ func (r Registry) forgeText(rc *readCtx, segs []segment, recs []scriptSeg) []pay
 			judged++
 			if v.flag == forgeBodyFile {
 				r.forgeFile(rc, segs, recs, p, v, &readBytes, add, seen)
+				continue
+			}
+			if v.shadowed {
+				// A title gh will not post is still judged for a leak, but
+				// what it hides or names is no part of the pull request.
+				r.forgeJudge(p.command, v.flag, v.text, add, &forgeSeen{})
 				continue
 			}
 			r.forgeJudge(p.command, v.flag, v.text, add, seen)
