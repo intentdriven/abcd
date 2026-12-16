@@ -30,17 +30,23 @@ exit 2 when launches are, as it does for two scopes at once.
 
 The sub-verb for held calls is the detection half of iss-2612011407194598
 (dcn-2612141233545122), and reads a host session's transcripts rather than the
-ledger. It names each sub-agent's foreground shell call with no result for
-longer than the host's own ten-minute limit allows (twelve minutes by default,
-never under eleven), which can only be waiting on a person: the agent's
-transcript, the age, the start and the command, clipped and made terminal-safe
-(`internal/core/heldcall`). It reads the sub-agents folder of the session folder
-it is named, skipping a transcript untouched for a day, reading each from its
-last 64 MiB and following no link, and refuses at exit 2 when no session folder
-is named, since a verb cannot learn a session's transcript path; only the hooks
-are handed one. It exits 1 when a call is held, as the other finding verbs do,
-and 0 when none is. Watching, it reads again every two minutes by default and
-exits on the first hold, so a session running it in the background is woken. It
+ledger. It names each sub-agent's foreground shell call, edit, write or
+notebook edit with no result for longer than the host's default ten-minute shell
+limit allows (twelve minutes by default, never under eleven; a machine that
+raises the host's limit raises the threshold to match), which can only be
+waiting on a person: the agent's transcript, the call's id, the age, the start
+and the command or file, clipped and made terminal-safe
+(`internal/core/heldcall`). A call queued behind another of its turn starts when
+that one ends. The agent tool and a server's tools can run long and are never
+held. It reads the sub-agents folder of the session folder it is named, each
+transcript from its last 64 MiB and one untouched for a day from its last 64
+KiB, since a held agent writes nothing; it follows no link and lists at most
+fifty holds. It refuses at exit 2 when no session folder is named, since a verb
+cannot learn a session's transcript path; only the hooks are handed one. It
+exits 1 when a call is held, as the other finding verbs do, and 0 when none is.
+Watching, it reads again every two minutes by default and exits on the first
+hold the caller has not named as already reported, so a session running it in
+the background is woken, and re-armed, is not woken again by the same call. It
 signals no agent. A drive needs no watch: its lanes run the host in print mode,
 where a permission question goes to abcd's guard or is refused.
 
@@ -107,6 +113,7 @@ Sub-verbs: none.
 | `--after` | duration |
 | `--poll` | duration |
 | `--session-dir` | string |
+| `--skip` | stringArray |
 | `--watch` | bool |
 
 <!-- surface-appendix:end -->

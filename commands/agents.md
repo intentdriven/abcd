@@ -1,7 +1,7 @@
 ---
 name: agents
 description: "List the agents abcd started for this session and add them up: Writes nothing; refuses when launches are on record and no session or scope says whose."
-argument-hint: "[--run <id> | --session <id> | --all | held --session-dir <dir> [--after <duration>] [--watch [--poll <duration>]]]"
+argument-hint: "[--run <id> | --session <id> | --all | held --session-dir <dir> [--after <duration>] [--watch [--poll <duration>] [--skip <id>]]]"
 block: people
 ---
 
@@ -38,26 +38,34 @@ Two scopes at once are refused the same way.
 "${CLAUDE_PLUGIN_ROOT}/abcd" agents held --session-dir <dir> --watch   # run it in the background
 ```
 
-A sub-agent's foreground shell call that the host holds for a person to confirm
-stops that sub-agent, and its lane, until someone answers; in a session nobody is
-watching, nothing else says so. `agents held` reads the transcripts in
-`<dir>/subagents/` and names each foreground shell call with no result for longer
-than `--after` (default 12m, at least 11m). The host runs such a call for at most
-10 minutes before it writes the result, so one past that never started: it can only
-be waiting on a person. Each hold gives the agent's transcript, how long it has
-waited, when it started and the command, clipped and made terminal-safe. A call run
-in the background is never held.
+A sub-agent's tool call that the host holds for a person to confirm stops that
+sub-agent, and its lane, until someone answers; in a session nobody is watching,
+nothing else says so. `agents held` reads the transcripts in `<dir>/subagents/` and
+names each foreground shell call, edit, write or notebook edit with no result for
+longer than `--after` (default 12m, at least 11m). The host runs a foreground shell
+call for at most 10 minutes by default before it writes the result, and a file edit
+takes seconds, so one past that never started: it can only be waiting on a person.
+The floor follows the host's default shell limit; on a machine that raises that
+limit, raise `--after` to match. A call queued behind another of the same turn
+starts when that one ends. Each hold gives the agent's transcript, the call's
+`tool_use` id, how long it has waited, when it started and the command or file,
+clipped and made terminal-safe. A shell call run in the background, the agent tool
+and a server's tools can legitimately run long, so they are never held.
 
 `<dir>` is the host session's transcript path with `.jsonl` taken off. abcd cannot
 learn it from inside the session, so a call without `--session-dir` is refused
-(exit 2) rather than guessed. A transcript untouched for a day is skipped, each is
-read from its last 64 MiB (named when capped), a line that does not decode is
-passed over, and no link is followed.
+(exit 2) rather than guessed. Each transcript is read from its last 64 MiB (named
+when capped). One untouched for a day is still read, from its last 64 KiB: a
+sub-agent held on a person writes nothing, so its transcript ages while the hold
+lasts. A line that does not decode is passed over, at most 50 holds are listed and
+the rest counted, and no link is followed.
 
-With `--watch` it reads again every `--poll` (default 2m) and exits on the first
-hold. Start it in the background from the session that dispatches sub-agents, and
-when it wakes you, stop the held agent or answer it: abcd signals no agent. Exit 0
-when nothing is held, 1 when a call is held, 2 on a refusal.
+With `--watch` it reads again every `--poll` (default 2m, at least 30s) and exits on
+the first hold not skipped. Start it in the background from the session that
+dispatches sub-agents, and when it wakes you, stop the held agent or answer it:
+abcd signals no agent. To re-arm the watch past the calls it reported, pass each
+one's id to `--skip`, repeated; otherwise it fires again at once on a call still
+held. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal.
 
 `abcd drain --drive` needs no watch: its lanes run the host in print mode, where a
 permission question is answered by abcd's guard or refused, never held for a
