@@ -159,9 +159,11 @@ const (
 
 // The routes a hand-back takes, by kind (scope 5).
 const (
-	// RoutePromoted: a user moment, promoted to an intent draft with
-	// `capture promote`; the issue gains the draft in related_intents and
-	// nothing else is written.
+	// RoutePromoted: a user moment an earlier release's drain promoted to an
+	// intent draft with `capture promote`. A drain now promotes nothing
+	// (dcn-2612161143490004, dcn-2612161203110730): a user moment routes home with what to look at
+	// written as the open issue's handed_back:. The route is kept so a
+	// drain's state an earlier release wrote still reads.
 	RoutePromoted = "promoted"
 	// RouteDecisionRecord: a rule about trust or safety, flagged as needing a
 	// decision record with the question stated, in the summary and as the
@@ -281,7 +283,7 @@ type DrainRoute struct {
 	From  string `json:"from"`
 	Kind  string `json:"kind"`
 	Route string `json:"route"`
-	// Draft is the intent draft a promotion made; Question the question a
+	// Draft is the intent draft an earlier release's promotion made; Question the question a
 	// decision-record flag states; Rule the rule a field hand-back names; Home
 	// the home a flag names.
 	Draft    string `json:"draft,omitempty"`
@@ -361,8 +363,8 @@ type DrainOptions struct {
 	// again (retryHeldLeads). Held in the drive's memory alone, never written.
 	PassedLeads []DrainPassedLead
 	// RecordsOutside keeps the move's hand-back records outside the checkout
-	// (spc-2611251808377435 step 3): a user moment's promotion and a trust
-	// rule's decision_needed: marker are each written as a note in the
+	// (spc-2611251808377435 step 3): a user moment's handed_back: line and a
+	// trust rule's decision_needed: marker are each written as a note in the
 	// account's own abcd folder instead, and routed home (drain_notes.go).
 	// The drive's front door sets it; a move made without it, a person's own
 	// or their host session's, takes those notes in.
@@ -672,7 +674,8 @@ type DrainResult struct {
 	// Routed are the hand-backs this call routed; HandBacks every one the
 	// drain has routed; Flags the rule's hand-backs over the ledger as this
 	// call read it, each naming its rule, written nowhere, less the issues
-	// this drain promoted itself (fieldFlags).
+	// this drain marked itself, or an earlier release's drain promoted
+	// (fieldFlags).
 	Routed    []DrainRoute `json:"routed"`
 	HandBacks []DrainRoute `json:"hand_backs"`
 	Flags     []DrainRoute `json:"flags"`
@@ -748,11 +751,14 @@ type DrainCounts struct {
 	LanesHandedBack int `json:"lanes_handed_back"`
 	// Promotions, DecisionRecords and Homes are the hand-backs the drain
 	// routed, from its lanes and from the host judgement, by route.
+	// Promotions counts only what an earlier release's drain promoted: a
+	// drain now routes a user moment home (dcn-2612161143490004, dcn-2612161203110730).
 	Promotions      int `json:"promotions"`
 	DecisionRecords int `json:"decision_records"`
 	Homes           int `json:"homes"`
 	// RuleFlags are the rule's hand-backs over the ledger as this call read it,
-	// less the issues this drain promoted itself, which Promotions counts.
+	// less the issues this drain marked itself, which DecisionRecords counts,
+	// and those an earlier release's drain promoted, which Promotions counts.
 	RuleFlags  int        `json:"rule_flags"`
 	Judgements int        `json:"judgements"`
 	Passed     int        `json:"passed"`
@@ -2551,16 +2557,18 @@ func drainCounts(repoRoot string, st DrainState, flags []DrainRoute, passed []Ex
 
 // fieldFlags are the rule's hand-backs over the ledger: each open issue the
 // rule hands back, flagged naming the rule that did. They are written nowhere
-// (decision 8: the classification is re-derived every run). An issue the
-// drain itself promoted, among routed, reads as promoted on every move after,
-// and that is the drain's own hand-back, counted once among routed's
-// promotions; it is not flagged as the rule's as well. So, alike, is an issue
+// (decision 8: the classification is re-derived every run). An issue an
+// earlier release's drain promoted, among routed in the state it wrote, reads
+// as promoted on every move after, and that is the drain's own hand-back,
+// counted once among routed's promotions; it is not flagged as the rule's as
+// well. A drain now mints nothing for a user moment (dcn-2612161143490004,
+// dcn-2612161203110730), so no new promotion is ever routed. So, alike, is an issue
 // the drain marked decision_needed: on its own trust-rule hand-back, which
 // reads as decision-needed on every move after and is counted once among
 // routed's decision records (spc-2609212015054359 step 6). A flag says which it
 // is by its fields: `from` is "field" and `route` is "rule", with the rule in
-// `rule`, where a promotion the drain routed has `route` "promoted" and its
-// draft.
+// `rule`, where an earlier release's routed promotion has `route` "promoted"
+// and its draft.
 func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 	out := []DrainRoute{}
 	for _, v := range plan.Dispositions {
@@ -2585,20 +2593,22 @@ func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 
 // routeHandBack routes a hand-back by its kind (scope 5), from a lane or from
 // the host judgement before one opened, and makes the one record change a
-// route makes: a user moment is promoted to an intent draft (`capture
-// promote`, which stamps the issue's related_intents and nothing else); a
-// trust rule is flagged and marked, `decision_needed:` holding its question
-// written onto the open issue and nothing else (markDecisionNeeded); every
-// other kind is a flag and writes nothing. A promotion or a marker a killed
-// call already made is found, not made twice.
+// route makes. A hand-back mints nothing, no intent and no issue
+// (dcn-2612161143490004, dcn-2612161203110730): it returns the issue to the product thinker or the
+// technical facilitator, who decides what becomes of it. A user moment is
+// routed home with what to look at written onto the open issue as its
+// handed_back: line and nothing else (markUserVisible); a trust rule is
+// flagged and marked, `decision_needed:` holding its question written onto
+// the open issue and nothing else (markDecisionNeeded); every other kind is a
+// flag and writes nothing. A line or a marker a killed call already wrote is
+// found, not written twice.
 //
-// A move planned from origin (origin not nil) promotes or marks only an issue
-// this checkout holds as origin's default branch does: one absent here, or
-// held here as another record, is not promoted or marked here, and the route
-// says why. The
+// A move planned from origin (origin not nil) writes only onto an issue this
+// checkout holds as origin's default branch does: one absent here, or held
+// here as another record, is not written here, and the route says why. The
 // hand-back is still published on origin by the release that follows
 // (spc-2610161044461448 step 3), so a person whose checkout holds the record
-// promotes it.
+// takes it up.
 //
 // A drive's move, its records kept outside the checkout, comes here for
 // either of the two kinds that write only in a checkout with no remote named
@@ -2609,36 +2619,15 @@ func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigi
 	r := DrainRoute{Issue: issue, From: from, Kind: hb.Kind, Reason: hb.Reason, Wrote: "nothing: a flag in this summary", At: &now}
 	switch hb.Kind {
 	case HandBackUserVisible:
-		// A promotion a killed call already made is found first: it has
-		// changed this checkout's record, which origin's no longer matches.
-		if into, err := promotedDraft(repoRoot, issue); err == nil && into != "" {
-			r.Route, r.Draft = RoutePromoted, into
-			r.Wrote = "intent draft " + r.Draft + ", and " + issue + "'s related_intents names it"
-			return r, nil
-		}
-		if why, err := notHeldAsOrigin(repoRoot, issue, origin); err != nil {
+		r.Route, r.Home = RouteHome, userVisibleHome(issue)
+		wrote, here, err := markUserVisible(repoRoot, issue, from, userVisibleNeed(hb.Reason), origin)
+		if err != nil {
 			return DrainRoute{}, err
-		} else if why != "" {
-			r.Route, r.Home = RouteHome, "a checkout that holds "+issue+" as "+claim.Remote+"'s default branch does: `abcd capture promote "+issue+"` there"
-			r.Wrote = "nothing here: " + why + ", so it is not promoted here"
-			return r, nil
 		}
-		r.Route = RoutePromoted
-		pr, err := capture.Promote(capture.PromoteRequest{RepoRoot: repoRoot, ID: issue})
-		switch {
-		case err == nil:
-			r.Draft = pr.IntentID
-		case errors.Is(err, capture.ErrAlreadyPromoted):
-			into, ferr := promotedDraft(repoRoot, issue)
-			if ferr != nil {
-				return DrainRoute{}, ferr
-			}
-			r.Draft = into
-		default:
-			return DrainRoute{}, refuse(StageDrain, "", "", "`capture promote "+issue+"` refused routing its "+from+"'s hand-back: "+fsutil.RedactHome(err.Error()),
-				"settle what the capture store names, then run `abcd drain` again; the hand-back is routed then")
+		if !here {
+			r.Home = "a checkout that holds " + issue + " as " + claim.Remote + "'s default branch does, where a person, or the technical facilitator under facilitator.mode auto, decides what becomes of it"
 		}
-		r.Wrote = "intent draft " + r.Draft + ", and " + issue + "'s related_intents names it"
+		r.Wrote = wrote
 	case HandBackTrustRule:
 		r.Route, r.Question = RouteDecisionRecord, hb.Reason
 		wrote, err := markDecisionNeeded(repoRoot, issue, from, hb.Reason, origin)
@@ -2668,8 +2657,8 @@ func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigi
 // nothing else in the record changed; no decision record is minted. It
 // returns the route's Wrote. A marker a killed call already wrote is found,
 // not written twice. A move planned from origin marks only an issue this
-// checkout holds as origin's default branch does, as a promotion is made
-// only there; the hand-back is still flagged in the summary and published on
+// checkout holds as origin's default branch does, as a handed_back: line is
+// written only there; the hand-back is still flagged in the summary and published on
 // origin, and the route says why the marker is not written here. A drive's
 // move, its records kept outside the checkout, writes it only in a checkout
 // with no remote named origin, where no note could be judged
@@ -2699,18 +2688,43 @@ func markDecisionNeeded(repoRoot, issue, from, question string, origin *DrainOri
 	return written, nil
 }
 
-// promotedDraft is the draft an already-promoted issue names.
-func promotedDraft(repoRoot, issue string) (string, error) {
-	lr, err := capture.List(capture.ListRequest{RepoRoot: repoRoot, State: capture.StateOpen})
+// userVisibleNeed is the handed_back: line a user moment's hand-back writes:
+// what the person, or the technical facilitator on auto, must look at. The
+// reason is masked and bounded as a drive's note keeps it, so a hand-back
+// routed here and one a drive kept as a note and a later move took in write
+// the same line.
+func userVisibleNeed(reason string) string {
+	return "a user-visible change for a person to look at: " + maskNoteText(reason)
+}
+
+// userVisibleHome is where a user moment's hand-back goes: to a person, or to
+// the technical facilitator under facilitator.mode auto, who decides what
+// becomes of it (dcn-2612161143490004, dcn-2612161203110730).
+func userVisibleHome(issue string) string {
+	return "a person, or the technical facilitator under facilitator.mode auto: what to look at is on " + issue +
+		"'s open record as its handed_back:, and they fix it, reword its remedy, promote it or close it"
+}
+
+// markUserVisible writes need onto issue's open record as its handed_back:
+// (markHandedBack), the one write a user moment's hand-back makes, and returns
+// the route's Wrote and whether it stands in this checkout. A line a killed
+// call already wrote is found first: it has changed this checkout's record,
+// which origin's no longer matches. A move planned from origin writes it only
+// onto an issue this checkout holds as origin's default branch does, as the
+// decision-record marker is written only there (markDecisionNeeded).
+func markUserVisible(repoRoot, issue, from, need string, origin *DrainOrigin) (string, bool, error) {
+	if held, err := capture.HandedBackHolds(repoRoot, issue, need); err == nil && held {
+		return handedBackWrote(issue), true, nil
+	}
+	why, err := notHeldAsOrigin(repoRoot, issue, origin)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	for _, iss := range lr.Issues {
-		if iss.ID == issue {
-			return capture.PromotedInto(repoRoot, iss)
-		}
+	if why != "" {
+		return "nothing here: " + why + ", so handed_back: is not written here; a flag in this summary", false, nil
 	}
-	return "", fmt.Errorf("%s is promoted and no longer open, so the draft it names cannot be read", issue)
+	wrote, err := markHandedBack(repoRoot, issue, from, need)
+	return wrote, err == nil && wrote == handedBackWrote(issue), err
 }
 
 // readDrain reads the drain's state; live is false when there is none, or the

@@ -43,12 +43,12 @@ func landLaneOf(t *testing.T, repo interface{ Root() string }, runID string, pr 
 	}
 }
 
-// TestTheDrainSummaryCountsPullRequestsPromotionsAndSpend: a lane that landed
-// its pull request and a remedy the host judgement promoted are each counted,
+// TestTheDrainSummaryCountsPullRequestsHandBacksAndSpend: a lane that landed
+// its pull request and a remedy the host judgement handed back are each counted,
 // the spend is the agent runs the lanes' runs record (each implementer's
 // verified receipt and each validator's return), and a lane done before the
 // drain read it keeps its pull request number.
-func TestTheDrainSummaryCountsPullRequestsPromotionsAndSpend(t *testing.T) {
+func TestTheDrainSummaryCountsPullRequestsHandBacksAndSpend(t *testing.T) {
 	repo := drainRepo(t)
 	first := drainedToLaneOnce(t, repo, DrainOptions{})
 	if c := first.Counts; c.LanesOpened != 1 || c.InProgress != 1 || c.Judgements != 1 || c.Spend.AgentRuns != 0 {
@@ -71,8 +71,8 @@ func TestTheDrainSummaryCountsPullRequestsPromotionsAndSpend(t *testing.T) {
 	if c.LanesOpened != 1 || c.InProgress != 0 || c.PullRequests != 1 || c.LanesHandedBack != 0 {
 		t.Errorf("one lane opened, which reached its pull request: %+v", c)
 	}
-	if c.Promotions != 1 || c.DecisionRecords != 0 || c.Homes != 0 {
-		t.Errorf("the judgement's user-visible hand-back is one promotion: %+v", c)
+	if c.Promotions != 0 || c.DecisionRecords != 0 || c.Homes != 1 {
+		t.Errorf("the judgement's user-visible hand-back is routed home, never a promotion: %+v", c)
 	}
 	if c.Judgements != 2 || c.RuleFlags != len(end.Flags) || c.RuleFlags == 0 || c.Passed != len(end.Passed) {
 		t.Errorf("the judgements, the rule's flags and the passed issues are counted: %+v (flags %d)", c, len(end.Flags))
@@ -147,43 +147,44 @@ func TestADrainStoppedOnAnOutageWithALaneInProgressClaimsNoNormalEnding(t *testi
 	}
 }
 
-// TestADrainsOwnPromotionIsCountedOnce: the move after a drain promotes an
-// issue reads it from the ledger as promoted, and that is the drain's own
-// promotion, already in its hand-backs; it is not flagged as the rule's too,
-// so the rule's flags hold across the two moves while nothing else changed.
-// The JSON tells the rule from the route by field: a hand-back the drain
-// routed carries `route: promoted` and the draft, and a field flag carries
-// `from: field`, `route: rule` and the rule in `rule`.
-func TestADrainsOwnPromotionIsCountedOnce(t *testing.T) {
+// TestADrainsOwnUserVisibleHandBackIsCountedOnce: a judgement's user-visible
+// yes is routed home, what to look at written as the issue's handed_back:,
+// and promotes nothing (dcn-2612161143490004, dcn-2612161203110730): no draft, no promotion counted.
+// The move after counts it once among the homes, the issue is not flagged as
+// the rule's, and the rule's flags hold across the two moves while nothing
+// else changed. The JSON tells the rule from the route by field: a hand-back
+// the drain routed carries `route: home` and no draft, and a field flag
+// carries `from: field`, `route: rule` and the rule in `rule`.
+func TestADrainsOwnUserVisibleHandBackIsCountedOnce(t *testing.T) {
 	repo := drainRepo(t)
 	first, err := drainedOnce(t, repo, DrainOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	promoted := judge(t, repo, Options{}, first, JudgementYes, HandBackUserVisible, "the page gains a flag users see")
-	r := routeOf(t, promoted.Routed, secondIssue)
-	if r.Route != RoutePromoted || r.Draft == "" {
-		t.Fatalf("the judgement's yes promotes the issue: %+v", r)
+	handed := judge(t, repo, Options{}, first, JudgementYes, HandBackUserVisible, "the page gains a flag users see")
+	r := routeOf(t, handed.Routed, secondIssue)
+	if r.Route != RouteHome || r.Draft != "" || !strings.HasPrefix(r.Wrote, "handed_back: on "+secondIssue) {
+		t.Fatalf("the judgement's yes routes the issue home with its handed_back: line, and promotes nothing: %+v", r)
 	}
-	if c := promoted.Counts; c.Promotions != 1 || c.RuleFlags != 1 {
-		t.Fatalf("the promoting move counts one promotion and the major issue's flag: %+v", c)
+	if c := handed.Counts; c.Promotions != 0 || c.Homes != 1 || c.RuleFlags != 1 {
+		t.Fatalf("the move counts one home, no promotion and the major issue's flag: %+v", c)
 	}
 
-	next := judge(t, repo, Options{}, promoted, JudgementNo, "", "internal")
+	next := judge(t, repo, Options{}, handed, JudgementNo, "", "internal")
 	if next.Start == nil {
 		t.Fatalf("the next move opens the next issue's lane: %+v", next)
 	}
-	if c := next.Counts; c.Promotions != 1 || c.RuleFlags != 1 || c.RuleFlags != len(next.Flags) {
-		t.Errorf("the drain's own promotion is counted once across the moves: %+v (flags %+v)", c, next.Flags)
+	if c := next.Counts; c.Promotions != 0 || c.Homes != 1 || c.RuleFlags != 1 || c.RuleFlags != len(next.Flags) {
+		t.Errorf("the drain's own hand-back is counted once across the moves: %+v (flags %+v)", c, next.Flags)
 	}
 	for _, f := range next.Flags {
 		if f.Issue == secondIssue {
-			t.Errorf("the drain's own promotion is flagged as the rule's as well: %+v", f)
+			t.Errorf("the drain's own hand-back is flagged as the rule's as well: %+v", f)
 		}
 	}
 	if i := slices.IndexFunc(next.Dispositions, func(v capture.DrainVerdict) bool { return v.ID == secondIssue }); i < 0 ||
-		next.Dispositions[i].Rule != capture.RulePromoted {
-		t.Errorf("the disposition still reads the issue as promoted: %+v", next.Dispositions)
+		next.Dispositions[i].Rule == capture.RulePromoted {
+		t.Errorf("the disposition does not read the issue as promoted: %+v", next.Dispositions)
 	}
 
 	// The two are told apart by their fields, never by the shared word alone.
@@ -198,8 +199,8 @@ func TestADrainsOwnPromotionIsCountedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	hb := out.HandBacks[slices.IndexFunc(out.HandBacks, func(m map[string]any) bool { return m["issue"] == secondIssue })]
-	if hb["route"] != RoutePromoted || hb["from"] != DrainFromJudgement || hb["kind"] != HandBackUserVisible || hb["draft"] == nil || hb["rule"] != nil {
-		t.Errorf("the drain's promotion is a route, with its draft and no rule: %v", hb)
+	if hb["route"] != RouteHome || hb["from"] != DrainFromJudgement || hb["kind"] != HandBackUserVisible || hb["draft"] != nil || hb["rule"] != nil {
+		t.Errorf("the drain's hand-back is a route home, with no draft and no rule: %v", hb)
 	}
 	flag := fieldFlags(capture.DrainPlan{Dispositions: []capture.DrainVerdict{{ID: secondIssue, Outcome: capture.DrainHandBack,
 		Rule: capture.RulePromoted, Reason: "related_intents names itd-1"}}}, nil)

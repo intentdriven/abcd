@@ -155,7 +155,7 @@ var sentences = map[string]string{
 		"Writes the receipt in the local tier; refuses a verdict naming no judge.",
 
 	"abcd drain": "Fix the issues needing no decision, one lane at a time, and hand the rest back: " +
-		"Writes its state and user-visible drafts; refuses without the rule's record.",
+		"Writes its state and a hand-back line; refuses without the rule's record.",
 
 	"abcd embark": "Unpack a verified lifeboat into a target repository, probing first: " +
 		"Writes only its record families and marker block; refuses the whole write on any conflict.",

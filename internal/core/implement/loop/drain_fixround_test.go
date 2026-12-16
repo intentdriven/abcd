@@ -213,7 +213,7 @@ func TestANoThenAnUnreadablePeerAccountsForTheHold(t *testing.T) {
 	releasedOver(t, bare, secondIssue, taken)
 }
 
-// TestAYesThenARefusedReservationKeepsWhatTheMoveDid: a yes promotes and
+// TestAYesThenARefusedReservationKeepsWhatTheMoveDid: a yes marks and
 // pushes its hand-back, and the next issue's reservation is then refused by
 // origin for a reason of its own; the refusal comes after the move's writes,
 // so the judgement, the route and the awaited judgement's end are recorded,

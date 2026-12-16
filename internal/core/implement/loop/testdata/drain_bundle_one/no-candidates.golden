@@ -20,10 +20,11 @@ trust boundary, and `trust-rule` when it changes both. When the remedy does not 
 `yes` and say what you could not tell. Answer `no` only when it changes neither.
 
 A `no` changes nothing: the lane opens as the issue's fields already allow. A `yes` hands the issue
-back to a person before any lane opens: `user-visible` promotes it to an intent draft for a person to plan,
-and `trust-rule` flags it as needing a decision record, with your reason as the question that record
-must answer, written onto the open issue as its `decision_needed:` field. The judgement can only
-ever hand an issue back.
+back to a person before any lane opens: `user-visible` writes your reason onto the open issue as its
+`handed_back:` field, what a person must look at, and `trust-rule` flags it as needing a decision
+record, with your reason as the question that record must answer, written onto the open issue as
+its `decision_needed:` field. Neither mints an intent or an issue. The judgement can only ever
+hand an issue back.
 
 ## The issue
 
@@ -410,7 +411,7 @@ An issue reaches you because its fields say it needs no decision. If you find on
 do not decide it. Write the receipt below with a `handback` in place of `resolves`, and the loop
 discards the lane's work and hands the issue back to a person by its kind:
 
-- `user-visible`: the fix changes what a user sees, which the remedy did not name; the issue is promoted to an intent draft for a person to plan
+- `user-visible`: the fix changes what a user sees, which the remedy did not name; the issue is handed back to a person, with your reason written onto the open issue as its handed_back: field, and no intent or issue is minted
 - `trust-rule`: the fix turns on a rule about trust or safety; the issue is flagged as needing a decision record, with your reason as the question, which is also written onto the open issue as its decision_needed: field
 - `design-finding`: a reviewer's finding, or your own, is a design decision; the issue is flagged with the home you name
 - `second-package`: the fix reaches a second package the remedy did not name; the issue is flagged with the home you name

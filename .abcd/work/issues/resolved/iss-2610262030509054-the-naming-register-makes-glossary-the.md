@@ -11,7 +11,10 @@ production_mode: hand-written
 found_at: ".abcd/development/brief/02-constraints/04-naming.md:144"
 remedy: "Drop 'Glossary-aware once `terminology/` exists' from the grill row (05-intent.md line 319), or delete the row, which describes a sub-verb that does not ship; the glossary is `brief/glossary/`."
 finding_ref: cfk-14d1c566f0dbb3a1
-related_intents: [itd-2612090654146735]
+resolution: "The intent chapter's grill row no longer waits on a terminology directory, so the glossary has one home, the one the naming register names."
+impact: internal
+resolved_by:
+  commit: "1bf08696b5"
 ---
 
 The naming register makes glossary/ the only glossary; the intent chapter waits on a terminology/ directory for the same role

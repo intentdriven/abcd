@@ -138,7 +138,8 @@ func TestARemedyThatChangesNeitherOpensItsLane(t *testing.T) {
 
 // TestAUserVisibleRemedyIsHandedBackBeforeAnyLaneOpens: a yes of kind
 // user-visible routes the issue as a lane's user-visible hand-back is routed,
-// promoted to an intent draft, and no lane opens for it.
+// home with its handed_back: line and no draft (dcn-2612161143490004, dcn-2612161203110730), and no
+// lane opens for it.
 func TestAUserVisibleRemedyIsHandedBackBeforeAnyLaneOpens(t *testing.T) {
 	repo := drainRepo(t)
 	first, err := drainedOnce(t, repo, DrainOptions{})
@@ -150,8 +151,9 @@ func TestAUserVisibleRemedyIsHandedBackBeforeAnyLaneOpens(t *testing.T) {
 	}
 	res := judge(t, repo, Options{}, first, JudgementYes, HandBackUserVisible, "the page gains a flag users read")
 	r := routeOf(t, res.Routed, secondIssue)
-	if r.From != DrainFromJudgement || r.Route != RoutePromoted || !strings.HasPrefix(r.Draft, "itd-") || !strings.Contains(r.Reason, "users read") {
-		t.Fatalf("a user-visible remedy is handed back by the judgement and promoted: %+v", r)
+	if r.From != DrainFromJudgement || r.Route != RouteHome || r.Draft != "" || !strings.Contains(r.Reason, "users read") ||
+		!strings.HasPrefix(r.Wrote, "handed_back: on "+secondIssue) {
+		t.Fatalf("a user-visible remedy is handed back by the judgement, home with its handed_back: line: %+v", r)
 	}
 	if runCount(t, repo) != 0 || res.Start != nil {
 		t.Fatalf("no lane opens for a handed-back issue: %+v", res)

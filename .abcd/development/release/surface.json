@@ -1923,7 +1923,7 @@
       "hidden": false,
       "group": "agents",
       "block": "agents",
-      "sentence": "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.",
+      "sentence": "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record.",
       "flags": [
         {
           "name": "accessible",
