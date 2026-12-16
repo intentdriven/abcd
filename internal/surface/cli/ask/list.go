@@ -29,12 +29,16 @@ const (
 	exactlyOne
 )
 
-// keys is the kind's key line.
-func (k listKind) keys() []string {
-	if k == pickOne {
-		return []string{"ESC", "back", "↑↓", "choose", "ENTER", "select"}
+// keys is the kind's key line, the arrows in letters where ascii is set.
+func (k listKind) keys(ascii bool) []string {
+	arrows := "↑↓"
+	if ascii {
+		arrows = "UP/DOWN"
 	}
-	return []string{"ESC", "back", "↑↓", "choose", "SPACE", "select", "ENTER", "done"}
+	if k == pickOne {
+		return []string{"ESC", "back", arrows, "choose", "ENTER", "select"}
+	}
+	return []string{"ESC", "back", arrows, "choose", "SPACE", "select", "ENTER", "done"}
 }
 
 // list is a list as its caller puts it. Its text may come from anywhere: the
@@ -249,7 +253,7 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 	}
 	under(s.title, boldLook, strongLook)
 
-	foot := append([]string{""}, keyLines(f.Mode, width, s.kind.keys()...)...)
+	foot := append([]string{""}, keyLines(f.Mode, width, s.kind.keys(f.ASCII)...)...)
 	if s.note != "" {
 		foot = append([]string{"  " + s.note}, foot...)
 	}

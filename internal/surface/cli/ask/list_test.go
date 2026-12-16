@@ -394,7 +394,7 @@ func TestAWrongSubmitDrawsOneRedLine(t *testing.T) {
 		t.Errorf("then answered %v, %v", p.chosen, p.err)
 	}
 	p = putList(t, Terminal{ASCII: true}, list{title: "Which?", opts: three()[:1], chosen: []string{"a"}, red: "gone"})
-	p.shows("  x gone", "", "  Which?", "  > [x] Issues   open issues", "", tickKeys)
+	p.shows("  x gone", "", "  Which?", "  > [x] Issues   open issues", "", strings.Replace(tickKeys, "↑↓", "UP/DOWN", 1))
 	p.end(keyEsc)
 }
 
@@ -558,6 +558,61 @@ func TestAListFitsItsWindow(t *testing.T) {
 	p.end(keyEnter)
 	if !slices.Equal(p.chosen, []string{"5"}) {
 		t.Errorf("chose %v", p.chosen)
+	}
+}
+
+// TestAListInASCIIDrawsNothingElse: where the locale has no UTF-8, every kind
+// of list is drawn in ASCII alone, the key line's arrows named UP/DOWN, in a
+// window that breaks the key line, cuts a line and hides rows at both ends,
+// with a red line and the note of keys not used. Text from outside keeps its
+// own characters.
+func TestAListInASCIIDrawsNothingElse(t *testing.T) {
+	const outside = "é"
+	var opts []MultiOption
+	for i := range 20 {
+		opts = append(opts, MultiOption{Value: fmt.Sprint(i), Label: fmt.Sprintf("Item %d", i), Note: outside, blocked: i == 8})
+	}
+	plain := func(kind listKind) func(Terminal) ([]string, string, error) {
+		return func(tm Terminal) ([]string, string, error) {
+			return tm.putList(list{kind: kind, title: "Which?", opts: opts, chosen: []string{"9"}, red: "gone"})
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		ask   func(Terminal) ([]string, string, error)
+		typed string
+		shown []string
+	}{
+		{"pick one", plain(pickOne), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > Item 9 ", "UP/DOWN choose", "ENTER select"}},
+		{"ticks", plain(tickList), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > [x] Item 9 ", "    [ ] Item 8 ", "UP/DOWN choose", "SPACE select", "ENTER done"}},
+		{"exactly one", plain(exactlyOne), "x" + keyEnter, []string{"keys pressed", "  x gone", "  > [x] Item 9 ", "    [ ] Item 8 ", "UP/DOWN choose", "SPACE select", "ENTER done"}},
+		{"numbered", func(tm Terminal) ([]string, string, error) {
+			tm.Roots = layered.Roots{Home: t.TempDir()}
+			a := longList(24)
+			q := &a.Questions[0]
+			q.List.Choices[9].Meaning, q.Default = outside, q.List.Choices[9].Value
+			_, err := tm.Put(a)
+			return nil, "", err
+		}, keyDown, []string{"> 11. "}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := putAt(t, 30, 16, Terminal{ASCII: true, Mode: term.Ansi16, Above: []string{strings.Repeat("above ", 9)}}, c.ask)
+			p.send(c.typed)
+			p.waitFor(p.idle, "the keys are read")
+			out := p.written()
+			for i, r := range out {
+				if r > 0x7f && !strings.HasPrefix(out[i:], outside) {
+					t.Errorf("%q is drawn in %q", r, out[max(0, i-20):min(len(out), i+20)])
+				}
+			}
+			screen := strings.Join(p.replay(out).Rows(), "\n")
+			for _, want := range append(c.shown, "above ab...", "more above", "more below") {
+				if !strings.Contains(screen, want) {
+					t.Errorf("the screen does not show %q:\n%s", want, screen)
+				}
+			}
+			p.end(keyCtrlC)
+		})
 	}
 }
 
