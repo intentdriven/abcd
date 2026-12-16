@@ -27,7 +27,7 @@ One command that is not a launch runs what a launch wrote. A drive runs a lane's
 
 Building waits on four things:
 
-- **Step 1's remaining probes.** Only the first macOS probes ran. The steps that rest on a fact not yet measured name step 1 in their `needs:` line.
+- **Step 1's remaining probes.** The macOS probes have run but for the ones "Not yet probed" lists; none of the Linux ones has (dcn-2612161350440182). The steps that rest on a fact not yet measured name step 1 in their `needs:` line.
 - **Question (f), answered on 2026-12-14** (below): step 18 builds its answer, on the login file step 1 measures. Question (g) is answered, and step 17 builds its answer.
 - **The worktree store** (itd-2609091014076309), by decisions 2 and 5. The code the fence stands on is on the default branch: every lane's worktree comes from the store (`laneWorktree` in `internal/core/implement/loop/lane.go`, over `internal/core/ahoy/worktree`). The store's intent is still planned, with the last step of its spec not landed, and decision 2 has this record wait until it ships.
 - **The guard's per-launch approver** (iss-2610161612203555), by decision 5. It has landed and its issue is resolved: `approverConfig` in `internal/core/runner/claude.go` starts `abcd guard approve` for every launch that grants the shell. Step 15 no longer waits on it.
