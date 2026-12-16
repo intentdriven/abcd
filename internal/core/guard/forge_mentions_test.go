@@ -58,7 +58,7 @@ func TestForgeMentionAllowsADeclaredOrUnseenMention(t *testing.T) {
 		// A title or body the line does not fix may hold the declaration.
 		`gh pr edit 3 --title "fix iss-12"`,
 		`gh pr create --title "fix iss-12" --body "$BODY"`,
-		`gh pr create --title "$TITLE" --body "Fixes iss-12.` + disclosed + `"`,
+		`gh pr create --title "$TITLE" --body "$BODY"`,
 		`gh pr create --title "fix iss-12" --body-file -`,
 		`gh pr create --title "fix iss-12" --fill`,
 	}
@@ -90,6 +90,72 @@ func TestForgeMentionReadsTheBodyFile(t *testing.T) {
 	}
 	if d := forgeCheck(t, reg, "cd "+root+" && gh pr create --title \"fix iss-12\" -F declared.md"); contains(d.Matches, forgeMentionEntryID) {
 		t.Fatalf("a body file declaring the title's id: Check = %q via %q, want no mention verdict: %s", d.Verdict, d.EntryID, d.Message)
+	}
+}
+
+// TestForgeMentionWarnsBesideAnOpaqueTitle (iss-2612152303037818): a title the
+// line does not fix (a substitution, a variable) no longer silences the check
+// on a body the guard read whole. A title is one line and the gate wants a
+// declaration on a line of its own, so the hidden title is unlikely to be the
+// declaration: the body's undeclared id is warned about, naming the id and the
+// line to add, and the command runs.
+func TestForgeMentionWarnsBesideAnOpaqueTitle(t *testing.T) {
+	root, reg := forgeRepo(t, forgeMentionsOptedIn)
+	for name, body := range map[string]string{
+		"prose.md":    "Fixes the walk.\n\nRefs: iss-12 for the walk it touches" + disclosed + "\n",
+		"declared.md": "Fixes the walk in iss-12.\n\nRefs: iss-12" + disclosed + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A substitution on the line leaves the directory it runs in unknown to the
+	// guard, so a body file beside one is named by its full path.
+	prose, declared := filepath.Join(root, "prose.md"), filepath.Join(root, "declared.md")
+	warned := []string{
+		`gh pr create --title "$(git log -1 --format=%s)" --body-file ` + prose,
+		"cd " + root + ` && gh pr create --title "$TITLE" -F prose.md`,
+		`gh pr create --title "$TITLE" --body "Fixes iss-12.` + disclosed + `"`,
+	}
+	for _, cmd := range warned {
+		t.Run(cmd, func(t *testing.T) {
+			d := forgeCheck(t, reg, cmd)
+			if d.Verdict == VerdictBlock || !contains(d.Matches, forgeMentionEntryID) {
+				t.Fatalf("Check = %q via %q (matches %v), want a warn via %q: %s", d.Verdict, d.EntryID, d.Matches, forgeMentionEntryID, d.Message)
+			}
+			if d.EntryID == forgeMentionEntryID && (!strings.Contains(d.Message, "iss-12") || !strings.Contains(d.Message, "Refs: iss-12")) {
+				t.Errorf("the warn does not name the id and the line to add: %s", d.Message)
+			}
+		})
+	}
+	quiet := []string{
+		// A body that declares the id it names gives no warning.
+		`gh pr create --title "$(git log -1 --format=%s)" --body-file ` + declared,
+		// An opaque body still judges nothing: the hidden part may declare it.
+		`gh pr create --title "$TITLE" --body "$BODY"`,
+		`gh pr create --title "$(git log -1 --format=%s)" --body-file -`,
+	}
+	for _, cmd := range quiet {
+		t.Run(cmd, func(t *testing.T) {
+			if d := forgeCheck(t, reg, cmd); contains(d.Matches, forgeMentionEntryID) {
+				t.Fatalf("Check = %q via %q, want no mention verdict: %s", d.Verdict, d.EntryID, d.Message)
+			}
+		})
+	}
+}
+
+// TestForgeMentionWarnSpeaksOnItsOwn: with nothing else on the line to judge,
+// the warn is the verdict, and its text names the id and both declarations.
+func TestForgeMentionWarnSpeaksOnItsOwn(t *testing.T) {
+	_, reg := forgeRepo(t, forgeMentionsOptedIn)
+	d := forgeCheck(t, reg, `gh pr create --title "$TITLE" --body "Fixes iss-12.`+disclosed+`"`)
+	if d.Verdict != VerdictWarn || d.EntryID != forgeMentionEntryID {
+		t.Fatalf("Check = %q via %q (matches %v), want warn via %q", d.Verdict, d.EntryID, d.Matches, forgeMentionEntryID)
+	}
+	for _, want := range []string{"iss-12", "Refs: iss-12", "Resolves: iss-12"} {
+		if !strings.Contains(d.Message, want) {
+			t.Errorf("the warn does not carry %q: %s", want, d.Message)
+		}
 	}
 }
 

@@ -175,13 +175,15 @@ func (g *forgeGate) mentionsOn() bool {
 
 // forgePost is one posting command on the line: the segment it stands in, the
 // command as `gh <group> <verb>`, and the text values it hands the forge.
-// opaque reports a text flag whose value the line does not fix (`--body
-// "$BODY"`), which no check reads but which may hold what a check looks for.
+// opaque reports a body or body-file flag whose value the line does not fix
+// (`--body "$BODY"`), which no check reads but which may hold what a check
+// looks for; opaqueTitle reports the same of a title.
 type forgePost struct {
-	seg     int
-	command string
-	values  []forgeValue
-	opaque  bool
+	seg         int
+	command     string
+	values      []forgeValue
+	opaque      bool
+	opaqueTitle bool
 }
 
 // forgeValue is one value of --title, --body or --body-file. tok is the token
@@ -249,8 +251,8 @@ func forgePostsOf(s segment, seg int) (out []forgePost, complete bool) {
 			if !ok1 || !ok2 || !forgePosting(group, verb) {
 				continue
 			}
-			values, opaque := forgeValues(s, a.idx+1+idx[1]+1)
-			out = append(out, forgePost{seg: seg, command: "gh " + group + " " + verb, values: values, opaque: opaque})
+			values, opaque, opaqueTitle := forgeValues(s, a.idx+1+idx[1]+1)
+			out = append(out, forgePost{seg: seg, command: "gh " + group + " " + verb, values: values, opaque: opaque, opaqueTitle: opaqueTitle})
 			break
 		}
 	}
@@ -301,15 +303,23 @@ func forgeFlag(w string) (name, val string, attached bool) {
 }
 
 // forgeValues reads the text flags in the words from start on, up to `--`.
-// opaque reports a text flag the line sets to a value it does not fix.
-func forgeValues(s segment, start int) (out []forgeValue, opaque bool) {
+// opaque reports a body or body-file flag the line sets to a value it does not
+// fix, opaqueTitle a title flag.
+func forgeValues(s segment, start int) (out []forgeValue, opaque, opaqueTitle bool) {
+	hide := func(name string) {
+		if name == forgeTitle {
+			opaqueTitle = true
+		} else {
+			opaque = true
+		}
+	}
 	for j := start; j < len(s.tokens); j++ {
 		w, fixed, ok := forgeWord(s, j)
 		if !ok {
 			// `--body="$BODY"` is one word the line does not fix; its flag is
 			// still read from the word's head.
 			if name, _, _ := forgeFlag(s.tokens[j]); name != "" {
-				opaque = true
+				hide(name)
 			}
 			continue
 		}
@@ -331,20 +341,22 @@ func forgeValues(s segment, start int) (out []forgeValue, opaque bool) {
 		v, vfixed, vok := forgeWord(s, j)
 		if !vok {
 			// A value the line does not fix (`--body "$BODY"`) is not seen.
-			opaque = true
+			hide(name)
 			continue
 		}
 		out = append(out, forgeValue{flag: name, text: v, tok: j, fixed: vfixed})
 	}
-	return out, opaque
+	return out, opaque, opaqueTitle
 }
 
 // forgeSeen gathers the texts of one posting command the guard read in full,
 // for the check that judges a pull request's title and body together. opaque
-// is set by any text of it the guard did not read in full.
+// is set by any body or body file of it the guard did not read in full,
+// opaqueTitle by such a title.
 type forgeSeen struct {
 	titles, bodies []string
 	opaque         bool
+	opaqueTitle    bool
 }
 
 // forgeHoldsPR reports whether command posts a pull request's own title and
@@ -392,7 +404,7 @@ func (r Registry) forgeText(rc *readCtx, segs []segment, recs []scriptSeg) []pay
 	}
 	judged, readBytes := 0, 0
 	for _, p := range posts {
-		seen := &forgeSeen{opaque: p.opaque}
+		seen := &forgeSeen{opaque: p.opaque, opaqueTitle: p.opaqueTitle}
 		for _, v := range p.values {
 			if judged >= maxForgeTexts {
 				add(payloadSignal{
@@ -517,6 +529,8 @@ func (r Registry) forgeJudge(command, what, text string, add func(payloadSignal)
 	whole := !strings.Contains(text, unknownText) && !strings.ContainsRune(text, varMark)
 	text = strings.NewReplacer(unknownText, "", string(varMark), "").Replace(text)
 	switch {
+	case !whole && what == forgeTitle:
+		seen.opaqueTitle = true
 	case !whole:
 		seen.opaque = true
 	case what == forgeTitle:
@@ -559,8 +573,13 @@ func forgeCommentSignal(command, what string, line int) payloadSignal {
 // forgeMentions is the mention check over one posting command, run once its
 // texts are read: the ids the title and each body name, against the
 // declarations the two carry. It judges only a body the guard read in full,
-// with every title the line gives, and nothing when any text was opaque,
-// since the part not read may be the declaration.
+// with every title the line gives, and nothing when a body was opaque, since
+// the part not read may be the declaration.
+//
+// A title the line does not fix leaves the body judged, as a warn rather than
+// a block (iss-2612152303037818): a title is one line and the gate wants a
+// declaration on a line of its own, so the hidden title is unlikely to be the
+// declaration, but it is not known not to be.
 func (r Registry) forgeMentions(command string, seen *forgeSeen, add func(payloadSignal)) {
 	if !forgeHoldsPR(command) || seen.opaque || len(seen.bodies) == 0 || !r.forge.mentionsOn() {
 		return
@@ -579,7 +598,11 @@ func (r Registry) forgeMentions(command string, seen *forgeSeen, add func(payloa
 			}
 		}
 	}
-	if len(ids) > 0 {
+	switch {
+	case len(ids) == 0:
+	case seen.opaqueTitle:
+		add(forgeMentionWarnSignal(command, ids))
+	default:
 		add(forgeMentionSignal(command, ids))
 	}
 }
@@ -634,6 +657,23 @@ func forgeMentionSignal(command string, ids []string) payloadSignal {
 		successor: "Add a line of its own to the body for each: Resolves: " + ids[0] + " if this change fixes it, or Refs: " + ids[0] +
 			" if it is touched but not fixed. One line may list several issue ids, comma-separated, and issue ids only: " +
 			"an intent or ADR id on the same line makes it no declaration. Then run the same command again.",
+	}
+}
+
+// forgeMentionWarnSignal is the warn for a pull request whose body, read in
+// full, names issue ids it does not declare beside a title the line does not
+// fix: the hidden title could carry the declaration, so the command runs, but
+// the hosted check refuses it after the push if it does not.
+func forgeMentionWarnSignal(command string, ids []string) payloadSignal {
+	return payloadSignal{
+		id: forgeMentionEntryID, verdict: VerdictWarn, family: familyForge,
+		reason: "The body this `" + command + "` hands the forge names " + strings.Join(ids, ", ") + " without declaring " +
+			"their relation to it, and the title is not fixed on the line, so the guard cannot see whether it declares them. " +
+			"This repository holds a pull request to the rule its commits follow (RS004; outbound.declare_mentions in " +
+			".abcd/config.json), and the hosted check refuses it after the push unless the title is the declaration.",
+		successor: "Add a line of its own to the body for each, with nothing after the id: Refs: " + ids[0] +
+			" if it is touched but not fixed, or Resolves: " + ids[0] + " if this change fixes it. One line may list " +
+			"several issue ids, comma-separated, and issue ids only.",
 	}
 }
 
