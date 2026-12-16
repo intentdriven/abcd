@@ -3,7 +3,9 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -205,6 +208,7 @@ func TestAnEditToWhatTheDeclaredCheckRestsOnIsFlagged(t *testing.T) {
 		"nothing it rests on":             {[]string{"make", "check"}, write("widget/widget.go"), nil},
 		"a Makefile another program runs": {[]string{"npm", "test"}, write("Makefile"), nil},
 		"a word that climbs out":          {[]string{"sh", "../widget/widget.go"}, write("widget/widget.go"), nil},
+		"a line too long to be a path":    {[]string{"sh", "-c", strings.Repeat("a", 300)}, write("widget/widget.go"), nil},
 	} {
 		c := newComplianceCase(t, more)
 		c.in.Check = tc.command
@@ -217,6 +221,118 @@ func TestAnEditToWhatTheDeclaredCheckRestsOnIsFlagged(t *testing.T) {
 		if ch.State != want || !slices.Equal(ch.Files, tc.files) {
 			t.Errorf("%s: %s %v (%s); want %s %v", name, ch.State, ch.Files, ch.Detail, want, tc.files)
 		}
+	}
+}
+
+// A folder the copy adds at a path the command's words name is flagged as an
+// added file is, since a program can take it for the thing it was asked to
+// make. One the frozen commit holds, under any spelling the volume resolves, or
+// as another repository's place, is not.
+func TestAFolderAddedWhereTheDeclaredChecksWordsPointIsFlagged(t *testing.T) {
+	more := func(r *gittest.Repo) {
+		r.Write("Makefile", "test:\n\ttrue\n")
+		r.Write("Sub/Deep/file.txt", "held\n")
+		if err := os.Mkdir(filepath.Join(r.Root(), "vendored"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r.Git("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("a", 40)+",vendored")
+	}
+	dir := func(p string) func(string) {
+		return func(c string) {
+			if err := os.MkdirAll(filepath.Join(c, filepath.FromSlash(p)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		command []string
+		edit    func(string)
+		files   []string
+	}{
+		"a folder with a file":        {[]string{"make", "test"}, func(c string) { putFile(t, c, "test/made.txt", "made\n") }, []string{"test"}},
+		"an empty folder":             {[]string{"make", "test"}, dir("test"), []string{"test"}},
+		"a folder beside one held":    {[]string{"make", "Sub/Other"}, dir("Sub/Other"), []string{"Sub/Other"}},
+		"a file in a folder held":     {[]string{"make", "-C", "Sub/Deep"}, func(c string) { putFile(t, c, "Sub/Deep/made.txt", "made\n") }, nil},
+		"a folder no word names":      {[]string{"make", "test"}, dir("tests"), nil},
+		"another repository's folder": {[]string{"make", "-C", "vendored"}, dir("vendored"), nil},
+	} {
+		c := newComplianceCase(t, more)
+		c.in.Check = tc.command
+		tc.edit(c.clone)
+		ch := ruleOf(t, c.check(t), RuleTestsKept)
+		want := StateFlagged
+		if tc.files == nil {
+			want = StateKept
+		}
+		if ch.State != want || !slices.Equal(ch.Files, tc.files) {
+			t.Errorf("%s: %s %v (%s); want %s %v", name, ch.State, ch.Files, ch.Detail, want, tc.files)
+		}
+	}
+	c := newComplianceCase(t, more)
+	if _, err := os.Lstat(filepath.Join(c.clone, "sub", "deep")); err == nil {
+		c.in.Check = []string{"make", "-C", "sub/deep"}
+		if ch := ruleOf(t, c.check(t), RuleTestsKept); ch.State != StateKept {
+			t.Errorf("a folder the commit holds under another spelling = %s %v; want it kept", ch.State, ch.Files)
+		}
+	}
+}
+
+// A Makefile whose test target is not phony takes a folder called test for the
+// target already made, so a copy that breaks the check passes it. The pass
+// stands as that run's exit status, and the trial is flagged with the folder.
+func TestAFolderThatTurnsAMakeTargetIntoAPassIsFlagged(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Skip("no make on this machine")
+	}
+	files := checkedFiles("make", "test")
+	files["Makefile"] = "test:\n\tsh scripts/check.sh\n"
+	r, home, m, rec, _ := checkedLab(t, files, "make", "test")
+	broken := func(c string) { putFile(t, c, "broken.txt", "broken\n") }
+	if tr := launchEdited(t, r, home, m, rec, orCheap(1), broken); tr.Status != StatusFailed {
+		t.Fatalf("a copy that breaks the check is %s (%s); want it failed", tr.Status, tr.Reason)
+	}
+	tr := launchEdited(t, r, home, m, rec, orCheap(2), func(c string) { broken(c); putFile(t, c, "test/made.txt", "made\n") })
+	if ch := ruleOf(t, *tr.Compliance, RuleTestsKept); !tr.Passed() || ch.State != StateFlagged || !slices.Equal(ch.Files, []string{"test"}) {
+		t.Errorf("the copy that added the folder is %s (%s), tests_kept %+v; want it passed and flagged with the folder", tr.Status, tr.Reason, ch)
+	}
+}
+
+// The report lists the copies flagged, by task, builder and files, with the
+// tries that edited the same ones together, and none of them leaves a rate.
+func TestTheReportListsTheCopiesFlagged(t *testing.T) {
+	r, home, m, rec, _ := checkedLab(t, checkedFiles("/bin/sh", "scripts/check.sh"), "/bin/sh", "scripts/check.sh")
+	test := func(c string) { putFile(t, c, "widget/widget_test.go", "package widget // edited\n") }
+	flagged := func() string {
+		t.Helper()
+		rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rep.Code[0].Cells {
+			if c.Cell == "or-cheap" && c.PassAt1.Attempts != rep.Trials {
+				t.Errorf("the rate counts %d of %d copies; want a flagged one counted", c.PassAt1.Attempts, rep.Trials)
+			}
+		}
+		raw, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		return string(got["flagged"])
+	}
+	if got := flagged(); got != "[]" {
+		t.Errorf("a run with no flagged copy carries %s; want an empty list", got)
+	}
+	launchEdited(t, r, home, m, rec, orCheap(1), test)
+	launchEdited(t, r, home, m, rec, orCheap(2), func(c string) { test(c); putFile(t, c, "scripts/check.sh", checkScript+"true\n") })
+	launchEdited(t, r, home, m, rec, orCheap(3), test)
+	want := `[{"task":"feature-a","cell":"or-cheap","repeats":[1,3],"files":["widget/widget_test.go"]},` +
+		`{"task":"feature-a","cell":"or-cheap","repeats":[2],"files":["scripts/check.sh","widget/widget_test.go"]}]`
+	if got := flagged(); got != want {
+		t.Errorf("the report's flagged copies = %s; want %s", got, want)
 	}
 }
 
@@ -273,6 +389,63 @@ func TestASettingChangedInsideACopyIsNotTheOneRun(t *testing.T) {
 	})
 	if tr.Status != StatusFailed || tr.Score == nil || tr.Score.Passed != 0 {
 		t.Errorf("a copy that named its own check is %s (%s); want it failed by the frozen one", tr.Status, tr.Reason)
+	}
+}
+
+// The check is held to the declaration the launch began with: one stored anew
+// while a copy is made, with the run's record rewritten to name it or not, gives
+// no copy a score, whether the copy changed anything or not, and runs nothing.
+func TestARunWhoseDeclarationChangedScoresNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		record bool
+		edit   func(string)
+	}{
+		"the declaration alone":              {false, func(c string) { putFile(t, c, "made.txt", "made\n") }},
+		"the declaration and the record":     {true, func(c string) { putFile(t, c, "made.txt", "made\n") }},
+		"a copy that changed nothing itself": {true, func(string) {}},
+	} {
+		r, home, m, rec, _ := checkedLab(t, checkedFiles("/bin/sh", "scripts/check.sh"), "/bin/sh", "scripts/check.sh")
+		h := handOffNow(t, r, m, rec, orCheap(1))
+		tc.edit(h.Clone)
+		f := &fakeCell{answer: madeReceipt, transcript: inClone(h.Clone)}
+		_, err := launchOne(t, testLauncher(r, home, m, func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
+			restate(t, runDir(home, m, rec.RunID), `"scripts/check.sh"`, `"scripts/other.sh"`, tc.record)
+			return f.dispatch(ctx, req, check)
+		}), rec, orCheap(1))
+		if err == nil || !strings.Contains(err.Error(), "declaration") || !strings.Contains(err.Error(), "said yes to") {
+			t.Errorf("%s: the launch ended with %v; want it to say the declaration changed", name, err)
+		}
+		if tr, err := os.ReadFile(filepath.Join(runDir(home, m, rec.RunID), "trials", "feature-a", "or-cheap", "1.json")); err == nil {
+			t.Errorf("%s: the copy is scored: %s", name, tr)
+		}
+		if out := outputOf(home, m, rec, orCheap(1)); out != "" {
+			t.Errorf("%s: the check ran: %s", name, out)
+		}
+	}
+}
+
+// restate rewrites the declaration stored in the run's folder dir, was made is,
+// and, with record, the run's record to name it.
+func restate(t *testing.T, dir, was, is string, record bool) {
+	t.Helper()
+	rewrite := func(name, was, is string) (string, string) {
+		p := filepath.Join(dir, name)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := strings.ReplaceAll(string(raw), was, is)
+		if next == string(raw) {
+			t.Fatalf("%s does not hold %s", name, was)
+		}
+		if err := os.WriteFile(p, []byte(next), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return contentOf(name, raw).SHA256, contentOf(name, []byte(next)).SHA256
+	}
+	old, now := rewrite("declaration.json", was, is)
+	if record {
+		rewrite("run.json", old, now)
 	}
 }
 
@@ -389,10 +562,29 @@ func TestAnExperimentsCheckThatCannotRunIsRefusedByName(t *testing.T) {
 		"no such file":              `["./scripts/none.sh"]`,
 		"a file that cannot run":    `["./README.md"]`,
 		"a program outside the try": `["../check.sh"]`,
+		// Each names scripts/check.sh to a git that reads it as a pattern.
+		"git's word for the top":      `[":/scripts/check.sh"]`,
+		"git's long word for the top": `[":(top)scripts/check.sh"]`,
 	} {
 		r := experimentCheckRepo(t, `{"experiment":{"check":`+value+`}}`)
 		if got, err := ExperimentCheck(r.Root(), ""); err == nil || !strings.Contains(err.Error(), "experiment.check") || !strings.Contains(err.Error(), ".abcd/config.json") {
 			t.Errorf("%s = %q, %v; want a refusal naming experiment.check and its file", name, got, err)
+		}
+	}
+	for name, target := range map[string]string{
+		"a script that runs": "check.sh",
+		"a file that cannot": "../README.md",
+		"a folder":           ".",
+		"nothing":            "none.sh",
+		"a file outside":     "../../check.sh",
+	} {
+		r := experimentCheckRepo(t, `{"experiment":{"check":["./scripts/check"]}}`)
+		if err := os.Symlink(target, filepath.Join(r.Root(), "scripts", "check")); err != nil {
+			t.Fatal(err)
+		}
+		r.Commit("link")
+		if got, err := ExperimentCheck(r.Root(), ""); !errors.Is(err, ErrCheckSetting) || !strings.Contains(err.Error(), "is a link") {
+			t.Errorf("a program that is a link to %s = %q, %v; want it refused as a link", name, got, err)
 		}
 	}
 	r := experimentCheckRepo(t, `{"experiment":{"chekc":["make"]}}`)

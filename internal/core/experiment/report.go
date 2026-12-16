@@ -20,14 +20,8 @@ import (
 // ErrNoRun is a report asked of a run the repository's labs do not hold.
 var ErrNoRun = errors.New("no such run")
 
-// The kinds of check a task's tries were scored by, as the report says them.
-const (
-	checkHiddenTests = "hidden tests"
-	checkOwn         = "the repository's own check"
-	checkNotRecorded = "not recorded"
-)
-
-// TaskCheck is the kind of check that decided whether a task's tries passed.
+// TaskCheck is the kind of check that decided whether a task's tries passed, as
+// the lab's own report names it (matrix.ScoreCheck.Words).
 type TaskCheck struct {
 	Task  string `json:"task"`
 	Check string `json:"check"`
@@ -84,21 +78,9 @@ func ReadReport(repoRoot, run string) (Report, error) {
 	}
 	out := Report{Latest: run == "", UnreadLabs: unread, Checks: []TaskCheck{}, Run: rep}
 	for _, c := range rep.Code {
-		out.Checks = append(out.Checks, TaskCheck{Task: c.Task, Check: checkOf(c.Check)})
+		out.Checks = append(out.Checks, TaskCheck{Task: c.Task, Check: c.Check.Words()})
 	}
 	return out, nil
-}
-
-// checkOf is the kind of check by which a task's tries were scored, or are to
-// be, as the report says it.
-func checkOf(by matrix.ScoreCheck) string {
-	switch by {
-	case matrix.ScoredByHiddenTests:
-		return checkHiddenTests
-	case matrix.ScoredByDeclaredCheck:
-		return checkOwn
-	}
-	return checkNotRecorded
 }
 
 // eachRun calls visit with every run recorded in the repository's labs, and

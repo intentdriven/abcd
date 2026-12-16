@@ -153,7 +153,7 @@ func (a personAct) tagFrom(s segment, r actReading) bool {
 				return true
 			}
 		}
-		open := w.unfixed && vanishable(w.text)
+		open := w.vanishes()
 		isVerb := atVerb && (w.text == verb || w.unfixed && r.fixedName && unknownCouldBe(w.text, verb))
 		atTag = isVerb || atTag && open
 		atVerb = atVerb && (value || open)

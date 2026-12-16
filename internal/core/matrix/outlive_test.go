@@ -243,6 +243,7 @@ func TestEachGroupIsOnTheRunsRecordsWhileItLives(t *testing.T) {
 		err error
 	}
 	done := make(chan ended, 1)
+	began := time.Now()
 	go func() {
 		res, err := l.launch(context.Background(), rec.RunID, nil, nil)
 		done <- ended{res, err}
@@ -264,7 +265,7 @@ func TestEachGroupIsOnTheRunsRecordsWhileItLives(t *testing.T) {
 	for what, gs := range open {
 		for _, g := range gs {
 			leaders[g.Leader] = true
-			if !alive(g.Leader) || time.Since(g.StartedAt) > time.Minute || time.Since(g.StartedAt) < 0 {
+			if !alive(g.Leader) || g.StartedAt.Before(began) || g.StartedAt.After(time.Now()) {
 				t.Errorf("%s is recorded under the leader %d, alive %v, started %s", what, g.Leader, alive(g.Leader), g.StartedAt)
 			}
 		}

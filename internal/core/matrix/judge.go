@@ -478,7 +478,7 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 	if err != nil {
 		return nil, false, err
 	}
-	rec, d, err := readRun(proc, run)
+	rec, d, err := l.readRun(proc, run)
 	proc.Close()
 	if err != nil {
 		return nil, false, err

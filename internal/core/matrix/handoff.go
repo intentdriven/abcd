@@ -726,7 +726,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 		if err := probe.validate(); err != nil {
 			return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 		}
-		return scoreByAbcd(context.Background(), repoRoot, labID, store, *checksOf(d, task, hidden), clone, t)
+		return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration, *checksOf(d, task, hidden), clone, t)
 	}
 	if err := t.validate(); err != nil {
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
@@ -821,7 +821,7 @@ func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task,
 		return TrialRecord{}, fmt.Errorf("copy %s's kept trial does not read as its own, awaiting abcd's run of its hidden tests", key)
 	}
 	store := cloneStore(home, rec.RootSHA)
-	return scoreByAbcd(context.Background(), repoRoot, labID, store,
+	return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration,
 		copyChecks{by: ScoredByHiddenTests, tests: hidden, command: task.TestCommand}, cloneDir(store, rec.RunID, alias), t)
 }
 

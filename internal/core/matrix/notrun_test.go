@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -300,6 +301,9 @@ func TestAWritersRatingWithACopyCutShortIsUnranked(t *testing.T) {
 	ratings := []BTRating{{Model: "a", Separable: true, SeparableFrom: []string{"b", "c"}}, {Model: "b", Separable: true, SeparableFrom: []string{"a", "c"}},
 		{Model: "c", Separable: true, SeparableFrom: []string{"b"}}}
 	b.unrankModels("doc-page", ratings)
+	if raw, err := json.Marshal(ratings); err != nil || strings.Contains(string(raw), `"separable_from":null`) {
+		t.Errorf("a rating's separable_from is null where it is separable from none: %s %v", raw, err)
+	}
 	for i, want := range []BTRating{{Model: "a", Separable: true, SeparableFrom: []string{"c"}}, {Model: "b", Unranked: true}, {Model: "c"}} {
 		got := ratings[i]
 		if got.Unranked != want.Unranked || got.Separable != want.Separable || strings.Join(got.SeparableFrom, " ") != strings.Join(want.SeparableFrom, " ") {

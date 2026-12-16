@@ -68,7 +68,7 @@ func TestARecordedRunIsReportedByIDAndAsTheLatest(t *testing.T) {
 	_, h := machine(t)
 	lab1, run1 := recorded(t, h, "")
 	lab2, run2 := recorded(t, h, hiddenTests(t))
-	kind := map[string]string{run1: checkNotRecorded, run2: checkHiddenTests}
+	kind := map[string]string{run1: "not recorded", run2: "hidden tests"}
 	if run2 < run1 { // two runs of one second sort by their random digits
 		lab1, run1, lab2, run2 = lab2, run2, lab1, run1
 	}

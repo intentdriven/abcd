@@ -52,6 +52,17 @@ func (s ScoreCheck) called() string {
 	return "hidden tests"
 }
 
+// Words is the kind of check as a report names it.
+func (s ScoreCheck) Words() string {
+	switch s {
+	case ScoredByHiddenTests:
+		return "hidden tests"
+	case ScoredByDeclaredCheck:
+		return "the repository's own check"
+	}
+	return "not recorded"
+}
+
 // The score details of a copy the declared check scores: one it ran on, and
 // one that changed nothing, which it does not run on.
 const (
@@ -81,7 +92,8 @@ var ErrCheckSetting = errors.New(ExperimentCheckKey + " cannot be used")
 // refuses, naming the setting and its file, one that is not a list of bounded
 // plain words, and one whose program could not start: a program not on this
 // machine, or a path that is no executable file of the commit, which no copy
-// could pass by; each is ErrCheckSetting.
+// could pass by, or is a link there, whose end is not looked up; each is
+// ErrCheckSetting.
 func ExperimentCheck(repoRoot, commit string) ([]string, error) {
 	if commit == "" {
 		commit = "HEAD"
@@ -133,15 +145,21 @@ func checkStarts(repoRoot, commit, program string) error {
 	if !ok {
 		return fmt.Errorf("the program %q is outside the repository", clip(program))
 	}
-	out, err := reviewGit(context.Background(), repoRoot, maxCommandWord+128, "ls-tree", "-z", "--full-tree", commit, "--", p)
+	// The word is a path and never one of git's patterns: the copy's export is
+	// asked for it as it stands.
+	out, err := reviewGit(context.Background(), repoRoot, maxCommandWord+128, "--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--", p)
 	if err != nil {
 		return fmt.Errorf("the program %q cannot be looked up in the commit: %w", clip(program), err)
 	}
-	mode, _, _ := strings.Cut(string(out), " ")
-	if mode != "100755" && mode != "120000" {
+	switch mode, _, _ := strings.Cut(string(out), " "); mode {
+	case "100755":
+		return nil
+	case "120000":
+		// One that leads to nothing that runs would fail every copy.
+		return fmt.Errorf("the program %q is a link in the commit; name the file it leads to", clip(program))
+	default:
 		return fmt.Errorf("the program %q is no executable file the commit holds", clip(program))
 	}
-	return nil
 }
 
 // insidePath is a word as the path it names in a copy's tree, where it names
@@ -183,7 +201,7 @@ func declaredCheckOf(d Declaration) *DeclaredCheckConsent {
 	}
 	return &DeclaredCheckConsent{Tasks: tasks, Command: slices.Clone(d.Experiment.Check),
 		Consent: fmt.Sprintf("abcd will run each copy's code of %s with `%s`, the repository's own check (%s at the frozen commit), in an export of the copy, never in its clone, "+
-			"as this account and not sandboxed; a code copy's result is that run's exit status, and a copy that edited a test or a file the check rests on is counted and flagged",
+			"as this account and not sandboxed; a code copy's result is that run's exit status, and a copy that edited a test, or a file or folder the check rests on, is counted and flagged",
 			strings.Join(tasks, ", "), commandLine(d.Experiment.Check), ExperimentCheckKey)}
 }
 
@@ -262,29 +280,39 @@ func restsOn(command []string) []string {
 	return out
 }
 
-// addedFile reports whether the copy's tree, opened at root, holds a file at p
-// that the frozen commit does not: on a filesystem that folds letter case, a
-// frozen file under another spelling is not one.
-func addedFile(root *os.Root, p string, tree frozenTree) (bool, error) {
+// addedPath reports whether the copy's tree, opened at root, holds a file or a
+// folder at p that the frozen commit does not: a folder at a word's path can
+// stand for what the program was asked to make, as `make test` takes one called
+// test. On a filesystem that folds letter case, a frozen path under another
+// spelling is not added, nor is a folder that is another repository's place. A
+// word too long to be a file's name, as a line handed to a shell can be, names
+// no path.
+func addedPath(root *os.Root, p string, tree frozenTree) (bool, error) {
 	fi, err := root.Lstat(filepath.FromSlash(p))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if fi.IsDir() {
-		return false, nil
+	depth := strings.Count(p, "/") + 1
+	held := func(other string) bool {
+		if fi.IsDir() {
+			segs := strings.Split(other, "/")
+			other = strings.Join(segs[:min(depth, len(segs))], "/")
+		}
+		if !strings.EqualFold(other, p) {
+			return false
+		}
+		ofi, err := root.Lstat(filepath.FromSlash(other))
+		return err == nil && os.SameFile(fi, ofi)
 	}
 	for other := range tree.files {
-		if !strings.EqualFold(other, p) {
-			continue
-		}
-		if ofi, err := root.Lstat(filepath.FromSlash(other)); err == nil && os.SameFile(fi, ofi) {
+		if held(other) {
 			return false, nil
 		}
 	}
-	return true, nil
+	return !slices.ContainsFunc(tree.modules, held), nil
 }
 
 // unchangedCopy reports whether the copy at clone changed nothing of frozen:

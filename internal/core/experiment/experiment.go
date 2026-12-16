@@ -131,7 +131,7 @@ func (p Prepared) Start(ctx context.Context, approve string, recorded func(matri
 	if recorded != nil {
 		recorded(rec)
 	}
-	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID, reading)
+	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec, reading)
 	return rec, res, err
 }
 

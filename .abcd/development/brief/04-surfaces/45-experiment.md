@@ -143,7 +143,9 @@ The shell guard refuses an agent the same act
 the registry as `abcd-experiment-start` and under other program names as
 `abcd-experiment-start-any-program`, and a write below a run's records as
 `lab-matrix-store-write`, since an experiment's runs are recorded where every lab
-run is. The report is allowed, with any word after it.
+run is. The report is allowed, with any word after it. A help flag on the command
+or on a return is refused with them; an agent reads the help with
+`abcd explain experiment` or `abcd help experiment`.
 
 Both are a filter for a cooperating agent's mistakes and no more (adr-42). An
 agent of the same account that clears the variables, or opens a pseudo-terminal

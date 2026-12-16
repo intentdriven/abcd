@@ -312,6 +312,16 @@ func (s claudeSettings) read() ([]byte, error) {
 	return cmd.Output()
 }
 
+// shown is the settings' path as a refusal names it: its home folder as ~, and
+// the folder macOS keeps one person's managed preferences in, which is named for
+// the account's login, as <you>.
+func (s claudeSettings) shown() string {
+	if claudeManagedPrefs != "" && filepath.Dir(filepath.Dir(s.path)) == claudeManagedPrefs {
+		return filepath.Join(claudeManagedPrefs, "<you>", filepath.Base(s.path))
+	}
+	return fsutil.RedactHome(s.path)
+}
+
 // claudeSettingsRead is every place on this machine claude's own documentation
 // says a cell's harness takes settings from (code.claude.com, read 2026-12-16):
 // the person's file; the copy claude keeps of what an organisation's server last
@@ -351,7 +361,7 @@ var (
 // working tree's settings (userSettingsOnly).
 func claudeOwnSignIn() error {
 	for _, place := range claudeSettingsRead() {
-		path := place.path
+		path := place.shown()
 		raw, err := place.read()
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -364,15 +374,15 @@ func claudeOwnSignIn() error {
 			Policy any `json:"policyHelper"`
 		}
 		if err != nil || json.Unmarshal(raw, &settings) != nil {
-			return fmt.Errorf("%s cannot be read, so whether it gives claude another key or address is not known", fsutil.RedactHome(path))
+			return fmt.Errorf("%s cannot be read, so whether it gives claude another key or address is not known", path)
 		}
 		if place.managed && settings.Policy != nil {
 			return fmt.Errorf("%s sets policyHelper, a program that works out your organisation's settings as claude starts, "+
-				"so whether they give claude another key or address is not known; run the cell on a machine without it", fsutil.RedactHome(path))
+				"so whether they give claude another key or address is not known; run the cell on a machine without it", path)
 		}
 		if name := ownSignIn(settings.Env, settings.KeyHelper); name != "" {
 			return fmt.Errorf("%s sets %s, which claude takes over the key a cell is handed and the address that key is for (%s); take it out for the run",
-				fsutil.RedactHome(path), name, claudeHost)
+				path, name, claudeHost)
 		}
 	}
 	return nil

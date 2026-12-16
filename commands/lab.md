@@ -156,7 +156,8 @@ cost per answer, a reviewer's counted at an answer for each builder copy and a
 seeded copy of each; a metered source with a
 cell that declared none says `not estimated; bounded by your cap`), `spend_cap`
 and where it came from, `load_cap` and `cores`, `time` (a bound when every cell
-declares `minutes_per_copy`, otherwise known after the pilot), `judges` (each
+declares `minutes_per_copy`, a reviewer's being its minutes per answer, otherwise
+known after the pilot), `judges` (each
 with its `note`), `hidden_tests` (each code task's `folder`, its test `command`
 word by word, and the `consent` line the person agrees to), and the `digest`
 naming exactly this plan, with `approve_with`, the command that starts it.
@@ -585,7 +586,13 @@ begun, by `task`, `cell`, `repeats` and `reason`: such a cell is not ranked on
 that task until its copy is made again (by `lab matrix rerun`, or a new
 experiment), so its comparisons are not `ranked`, a writing model's rating is
 `unranked`, and its rates stand over the copies that count. Say which copies
-and why when you show it. A run recorded before abcd told these copies
+and why when you show it. `flagged` lists, by `task`, `cell`, `repeats` and
+`files`, the copies of an experiment that edited a test, or a file or folder
+the repository's own check rests on: each is counted as any other, and its
+result may be its own edit's doing, so name them beside the rate. Two kinds of
+change can decide that check and are not flagged: one to a file only another file
+names, such as a script a Makefile runs, and a new file the check's program finds
+by itself, such as a new test file or a set-up file its test runner loads. A run recorded before abcd told these copies
 apart reads as it was scored: its records do not say whose failure one was, so
 such a copy stays a failure there, and only a new run tells it apart. A
 comparison resting on host-reported
@@ -599,7 +606,7 @@ the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.
 `unreturned` lists every copy handed off that holds no trial, by task, cell
 and `state` (`not_handed_back`, `awaiting_runner`, `launching`,
-`awaiting_score` for a launched code copy waiting for its hidden tests' result,
+`awaiting_score` for a launched code copy waiting for the result of its task's check,
 `interrupted`, `refused`, or `never_handed_off` when the run's start stopped
 before it), with its `repeats`; each code cell counts them too (`launched` for
 the three launch states), and none is in any rate. Show the person the rows and read them `limitations` and `improvements` in

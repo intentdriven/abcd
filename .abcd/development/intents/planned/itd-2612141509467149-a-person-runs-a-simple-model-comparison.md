@@ -187,6 +187,7 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 
 - `Combine N models` is drawn grey with its reason, because the lab runs one local model at a time.
 - The note on `60 min` no longer says what today's local tries took, and the note on `90 min` no longer says it is the longest the lab allows: no valid run has measured a local try, and the lab allows longer.
+- Where one paid builder reports its cost only when a try ends, the Time counts every paid builder's tries one after another, in place of the busiest other route's tries that criterion 4 names, because no other paid try starts while such a one runs (dcn-2612161709170966).
 - The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`. It does not count the time a paid builder waits while a reviewer that reports its cost only at its end holds what is left of the cap.
 - A row that cannot be chosen is drawn grey with its reason and passed over. The approved screens had no such row; it is used for `Combine N models`, for `Issues` and `Both`, for a model or a metric that cannot run here, and for an earlier run that cannot be repeated.
 - The Start plan gains a `Check` row. This is the technical facilitator's addition to an approved screen, made so that nobody says yes to running model-written code without seeing the command; the product thinker has not seen it.

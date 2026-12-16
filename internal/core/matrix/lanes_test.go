@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // The lanes a launch makes its copies in (spc-2612160118357936 step 2): one for
@@ -190,7 +192,8 @@ func TestACopyPastItsLimitIsStoppedAndTheNextStarts(t *testing.T) {
 	logs := t.TempDir()
 	ran := filepath.Join(logs, "first")
 	quick := strings.TrimPrefix(fakeOpenCode(logs, string(madeReceipt), openCodeStream(t), 0), "#!/bin/sh\n")
-	d := launchCell(t, home, "#!/bin/sh\nif [ ! -e '"+ran+"' ]; then echo $$ > '"+ran+"'; exec /bin/sleep 300; fi\n"+quick)
+	const unstopped = 300 * time.Second
+	d := launchCell(t, home, fmt.Sprintf("#!/bin/sh\nif [ ! -e '%[1]s' ]; then echo $$ > '%[1]s'; exec /bin/sleep %[2]d; fi\n", ran, int(unstopped.Seconds()))+quick)
 	l := testLauncher(r, home, m, d)
 	l.limit = 3 * time.Second
 	began := time.Now()
@@ -198,8 +201,8 @@ func TestACopyPastItsLimitIsStoppedAndTheNextStarts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a copy past its limit is the copy's, never the run's error: %v", err)
 	}
-	if took := time.Since(began); took > time.Minute {
-		t.Errorf("the launch took %s with a limit of %s a copy", took, l.limit)
+	if err := testtiming.CutShort.Check(fmt.Sprintf("the launch, with a limit of %s a copy,", l.limit), time.Since(began), unstopped); err != nil {
+		t.Error(err)
 	}
 	tr, ok := trialOf(t, r, m, rec, slow)
 	if !ok || tr.Status != StatusFailed || !strings.Contains(tr.Reason, "within the time allowed") {

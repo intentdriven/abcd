@@ -530,12 +530,12 @@ func TestAPointerIsALaunchsByTheRootCommitItNames(t *testing.T) {
 	sha1, sha256 := strings.Repeat("a1", 20), strings.Repeat("b2", 32)
 	const rest = "/run-1/git/lane/.git/worktrees/lane"
 	for target, held := range map[string]bool{
-		fence + "/" + sha1 + rest:                                    true,
-		fence + "/" + sha256 + rest:                                  true,
-		fence + "/" + strings.ToUpper(sha1) + rest:                   true,
-		linked + "/" + sha1 + rest:                                   true,
-		fence + "/t/../" + sha1 + rest:                               true,
-		fence + "/t/abcdefgh/t/1/.abcd.noindex/fence/" + sha1 + rest: true,
+		fence + "/" + sha1 + rest:                                             true,
+		fence + "/" + sha256 + rest:                                           true,
+		fence + "/" + strings.ToUpper(sha1) + rest:                            true,
+		linked + "/" + sha1 + rest:                                            true,
+		fence + "/t/../" + sha1 + rest:                                        true,
+		fence + abcdhome.Path("/t/abcdefgh/t/1", "fence") + "/" + sha1 + rest: true,
 		fence:                             true,
 		fence + "/":                       true,
 		fence + "/" + sha1:                true,

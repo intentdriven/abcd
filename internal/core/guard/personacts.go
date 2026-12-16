@@ -2,7 +2,6 @@ package guard
 
 import (
 	"path"
-	"slices"
 	"strings"
 )
 
@@ -85,8 +84,7 @@ type personAct struct {
 	// program named for abcd alone (tagAct).
 	tag bool
 	// start makes the act its first verb alone, under a program named for abcd,
-	// whatever follows it but the sub-verb but names or a call for help
-	// (startAct). It stands beside adjacent, whose verbs are refused under any
+	// whatever follows it but the sub-verb but names (startAct). It stands beside adjacent, whose verbs are refused under any
 	// program.
 	start bool
 	but   string
@@ -111,6 +109,9 @@ type actPath struct {
 func (p actPath) matches(words []actWord) bool {
 	next, on := 0, p.flag == ""
 	for _, w := range words {
+		if w.text == "" {
+			continue
+		}
 		if !w.unfixed && strings.HasPrefix(w.text, "-") {
 			on = on || boolFlagOn(w.text, p.flag)
 			continue
@@ -209,7 +210,7 @@ var personActs = []personAct{
 		id: experimentStartAnyEntryID, entry: "abcd-experiment-start", family: "experiment",
 		verbs: []string{"experiment", "resume"}, adjacent: true, start: true, but: "report",
 		why:       "Starting a model comparison, or going back to one, is the person's own act: a run spends their money and their machine's time and runs code the models wrote, so one an agent starts is one no person said yes to.",
-		successor: "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`.",
+		successor: "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`. So is the command's help, through `abcd explain experiment`; a help flag on `abcd experiment` itself is refused.",
 	},
 	{
 		id: facilitatorAutoAnyEntryID, entry: "abcd-facilitator-auto", family: "facilitator",
@@ -336,19 +337,15 @@ func (a personAct) startAct(s segment, site arrival, inAbcd bool) bool {
 
 // startsWith reads the words as the registry entry does: options pass, the first
 // other word is the verb, and the next stands the act down where it is the sub-verb
-// but and the line leaves open no word before it. A call for help on a line that
-// fixes every word runs nothing.
+// but and the line leaves open no word before it. No word past a "--" stands it
+// down. A help word is an option like any other: it is not proof of what the
+// command will do.
 func (a personAct) startsWith(words []actWord) bool {
-	help := func(w actWord) bool { return w.text == "--help" || w.text == "-h" }
-	open := func(w actWord) bool { return w.unfixed }
-	if slices.ContainsFunc(words, help) && !slices.ContainsFunc(words, open) {
-		return false
-	}
 	verb, left := false, false
 	for _, w := range words {
-		left = left || w.unfixed
+		left = left || w.unfixed || w.text == "" || w.text == "--"
 		switch {
-		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.unfixed && vanishable(w.text):
+		case strings.HasPrefix(knownText(w.text), "-"), !verb && w.vanishes():
 		case verb:
 			return left || w.text != a.but
 		case w.text == a.verbs[0] || w.unfixed && unknownCouldBe(w.text, a.verbs[0]):
@@ -365,6 +362,12 @@ func (a personAct) startsWith(words []actWord) bool {
 type actWord struct {
 	text          string
 	unfixed, glob bool
+}
+
+// vanishes reports whether the word may be none at all to the parser it is handed
+// to: an empty one, or one that is nothing but substitutions.
+func (w actWord) vanishes() bool {
+	return w.text == "" || w.unfixed && vanishable(w.text)
 }
 
 // actWordsOf is the words after a site, a word the line assigned read as what it holds.
@@ -493,7 +496,7 @@ func (a personAct) adjacentAct(s segment, site arrival) bool {
 // to a sub-command. It passes over --x=y alone and a fixed --x with the word after it,
 // but for the flags that take no word; a "--" ends its way. A word the line does not
 // fix may be a flag or a flag's value: the word after it passes, breaking nothing, and
-// counts if it is the next verb. On a program named for abcd, or one the line does not
+// counts if it is the next verb. An empty word is none at all. On a program named for abcd, or one the line does not
 // fix, an unfixed word that can print the next verb counts as that verb where a verb
 // is due: the sub-command's own place, or straight after the verb before it. On a
 // program the line does not fix, one verb at least must be spelled.
@@ -509,6 +512,9 @@ func (a personAct) adjacentFrom(s segment, r actReading) bool {
 		}
 		if !w.unfixed && w.text == "--" {
 			break
+		}
+		if w.text == "" {
+			continue
 		}
 		known := knownText(w.text)
 		if strings.HasPrefix(known, "-") && known != "-" {
