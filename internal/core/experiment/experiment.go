@@ -149,7 +149,7 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 	}
 	// A load cap is declared for the first plan, which takes one whether or
 	// not a cell is local.
-	loadCap := max(1, h.Cores/4)
+	loadCap := matrix.ExperimentLoadCap(h.Cores)
 	d := matrix.Declaration{
 		SchemaVersion: matrix.DeclarationSchema,
 		Name:          a.title(),

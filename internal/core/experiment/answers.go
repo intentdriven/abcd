@@ -253,8 +253,9 @@ func (a answers) checkWork() error {
 			return fmt.Errorf("the experiment builds Issues, and %s is an intent", w.ID)
 		case w.Kind == kindIssue && a.Build == buildIntents:
 			return fmt.Errorf("the experiment builds Intents, and %s is an issue", w.ID)
-		case w.Kind == kindIssue:
-			return fmt.Errorf("%s is an issue, and the lab takes no issue as a task yet", w.ID)
+		}
+		if err := matrix.TakesWork(w.ID); err != nil {
+			return fmt.Errorf("%s is an %s, and %w", w.ID, w.Kind, err)
 		}
 	}
 	return nil

@@ -124,6 +124,10 @@ func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string) (L
 	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil)
 }
 
+// ExperimentLoadCap is the cores an experiment's local cells may load on a
+// machine of cores cores.
+func ExperimentLoadCap(cores int) int { return max(1, cores/4) }
+
 // RunnerRoute is the route of a cell that runs model, its <provider>/<model>,
 // through the runner named, in role. It refuses a pair no route carries: one
 // the cell check or the route's grammar refuses, and one the plan would read

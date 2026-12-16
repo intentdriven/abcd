@@ -298,15 +298,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (*runner.Config,
 		if err != nil {
 			return nil, err
 		}
-		check := func(fr oracle.FlagRoute) error {
-			rc, err := runner.Load(roots)
-			if err != nil {
-				return err
-			}
-			fr.Agent = loopRole[Role(fr.Agent)]
-			return rc.OverrideCell([]oracle.FlagRoute{fr})
-		}
-		pc, err := resolveCell(*dc, api, check)
+		pc, err := resolveCell(*dc, api, routeCheck(roots))
 		if err != nil {
 			return nil, fmt.Errorf("cell %s cannot run here as the run recorded it: %w", pin.Cell, err)
 		}

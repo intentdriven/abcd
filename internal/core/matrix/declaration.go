@@ -323,11 +323,26 @@ func (r Repeats) validate() error {
 	return nil
 }
 
+// issueRe is an issue's record id.
+var issueRe = regexp.MustCompile(`^iss-[0-9]{1,20}$`)
+
+// TakesWork is the lab's answer to whether a code task may be the record id
+// names: nil for an intent, and the reason for anything else.
+func TakesWork(id string) error {
+	switch {
+	case intentRe.MatchString(id):
+		return nil
+	case issueRe.MatchString(id):
+		return errors.New("the lab takes no issue as a task yet")
+	}
+	return errors.New("it is no record the lab builds")
+}
+
 func (t Task) validate() error {
 	switch t.Kind {
 	case KindCode:
-		if !intentRe.MatchString(t.Intent) {
-			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q", clip(t.Intent))
+		if err := TakesWork(t.Intent); err != nil {
+			return fmt.Errorf("a code task names its intent (itd-<N>); intent is %q: %w", clip(t.Intent), err)
 		}
 		if err := t.validateHiddenTests(); err != nil {
 			return err
