@@ -290,9 +290,9 @@ The questions put each section to the product thinker in plain words; the answer
 
 ## Open Questions
 
-Every question of the three 2026-12-16 interview rounds is resolved (see Resolved Questions) but this one, which waits for the product thinker:
+_All resolved: every question of the three 2026-12-16 interview rounds is resolved (see Resolved Questions), and the last one below on auto while the person was away._
 
-- **What a minimum and a floor mean under the person's own map (dcn-2612161515497836), for the person to confirm.** Since each person sets which model meets each class, a project's minimum and the security reviewer's floor are met by a class name, whatever model the person put behind it. Two people with the same class can therefore review with models of very different strength, and a person who maps every class to one weak model meets every minimum and the floor. Confirm that the checks judge the class the person's map resolves, and not the model behind it.
+- resolved: **What a minimum and a floor mean under the person's own map (dcn-2612161515497836).** Settled on auto by dcn-2612162307019200: the checks judge the class the map resolves, and each review receipt and the board name the model behind it; the product thinker sees it at the criteria sign-off. Since each person sets which model meets each class, a project's minimum and the security reviewer's floor are met by a class name, whatever model the person put behind it. Two people with the same class can therefore review with models of very different strength, and a person who maps every class to one weak model meets every minimum and the floor. Confirm that the checks judge the class the person's map resolves, and not the model behind it.
 
 ## Audit Notes
 
