@@ -143,7 +143,7 @@ command: gone, since the command is the start.
    - packages: internal/core/experiment, internal/core/matrix, .abcd/development/research/notes
    - tests: the run's own records show both copies launched and checked from one `y`, neither ended on a refused path; the end screen captured from the live session
    - needs: 7
-   - waits on: iss-2612160104546713, the opencode launch that cannot reach its own receipt, being fixed on a branch of its own
+   - waits on: iss-2612160104546713, the opencode launch that cannot reach its own receipt, being fixed on a branch of its own <!-- record-lint: forward-looking -->
    - run by: the person, at their own terminal, since the command refuses an agent; a lane prepares it, reads its records and makes the fixes
 9. Going back, wrong submits and narrow terminals
    - builds: ESC to the question before with every answer, cursor row and tick kept, and answers that rest on a changed one dropped; the red line on each wrong submit; long values broken under their row; the plain-text marks where there is no colour or no Unicode
