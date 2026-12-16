@@ -54,7 +54,8 @@ the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
 copy's time limit, the metrics to record and each cell's thinking level). The
 digest covers the block. Only the experiment itself, in the lab it minted for its
 own run, starts such a declaration; every verb a person drives a lab with
-refuses it, since nothing in their launch acts on it.
+refuses it, since nothing in their launch acts on it. Nor does any other launch
+yet: the limit, the metrics and the levels are written down and not kept.
 
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone
@@ -496,7 +497,8 @@ sha256 recorded by each run, so the lab builds and pins none. A lab a person
 mints is never marked so, and holds its runs to its pinned binary.
 
 An experiment's lab is the experiment's alone, so the exemption never covers
-hand work and no run in it escapes the experiment's limits. Recording a probe,
+hand work, and no verb that would pass over a run's declared limits starts one
+there. Recording a probe,
 planning or approving a matrix run, re-running one, launching copies, handing
 one back, and drawing or recording a review are each refused there by hand, with
 the mint that gives the person a lab of their own at the same commit; the

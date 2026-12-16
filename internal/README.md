@@ -186,10 +186,11 @@ plugin surface, and a future MCP server share one engine.
   it (`lab.MintExperiment`), which refuses hand work and is discarded where the
   experiment is not started (`lab.DiscardExperiment`), and on the digest the
   person said yes to recorded and launched, with the tries, the time ceiling
-  and the cost reckoned for the Start screen. What its steps may offer is the
-  lab's own answer: each configured model asked of the plan's and the launch's
-  checks in each role (`matrix.ModelOffers`), and the work ready in the records
-  of the commit it freezes. No front door starts one yet, so those names are
+  and the cost reckoned beside the plan. It writes the time limit, the metrics
+  and the thinking levels into the declaration, and no launch acts on them yet.
+  What its steps may offer is the lab's own answer: each configured model asked
+  of the plan's and the launch's checks in each role (`matrix.ModelOffers`), and
+  the work ready in the records of the commit it freezes. No front door starts one yet, so those names are
   unexported; `abcd experiment report` calls what it exports, which finds a run
   in any of the repository's labs and says which kind of check scored each task.
 - **`core/sweep/`** — one sweep over everything a repository leaves lying

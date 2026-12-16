@@ -128,9 +128,9 @@ func newLabMatrixCommand(asJSON *bool) *cobra.Command {
 			"OpenRouter or local cell with no pin, a metered cell with no spending cap, a\n" +
 			"local cell with no load cap or one at or above the cores, and an approval that\n" +
 			"is not the plan's digest. So is any lab an experiment minted for its own run,\n" +
-			"here and in rerun, launch, copy's hand-back and review: its runs keep limits\n" +
-			"these verbs do not, so mint a lab of your own at its commit; report still\n" +
-			"reads it. A halted lab exits 1.",
+			"here and in rerun, launch, copy's hand-back and review: its runs declare\n" +
+			"limits these verbs do not keep, so mint a lab of your own at its commit;\n" +
+			"report still reads it. A halted lab exits 1.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := labRoot("abcd lab matrix")

@@ -128,7 +128,7 @@ type Entry struct {
 
 // drivenBy refuses work in the lab by any driver but its own, "" for a person
 // working by hand. A lab with a driver is that driver's alone: it is held to no
-// work binary (noWorkBinary) and its runs keep limits only their driver knows
+// work binary (noWorkBinary) and its runs declare limits only their driver knows
 // of, so nothing done by hand may stand among them.
 func (e Entry) drivenBy(driver string) error {
 	switch {

@@ -31,7 +31,7 @@
     status      What everyone else is doing
 
   Checks
-    experiment  Compare models on your own work
+    experiment  What a model comparison found
     lab         This repository's labs
     reading     The cold-reading state
 
