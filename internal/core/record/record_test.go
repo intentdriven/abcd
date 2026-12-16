@@ -1255,3 +1255,30 @@ func TestDescribeADRRefusesTwoFilesClaimingOneID(t *testing.T) {
 		}
 	}
 }
+
+// TestAnIngestedReviewThatLeftACheckOwedNamesTheReRun: a shipped intent whose
+// ingested review's verdict left a check owed (ruling DQ1c) is not done: its
+// next move names the owed check, the issue that carries it, and the re-emit
+// that rewrites the request for the re-run (iss-2610262033235782). An
+// ingested review that left nothing owed still owes nothing.
+func TestAnIngestedReviewThatLeftACheckOwedNamesTheReRun(t *testing.T) {
+	reEmit := intent.ReEmitCommand("itd-10")
+	owed := shippedReviewMove(intent.ReviewEntry{IntentID: "itd-10", State: intent.ReviewIngested, ReceiptID: "rcp-1",
+		ReEmit: reEmit, AuditOwed: true, AuditOwedIssue: "iss-2609301200000001"})
+	for _, want := range []string{"rcp-1", "check owed", "iss-2609301200000001", reEmit} {
+		if !strings.Contains(owed, want) {
+			t.Errorf("the move over an owed check lacks %q: %q", want, owed)
+		}
+	}
+	if strings.HasPrefix(owed, "none") {
+		t.Errorf("an owed check is not read as nothing to do: %q", owed)
+	}
+	uncarried := shippedReviewMove(intent.ReviewEntry{IntentID: "itd-10", State: intent.ReviewIngested, ReceiptID: "rcp-1",
+		ReEmit: reEmit, AuditOwed: true})
+	if !strings.Contains(uncarried, "no issue carries it") {
+		t.Errorf("an owed check no issue carries says so: %q", uncarried)
+	}
+	if done := shippedReviewMove(intent.ReviewEntry{IntentID: "itd-10", State: intent.ReviewIngested, ReceiptID: "rcp-1"}); !strings.HasPrefix(done, "none") {
+		t.Errorf("an ingested review that left nothing owed owes nothing: %q", done)
+	}
+}
