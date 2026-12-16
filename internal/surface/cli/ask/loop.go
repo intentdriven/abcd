@@ -117,6 +117,11 @@ func SelectMode(getenv func(string) string, list string) (m Mode, why string) {
 // tests panic from it to prove a panic inside the loop restores the terminal.
 var keyHook func(Key)
 
+// idleHook, when set, is called each time the arrow-key loop is about to wait
+// for keys, with everything before it applied and drawn. Only a test sets it,
+// to read the screen without waiting for a quiet moment.
+var idleHook func()
+
 // Put asks a at the terminal and returns its answers, one per part. It holds a
 // to the structural check first (as Prepare does), reads interview.list
 // through layered.InterviewList (a refusal is said in one line on Out; a
@@ -280,6 +285,9 @@ func (t Terminal) run(q asked) (Outcome, error) {
 	buf := make([]byte, 256)
 	var pending []byte
 	for {
+		if idleHook != nil {
+			idleHook()
+		}
 		n, rerr := t.In.Read(buf)
 		pending = append(pending, buf[:n]...)
 		var keys []Key

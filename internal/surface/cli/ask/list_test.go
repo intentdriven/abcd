@@ -1,10 +1,13 @@
 package ask
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,7 +34,11 @@ type put struct {
 	rows  int
 	ready chan struct{}
 	read  chan Key
-	done  chan struct{}
+	// idle is told each time the loop waits for keys, all before it drawn.
+	idle chan struct{}
+	done chan struct{}
+	open bool // ready was heard
+	out  *recorder
 	// What it ended on, once done is closed.
 	chosen   []string
 	at       string
@@ -39,13 +46,35 @@ type put struct {
 	panicked any
 }
 
-// putAt puts ask at a window of cols by rows and waits until it takes an
-// answer. The terminal's output processing is off, as raw mode has it and as a
+// recorder is the terminal as the question writes to it, which keeps what was
+// written: a test waits until the pseudo-terminal has shown that much, rather
+// than for a quiet moment.
+type recorder struct {
+	tty io.Writer
+	mu  sync.Mutex
+	b   bytes.Buffer
+}
+
+func (r *recorder) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.b.Write(p)
+	return r.tty.Write(p)
+}
+
+func (r *recorder) String() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.b.String()
+}
+
+// putAt puts ask at a window of cols by rows and waits until it is drawn. The terminal's output processing is off, as raw mode has it and as a
 // program that ran before may have left it, so a bare line feed shows.
 func putAt(t *testing.T, cols, rows int, tm Terminal, ask func(Terminal) ([]string, string, error)) *put {
 	t.Helper()
 	p := &put{t: t, pty: ptytest.Open(t, cols, rows), cols: cols, rows: rows,
-		ready: make(chan struct{}, 1), read: make(chan Key, 64), done: make(chan struct{})}
+		ready: make(chan struct{}, 1), read: make(chan Key, 64), idle: make(chan struct{}, 1), done: make(chan struct{})}
+	p.out = &recorder{tty: p.pty.Terminal}
 	a, err := ptytest.Attrs(p.pty.Terminal)
 	if err != nil {
 		t.Fatal(err)
@@ -54,13 +83,18 @@ func putAt(t *testing.T, cols, rows int, tm Terminal, ask func(Terminal) ([]stri
 	if err := ptytest.SetAttrs(p.pty.Terminal, a); err != nil {
 		t.Fatal(err)
 	}
-	oldReady, oldKey := term.EnterReadyHook, keyHook
+	oldReady, oldKey, oldIdle := term.EnterReadyHook, keyHook, idleHook
 	term.EnterReadyHook = func() { p.ready <- struct{}{} }
 	keyHook = func(k Key) {
 		if k.Rune == '!' {
 			panic("forced inside the loop")
 		}
+		p.heard()
 		p.read <- k
+	}
+	idleHook = func() {
+		p.heard()
+		p.idle <- struct{}{}
 	}
 	t.Cleanup(func() {
 		select {
@@ -69,16 +103,42 @@ func putAt(t *testing.T, cols, rows int, tm Terminal, ask func(Terminal) ([]stri
 			p.pty.Type(t, keyCtrlC)
 			p.waitFor(p.done, "Ctrl-C ends the question")
 		}
-		term.EnterReadyHook, keyHook = oldReady, oldKey
+		term.EnterReadyHook, keyHook, idleHook = oldReady, oldKey, oldIdle
 	})
-	tm.In, tm.Out, tm.Getenv = p.pty.Terminal, p.pty.Terminal, env("TERM", "xterm")
+	tm.In, tm.Out, tm.Getenv = p.pty.Terminal, p.out, env("TERM", "xterm")
 	go func() {
 		defer close(p.done)
 		defer func() { p.panicked = recover() }()
 		p.chosen, p.at, p.err = ask(tm)
 	}()
-	p.waitFor(p.ready, "the question takes an answer")
+	select {
+	case <-p.idle:
+	case <-p.done:
+		t.Fatalf("the question ended before it was asked: %v, panic %v", p.err, p.panicked)
+	case <-time.After(wait):
+		t.Fatalf("the question was never drawn; the terminal shows:\n%q", p.pty.Output())
+	}
 	return p
+}
+
+// heard forgets an idle moment no one waited for.
+func (p *put) heard() {
+	select {
+	case <-p.idle:
+	default:
+	}
+}
+
+// send types s in one write, once the question takes an answer. ESC and
+// Ctrl-C alone act from the start, so nothing is waited for before them.
+func (p *put) send(s string) {
+	p.t.Helper()
+	if !p.open && s != keyEsc && s != keyCtrlC {
+		p.waitFor(p.ready, "the question takes an answer")
+		p.open = true
+	}
+	p.heard()
+	p.pty.Type(p.t, s)
 }
 
 // putList puts l in an 80 by 24 window.
@@ -96,13 +156,15 @@ func (p *put) waitFor(c chan struct{}, what string) {
 	}
 }
 
-// press types keys one at a time, each once the one before was applied.
+// press types keys one at a time, each once the one before was applied and
+// drawn.
 func (p *put) press(keys ...string) {
 	p.t.Helper()
 	for _, k := range keys {
-		p.pty.Type(p.t, k)
+		p.send(k)
 		select {
 		case <-p.read:
+			p.waitFor(p.idle, "the key is drawn")
 		case <-time.After(wait):
 			p.t.Fatalf("%q was never applied; the terminal shows:\n%q", k, p.pty.Output())
 		}
@@ -112,14 +174,24 @@ func (p *put) press(keys ...string) {
 // end types the key that ends the question and waits for its answer.
 func (p *put) end(key string) {
 	p.t.Helper()
-	p.pty.Type(p.t, key)
+	p.send(key)
 	p.waitFor(p.done, "the question ends")
 }
 
-// written is everything written once it has settled.
+// written is everything written, once the terminal has shown it all; the loop
+// is waiting for keys, or has ended, so no more is on its way.
 func (p *put) written() string {
 	p.t.Helper()
-	return p.pty.Settled(p.t, 100*time.Millisecond)
+	want := p.out.String()
+	for deadline := time.Now().Add(wait); len(p.pty.Output()) < len(want); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			p.t.Fatalf("the terminal shows\n%q\nof\n%q", p.pty.Output(), want)
+		}
+	}
+	if got := p.pty.Output(); got != want {
+		p.t.Errorf("the terminal shows\n%q\nwhich is not what was written\n%q", got, want)
+	}
+	return want
 }
 
 // replay is the window a person sees after out. It fails the test on a line
@@ -350,13 +422,16 @@ func TestAKeyWithNoMeaningWritesNothing(t *testing.T) {
 			still(t, p, " ")
 		}
 		before := p.written()
-		p.pty.Type(t, "xyz")
-		p.pty.Type(t, "\x1b[99;5u")
+		p.send("xyz")
+		p.waitFor(p.idle, "the keys are read")
+		p.send("\x1b[99;5u")
+		p.waitFor(p.idle, "a key the loop does not know is read")
 		if after := p.written(); after != before {
 			t.Errorf("kind %d: keys with no meaning typed together wrote %q", kind, after[len(before):])
 		}
-		p.pty.Type(t, "x"+keyEnter)
+		p.send("x" + keyEnter)
 		p.pty.WaitFor(t, len(before), droppedNote, wait)
+		p.waitFor(p.idle, "the note is drawn")
 		still(t, p, "x") // the note stays
 		p.press(keyDown)
 		if strings.Contains(strings.Join(p.replay(p.written()).Rows(), "\n"), droppedNote) {
@@ -446,7 +521,7 @@ func TestTextFromOutsideIsMaskedAndEveryLineStartsAtTheMargin(t *testing.T) {
 		want[6], want[8] = "    "+want[6][len("  › "):], "  › "+mark+"Last"
 		p.shows(want...)
 		p.end(keyEsc)
-		if err := writeLines(p.pty.Terminal, "", "  nothing was started", "  Run it again"); err != nil {
+		if err := writeLines(p.out, "", "  nothing was started", "  Run it again"); err != nil {
 			t.Fatal(err)
 		}
 		p.shows("", "  nothing was started", "  Run it again")
