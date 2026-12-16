@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/banlist"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/rules"
@@ -98,7 +99,7 @@ func TestTheNamesHereAreTheirOwnersNames(t *testing.T) {
 		{"the private list", privateList, banlist.PrivateRelPath},
 		{"the local tier", localTier, localtier.RelDir},
 		{"abcd's credential file", credentialLeaf, credential.StoreFileName},
-		{"the trusted roots", ".abcd.noindex/" + homeReads[1], rules.TrustedRootsRelPath},
+		{"the trusted roots", abcdhome.Rel(homeReads[1]), rules.TrustedRootsRelPath},
 	} {
 		if c.here != c.theirs {
 			t.Errorf("%s is %q here and %q where it is kept", c.what, c.here, c.theirs)

@@ -498,14 +498,6 @@ func (d *deriver) settle() {
 		d.walk("a path it may not write,", p, true)
 	}
 	for _, g := range d.given {
-		for _, s := range d.kept {
-			if s.in != g.path && d.overlap(g.path, s.path) {
-				d.refuse(g.what, g.path, "is in or around "+s.what+" "+d.show(s.path))
-			}
-		}
-		if d.holds(g.path, d.l.Folder) {
-			d.refuse(g.what, g.path, "holds the folder abcd keeps the launch's settings in")
-		}
 		if g.write && d.l.MainCheckout != "" {
 			if d.holds(g.path, d.l.Checkout) || d.holds(g.path, d.l.MainCheckout) {
 				d.refuse(g.what, g.path, "is the checkout, or around it")
@@ -513,6 +505,14 @@ func (d *deriver) settle() {
 			if d.overlap(g.path, filepath.Join(d.l.MainCheckout, ".git")) {
 				d.refuse(g.what, g.path, "is in or around the main checkout's git directory")
 			}
+		}
+		for _, s := range d.kept {
+			if s.in != g.path && d.overlap(g.path, s.path) {
+				d.refuse(g.what, g.path, "is in or around "+s.what+" "+d.show(s.path))
+			}
+		}
+		if d.holds(g.path, d.l.Folder) {
+			d.refuse(g.what, g.path, "holds the folder abcd keeps the launch's settings in")
 		}
 		if !g.fixed {
 			continue

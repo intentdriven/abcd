@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 const rootSHA = "0123456789012345678901234567890123456789"
@@ -67,7 +69,7 @@ func newYard(t *testing.T) *yard {
 		t.Fatal(err)
 	}
 	y := &yard{t: t, home: filepath.Join(top, "home")}
-	y.abcd = filepath.Join(y.home, ".abcd.noindex")
+	y.abcd = abcdhome.Path(y.home)
 	y.main = y.dir(y.home, "proj")
 	y.dir(y.main, ".git", "objects")
 	y.dir(y.main, ".githooks")

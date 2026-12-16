@@ -323,6 +323,39 @@ func TestAFolderOfAnotherShapeIsRefused(t *testing.T) {
 	}
 }
 
+// TestTheRepositoryItselfIsNoWorktree: a lane writes its own worktree, so the
+// checkout it works for and the main git directory are refused as one, each for
+// that reason and not for what else is wrong with them.
+func TestTheRepositoryItselfIsNoWorktree(t *testing.T) {
+	y := newYard(t)
+	alone := func(dir string) Launch {
+		l := y.lane()
+		l.Dir, l.GitDir = dir, ""
+		return l
+	}
+	y.refuses("the main checkout", alone(y.main), "is the checkout")
+	inside := y.dir(y.main, ".git/modules/x")
+	y.dir(inside, ".git")
+	y.refuses("a repository in the main git directory", alone(inside), "the main checkout's git directory")
+
+	y.dir(y.gitDir, "worktrees/run-1-lane-2")
+	l := y.lane()
+	l.Dir, l.Checkout, l.BriefDir, l.ReceiptDir = y.other, y.other, "", ""
+	y.refuses("the run's checkout, a linked worktree", l, "is the checkout")
+}
+
+// TestNoGrantHoldsTheSettingsFolder: the shapes above already keep every grant
+// off it, so this holds the last check itself, for the grants of later steps.
+func TestNoGrantHoldsTheSettingsFolder(t *testing.T) {
+	y := newYard(t)
+	for _, at := range []string{y.run, filepath.Dir(y.run)} {
+		d := &deriver{l: Launch{Home: y.home, Folder: y.run}, looked: map[string]looked{}, given: []grant{{what: "a grant", path: at}}}
+		if d.settle(); d.err == nil {
+			t.Errorf("a grant of %s was let stand", at)
+		}
+	}
+}
+
 // TestAWorktreeOfAnotherRepository: what a worktree's .git file and the
 // checkout's say must be the repository the launch belongs to.
 func TestAWorktreeOfAnotherRepository(t *testing.T) {
