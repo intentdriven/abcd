@@ -720,3 +720,49 @@ func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 		t.Errorf("an experiment with an unpriced builder = %v; want it refused, naming the price", err)
 	}
 }
+
+// TestTheTimeCountsTriesThatTakeTurnsOverTheCap: while a metered try on a harness
+// that reports its cost only at its end runs, no other metered one starts, so the
+// ceiling counts every metered builder's tries one after another; the local ones
+// still run beside them, and metered builders that all report by step run beside
+// each other.
+func TestTheTimeCountsTriesThatTakeTurnsOverTheCap(t *testing.T) {
+	_, h := machine(t)
+	claude := modelAnswer{Runner: "claude", Model: "paid/judge", CostPerCopy: usd(0.15)}
+	steps := modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)}
+	for _, tc := range []struct {
+		name     string
+		builders []modelAnswer
+		hours    int
+	}{
+		{"one claude model, one other metered one and one local", append(localBuilders("a"), claude, steps), 12},
+		{"the same beside three local ones", append(localBuilders("a", "b", "c"), claude, steps), 18},
+		{"one claude model and one local", append(localBuilders("a"), claude), 6},
+		{"two on one provider that report by step, and one local", append(localBuilders("a"), chosen().Builders...), 12},
+	} {
+		a := chosen()
+		a.Builders = tc.builders
+		raw, _, err := h.declaration(a)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		p, _, err := matrix.PlanExperiment(h.RepoRoot, "", raw, h.Cores)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := estimateOf(a, p).CeilingMinutes; got != tc.hours*60 {
+			t.Errorf("%s, six tries each at an hour, take %d minutes at most; want %d hours", tc.name, got, tc.hours)
+		}
+	}
+
+	// Two routes whose harnesses report by step keep a lane each, and a reviewer
+	// that reports at its end does not count, whatever its readings hold.
+	a := chosen()
+	p := matrix.Plan{Cells: []matrix.PlannedCell{
+		{Cell: "one", Role: matrix.RoleBuilder, Source: matrix.SourceOpenRouter, Provider: "openrouter", Runner: "opencode", Model: "openrouter/vendor/model"},
+		{Cell: "two", Role: matrix.RoleBuilder, Source: matrix.SourceProvider, Provider: "elsewhere", Runner: "opencode", Model: "elsewhere/model"},
+		{Cell: "reads", Role: matrix.RoleReviewer, Source: matrix.SourceProvider, Provider: "paid", Runner: "claude", Model: "paid/judge"}}}
+	if got := estimateOf(a, p).CeilingMinutes; got != 6*60 {
+		t.Errorf("two routes side by side take %d minutes at most; want 6 hours", got)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // host is where the experiment runs, which no answer may name: the checkout,
@@ -25,7 +26,9 @@ type host struct {
 type estimate struct {
 	// Tries is every copy a builder makes; a review is none.
 	Tries int
-	// CeilingMinutes is the longest the tries may take, not a forecast.
+	// CeilingMinutes is the longest the tries may take, not a forecast: the
+	// local ones one after another beside the remote ones, which wait for each
+	// other on one provider, and all of them where one takes turns (takesTurns).
 	CeilingMinutes int
 	// Cost is the person's prices over every try and its review, nil where a
 	// model that spends has none: an unknown cost never reads as no cost.
@@ -244,7 +247,10 @@ func (c *cellIDs) next(prefix, model string) string {
 // estimateOf sizes the experiment a asks for from the plan made of it. The
 // local builders' tries run one after another and each remote provider's
 // beside them, so the time is the larger of the local tries and the busiest
-// provider's, each try at its limit. A reviewer reads every try once.
+// provider's, each try at its limit; where one metered builder takes turns with
+// the others (takesTurns), all their tries count as one provider's. A reviewer
+// reads every try once, and the time a builder waits while its reading holds
+// what is left of the cap is not counted.
 func estimateOf(a answers, p matrix.Plan) estimate {
 	perBuilder := len(a.Work) * a.Tries
 	e := estimate{Tries: perBuilder * len(a.Builders)}
@@ -256,7 +262,7 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 	for _, m := range a.Builders {
 		price[chosen{matrix.RoleBuilder, m.Runner, m.Model}] = m.CostPerCopy
 	}
-	lanes := map[string]int{}
+	lanes, metered, turns := map[string]int{}, 0, false
 	total, known := 0.0, true
 	for _, c := range p.Cells {
 		copies := e.Tries
@@ -268,6 +274,9 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 			}
 			lanes[lane] += copies
 			e.CeilingMinutes = max(e.CeilingMinutes, lanes[lane]*a.LimitMinutes)
+			if c.Source.Metered() {
+				metered, turns = metered+copies, turns || takesTurns(c)
+			}
 		}
 		if !c.Source.Metered() {
 			continue
@@ -278,8 +287,19 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 			known = false
 		}
 	}
+	if turns {
+		e.CeilingMinutes = max(e.CeilingMinutes, metered*a.LimitMinutes)
+	}
 	if known {
 		e.Cost = &matrix.Money{Amount: math.Round(total*100) / 100, Unit: "usd"}
 	}
 	return e
+}
+
+// takesTurns reports whether a metered try on c keeps every other metered one
+// from starting: its harness reports its cost only at its end, so it holds all
+// that is left of the spending cap until then, whichever provider the others
+// are on.
+func takesTurns(c matrix.PlannedCell) bool {
+	return c.Source.Metered() && runner.CostReportOf(c.Runner) == runner.CostAtEnd
 }
