@@ -45,10 +45,14 @@ import (
 //   - a command this reading cannot finish: strings or substitutions nested
 //     more than maxHeldDepth (two) levels deep, text longer than heldMaxText
 //     (64 KiB), which is not read at all, text that spends the reading's work
-//     budget (heldBudget) before it is read, an apostrophe inside a
-//     double-quoted `${…}` or `$((…))`, which zsh reads as a character and
-//     bash may read as a quote, so the reading does not choose, or a reading
-//     that fails. A
+//     budget (heldBudget) before it is read, text shells do not all read
+//     alike, or a reading that fails. Shells read arithmetic, `((…))` or
+//     `$((…))`, as if double-quoted wherever it stands, and so an unquoted
+//     here-document's body: an apostrophe in arithmetic, or in a `${…}`
+//     within double quotes, arithmetic or such a body, is a character to zsh
+//     and may be a quote to bash, and a `}` in the middle of a command
+//     inside a brace group closes the group in zsh and is a word in bash.
+//     The reading does not choose between them. A
 //     reading the hook stops waiting on at its deadline is refused too, with
 //     a sentence of its own (HostHeldOverrun).
 //
@@ -126,7 +130,9 @@ var hostHeldShapes = map[string]hostHeldShape{
 	heldUnreadable: {heldUnreadable,
 		"text the guard could not read to the end: strings or substitutions nested more than two levels deep, " +
 			"text longer than 64 KiB, text that spends the reading's work budget, " +
-			"an apostrophe inside a double-quoted `${…}` or `$((…))`, which shells do not all read alike, or a reading that failed; " +
+			"text shells do not all read alike (an apostrophe inside `((…))` or `$((…))`, whether arithmetic or a subshell " +
+			"opened with two parentheses, an apostrophe inside a `${…}` within double quotes, arithmetic or an unquoted " +
+			"here-document, or a `}` in the middle of a command inside a brace group), or a reading that failed; " +
 			"the host cannot read such text with certainty either",
 		"run the steps as separate plain commands, each one flat, or write them to a script file with the editor tool " +
 			"and run it with `bash <file>`"},
@@ -419,7 +425,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// groups holds the index of the first command of each brace group or
 	// subshell still open; closed, each one closed, with the command after
 	// it, which carries the group's redirections.
-	var groups []int
+	var groups []heldOpen
 	var closed []heldGroup
 	// opens and closes count the `{` or `}` words the current command opens
 	// with: while either equals its word count, every word so far is that
@@ -433,15 +439,22 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		w.raw, w.value = raw.String(), val.String()
 		// A brace opens or closes a group at the start of a command, and
 		// straight after braces of its own kind: `{ {` opens two groups and
-		// `} }` closes two, the second carrying both redirections.
+		// `} }` closes two, the second carrying both redirections. A `}`
+		// closes a brace group only, never a subshell or an array's
+		// parenthesis (`a=( } )`). Anywhere else in a command, while a brace
+		// group is open, zsh reads a `}` as closing it and bash as a word, so
+		// the reading does not choose.
+		braceOpen := len(groups) > 0 && !groups[len(groups)-1].paren
 		switch {
 		case w.raw == "{" && opens == len(cur.words):
-			groups = append(groups, len(res.cmds))
+			groups = append(groups, heldOpen{cmd: len(res.cmds)})
 			opens++
-		case w.raw == "}" && closes == len(cur.words) && len(groups) > 0:
-			closed = append(closed, heldGroup{start: groups[len(groups)-1], closer: len(res.cmds)})
+		case w.raw == "}" && closes == len(cur.words) && braceOpen:
+			closed = append(closed, heldGroup{start: groups[len(groups)-1].cmd, closer: len(res.cmds)})
 			groups = groups[:len(groups)-1]
 			closes++
+		case w.raw == "}" && closes != len(cur.words) && braceOpen:
+			r.unsure(true)
 		}
 		if n := len(cur.words); n > 0 && (cur.words[n-1].op == "<<" || cur.words[n-1].op == "<<-") {
 			docs = append(docs, pending{cmd: len(res.cmds), delim: w.value, strip: cur.words[n-1].op == "<<-",
@@ -475,7 +488,9 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			case body[k] == '\\':
 				k++
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
-				s := bt.subst(k)
+				// The body is read in double-quote context: an apostrophe
+				// in it quotes nothing.
+				s := bt.substIn(k, true)
 				r.unsure(s.unsure)
 				res.docParen = res.docParen || s.docParen
 				r.spend(len(s.substs))
@@ -658,12 +673,19 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			endWord()
 			i = end - 1
 		case c == '(':
+			// A `((` that is no arithmetic but met an apostrophe leaves the
+			// reading unsure, as readSubst's does.
+			if i+1 < len(text) && text[i+1] == '(' {
+				r.unsure(t.arith(i).unsure)
+			}
 			endCmd(true)
-			groups = append(groups, len(res.cmds))
+			groups = append(groups, heldOpen{cmd: len(res.cmds), paren: true})
 		case c == ')':
 			endCmd(true)
-			if n := len(groups); n > 0 {
-				closed = append(closed, heldGroup{start: groups[n-1], closer: len(res.cmds), paren: true})
+			// A `)` closes a subshell only: one that would close a brace
+			// group closes an array's or a case pattern's parenthesis.
+			if n := len(groups); n > 0 && groups[n-1].paren {
+				closed = append(closed, heldGroup{start: groups[n-1].cmd, closer: len(res.cmds), paren: true})
 				groups = groups[:n-1]
 			}
 		case c == ';':
@@ -737,6 +759,13 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	return res
 }
 
+// heldOpen is a brace group or subshell still open: the index of its first
+// command, and whether a parenthesis opened it.
+type heldOpen struct {
+	cmd   int
+	paren bool
+}
+
 // heldGroup is a brace group or subshell: the index of its first command,
 // and of the command that carries its redirections.
 type heldGroup struct {
@@ -763,13 +792,14 @@ type heldText struct {
 	r      *heldRead
 	text   string
 	substs map[heldSubstAt]heldSubstRead
-	ariths map[heldSubstAt]heldArithRead
+	ariths map[int]heldArithRead
 	// nest is how deep the readers are inside one another now.
 	nest int
 }
 
-// heldSubstAt is where a substitution or a `((` opens and whether it stands
-// inside double quotes, which change how a `${…}` or a `$((…))` reads an
+// heldSubstAt is where a substitution opens and whether it stands in
+// double-quote context (inside double quotes, inside arithmetic, or in an
+// unquoted here-document's body), which changes how a `${…}` reads an
 // apostrophe.
 type heldSubstAt struct {
 	i  int
@@ -777,17 +807,17 @@ type heldSubstAt struct {
 }
 
 func newHeldText(r *heldRead, text string) *heldText {
-	return &heldText{r: r, text: text, substs: map[heldSubstAt]heldSubstRead{}, ariths: map[heldSubstAt]heldArithRead{}}
+	return &heldText{r: r, text: text, substs: map[heldSubstAt]heldSubstRead{}, ariths: map[int]heldArithRead{}}
 }
 
 // heldSubstRead is a substitution or expansion read: the index just past it;
 // the texts it runs (its own for a `$(…)`, a backtick or a process
 // substitution, those inside it for an arithmetic or a `${…}` expansion);
 // whether a here-document delimiter line in it goes on to a `)`; and unsure,
-// whether it holds an apostrophe inside a double-quoted `${…}` or `$((…))`,
-// which zsh reads as a character and bash may read as a quote. The reader
-// that started the reading stops it there as unreadable (heldRead.unsure), rather
-// than choose a shell's reading.
+// whether it holds an apostrophe in arithmetic, or in a `${…}` in double-quote
+// context, which zsh reads as a character and bash may read as a quote. The
+// reader that started the reading stops it there as unreadable
+// (heldRead.unsure), rather than choose a shell's reading.
 type heldSubstRead struct {
 	end      int
 	substs   []string
@@ -814,10 +844,6 @@ func (r *heldRead) unsure(u bool) {
 	}
 }
 
-// subst is the substitution or expansion that opens at text[i], outside
-// double quotes, read once.
-func (t *heldText) subst(i int) heldSubstRead { return t.substIn(i, false) }
-
 // substIn is the substitution or expansion that opens at text[i], inside
 // double quotes when dq, read once. Past heldMaxNest readers deep it stops
 // the reading and runs to the end.
@@ -837,14 +863,11 @@ func (t *heldText) substIn(i int, dq bool) heldSubstRead {
 	return s
 }
 
-// arith is the `((` at text[k], outside double quotes, read once.
-func (t *heldText) arith(k int) heldArithRead { return t.arithIn(k, false) }
-
-// arithIn is the `((` at text[k], inside double quotes when dq (the inner
-// pair of a `"$((…))"`), read once, and bounded as substIn is.
-func (t *heldText) arithIn(k int, dq bool) heldArithRead {
-	at := heldSubstAt{k, dq}
-	if a, ok := t.ariths[at]; ok {
+// arith is the `((` at text[k], read once, and bounded as substIn is. Its
+// reading does not depend on double quotes around it: arithmetic is read in
+// double-quote context wherever it stands (readArith).
+func (t *heldText) arith(k int) heldArithRead {
+	if a, ok := t.ariths[k]; ok {
 		return a
 	}
 	if t.nest >= heldMaxNest {
@@ -852,9 +875,9 @@ func (t *heldText) arithIn(k int, dq bool) heldArithRead {
 		return heldArithRead{end: len(t.text)}
 	}
 	t.nest++
-	a := t.readArith(k, dq)
+	a := t.readArith(k)
 	t.nest--
-	t.ariths[at] = a
+	t.ariths[k] = a
 	return a
 }
 
@@ -862,11 +885,12 @@ func (t *heldText) arithIn(k int, dq bool) heldArithRead {
 // `$((`, `${`, a backtick, `<(`, `>(`). One that never closes runs to the
 // end of the text. A substitution inside a `$(…)` is passed over whole, read
 // once by subst; an arithmetic expansion ends where readArith ends it. dq is
-// whether it stands inside double quotes: there zsh reads a `${…}`'s
-// apostrophe as a character (`"${X:-it's}"`) and bash may read it as a quote,
-// so one there makes the reading unsure, and it goes on as zsh's; a `$(…)`
-// opens quoting afresh. The context reaches a `$((…))` and every `${…}` in
-// either.
+// whether it stands in double-quote context (inside double quotes, inside
+// arithmetic, or in an unquoted here-document's body): there zsh reads a
+// `${…}`'s apostrophe as a character (`"${X:-it's}"`) and bash may read it
+// as a quote, so one there makes the reading unsure, and it goes on as zsh's;
+// a `$(…)` opens quoting afresh. The context reaches every `${…}` inside a
+// `${…}`; arithmetic is double-quote context of its own (readArith).
 func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 	text, r := t.text, t.r
 	if text[i] == '`' {
@@ -890,9 +914,9 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 	if runs && i+2 < len(text) && text[i+2] == '(' {
 		// `$((` is arithmetic when it closes with `))`; otherwise it is a
 		// substitution whose command opens with a subshell, read again below.
-		// An apostrophe the arithmetic reading met inside double quotes leaves
-		// it unsure either way: which one it is depends on that apostrophe.
-		a := t.arithIn(i+1, dq)
+		// An apostrophe the arithmetic reading met leaves it unsure either
+		// way: which one it is may turn on that apostrophe.
+		a := t.arith(i + 1)
 		if a.arith {
 			return heldSubstRead{end: a.end, substs: a.substs, docParen: a.docParen, unsure: a.unsure}
 		}
@@ -939,10 +963,12 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			continue
 		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
 			// An arithmetic command inside: its `<<` is a shift, which
-			// opens no here-document.
-			if a := t.arith(j); a.arith {
+			// opens no here-document. An apostrophe met leaves the reading
+			// unsure whether or not the `((` proves arithmetic, as above.
+			a := t.arith(j)
+			s.unsure = s.unsure || a.unsure
+			if a.arith {
 				s.docParen = s.docParen || a.docParen
-				s.unsure = s.unsure || a.unsure
 				j = a.end - 1
 				continue
 			}
@@ -1011,11 +1037,14 @@ func (t *heldText) dquote(j int, each func(heldSubstRead)) int {
 // They are arithmetic only when the second `(` closes on the byte before the
 // first's close (`(( … ))`); anything else, `((rm x); true)`, is a subshell
 // inside a subshell. A substitution in them, double-quoted or not, is passed
-// over whole and recorded, since arithmetic runs it. dq is whether they stand
-// inside double quotes (`"$((…))"`): there an apostrophe, in them or in a
-// `${…}` in them, is read as a character and makes the reading unsure, as it
-// does in readSubst.
-func (t *heldText) readArith(k int, dq bool) heldArithRead {
+// over whole and recorded, since arithmetic runs it. Shells read arithmetic
+// as if it stood in double quotes, whether or not it does: an apostrophe in
+// it is no quote, and a substitution between two apostrophes runs. So an
+// apostrophe in them, or in a `${…}` in them, which is read in double-quote
+// context, is read as a character and makes the reading unsure: no valid
+// arithmetic holds one, and whether a `((` holding one is arithmetic or a
+// subshell may turn on it.
+func (t *heldText) readArith(k int) heldArithRead {
 	text, r := t.text, t.r
 	var a heldArithRead
 	record := func(n heldSubstRead) {
@@ -1032,20 +1061,12 @@ func (t *heldText) readArith(k int, dq bool) heldArithRead {
 		switch c := text[j]; {
 		case c == '\\':
 			j++
-		case c == '\'' && dq:
-			a.unsure = true
 		case c == '\'':
-			q := strings.IndexByte(text[j+1:], '\'')
-			if q < 0 {
-				a.end = len(text)
-				return a
-			}
-			r.spend(q)
-			j += q + 1
+			a.unsure = true
 		case c == '"':
 			j = t.dquote(j, record)
 		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
-			n := t.substIn(j, dq)
+			n := t.substIn(j, true)
 			record(n)
 			j = n.end - 1
 		case c == '(':

@@ -2135,10 +2135,15 @@ those); it reads no command longer than 64 KiB at all; the work that can
 repeat over the same text (each character a scan visits, and each word a
 walk steps, charged its length) draws on a work budget proportional to the
 command's length, and the passes that read each word once more add no more
-than that; and the hook waits on it for 2 seconds at most. An apostrophe
-inside a double-quoted `${…}` or `$((…))` (`"${X:-it's}"`) is refused as
-unreadable too: zsh reads it as a character and bash may read it as a
-quote, so the reading does not choose one. The registry's
+than that; and the hook waits on it for 2 seconds at most. Text shells do
+not all read alike is refused as unreadable too, since the reading does not
+choose one shell's answer: shells read arithmetic, `((…))` or `$((…))`, as
+if double-quoted wherever it stands, and so an unquoted here-document's
+body, so an apostrophe in arithmetic (or in a `((` that proves a subshell
+opened with two parentheses), or in a `${…}` within double quotes,
+arithmetic or such a body (`"${X:-it's}"`), is a character to zsh and may be
+a quote to bash; and a `}` in the middle of a command inside a brace group
+(`{ echo a } > out.txt`) closes the group in zsh and is a word in bash. The registry's
 verdict never waits on it: past the deadline, an attended call keeps that
 verdict alone and an unattended one is refused with a reason of its own
 (the guard could not finish reading the command in time; send it again,

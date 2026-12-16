@@ -124,6 +124,31 @@ func TestHostHeldShapes(t *testing.T) {
 		{"an apostrophe in a double-quoted arithmetic expansion, then a variable delete", `echo "$(( 1 ' 2 ))"; rm -rf "$D"`, heldUnreadable},
 		{"a quoted pair of apostrophes in a double-quoted arithmetic expansion", `echo "$(( '1' + 2 ))"`, heldUnreadable},
 		{"an apostrophe in an expansion inside a double-quoted arithmetic expansion", `echo "$(( ${X:-it's} ))"`, heldUnreadable},
+		// Shells read arithmetic as if double-quoted whether or not it stands
+		// in double quotes, and so the body of an unquoted here-document: an
+		// apostrophe there is no quote, and a substitution between two of them
+		// runs (round 8).
+		{"a delete between two apostrophes in an unquoted arithmetic expansion",
+			`echo $(( 0 ' + $(rm -rf "$D") + ' 0 ))`, heldUnreadable},
+		{"a delete between two apostrophes in an arithmetic command",
+			`(( 0 ' + $(rm -rf "$D") + ' 0 ))`, heldUnreadable},
+		{"a delete between two apostrophes in arithmetic in an unquoted here-document body",
+			"cat <<EOF\n$(( 0 ' + $(rm -rf \"$D\") + ' 0 ))\nEOF", heldUnreadable},
+		{"an apostrophe in an expansion inside an unquoted arithmetic expansion, a delete after it",
+			`X=1; echo $(( ${X:-'} + $(rm -rf "$D"; echo 1) )) "'" #"`, heldUnreadable},
+		// A body's apostrophe quotes nothing, so the delete after it is read.
+		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
+			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
+		// zsh closes a brace group at a `}` that does not start a command,
+		// bash reads it as a word; the reading does not choose (round 8).
+		{"a brace group closed mid-command in zsh's reading, printing into a file",
+			"{ printf 'x $(y)\\n'; echo b } > out.txt", heldUnreadable},
+		{"a brace group closed mid-command after an inner group, printing into a file",
+			"{ printf 'x $(y)\\n'; { echo b; } 2>&1 } > out.txt", heldUnreadable},
+		// A closing brace inside an array's parentheses closes no brace
+		// group (round 8).
+		{"an array holding a closing brace inside a brace group printing into a file",
+			"{ a=( } ); printf 'x $(y)\\n'; } > out.txt", heldBody},
 		// A brace group closed straight after an inner group's closing brace
 		// keeps its redirection, and so does one opened straight before an
 		// inner group (round 7).
@@ -212,6 +237,12 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo "$(( 1 + 2 ))"`,
 		`{ { echo hi; } }`,
 		`{ echo hi; { echo there; } } > out.txt`,
+		// Round 8: a quoted brace, a brace in an array, and a subshell opened
+		// with two parentheses holding no apostrophe read as before.
+		`{ echo a; echo "}"; } > out.txt`,
+		`{ a=( } ); echo "${a[0]}"; } > out.txt`,
+		`((cd sub && make); true)`,
+		"cat <<EOF\nhome is ${HOME}, it's here\nEOF",
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
