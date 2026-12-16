@@ -783,6 +783,10 @@ func (x *experimentScreens) start() error {
 	var ferr, berr error
 	var took time.Duration
 	var reading []string
+	// The suspend key is off while the run goes: a stop of abcd would leave the
+	// harnesses, the hidden tests and the local server running with nothing
+	// reading costs or ending a try at its limit, and Ctrl-C is the way to
+	// stop. No signal is ignored, since every check a try runs would inherit it.
 	err := ask.Quiet(x.in, out, func() (err error) {
 		rec, res, err = p.Start(x.ctx, p.Plan.Digest, func(rec matrix.RunRecord) {
 			began = time.Now()
@@ -801,7 +805,7 @@ func (x *experimentScreens) start() error {
 			unpacked, berr = p.Bundle(rec)
 		}
 		return err
-	})
+	}, term.NoSuspend)
 	stopped := err != nil && x.ctx.Err() != nil
 	if rec.RunID == "" {
 		if stopped {

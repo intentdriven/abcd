@@ -363,3 +363,42 @@ func readThrough(f *os.File, last byte) <-chan string {
 	}()
 	return got
 }
+
+// NoSuspend switches the suspend character off while key mode stands, so
+// Ctrl-Z makes no signal, and Restore puts the terminal back exactly as found;
+// a session without it leaves the character alone.
+func TestKeyModeNoSuspendSwitchesTheSuspendCharacterOff(t *testing.T) {
+	pinForeground(t, true)
+	p := ptytest.Open(t, 80, 24)
+	before := attrs(t, p.Terminal)
+	if before.Cc[syscall.VSUSP] == vdisable {
+		t.Skip("the terminal starts with no suspend character")
+	}
+	plain, err := StartKeys(p.Terminal, Hooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := attrs(t, p.Terminal).Cc[syscall.VSUSP]; got != before.Cc[syscall.VSUSP] {
+		t.Errorf("key mode without NoSuspend changed the suspend character to %#x", got)
+	}
+	if err := plain.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := StartKeys(p.Terminal, Hooks{}, NoSuspend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Guard()
+	if got := attrs(t, p.Terminal).Cc[syscall.VSUSP]; got != vdisable {
+		t.Errorf("the suspend character is %#x under NoSuspend, want it off", got)
+	}
+	if attrs(t, p.Terminal).Lflag&syscall.ISIG == 0 {
+		t.Error("NoSuspend cleared ISIG: Ctrl-C would no longer interrupt")
+	}
+	if err := s.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	if got := attrs(t, p.Terminal); !ptytest.Same(got, before) {
+		t.Errorf("Restore left %+v, want %+v", got, before)
+	}
+}

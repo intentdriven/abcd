@@ -96,17 +96,21 @@ func (s *session) suspend() error {
 // a screen's caller does between two questions, or after the last. The
 // terminal's own keys still act, so Ctrl-C is the interrupt the caller's
 // context catches and Ctrl-Z stops the process, its cursor shown until it
-// continues. What was typed meanwhile is dropped. A terminal that takes no key
-// mode, one this process is not in the foreground of among them, is an error,
+// continues, unless the caller passes term.NoSuspend, as the experiment's run
+// does while it holds children in groups of their own that a stop would leave
+// running: the terminal's suspend character is then off for the call, Ctrl-Z
+// is a key that is dropped, no signal is made or ignored, and the terminal's
+// own setting is put back on every way out. What was typed meanwhile is
+// dropped. A terminal that takes no key mode, one this process is not in the foreground of among them, is an error,
 // with do not run and nothing written.
-func Quiet(in *os.File, out io.Writer, do func() error) error {
+func Quiet(in *os.File, out io.Writer, do func() error, keys ...term.KeyOption) error {
 	show := func() { fmt.Fprint(out, showCursor) }
 	hide := func() { fmt.Fprint(out, hideCursor) }
-	keys, err := term.StartKeys(in, term.Hooks{Leaving: show})
+	session, err := term.StartKeys(in, term.Hooks{Leaving: show}, keys...)
 	if err != nil {
 		return err
 	}
-	defer keys.Guard()
+	defer session.Guard()
 	defer func() { _ = discard(in) }()
 	term.OnSuspend(func() func() { show(); return hide })
 	defer term.OnSuspend(nil)

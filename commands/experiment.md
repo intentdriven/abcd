@@ -68,8 +68,9 @@ of the machine while it runs, and with two or more, how they take turns. Where n
 can review on this machine, the reviewer's step says so and what to set up, and the
 experiment runs without reviews.
 
-The last screen shows how many tries that comes to, the most time and money they
-take, which account they run as and the repository's own check, which runs each
+The last screen shows how many tries that comes to, the most time they take (not counting
+each try's check or any wait at the load gate), what they cost (an estimate: the run
+stops at the spending cap), which account they run as and the repository's own check, which runs each
 try's code as the person and not in a sandbox. Only `y` there starts anything. ESC
 goes back to the question before, with every answer kept, and at the first one
 leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away on
@@ -83,7 +84,7 @@ the last try. It ends with the run's id, the time taken, a row for each model th
 built, and the line that reads the run back. `Failed` there means that at least one
 try never ran, or that the run broke off; a try that ran and did not pass is a
 result, not a failure. Ctrl-C while it runs stops every runner and keeps the
-finished tries, and draws no rows.
+finished tries, and draws no rows; Ctrl-Z does nothing while it runs.
 
 A row says
 how many tries passed of those that counted, the median minutes a try took, in how

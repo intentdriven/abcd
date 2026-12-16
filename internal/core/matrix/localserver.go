@@ -21,7 +21,8 @@ package matrix
 //     gone however it ended, so a server never outlives the launch that started
 //     it. Its backstop is past the longest the copies it serves can take
 //     (serverBackstop). What the server leaves of its group once it ends by
-//     itself is killed as it is seen to end. The group is written to the run's
+//     itself is killed as it is seen to end, before its leader is reaped
+//     (procgroup.AwaitExit; on a system with no such wait, after). The group is written to the run's
 //     records while it lives (groups.go).
 //   - abcd signals by number only when the watcher did not end the group
 //     within serverGrace, and then only while the group's leader is
@@ -261,10 +262,18 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 	recorded, unrecorded := procgroup.Record(ctx, cmd.Process.Pid, forked)
 	done := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
 		// What a server that ended by itself left of its group, the
-		// supervisor's watchers among them, ends with it.
-		procgroup.KillLeft(cmd)
+		// supervisor's watchers among them, ends with it, before the
+		// leader is reaped, so the group's id is still its own.
+		if procgroup.AwaitExit(cmd) == nil {
+			procgroup.KillLeft(cmd)
+			_ = cmd.Wait()
+		} else {
+			// No wait that leaves the leader unreaped here: the group is
+			// signalled after the reap, as before.
+			_ = cmd.Wait()
+			procgroup.KillLeft(cmd)
+		}
 		recorded()
 		close(done)
 	}()
