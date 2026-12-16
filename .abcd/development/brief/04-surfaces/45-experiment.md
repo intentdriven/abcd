@@ -110,7 +110,16 @@ An interrupt, a termination and a closed terminal each stop every runner with it
 process group and keep the tries that had ended. The first two say how many, and
 exit 130.
 
-The last screen shows no figures: the report gives them.
+The end screen then gives each builder a row, from the lab's own records: the
+tries passed of those that counted, coloured by whether all, some or none did; the
+median time of a try; how many of the tries the reviewer read it found no defect
+in; how many edited an existing test or a file the check rests on; and how many did
+not run, were set aside by a rule of the run, or were not reviewed. The reasons
+stand under the row, those alike together, each masked as any text abcd did not
+write is. The spending cap is said once for the whole run and on no builder's row.
+A line says so where the tries were too few to rank any two builders, where nothing
+could be reviewed, where there was no reviewer, and where readings of the machine's
+load were lost. The counts and the ranking are the report's, so the two agree.
 
 ## Who may not start one
 

@@ -14,4 +14,12 @@
   «red»✗ «bold»Failed    «plain»mx-261216120000-0000
               «grey»took 1 min
 
+  Ornith-1.0-35B   0/0   «grey»(1 not run)
+    «grey»1 not run: its runner was not started (runner opencode failed:
+    «grey»oracle adapter: local/Ornith-1.0-35B is pinned to Ollama on this
+    «grey»machine, and the probe before its use failed, so nothing is sent:
+    «grey»openaiapi: 127.0.0.1:1 could not be reached to probe what it serves)
+  vendor/model     «green»1/1   «grey»(median 1 min · no defect found in 1)
+  «grey»too few tries to rank the builders
+
   «bold»Run «cyan»abcd experiment report mx-261216120000-0000

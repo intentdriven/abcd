@@ -106,6 +106,19 @@ func TestABuilderWithNoTryRunHasNoMedian(t *testing.T) {
 	}
 }
 
+// TestANoteSaysWhetherTheRunsCapIsWhy: the run's own cap, in each reason it
+// gives, and neither a provider's cap nor a spend that could not be reckoned.
+func TestANoteSaysWhetherTheRunsCapIsWhy(t *testing.T) {
+	for reason, want := range map[string]bool{
+		capReached: true, capHanded: true, capHeld: true, "not asked: " + capTooLittle + "0.00 usd, with 1.00 spent": true,
+		"its route refused it at a spending cap": false, "the spend of x is neither recorded nor declared, so the spending cap's remainder cannot be reckoned": false, "": false,
+	} {
+		if got := because(TrialKey{}, reason); got.Capped != want || got.Reason != reason {
+			t.Errorf("%q is the run's cap: %v, want %v", reason, got.Capped, want)
+		}
+	}
+}
+
 // TestTheFindingsSayWhetherThereAreEnoughTriesToRank: as the report ranks.
 func TestTheFindingsSayWhetherThereAreEnoughTriesToRank(t *testing.T) {
 	for _, tries := range []int{1, 3, 5} {
@@ -157,7 +170,7 @@ func TestTheFindingsNameTheTriesThatEditedATest(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := f.Builders[0], f.Builders[1]
-	if len(a.Edited) != 0 || len(b.Edited) != 1 || b.Edited[0].Key.Task != "feature-a" || strings.Join(b.Edited[0].Files, " ") != "widget/widget_test.go" || b.Tried != 2 {
+	if len(a.Edited) != 0 || len(b.Edited) != 1 || b.Edited[0].Key.Task != "feature-a" || strings.Join(b.Edited[0].Files, " ") != "widget/widget_test.go" || !b.Edited[0].EditedTest || b.Tried != 2 {
 		t.Errorf("the tries that edited a test are %+v and %+v; want local-b's of feature-a, still counted", a.Edited, b.Edited)
 	}
 	if !f.AllRan || f.CapReached || a.Peaks != nil {

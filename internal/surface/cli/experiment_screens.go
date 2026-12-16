@@ -621,6 +621,9 @@ func (x *experimentScreens) start() error {
 	var began time.Time
 	var rec matrix.RunRecord
 	var res matrix.LaunchResult
+	var found matrix.Findings
+	var ferr error
+	var took time.Duration
 	var reading []string
 	err := ask.Quiet(x.in, out, func() (err error) {
 		rec, res, err = p.Start(x.ctx, p.Plan.Digest, func(rec matrix.RunRecord) {
@@ -634,6 +637,9 @@ func (x *experimentScreens) start() error {
 		})
 		if len(reading) > 0 {
 			_ = ask.EraseLines(out, len(reading))
+		}
+		if took = time.Since(began); rec.RunID != "" && x.ctx.Err() == nil {
+			found, ferr = p.Findings(rec, res)
 		}
 		return err
 	})
@@ -652,14 +658,26 @@ func (x *experimentScreens) start() error {
 	if began.IsZero() {
 		return experimentFault("abcd experiment", fmt.Errorf("the run %s is recorded and none of it was launched: %w", rec.RunID, err))
 	}
-	word, good := "Finished", true
-	if err != nil || kept < p.Estimate.Tries {
-		word, good = "Failed", false
+	good := err == nil && kept == p.Estimate.Tries
+	if ferr == nil {
+		good = err == nil && found.AllRan
 	}
-	lines := append(x.ending(word, good, rec.RunID, tookWords(time.Since(began))),
+	word := "Finished"
+	if !good {
+		word = "Failed"
+	}
+	lines := x.ending(word, good, rec.RunID, tookWords(took))
+	if ferr == nil {
+		cols, _ := term.Size(x.in, os.Getenv)
+		lines = append(append(lines, ""), findingsLines(summaryFrame(out, false), cols, found)...)
+	}
+	lines = append(lines,
 		summary.Render(summary.Model{Run: summary.Run{Command: "abcd experiment report " + rec.RunID}}, summaryFrame(out, false))[1:]...)
 	if werr := ask.WriteLines(out, lines...); werr != nil {
 		return werr
+	}
+	if err == nil && ferr != nil {
+		err = fmt.Errorf("the run ended, and what it found could not be read: %w", ferr)
 	}
 	if err != nil {
 		return experimentFault("abcd experiment", err)

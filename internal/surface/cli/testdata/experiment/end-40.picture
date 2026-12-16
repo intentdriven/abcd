@@ -14,5 +14,13 @@
   «green»✓ «bold»Finished  «plain»mx-261216120000-0000
               «grey»took 1 min
 
+  vendor/model   «green»2/2
+    «grey»(median 1 min · no
+    «grey»defect found in 2)
+  vendor/other   «green»2/2
+    «grey»(median 1 min · no
+    «grey»defect found in 2)
+  «grey»too few tries to rank the builders
+
   «bold»Run «cyan»abcd experiment report mx-26121612
 «cyan»0000-0000

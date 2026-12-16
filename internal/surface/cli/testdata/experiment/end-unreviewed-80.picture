@@ -14,4 +14,9 @@
   «green»✓ «bold»Finished  «plain»mx-261216120000-0000
               «grey»took 1 min
 
+  vendor/model   «green»1/1   «grey»(median 1 min)
+  vendor/other   «green»1/1   «grey»(median 1 min)
+  «grey»no reviews: no reviewer can run here
+  «grey»too few tries to rank the builders
+
   «bold»Run «cyan»abcd experiment report mx-261216120000-0000

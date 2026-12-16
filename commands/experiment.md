@@ -73,10 +73,18 @@ A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.
 
 The run then needs nothing more typed, and waits for the last review as it does for
-the last try. It ends with the run's id, the time taken and the line that reads it
-back. `Failed` there means that at least one try never ran, or that the run broke
-off; a try that ran and did not pass is a result, not a failure. Ctrl-C while it
-runs stops every runner and keeps the finished tries.
+the last try. It ends with the run's id, the time taken, a row for each model that
+built, and the line that reads the run back. `Failed` there means that at least one
+try never ran, or that the run broke off; a try that ran and did not pass is a
+result, not a failure. Ctrl-C while it runs stops every runner and keeps the
+finished tries, and draws no rows.
+
+A row says
+how many tries passed of those that counted, the median minutes a try took, in how
+many of those the reviewer read it found no defect, and how many edited an existing
+test, did not run, were set aside or were not reviewed, with the reason for each
+under it. Below the rows it says where there were too few tries to rank the models
+and where the spending cap was reached.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other

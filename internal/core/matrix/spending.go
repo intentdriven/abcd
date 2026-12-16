@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -310,7 +311,7 @@ func (b *spendBudget) take(what string, pin CellPin) (*spender, <-chan struct{},
 			return nil, b.settled, nil
 		}
 		b.reached = true
-		return nil, nil, fmt.Errorf("the spending cap's remainder is %.2f %s, with %.2f spent and %.2f held for the copies in flight, which does not cover a copy of cell %s (%.2f declared), so it waits",
+		return nil, nil, fmt.Errorf(capTooLittle+"%.2f %s, with %.2f spent and %.2f held for the copies in flight, which does not cover a copy of cell %s (%.2f declared), so it waits",
 			max(0, left), b.cap.Unit, b.spent, b.committed(true)-b.spent, pin.Cell, s.held)
 	}
 	if s.atEnd {
@@ -364,7 +365,7 @@ func (s *spender) meter(ctx context.Context) (context.Context, *runner.SpendMete
 		s.stop(s.over)
 	case s.atEnd && m.Budget <= 0:
 		s.b.reached = true
-		s.stop("its earlier tries spent all it was handed of the run's spending cap")
+		s.stop(capHanded)
 	}
 	return ctx, m, func() { end(nil) }
 }
@@ -377,8 +378,20 @@ func (s *spender) stop(why string) {
 	}
 }
 
-// capReached is why a copy is ended once the cap is.
-const capReached = "the run's spending cap was reached while it ran"
+// capReached is why a copy is ended once the cap is, and the three beside it why
+// the cap keeps one from starting, or ends it, before that.
+const (
+	capReached   = "the run's spending cap was reached while it ran"
+	capTooLittle = "the spending cap's remainder is "
+	capHanded    = "its earlier tries spent all it was handed of the run's spending cap"
+	capHeld      = "what was left of the run's spending cap is held for a copy beside it whose harness reports its cost only at its end"
+)
+
+// byTheCap reports whether reason, a copy's or a reading's, is the run's own
+// spending cap, whatever was written round it.
+func byTheCap(reason string) bool {
+	return slices.ContainsFunc([]string{capReached, capTooLittle, capHanded, capHeld}, func(why string) bool { return strings.Contains(reason, why) })
+}
 
 // report counts what s's harness said of its cost, and ends whatever the cap no
 // longer covers.
@@ -423,7 +436,7 @@ func (s *spender) report(r runner.SpendReport) {
 	for f := range b.flying {
 		if !f.atEnd {
 			b.reached = true
-			f.stop("what was left of the run's spending cap is held for a copy beside it whose harness reports its cost only at its end")
+			f.stop(capHeld)
 		}
 	}
 }

@@ -411,6 +411,7 @@ var looks = map[vttest.Style]string{
 	{Dim: true, FG: 36}:     "grey cyan",
 	{Reverse: true}:         "reversed",
 	{Dim: true, Bold: true}: "bold grey",
+	{FG: 38}:                "orange",
 }
 
 // picture is the window as text a person can read and compare: each row with
@@ -453,23 +454,28 @@ func picture(t *testing.T, v *vttest.Terminal) string {
 // pictured holds the window to the picture stored under name.
 func (s *experimentSession) pictured(name string) {
 	s.t.Helper()
-	got := picture(s.t, s.screen())
+	holdPicture(s.t, name, picture(s.t, s.screen()))
+}
+
+// holdPicture holds got to the picture stored under name.
+func holdPicture(t *testing.T, name, got string) {
+	t.Helper()
 	p := filepath.Join("testdata", "experiment", name+".picture")
 	if *updatePictures {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			s.t.Fatal(err)
+			t.Fatal(err)
 		}
 		if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
-			s.t.Fatal(err)
+			t.Fatal(err)
 		}
 		return
 	}
 	want, err := os.ReadFile(p)
 	if err != nil && !os.IsNotExist(err) {
-		s.t.Fatal(err)
+		t.Fatal(err)
 	}
 	if got != string(want) {
-		s.t.Errorf("the screen %s shows\n%s\nwant\n%s", name, got, want)
+		t.Errorf("the screen %s shows\n%s\nwant\n%s", name, got, want)
 	}
 }
 

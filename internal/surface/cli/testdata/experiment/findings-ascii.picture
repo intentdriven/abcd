@@ -1,0 +1,13 @@
+  Ornith-1.0-35B       6/6   (median 52 min | no defect found in 5)
+  Qwen3.8-Flash-Next   2/4
+    (median 1 min | no defect found in 0 | 2 edited existing tests | 1 edited
+    a file the check rests on | 2 not run | 1 set aside | 2 not reviewed)
+    1 not run: the model gave no answer
+    1 set aside: it read another try's copy
+    edited: internal/core/one/one_test.go, Makefile
+    1 not reviewed: its reviewer gave no verdict
+    1 not reviewed: it changed nothing
+  Inkling-2-Mini       0/1   (median 12 min | 3 not run | 1 not reviewed)
+    3 not run: its server did not answer
+  the spending cap was reached: 1 try did not run and 1 was not reviewed
+  too few tries to rank the builders

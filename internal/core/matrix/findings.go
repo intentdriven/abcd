@@ -75,6 +75,16 @@ type TryNote struct {
 	Key    TrialKey `json:"key"`
 	Reason string   `json:"reason,omitempty"`
 	Files  []string `json:"files,omitempty"`
+	// EditedTest says one of Files is a test, and not only what the check rests
+	// on.
+	EditedTest bool `json:"edited_test,omitempty"`
+	// Capped says the reason is the run's own spending cap.
+	Capped bool `json:"capped,omitempty"`
+}
+
+// because is the note that key is noted for reason.
+func because(key TrialKey, reason string) TryNote {
+	return TryNote{Key: key, Reason: reason, Capped: byTheCap(reason)}
 }
 
 // ReadFindings is what run, in the lab labID of the repository at repoRoot,
@@ -142,15 +152,15 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 			}
 			switch {
 			case !t.Attempted():
-				row.NotRun = append(row.NotRun, TryNote{Key: t.Key, Reason: t.Reason})
+				row.NotRun = append(row.NotRun, because(t.Key, t.Reason))
 				continue
 			case !t.Passed() && !t.Failed():
-				row.SetAside = append(row.SetAside, TryNote{Key: t.Key, Reason: t.Reason})
+				row.SetAside = append(row.SetAside, because(t.Key, t.Reason))
 				continue
 			}
 			took = append(took, t.ModelTimeMS)
 			if files := editedFiles(t); len(files) > 0 {
-				row.Edited = append(row.Edited, TryNote{Key: t.Key, Files: files})
+				row.Edited = append(row.Edited, TryNote{Key: t.Key, Files: files, EditedTest: slices.ContainsFunc(files, isTestPath)})
 			}
 			if f.Reviewed {
 				row.review(reviews[t.Key.Task], t, last)
@@ -162,7 +172,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 			}
 			for _, r := range u.Repeats {
 				key := TrialKey{Task: u.Task, Cell: u.Cell, Repeat: r}
-				row.NotRun = append(row.NotRun, TryNote{Key: key, Reason: unmadeReason(u, key, last)})
+				row.NotRun = append(row.NotRun, because(key, unmadeReason(u, key, last)))
 			}
 		}
 		row.MedianMinutes = medianMinutes(took)
@@ -184,11 +194,11 @@ func (row *BuilderFindings) review(rv taskReviews, t TrialRecord, last LaunchRes
 	}
 	switch {
 	case t.changedNothing():
-		row.NothingToRead = append(row.NothingToRead, TryNote{Key: t.Key, Reason: "it changed nothing"})
+		row.NothingToRead = append(row.NothingToRead, because(t.Key, "it changed nothing"))
 	case t.Score == nil:
-		row.NothingToRead = append(row.NothingToRead, TryNote{Key: t.Key, Reason: t.Reason})
+		row.NothingToRead = append(row.NothingToRead, because(t.Key, t.Reason))
 	default:
-		row.Unread = append(row.Unread, TryNote{Key: t.Key, Reason: rv.unreadReason(t.Key, last)})
+		row.Unread = append(row.Unread, because(t.Key, rv.unreadReason(t.Key, last)))
 	}
 }
 

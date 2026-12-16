@@ -14,4 +14,8 @@
   ✓ Finished  mx-261216120000-0000
               took 1 min
 
+  vendor/model   2/2   (median 1 min · no defect found in 2)
+  vendor/other   2/2   (median 1 min · no defect found in 2)
+  too few tries to rank the builders
+
   Run abcd experiment report mx-261216120000-0000
