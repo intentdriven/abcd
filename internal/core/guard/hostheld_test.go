@@ -115,9 +115,15 @@ func TestHostHeldShapes(t *testing.T) {
 		// quotes (round 5).
 		{"a substitution in an expansion's default", `echo ${X:-$(rm -rf "$D")}`, heldDelete},
 		{"a quoted brace in an expansion's default, then a variable delete", `echo ${X:-"}"}; rm -rf "$D"`, heldDelete},
-		// Inside double quotes an apostrophe in a `${…}` is a literal
-		// character, not a quote (round 6).
-		{"an apostrophe in a double-quoted expansion's default, then a variable delete", `echo "${X:-it's}"; rm -rf "$D"`, heldDelete},
+		// Inside double quotes an apostrophe in a `${…}` or a `$((…))` is
+		// read one way by zsh and may be read another by bash, so the reading
+		// refuses it as unreadable rather than choose a shell's reading, and
+		// nothing it hides is read as clean (round 7).
+		{"an apostrophe in a double-quoted expansion's default, then a variable delete", `echo "${X:-it's}"; rm -rf "$D"`, heldUnreadable},
+		{"a quoted pair of apostrophes in a double-quoted expansion's default", `echo "${X:-'a'}"`, heldUnreadable},
+		{"an apostrophe in a double-quoted arithmetic expansion, then a variable delete", `echo "$(( 1 ' 2 ))"; rm -rf "$D"`, heldUnreadable},
+		{"a quoted pair of apostrophes in a double-quoted arithmetic expansion", `echo "$(( '1' + 2 ))"`, heldUnreadable},
+		{"an apostrophe in an expansion inside a double-quoted arithmetic expansion", `echo "$(( ${X:-it's} ))"`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -193,6 +199,11 @@ func TestHostHeldShapes(t *testing.T) {
 		"git grep -n -F '$${' -- internal/",
 		"x=$(tr a-z A-Z <<< \"hi\")",
 		"(( n = 1 << 2 )) && echo ok",
+		// Round 7: an apostrophe outside the expansion, or in a substitution,
+		// which opens quoting afresh, is read as it always was.
+		`echo "${HOME}/it's"`,
+		`echo "$(echo 'a')"`,
+		`echo "$(( 1 + 2 ))"`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

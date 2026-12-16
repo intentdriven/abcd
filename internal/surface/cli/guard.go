@@ -310,7 +310,9 @@ func newGuardHookCommand() *cobra.Command {
 			"body expands and is read too. A command the reading cannot finish is\n" +
 			"refused as unreadable: strings or substitutions nested more than two\n" +
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
-			"the reading's work budget, or a reading that fails. A reading the hook\n" +
+			"the reading's work budget, an apostrophe inside a double-quoted brace or\n" +
+			"arithmetic expansion, which shells do not all read alike, or a reading\n" +
+			"that fails. A reading the hook\n" +
 			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
 			"the guard could not finish reading the command in time; send it again,\n" +
 			"or split it into plain commands. In both cases an attended call keeps\n" +

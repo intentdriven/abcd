@@ -3098,7 +3098,9 @@ quoted delimiter makes a here-document's body data; an unquoted one's
 body expands and is read too. A command the reading cannot finish is
 refused as unreadable: strings or substitutions nested more than two
 levels deep, text longer than 64 KiB (not read at all), text that spends
-the reading's work budget, or a reading that fails. A reading the hook
+the reading's work budget, an apostrophe inside a double-quoted brace or
+arithmetic expansion, which shells do not all read alike, or a reading
+that fails. A reading the hook
 gives up on after its 2 s deadline is refused with a reason of its own:
 the guard could not finish reading the command in time; send it again,
 or split it into plain commands. In both cases an attended call keeps

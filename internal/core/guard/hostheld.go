@@ -45,7 +45,10 @@ import (
 //   - a command this reading cannot finish: strings or substitutions nested
 //     more than maxHeldDepth (two) levels deep, text longer than heldMaxText
 //     (64 KiB), which is not read at all, text that spends the reading's work
-//     budget (heldBudget) before it is read, or a reading that fails. A
+//     budget (heldBudget) before it is read, an apostrophe inside a
+//     double-quoted `${…}` or `$((…))`, which zsh reads as a character and
+//     bash may read as a quote, so the reading does not choose, or a reading
+//     that fails. A
 //     reading the hook stops waiting on at its deadline is refused too, with
 //     a sentence of its own (HostHeldOverrun).
 //
@@ -122,7 +125,8 @@ var hostHeldShapes = map[string]hostHeldShape{
 			"and run the steps as separate plain commands"},
 	heldUnreadable: {heldUnreadable,
 		"text the guard could not read to the end: strings or substitutions nested more than two levels deep, " +
-			"text longer than 64 KiB, text that spends the reading's work budget, or a reading that failed; " +
+			"text longer than 64 KiB, text that spends the reading's work budget, " +
+			"an apostrophe inside a double-quoted `${…}` or `$((…))`, which shells do not all read alike, or a reading that failed; " +
 			"the host cannot read such text with certainty either",
 		"run the steps as separate plain commands, each one flat, or write them to a script file with the editor tool " +
 			"and run it with `bash <file>`"},
@@ -462,6 +466,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 				k++
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
 				s := bt.subst(k)
+				r.unsure(s.unsure)
 				res.docParen = res.docParen || s.docParen
 				r.spend(len(s.substs))
 				res.substs = append(res.substs, s.substs...)
@@ -510,6 +515,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// quotes.
 	substitution := func(i int, dq bool) int {
 		s := t.substIn(i, dq)
+		r.unsure(s.unsure)
 		res.docParen = res.docParen || s.docParen
 		raw.WriteString(text[i:s.end])
 		val.WriteString(text[i:s.end])
@@ -627,6 +633,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			// subshell, read by the case below.
 			endWord()
 			a := t.arith(i)
+			r.unsure(a.unsure)
 			end := a.end
 			res.docParen = res.docParen || a.docParen
 			raw.WriteString(text[i:end])
@@ -746,40 +753,55 @@ type heldText struct {
 	r      *heldRead
 	text   string
 	substs map[heldSubstAt]heldSubstRead
-	ariths map[int]heldArithRead
+	ariths map[heldSubstAt]heldArithRead
 	// nest is how deep the readers are inside one another now.
 	nest int
 }
 
-// heldSubstAt is where a substitution opens and whether it stands inside
-// double quotes, which change how a `${…}` reads an apostrophe.
+// heldSubstAt is where a substitution or a `((` opens and whether it stands
+// inside double quotes, which change how a `${…}` or a `$((…))` reads an
+// apostrophe.
 type heldSubstAt struct {
 	i  int
 	dq bool
 }
 
 func newHeldText(r *heldRead, text string) *heldText {
-	return &heldText{r: r, text: text, substs: map[heldSubstAt]heldSubstRead{}, ariths: map[int]heldArithRead{}}
+	return &heldText{r: r, text: text, substs: map[heldSubstAt]heldSubstRead{}, ariths: map[heldSubstAt]heldArithRead{}}
 }
 
 // heldSubstRead is a substitution or expansion read: the index just past it;
 // the texts it runs (its own for a `$(…)`, a backtick or a process
-// substitution, those inside it for an arithmetic or a `${…}` expansion); and
-// whether a here-document delimiter line in it goes on to a `)`.
+// substitution, those inside it for an arithmetic or a `${…}` expansion);
+// whether a here-document delimiter line in it goes on to a `)`; and unsure,
+// whether it holds an apostrophe inside a double-quoted `${…}` or `$((…))`,
+// which zsh reads as a character and bash may read as a quote. The reader
+// that started the reading stops it there as unreadable (heldRead.unsure), rather
+// than choose a shell's reading.
 type heldSubstRead struct {
 	end      int
 	substs   []string
 	docParen bool
+	unsure   bool
 }
 
 // heldArithRead is a `((` read: the index just past the close of its first
 // `(`, the texts of the substitutions in it, whether it is arithmetic, and
-// docParen as for heldSubstRead.
+// docParen and unsure as for heldSubstRead.
 type heldArithRead struct {
 	end      int
 	substs   []string
 	arith    bool
 	docParen bool
+	unsure   bool
+}
+
+// unsure stops the reading as unreadable when u: the text holds an
+// apostrophe whose reading depends on the shell.
+func (r *heldRead) unsure(u bool) {
+	if u {
+		r.stop()
+	}
 }
 
 // subst is the substitution or expansion that opens at text[i], outside
@@ -805,9 +827,14 @@ func (t *heldText) substIn(i int, dq bool) heldSubstRead {
 	return s
 }
 
-// arith is the `((` at text[k], read once, and bounded as subst is.
-func (t *heldText) arith(k int) heldArithRead {
-	if a, ok := t.ariths[k]; ok {
+// arith is the `((` at text[k], outside double quotes, read once.
+func (t *heldText) arith(k int) heldArithRead { return t.arithIn(k, false) }
+
+// arithIn is the `((` at text[k], inside double quotes when dq (the inner
+// pair of a `"$((…))"`), read once, and bounded as substIn is.
+func (t *heldText) arithIn(k int, dq bool) heldArithRead {
+	at := heldSubstAt{k, dq}
+	if a, ok := t.ariths[at]; ok {
 		return a
 	}
 	if t.nest >= heldMaxNest {
@@ -815,9 +842,9 @@ func (t *heldText) arith(k int) heldArithRead {
 		return heldArithRead{end: len(t.text)}
 	}
 	t.nest++
-	a := t.readArith(k)
+	a := t.readArith(k, dq)
 	t.nest--
-	t.ariths[k] = a
+	t.ariths[at] = a
 	return a
 }
 
@@ -825,9 +852,11 @@ func (t *heldText) arith(k int) heldArithRead {
 // `$((`, `${`, a backtick, `<(`, `>(`). One that never closes runs to the
 // end of the text. A substitution inside a `$(…)` is passed over whole, read
 // once by subst; an arithmetic expansion ends where readArith ends it. dq is
-// whether it stands inside double quotes: there a `${…}`'s apostrophe is a
-// character, never a quote (`"${X:-it's}"`), while a `$(…)` opens quoting
-// afresh.
+// whether it stands inside double quotes: there zsh reads a `${…}`'s
+// apostrophe as a character (`"${X:-it's}"`) and bash may read it as a quote,
+// so one there makes the reading unsure, and it goes on as zsh's; a `$(…)`
+// opens quoting afresh. The context reaches a `$((…))` and every `${…}` in
+// either.
 func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 	text, r := t.text, t.r
 	if text[i] == '`' {
@@ -847,16 +876,21 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 	runs := open == '('
 	// literalApostrophe: a `${…}` inside double quotes, and any `${…}` in it.
 	literalApostrophe := dq && !runs
+	var s heldSubstRead
 	if runs && i+2 < len(text) && text[i+2] == '(' {
 		// `$((` is arithmetic when it closes with `))`; otherwise it is a
-		// substitution whose command opens with a subshell.
-		if a := t.arith(i + 1); a.arith {
-			return heldSubstRead{end: a.end, substs: a.substs, docParen: a.docParen}
+		// substitution whose command opens with a subshell, read again below.
+		// An apostrophe the arithmetic reading met inside double quotes leaves
+		// it unsure either way: which one it is depends on that apostrophe.
+		a := t.arithIn(i+1, dq)
+		if a.arith {
+			return heldSubstRead{end: a.end, substs: a.substs, docParen: a.docParen, unsure: a.unsure}
 		}
+		s.unsure = a.unsure
 	}
-	var s heldSubstRead
 	keep := func(n heldSubstRead) {
 		s.docParen = s.docParen || n.docParen
+		s.unsure = s.unsure || n.unsure
 		if !runs {
 			r.spend(len(n.substs))
 			s.substs = append(s.substs, n.substs...)
@@ -898,6 +932,7 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			// opens no here-document.
 			if a := t.arith(j); a.arith {
 				s.docParen = s.docParen || a.docParen
+				s.unsure = s.unsure || a.unsure
 				j = a.end - 1
 				continue
 			}
@@ -909,7 +944,10 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			d, next := heldDocDelimAt(text, j)
 			docs = append(docs, d)
 			j = next - 1
-		case c == '\'' && !literalApostrophe:
+		case c == '\'' && literalApostrophe:
+			// zsh's reading, a character; bash may read a quote.
+			s.unsure = true
+		case c == '\'':
 			// A quoted string inside `$(…)` or `${…}` may hold a `)` or a
 			// `}` that closes nothing.
 			if k := strings.IndexByte(text[j+1:], '\''); k >= 0 {
@@ -963,8 +1001,11 @@ func (t *heldText) dquote(j int, each func(heldSubstRead)) int {
 // They are arithmetic only when the second `(` closes on the byte before the
 // first's close (`(( … ))`); anything else, `((rm x); true)`, is a subshell
 // inside a subshell. A substitution in them, double-quoted or not, is passed
-// over whole and recorded, since arithmetic runs it.
-func (t *heldText) readArith(k int) heldArithRead {
+// over whole and recorded, since arithmetic runs it. dq is whether they stand
+// inside double quotes (`"$((…))"`): there an apostrophe, in them or in a
+// `${…}` in them, is read as a character and makes the reading unsure, as it
+// does in readSubst.
+func (t *heldText) readArith(k int, dq bool) heldArithRead {
 	text, r := t.text, t.r
 	var a heldArithRead
 	record := func(n heldSubstRead) {
@@ -973,6 +1014,7 @@ func (t *heldText) readArith(k int) heldArithRead {
 		r.spend(len(n.substs))
 		a.substs = append(a.substs, n.substs...)
 		a.docParen = a.docParen || n.docParen
+		a.unsure = a.unsure || n.unsure
 	}
 	var stack []int
 	second := -1
@@ -980,6 +1022,8 @@ func (t *heldText) readArith(k int) heldArithRead {
 		switch c := text[j]; {
 		case c == '\\':
 			j++
+		case c == '\'' && dq:
+			a.unsure = true
 		case c == '\'':
 			q := strings.IndexByte(text[j+1:], '\'')
 			if q < 0 {
@@ -991,7 +1035,7 @@ func (t *heldText) readArith(k int) heldArithRead {
 		case c == '"':
 			j = t.dquote(j, record)
 		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
-			n := t.subst(j)
+			n := t.substIn(j, dq)
 			record(n)
 			j = n.end - 1
 		case c == '(':
