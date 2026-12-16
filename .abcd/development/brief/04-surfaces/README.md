@@ -333,7 +333,10 @@ the default branch, a detached HEAD or uncommitted work and pushes nothing. Bare
 branch reaches, so in a checkout with no release tag it refuses, naming where
 the person can say the range starts, and lists nothing. Bare `abcd start` is the
 start itself, so it acts rather than renders; anywhere but a person's terminal it
-refuses and writes nothing. Bare `abcd ahoy remote` lists its sub-verbs,
+refuses and writes nothing. Bare `abcd experiment` is the start of a model
+comparison, so it acts rather than renders; anywhere but a person's terminal it
+refuses and writes nothing, and a finished comparison renders through its report.
+Bare `abcd ahoy remote` lists its sub-verbs,
 because its report is `abcd ahoy --remote`. Bare `abcd report` opens the editor on a
 terminal and refuses anywhere else, because it files a report rather than
 rendering one, and bare `abcd statusline` renders abcd's row only in a managed
