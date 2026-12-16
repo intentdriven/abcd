@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/core/needs"
 	"github.com/intentdriven/abcd/internal/core/update"
+	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 )
@@ -277,15 +281,55 @@ func TestTheEndOfInputAtAConfirmIsANo(t *testing.T) {
 	}
 }
 
-// TestALetterAndEnterAgreeToNothing: at every approval drawn as a list, each
-// letter typed and then ENTER takes the answer the list started on.
+// TestTheCommitChecksLineNamesEveryHook: asked on a line, where there is no ?
+// to type, the commit-checks question follows the whole list of hooks, at a
+// terminal and off one; no other question has that list.
+func TestTheCommitChecksLineNamesEveryHook(t *testing.T) {
+	repo := gittest.NewRepo(t).Root()
+	hooks := []string{"pre-commit", "prepare-commit-msg", "commit-msg", "pre-merge-commit", "pre-push", "post-checkout"}
+	for _, name := range hooks {
+		file := filepath.Join(repo, ".githooks", name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tty := range []bool{true, false} {
+		var w bytes.Buffer
+		p := &stdinPrompter{r: ask.NewLines(strings.NewReader("n\n\n")), w: &w, tty: tty, cwd: repo}
+		p.Confirm(commitChecksText)
+		list, _, asked := strings.Cut(w.String(), "Run the commit checks")
+		if !asked || !strings.Contains(list, hooksInFullHeading) {
+			t.Fatalf("at a terminal %v, the list is not above the question:\n%s", tty, w.String())
+		}
+		for _, name := range hooks {
+			if !strings.Contains(list, "  - "+name+"\n") {
+				t.Errorf("at a terminal %v, the list lacks %s:\n%s", tty, name, list)
+			}
+		}
+		w.Reset()
+		p.Confirm("Make the change?")
+		if strings.Contains(w.String(), hooksInFullHeading) {
+			t.Errorf("another question has the hooks' list:\n%s", w.String())
+		}
+	}
+}
+
+// commitChecksText is the commit-checks question as the prompters are given it.
+const commitChecksText = "A yes lets git run these hooks.\nRun the commit checks that come from this repository: set core.hooksPath to .githooks in .git/config?"
+
+// TestALetterAndEnterAgreeToNothing: at every approval drawn as a list, a
+// letter typed and then ENTER takes the answer the list started on. Three
+// letters stand for the rest, which package ask's own test of the list covers:
+// the one that opens yes, the one that opens no and one that opens neither.
 func TestALetterAndEnterAgreeToNothing(t *testing.T) {
-	const text = "A yes lets git run these hooks.\nRun the commit checks that come from this repository: set core.hooksPath to .githooks in .git/config?"
-	if id := ahoy.SetupConfirmQuestion(1, text).ID; id != ahoy.HooksArmGapID {
+	if id := ahoy.SetupConfirmQuestion(1, commitChecksText).ID; id != ahoy.HooksArmGapID {
 		t.Fatalf("the commit-checks question is read as %q", id)
 	}
 	commitChecks := func(_ *testing.T, tty *ptytest.Pty) bool {
-		return newPrompter(ttyCommand(tty, true)).Confirm(text)
+		return newPrompter(ttyCommand(tty, true)).Confirm(commitChecksText)
 	}
 	sites := []confirmSite{{name: "commit checks, drawn", prompt: "3. Decide later", ask: commitChecks}}
 	for _, s := range confirmSites() {
@@ -298,7 +342,7 @@ func TestALetterAndEnterAgreeToNothing(t *testing.T) {
 	}
 	for _, s := range sites {
 		t.Run(s.name, func(t *testing.T) {
-			for letter := 'a'; letter <= 'z'; letter++ {
+			for _, letter := range "ync" {
 				tty, got := putConfirm(t, s, "")
 				typeRead(t, tty, string(letter))
 				stillAsking(t, tty, got, string(letter))

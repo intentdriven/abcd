@@ -63,7 +63,11 @@ func approval() question.Question {
 // approval unless its caller says it is a plain choice: a letter leaves the
 // list whole and its cursor where it was, with a note, whatever is typed.
 func TestLettersMoveNothingAtAnApproval(t *testing.T) {
-	for _, text := range []string{"y", "n", "Yes, make the change", "Decide"} {
+	texts := []string{"Yes, make the change", "Decide"}
+	for letter := 'a'; letter <= 'z'; letter++ {
+		texts = append(texts, string(letter))
+	}
+	for _, text := range texts {
 		p := NewPicker(question.Ask{Questions: []question.Question{approval()}})
 		typeText(p, text)
 		_, live := p.Lines(Frame{Width: 80})
@@ -80,6 +84,50 @@ func TestLettersMoveNothingAtAnApproval(t *testing.T) {
 	typeText(p, "y")
 	if len(p.Shown()) != 1 {
 		t.Errorf("a plain choice is not narrowed by typing: %v", p.Shown())
+	}
+}
+
+// TestANumberMovesTheHighlightAtAnApproval: the number typed and the entry
+// highlighted are one answer, the one ENTER takes: a digit moves the highlight
+// to its answer; a number no answer has, or one taken back, returns it to where
+// the list opened; and an arrow key moves on from it and drops the number.
+func TestANumberMovesTheHighlightAtAnApproval(t *testing.T) {
+	digit := func(r rune) Key { return Key{Kind: KeyRune, Rune: r} }
+	for _, c := range []struct {
+		name    string
+		keys    []Key
+		current int
+		line    string // the number line, "" for none
+		answer  string // what ENTER then takes, "" for none
+	}{
+		{"a digit", []Key{digit('1')}, 0, "number: 1", "yes"},
+		{"the last", []Key{digit('3')}, 2, "number: 3", "later"},
+		{"none has it", []Key{digit('9')}, 1, "number: 9", ""},
+		{"two digits", []Key{digit('1'), digit('2')}, 1, "number: 12", ""},
+		{"a digit taken back", []Key{digit('1'), digit('2'), {Kind: KeyBackspace}}, 0, "number: 1", "yes"},
+		{"all taken back", []Key{digit('1'), {Kind: KeyBackspace}}, 1, "", "no"},
+		{"cleared", []Key{digit('1'), {Kind: KeyEscape}}, 1, "", "no"},
+		{"then a letter", []Key{digit('1'), digit('n')}, 0, "number: 1", "yes"},
+		{"then an arrow", []Key{digit('1'), {Kind: KeyDown}}, 1, "", "no"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := NewPicker(question.Ask{Questions: []question.Question{approval()}})
+			for _, k := range c.keys {
+				p.Apply(k)
+			}
+			_, live := p.Lines(Frame{Width: 80})
+			shown := strings.Join(live, "\n")
+			if p.Current() != c.current || strings.Contains(shown, "number: ") != (c.line != "") || !strings.Contains(shown, c.line) {
+				t.Errorf("current %d, want %d with the line %q:\n%s", p.Current(), c.current, c.line, shown)
+			}
+			got := ""
+			if press(p, KeyEnter) == Done {
+				got = p.Answers()[0].Value
+			}
+			if got != c.answer {
+				t.Errorf("ENTER answered %q, want %q", got, c.answer)
+			}
+		})
 	}
 }
 

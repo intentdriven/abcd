@@ -82,8 +82,10 @@ const minWindow = 5
 // chooses the current entry, except that on a question with a typed part,
 // Enter on text no answer matches answers with the text. An approval (a few
 // options, question.Question.Choice not set) has no narrowing: a letter moves
-// nothing and a note says so, and the current entry changes only by the keys
-// that move it. Left, Right and Tab
+// nothing and a note says so. A number typed there moves the highlight to its
+// entry, so the number and the highlight are one answer; one no entry has, or
+// one cleared, returns it to where the list opened, and a key that moves the
+// highlight drops the number. Left, Right and Tab
 // move between the parts of a
 // tabbed Ask, and the Ask is done when every part is answered. Later is never
 // narrowed away: when nothing matches, it is the current entry.
@@ -120,6 +122,8 @@ type part struct {
 	takesTyped bool
 	// approval is a question whose letters do nothing (paceOf's oneKey).
 	approval bool
+	// start is the entry the list opened on.
+	start int
 }
 
 // lettersNote is what an approval says of a letter typed at it.
@@ -138,7 +142,8 @@ func NewPicker(a question.Ask) *Picker {
 		all = all[:len(all)-1]
 		pt := &part{all: all, chosen: -1, takesTyped: q.Typed != "", approval: paceOf(q) == oneKey}
 		pt.shown = span(len(all))
-		pt.cur = defaultEntry(a.Questions[i])
+		pt.start = defaultEntry(a.Questions[i])
+		pt.cur = pt.start
 		pt.scroll(p.window)
 		p.parts = append(p.parts, pt)
 	}
@@ -204,6 +209,12 @@ func (p *Picker) Apply(k Key) Outcome {
 	pt := p.cur()
 	pt.note = ""
 	switch k.Kind {
+	case KeyUp, KeyDown, KeyPageUp, KeyPageDown, KeyHome, KeyEnd:
+		if pt.approval {
+			pt.typed = ""
+		}
+	}
+	switch k.Kind {
 	case KeyInterrupt:
 		return Interrupted
 	case KeySuspend:
@@ -258,8 +269,8 @@ func (p *Picker) Apply(k Key) Outcome {
 func (p *Picker) enter(pt *part) Outcome {
 	choice := pt.current()
 	if isNumber(pt.typed) {
-		n, err := strconv.Atoi(pt.typed)
-		if err != nil || n < 1 || n > len(pt.all)+1 {
+		n, ok := pt.number()
+		if !ok {
 			pt.note = fmt.Sprintf("there is no number %s; the numbers run 1 to %d", pt.typed, len(pt.all)+1)
 			return Pending
 		}
@@ -304,6 +315,12 @@ func (p *Picker) Answers() []Answer {
 	return out
 }
 
+// number is the number typed, where an entry has it.
+func (pt *part) number() (n int, ok bool) {
+	n, err := strconv.Atoi(pt.typed)
+	return n, isNumber(pt.typed) && err == nil && n >= 1 && n <= len(pt.all)+1
+}
+
 // current is the current entry as an index into all; len(all) is Later.
 func (pt *part) current() int {
 	if pt.cur >= len(pt.shown) {
@@ -314,8 +331,17 @@ func (pt *part) current() int {
 
 // refilter recomputes what the typed text keeps. Narrowing makes the first
 // match current; widening, clearing and a number keep the current entry where
-// it is still kept.
+// it is still kept. At an approval nothing narrows: a number some entry has
+// makes that entry current, and no such number the one the list opened on.
 func (pt *part) refilter(narrowing bool) {
+	if pt.approval {
+		pt.cur = pt.start
+		if n, ok := pt.number(); ok {
+			pt.cur = n - 1
+		}
+		pt.note = ""
+		return
+	}
 	prev := pt.current()
 	filter := pt.typed
 	if isNumber(filter) {

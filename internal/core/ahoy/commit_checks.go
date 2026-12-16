@@ -206,12 +206,18 @@ const armHooksNamed, ownHooksNamed = 3, 1
 // hooks they are in the question itself.
 func armHooksQuestion(cwd string) string {
 	theirs, others := hooksIn(filepath.Join(hooksTop(cwd), guardHooksDirRelPath))
-	text := "A yes lets git run these hooks, and any later change to them: " + named(theirs, armHooksNamed)
+	return armHooksText(theirs, others, ownGitHooks(cwd))
+}
+
+// armHooksText is the question over the hooks a yes runs, the count of other
+// programs beside them, and the hooks it skips.
+func armHooksText(theirs []string, others int, own []string) string {
+	text := "A yes lets git run the hooks in " + guardHooksDirRelPath + ", any added or changed later too: " + named(theirs, armHooksNamed)
 	if others > 0 {
 		text += ", beside " + countOf(others, "other program")
 	}
-	text += ". Git then skips .git/hooks"
-	if own := ownGitHooks(cwd); len(own) > 0 {
+	text += ". It then skips .git/hooks"
+	if len(own) > 0 {
 		text += " (" + named(own, ownHooksNamed) + ")"
 	}
 	return text + "; `git config --local --unset core.hooksPath` undoes it.\n" + armHooksAsk
@@ -282,16 +288,19 @@ func ownGitHooks(cwd string) []string {
 	return names
 }
 
-// gitHooks are the hooks git documents (githooks(5)), those a person's own
-// commit, push, merge and checkout run first. git starts a file in its hooks
-// folder by one of these names and no other.
+// gitHooks are the hooks git documents (githooks(5)), in the order the question
+// names them: those that run outside a commit or a push first (a checkout, a
+// merge or pull, a change of a ref or the index, then the rest), since a person
+// asked about commit checks expects the others, and last those a commit or a
+// push runs. git starts a file in its hooks folder by one of these names and no
+// other.
 var gitHooks = []string{
-	"pre-commit", "commit-msg", "pre-push", "post-checkout", "post-merge", "post-commit",
-	"prepare-commit-msg", "pre-merge-commit", "pre-rebase", "post-rewrite", "post-index-change",
-	"reference-transaction", "pre-auto-gc", "applypatch-msg", "pre-applypatch", "post-applypatch",
-	"fsmonitor-watchman", "sendemail-validate", "push-to-checkout", "pre-receive", "update",
-	"proc-receive", "post-receive", "post-update", "p4-changelist", "p4-prepare-changelist",
-	"p4-post-changelist", "p4-pre-submit",
+	"post-checkout", "post-merge", "reference-transaction", "post-index-change",
+	"post-rewrite", "pre-rebase", "pre-auto-gc", "fsmonitor-watchman",
+	"applypatch-msg", "pre-applypatch", "post-applypatch", "sendemail-validate",
+	"push-to-checkout", "pre-receive", "update", "proc-receive", "post-receive", "post-update",
+	"p4-changelist", "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit",
+	"pre-commit", "commit-msg", "pre-push", "pre-merge-commit", "prepare-commit-msg", "post-commit",
 }
 
 // hooksIn is which of gitHooks dir holds as a file git would run, in that

@@ -416,8 +416,10 @@ target's `.abcd/.work.local/scratch/` (create the directory via
      hooks path is set at any scope, `abcd ahoy install` run at a terminal asks
      this as its own question (the `banlist.hooks_unarmed` gap), naming
      `core.hooksPath` and the clone's `.git/config`, saying that the checks come
-     from this repository and naming the hooks git would run there: the first three, the
-     rest and the folder's other programs counted, and all of them listed on `?`; it sets it on a yes and reads
+     from this repository and naming the hooks git would run there, now or added later: three of them, those
+     that run outside a commit or a push first, the rest and the folder's other
+     programs counted. All of them are listed on `?`, or above the question where it
+     is asked on a line. It sets it on a yes and reads
      it back; off a terminal, under `--yes` or on a no, the report lists the
      command, and the install is `partial`, never `clean`, until git runs the
      hooks:
@@ -787,7 +789,7 @@ material on its one line too. A question that approves a change starts on no,
 the plan screen on cancel and the question that removes a tool's file on
 decide later, so Enter alone approves nothing; no text marks the start. At
 these questions letters do nothing but draw a note, and the answer is chosen
-with the arrow keys or by its number. Each
+with the arrow keys or by its number, which moves the highlight to it. Each
 question is answered only by what is typed once it is on screen: keys typed
 before it are dropped, and several keys that arrive together, as a paste's do,
 answer none of these, with a note saying they were not used. Where an answer is typed on a line, the end of input is

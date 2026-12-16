@@ -5826,7 +5826,10 @@ func (p *stdinPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 	}
 }
 
+// Confirm asks question on a line. It offers no ?, so what the drawn question
+// lists behind one, the commit-checks question's hooks, is written above it.
 func (p *stdinPrompter) Confirm(question string) bool {
+	writeInFull(p.w, hooksInFullHeading, ahoy.ArmHooksInFull(ahoy.SetupConfirmQuestion(0, question).ID, p.cwd))
 	line, _ := p.r.Ask(p.w, question+" [y/N] ")
 	p.echo(strings.ToLower(line))
 	return ask.Yes(line)

@@ -1280,15 +1280,18 @@ anything, in this order:
    (`ask.ErrExplain`). The answers file setup writes keeps the whole question.
    The commit-checks question says in its own line that the checks come from
    this repository, and keeps its material on that form: the hooks git would
-   run, read from the top of the working tree by the names git documents, the
-   first three named and the rest counted, with the folder's other programs
-   counted and never named, so it fits its rows whatever the folder holds; `?`
-   lists every hook. An approval's list starts on no, the plan's on cancel and a
+   run, now or added later, read from the top of the working tree by the names
+   git documents, three named and the rest counted, those that run outside a
+   commit or a push (a checkout, a merge, a change of a ref or the index) named
+   first, with the folder's other programs counted and never named, so it fits
+   its rows whatever the folder holds. `?` lists every hook; asked on a line,
+   where there is no `?`, the same list is written above the question. An approval's list starts on no, the plan's on cancel and a
    file's retirement on decide later (`question.Question.Default`), so Enter
    alone approves nothing. Every drawn question of a few options is read as an
    approval unless its builder names it a plain choice
    (`question.Question.Choice`): at an approval letters narrow nothing and draw
-   a note, and the cursor moves only by the keys that move it.
+   a note, and the highlight moves only by the keys that move it or to the
+   answer whose number is typed, so what ENTER takes is always the one shown.
 
    Every confirm at a terminal, here and at the other verbs, is asked through
    `internal/surface/cli/ask`: the drawn list, `ask.Lines` for an answer typed
@@ -1302,7 +1305,8 @@ anything, in this order:
    into, hold back ENTER alone. No caller switches this on. A piped stream is read as it comes, a
    line an answer. `TestEveryTerminalReadIsListed` names each function under
    `internal/` and `cmd/` that asks a yes or no, reads the terminal itself or
-   calls one that does, and each question named a plain choice, and `confirmSites` puts each
+   calls one that does, each in the front door that hands its input to another
+   package, and each question named a plain choice, and `confirmSites` puts each
    confirm on a pseudo-terminal.
 6. **The report** (`setup_report.go`): done, one line per change with where;
    needs you, a numbered checklist of exact steps, each with why; next, one

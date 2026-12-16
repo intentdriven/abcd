@@ -89,7 +89,7 @@ func TestTheCommitChecksQuestionNamesWhatItRuns(t *testing.T) {
 	}
 	for _, form := range commitChecksForms(t, repo) {
 		text := form.Material[0].Text
-		if want := "change to them: pre-commit, post-checkout, beside 3 other programs"; !strings.Contains(text, want) {
+		if want := "added or changed later too: post-checkout, pre-commit, beside 3 other programs"; !strings.Contains(text, want) {
 			t.Errorf("the question lacks %q:\n%s", want, text)
 		}
 		for _, not := range []string{"\x1b", "\n", "helper.sh", "post-merge", "folder/", "Nothing here"} {
@@ -101,21 +101,30 @@ func TestTheCommitChecksQuestionNamesWhatItRuns(t *testing.T) {
 }
 
 // TestTheCommitChecksQuestionFitsWhateverTheFolderHolds: with every hook git
-// has in both folders, or only those with the longest names, and thousands of
-// other files with long names beside them, the question stays within the rows
-// of the smallest limit, and every hook is in the list behind it.
+// has in both folders, only those with the longest names, or those whose names
+// wrap onto the most lines, and other files with long names beside them,
+// the question stays within the rows of the smallest limit, and every hook is
+// in the list behind it.
 func TestTheCommitChecksQuestionFitsWhateverTheFolderHolds(t *testing.T) {
 	longest := slices.Clone(gitHooks)
 	slices.SortStableFunc(longest, func(a, b string) int { return len(b) - len(a) })
-	var others []string
-	for i := range 3000 {
-		others = append(others, fmt.Sprintf("%04d-%s", i, strings.Repeat("n", 200)))
-	}
-	for name, hooks := range map[string][]string{"every hook": gitHooks, "the longest names": longest[:armHooksNamed+1]} {
-		t.Run(name, func(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		theirs, own []string
+		others      int
+	}{
+		{"every hook", gitHooks, gitHooks, 3000},
+		{"the longest names", longest[:4], longest[:4], 3000},
+		{"the most lines", []string{"prepare-commit-msg", "pre-merge-commit", "reference-transaction", "pre-auto-gc"}, []string{"reference-transaction"}, 100},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			repo := gittest.NewRepo(t).Root()
-			hooksFolder(t, repo, append(slices.Clone(hooks), others...))
-			for _, name := range hooks {
+			var others []string
+			for i := range c.others {
+				others = append(others, fmt.Sprintf("%04d-%s", i, strings.Repeat("n", 200)))
+			}
+			hooksFolder(t, repo, append(slices.Clone(c.theirs), others...))
+			for _, name := range c.own {
 				if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", name), []byte("#!/bin/sh\n"), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -126,20 +135,67 @@ func TestTheCommitChecksQuestionFitsWhateverTheFolderHolds(t *testing.T) {
 						t.Errorf("%s", f)
 					}
 				}
-				text := form.Material[0].Text
-				if !strings.Contains(text, fmt.Sprintf("and %d more, beside 3000 other programs", len(hooks)-armHooksNamed)) ||
-					!strings.Contains(text, fmt.Sprintf("and %d more)", len(hooks)-ownHooksNamed)) {
-					t.Errorf("the question does not count what it leaves out:\n%s", text)
+				want := fmt.Sprintf("and %d more, beside %d other programs", len(c.theirs)-armHooksNamed, c.others)
+				if text := form.Material[0].Text; !strings.Contains(text, want) {
+					t.Errorf("the question lacks %q:\n%s", want, text)
 				}
 			}
 			full := ArmHooksInFull(HooksArmGapID, repo)
-			if len(full) != 4 || len(full[1].Items) != len(hooks) || len(full[3].Items) != len(hooks) {
+			if len(full) != 4 || len(full[1].Items) != len(c.theirs) || len(full[3].Items) != len(c.own) {
 				t.Errorf("the list behind the question is %+v", full)
 			}
 			if got := ArmHooksInFull("visibility", repo); got != nil {
 				t.Errorf("another question has the hooks' list: %+v", got)
 			}
 		})
+	}
+}
+
+// TestTheCommitChecksQuestionFitsWhicheverHooksItNames: whichever three hooks
+// the question names, with more behind them, other programs beside them and any
+// hook skipped, it stays within the rows of the smallest limit. Only a name's
+// length moves a line's end, so one set of names stands for all of its lengths.
+func TestTheCommitChecksQuestionFitsWhicheverHooksItNames(t *testing.T) {
+	seen := map[string]bool{}
+	for i, first := range gitHooks {
+		for j, second := range gitHooks[i+1:] {
+			for _, third := range gitHooks[i+j+2:] {
+				for _, own := range gitHooks {
+					size := fmt.Sprint(len(first), len(second), len(third), len(own))
+					if seen[size] {
+						continue
+					}
+					seen[size] = true
+					for _, others := range []int{5, 50000} {
+						text := armHooksText([]string{first, second, third, "another"}, others, []string{own, "another"})
+						q := SetupConfirmQuestion(1, text)
+						for _, f := range question.CheckLimits(question.Ask{Questions: []question.Question{q}}.Fields(), question.FloorsForTest(question.Default), question.Addressee{}) {
+							if f.Rule == question.RuleRows {
+								t.Fatalf("%s:\n%s", f.Value, text)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestTheCommitChecksQuestionNamesFirstWhatRunsOutsideACommit: whatever else
+// the folder holds, the hooks git runs at a checkout, a merge or a change of a
+// ref or the index are named ahead of those a commit or a push runs.
+func TestTheCommitChecksQuestionNamesFirstWhatRunsOutsideACommit(t *testing.T) {
+	atCommitOrPush := []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-merge-commit", "pre-push"}
+	for _, outside := range [][]string{
+		{"post-checkout", "post-merge", "reference-transaction"}, {"post-index-change"}, {"post-rewrite"}, {"pre-rebase"}, {"pre-auto-gc"},
+	} {
+		repo := t.TempDir()
+		hooksFolder(t, repo, append(slices.Clone(atCommitOrPush), outside...))
+		for _, form := range commitChecksForms(t, repo) {
+			if want := "too: " + strings.Join(outside, ", "); !strings.Contains(form.Material[0].Text, want) {
+				t.Errorf("the question lacks %q:\n%s", want, form.Material[0].Text)
+			}
+		}
 	}
 }
 
@@ -158,7 +214,7 @@ func TestTheCommitChecksQuestionReadsWhereGitRunsThem(t *testing.T) {
 	linked := filepath.Join(t.TempDir(), "linked")
 	r.Git("worktree", "add", "-q", "--detach", linked)
 	hooksFolder(t, linked, []string{"post-merge"})
-	for dir, want := range map[string]string{top: "them: pre-push.", sub: "them: pre-push.", linked: "them: pre-push, post-merge."} {
+	for dir, want := range map[string]string{top: "too: pre-push.", sub: "too: pre-push.", linked: "too: post-merge, pre-push."} {
 		for _, form := range commitChecksForms(t, dir) {
 			if text := form.Material[0].Text; !strings.Contains(text, want) {
 				t.Errorf("from %s the question lacks %q:\n%s", dir, want, text)

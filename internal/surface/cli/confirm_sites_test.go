@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"maps"
 	"path"
@@ -97,6 +98,22 @@ var pipedReads = map[string]string{
 	"internal/surface/cli/statusline.go: readStatusPayload":          "the host's payload",
 }
 
+// handedInputs is every function that hands its input to another package or to
+// a program it starts, and what is read of it there: a yes or no asked beyond
+// the front door is named here.
+var handedInputs = map[string]string{
+	"internal/surface/cli/ask/confirm.go: NewLines":                   "the shared line reader, which keeps it",
+	"internal/surface/cli/cli.go: run":                                "the command tree, whose own functions read it",
+	"internal/surface/cli/drain_drive.go: runDrive":                   "the drive's log, which measures the window",
+	"internal/surface/cli/drain_drive_term.go: sharedDriveAnswers":    "the drive's one reader of its terminal",
+	"internal/surface/cli/embargo.go: newEmbargoCheckCommand":         "a document the embargo check reads",
+	"internal/surface/cli/implement_load.go: runGated":                "the command the load gate runs",
+	"internal/surface/cli/launch_deep.go: newLaunchSmokePagesCommand": "a document piped in, which the JSON decoder reads",
+	"internal/surface/cli/record_open.go: systemOpener":               "the person's editor",
+	"internal/surface/cli/report.go: reportFromEditor":                "the person's editor",
+	"internal/surface/cli/update_level.go: runHost":                   "the host's own update, after the person's yes",
+}
+
 // plainChoices is every function that says its question is a plain choice
 // (question.Question.Choice), and why no answer to it changes anything alone.
 var plainChoices = map[string]string{
@@ -130,6 +147,7 @@ type siteDecl struct {
 	fn        string // the function, or a variable's first name
 	method    bool
 	pkgs      map[string]string // each import's name, and its folder or path
+	declared  map[string]bool   // the front door's methods
 	node      ast.Node
 }
 
@@ -207,20 +225,30 @@ func (d siteDecl) called(c *ast.CallExpr) (pkg, name string, method bool) {
 }
 
 // foundSites is what a walk of the sources finds, each a set of siteDecl names.
-type foundSites struct{ confirms, reads, piped, callers, choices map[string]bool }
+type foundSites struct{ confirms, reads, piped, callers, handed, choices map[string]bool }
 
 // findSites walks decls for the calls the lists above hold; listed is the
 // functions whose callers are found.
 func findSites(decls []siteDecl, listed map[string]string) foundSites {
-	f := foundSites{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
+	f := foundSites{map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}}
 	var targets []siteDecl
 	for _, d := range decls {
 		if listed[d.name] != "" {
 			targets = append(targets, d)
 		}
 	}
+	methods := map[string]bool{}
 	for _, d := range decls {
+		if d.method && strings.HasPrefix(d.dir, frontDoor) {
+			methods[d.fn] = true
+		}
+	}
+	for _, d := range decls {
+		d.declared = methods
 		front := d.dir == frontDoor || strings.HasPrefix(d.dir, frontDoor+"/")
+		if front && d.handsInput() {
+			f.handed[d.name] = true
+		}
 		ast.Inspect(d.node, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.BasicLit:
@@ -273,6 +301,82 @@ func findSites(decls []siteDecl, listed map[string]string) foundSites {
 	return f
 }
 
+// handsInput reports whether d hands its input on: passes it, alone or in a
+// struct, to a function outside the front door or to a method the front door
+// does not declare, or sets it on a field. Its input is InOrStdin, os.Stdin, a
+// parameter of a reader's or a file's type, and a name given one of those.
+// What only wraps the input or reads it here (readsTerminal, readsDocument),
+// package term included, hands nothing on.
+func (d siteDecl) handsInput() bool {
+	names := map[string]bool{}
+	var isInput func(e ast.Node) bool
+	isInput = func(e ast.Node) bool {
+		found := false
+		ast.Inspect(e, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				// What a call answers is input only where the call is the input
+				// or a limit or a buffer round it.
+				pkg, call, _ := d.called(n)
+				found = found || call == "InOrStdin"
+				return (pkg == "io" || pkg == "bufio") && !readsDocument[call]
+			case *ast.FuncLit:
+				return false
+			case *ast.SelectorExpr:
+				x, ok := n.X.(*ast.Ident)
+				found = found || ok && d.pkgs[x.Name] == "os" && n.Sel.Name == "Stdin"
+				return false
+			case *ast.KeyValueExpr:
+				found = found || isInput(n.Value)
+				return false
+			case *ast.Ident:
+				found = found || names[n.Name]
+			}
+			return !found
+		})
+		return found
+	}
+	hands := false
+	ast.Inspect(d.node, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncType:
+			for _, p := range n.Params.List {
+				typ := types.ExprString(p.Type)
+				for _, name := range p.Names {
+					if typ == "io.Reader" || typ == "*os.File" {
+						names[name.Name] = true
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				if i >= len(n.Rhs) || !isInput(n.Rhs[i]) {
+					continue
+				}
+				switch l := l.(type) {
+				case *ast.Ident:
+					names[l.Name] = true
+				case *ast.SelectorExpr:
+					hands = true
+				}
+			}
+		case *ast.CallExpr:
+			pkg, call, method := d.called(n)
+			switch {
+			case pkg == d.dir, strings.HasPrefix(pkg, frontDoor), pkg == "io", pkg == "bufio", pkg == "fmt", pkg == "internal/term":
+				return true
+			case method && d.declared[call]:
+				return true
+			}
+			for _, a := range n.Args {
+				hands = hands || isInput(a)
+			}
+		}
+		return true
+	})
+	return hands
+}
+
 func isFalse(e ast.Expr) bool {
 	id, ok := e.(*ast.Ident)
 	return ok && id.Name == "false"
@@ -280,9 +384,9 @@ func isFalse(e ast.Expr) bool {
 
 // TestEveryTerminalReadIsListed finds, in the sources of internal/ and cmd/,
 // every function that asks a yes or no, reads the terminal itself, calls one
-// that does, reads a document from standard input, or calls its question a
-// plain choice, and holds each to the lists above: a confirm that skips package
-// ask fails here.
+// that does, reads a document from standard input, hands its input to another
+// package, or calls its question a plain choice, and holds each to the lists
+// above: a confirm that skips package ask fails here.
 func TestEveryTerminalReadIsListed(t *testing.T) {
 	f := findSites(siteDecls(t, moduleRoot(t)), terminalReads)
 	for _, name := range confirmFuncs {
@@ -296,6 +400,7 @@ func TestEveryTerminalReadIsListed(t *testing.T) {
 		{"terminalReads", f.reads, terminalReads},
 		{"terminalCallers", f.callers, terminalCallers},
 		{"pipedReads", f.piped, pipedReads},
+		{"handedInputs", f.handed, handedInputs},
 		{"plainChoices", f.choices, plainChoices},
 	} {
 		for _, name := range slices.Sorted(maps.Keys(c.found)) {
