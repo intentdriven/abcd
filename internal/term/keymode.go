@@ -77,10 +77,10 @@ import (
 // KeySession and a RawSession never stand at once: both act on a stop and
 // its continue, and their writes after it land in no fixed order.
 type KeySession struct {
-	f        *os.File
-	hooks    Hooks
-	orig     termAttrs
-	controls bool // PassControls: IXON and IEXTEN cleared too
+	f     *os.File
+	hooks Hooks
+	orig  termAttrs
+	opts  KeyOption // PassControls and NoSuspend, as asked
 
 	mu        sync.Mutex
 	closed    bool
@@ -124,6 +124,13 @@ type KeyOption int
 // as keys: the drive's key mode. Restore puts both back as found.
 const PassControls KeyOption = 1
 
+// NoSuspend also switches off the terminal's suspend character (VSUSP, and
+// VDSUSP on macOS) while key mode stands, so Ctrl-Z reaches the program as a
+// key and makes no signal: nothing is stopped, and no signal is ignored for
+// the children the program starts. Restore puts it back as found. A command's
+// questions keep their Ctrl-Z by not asking for it.
+const NoSuspend KeyOption = 2
+
 // StartKeys puts f, the terminal the program reads keys from and keeps
 // writing to, into key mode and returns the session that restores it. It
 // refuses a descriptor that is not a terminal, a process outside the
@@ -155,9 +162,7 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 		done:  make(chan struct{}),
 	}
 	for _, o := range opts {
-		if o == PassControls {
-			s.controls = true
-		}
+		s.opts |= o
 	}
 	err := withFd(f, func(fd int) error {
 		a, err := getAttrs(fd)
@@ -189,7 +194,7 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 		claimStops(s.tstp)
 	}
 	go s.watch()
-	wrote, err := s.put(keyAttrs(s.orig, s.controls))
+	wrote, err := s.put(keyAttrs(s.orig, s.opts))
 	if err == nil && !wrote {
 		err = errNotForeground // the foreground moved since the check
 	}
@@ -338,7 +343,7 @@ func (s *KeySession) resume() bool {
 		default:
 		}
 	}
-	wrote, err := s.put(keyAttrs(s.orig, s.controls))
+	wrote, err := s.put(keyAttrs(s.orig, s.opts))
 	s.waiting = err == nil && !wrote
 	if wrote {
 		s.inKeys = true
@@ -367,7 +372,6 @@ var stops struct {
 	once  sync.Once
 	mu    sync.Mutex
 	owner chan<- struct{}
-	sigs  atomic.Pointer[chan os.Signal] // the watcher's channel, once started
 }
 
 // suspending is the process's suspend hook (OnSuspend), nil for none.
@@ -415,38 +419,10 @@ func claimStops(c chan<- struct{}) {
 	stops.mu.Unlock()
 }
 
-// IgnoreStops makes this process ignore the terminal's stop signal (SIGTSTP),
-// so Ctrl-Z does nothing, and returns the call that puts the stop back to the
-// watcher that takes it (startStops), which stops the process as the default
-// action does when no session stands. os/signal cannot put the default back
-// itself: once the runtime has handled SIGTSTP it keeps its own handler, and
-// Reset leaves the signal ignored. A program calls this around work it must not
-// leave running unwatched, as a stop of its own group would leave the process
-// groups its children lead. A stop already ignored when it is called, as for a
-// process started ignoring it, stays ignored, and the returned call does
-// nothing.
-//
-// Every child started meanwhile inherits the ignored stop: exec keeps what
-// was ignored and resets only what was caught.
-func IgnoreStops() (restore func()) {
-	if signal.Ignored(syscall.SIGTSTP) {
-		return func() {}
-	}
-	signal.Ignore(syscall.SIGTSTP)
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			startStops()
-			signal.Notify(*stops.sigs.Load(), syscall.SIGTSTP)
-		})
-	}
-}
-
 // startStops starts the watcher, once for the life of the process.
 func startStops() {
 	stops.once.Do(func() {
 		sigs := make(chan os.Signal, 1)
-		stops.sigs.Store(&sigs)
 		signal.Notify(sigs, syscall.SIGTSTP)
 		go func() {
 			for range sigs {

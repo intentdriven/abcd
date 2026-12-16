@@ -100,10 +100,11 @@ report's to say. A run that is recorded and cannot be carried through exits 1.
 
 An interrupt, a termination and a closed terminal each stop every runner with its
 process group and keep the tries that had ended. The first two say how many, and
-exit 130. Ctrl-Z does nothing from just before the first try starts until the last
-line is drawn: stopping the command would leave the runners, the hidden tests and
-the local server running with nothing watching their costs or their limits, so
-Ctrl-C is the one way to stop.
+exit 130. Ctrl-Z does nothing while the tries run: the terminal's suspend key is
+switched off for the run and put back after, since stopping the command would
+leave the runners, the hidden tests and the local server running with nothing
+watching their costs or their limits, so Ctrl-C is the one way to stop. No signal
+is ignored, so what a try's check runs behaves as in any shell.
 
 The last screen's time is the tries times the longest one may run, and leaves out
 each try's check (up to 30 minutes) and any wait at the load gate.

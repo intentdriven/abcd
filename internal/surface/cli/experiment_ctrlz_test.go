@@ -92,3 +92,24 @@ func TestCtrlZInTheMiddleOfARunDoesNothing(t *testing.T) {
 		}
 	})
 }
+
+// A child of the run still stops on SIGTSTP: nothing in the run's process
+// ignores the signal for the children it starts, so a check that tests job
+// control behaves as in a shell.
+func TestAChildOfTheRunStillStopsOnSIGTSTP(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "tstp"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	s.exitsWith(0)
+	got, err := os.ReadFile(filepath.Join(w.bin, "tstpresult"))
+	if err != nil {
+		t.Fatalf("the try never said what its child did with SIGTSTP: %v", err)
+	}
+	if strings.TrimSpace(string(got)) != "stopped" {
+		t.Errorf("a child that sent itself SIGTSTP %s, want stopped", strings.TrimSpace(string(got)))
+	}
+}

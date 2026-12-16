@@ -109,6 +109,13 @@ if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
 	echo "$$ $!" > BIN/pids.part && mv BIN/pids.part BIN/pids
 	wait
 fi
+if [ -e BIN/tstp ]; then
+	sh -c 'kill -TSTP $$; echo ran > BIN/ranon' &
+	c=$!
+	sleep 1
+	if [ -e BIN/ranon ]; then echo went-on > BIN/tstpresult; else echo stopped > BIN/tstpresult; fi
+	kill -CONT $c; wait $c
+fi
 echo changed > made.txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
 cat BIN/stream.jsonl
