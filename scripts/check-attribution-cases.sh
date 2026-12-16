@@ -700,23 +700,42 @@ commits_case accept "human whose surname is Bot"
 # trailer. Everything outside the bound, and every other machine, is refused as
 # before. These cases run against the real declaration, so they prove it too.
 #
-# The bound is judged from the commit itself (its identity, its one parent, the
-# paths its diff touches and how), so each case below builds a real change on a
-# base that holds the declared files.
+# The bound is read from the range's BASE, and each commit is judged on itself
+# against it (its identity, its one parent, the paths its diff touches and how),
+# so each case below builds a real change on a base that holds the declared
+# files and the declaration. The gate runs from the scratch repository's own
+# head checkout, which holds a copy of the gate and its identity list, because
+# that is how CI runs it: from the head of the range it judges. A case that
+# widens the declaration in its range therefore widens the very file a gate
+# reading the head would read, and only reading the base refuses it.
 deprepo="$tmp/deprepo"
 git init -q "$deprepo"
-mkdir -p "$deprepo/docs" "$deprepo/sub"
+mkdir -p "$deprepo/docs" "$deprepo/sub" "$deprepo/scripts" \
+	"$deprepo/internal/core/identity" "$deprepo/.abcd/config"
 printf 'module example.com/m\n\ngo 1.25\n' >"$deprepo/go.mod"
 printf 'example.com/lib v1.0.0 h1:old=\n' >"$deprepo/go.sum"
 printf 'mkdocs==1.0\n' >"$deprepo/docs/requirements.txt"
 printf 'module example.com/m/sub\n' >"$deprepo/sub/go.mod"
 printf 'readme\n' >"$deprepo/README.md"
+# A root file named by two declared names joined with a space: it is neither.
+printf 'joined\n' >"$deprepo/go.mod go.sum"
+cp "$SCRIPT" "$deprepo/scripts/attribution-gate.sh"
+cp internal/core/identity/tool-identities.txt "$deprepo/internal/core/identity/tool-identities.txt"
 git -C "$deprepo" add -A
 git -C "$deprepo" -c user.name=Alice -c user.email=human@example.invalid \
-	commit -q -m 'base
+	commit -q -m 'base, before the declaration
+
+Assisted-by: None'
+dep_nodecl="$(git -C "$deprepo" rev-parse HEAD)"
+cp .abcd/config/dependency-bot.conf "$deprepo/.abcd/config/dependency-bot.conf"
+git -C "$deprepo" add -A
+git -C "$deprepo" -c user.name=Alice -c user.email=human@example.invalid \
+	commit -q -m 'declare the dependency bot
 
 Assisted-by: None'
 depbase="$(git -C "$deprepo" rev-parse HEAD)"
+DEPGATE="$deprepo/scripts/attribution-gate.sh"
+DEPDECL=.abcd/config/dependency-bot.conf
 
 DEPBOT='dependabot[bot]'
 DEPBOT_MAIL='49699333+dependabot[bot]@users.noreply.github.com'
@@ -743,22 +762,44 @@ dep_commit() {
 	}
 }
 
-# dep_case <want> <label> — checks depbase..HEAD there, then resets.
-dep_case() {
-	local want="$1" label="$2" got
-	if (cd "$deprepo" && bash "$SCRIPT_ABS" commits "$depbase" HEAD >/dev/null 2>&1); then
-		got=accept
-	else
-		got=reject
-	fi
-	if [ "$got" = "$want" ]; then
-		pass=$((pass + 1))
-	else
+# dep_case_from <base> <want:accept|reject|fault> <label> [<reason>] runs the
+# gate from the scratch repository's head over <base>..HEAD, then resets. A
+# refusal case names its reason, text the gate prints for the clause the commit
+# broke, and passes only when the gate printed it: a case that is refused for
+# some other cause proves nothing about the clause it is named for.
+dep_case_from() {
+	local from="$1" want="$2" label="$3" reason="${4:-}" got rc=0 err
+	# The gate's stderr, kept in a variable: its stdout is discarded.
+	err="$(cd "$deprepo" && bash "$DEPGATE" commits "$from" HEAD 2>&1 >/dev/null)" || rc=$?
+	case "$rc" in
+	0) got=accept ;;
+	1) got=reject ;;
+	*) got=fault ;;
+	esac
+	if [ "$want" != accept ] && [ -z "$reason" ]; then
 		fail=$((fail + 1))
-		echo "FAIL: $label — wanted $want, got $got" >&2
+		echo "FAIL: $label — a refusal case names the reason it expects" >&2
+	elif [ "$got" != "$want" ]; then
+		fail=$((fail + 1))
+		echo "FAIL: $label — wanted $want, got $got (exit $rc)" >&2
+	elif [ -n "$reason" ] && ! grep -Fq -- "$reason" <<<"$err"; then
+		fail=$((fail + 1))
+		echo "FAIL: $label — $got, but the gate did not say: $reason" >&2
+		printf '%s\n' "$err" | sed 's/^/    /' >&2
+	else
+		pass=$((pass + 1))
 	fi
 	git -C "$deprepo" reset -q --hard "$depbase"
 }
+
+# dep_case <want> <label> [<reason>] checks depbase..HEAD.
+dep_case() {
+	dep_case_from "$depbase" "$@"
+}
+
+# The reasons the gate prints, shared by the cases below.
+NO_ROW='it changes a file no single row of the dependency-bot declaration names for dependabot[bot]'
+MACHINE_AUTHOR='has a machine author identity'
 
 # dep_bump stages a modification of the two root Go files.
 dep_bump() {
@@ -788,57 +829,57 @@ dep_bump
 printf 'readme, changed\n' >"$deprepo/README.md"
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit that also touches a file no row names"
+dep_case reject "dependabot commit that also touches a file no row names" "$NO_ROW"
 
 dep_bump
 printf 'go 1.25\n' >"$deprepo/go.work"
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit that adds a file"
+dep_case reject "dependabot commit that adds a file" "go.work is A in its diff"
 
 printf 'module example.com/m\n\ngo 1.26\n' >"$deprepo/go.mod"
 git -C "$deprepo" rm -q go.sum
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit that deletes a declared file"
+dep_case reject "dependabot commit that deletes a declared file" "go.sum is D in its diff"
 
 git -C "$deprepo" mv go.sum go.sum.old
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit that renames a declared file"
+dep_case reject "dependabot commit that renames a declared file" "go.sum is D in its diff"
 
 printf 'module example.com/m/sub\n\nrequire example.com/lib v1.1.0\n' >"$deprepo/sub/go.mod"
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit modifying a declared name in another directory"
+dep_case reject "dependabot commit modifying a declared name in another directory" "$NO_ROW"
 
 dep_bump
 printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "dependabot commit spanning two declared ecosystems"
+dep_case reject "dependabot commit spanning two declared ecosystems" "$NO_ROW"
 
 GIT_AUTHOR_NAME="$DEPBOT" GIT_AUTHOR_EMAIL="$DEPBOT_MAIL" \
 	GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
 	git -C "$deprepo" commit -q --allow-empty -m "$DEPBOT_MSG"
-dep_case reject "dependabot commit that changes no file"
+dep_case reject "dependabot commit that changes no file" "it changes no file"
 
 dep_bump
 dep_commit 'renovate[bot]' '29139614+renovate[bot]@users.noreply.github.com' \
 	GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "another bot's bump of the declared files"
+dep_case reject "another bot's bump of the declared files" "$MACHINE_AUTHOR"
 
 dep_bump
 dep_commit "$DEPBOT" 'dependabot@example.invalid' GitHub noreply@github.com "$DEPBOT_MSG"
-dep_case reject "the bot's name at a mailbox the declaration does not name"
+dep_case reject "the bot's name at a mailbox the declaration does not name" "$MACHINE_AUTHOR"
 
 dep_bump
 dep_commit Alice human@example.invalid "$DEPBOT" "$DEPBOT_MAIL" "$MSG_OK"
-dep_case reject "a person's bump committed by the bot"
+dep_case reject "a person's bump committed by the bot" 'has a machine committer identity'
 
 dep_bump
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG
 Co-authored-by: Someone <someone@example.invalid>"
-dep_case reject "dependabot bump inside the bound carrying a co-authorship trailer"
+dep_case reject "dependabot bump inside the bound carrying a co-authorship trailer" "carries a 'Co-authored-by:' trailer"
 
 # A person's commit is judged exactly as before: the waiver is the bot's alone.
 dep_bump
@@ -847,7 +888,100 @@ dep_case accept "a person's bump with a trailer"
 
 dep_bump
 dep_commit Alice human@example.invalid Alice human@example.invalid "$DEPBOT_MSG"
-dep_case reject "a person's bump with no trailer"
+dep_case reject "a person's bump with no trailer" "has no 'Assisted-by:' trailer"
+
+# A merge is never a bump, whoever authors it: the bot's own merge of a branch
+# holding an in-bound bump is refused for its two parents.
+dep_bump
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+depside="$(git -C "$deprepo" rev-parse HEAD)"
+git -C "$deprepo" reset -q --hard "$depbase"
+printf 'readme, on the trunk\n' >"$deprepo/README.md"
+git -C "$deprepo" add -A
+dep_commit Alice human@example.invalid Alice human@example.invalid "$MSG_OK"
+GIT_AUTHOR_NAME="$DEPBOT" GIT_AUTHOR_EMAIL="$DEPBOT_MAIL" \
+	GIT_COMMITTER_NAME="$DEPBOT" GIT_COMMITTER_EMAIL="$DEPBOT_MAIL" \
+	git -C "$deprepo" merge -q --no-ff -m 'Merge the bump' "$depside" || {
+	echo "FAIL: could not create the dependency scratch merge" >&2
+	exit 1
+}
+if [ "$(git -C "$deprepo" show -s --format='%P' HEAD | wc -w)" -lt 2 ]; then
+	echo "FAIL: the dependency scratch merge is not a merge commit" >&2
+	exit 1
+fi
+dep_case reject "a merge commit authored by the bot" "a bump has exactly one parent"
+
+# A declared file turned into a symlink is a type change, not a modification.
+ln -sf go.mod "$deprepo/go.sum"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit turning a declared file into a symlink" "go.sum is T in its diff"
+
+# A declared file that is already a symlink, retargeted by the bot: status M,
+# but neither mode is a regular file's. A person made it a link first.
+ln -sf ../go.mod "$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit Alice human@example.invalid Alice human@example.invalid "$MSG_OK"
+ln -sf ../go.sum "$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit retargeting a declared file that is a symlink" \
+	"docs/requirements.txt has mode 120000 to 120000"
+
+# A mode flip is not a bump, even of a declared file with its content kept.
+chmod 755 "$deprepo/go.mod"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit flipping a declared file to executable" \
+	"go.mod has mode 100644 to 100755"
+
+# Paths are compared whole: a file named by two declared names joined with a
+# space is neither of them.
+printf 'joined, changed\n' >"$deprepo/go.mod go.sum"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit modifying a file named by two declared names" "$NO_ROW"
+
+# --- The bound is the base's, never the range's own ----------------------------
+# A range cannot widen the bound it is judged by. A person's commit (trailer
+# and all) adding a row for README.md admits nothing in the same range: the
+# bound is the declaration the base holds, so a row counts only once the change
+# adding it has landed.
+printf 'ecosystem=dependabot[bot] dependabot/x/ / README.md\n' >>"$deprepo/$DEPDECL"
+git -C "$deprepo" add -A
+dep_commit Alice human@example.invalid Alice human@example.invalid "$MSG_OK"
+printf 'readme, widened\n' >"$deprepo/README.md"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "a row added in the range admits nothing in it" "$NO_ROW"
+
+# The bot never edits the declaration, even to add a row naming the
+# declaration itself.
+printf 'ecosystem=dependabot[bot] dependabot/x/ / %s\n' "$DEPDECL" >>"$deprepo/$DEPDECL"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commit editing the declaration" \
+	"$DEPDECL is the dependency-bot declaration"
+
+# The reviewer's shape: the bot widens the bound to the declaration and
+# README.md, then modifies README.md.
+printf 'ecosystem=dependabot[bot] dependabot/x/ / README.md %s\n' "$DEPDECL" >>"$deprepo/$DEPDECL"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+printf 'readme, widened by the bot\n' >"$deprepo/README.md"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case reject "dependabot commits widening the bound, then using it" \
+	"$DEPDECL is the dependency-bot declaration"
+
+# A base that holds no declaration admits no bot, even when the range adds one.
+dep_bump
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case_from "$dep_nodecl" reject "a base with no declaration admits no bot" "$MACHINE_AUTHOR"
+
+# A range with no base is not judged at all.
+dep_case_from 0000000000000000000000000000000000000000 fault "a range whose base is not a commit" \
+	"is not a commit here"
 
 # --- Merge commits carry an identity too (iss-2609082001204831) ----------------
 # The first hole: the commits arm walked `--no-merges`, so a merge commit's
