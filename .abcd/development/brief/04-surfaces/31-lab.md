@@ -46,6 +46,15 @@ cap comes from the declaration's `spend_cap` or the machine's
 `matrix.spend_cap`, never from the repository's configuration. A refusal
 exits 2 with nothing written; a halted lab exits 1.
 
+A pilot is three to five copies a cell. A declaration of one or two says so
+itself, as a quick look (`repeats.quick_look`): the run makes those copies and
+no more, and takes no smallest difference, so it is never sized and none of its
+comparisons is ranked. A declaration may also carry what an experiment asked
+the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
+copy's time limit, the metrics to record and each cell's thinking level). The
+digest covers the block. Only a lab an experiment minted for its own run takes
+it; any other lab refuses it, since nothing in its launch acts on it.
+
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone
 store outside every checkout, the record of which alias is which copy is kept
@@ -395,7 +404,11 @@ of abcd never skips it. In a
 lab of any other repository each binary check passes marked not applicable,
 saying why, in the artefact and the JSON alike; the mint's next steps and the
 INTENTION's lifecycle map name no `bin/abcd`, and a probe record names the work
-binary not applicable rather than absent.
+binary not applicable rather than absent. So it is too in a lab an experiment
+minted for its own run, whatever repository it studies, the registry line naming
+the experiment as its driver: the abcd that drives it is the person's own, its
+sha256 recorded by each run, so the lab builds and pins none. A lab a person
+mints is never marked so, and holds its runs to its pinned binary.
 
 **Recording** a probe scaffolds its record — the input, the command line, the
 exit status and the two output streams, empty, and a note naming the artefact

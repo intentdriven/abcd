@@ -140,7 +140,8 @@ a type on is the user's decision, never yours.
 
 It shows the plan and writes nothing: `cells` (each cell's role, model and
 `source`: host, openrouter, local or provider), `copies` (the pilot and the most
-the run may make), `cost` (the expected cost by source at the most copies,
+the run may make; a pilot is 3 to 5 copies a cell, and 1 or 2 are accepted only
+with `repeats.quick_look` true and `repeats.max` the same figure), `cost` (the expected cost by source at the most copies,
 reckoned only from each cell's declared `cost_per_copy`, a judge's being its
 cost per answer, a reviewer's counted at an answer for each builder copy and a
 seeded copy of each; a metered source with a
