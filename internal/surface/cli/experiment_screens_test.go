@@ -395,7 +395,9 @@ func experimentReplay(t *testing.T, out string, cols, rows int) *vttest.Terminal
 	return v
 }
 
-var updatePictures = flag.Bool("update-experiment-pictures", false, "rewrite the stored pictures of the experiment's screens")
+// The switch is also read from the environment: the load gate's narrow queue
+// counts a flag it does not know after the package as a whole run.
+var updatePictures = flag.Bool("update-experiment-pictures", os.Getenv("ABCD_UPDATE_EXPERIMENT_PICTURES") == "1", "rewrite the stored pictures of the experiment's screens")
 
 // looks names the styles a picture may hold.
 var looks = map[vttest.Style]string{

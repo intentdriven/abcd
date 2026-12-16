@@ -11,36 +11,17 @@
 
   «bold»Which model «bold yellow»reviews «bold»every try?
   «grey»no reviewer can run here: the experiment runs without reviews
-  «grey»to have reviews, connect an Anthropic model with a key of its own
+    «grey»○ claude-fable-5      your subscription cannot be used yet
+    «grey»○ claude-opus-5-5     your subscription cannot be used yet
+    «grey»○ claude-sonnet-5-5   your subscription cannot be used yet
+    «grey»○ claude-haiku-4-5    your subscription cannot be used yet
+    «grey»○ Ornith-1.0-35B      only an Anthropic model can review
+    «grey»○ Inkling-2-Mini      only an Anthropic model can review
+    «grey»○ vendor/model        only an Anthropic model can review
+    «grey»○ vendor/other        only an Anthropic model can review
+
+  «grey»To have reviews, connect an Anthropic model with a key of its own
   «grey»(abcd ahoy connect), then set runner.claude, matrix.cost_per_copy
-  «grey»and matrix.spend_cap in ~/.abcd.noindex/config.json
-    «grey»○ claude-fable-5
-      «grey»it runs on your subscription, which an experiment cannot
-      «grey»use yet; a provider block with a key of its own offers it
-    «grey»○ claude-opus-5-5
-      «grey»it runs on your subscription, which an experiment cannot
-      «grey»use yet; a provider block with a key of its own offers it
-    «grey»○ claude-sonnet-5-5
-      «grey»it runs on your subscription, which an experiment cannot
-      «grey»use yet; a provider block with a key of its own offers it
-    «grey»○ claude-haiku-4-5
-      «grey»it runs on your subscription, which an experiment cannot
-      «grey»use yet; a provider block with a key of its own offers it
-    «grey»○ Ornith-1.0-35B
-      «grey»the declaration is refused: cell model: a reviewer
-      «grey»runs in the claude runner alone, and not in opencode,
-      «grey»which cannot be confined to what it is handed
-    «grey»○ Inkling-2-Mini
-      «grey»the declaration is refused: cell model: a reviewer
-      «grey»runs in the claude runner alone, and not in opencode,
-      «grey»which cannot be confined to what it is handed
-    «grey»○ vendor/model
-      «grey»the declaration is refused: cell model: a reviewer
-      «grey»runs in the claude runner alone, and not in opencode,
-      «grey»which cannot be confined to what it is handed
-    «grey»○ vendor/other
-      «grey»the declaration is refused: cell model: a reviewer
-      «grey»runs in the claude runner alone, and not in opencode,
-      «grey»which cannot be confined to what it is handed
+  «grey»and matrix.spend_cap in ~/.abcd.noindex/config.json.
 
   «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

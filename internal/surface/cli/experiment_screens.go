@@ -501,11 +501,17 @@ func (x *experimentScreens) ask(step string) error {
 		}
 		l := ask.List{Kind: ask.ExactlyOne, Title: "Which model reviews every try?", Strong: "reviews",
 			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Reviewer }), Refuse: atLeast(1, "choose one reviewer")}
+		for i, m := range x.models {
+			if m.Reviewer.Runner == "" {
+				l.Opts[i].Note = reviewerWhyNot(m.Reviewer.Reason)
+				l.Below = []string{reviewerSetUp}
+			}
+		}
 		if usual := experiment.UsualReviewer(x.models); usual != "" {
 			l.Chosen = []string{usual}
 		}
 		if x.unreviewed() {
-			l.Under, l.Refuse = noReviewerLines, nil
+			l.Under, l.Below, l.Refuse = noReviewerLines, []string{noReviewerSetUp}, nil
 		}
 		return x.list(step, l)
 	case expBuilders:
@@ -577,11 +583,35 @@ func (x *experimentScreens) readMetrics(step string) error {
 }
 
 // noReviewerLines is what stands under the Reviewer question where no model can
-// review here: what that means, and what to set up.
-var noReviewerLines = []string{
-	"no reviewer can run here: the experiment runs without reviews",
-	"to have reviews, connect an Anthropic model with a key of its own (abcd ahoy connect), then set runner.claude, " +
-		matrix.CostPerCopyKey + " and " + matrix.CapKey + " in ~/.abcd.noindex/config.json",
+// review here: what that means.
+var noReviewerLines = []string{"no reviewer can run here: the experiment runs without reviews"}
+
+// noReviewerSetUp is what to set up, said once under the rows.
+var noReviewerSetUp = "To have reviews, connect an Anthropic model with a key of its own (abcd ahoy connect), then set runner.claude, " +
+	matrix.CostPerCopyKey + " and " + matrix.CapKey + " in ~/.abcd.noindex/config.json."
+
+// reviewerSetUp is what to do about every model the Reviewer step greys.
+const reviewerSetUp = "To have a model review, connect an Anthropic model with a key of its own (abcd ahoy connect)."
+
+// reviewerWhyNot is a short plain reason a model cannot review, for a row. The
+// core's own wording, which is for a developer, stays in the refusal an
+// answer to it gets (experiment.ChosenModel).
+func reviewerWhyNot(reason string) string {
+	switch low := strings.ToLower(reason); {
+	case strings.Contains(low, "subscription"):
+		return "your subscription cannot be used yet"
+	case strings.Contains(low, "has no pin"):
+		return "a local model with no pin set"
+	case strings.Contains(low, "key"):
+		return "no key is set for it"
+	case strings.Contains(low, "cost_per_copy") || strings.Contains(low, "price"):
+		return "no price is set for a try"
+	case strings.Contains(low, "spend_cap") || strings.Contains(low, "cap"):
+		return "no spending cap is set"
+	case strings.Contains(low, "claude runner"), strings.Contains(low, "confined"):
+		return "only an Anthropic model can review"
+	}
+	return "it cannot review here"
 }
 
 // modelRows is every model as a step that gives it the seat role lists it: where

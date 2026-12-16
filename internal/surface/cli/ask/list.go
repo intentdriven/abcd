@@ -51,6 +51,9 @@ type List struct {
 	Strong string
 	// Under is what stands under the title in grey, a line of text each.
 	Under []string
+	// Below is what stands under the rows in grey, a line of text each: what
+	// the rows' reasons have in common.
+	Below []string
 	Opts  []MultiOption
 	// Chosen and At are the answer so far: the values ticked (a pick-one's,
 	// the one selected), and the row the cursor was on.
@@ -258,7 +261,16 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 		under(text, greyLook)
 	}
 
-	foot := append([]string{""}, keyLines(f.Mode, width, s.Kind.keys(f.ASCII)...)...)
+	foot := []string{""}
+	if len(s.Below) > 0 {
+		for _, text := range s.Below {
+			for _, ln := range wrapWhole(termsafe.Sanitize(text), min(width, proseColumns)-indent) {
+				foot = append(foot, paintLine(f.Mode, run{"", strings.Repeat(" ", indent)}, run{greyLook, ln}))
+			}
+		}
+		foot = append(foot, "")
+	}
+	foot = append(foot, keyLines(f.Mode, width, s.Kind.keys(f.ASCII)...)...)
 	if s.note != "" {
 		foot = append([]string{"  " + s.note}, foot...)
 	}

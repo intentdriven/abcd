@@ -14,21 +14,12 @@
   «bold»Which model «bold yellow»reviews «bold»every try?
   «yellow»› «plain»○ «yellow»claude-sonnet-5-5   «grey»anthropic (~$0.10 a try)
     ○ claude-fable-5      «grey»anthropic (~$0.15 a try)
-    «grey»○ Ornith-1.0-35B
-      «grey»a reviewer runs in the claude runner, which takes no model
-      «grey»that is local, on OpenRouter or pinned; choose one from a
-      «grey»provider block whose base_url is https://api.anthropic.com/v1
-    «grey»○ Inkling-2-Mini
-      «grey»a reviewer runs in the claude runner, which takes no model
-      «grey»that is local, on OpenRouter or pinned; choose one from a
-      «grey»provider block whose base_url is https://api.anthropic.com/v1
-    «grey»○ vendor/model
-      «grey»a reviewer runs in the claude runner, which takes no model
-      «grey»that is local, on OpenRouter or pinned; choose one from a
-      «grey»provider block whose base_url is https://api.anthropic.com/v1
-    «grey»○ vendor/other
-      «grey»a reviewer runs in the claude runner, which takes no model
-      «grey»that is local, on OpenRouter or pinned; choose one from a
-      «grey»provider block whose base_url is https://api.anthropic.com/v1
+    «grey»○ Ornith-1.0-35B      only an Anthropic model can review
+    «grey»○ Inkling-2-Mini      only an Anthropic model can review
+    «grey»○ vendor/model        only an Anthropic model can review
+    «grey»○ vendor/other        only an Anthropic model can review
+
+  «grey»To have a model review, connect an Anthropic
+  «grey»model with a key of its own (abcd ahoy connect).
 
   «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done
