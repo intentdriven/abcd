@@ -111,7 +111,7 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 	}
 	// A local cell's copy starts its cell's server where none serves it, the
 	// cell before it having stopped its own.
-	release, err := r.slot.acquire(ctx, p.pin, r.stopped)
+	release, err := r.slot.acquire(r.l.recordGroups(ctx, r.rec.RunID, "servers/"+p.pin.Cell), p.pin, r.stopped)
 	if err != nil {
 		r.budget.settle(p.h.Key, p.pin, need, nil, false)
 		if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {

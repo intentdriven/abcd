@@ -13,9 +13,14 @@ package matrix
 // in a clone of the frozen commit, writing outside every working tree.
 //
 //   - Each try is one launch through runner.Dispatcher, whose launcher starts
-//     the harness as the leader of its own process group and, at its bound or
-//     when the launch's context ends, kills that group whole through the pid
-//     its handle holds: never a pattern, never another process.
+//     the harness in a process group abcd's supervisor leads (procgroup) and, at
+//     its bound or when the launch's context ends, kills that group whole
+//     through the pid its handle holds: never a pattern, never another process.
+//     The supervisor ends the group with no word from abcd once abcd is gone,
+//     killed outright included, and once the longest the load gate lets the
+//     copy run has passed. Every group is written to the run's records while it
+//     lives (groups.go). A process that leaves its group is out of every kill's
+//     reach: the known limit, named where its output shows it.
 //   - The cell's route is placed as the implementer's for this launch alone
 //     (runner.Config.OverrideCell, under the run the person recorded, which the
 //     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
@@ -79,6 +84,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -664,6 +670,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if l.configure == nil {
 		l.configure = cells(rec, d)
 	}
+	if e := d.Experiment; e != nil && l.limit == 0 {
+		l.limit = time.Duration(e.LimitMinutes) * time.Minute
+	}
 	checked := map[string]bool{}
 	// Each local cell's server is read once, before any copy runs, and the
 	// launch starts what it read then.
@@ -678,7 +687,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if err := l.askReady(ctx, p.pin); err != nil {
 			return LaunchResult{}, err
 		}
-		spec, err := l.serverFor(p.pin)
+		spec, err := l.serverFor(p.pin, len(picks), l.limit)
 		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
@@ -732,9 +741,6 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		return LaunchResult{}, err
 	}
 	budget := newSpendBudget(rec, d, trials, handed, calls)
-	if e := d.Experiment; e != nil && l.limit == 0 {
-		l.limit = time.Duration(e.LimitMinutes) * time.Minute
-	}
 	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
 	lanes.run(ctx)
 	for _, r := range lanes.results {
@@ -753,12 +759,17 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 }
 
 // serverFor is pin's cell's local server, nil for a cell that is not local or
-// one the machine names no server for.
-func (l *copyLauncher) serverFor(pin CellPin) (*serverSpec, error) {
+// one the machine names no server for, its backstop past the longest most
+// copies or answers take at limit a try.
+func (l *copyLauncher) serverFor(pin CellPin, most int, limit time.Duration) (*serverSpec, error) {
 	if pin.Source != SourceLocal || l.server == nil {
 		return nil, nil
 	}
-	return l.server(pin)
+	spec, err := l.server(pin)
+	if spec != nil {
+		spec.backstop = serverBackstop(most, limit)
+	}
+	return spec, err
 }
 
 // localGroup is what a launch orders its copies by so each local cell's stand
@@ -905,6 +916,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),
 		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID}}
+	ctx = l.recordGroups(ctx, rec.RunID, "copies/"+key.Task+"/"+key.Cell+"/"+strconv.Itoa(key.Repeat))
 	check := &copyCheck{kind: p.task.Kind, root: root, name: receiptName(p.task.Kind)}
 	var started, finished time.Time
 	res, err := runCopy(ctx, p.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {

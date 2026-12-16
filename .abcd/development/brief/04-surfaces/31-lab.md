@@ -108,7 +108,15 @@ that copy alone, as tried and not passed; a run launched by hand keeps its
 runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
-cells differ only by model and harness. Nothing stands in for the runner: one
+cells differ only by model and harness. The harness joins a process group abcd's
+own supervisor leads (spc-2612160118357936 step 4), which ends the group whole
+once abcd is gone, killed outright included, and once the longest the load gate
+lets the copy run has passed, never at its limit, so a copy that waited there is
+not cut short; a judge's harness, a copy's hidden tests and a local model's
+server are held the same way. The run's records name each group's leader, and
+when it started, while it lives. A process that leaves its group is out of every
+such end's reach: the known limit, named in the copy's reason where the process
+still holds the copy's output. Nothing stands in for the runner: one
 that fails, refuses or answers unparsably is the cell's failure, never handed
 to the host, and a provider down before the copy began is tried again on the
 same pin. A copy something apart from its model refused or ended did not run

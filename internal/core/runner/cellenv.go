@@ -31,9 +31,10 @@ func cellEnv(env []string, key string) []string {
 }
 
 // cellAdapter is the enabled runner's adapter for one launch in a cell, every
-// process it starts held to cellEnv, and the one key its run is handed, nil for
-// none (cellkey.go): what the harness is only asked before its run is asked
-// without the key. Its error is the run's and never the cell's failure: nothing
+// process it starts held to cellEnv and to abcd's own life
+// (launcher.supervised), and the one key its run is handed, nil for none
+// (cellkey.go): what the harness is only asked before its run is asked without
+// the key. Its error is the run's and never the cell's failure: nothing
 // was started, and it says nothing of the model.
 func (c *Config) cellAdapter(rc RunnerConfig) (Runner, *handedKey, error) {
 	if err := cellSettings(rc); err != nil {
@@ -46,10 +47,10 @@ func (c *Config) cellAdapter(rc RunnerConfig) (Runner, *handedKey, error) {
 	asked := func(env []string) []string { return cellEnv(env, "") }
 	switch a := c.adapter(rc).(type) {
 	case *OpenCodeCLI:
-		a.launch.carry, a.key = asked, key
+		a.launch.carry, a.launch.supervised, a.key = asked, true, key
 		return a, key, nil
 	case *ClaudeCLI:
-		a.launch.carry = asked
+		a.launch.carry, a.launch.supervised = asked, true
 		if key != nil {
 			a.launch.carry = key.carry
 		}

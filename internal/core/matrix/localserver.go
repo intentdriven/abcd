@@ -15,13 +15,14 @@ package matrix
 // run's declaration or the repository, and it is started only under the core
 // cap the person consented to.
 //
-//   - The group is led by serverScript, a shell that starts a watcher in the
-//     group and then runs the server in its own foreground. The watcher ends
-//     the group whole with kill -9 0, which names the group it is in and no
-//     other, once abcd's end of a pipe closes: when stop closes it, and when
-//     abcd is gone however it ended, so a server never outlives the launch
-//     that started it. The shell ends the group the same way once the server
-//     ends by itself.
+//   - The group is led by abcd's supervisor (procgroup.SuperviseArgs), which
+//     runs the server in its own foreground and ends the group whole from inside
+//     once abcd's end of a pipe closes: when stop closes it, and when abcd is
+//     gone however it ended, so a server never outlives the launch that started
+//     it. Its backstop is past the longest the copies it serves can take
+//     (serverBackstop). What the server leaves of its group once it ends by
+//     itself is killed as it is seen to end. The group is written to the run's
+//     records while it lives (groups.go).
 //   - abcd signals by number only when the watcher did not end the group
 //     within serverGrace, and then only while the group's leader is
 //     unreaped and still leads its own group, so a reused pid is never
@@ -63,6 +64,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -125,19 +127,22 @@ func (b *tailBuffer) tail() string {
 	return s[i:]
 }
 
-// serverShell runs serverScript; it is the system's own shell on every system
-// abcd targets.
-const serverShell = "/bin/sh"
+// serverCopyMargin is what a server's backstop allows for each copy it serves
+// beside the time its runner may run: its checks, its hidden tests and the
+// waits between its tries.
+const serverCopyMargin = maxHiddenDeadline + time.Hour
 
-// serverScript leads a local server's process group. The watcher holds the
-// read end of abcd's pipe on fd 3 and ends the group once it reads end of
-// file there; the shell closes its own fd 3 so the server never holds it, and
-// runs the server in its own foreground, never as a job, then ends the group
-// once the server has ended, so nothing the server left runs on.
-const serverScript = `(read _ <&3; kill -9 0) </dev/null >/dev/null 2>&1 &
-exec 3<&-
-"$@" </dev/null
-kill -9 0`
+// serverBackstop is when a cell's server is ended with no word from abcd: past
+// the longest the copies copies it serves can take, each tried as often as an
+// outage lets it be, at limit a try, or the longest any runner may run where
+// limit is 0. It is far past any launch's end, which stops the server itself; a
+// launch that is gone ends it at once, by its pipe.
+func serverBackstop(copies int, limit time.Duration) time.Duration {
+	if limit <= 0 {
+		limit = runner.MaxTimeout
+	}
+	return serverReadyWait + time.Duration(max(1, copies))*(outageTries*runner.LongestRun(limit)+serverCopyMargin)
+}
 
 // LoadCapEnv names the variable a local server's command finds the run's
 // consented core cap in, so the person's command can hold the server's
@@ -154,6 +159,9 @@ type serverSpec struct {
 	env      []string
 	dir      string
 	scanRoot string
+	// backstop is when the server's group ends with no word from abcd; 0 is one
+	// copy's longest (serverBackstop).
+	backstop time.Duration
 }
 
 // localServer is the launch's one local inference server. The zero value
@@ -204,12 +212,20 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 		return fmt.Errorf("something already answers at %s, where the local server for cell %s would serve; "+
 			"abcd starts a cell's server only where no other serves, so stop that one, or name no runner.local_servers command for this model", addr, cell)
 	}
+	if spec.backstop <= 0 {
+		spec.backstop = serverBackstop(1, 0)
+	}
+	args, err := procgroup.SuperviseArgs("abcd-local-server", spec.argv[0], spec.argv[1:], spec.backstop)
+	if err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("the local server for cell %s: %w", cell, err)
+	}
 	lr, alive, err := os.Pipe()
 	if err != nil {
 		s.mu.Unlock()
 		return err
 	}
-	cmd := exec.Command(serverShell, append([]string{"-c", serverScript, "abcd-local-server"}, spec.argv...)...)
+	cmd := exec.Command(procgroup.SuperviseShell, args...)
 	cmd.Dir = spec.dir
 	cmd.Env = append(os.Environ(), spec.env...)
 	cmd.ExtraFiles = []*os.File{lr}
@@ -225,6 +241,7 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 	}
 	cmd.Stderr = wordsOut
 	procgroup.Lead(cmd)
+	forked := time.Now()
 	if err := cmd.Start(); err != nil {
 		_ = lr.Close()
 		_ = alive.Close()
@@ -241,14 +258,22 @@ func (s *localServer) start(ctx context.Context, cell string, spec serverSpec) e
 		defer close(drained)
 		_, _ = io.Copy(words, wordsIn)
 	}()
+	recorded, unrecorded := procgroup.Record(ctx, cmd.Process.Pid, forked)
 	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
+		// What a server that ended by itself left of its group, the
+		// supervisor's watchers among them, ends with it.
+		procgroup.KillLeft(cmd)
+		recorded()
 		close(done)
 	}()
 	s.cmd, s.cell, s.base, s.alive, s.done = cmd, cell, spec.base, alive, done
 	s.words, s.wordsIn, s.drained = words, wordsIn, drained
 	s.mu.Unlock()
+	if unrecorded != nil {
+		return errors.Join(fmt.Errorf("the local server for cell %s is not run: %w", cell, unrecorded), s.stop())
+	}
 	if spec.base == "" {
 		return nil
 	}

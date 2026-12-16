@@ -367,7 +367,10 @@ and hand back its result alone with a receipt of `{"schema_version": 1,
 termination or a hangup kills every runner at work with its process group and
 leaves its copy `interrupted`: the run's error, never the copy's score, and it
 is not launched again; a launch killed outright leaves its copies read as
-`interrupted` once nothing holds the run. What the copies earlier launches
+`interrupted` once nothing holds the run, and leaves none of their harnesses
+running: each runs in a process group that ends once abcd is gone. A process a
+harness moved out of that group is the one thing such an end does not reach.
+What the copies earlier launches
 made may spend counts against the cap until their scores are handed back.
 Refused, exit 2, with nothing launched: a host cell's copy, a refused cell's,
 one already launched, a key the run did not hand off, and a cell whose route,

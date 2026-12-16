@@ -524,7 +524,7 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 		if err := l.askReady(ctx, j.pin); err != nil {
 			return out, err
 		}
-		spec, err := l.serverFor(j.pin)
+		spec, err := l.serverFor(j.pin, len(asks), 0)
 		if err != nil {
 			return out, fmt.Errorf("cell %s's local server cannot be read: %w", j.pin.Cell, err)
 		}
@@ -564,7 +564,7 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 			}
 			continue
 		}
-		release, aerr := slot.acquire(ctx, j.pin, nil)
+		release, aerr := slot.acquire(l.recordGroups(ctx, rec.RunID, "servers/"+j.pin.Cell), j.pin, nil)
 		if aerr != nil {
 			budget.settle(TrialKey{}, j.pin, need, nil, false)
 			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, aerr)
@@ -656,6 +656,7 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 	granted, denied := judgeGrants(dir, l.repoRoot, cloneStore(l.home, rec.RootSHA), labStore(l.home, rec.RootSHA), store, rec.RunID)
 	req := runner.Request{Role: loopRole[j.pin.Role], Brief: filepath.Join(dir, judgeBriefName), Receipt: filepath.Join(dir, judgeAnswerName),
 		Dir: dir, Tools: granted, Denied: denied, SessionID: filepath.Base(dir), Work: runner.LaunchWork{Run: rec.RunID}}
+	ctx = l.recordGroups(ctx, rec.RunID, "judges/"+filepath.Base(dir))
 	check := &copyCheck{root: root, name: judgeAnswerName, parse: j.parse}
 	var started, finished time.Time
 	res, err := runCopy(ctx, j.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {

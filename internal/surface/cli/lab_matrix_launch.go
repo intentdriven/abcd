@@ -61,7 +61,8 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"is killed with its process group, and each copy it was making is left\n" +
 			"interrupted, which is the run's error and never the copy's score; such a copy is\n" +
 			"not launched again. A launch killed outright leaves its copies interrupted too,\n" +
-			"once its run's launch lock is free.\n\n" +
+			"once its run's launch lock is free, and none of their runners at work: each runs\n" +
+			"in a process group that ends once abcd is gone.\n\n" +
 			"Refused, exit 2, with nothing launched: a key that is not one, a copy the run\n" +
 			"did not hand off, a host cell's copy, a refused cell's, one already launched,\n" +
 			"and a cell whose route, source or pin on this machine is not the one the run\n" +
