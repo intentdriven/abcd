@@ -9,7 +9,7 @@ found_during: "facilitator marking held reversals for itd-2612161234177016"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "commands/decide.md"
-remedy: "Redraw both screens to the drain dry-run layout within 52 columns: blank line, abcd decide with reviewed in grey, blank line; the decision's id, then its one-line title (reversal 3 of 4, what it lifts) and a grey Reversible / held for you line, with the full text behind --show; the key line ESC cancel then the short challenge from iss-2612162212260030, dropping typed-ahead keys; the receipt as a tick line (Marked reviewed) with grey context under it, no path, author or timestamp (those go to --json), and one Run line naming the next held decision when another is waiting."
+remedy: "Redraw to the house layout and colours (mock under the Decide reviewed design lab). Bare abcd decide --reviewed walks every decision held for the person, oldest first, one block each below the last with no redraw: a yellow Held for you with N of M, the title, a red Reverses an earlier rule when it does, grey Before and After lines; keys ESC stop, n next, s full text (ESC back inside it), and type <code> to change, a fresh four-digit code per decision whose digits turn yellow as typed, then ENTER accept (ignored for 300 ms). Each block ends Marked reviewed or Left for later, and the walk ends with the marked count, the count still held and one Run line. abcd decide --reviewed <id> still marks one. Path, author and time go to --json."
 blocked_by: [iss-2612162212260030]
 ---
 
