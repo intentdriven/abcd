@@ -43,7 +43,8 @@ dcn-2612161247147281 and dcn-2612161247183660.
 
 We will read everything that instructs a reviewer from the base of the change
 it judges, never from the change's head, in the build and drain lanes abcd
-launches, and we will give each assurance role a floor built on `review.floor`.
+launches, and we will give the security reviewer, the one assurance role, a
+floor built on `review.floor`.
 
 1. **The base.** The base is the merge base of the change's head with the
    default branch's tip, as the declared remote held it when the lane fetched
@@ -72,27 +73,32 @@ launches, and we will give each assurance role a floor built on `review.floor`.
    or loosens its floor for the change being judged. Such a request is
    refused before any launch, naming the flag or variable and the person's
    file.
-5. **The assurance floor.** Each assurance role (the security reviewer, and
-   any role the bundled list or a tightening names) has a floor resting on
+5. **The assurance floor.** The security reviewer is the one assurance role,
+   and the bundled floor list names it alone; the UX, accessibility and
+   design-system reviewers carry no floor and stay under the project's
+   control, on or off and at the minimum the project states.
+   (dcn-2612161345258996) The security reviewer's floor rests on
    `review.floor` as itd-2612092118041024 and invariant 31 define it: a
    restriction that any layer may tighten and that holds when either layer
    tightens it, that never selects a model or a route, and that refuses a run
    the person's class list cannot meet rather than move a role up a class.
-   This record extends it from the two code-review roles to every assurance
-   role, and from the class to the switch: no repository value, flag or
-   environment variable takes an assurance role below its floor or switches
-   it off. A repository value that would is refused at the head that brings
-   it; one already at the base is skipped with a diagnostic naming it, and the
-   role resolves from the person's layer as if it were absent. Classes in the
-   person's own layer that cannot meet the floor refuse the run before any
-   launch, naming the role, the floor and the person's file; the role is
-   never moved up a class. Each listed role takes `review.floor`'s own values
-   and predicate, bundled at `refuse`, with no second key and no new class
-   level. (dcn-2612161302419083, dcn-2612161303006803) Where abcd later runs an assurance role only on changes that touch
-   what it guards, the map of what it guards is read from the base, and a
-   repository may widen it, never narrow it. Only the person's own layer may
-   lower the bundled floor, and the read view and the run record name every
-   such lowering. (dcn-2612161247147281)
+   This record bundles it at `refuse` for the security reviewer, and extends
+   it from the class to the switch: no repository value, flag or environment
+   variable takes the security reviewer below its floor or switches it off. A
+   repository value that would is refused at the head that brings it; one
+   already at the base is skipped with a diagnostic naming it, and the
+   security reviewer resolves from the person's layer as if it were absent.
+   Classes in the person's own layer that cannot meet the floor refuse the run
+   before any launch, naming the role, the floor and the person's file; the
+   role is never moved up a class. The security reviewer takes
+   `review.floor`'s own values and predicate, bundled at `refuse`, with no
+   second key and no new class level. (dcn-2612161302419083,
+   dcn-2612161303006803) Where abcd later runs the security reviewer only on
+   changes that touch what it guards, the map of what it guards is read from
+   the base, and a repository may widen it, never narrow it. Only the
+   person's own layer may lower the bundled floor, and the read view, the run
+   record and the review's result name every such lowering.
+   (dcn-2612161247147281)
 6. **A roster change is named.** A change whose diff switches a reviewer off,
    lowers a role's class below the bundled default, rewords a reviewer's added
    context, or edits a role definition, the bundled roster or the floor data
@@ -114,7 +120,7 @@ launches, and we will give each assurance role a floor built on `review.floor`.
 ## Alternatives Considered
 
 - **The base for every input that instructs a reviewer, and a floor on
-  `review.floor` for assurance roles (chosen).** Closes both ways a change
+  `review.floor` for the security reviewer (chosen).** Closes both ways a change
   could weaken its own review in the lanes abcd launches, while leaving a
   repository its say for every later change.
 - **Read the configuration from the head, and flag edits to it for a person.**
@@ -130,7 +136,7 @@ launches, and we will give each assurance role a floor built on `review.floor`.
   and the person confirmed the repository's say over which roles run
   (dcn-2612161240062877).
 - **A floor only, with the head's configuration.** Rejected: a change could
-  still switch off or reword any role that is not an assurance role.
+  still switch off or reword any reviewer but the security reviewer.
 - **A second floor key beside `review.floor`.** Rejected: two floors under one
   word, with different owners, is the contradiction the records review found.
 
@@ -146,7 +152,7 @@ launches, and we will give each assurance role a floor built on `review.floor`.
 - **A narrowing of adr-2612100728170293 is declared here.** Its point 3 lets a
   repository lower a class on a route that spends money, and its point 4 lets
   a flag or an environment variable do the same. Under this record a
-  repository may not take an assurance role below its floor, and no flag or
+  repository may not take the security reviewer below its floor, and no flag or
   environment variable lowers the class or effort of any role that judges a
   change. Invariant 33's wording is unchanged while both records are
   proposed; the person can fold the narrowing into it when they accept them.
@@ -155,14 +161,14 @@ launches, and we will give each assurance role a floor built on `review.floor`.
   lets either ask for the model the person's class map gives a class it
   lowered to. On acceptance it gains this clause: "for a role that judges a
   change, neither may lower its class or effort, switch it off, reword its
-  context or loosen its floor, on any route". Above an assurance floor or
+  context or loosen its floor, on any route". Above the security reviewer's floor or
   not, the narrowing holds for every reviewer and the judge; for a role that
   judges nothing, the invariant stands as written. The same bound applies to
   the per-run `--route` override of itd-2609170822093401, which stays a
   measurement tool inside invariant 33 (dcn-2612161303108774).
 - **A narrowing of itd-2612092118041024 is declared here.** Its first step
-  asks a reviewer at the small class when a configured list names it. For an
-  assurance role, the bundled floor stands at `refuse`, so a list that goes
+  asks a reviewer at the small class when a configured list names it. For the
+  security reviewer, the bundled floor stands at `refuse`, so a list that goes
   below it is refused at the head that brings it, skipped where it is already
   at the base, and refused when it comes from the person's own classes,
   unless the person's own layer lowered the floor (dcn-2612161302419083).
