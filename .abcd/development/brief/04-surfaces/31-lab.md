@@ -474,8 +474,11 @@ the command's words name or one its program reads by default (a Makefile for
 make), or added one of the last two or a folder at such a path (`make test`
 takes a folder called `test` for a target already made), is scored all the
 same: its `tests_kept` rule reads flagged and names the files, where under
-hidden tests an edited test excludes the copy. A file only such a file names, a script a Makefile runs for
-one, is not followed. Every other rule excludes a copy as it does under hidden
+hidden tests an edited test excludes the copy. Two kinds of change are not
+flagged: one to a file only such a file names, a script a Makefile runs for one,
+which is not followed; and a new file the check's program finds by itself, such as
+a new test file or a set-up file its test runner loads, which no word of the
+command names. Either can decide the check's result. Every other rule excludes a copy as it does under hidden
 tests. The trial and the report name which kind of check was used, and the report
 names each flagged copy and its files under its cell's rate.
 

@@ -588,7 +588,10 @@ experiment), so its comparisons are not `ranked`, a writing model's rating is
 and why when you show it. `flagged` lists, by `task`, `cell`, `repeats` and
 `files`, the copies of an experiment that edited a test, or a file or folder
 the repository's own check rests on: each is counted as any other, and its
-result may be its own edit's doing, so name them beside the rate. A run recorded before abcd told these copies
+result may be its own edit's doing, so name them beside the rate. Two kinds of
+change can decide that check and are not flagged: one to a file only another file
+names, such as a script a Makefile runs, and a new file the check's program finds
+by itself, such as a new test file or a set-up file its test runner loads. A run recorded before abcd told these copies
 apart reads as it was scored: its records do not say whose failure one was, so
 such a copy stays a failure there, and only a new run tells it apart. A
 comparison resting on host-reported
