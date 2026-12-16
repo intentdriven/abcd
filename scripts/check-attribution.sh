@@ -327,18 +327,26 @@ is_dependency_bot() {
 # in_dependency_bound <sha> <author-name> <parents> succeeds when the commit is
 # inside the bound for its (already declared) author: one parent, and a diff
 # against it that only modifies regular files one row of that bot names, every
-# path in the same row. On failure BOUND_REASON says which clause it broke.
-BOUND_REASON=""
+# path in the same row. On failure it names the clause the commit broke; the
+# identity refusal that follows names the commit.
+#
+# Each clause prints its own line rather than leaving a reason in a variable
+# for the caller: one message word fed by every clause's value is more
+# combinations than the shell guard reads, and the guard then blocks the
+# whole script (TestScriptReadingWarnRateOnRepoScripts).
+outside_bound() {
+	echo "check-attribution: a commit by the declared dependency bot is outside its bound: $1" >&2
+}
 in_dependency_bound() {
 	local sha="$1" login="$2" parents="$3" diff raw meta path newmode status row rlogin rpaths want covered changed
 	case "$parents" in
 	"" | *" "*)
-		BOUND_REASON="a bump has exactly one parent"
+		outside_bound "a bump has exactly one parent"
 		return 1
 		;;
 	esac
 	if ! diff="$(git diff --raw --no-renames --no-abbrev "$parents" "$sha")"; then
-		BOUND_REASON="its diff could not be read"
+		outside_bound "its diff could not be read"
 		return 1
 	fi
 	# Each row of this bot is tried whole: the commit is inside the bound when
@@ -364,13 +372,13 @@ in_dependency_bound() {
 			# Modified only: an added manifest carves a new module or project
 			# out of the tree the checks run over, so it is never a bump.
 			if [ "$status" != M ]; then
-				BOUND_REASON="$path is $status in its diff; a bump only modifies"
+				outside_bound "$path is $status in its diff; a bump only modifies"
 				return 1
 			fi
 			case "$newmode" in
 			100644 | 100755) ;;
 			*)
-				BOUND_REASON="$path has mode $newmode; a bump changes regular files"
+				outside_bound "$path has mode $newmode; a bump changes regular files"
 				return 1
 				;;
 			esac
@@ -385,12 +393,12 @@ in_dependency_bound() {
 			changed=$((changed + 1))
 		done <<<"$diff"
 		if [ "$changed" -eq 0 ]; then
-			BOUND_REASON="it changes no file"
+			outside_bound "it changes no file"
 			return 1
 		fi
 		[ "$covered" -eq 1 ] && return 0
 	done <<<"$DEP_ROWS"
-	BOUND_REASON="it changes a file no single row of $DEPENDENCY_BOT_DECL names for $login"
+	outside_bound "it changes a file no single row of the dependency-bot declaration names for $login"
 	return 1
 }
 
@@ -843,8 +851,6 @@ commits)
 		if is_dependency_bot "$author_name" "$author_email"; then
 			if in_dependency_bound "$sha" "$author_name" "$parents"; then
 				dep_bot=1
-			else
-				echo "check-attribution: $label is by the declared dependency bot but outside its bound: $BOUND_REASON" >&2
 			fi
 		fi
 		if [ "$dep_bot" -eq 0 ]; then
