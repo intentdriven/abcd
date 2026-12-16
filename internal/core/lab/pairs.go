@@ -11,7 +11,8 @@ package lab
 // A pair goes to the newest lab minted for the repository: a lab is minted to
 // answer one question, and the shadow run is the question "does the adapter
 // agree with the host?", so the person mints the lab before configuring a type
-// for shadow, and the lab the latest mint opened collects the pairs.
+// for shadow, and the lab the latest mint opened collects the pairs. A lab an
+// experiment minted for itself is not the person's, and collects none.
 
 import (
 	"bufio"
@@ -21,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -68,7 +70,7 @@ type Pair struct {
 	Detail  string `json:"detail,omitempty"`
 }
 
-// RecordPair appends p to pairs.jsonl in the newest lab minted for the
+// RecordPair appends p to pairs.jsonl in the newest lab a person minted for the
 // repository at repoRoot, stamping its time, and returns the lab's id and the
 // file in tilde form. It refuses a pair without its type, kind, state hash or
 // host answer, and returns ErrNoLab when the repository has no lab.
@@ -84,6 +86,8 @@ func RecordPair(repoRoot string, p Pair) (id, where string, err error) {
 	if err != nil {
 		return "", "", err
 	}
+	// A lab an experiment minted is its own, and is no shadow run's.
+	es = slices.DeleteFunc(es, func(e Entry) bool { return e.Driver != "" })
 	if len(es) == 0 {
 		return "", "", fmt.Errorf("%w in %s; mint one with `abcd lab mint` to record shadow pairs", ErrNoLab, s.display())
 	}

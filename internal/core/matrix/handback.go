@@ -74,7 +74,7 @@ func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, e
 	if !runIDRe.MatchString(run) || !validID(task) {
 		return nil, fmt.Errorf("%q and %q are not a run and a task", clip(run), clip(task))
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,7 @@ func RecordReviewAnswers(repoRoot, labID, run, task string, answers map[string]m
 	if !runIDRe.MatchString(run) || !validID(task) {
 		return 0, fmt.Errorf("%q and %q are not a run and a task", clip(run), clip(task))
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return 0, err
 	}

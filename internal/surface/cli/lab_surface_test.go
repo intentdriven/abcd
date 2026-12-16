@@ -144,6 +144,41 @@ func TestLabPreflightShowsTheDualBinaryGroupNotApplicableOutsideAbcd(t *testing.
 	}
 }
 
+// An experiment's lab refuses every verb that would record or run something in
+// it, exit 2 with what to do instead, and is still listed; the verbs' own text
+// says so, and that its binary checks do not apply.
+func TestAnExperimentsLabIsReadAndNotWorkedFromTheCLI(t *testing.T) {
+	_, repo := labCheckout(t)
+	asAbcd(t, repo)
+	m, err := lab.MintExperiment(repo, "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runLab(t, "lab", "preflight", m.ID); code != 0 || !strings.Contains(out, "n/a") {
+		t.Fatalf("preflight exit %d: %s%s; want its binary checks not applicable", code, out, errOut)
+	}
+	decl := filepath.Join(t.TempDir(), "matrix.json")
+	if err := os.WriteFile(decl, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const run = "mx-261023012949-ffff"
+	for _, args := range [][]string{{"record", m.ID, "p1"}, {"matrix", m.ID, decl}, {"matrix", m.ID, decl, "--approve", strings.Repeat("0", 64)},
+		{"matrix", "rerun", m.ID, run}, {"matrix", "launch", m.ID, run}} {
+		code, _, errOut := runLab(t, append([]string{"lab"}, args...)...)
+		if code != 2 || !strings.Contains(errOut, "an experiment minted") || !strings.Contains(errOut, "abcd lab mint --pin "+m.Pin) {
+			t.Errorf("lab %s: exit %d, %s; want 2, whose lab it is and what to do", strings.Join(args, " "), code, errOut)
+		}
+	}
+	if code, out, _ := runLab(t, "lab", "--list"); code != 0 || !strings.Contains(out, m.ID) {
+		t.Errorf("lab --list exit %d lacks the experiment's lab:\n%s", code, out)
+	}
+	for _, verb := range []string{"preflight", "record", "matrix"} {
+		if _, out, errOut := runLab(t, "explain", "lab", verb); !strings.Contains(strings.Join(strings.Fields(out), " "), "an experiment minted") {
+			t.Errorf("explain lab %s does not say how an experiment's lab differs:\n%s%s", verb, out, errOut)
+		}
+	}
+}
+
 func TestLabVerbRefusesARequestItCannotServe(t *testing.T) {
 	_, _ = labCheckout(t)
 	for _, args := range [][]string{

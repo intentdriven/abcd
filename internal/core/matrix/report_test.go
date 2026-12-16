@@ -286,7 +286,7 @@ func TestTheReportListsLimitationsAndSuggestedImprovements(t *testing.T) {
 		"smallest difference",        // an unsized comparison
 		"model and harness together", // the harness confound
 		"could not examine",          // the unexamined copy
-		"never started",              // the copy an outage stopped
+		"did not run",                // the copy an outage stopped
 		"fewer than three judges",    // the writing floor
 		"guess",                      // people are not asked to guess
 		"fidelity",                   // the check task not yet judged

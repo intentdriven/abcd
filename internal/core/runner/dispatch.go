@@ -48,7 +48,10 @@ type Dispatcher struct {
 	// not the model's; a runner that names its provider's throttling only as
 	// an API status (opencode's 429 error event) returns a failure whose
 	// ProviderDown holds when nothing was spent, which the caller retries as
-	// not started rather than scoring.
+	// not started rather than scoring. Failure.NotRun says which other
+	// failures are not the model's, and Failure.Used what such a launch had
+	// spent. The harness is started with a named
+	// part of the environment and its own route's key (cellEnv).
 	Cell bool
 	// Validate is the contract's validator: the same check the host sub-agent's
 	// answer passes. It is handed the runner that ran the role, so a caller
@@ -250,6 +253,19 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			return Answer{}, fmt.Errorf("runner: %s is %q, %w", where, rc.Model, err)
 		}
 	}
+	adapter, start := d.Config.adapter(rc), launchStartOf(name, rc.Model, req)
+	var key *handedKey
+	if d.Cell {
+		// Asked before a copy is claimed too (CellReady); here it holds for
+		// whatever changed since.
+		var err error
+		if adapter, key, err = d.Config.cellAdapter(rc); err != nil {
+			return Answer{}, err
+		}
+		if key != nil {
+			start.Key = key.name
+		}
+	}
 	if d.Prepare != nil {
 		if err := d.Prepare(name, req); err != nil {
 			return Answer{}, err
@@ -257,10 +273,14 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 	}
 	// Every launch passes through here, and so through the one door to the
 	// ledger: a launch it cannot record is not started.
-	end, err := RecordLaunch(ctx, d.Config.Ledger(), launchStartOf(name, rc.Model, req), func(ctx context.Context) LaunchEnd {
-		ans, transcript, err := d.Config.adapter(rc).Run(ctx, req)
+	end, err := RecordLaunch(ctx, d.Config.Ledger(), start, func(ctx context.Context) LaunchEnd {
+		ans, transcript, err := adapter.Run(ctx, req)
 		launchExited(ctx)
-		end := LaunchEnd{Answer: ans, Transcript: transcript, Err: err}
+		withheld := key != nil && (!key.handed || errors.Is(err, ErrNotStarted))
+		if key != nil && !withheld {
+			ans, transcript, err = key.takeOut(name, req, ans, transcript, err)
+		}
+		end := LaunchEnd{Answer: ans, Transcript: transcript, Err: err, KeyWithheld: withheld}
 		if len(transcript) > 0 {
 			if serr := d.Transcripts.Store(name, req, ans, transcript); serr != nil {
 				end.Err = fmt.Errorf("runner: the %s transcript for %s was not stored: %w", name, req.Role, serr)
@@ -275,7 +295,9 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			if len(detail) > maxDetail {
 				detail = strings.ToValidUTF8(detail[:maxDetail], "") + "..."
 			}
-			end.Err = fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
+			fl := fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
+			fl.EndedOn = ans.endedOn
+			end.Err = fl
 		}
 		return end
 	})
@@ -283,6 +305,10 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 		return Answer{}, err
 	}
 	if end.Err != nil {
+		var fl *Failure
+		if d.Cell && errors.As(end.Err, &fl) {
+			keepUsed(fl, name, end.Transcript)
+		}
 		return Answer{}, end.Err
 	}
 	return end.Answer, nil

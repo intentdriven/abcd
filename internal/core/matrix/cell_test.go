@@ -56,7 +56,7 @@ const openCodeDown = `{"type":"step_start","timestamp":1,"sessionID":"ses_down",
 // openCodeRules is the line of a fake opencode's script that answers for the
 // permission rules a run would have, which every launch asks for first and is
 // no launch itself: a question until the run's configuration gives access.
-const openCodeRules = `case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n"
+const openCodeRules = `case "$1 $2" in "debug config") read -r c < "$OPENCODE_CONFIG"; printf '%s\n' "$c"; exit 0;; esac; case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n"
 
 // realCell is a copy's dispatch through the runners' real cell mode: the
 // builder role routed to opencode on the person's own layer, and on PATH a
@@ -191,11 +191,12 @@ func answered() runner.Outcome {
 
 func noWait(context.Context, int) error { return nil }
 
-// TestARunnerFailureInACellIsTheCellsFailure: a runner that failed, refused or
-// answered unparsably makes the copy a failed attempt of its cell, named with
-// the runner's reason, after one try.
+// TestARunnerFailureInACellIsTheCellsFailure: a runner that failed, refused,
+// answered unparsably or gave no valid answer, with nothing apart from the
+// model to show for it, makes the copy a failed attempt of its cell, named with
+// the runner's reason, after one try (notrun_test.go holds the others).
 func TestARunnerFailureInACellIsTheCellsFailure(t *testing.T) {
-	for _, reason := range []runner.Reason{runner.ReasonFailed, runner.ReasonRefused, runner.ReasonUnparsable, runner.ReasonAbsent} {
+	for _, reason := range []runner.Reason{runner.ReasonFailed, runner.ReasonRefused, runner.ReasonUnparsable, runner.ReasonInvalid} {
 		s := &scripted{outs: []runner.Outcome{{Failure: &runner.Failure{Runner: "opencode", Reason: reason, Detail: "it said no"}}}}
 		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
 		if err != nil {

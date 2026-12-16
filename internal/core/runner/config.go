@@ -166,6 +166,9 @@ type Config struct {
 	// ledger is the launch ledger under the home this configuration was read
 	// from: every launch dispatched on this configuration is written there.
 	ledger *Ledger
+	// home is the home this configuration was read from, whose credential
+	// store a cell's key is resolved in (cellKey).
+	home string
 	// Diagnostics are the non-fatal reports the read produced, one line each,
 	// for a front door to print on stderr.
 	Diagnostics []string
@@ -221,7 +224,7 @@ func Load(r layered.Roots) (*Config, error) {
 		return nil, fmt.Errorf("runner: the model routes are admitted against the provider configuration: %w", err)
 	}
 	c := &Config{roles: map[string]Route{}, timeouts: map[string]time.Duration{}, runners: map[string]RunnerConfig{}, api: api,
-		assigned: map[string]string{}, ledger: newLedger(r.Home)}
+		assigned: map[string]string{}, ledger: newLedger(r.Home), home: r.Home}
 	if err := c.readRunners(s); err != nil {
 		return nil, err
 	}
