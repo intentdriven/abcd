@@ -130,6 +130,8 @@ type Request struct {
 	Timeout time.Duration
 	// Work is the piece of work the launch is for, as the ledger lists it.
 	Work LaunchWork
+	// Spend, when set, follows what the launch costs while it runs (spend.go).
+	Spend *SpendMeter
 	// Key is the configured name of the key abcd hands this launch, never its
 	// value, which the ledger's route reads; "" when it hands none.
 	Key string
@@ -290,6 +292,12 @@ type Failure struct {
 	// refused and ended its session on, "brief" (reading it) or "receipt"
 	// (writing it); "" for neither.
 	EndedOn string
+	// Worked says the launch's stream shows its model at work, in text, its
+	// reasoning or a tool call, whether or not it reports a spend, or, for one
+	// ended over its spending, in a step it had started (atWork). Otherwise it is
+	// read for opencode alone; the claude harness reports the tokens of each
+	// message.
+	Worked bool
 	// Used is what a model-matrix cell's launch had spent when it ended for a
 	// reason that is not its model's (NotRun); nil for every other failure,
 	// and where its stream shows none. It is apart from Spent, which a

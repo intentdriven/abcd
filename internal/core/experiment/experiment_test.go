@@ -66,6 +66,7 @@ func machine(t *testing.T) (*gittest.Repo, host) {
 		t.Setenv(v, "")
 	}
 	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(996, 40))
+	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	for _, v := range runner.PersonsConfigVarsForTest() {
 		t.Setenv(v, "")
 	}
@@ -118,7 +119,7 @@ func standInRunner(t *testing.T) {
 	}
 	script := "#!/bin/sh\n" +
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
-		`case "$1 $2" in "debug config") read -r c < "$OPENCODE_CONFIG"; printf '%s\n' "$c"; exit 0;; esac` + "\n" +
+		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"echo changed > made.txt\n" +
@@ -624,8 +625,8 @@ func declared(t *testing.T, h host, a answers) matrix.Declaration {
 func TestTheDeclarationCarriesTheAnswers(t *testing.T) {
 	_, h := machine(t)
 	a := chosen()
-	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model"},
-		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low"})
+	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)},
+		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low", CostPerCopy: usd(0.15)})
 	a.Builders[0].Level = "on"
 	a.Metrics = []matrix.Metric{matrix.MetricGPUUse, matrix.MetricPowerDraw}
 	a.Tries = 2
@@ -703,8 +704,65 @@ func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 	if e := est(a); e.Tries != 18 || e.CeilingMinutes != 12*60 {
 		t.Errorf("one local builder beside two remote ones = %+v; want the busiest provider's 12 hours", e)
 	}
+	raw, _, err := h.declaration(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := matrix.PlanExperiment(h.RepoRoot, "", raw, h.Cores)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.Builders[1].CostPerCopy = nil
-	if e := est(a); e.Cost != nil {
+	if e := estimateOf(a, p); e.Cost != nil {
 		t.Errorf("a metered builder with no price costs %v; want no figure", e.Cost)
+	}
+	if _, _, err := h.declaration(a); err == nil || !strings.Contains(err.Error(), "cost_per_copy") {
+		t.Errorf("an experiment with an unpriced builder = %v; want it refused, naming the price", err)
+	}
+}
+
+// TestTheTimeCountsTriesThatTakeTurnsOverTheCap: while a metered try on a harness
+// that reports its cost only at its end runs, no other metered one starts, so the
+// ceiling counts every metered builder's tries one after another; the local ones
+// still run beside them, and metered builders that all report by step run beside
+// each other.
+func TestTheTimeCountsTriesThatTakeTurnsOverTheCap(t *testing.T) {
+	_, h := machine(t)
+	claude := modelAnswer{Runner: "claude", Model: "paid/judge", CostPerCopy: usd(0.15)}
+	steps := modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)}
+	for _, tc := range []struct {
+		name     string
+		builders []modelAnswer
+		hours    int
+	}{
+		{"one claude model, one other metered one and one local", append(localBuilders("a"), claude, steps), 12},
+		{"the same beside three local ones", append(localBuilders("a", "b", "c"), claude, steps), 18},
+		{"one claude model and one local", append(localBuilders("a"), claude), 6},
+		{"two on one provider that report by step, and one local", append(localBuilders("a"), chosen().Builders...), 12},
+	} {
+		a := chosen()
+		a.Builders = tc.builders
+		raw, _, err := h.declaration(a)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		p, _, err := matrix.PlanExperiment(h.RepoRoot, "", raw, h.Cores)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := estimateOf(a, p).CeilingMinutes; got != tc.hours*60 {
+			t.Errorf("%s, six tries each at an hour, take %d minutes at most; want %d hours", tc.name, got, tc.hours)
+		}
+	}
+
+	// Two routes whose harnesses report by step keep a lane each, and a reviewer
+	// that reports at its end does not count, whatever its readings hold.
+	a := chosen()
+	p := matrix.Plan{Cells: []matrix.PlannedCell{
+		{Cell: "one", Role: matrix.RoleBuilder, Source: matrix.SourceOpenRouter, Provider: "openrouter", Runner: "opencode", Model: "openrouter/vendor/model"},
+		{Cell: "two", Role: matrix.RoleBuilder, Source: matrix.SourceProvider, Provider: "elsewhere", Runner: "opencode", Model: "elsewhere/model"},
+		{Cell: "reads", Role: matrix.RoleReviewer, Source: matrix.SourceProvider, Provider: "paid", Runner: "claude", Model: "paid/judge"}}}
+	if got := estimateOf(a, p).CeilingMinutes; got != 6*60 {
+		t.Errorf("two routes side by side take %d minutes at most; want 6 hours", got)
 	}
 }

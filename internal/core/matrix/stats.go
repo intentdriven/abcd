@@ -129,6 +129,9 @@ type BTRating struct {
 	Interval      *Interval `json:"interval"`
 	SeparableFrom []string  `json:"separable_from"`
 	Separable     bool      `json:"separable"`
+	// Unranked says a copy of the model was cut short (cutshort.go), so its
+	// rating stands over the copies judged and places it above or below none.
+	Unranked bool `json:"unranked,omitempty"`
 }
 
 // btPrior is the regularisation: each model plays one win and one loss against

@@ -7,8 +7,9 @@ package matrix
 // to the rest. Only the experiment's own entries here take a declaration with
 // the block, in the lab it minted for itself, and every entry a person starts a
 // run through refuses both the block (planAt) and that lab
-// (lab.OpenProcedureAs): nothing in this package acts on the block yet, and a
-// person must not write, or launch, a limit that nothing keeps.
+// (lab.OpenProcedureAs). The launch keeps the limit (launch.go); nothing in
+// this package acts on the metrics or the levels yet, and a person must not
+// write, or launch, what nothing keeps.
 
 import (
 	"context"
@@ -90,6 +91,27 @@ func (e Experiment) validate(cells []roleCell) error {
 // experiment minted.
 var errExperimentBlock = errors.New("the declaration's experiment block holds what an experiment asked the person (a limit for each copy, " +
 	"metrics, thinking levels), and only a lab an experiment minted for itself takes it; leave the block out")
+
+// experimentSpends refuses an experiment a cell of which spends money abcd could
+// not hold to the cap: one with no price, which is what its copies are counted
+// at where its harness reports none, or on a runner that neither reports a cost
+// nor takes a limit. That it names a cap is every plan's rule (buildPlan).
+func experimentSpends(d Declaration, p Plan) error {
+	for i, c := range d.cells() {
+		pin := p.Cells[i].pin()
+		if !pin.Source.Metered() {
+			continue
+		}
+		if c.CostPerCopy == nil {
+			return fmt.Errorf("cell %s spends money and names no cost_per_copy; an experiment counts its spending at the price you give each copy where the model's "+
+				"harness reports none, so give it one", c.ID)
+		}
+		if runner.CostReportOf(pin.Runner) == "" {
+			return fmt.Errorf("cell %s spends money on the runner %q, which reports no cost and takes no limit, so an experiment could not hold it to the spending cap", c.ID, clip(pin.Runner))
+		}
+	}
+	return nil
+}
 
 // PlanExperiment is the plan of an experiment's declaration at commit before
 // any lab is minted for it: what PlanForLab then gives in the experiment's own

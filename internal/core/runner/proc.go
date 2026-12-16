@@ -27,10 +27,16 @@ package runner
 //   - the child leads its own process group, and a run past its time, or one
 //     whose context ends, is killed with that group through the pid this
 //     handle holds: never a pattern, never another process;
+//   - a model-matrix cell's child joins a group abcd's supervisor leads
+//     instead (procgroup.Supervise), which ends the group with no word from
+//     abcd once abcd is gone, however it ended, or once the longest the run
+//     can last has passed;
 //   - once the child has gone, what is left of its group is killed, and the
 //     output is read to its end for a bounded grace: a process the child
 //     started that still holds the output then has left the group, and lives
-//     on, so the run says so (procResult.outputHeld, OnOutputHeld);
+//     on, so the run says so (procResult.outputHeld, OnOutputHeld). That is
+//     the known limit of killing a group: a process that leaves it, and closes
+//     its output, is neither reached nor seen;
 //   - an error is written by abcd and never carries the harness's output.
 
 import (
@@ -82,6 +88,9 @@ type launcher struct {
 	// asked; zero is gatePollInterval.
 	gateWaiting func(pid int) bool
 	gatePoll    time.Duration
+	// supervised runs the harness in a group abcd's supervisor leads, so it
+	// ends with abcd (cellAdapter).
+	supervised bool
 	// carry, when set, is all a launch carries of the parent's environment.
 	carry func(env []string) []string
 	// grace is how long the output is read once the group is killed; zero is
@@ -182,8 +191,12 @@ var fileGroup = func(fi os.FileInfo) (uint32, bool) {
 }
 
 // run starts bin with args in dir and waits for it, at most timeout. seal is
-// the adapter's KEY=value switches, set over the parent's.
+// the adapter's KEY=value switches, set over the parent's. Nothing is started
+// once ctx was ended over what the launch spends (SpendStop).
 func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (procResult, error) {
+	if over := spendStopped(ctx); over != nil {
+		return procResult{}, failAt(errors.Join(ErrNotStarted, ErrSpendCap), runner, ReasonFailed, "%s was not started: %s", filepath.Base(bin), over.Why)
+	}
 	// #nosec G204 -- bin is a fixed harness name resolved by admit (absolute,
 	// outside the repository); args are a vector built by the adapter, never a
 	// shell line.
@@ -211,7 +224,14 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	}
 	cmd.Stdout = outW
 	cmd.Stderr = errW
-	procgroup.Lead(cmd)
+	group := ownGroup(cmd)
+	if l.supervised {
+		if group, err = supervisedGroup(ctx, cmd, timeout); err != nil {
+			closeAll(outR, outW, errR, errW)
+			return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s was not started, since its process group could not be held to abcd: %s",
+				filepath.Base(bin), err)
+		}
+	}
 	// Read before the start returns: a process's start is when it forked, and
 	// Start returns only once exec has, which can take seconds.
 	forked := time.Now()
@@ -219,6 +239,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	// The child holds its own copies; the parent's would keep the pipes open.
 	closeAll(outW, errW)
 	if err != nil {
+		group.end()
 		closeAll(outR, errR)
 		return procResult{}, failAt(ErrNotStarted, runner, ReasonFailed, "%s could not be started", filepath.Base(bin))
 	}
@@ -233,7 +254,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 	go func() { reads.Wait(); close(read) }()
 	// The group is tracked until its leader is waited for, so a pause of the
 	// drive stops it too (procgroup.SignalLed, iss-2612080850202953).
-	forget := procgroup.Track(cmd.Process.Pid)
+	forget := group.track()
 	launchStarted(ctx, cmd.Process.Pid, forked)
 	// The clock stands still while the harness's tree waits at the load gate
 	// (gatewait.go): each look that finds a waiter queued moves the deadline
@@ -262,7 +283,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		done <- err
 	}()
 	var werr error
-	killed := ""
+	killed, why := "", ErrKilled
 wait:
 	for {
 		select {
@@ -286,19 +307,18 @@ wait:
 			break wait
 		case <-ctx.Done():
 			killed = "was stopped: the run it belongs to ended"
+			if over := spendStopped(ctx); over != nil {
+				killed, why = "was ended: "+over.Why, errors.Join(ErrKilled, ErrSpendCap)
+			}
 			break wait
 		}
 	}
 	if killed != "" {
-		// The group this child leads (Setpgid), through the pid this handle
-		// holds; the leader is not yet reaped, so the group id is still its.
-		_ = procgroup.Kill(cmd)
+		group.kill()
 		<-done
-	} else {
-		// Nothing the harness started outlives it in its group, however it
-		// ended.
-		procgroup.KillLeft(cmd)
 	}
+	// Nothing the harness started outlives it in its group, however it ended.
+	group.end()
 	grace := l.grace
 	if grace <= 0 {
 		grace = pipeGrace
@@ -326,7 +346,11 @@ wait:
 	name := filepath.Base(bin)
 	switch {
 	case killed != "":
-		return res, failAt(ErrKilled, runner, ReasonFailed, "%s %s; its process group was killed", name, killed)
+		what := "its process group was killed"
+		if held {
+			what += ", and a process it started had left its group and may still be running"
+		}
+		return res, failAt(why, runner, ReasonFailed, "%s %s; %s", name, killed, what)
 	case res.overflow != "":
 		return res, fail(runner, ReasonFailed, "%s wrote past the %s bound (%d bytes); the rest was discarded",
 			name, res.overflow, l.bound(res.overflow))
@@ -339,6 +363,59 @@ wait:
 		return res, fail(runner, ReasonFailed, "%s did not complete", name)
 	}
 	return res, nil
+}
+
+// backstopMargin is how long past the longest a supervised run can last its
+// supervisor waits before it ends the group itself: long enough that abcd's own
+// kill, which says why, always comes first while abcd lives.
+const backstopMargin = 30 * time.Second
+
+// backstopFor is when the supervisor of a run bounded by timeout ends its group
+// with no word from abcd: past the longest the load gate lets the run last
+// (LongestRun), never at timeout itself, which would end a run that waited there.
+func backstopFor(timeout time.Duration) time.Duration { return LongestRun(timeout) + backstopMargin }
+
+// runGroup is the process group a launch runs its child in.
+type runGroup struct {
+	// track records the group while the child runs, for a pause (Track).
+	track func() (forget func())
+	// kill kills the group whole while the child may still run.
+	kill func()
+	// end kills what is left of the group once the child has gone, or never
+	// started.
+	end func()
+}
+
+// ownGroup makes cmd lead a group of its own, killed through the pid cmd's
+// handle holds.
+func ownGroup(cmd *exec.Cmd) runGroup {
+	procgroup.Lead(cmd)
+	return runGroup{
+		track: func() func() { return procgroup.Track(cmd.Process.Pid) },
+		// The child is not yet reaped, so the group id is still its own.
+		kill: func() { _ = procgroup.Kill(cmd) },
+		end:  func() { procgroup.KillLeft(cmd) },
+	}
+}
+
+// supervisedGroup makes cmd join a group abcd's supervisor leads, its backstop
+// past the longest a run of timeout can last (backstopFor). The child stays this
+// process's own, so its start, its status, its output and its environment are
+// read and given as any other run's.
+func supervisedGroup(ctx context.Context, cmd *exec.Cmd, timeout time.Duration) (runGroup, error) {
+	sup, err := procgroup.Supervise(ctx, backstopFor(timeout))
+	if err != nil {
+		return runGroup{}, err
+	}
+	sup.Take(cmd)
+	return runGroup{
+		// The supervisor tracks its own group.
+		track: func() func() { return func() {} },
+		// A child that does not lead its group can leave it, so it is killed
+		// through its own handle as well.
+		kill: func() { sup.End(); _ = cmd.Process.Kill() },
+		end:  sup.End,
+	}, nil
 }
 
 // awaitEOF waits up to grace for a run's output pipes to reach their end, which

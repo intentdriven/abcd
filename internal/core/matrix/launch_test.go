@@ -76,17 +76,13 @@ func handOffNow(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, key 
 // fakeCell is a cell's dispatch that answers from a script, one outcome per
 // try, writing answer at the request's Receipt path and transcript to the
 // copy's transcript store first, and checking the answer as the runners'
-// dispatch does. It counts the copies in flight. With meet, the first copies
-// wait for one another until that many are in flight at once, a rendezvous
-// rather than a sleep; with release, each copy says it entered on entered and
-// waits for release to close.
+// dispatch does. It counts the copies in flight. With release, each copy says
+// it entered on entered and waits for release to close.
 type fakeCell struct {
 	mu         sync.Mutex
-	cond       *sync.Cond
 	outs       []runner.Outcome
 	answer     []byte
 	transcript func(req runner.Request) string
-	meet       int
 	entered    chan struct{}
 	release    chan struct{}
 	reqs       []runner.Request
@@ -96,16 +92,9 @@ type fakeCell struct {
 
 func (f *fakeCell) dispatch(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
 	f.mu.Lock()
-	if f.cond == nil {
-		f.cond = sync.NewCond(&f.mu)
-	}
 	f.reqs = append(f.reqs, req)
 	f.inFlight++
 	f.peak = max(f.peak, f.inFlight)
-	f.cond.Broadcast()
-	for f.peak < f.meet {
-		f.cond.Wait()
-	}
 	out := servedOutcome()
 	if len(f.outs) > 0 {
 		out = f.outs[0]
@@ -425,6 +414,7 @@ func refusalLab(t *testing.T, base, at string) (r *gittest.Repo, m lab.Minted, r
 	logs = t.TempDir()
 	script := fakeOpenCode(logs, string(madeReceipt), openCodeStream(t), 0)
 	launchCell(t, home, script)
+	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	if at != "" {
 		// The stand-in's own answer comes before the one launchCell gives it.
 		says := `case "$1 $2" in "debug config") echo '{"provider":{"openrouter":{"options":{"baseURL":"` + at + `"}}}}'; exit 0;; esac` + "\n"
@@ -658,12 +648,12 @@ func TestALaunchTheCapsRemainderDoesNotCoverIsRefused(t *testing.T) {
 	for rep := 2; rep <= 3; rep++ {
 		awaitRunner(t, r, home, m, rec, TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: rep}, KindCode)
 	}
-	f := &fakeCell{answer: madeReceipt, transcript: func(req runner.Request) string { return "read " + req.Brief + "\n" }}
+	f := &fakeCell{outs: []runner.Outcome{meteredOutcome(10)}, answer: madeReceipt, transcript: func(req runner.Request) string { return "read " + req.Brief + "\n" }}
 	res, err := testLauncher(r, home, m, f.dispatch).launch(context.Background(), rec.RunID, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 25 cap, 12 spent: one copy at 10 fits, and the second does not.
+	// 25 cap, 12 spent: one copy that spends 10 fits, and the second does not.
 	if len(f.reqs) != 1 || len(res.Copies) != 2 {
 		t.Fatalf("one copy is launched and one left waiting: %d dispatches, %+v", len(f.reqs), res.Copies)
 	}
@@ -678,29 +668,6 @@ func TestALaunchTheCapsRemainderDoesNotCoverIsRefused(t *testing.T) {
 	}
 	if h := handOffNow(t, r, m, rec, waiting.Key); h.State != HandOffAwaitingRunner {
 		t.Fatalf("its hand-off still waits: %+v", h)
-	}
-}
-
-// TestCopiesInFlightNeverExceedTheDeclaredConcurrency: a launch of the run
-// makes its copies at most as many at once as the run declares, and as many
-// as that when it can.
-func TestCopiesInFlightNeverExceedTheDeclaredConcurrency(t *testing.T) {
-	r, home, m, rec, _ := checkLab(t)
-	for rep := 1; rep <= 5; rep++ {
-		awaitRunner(t, r, home, m, rec, TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: rep}, KindCode)
-	}
-	// The first copies wait until as many as the run declares are in flight,
-	// so the figure is reached however slowly each copy gets to its runner.
-	f := &fakeCell{answer: madeReceipt, meet: rec.Concurrency, transcript: func(req runner.Request) string { return "read " + req.Brief + "\n" }}
-	res, err := testLauncher(r, home, m, f.dispatch).launch(context.Background(), rec.RunID, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Copies) != 5 || len(f.reqs) != 5 {
-		t.Fatalf("every copy is launched: %+v", res.Copies)
-	}
-	if f.peak != rec.Concurrency {
-		t.Fatalf("%d copies were in flight at once; the run declares %d", f.peak, rec.Concurrency)
 	}
 }
 

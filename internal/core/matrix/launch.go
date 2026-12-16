@@ -13,9 +13,14 @@ package matrix
 // in a clone of the frozen commit, writing outside every working tree.
 //
 //   - Each try is one launch through runner.Dispatcher, whose launcher starts
-//     the harness as the leader of its own process group and, at its bound or
-//     when the launch's context ends, kills that group whole through the pid
-//     its handle holds: never a pattern, never another process.
+//     the harness in a process group abcd's supervisor leads (procgroup) and, at
+//     its bound or when the launch's context ends, kills that group whole
+//     through the pid its handle holds: never a pattern, never another process.
+//     The supervisor ends the group with no word from abcd once abcd is gone,
+//     killed outright included, and once the longest the load gate lets the
+//     copy run has passed. Every group is written to the run's records while it
+//     lives (groups.go). A process that leaves its group is out of every kill's
+//     reach: the known limit, named where its output shows it.
 //   - The cell's route is placed as the implementer's for this launch alone
 //     (runner.Config.OverrideCell, under the run the person recorded, which the
 //     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
@@ -32,10 +37,10 @@ package matrix
 //     provider-bound clone passes the launch bundle's scan again just before
 //     its runner starts.
 //   - A metered copy is launched only while the spending cap's remainder, less
-//     what the copies in flight may spend, covers its declared cost; the
-//     remainder is reckoned from the run's records (newSpendBudget), the
-//     copies earlier launches made and left without a trial included, and one
-//     launch per run runs at a time, holding the run's launch lock.
+//     what the copies in flight hold, covers its declared cost, and is ended
+//     once what they spend reaches the cap (spending.go); the remainder is
+//     reckoned from the run's records (newSpendBudget), and one launch per run
+//     runs at a time, holding the run's launch lock.
 //   - The brief and the receipt sit in a third store, the hand-off store
 //     (handoffStore), outside the clone, the clone store and the lab state,
 //     each copy's in a folder named by its alias; the compliance check treats a
@@ -54,6 +59,11 @@ package matrix
 //     scored by abcd's own run of them as its launch ends, in an export of the
 //     tree read before its compliance check (hiddenrun.go), never by its
 //     runner's word or the host's.
+//   - The copies are made in lanes (lanes.go): the local models' one at a time,
+//     and beside them each remote route's, one at a time too.
+//   - A copy runs for the limit an experiment chose for each copy, else for its
+//     runner's own, and one that reaches it is ended alone, as its model's
+//     failure.
 //   - The run's local cells are served by one local inference server at a
 //     time (localserver.go): a local cell's copies run while its server
 //     serves, and another local cell's wait until those have ended and the
@@ -74,6 +84,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -178,6 +189,9 @@ type LaunchedCopy struct {
 type LaunchResult struct {
 	Run    string         `json:"run"`
 	Copies []LaunchedCopy `json:"copies"`
+	// CapReached says the run's spending cap ended a copy, or kept one or a
+	// judge's answer from being started.
+	CapReached bool `json:"cap_reached,omitempty"`
 	// Sized is each code task's repeats past the pilot, which the front door
 	// sizes once a launch has written its copies (SizeRepeats).
 	Sized []TaskSizing `json:"sized,omitempty"`
@@ -214,6 +228,9 @@ type copyLauncher struct {
 	// cores is this machine's core count, which a local cell's load cap is
 	// held below; 0 reads it.
 	cores int
+	// limit is how long each copy may run; 0 reads what an experiment's
+	// declaration chose, and leaves a run of any other its runners' own.
+	limit time.Duration
 	// wait is the wait before try n+1 of a copy whose provider is down.
 	wait func(ctx context.Context, n int) error
 	// now is the launch's clock.
@@ -221,9 +238,9 @@ type copyLauncher struct {
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
-// repoRoot, that wait for their cell's runner, at most as many at once as the
-// run's declared concurrency, each in its own clone under the account's home
-// at home; with only, that one copy alone. It refuses, launching nothing: a
+// repoRoot, that wait for their cell's runner, in their lanes (lanes.go), each
+// in its own clone under the account's home at home; with only, that one copy
+// alone. It refuses, launching nothing: a
 // copy the run did not hand off, a host cell's copy, a refused cell's, one
 // already launched, and a cell whose route or pin cannot run here as the run
 // recorded it. A copy the spending cap's remainder does not cover is left
@@ -426,7 +443,9 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 			if out.Copies == nil {
 				out.Copies = []LaunchedCopy{}
 			}
-			out.Judges, lerr = l.judges(ctx, run, rootSHA, cells)
+			var capped bool
+			out.Judges, capped, lerr = l.judges(ctx, run, rootSHA, cells)
+			out.CapReached = out.CapReached || capped
 		}
 		return lerr
 	})
@@ -656,6 +675,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if l.configure == nil {
 		l.configure = cells(rec, d)
 	}
+	if e := d.Experiment; e != nil && l.limit == 0 {
+		l.limit = time.Duration(e.LimitMinutes) * time.Minute
+	}
 	checked := map[string]bool{}
 	// Each local cell's server is read once, before any copy runs, and the
 	// launch starts what it read then.
@@ -670,7 +692,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if err := l.askReady(ctx, p.pin); err != nil {
 			return LaunchResult{}, err
 		}
-		spec, err := l.serverFor(p.pin)
+		spec, err := l.serverFor(p.pin, len(picks), l.limit)
 		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
@@ -687,8 +709,8 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			}
 		}
 	}
-	// A local cell's copies are made together, so its server is started
-	// once and stopped once, not once for each copy.
+	// A local cell's copies stand together in the local lane, so its server is
+	// started once and stopped once, not once for each copy.
 	slices.SortStableFunc(picks, func(a, b launchPick) int { return strings.Compare(localGroup(a.pin), localGroup(b.pin)) })
 	pins := make([]CellPin, len(picks))
 	for i, p := range picks {
@@ -723,97 +745,23 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if err != nil {
 		return LaunchResult{}, err
 	}
-	budget := newSpendBudget(rec, d, trials, handed, calls)
-	slots := make(chan struct{}, max(1, rec.Concurrency))
-	results := make([]*LaunchedCopy, len(picks))
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		runErr  error
-		claimed bool
-	)
-	fail := func(err error) {
-		mu.Lock()
-		defer mu.Unlock()
-		runErr = errors.Join(runErr, err)
+	kept, err := l.spendings(run)
+	if err != nil {
+		return LaunchResult{}, err
 	}
-	stopped := func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return runErr != nil
-	}
-	for i, p := range picks {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		if stopped() {
-			<-slots
-			break
-		}
-		need, err := budget.reserve(p.pin)
-		if err != nil {
-			<-slots
-			results[i] = &LaunchedCopy{Key: p.h.Key, State: p.h.State, Reason: termsafe.SanitizeLine(err.Error())}
-			if err := slot.skip(p.pin); err != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", err))
-				break
-			}
-			continue
-		}
-		// A local cell's copy waits here while another local cell's copies
-		// run, and starts its cell's server where none serves it.
-		release, err := slot.acquire(ctx, p.pin, stopped)
-		if err != nil {
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			break
-		}
-		// The wait for the slot can be long: a run error raised meanwhile
-		// stops the launch before this copy runs.
-		if stopped() || ctx.Err() != nil {
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", rerr))
-			}
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-slots }()
-			lc, spent, took, err := l.one(ctx, rec, p)
-			// The copy's error is the run's before the slot is given up, so
-			// no copy waiting for the slot runs after it.
-			if err != nil {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
-			}
-			budget.settle(p.h.Key, p.pin, need, spent, took && !lc.idle)
-			mu.Lock()
-			results[i] = &lc
-			claimed = claimed || took
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	for _, r := range results {
+	budget := newSpendBudget(rec, d, trials, handed, calls, kept)
+	budget.keep = l.keepSpending(run)
+	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
+	lanes.run(ctx)
+	for _, r := range lanes.results {
 		if r != nil {
 			out.Copies = append(out.Copies, *r)
 		}
 	}
-	if err := errors.Join(runErr, ctx.Err()); err != nil {
+	out.CapReached = budget.capped()
+	if err := errors.Join(lanes.err, ctx.Err()); err != nil {
 		err = fmt.Errorf("the launch ended before every copy was made: %w", err)
-		if claimed {
+		if lanes.claimed {
 			return out, afterWrite(err)
 		}
 		return out, err
@@ -822,16 +770,21 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 }
 
 // serverFor is pin's cell's local server, nil for a cell that is not local or
-// one the machine names no server for.
-func (l *copyLauncher) serverFor(pin CellPin) (*serverSpec, error) {
+// one the machine names no server for, its backstop past the longest most
+// copies or answers take at limit a try.
+func (l *copyLauncher) serverFor(pin CellPin, most int, limit time.Duration) (*serverSpec, error) {
 	if pin.Source != SourceLocal || l.server == nil {
 		return nil, nil
 	}
-	return l.server(pin)
+	spec, err := l.server(pin)
+	if spec != nil {
+		spec.backstop = serverBackstop(most, limit)
+	}
+	return spec, err
 }
 
-// localGroup is what a launch orders its copies by so each local cell's are
-// made together, after every other cell's: "" for a cell that is not local.
+// localGroup is what a launch orders its copies by so each local cell's stand
+// together in the local lane: "" for a cell that is not local.
 func localGroup(pin CellPin) string {
 	if pin.Source != SourceLocal {
 		return ""
@@ -914,8 +867,9 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 // one launches one copy, and reports how it came out, what it spent (nil
 // where nothing was reported) and whether it claimed the copy. An error is
 // the run's, never the copy's score: a stop, a dispatch the runner refused
-// whole, or a record that could not be written.
-func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (LaunchedCopy, *oracle.Cost, bool, error) {
+// whole, or a record that could not be written. s follows what it spends, and
+// may end it.
+func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *spender) (LaunchedCopy, *oracle.Cost, bool, error) {
 	key, h := p.h.Key, p.h
 	lc := LaunchedCopy{Key: key, State: h.State}
 	store := cloneStore(l.home, rec.RootSHA)
@@ -973,13 +927,18 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	}
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),
-		Base: rec.FrozenCommit, SessionID: p.alias, Work: runner.LaunchWork{Run: rec.RunID}}
+		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID}}
+	ctx = l.recordGroups(ctx, rec.RunID, "copies/"+key.Task+"/"+key.Cell+"/"+strconv.Itoa(key.Repeat))
 	check := &copyCheck{kind: p.task.Kind, root: root, name: receiptName(p.task.Kind)}
 	var started, finished time.Time
 	res, err := runCopy(ctx, p.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {
 		check.reset()
 		started = l.now()
+		var done func()
+		ctx, req.Spend, done = s.meter(ctx)
+		defer done()
 		out, err := dispatch(ctx, req, check)
+		s.tried(out.Failure)
 		finished = l.now()
 		return out, err
 	})
@@ -987,6 +946,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 		// The run's error: the copy is not scored, and not launched again.
 		werr := setState(HandOffInterrupted, "its launch was stopped before the copy was made ("+err.Error()+
 			"); this is the run's error, not the copy's score, and the copy is not launched again, since its clone holds what its runner left")
+		lc.idle = p.pin.Source.Metered() && !s.started()
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
@@ -1444,134 +1404,4 @@ func scoreLaunched(repoRoot, labID string, h HandOff, rc CopyReceipt, back CopyB
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 	}
 	return t, writeTrial(repoRoot, labID, t)
-}
-
-// spendBudget holds a launch's metered copies to the run's spending cap: what
-// the run's trials spent, and what the copies in flight may spend, by their
-// cells' declared cost per copy. A cost a runner reports in OpenRouter's
-// credits is set against the cap at face value, an over-count where a credit
-// is worth less than a dollar and never an under-count.
-type spendBudget struct {
-	mu       sync.Mutex
-	cap      *Money
-	perCopy  map[string]*Money
-	spent    float64
-	reserved float64
-	// unknown names the first metered copy whose spend can be reckoned from
-	// neither its record nor its cell's declared cost per copy; while one
-	// stands, no metered copy is launched.
-	unknown string
-}
-
-// newSpendBudget is run rec's budget, counted from its records, so it holds
-// across launches as within one: each trial's spend, and each metered copy an
-// earlier launch began that holds no trial yet (one launching, one made and
-// awaiting its score, one interrupted), at the cost its kept trial reports,
-// else its cell's declared cost per copy, else unknown.
-func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) *spendBudget {
-	b := &spendBudget{cap: rec.SpendCap, perCopy: map[string]*Money{}}
-	// A judge cell's declared cost is its cost per answer (plan.go, costOf).
-	for _, c := range d.cells() {
-		b.perCopy[c.ID] = c.CostPerCopy
-	}
-	tried := map[TrialKey]bool{}
-	for _, t := range trials {
-		tried[t.Key] = true
-		if !t.Source.Metered() || !t.began() {
-			continue
-		}
-		if !b.add(t.Key.Cell, t.Cost) && b.unknown == "" {
-			b.unknown = t.Key.String()
-		}
-	}
-	for _, h := range handed {
-		if tried[h.Key] || !h.Source.Metered() {
-			continue
-		}
-		switch h.State {
-		case HandOffLaunching, HandOffLaunched, HandOffInterrupted:
-		default:
-			continue
-		}
-		var c *oracle.Cost
-		if h.Trial != nil {
-			c = h.Trial.Cost
-		}
-		if !b.add(h.Key.Cell, c) && b.unknown == "" {
-			b.unknown = h.Key.String()
-		}
-	}
-	// Every runner judge answer recorded spent, answered or failed.
-	for _, c := range calls {
-		if !c.Source.Metered() {
-			continue
-		}
-		if !b.add(c.Cell, c.Cost) && b.unknown == "" {
-			b.unknown = fmt.Sprintf("%s %s's answer on %s", c.Role, c.Cell, c.Task)
-		}
-	}
-	return b
-}
-
-// add counts a metered copy's spend: its reported cost, else its cell's
-// declared cost per copy; false where it has neither.
-func (b *spendBudget) add(cell string, c *oracle.Cost) bool {
-	switch {
-	case c != nil:
-		b.spent += c.Amount
-	case b.perCopy[cell] != nil:
-		b.spent += b.perCopy[cell].Amount
-	default:
-		return false
-	}
-	return true
-}
-
-// reserve holds back what a copy on pin may spend before it is launched, and
-// refuses one the cap's remainder does not cover.
-func (b *spendBudget) reserve(pin CellPin) (float64, error) {
-	if !pin.Source.Metered() {
-		return 0, nil
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.cap == nil {
-		return 0, fmt.Errorf("cell %s spends, and the run names no spending cap, so its copy is not launched", pin.Cell)
-	}
-	if b.unknown != "" {
-		return 0, fmt.Errorf("the spend of %s is neither recorded nor declared, so the spending cap's remainder cannot be reckoned and no metered copy is launched; "+
-			"declare the cell's cost_per_copy in a new run", b.unknown)
-	}
-	need := 0.0
-	if c := b.perCopy[pin.Cell]; c != nil {
-		need = c.Amount
-	}
-	left := b.cap.Amount - b.spent - b.reserved
-	if left <= 0 || need > left {
-		return 0, fmt.Errorf("the spending cap's remainder is %.2f %s, with %.2f spent and %.2f held for the copies in flight, which does not cover a copy of cell %s (%.2f declared), so it waits",
-			max(0, left), b.cap.Unit, b.spent, b.reserved, pin.Cell, need)
-	}
-	b.reserved += need
-	return need, nil
-}
-
-// settle releases copy key's reserve and counts what it spent: its reported
-// cost, else, where its runner ran, its declared cost per copy; a copy that ran
-// with neither leaves the remainder unknown.
-func (b *spendBudget) settle(key TrialKey, pin CellPin, need float64, spent *oracle.Cost, ran bool) {
-	if !pin.Source.Metered() {
-		return
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.reserved -= need
-	switch {
-	case spent != nil:
-		b.spent += spent.Amount
-	case !ran:
-	case need > 0:
-		b.spent += need
-	case b.unknown == "":
-		b.unknown = key.String()
-	}
 }

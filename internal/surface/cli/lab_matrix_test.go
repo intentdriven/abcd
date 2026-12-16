@@ -236,6 +236,29 @@ func TestAMatrixReportPrintsACellsSourceEscaped(t *testing.T) {
 	}
 }
 
+// A cell with a copy that something apart from its model ended once the model
+// had begun is drawn unranked, its rates beside it, in each kind of task, and a
+// cell with none is drawn as it was.
+func TestAMatrixReportDrawsACellWithACutShortCopyUnranked(t *testing.T) {
+	var b strings.Builder
+	rate := 0.5
+	var short []matrix.CutShortCopies
+	for _, task := range []string{"feature-a", "doc-a", "check-a"} {
+		short = append(short, matrix.CutShortCopies{Task: task, Cell: "cut", Repeats: []int{2}, Reason: "its provider went down"})
+	}
+	renderMatrixReport(&b, matrix.Report{Run: "mx-261023012949-ab12", FrozenCommit: strings.Repeat("a", 40), CutShort: short,
+		Code:    []matrix.CodeReport{{Task: "feature-a", Cells: []matrix.CodeCell{{Cell: "cut", PassAt1: matrix.PassRate{Passed: 1, Attempts: 2, Rate: &rate}}, {Cell: "whole"}}}},
+		Writing: []matrix.WritingRow{{Task: "doc-a", Judged: true, Members: 3, Ratings: []matrix.BTRating{{Model: "cut", Unranked: true}, {Model: "whole"}}}},
+		Check:   []matrix.CheckReport{{Task: "check-a", Table: &matrix.CheckTable{Scores: []matrix.CheckModelScore{{Cell: "cut"}, {Cell: "whole"}}}}}})
+	const says = "not ranked until repeat 2, ended by something apart from the model once it had begun, is made again"
+	if got := strings.Count(b.String(), says); got != 3 {
+		t.Errorf("the report says a cell is unranked %d times, want once in each kind of task:\n%s", got, b.String())
+	}
+	if !strings.Contains(b.String(), "pass@1 1 of 2: 0.50") || !strings.Contains(b.String(), "whole          rating 0.00 [0.00, 0.00], not separable from any other") {
+		t.Errorf("the rates, or a cell with no such copy, are not drawn as they were:\n%s", b.String())
+	}
+}
+
 // A matrix refusal says nothing was written only when nothing was: a failure
 // the core marks as raised after a write keeps its own account of what was
 // written.
