@@ -201,7 +201,7 @@ func declaredCheckOf(d Declaration) *DeclaredCheckConsent {
 	}
 	return &DeclaredCheckConsent{Tasks: tasks, Command: slices.Clone(d.Experiment.Check),
 		Consent: fmt.Sprintf("abcd will run each copy's code of %s with `%s`, the repository's own check (%s at the frozen commit), in an export of the copy, never in its clone, "+
-			"as this account and not sandboxed; a code copy's result is that run's exit status, and a copy that edited a test or a file the check rests on is counted and flagged",
+			"as this account and not sandboxed; a code copy's result is that run's exit status, and a copy that edited a test, or a file or folder the check rests on, is counted and flagged",
 			strings.Join(tasks, ", "), commandLine(d.Experiment.Check), ExperimentCheckKey)}
 }
 
