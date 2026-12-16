@@ -110,6 +110,7 @@ if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
 	wait
 fi
 if [ -e BIN/tstp ]; then
+	/bin/rm -f BIN/ranon
 	sh -c 'kill -TSTP $$; echo ran > BIN/ranon' &
 	c=$!
 	sleep 1

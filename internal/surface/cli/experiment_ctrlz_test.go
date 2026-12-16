@@ -101,7 +101,9 @@ func TestAChildOfTheRunStillStopsOnSIGTSTP(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.bin, "tstp"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := w.start(t, 80, 40)
+	// Under a job-control shell: in the leader's own group the kernel would
+	// discard the stop and the test would prove nothing.
+	s := w.startUnder(t, underAJobShell, 80, 40)
 	s.toStart()
 	s.presses("y")
 	s.exitsWith(0)
