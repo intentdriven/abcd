@@ -7,8 +7,9 @@ package matrix
 // to the rest. Only the experiment's own entries here take a declaration with
 // the block, in the lab it minted for itself, and every entry a person starts a
 // run through refuses both the block (planAt) and that lab
-// (lab.OpenProcedureAs): nothing in this package acts on the block yet, and a
-// person must not write, or launch, a limit that nothing keeps.
+// (lab.OpenProcedureAs). The launch keeps the limit (launch.go); nothing in
+// this package acts on the metrics or the levels yet, and a person must not
+// write, or launch, what nothing keeps.
 
 import (
 	"context"

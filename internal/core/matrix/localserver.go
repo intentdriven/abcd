@@ -466,9 +466,10 @@ func awaitServer(ctx context.Context, done <-chan struct{}, base string) error {
 }
 
 // localSlot is a launch's hold on its one local server across its local
-// cells: a local cell's copy runs while the slot is its cell's, beside its
-// cell's other copies; another cell's copy waits until those have ended and
-// the server is stopped. A local cell the machine names no server command for
+// cells: a local cell's copy runs while the slot is its cell's, and another
+// cell's copy waits until those have ended and the server is stopped. The local
+// lane asks for one copy at a time (lanes.go); the slot itself keeps only the
+// cells apart. A local cell the machine names no server command for
 // holds the slot all the same and starts nothing, its model served by
 // whatever the person runs, so the cells still load one local model at a
 // time.

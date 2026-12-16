@@ -5735,8 +5735,10 @@ Launch a run's waiting copies through their cells' runners, each in its clone: W
 abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>]
 
 Launch, in the foreground, the copies of a consented run that wait for their
-cell's runner, at most as many at once as the run's declared concurrency; with a
-key, that one copy alone. Each copy's runner is started in its own clone, in the
+cell's runner; with a key, that one copy alone. The copies of the local models
+are made one at a time, and beside them those of each remote provider, one at a
+time for each, the remote ones together at most as many at once as the run's
+declared concurrency. Each copy's runner is started in its own clone, in the
 runners' cell mode, on the blind brief a host cell's copy is made from, with the
 cell's route for this launch alone. Nothing stands in for the runner: one that
 fails, refuses or answers unparsably is the cell's failure, never handed to the

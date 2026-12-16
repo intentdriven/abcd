@@ -335,8 +335,10 @@ to run it in a plain terminal.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix launch --json <lab-id> <run-id> [<task>/<cell>/<repeat>]
 ```
 
-It launches every `awaiting_runner` copy, at most as many at once as the run
-declares, or with a key that copy alone. Each copy's runner is started in its
+It launches every `awaiting_runner` copy, or with a key that copy alone. The
+local models' copies are made one at a time, and beside them each remote
+provider's, one at a time too, the remote ones together at most as many at once
+as the run declares. Each copy's runner is started in its
 clone, in the runners' cell mode, on the copy's blind brief, which sits with
 its answer in the hand-off store outside the clone; nothing stands in for the
 runner, and a provider down before the copy began is tried again on the same

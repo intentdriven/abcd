@@ -54,6 +54,11 @@ package matrix
 //     scored by abcd's own run of them as its launch ends, in an export of the
 //     tree read before its compliance check (hiddenrun.go), never by its
 //     runner's word or the host's.
+//   - The copies are made in lanes (lanes.go): the local models' one at a time,
+//     and beside them each remote route's, one at a time too.
+//   - A copy runs for the limit an experiment chose for each copy, else for its
+//     runner's own, and one that reaches it is ended alone, as its model's
+//     failure.
 //   - The run's local cells are served by one local inference server at a
 //     time (localserver.go): a local cell's copies run while its server
 //     serves, and another local cell's wait until those have ended and the
@@ -214,6 +219,9 @@ type copyLauncher struct {
 	// cores is this machine's core count, which a local cell's load cap is
 	// held below; 0 reads it.
 	cores int
+	// limit is how long each copy may run; 0 reads what an experiment's
+	// declaration chose, and leaves a run of any other its runners' own.
+	limit time.Duration
 	// wait is the wait before try n+1 of a copy whose provider is down.
 	wait func(ctx context.Context, n int) error
 	// now is the launch's clock.
@@ -221,9 +229,9 @@ type copyLauncher struct {
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
-// repoRoot, that wait for their cell's runner, at most as many at once as the
-// run's declared concurrency, each in its own clone under the account's home
-// at home; with only, that one copy alone. It refuses, launching nothing: a
+// repoRoot, that wait for their cell's runner, in their lanes (lanes.go), each
+// in its own clone under the account's home at home; with only, that one copy
+// alone. It refuses, launching nothing: a
 // copy the run did not hand off, a host cell's copy, a refused cell's, one
 // already launched, and a cell whose route or pin cannot run here as the run
 // recorded it. A copy the spending cap's remainder does not cover is left
@@ -687,8 +695,8 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			}
 		}
 	}
-	// A local cell's copies are made together, so its server is started
-	// once and stopped once, not once for each copy.
+	// A local cell's copies stand together in the local lane, so its server is
+	// started once and stopped once, not once for each copy.
 	slices.SortStableFunc(picks, func(a, b launchPick) int { return strings.Compare(localGroup(a.pin), localGroup(b.pin)) })
 	pins := make([]CellPin, len(picks))
 	for i, p := range picks {
@@ -724,96 +732,19 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		return LaunchResult{}, err
 	}
 	budget := newSpendBudget(rec, d, trials, handed, calls)
-	slots := make(chan struct{}, max(1, rec.Concurrency))
-	results := make([]*LaunchedCopy, len(picks))
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		runErr  error
-		claimed bool
-	)
-	fail := func(err error) {
-		mu.Lock()
-		defer mu.Unlock()
-		runErr = errors.Join(runErr, err)
+	if e := d.Experiment; e != nil && l.limit == 0 {
+		l.limit = time.Duration(e.LimitMinutes) * time.Minute
 	}
-	stopped := func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return runErr != nil
-	}
-	for i, p := range picks {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		if stopped() {
-			<-slots
-			break
-		}
-		need, err := budget.reserve(p.pin)
-		if err != nil {
-			<-slots
-			results[i] = &LaunchedCopy{Key: p.h.Key, State: p.h.State, Reason: termsafe.SanitizeLine(err.Error())}
-			if err := slot.skip(p.pin); err != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", err))
-				break
-			}
-			continue
-		}
-		// A local cell's copy waits here while another local cell's copies
-		// run, and starts its cell's server where none serves it.
-		release, err := slot.acquire(ctx, p.pin, stopped)
-		if err != nil {
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			break
-		}
-		// The wait for the slot can be long: a run error raised meanwhile
-		// stops the launch before this copy runs.
-		if stopped() || ctx.Err() != nil {
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", rerr))
-			}
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-slots }()
-			lc, spent, took, err := l.one(ctx, rec, p)
-			// The copy's error is the run's before the slot is given up, so
-			// no copy waiting for the slot runs after it.
-			if err != nil {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
-			}
-			budget.settle(p.h.Key, p.pin, need, spent, took && !lc.idle)
-			mu.Lock()
-			results[i] = &lc
-			claimed = claimed || took
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	for _, r := range results {
+	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
+	lanes.run(ctx)
+	for _, r := range lanes.results {
 		if r != nil {
 			out.Copies = append(out.Copies, *r)
 		}
 	}
-	if err := errors.Join(runErr, ctx.Err()); err != nil {
+	if err := errors.Join(lanes.err, ctx.Err()); err != nil {
 		err = fmt.Errorf("the launch ended before every copy was made: %w", err)
-		if claimed {
+		if lanes.claimed {
 			return out, afterWrite(err)
 		}
 		return out, err
@@ -830,8 +761,8 @@ func (l *copyLauncher) serverFor(pin CellPin) (*serverSpec, error) {
 	return l.server(pin)
 }
 
-// localGroup is what a launch orders its copies by so each local cell's are
-// made together, after every other cell's: "" for a cell that is not local.
+// localGroup is what a launch orders its copies by so each local cell's stand
+// together in the local lane: "" for a cell that is not local.
 func localGroup(pin CellPin) string {
 	if pin.Source != SourceLocal {
 		return ""
@@ -973,7 +904,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	}
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),
-		Base: rec.FrozenCommit, SessionID: p.alias, Work: runner.LaunchWork{Run: rec.RunID}}
+		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID}}
 	check := &copyCheck{kind: p.task.Kind, root: root, name: receiptName(p.task.Kind)}
 	var started, finished time.Time
 	res, err := runCopy(ctx, p.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {

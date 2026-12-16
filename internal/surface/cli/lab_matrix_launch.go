@@ -23,8 +23,10 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 		Use: "launch <lab-id> <run-id> [<task>/<cell>/<repeat>]",
 		Long: "abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>]\n\n" +
 			"Launch, in the foreground, the copies of a consented run that wait for their\n" +
-			"cell's runner, at most as many at once as the run's declared concurrency; with a\n" +
-			"key, that one copy alone. Each copy's runner is started in its own clone, in the\n" +
+			"cell's runner; with a key, that one copy alone. The copies of the local models\n" +
+			"are made one at a time, and beside them those of each remote provider, one at a\n" +
+			"time for each, the remote ones together at most as many at once as the run's\n" +
+			"declared concurrency. Each copy's runner is started in its own clone, in the\n" +
 			"runners' cell mode, on the blind brief a host cell's copy is made from, with the\n" +
 			"cell's route for this launch alone. Nothing stands in for the runner: one that\n" +
 			"fails, refuses or answers unparsably is the cell's failure, never handed to the\n" +

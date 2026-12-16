@@ -99,8 +99,13 @@ that differ only in the model they name are never matched as one finding. A
 check copy's own words are scrubbed before they are made one line, so a name
 broken across lines is withheld from them too.
 
-A runner cell's copies are launched in the foreground, at most as many at once
-as the run declares (spc-2610161949559050 step 11). Each
+A runner cell's copies are launched in the foreground, in lanes
+(spc-2612160118357936 step 2): one lane for all local models, so one local copy
+at a time uses the machine, and beside it one for each remote provider. A lane
+makes its copies one after another, and the concurrency the run declares bounds
+the remote lanes together. The limit an experiment chose for each copy ends
+that copy alone, as tried and not passed; a run launched by hand keeps its
+runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
 cells differ only by model and harness. Nothing stands in for the runner: one
