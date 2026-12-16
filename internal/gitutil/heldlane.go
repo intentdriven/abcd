@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -19,9 +20,12 @@ import (
 // agent writes there, so a git started in the worktree from outside the fence
 // would read settings the agent wrote and run the programs they name
 // (dcn-2612160516257338). So where the .git file governing a folder names a
-// place in the fence folder, no git is started for that folder, and no file of
-// the launch's git directory is read. abcd inside the fence goes on, known by
-// the variable its launch sets.
+// launch's git directory, no git is started for that folder, and no file of
+// that directory is read. abcd inside the fence goes on, known by the variable
+// its launch sets. A run's folder in the fence folder is named for the
+// repository's root commit, which tells it from a launch's temporary folder
+// and the folders of checks that lie beside it: a repository a test makes in
+// there is nobody's lane.
 //
 // The look reads the .git entries from the folder up, and starts nothing.
 
@@ -184,24 +188,54 @@ func gitPointer(dir string) (target string, entry bool, err error) {
 	return under(dir, path), true, nil
 }
 
-// inFence reports whether p lies in the fence folder of abcd's home. A p that
-// spells that folder under any home counts, so a process whose own home was
-// moved or cannot be told still knows a held lane.
+// inFence reports whether p lies in a launch's own folder, below the fence
+// folder of abcd's home. A p that spells such a folder under any home counts,
+// so a process whose own home was moved or cannot be told still knows a held
+// lane.
 func inFence(p string) bool {
 	real := physicalDir(p)
-	if spellsFence(filepath.Clean(p)) || spellsFence(real) {
+	if spellsLaunch(filepath.Clean(p)) || spellsLaunch(real) {
 		return true
 	}
 	home, err := abcdhome.MachineHome()
-	return err == nil && home != "" &&
-		fsutil.PathWithin(real, physicalDir(abcdhome.Path(home, FenceFolder)), fsutil.CaseFoldingFS())
+	if err != nil || home == "" {
+		return false
+	}
+	rest, in := fsutil.RelWithin(physicalDir(abcdhome.Path(home, FenceFolder)), real, fsutil.CaseFoldingFS())
+	return in && launchBelow(rest)
 }
 
-// spellsFence reports whether p has the fence folder's two last components
-// next to each other in it.
-func spellsFence(p string) bool {
+// spellsLaunch reports whether p has the fence folder's two last components
+// next to each other in it and a launch's folder below them. A launch's
+// temporary folder can hold a home of its own, so each such place is asked.
+func spellsLaunch(p string) bool {
 	sep := string(filepath.Separator)
-	return strings.Contains(strings.ToLower(p)+sep, strings.ToLower(sep+abcdhome.Rel(FenceFolder)+sep))
+	folder := strings.ToLower(sep + abcdhome.Rel(FenceFolder) + sep)
+	_, rest, found := strings.Cut(strings.ToLower(p)+sep, folder)
+	for found {
+		if launchBelow(rest) {
+			return true
+		}
+		_, rest, found = strings.Cut(sep+rest, folder)
+	}
+	return false
+}
+
+// rootCommitPart is what a file cut short leaves of a root commit's name.
+var rootCommitPart = regexp.MustCompile(`^[0-9a-f]{0,64}$`)
+
+// launchBelow reports whether rest, a path below the fence folder, is in a
+// launch's folder: its first component is a root commit's full object name,
+// which a launch's temporary folder and the folders of checks never are
+// (internal/core/fence). A rest that ends before that name is whole was cut
+// short there, and counts.
+func launchBelow(rest string) bool {
+	rest = strings.TrimSuffix(strings.ToLower(filepath.Clean(rest)), string(filepath.Separator))
+	if rest == "." || rest == "" {
+		return true
+	}
+	root, _, more := strings.Cut(rest, string(filepath.Separator))
+	return IsFullSHA(root) || !more && rootCommitPart.MatchString(root)
 }
 
 // inAbcdHome reports whether d lies in abcd's home.

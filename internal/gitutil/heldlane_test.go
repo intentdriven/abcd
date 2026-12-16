@@ -451,7 +451,9 @@ func TestAGitFileThatCannotBeJudgedStartsNoGit(t *testing.T) {
 // worktree, a submodule, a bare repository, a worktree git answers for again
 // once the launch has ended, a folder in no repository and a .git file that
 // names no folder are git's to answer for, as before, the variable set or
-// not.
+// not. So are a linked worktree and a submodule whose repository lies in a
+// launch's temporary folder or in a folder of checks: both are under the
+// fence folder, and neither is a launch's git directory.
 func TestGitRunsAsBeforeWhereNoLaunchHoldsTheLane(t *testing.T) {
 	repo, lane, below := laneRepo(t)
 	repo.AddSubmodule("sub")
@@ -459,6 +461,19 @@ func TestGitRunsAsBeforeWhereNoLaunchHoldsTheLane(t *testing.T) {
 	gittest.CloneBare(t, repo.Root(), bare)
 	_, restore := gittest.HoldLane(t, lane)
 	restore()
+	fence := abcdhome.Path(os.Getenv("HOME"), "fence")
+	temp := filepath.Join(fence, "t", "abcdefgh", "t", "001")
+	checks := filepath.Join(fence, "checks", "c1", "turn")
+	for _, top := range []string{temp, checks} {
+		if err := os.MkdirAll(filepath.Join(top, "repo"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		r := gittest.NewRepoAt(t, filepath.Join(top, "repo"))
+		r.Write("c.txt", "c\n")
+		r.Commit("one")
+		r.AddSubmodule("sub")
+		r.Git("worktree", "add", "-q", "-b", "lane", filepath.Join(top, "lane"))
+	}
 	for _, set := range []string{"", abcdhome.Path(os.Getenv("HOME"), "fence", "x")} {
 		t.Setenv(gitutil.FenceGitDirEnv, set)
 		for what, dir := range map[string]string{
@@ -470,6 +485,10 @@ func TestGitRunsAsBeforeWhereNoLaunchHoldsTheLane(t *testing.T) {
 			"a submodule":           filepath.Join(repo.Root(), "sub"),
 			"a bare repository":     bare,
 			"a bare one's contents": filepath.Join(bare, "refs"),
+
+			"a linked worktree in a launch's temporary folder": filepath.Join(temp, "lane"),
+			"a submodule in a launch's temporary folder":       filepath.Join(temp, "repo", "sub"),
+			"a linked worktree in a folder of checks":          filepath.Join(checks, "lane"),
 		} {
 			if err := gitutil.HeldLane(dir); err != nil {
 				t.Errorf("%s: HeldLane = %v", what, err)
@@ -487,6 +506,52 @@ func TestGitRunsAsBeforeWhereNoLaunchHoldsTheLane(t *testing.T) {
 		}
 		if _, err := gitutil.Run(outside, "rev-parse", "HEAD"); gitutil.ExitCode(err) != 128 {
 			t.Errorf("a .git file naming no folder: %v, want git's own refusal", err)
+		}
+	}
+}
+
+// TestAPointerIsALaunchsByTheRootCommitItNames: a .git file holds its folder
+// where the component after the fence folder is a root commit's full object
+// name, in any case and under any home, or where the file stops before that
+// name is whole. A place of the fence folder's with another name there is no
+// launch's.
+func TestAPointerIsALaunchsByTheRootCommitItNames(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	fence := abcdhome.Path(home, "fence")
+	linked := filepath.Join(t.TempDir(), "linked")
+	if err := os.MkdirAll(fence, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(fence, linked); err != nil {
+		t.Fatal(err)
+	}
+	sha1, sha256 := strings.Repeat("a1", 20), strings.Repeat("b2", 32)
+	const rest = "/run-1/git/lane/.git/worktrees/lane"
+	for target, held := range map[string]bool{
+		fence + "/" + sha1 + rest:                                    true,
+		fence + "/" + sha256 + rest:                                  true,
+		fence + "/" + strings.ToUpper(sha1) + rest:                   true,
+		linked + "/" + sha1 + rest:                                   true,
+		fence + "/t/../" + sha1 + rest:                               true,
+		fence + "/t/abcdefgh/t/1/.abcd.noindex/fence/" + sha1 + rest: true,
+		fence:                             true,
+		fence + "/":                       true,
+		fence + "/" + sha1:                true,
+		fence + "/" + sha1[:9]:            true,
+		fence + "/" + sha1[:9] + rest:     false,
+		fence + "/t/abcdefgh/t/1" + rest:  false,
+		fence + "/checks/c1" + rest:       false,
+		linked + "/t/abcdefgh/t/1" + rest: false,
+		fence + "/t":                      false,
+		home + "/elsewhere" + rest:        false,
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+target+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := gitutil.HeldLane(dir); errors.Is(err, gitutil.ErrLaneHeld) != held || !held && err != nil {
+			t.Errorf("a .git file naming %s: %v, want held %v", strings.TrimPrefix(target, home), err, held)
 		}
 	}
 }
