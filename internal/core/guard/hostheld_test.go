@@ -218,6 +218,27 @@ func TestHostHeldShapes(t *testing.T) {
 			`echo "$$("'")"; rm -rf $D; echo ' '`, heldUnreadable},
 		{"the process id before a paren in a brace expansion", `echo ${x:-$$(rm -rf $D)}`, heldUnreadable},
 		{"the process id before a paren, unquoted", `echo $$(rm -rf $D)`, heldUnreadable},
+		// Round 12. Inside backticks that open directly in double quotes the
+		// shell also takes the backslash off a double quote.
+		{"an escaped quoted apostrophe in double-quoted backticks, then a delete",
+			"x=\"`echo \\\"it's\\\"; rm -rf $D`\"", heldDelete},
+		{"an escaped quoted apostrophe pair around a substitution in double-quoted backticks",
+			"echo \"`echo \\\" ' $(rm -rf $D) ' \\\"`\"", heldDelete},
+		// In a brace expansion within double quotes zsh takes it off and bash
+		// does not.
+		{"an escaped double quote in backticks in a double-quoted brace expansion",
+			"echo \"${x:-`echo \\\"a\\\"`}\"", heldUnreadable},
+		// The process id before a bracket in double quotes: bash, finding the
+		// string's end, matches the bracket as it matches a paren.
+		{"the process id before a bracket in double quotes, a delete after",
+			`echo "$$['"']"; rm -rf $D; echo ' '`, heldUnreadable},
+		{"the process id before a bracket in double quotes", `echo "pid $$[x]"`, heldUnreadable},
+		// A subscript opens at the bracket straight after the name, past
+		// zsh's flags and prefixes.
+		{"an apostrophe in a subscript after zsh's flags",
+			`echo ${(k)m[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after a length prefix",
+			`echo ${#m[' $(rm -rf "$D") ']}`, heldUnreadable},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -351,12 +372,16 @@ func TestHostHeldShapes(t *testing.T) {
 		`git log --format='%h $[%an]'`,
 		"cat <<'EOF'\nprice \\$[5]\nEOF",
 		"cat <<EOF\nprice \\$[5]\nEOF",
-		`echo "pid $$[x]"`,
 		// Round 11: the process id in arithmetic, and a backtick whose
 		// escapes hide nothing.
 		`echo $(( $$ % 10 ))`,
 		"echo `git rev-parse \\`echo HEAD\\``",
 		"echo `printf '%s' \\\\n`",
+		// Round 12: escaped double quotes in double-quoted backticks, and a
+		// bracket in a brace expansion that is no subscript.
+		"echo \"a `echo \\\"b c\\\"`\"",
+		`echo ${v//['"]/}`,
+		`echo ${x:-['a']}`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

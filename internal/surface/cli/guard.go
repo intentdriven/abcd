@@ -317,15 +317,20 @@ func newGuardHookCommand() *cobra.Command {
 			"anything but word characters, spaces, parameters and substitutions is\n" +
 			"refused. So are an apostrophe inside a brace expansion within double\n" +
 			"quotes or arithmetic, or inside a brace expansion's subscript;\n" +
-			"square-bracket arithmetic, the process id before a paren, and a line\n" +
-			"continuation straight after a dollar sign, a paren or a dollar and a\n" +
-			"paren, where the shell reads them, at every depth, never in single\n" +
-			"quotes or behind a backslash; and a closing brace in the middle of a\n" +
-			"command inside a brace group. Text between backticks is read as the\n" +
-			"shell reads it, its escapes taken off. The reading refuses the forms\n" +
-			"named here; it is no proof against every line written to fool it, since\n" +
-			"the guard is a mistake filter, not a boundary. A reading the hook\n" +
-			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
+			"square-bracket arithmetic, the process id before a paren (in double\n" +
+			"quotes, before a square bracket too), and a line continuation straight\n" +
+			"after a dollar sign, a paren or a dollar and a paren, where the shell\n" +
+			"reads them, at every depth, never in single quotes or behind a\n" +
+			"backslash; and a closing brace in the middle of a command inside a\n" +
+			"brace group. Text between backticks is read one level down with the\n" +
+			"backslash taken off before a dollar sign, a backtick or a backslash,\n" +
+			"and before a double quote when the backticks open directly in a\n" +
+			"double-quoted string; in a brace expansion within double quotes, where\n" +
+			"the shells part on that last, an escaped double quote is refused. The\n" +
+			"reading refuses the forms named here; it is no proof against every\n" +
+			"line written to fool it, since the guard is a mistake filter, not a\n" +
+			"boundary. A reading the hook gives up on after its 2 s deadline is\n" +
+			"refused with a reason of its own:\n" +
 			"the guard could not finish reading the command in time; send it again,\n" +
 			"or split it into plain commands. In both cases an attended call keeps\n" +
 			"the registry's verdict alone. The reason names the plain form: write the file with the\n" +
