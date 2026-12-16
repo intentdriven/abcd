@@ -315,6 +315,79 @@ func TestARefusedAnswerLeavesNoLabBehind(t *testing.T) {
 	}
 }
 
+// noLabStands checks that no lab home is left and that the registry says n labs
+// were discarded.
+func noLabStands(t *testing.T, h host, n int) {
+	t.Helper()
+	if l := labs(t, h.Home); len(l) != 0 {
+		t.Errorf("the labs %v are left", l)
+	}
+	if ls, err := lab.List(h.RepoRoot); err != nil || len(ls.Labs) != 0 || len(ls.Discarded) != n {
+		t.Errorf("the registry lists %d labs and %d discarded (%v); want none and %d", len(ls.Labs), len(ls.Discarded), err, n)
+	}
+}
+
+// A preflight that refuses the experiment's lab ends with no lab: the error
+// holds why, since the finding it was recorded in goes with the lab.
+func TestARefusedPreflightLeavesNoLab(t *testing.T) {
+	_, h := machine(t)
+	cfg := filepath.Join(h.Home, ".gitconfig")
+	if err := os.WriteFile(cfg, []byte("[core]\n\thooksPath = /operator/hooks\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	_, err := prepare(h, chosen())
+	if !errors.Is(err, lab.ErrHalted) || !strings.Contains(err.Error(), "isolation.hooks") || !strings.Contains(err.Error(), "core.hooksPath") || strings.Contains(err.Error(), "findings.md") {
+		t.Errorf("a refused preflight = %v; want the failed check and why, and no file that is gone", err)
+	}
+	noLabStands(t, h, 1)
+}
+
+// A plan refused in the lab, after it passed before the lab was minted, ends
+// with no lab too.
+func TestAPlanRefusedInItsLabLeavesNoLab(t *testing.T) {
+	_, h := machine(t)
+	minted = func() {
+		if err := os.WriteFile(abcdhome.Path(h.Home, "config.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { minted = func() {} })
+	if _, err := prepare(h, chosen()); err == nil {
+		t.Error("a plan the machine no longer takes is prepared")
+	}
+	noLabStands(t, h, 1)
+}
+
+// An experiment that is not started is discarded by its front door, lab and
+// all, and cannot be started after; one that was started is kept.
+func TestAnExperimentNotStartedIsDiscarded(t *testing.T) {
+	_, h := machine(t)
+	standInRunner(t)
+	a := chosen()
+	a.Work, a.Tries = a.Work[:1], 1
+	p, err := prepare(h, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.discard(); err != nil {
+		t.Fatal(err)
+	}
+	noLabStands(t, h, 1)
+	if _, _, err := p.start(context.Background(), p.Plan.Digest, nil); err == nil || !strings.Contains(err.Error(), "discarded") {
+		t.Errorf("starting a discarded experiment = %v; want it refused", err)
+	}
+	if p, err = prepare(h, a); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := p.start(context.Background(), p.Plan.Digest, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.discard(); !errors.Is(err, lab.ErrRefused) || len(runDirs(t, h)) != 1 {
+		t.Errorf("discarding a started experiment = %v, with the runs %v; want it refused and the run kept", err, runDirs(t, h))
+	}
+}
+
 // Every answer that holds text is refused when it is empty, too long or
 // carries a character a terminal would not show, by the name of its question.
 func TestEachAnswerIsRefusedWithAHiddenCharacterInIt(t *testing.T) {

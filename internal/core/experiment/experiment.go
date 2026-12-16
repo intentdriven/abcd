@@ -3,6 +3,7 @@ package experiment
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -35,7 +36,7 @@ type estimate struct {
 
 // prepared is an experiment ready to start: its lab minted and checked, and
 // the plan whose digest is the person's to say yes to. Nothing is recorded or
-// launched until start.
+// launched until start, and one that is not started is discarded.
 type prepared struct {
 	Plan     matrix.Plan
 	Estimate estimate
@@ -43,13 +44,14 @@ type prepared struct {
 	Notes []string
 
 	host        host
+	lab         string
 	declaration []byte
 }
 
 // prepare turns the answers into a plan in a lab of the experiment's own. The
 // plan is built once before the lab is minted, so answers this machine
 // refuses leave no lab behind, and again in the lab, whose id its digest
-// covers.
+// covers. Whatever fails once the lab is minted discards it.
 func prepare(h host, a answers) (prepared, error) {
 	if err := a.check(); err != nil {
 		return prepared{}, err
@@ -65,15 +67,40 @@ func prepare(h host, a answers) (prepared, error) {
 	if err != nil {
 		return prepared{}, err
 	}
-	if _, err := lab.Preflight(h.RepoRoot, m.ID); err != nil {
-		return prepared{}, fmt.Errorf("the experiment's lab %s: %w", m.ID, err)
+	minted()
+	p := prepared{host: h, lab: m.ID, declaration: decl}
+	if p.Plan, p.Notes, err = p.planInLab(); err != nil {
+		if derr := p.discard(); derr != nil {
+			err = fmt.Errorf("%w; and the lab made for the experiment is not cleared away: %w", err, derr)
+		}
+		return prepared{Notes: p.Notes}, err
 	}
-	plan, notes, err := matrix.PlanExperimentIn(h.RepoRoot, m.ID, decl, h.Cores)
-	if err != nil {
-		return prepared{Notes: notes}, err
-	}
-	return prepared{Plan: plan, Estimate: estimateOf(a, plan), Notes: notes, host: h, declaration: decl}, nil
+	p.Estimate = estimateOf(a, p.Plan)
+	return p, nil
 }
+
+// planInLab checks the experiment's lab and builds its plan there. A check
+// that fails is named with its reason, since the lab, and the finding the
+// preflight wrote in it, are discarded.
+func (p prepared) planInLab() (matrix.Plan, []string, error) {
+	res, err := lab.Preflight(p.host.RepoRoot, p.lab)
+	if errors.Is(err, lab.ErrHalted) {
+		var why []string
+		for _, c := range res.Checks {
+			if !c.OK {
+				why = append(why, c.ID+": "+c.Detail)
+			}
+		}
+		return matrix.Plan{}, nil, fmt.Errorf("%w: the lab made for the experiment is refused by its preflight: %s", lab.ErrHalted, strings.Join(why, "; "))
+	}
+	if err != nil {
+		return matrix.Plan{}, nil, err
+	}
+	return matrix.PlanExperimentIn(p.host.RepoRoot, p.lab, p.declaration, p.host.Cores)
+}
+
+// minted is a test's seam: called once the lab is minted, before its checks.
+var minted = func() {}
 
 // start records the run and launches its copies, with approve the digest of
 // the plan the person said yes to: the plan is built again, and one that
@@ -83,7 +110,7 @@ func prepare(h host, a answers) (prepared, error) {
 // after the run was recorded comes with its record.
 func (p prepared) start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
-	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.Plan.Lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
+	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
 		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
 	if err != nil {
 		return rec, matrix.LaunchResult{}, err
@@ -94,6 +121,11 @@ func (p prepared) start(ctx context.Context, approve string, recorded func(matri
 	res, err := matrix.LaunchExperiment(ctx, h.RepoRoot, h.Home, rec.Lab, rec.RunID)
 	return rec, res, err
 }
+
+// discard clears away the experiment's lab, the clone in it and all, where it
+// was not started: a front door calls it on every way out between prepare and
+// a run being recorded. A lab a run is recorded in is refused and kept.
+func (p prepared) discard() error { return lab.DiscardExperiment(p.host.RepoRoot, p.lab) }
 
 // title says what is compared, in one bounded line.
 func (a answers) title() string {
