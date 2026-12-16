@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -385,7 +386,7 @@ func (d *deriver) stores(m machine) {
 	if d.err != nil {
 		return
 	}
-	d.keep("abcd's credential file", filepath.Join(d.abcd, credentialLeaf), "")
+	d.keep("abcd's credential file", filepath.Join(d.abcd, credential.StoreFileName), "")
 	for _, s := range l.Stores {
 		d.keep("the credential store", s, "")
 	}

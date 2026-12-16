@@ -3,11 +3,10 @@ package fence
 // Names another package owns, spelled here so that package can import this one.
 // TestTheNamesHereAreTheirOwnersNames holds each to its owner's spelling.
 const (
-	localTier      = ".abcd/.work.local"
-	privateList    = localTier + "/private-names.txt"
-	credentialLeaf = "credentials.json"
-	profiles       = "profiles"
-	stageHomes     = "stage-homes"
+	localTier   = ".abcd/.work.local"
+	privateList = localTier + "/private-names.txt"
+	profiles    = "profiles"
+	stageHomes  = "stage-homes"
 )
 
 // profileHeld are what a launch loads from its profile directory. They decide

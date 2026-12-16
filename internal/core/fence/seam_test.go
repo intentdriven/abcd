@@ -15,7 +15,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/banlist"
-	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/localtier"
 )
@@ -98,7 +97,6 @@ func TestTheNamesHereAreTheirOwnersNames(t *testing.T) {
 	for _, c := range []struct{ what, here, theirs string }{
 		{"the private list", privateList, banlist.PrivateRelPath},
 		{"the local tier", localTier, localtier.RelDir},
-		{"abcd's credential file", credentialLeaf, credential.StoreFileName},
 		{"the trusted roots", abcdhome.Rel(homeReads[1]), rules.TrustedRootsRelPath},
 	} {
 		if c.here != c.theirs {
