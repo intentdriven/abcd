@@ -36,12 +36,14 @@ limit allows (twelve minutes by default, never under eleven; a machine that
 raises the host's limit raises the threshold to match), which can only be
 waiting on a person: the agent's transcript, the call's id, the age, the start
 and the command or file, clipped and made terminal-safe
-(`internal/core/heldcall`). A call queued behind another of its turn starts when
-that one ends. The agent tool and a server's tools can run long and are never
-held. It reads the sub-agents folder of the session folder it is named, each
-transcript from its last 64 MiB and one untouched for a day from its last 64
-KiB, since a held agent writes nothing; it follows no link and lists at most
-fifty holds. It refuses at exit 2 when no session folder is named, since a verb
+(`internal/core/heldcall`). A call queued behind another of its turn, of any
+tool, starts when that one ends. The agent tool and a server's tools can run
+long and are never held. It reads the sub-agents folder of the session folder it
+is named, each transcript from its last 64 MiB; one untouched for a day, since a
+held agent writes nothing, is read from its last 64 KiB and further back, within
+the same 64 MiB, until the read holds a call, because a held write carries its
+whole content on one line. It follows no link and lists at most fifty holds. A
+call already reported is named back by its id as printed. It refuses at exit 2 when no session folder is named, since a verb
 cannot learn a session's transcript path; only the hooks are handed one. It
 exits 1 when a call is held, as the other finding verbs do, and 0 when none is.
 Watching, it reads again every two minutes by default and exits on the first
