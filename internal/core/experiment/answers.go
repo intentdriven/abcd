@@ -2,9 +2,9 @@
 // (itd-2612141509467149): the answers its screens ask for, held in one plain
 // value, and the one act that turns them into a recorded and launched model
 // matrix (core/matrix) in a lab of its own (core/lab). It draws nothing and
-// asks nothing: a front door fills an answers in, shows what prepare returns
-// and, on the person's yes, calls start. No name is exported until a front
-// door calls it.
+// asks nothing: a front door fills an Answers in, shows what Prepare returns
+// and, on the person's yes, calls Start. What no front door asks for yet, the
+// Random and Repeat picks and the local models' turns, stays unexported.
 package experiment
 
 import (
@@ -18,40 +18,40 @@ import (
 	"github.com/intentdriven/abcd/internal/core/matrix"
 )
 
-// build is what the experiment is to build.
-type build string
+// Build is what the experiment is to build.
+type Build string
 
 const (
-	buildIssues  build = "issues"
-	buildIntents build = "intents"
-	buildBoth    build = "both"
+	BuildIssues  Build = "issues"
+	BuildIntents Build = "intents"
+	BuildBoth    Build = "both"
 )
 
-// pick is how the work is chosen: at random among the sizes ticked, as an
+// Pick is how the work is chosen: at random among the sizes ticked, as an
 // earlier experiment had it, or by the person.
-type pick string
+type Pick string
 
 const (
-	pickRandom pick = "random"
-	pickRepeat pick = "repeat"
-	pickManual pick = "manual"
+	pickRandom Pick = "random"
+	pickRepeat Pick = "repeat"
+	PickManual Pick = "manual"
 )
 
-// size is how large an item of work is.
-type size string
+// Size is how large an item of work is.
+type Size string
 
 const (
-	sizeSmall  size = "small"
-	sizeMedium size = "medium"
-	sizeLarge  size = "large"
+	sizeSmall  Size = "small"
+	sizeMedium Size = "medium"
+	sizeLarge  Size = "large"
 )
 
-// kind is which record an item of work is.
-type kind string
+// Kind is which record an item of work is.
+type Kind string
 
 const (
-	kindIssue  kind = "issue"
-	kindIntent kind = "intent"
+	KindIssue  Kind = "issue"
+	KindIntent Kind = "intent"
 )
 
 // localMode is how two or more local builders run.
@@ -62,17 +62,17 @@ const (
 	localCombined   localMode = "combined"
 )
 
-// item is one piece of work every builder tries.
-type item struct {
-	Kind kind
+// Item is one piece of work every builder tries.
+type Item struct {
+	Kind Kind
 	ID   string
 }
 
-// modelAnswer is one model chosen for a role. Level belongs to the role, so a
+// ModelAnswer is one model chosen for a role. Level belongs to the role, so a
 // model that builds and reviews has one for each; it is empty where none was
 // chosen, and the model then runs as its route does by itself. CostPerCopy is
 // the person's own price for one copy, nil where they set none.
-type modelAnswer struct {
+type ModelAnswer struct {
 	// Runner is the harness that runs the model, and Model its route through
 	// it, <provider>/<model>.
 	Runner, Model string
@@ -95,16 +95,16 @@ func quoted[T ~string](answer T) string {
 	return strconv.Quote(s)
 }
 
-// answers is everything the screens ask. Going back keeps what was answered,
+// Answers is everything the screens ask. Going back keeps what was answered,
 // so a value given on a path no longer taken (the sizes of a random pick, once
 // the work is picked by hand) may still be here: check holds it to plain text
 // and nothing else reads it.
-type answers struct {
-	Build build
-	Pick  pick
+type Answers struct {
+	Build Build
+	Pick  Pick
 	// Sizes and Count are a random pick's: the sizes it may take from, and
 	// how many items it was to take.
-	Sizes []size
+	Sizes []Size
 	Count int
 	// Earlier is the run a repeat repeats.
 	Earlier string
@@ -112,9 +112,10 @@ type answers struct {
 	// earlier run's on a repeat.
 	Commit string
 	// Work is the items chosen, whichever way they were.
-	Work     []item
-	Reviewer modelAnswer
-	Builders []modelAnswer
+	Work []Item
+	// Reviewer reads every try; one with no model asks for no reviews.
+	Reviewer ModelAnswer
+	Builders []ModelAnswer
 	// Local is asked where two or more builders are local, and Metrics where
 	// any is.
 	Local   localMode
@@ -131,7 +132,7 @@ type text struct {
 	optional    bool
 }
 
-func (a answers) texts() []text {
+func (a Answers) texts() []text {
 	out := []text{{name: "what to build", value: string(a.Build)}, {name: "how to pick", value: string(a.Pick)},
 		{"the earlier experiment", a.Earlier, true}, {"the commit", a.Commit, true}, {"how local models run", string(a.Local), true}}
 	for _, s := range a.Sizes {
@@ -143,16 +144,24 @@ func (a answers) texts() []text {
 	for _, m := range a.Metrics {
 		out = append(out, text{name: "the metrics", value: string(m)})
 	}
-	for _, m := range append([]modelAnswer{a.Reviewer}, a.Builders...) {
+	for _, m := range append(a.reviewers(), a.Builders...) {
 		out = append(out, text{name: "a model's runner", value: m.Runner}, text{name: "a model", value: m.Model},
 			text{"a model's thinking level", m.Level, true})
 	}
 	return out
 }
 
+// reviewers is the reviewer chosen, none where the experiment has no reviews.
+func (a Answers) reviewers() []ModelAnswer {
+	if a.Reviewer == (ModelAnswer{}) {
+		return nil
+	}
+	return []ModelAnswer{a.Reviewer}
+}
+
 // check refuses answers that make no experiment, on the answers alone: what
-// the models' routes, the lab and the machine refuse is prepare's to find.
-func (a answers) check() error {
+// the models' routes, the lab and the machine refuse is Prepare's to find.
+func (a Answers) check() error {
 	for _, t := range a.texts() {
 		if t.optional && t.value == "" {
 			continue
@@ -161,7 +170,7 @@ func (a answers) check() error {
 			return fmt.Errorf("the answer for %s is empty, too long or carries a control, bidirectional or zero-width character", t.name)
 		}
 	}
-	if !slices.Contains([]build{buildIssues, buildIntents, buildBoth}, a.Build) {
+	if !slices.Contains([]Build{BuildIssues, BuildIntents, BuildBoth}, a.Build) {
 		return fmt.Errorf("an experiment builds issues, intents or both, not %s", quoted(a.Build))
 	}
 	if err := a.checkPick(); err != nil {
@@ -173,14 +182,16 @@ func (a answers) check() error {
 	if len(a.Builders) < 2 {
 		return errors.New("an experiment compares builders, so it takes at least two")
 	}
-	if _, err := matrix.RunnerRoute(matrix.RoleReviewer, a.Reviewer.Runner, a.Reviewer.Model); err != nil {
-		return fmt.Errorf("the reviewer: %w", err)
+	for _, m := range a.reviewers() {
+		if _, err := matrix.RunnerRoute(matrix.RoleReviewer, m.Runner, m.Model); err != nil {
+			return fmt.Errorf("the reviewer: %w", err)
+		}
 	}
 	for i, m := range a.Builders {
 		if _, err := matrix.RunnerRoute(matrix.RoleBuilder, m.Runner, m.Model); err != nil {
 			return fmt.Errorf("a builder: %w", err)
 		}
-		if slices.ContainsFunc(a.Builders[:i], func(b modelAnswer) bool { return b.Runner == m.Runner && b.Model == m.Model }) {
+		if slices.ContainsFunc(a.Builders[:i], func(b ModelAnswer) bool { return b.Runner == m.Runner && b.Model == m.Model }) {
 			return fmt.Errorf("the builder %s is chosen twice", quoted(m.Model))
 		}
 	}
@@ -198,9 +209,9 @@ func (a answers) check() error {
 }
 
 // checkPick holds the answers only the chosen way of picking asks for.
-func (a answers) checkPick() error {
+func (a Answers) checkPick() error {
 	switch a.Pick {
-	case pickManual:
+	case PickManual:
 	case pickRepeat:
 		if a.Earlier == "" {
 			return errors.New("a repeat names the earlier experiment it repeats")
@@ -210,7 +221,7 @@ func (a answers) checkPick() error {
 			return errors.New("a random pick takes from at least one size")
 		}
 		for _, s := range a.Sizes {
-			if !slices.Contains([]size{sizeSmall, sizeMedium, sizeLarge}, s) {
+			if !slices.Contains([]Size{sizeSmall, sizeMedium, sizeLarge}, s) {
 				return fmt.Errorf("an item is small, medium or large, not %s", quoted(s))
 			}
 		}
@@ -232,26 +243,26 @@ var (
 
 // checkWork holds the items to what was to be built, each to its id's shape
 // before anything repeats it.
-func (a answers) checkWork() error {
+func (a Answers) checkWork() error {
 	if len(a.Work) == 0 {
 		return errors.New("an experiment builds at least one item")
 	}
 	for i, w := range a.Work {
 		switch {
-		case w.Kind != kindIssue && w.Kind != kindIntent:
+		case w.Kind != KindIssue && w.Kind != KindIntent:
 			return fmt.Errorf("an item of work is an issue or an intent, not %s", quoted(w.Kind))
-		case w.Kind == kindIntent && !intentID.MatchString(w.ID):
+		case w.Kind == KindIntent && !intentID.MatchString(w.ID):
 			return fmt.Errorf("an intent is named by its id, itd-<N>, not %s", quoted(w.ID))
-		case w.Kind == kindIssue && !issueID.MatchString(w.ID):
+		case w.Kind == KindIssue && !issueID.MatchString(w.ID):
 			return fmt.Errorf("an issue is named by its id, iss-<N>, not %s", quoted(w.ID))
 		}
-		if slices.ContainsFunc(a.Work[:i], func(o item) bool { return o.ID == w.ID }) {
+		if slices.ContainsFunc(a.Work[:i], func(o Item) bool { return o.ID == w.ID }) {
 			return fmt.Errorf("the work names %s twice", w.ID)
 		}
 		switch {
-		case w.Kind == kindIntent && a.Build == buildIssues:
+		case w.Kind == KindIntent && a.Build == BuildIssues:
 			return fmt.Errorf("the experiment builds Issues, and %s is an intent", w.ID)
-		case w.Kind == kindIssue && a.Build == buildIntents:
+		case w.Kind == KindIssue && a.Build == BuildIntents:
 			return fmt.Errorf("the experiment builds Intents, and %s is an issue", w.ID)
 		}
 		if err := matrix.TakesWork(w.ID); err != nil {

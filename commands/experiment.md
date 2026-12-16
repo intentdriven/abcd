@@ -57,7 +57,21 @@ The command refuses, with exit 2 and nothing started:
   it is not a list of words, is empty, or names a program this machine or the
   commit does not hold. The message gives the reason.
 
-Past those it starts nothing in this version, and says so with exit 2.
+Past those it asks the person, one screen at a time: what to build, which intents,
+which models build each, how many tries, and how long each may run. The last
+screen shows how many tries that comes to, the most time and money they take,
+which account they run as and the repository's own check, which runs each try's
+code as the person and not in a sandbox. Only `y` there starts anything. ESC
+leaves at any question and Ctrl-C does too, and the lab made for the last screen
+is cleared away.
+
+A model or an item that cannot be chosen is grey, with the reason beside it. The
+tries start from the commit that was checked out when the command was typed.
+
+The run then needs nothing more typed. It ends with the run's id, the time taken
+and the line that reads it back. `Failed` there means that at least one try never
+ran, or that the run broke off; a try that ran and did not pass is a result, not a
+failure. Ctrl-C while it runs stops every runner and keeps the finished tries.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other
@@ -73,8 +87,10 @@ and opens a terminal of its own is not told apart.
 `abcd experiment report`: 0, 1 when the run's lab is held halted by a gate or its
 records cannot be read, or 2 when this repository's labs hold no such run, or
 none at all, and outside a checkout. A halted lab's run is never passed over for
-an earlier one. `abcd experiment`: 2 on a refusal, or 1 when the repository's
-configuration cannot be read.
+an earlier one. `abcd experiment`: 0 when the run ended, whatever its tries came
+to, and when the person left with ESC; 130 on Ctrl-C, before the run or during it;
+2 on a refusal, with nothing started; 1 when the repository's configuration cannot
+be read, or when a recorded run could not be carried through.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
@@ -90,7 +91,7 @@ func TestExperimentReportRefusesARunNoLabHolds(t *testing.T) {
 
 // The bare command refuses in order: an agent's session or a run's stage, no
 // terminal, no checkout, no check to score by, naming experiment.check; and
-// past them all it starts nothing.
+// past them all it asks nothing where it can read no keys.
 func TestExperimentRefusesWhoeverCannotStartOne(t *testing.T) {
 	_, repo := labCheckout(t)
 	refusal := func(code string, says ...string) {
@@ -117,7 +118,7 @@ func TestExperimentRefusesWhoeverCannotStartOne(t *testing.T) {
 	}
 	refusal("no-check", "experiment.check")
 	commitCheck(t, repo)
-	refusal("not-started", "not built in this version", "nothing was started")
+	refusal("not-started", "key mode", "nothing was started")
 	writeRel(t, repo, ".abcd/config.json", `{"experiment":{"check":"make check"}}`)
 	gitCmd(t, repo, "add", "-A")
 	gitCommit(t, repo, "commit", "-q", "-m", "set the check to a line")
@@ -157,8 +158,8 @@ func TestExperimentRefusesARepositoryWithNoCommit(t *testing.T) {
 // With a session marker set and a pseudo-terminal given, the start refuses
 // before it asks anything, run through `go run`, from a renamed build and from a
 // wrapper script alike, and a typed y reaches nothing: the program name is never
-// read. The same calls without the marker get past it, so the marker is what
-// refused them.
+// read. The same calls without the marker ask their first question, so the marker
+// is what refused them.
 func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 	built := builtAbcd.Path(t)
 	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -204,18 +205,38 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		}
 	}
 	base = append(base, "HOME="+home)
-	start := func(t *testing.T, argv []string, env ...string) (int, string) {
+	start := func(t *testing.T, argv []string, asked string, env ...string) (int, string) {
 		t.Helper()
 		p := ptytest.Open(t, 80, 24)
 		cmd := exec.Command(argv[0], argv[1:]...)
 		cmd.Dir = repo
 		cmd.Env = append(append([]string{}, base...), env...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = p.Terminal, p.Terminal, p.Terminal
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 		p.Type(t, "y\n")
-		err := cmd.Run()
-		if cmd.ProcessState == nil {
+		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
+		}
+		ended := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(ended) }()
+		if asked != "" {
+			p.WaitFor(t, 0, asked, experimentWait)
+		}
+		// Leave a question that is asked: what is typed before it takes keys is
+		// dropped, so ESC is typed until the program ends.
+		for deadline := time.Now().Add(2 * experimentWait); ; {
+			select {
+			case <-ended:
+			case <-time.After(200 * time.Millisecond):
+				p.Type(t, "\x1b")
+				if time.Now().After(deadline) {
+					_ = cmd.Process.Kill()
+					<-ended
+					t.Fatalf("the program did not end; the terminal shows:\n%q", p.Output())
+				}
+				continue
+			}
+			break
 		}
 		return cmd.ProcessState.ExitCode(), strings.Join(strings.Fields(p.Settled(t, ptySettle)), " ")
 	}
@@ -224,6 +245,8 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		program string
 		exit    int
 	}{
+		// go run starts in this checkout, where what refuses it, if anything
+		// does, is this repository's own configuration.
 		{"go run", gorun, 1},
 		{"a renamed build", renamed, 2},
 		{"a wrapper script", wrapper, 2},
@@ -231,7 +254,7 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			argv := []string{c.program, "experiment"}
 			for _, marker := range []string{"CLAUDECODE", "ABCD_STAGE_ANYTHING"} {
-				exit, out := start(t, argv, marker+"=1")
+				exit, out := start(t, argv, "", marker+"=1")
 				if exit != c.exit || !strings.Contains(out, "experiment/agent-session") || !strings.Contains(out, marker) || strings.Contains(out, "?") {
 					t.Errorf("with %s set: exit %d, %s; want exit %d, the agent's refusal and no question", marker, exit, out, c.exit)
 				}
@@ -239,8 +262,14 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 					t.Errorf("go run does not say its program exited 2: %s", out)
 				}
 			}
-			if exit, out := start(t, argv); exit != c.exit || !strings.Contains(out, "(abcd explain experiment/") || strings.Contains(out, "experiment/agent-session") {
-				t.Errorf("with no marker: exit %d, %s; want another of its refusals", exit, out)
+			if c.program == gorun {
+				if _, out := start(t, argv, ""); strings.Contains(out, "experiment/agent-session") || !strings.Contains(out, "experiment") {
+					t.Errorf("with no marker: %s; want it past the agent's refusal", out)
+				}
+				return
+			}
+			if exit, out := start(t, argv, asksBuild); exit != 0 || !strings.Contains(out, "nothing was started") || strings.Contains(out, "experiment/") {
+				t.Errorf("with no marker: exit %d, %s; want its first question, left with ESC", exit, out)
 			}
 		})
 	}

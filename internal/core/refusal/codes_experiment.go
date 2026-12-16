@@ -56,8 +56,9 @@ func init() {
 			Summary: "the experiment was not started, and the message says why",
 			Explanation: "The call came from a person's terminal, in a checkout that says how to score a try,\n" +
 				"and the experiment still could not be started from it. The message names the\n" +
-				"reason, such as an experiment.check that is set and cannot run. Nothing was\n" +
-				"started.",
+				"reason, such as an experiment.check that is set and cannot run, a machine with\n" +
+				"no model set up, or a plan that changed between the last screen and the yes.\n" +
+				"Nothing was started, and the lab made for it is cleared away.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd experiment"},
 		},

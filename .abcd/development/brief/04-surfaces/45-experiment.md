@@ -60,7 +60,44 @@ The bare command refuses, with exit 2 and nothing started, in this order:
    It is refused here for the same reason and never read as no check, whatever an
    earlier run had.
 
-Past those it starts nothing in this version, and says so with exit 2.
+Past those it asks the person, at that terminal.
+
+## The questions
+
+Each question is one screen, under a tree of the steps with the answers so far:
+what to build, how to choose it, which work, which models build it, how many times
+each, and how long a try may run. The commit checked out when the command was
+typed is the one the work is read at and every try starts from. Work that is not
+ready is not listed. Work the lab cannot take, and a model that cannot be a
+builder, is drawn grey with the reason the lab would give, and cannot be chosen.
+Work is chosen by hand.
+
+The last screen shows the plan: the tries, the most time they take, the cost, the
+repository's own check with the fact that it runs each try's code as the person's
+account and not in a sandbox, and that account. The lab is made, and the plan
+checked in it, before the screen is drawn, so what is shown is what starts; a plan
+that changed since, as when the person's configuration did, is refused. One key
+starts it. Every other way out before the run is recorded clears the lab away: a
+question left with ESC (exit 0), an interrupt (exit 130), a termination, a closed
+terminal, or a start refused after the yes (exit 2).
+
+## The run
+
+The run is recorded, then said to have started, with its id. Every try is then
+launched with nothing more typed, each held to its time limit and the run to the
+spending cap. When the last one ends the command says `Finished`, or `Failed`
+where at least one try never ran or the run broke off, with the time taken and the
+line that reads the run back. It exits 0 for either: what the tries came to is the
+report's to say. A run that is recorded and cannot be carried through exits 1.
+
+An interrupt, a termination and a closed terminal each stop every runner with its
+process group and keep the tries that had ended. The first two say how many, and
+exit 130.
+
+No review is asked of any try, and the last screen shows no figures: the report
+gives them.
+
+## Who may not start one
 
 The shell guard refuses an agent the same act
 ([`17-guard.md`](17-guard.md)): the bare command and a return to a run, through

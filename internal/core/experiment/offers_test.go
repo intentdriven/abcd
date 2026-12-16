@@ -37,7 +37,7 @@ const offerConfig = `{"oracle":{"api":{
 
 // offerMachine is machine with offerConfig, each replacement applied to it, a
 // key stored for each block that names one and no harness to ask anything of.
-func offerMachine(t *testing.T, replace ...string) (*gittest.Repo, host) {
+func offerMachine(t *testing.T, replace ...string) (*gittest.Repo, Host) {
 	t.Helper()
 	r, h := machine(t)
 	config := strings.NewReplacer(append(replace, "PIN", localPin)...).Replace(offerConfig)
@@ -54,9 +54,9 @@ func offerMachine(t *testing.T, replace ...string) (*gittest.Repo, host) {
 	return r, h
 }
 
-func offersOf(t *testing.T, h host) map[string]matrix.ModelOffer {
+func offersOf(t *testing.T, h Host) map[string]matrix.ModelOffer {
 	t.Helper()
-	rows, _, err := h.models(context.Background())
+	rows, _, err := h.Models(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestEachModelTheLabRefusesSaysWhy(t *testing.T) {
 		}
 		for role, want := range map[matrix.Role]string{matrix.RoleReviewer: tc.reviewer, matrix.RoleBuilder: tc.builder} {
 			seat := map[matrix.Role]matrix.Seat{matrix.RoleReviewer: m.Reviewer, matrix.RoleBuilder: m.Builder}[role]
-			_, err := chosenModel(m, role)
+			_, err := ChosenModel(m, role)
 			if (seat.Reason == "") != (want == "") || !strings.Contains(seat.Reason, want) || (seat.Runner != "") != (want == "") || (err == nil) != (want == "") {
 				t.Errorf("%s as a %s = %+v, chosen with %v; want the reason to hold %q", tc.model, role, seat, err, want)
 			}
@@ -124,11 +124,11 @@ func TestWhatTheMachineLacksIsTheReason(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, h := offerMachine(t, tc.replace...)
 			got := offersOf(t, h)
-			if _, err := chosenModel(got[tc.model], tc.role); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := ChosenModel(got[tc.model], tc.role); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("%s as a %s = %v; want it refused for %q", tc.model, tc.role, err, tc.want)
 			}
 			if tc.still != "" {
-				if _, err := chosenModel(got[tc.still], matrix.RoleBuilder); err != nil {
+				if _, err := ChosenModel(got[tc.still], matrix.RoleBuilder); err != nil {
 					t.Errorf("%s is refused as a builder too: %v", tc.still, err)
 				}
 			}
@@ -140,12 +140,12 @@ func TestWhatTheMachineLacksIsTheReason(t *testing.T) {
 // refusal, each metered one at the person's own price.
 func TestEverySelectablePairPlans(t *testing.T) {
 	_, h := offerMachine(t)
-	var reviewers, builders []modelAnswer
+	var reviewers, builders []ModelAnswer
 	for _, m := range offersOf(t, h) {
-		if a, err := chosenModel(m, matrix.RoleReviewer); err == nil {
+		if a, err := ChosenModel(m, matrix.RoleReviewer); err == nil {
 			reviewers = append(reviewers, a)
 		}
-		if a, err := chosenModel(m, matrix.RoleBuilder); err == nil {
+		if a, err := ChosenModel(m, matrix.RoleBuilder); err == nil {
 			builders = append(builders, a)
 		}
 	}
@@ -156,7 +156,7 @@ func TestEverySelectablePairPlans(t *testing.T) {
 		for i := range builders {
 			for j := range i {
 				a := chosen()
-				a.Reviewer, a.Builders = r, []modelAnswer{builders[i], builders[j]}
+				a.Reviewer, a.Builders = r, []ModelAnswer{builders[i], builders[j]}
 				raw, _, err := h.declaration(a)
 				if err != nil {
 					t.Errorf("%s reviewing %s and %s: %v", r.Model, builders[i].Model, builders[j].Model, err)
@@ -184,7 +184,7 @@ func TestEverySelectablePairPlans(t *testing.T) {
 func TestAPriceIsTheMachinesAlone(t *testing.T) {
 	r, h := offerMachine(t)
 	r.Write(".abcd/config.json", `{"matrix":{"cost_per_copy":{"anthropic/unpriced":{"amount":0.01,"unit":"usd"},"anthropic/reads":{"amount":0.01,"unit":"usd"}}}}`)
-	rows, notes, err := h.models(context.Background())
+	rows, notes, err := h.Models(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestAPriceIsTheMachinesAlone(t *testing.T) {
 	for name, price := range map[string]string{"another unit": `{"amount":1,"unit":"eur"}`, "nothing": `{"amount":0,"unit":"usd"}`, "a word": `"cheap"`} {
 		t.Run(name, func(t *testing.T) {
 			_, h := offerMachine(t, `"anthropic/reads":{"amount":0.4,"unit":"usd"}`, `"anthropic/reads":`+price)
-			if _, _, err := h.models(context.Background()); err == nil || !strings.Contains(err.Error(), matrix.CostPerCopyKey) {
+			if _, _, err := h.Models(context.Background()); err == nil || !strings.Contains(err.Error(), matrix.CostPerCopyKey) {
 				t.Errorf("the models = %v; want the setting refused by name", err)
 			}
 		})
@@ -227,7 +227,7 @@ func TestASubscriptionsModelsAreListedAndNotSelectable(t *testing.T) {
 		t.Fatalf("the subscription's model is listed as %+v, %v", m, ok)
 	}
 	for _, role := range []matrix.Role{matrix.RoleReviewer, matrix.RoleBuilder} {
-		if _, err := chosenModel(m, role); err == nil || !strings.Contains(err.Error(), "subscription") {
+		if _, err := ChosenModel(m, role); err == nil || !strings.Contains(err.Error(), "subscription") {
 			t.Errorf("a subscription's model as a %s = %v; want it refused for that", role, err)
 		}
 	}
@@ -243,7 +243,7 @@ func TestTheSizeRule(t *testing.T) {
 	for _, tc := range []struct {
 		entries []string
 		steps   int
-		want    size
+		want    Size
 	}{
 		{nil, 1, ""},
 		{[]string{"internal/core/a"}, 1, sizeSmall},
@@ -310,22 +310,22 @@ func TestTheWorkIsWhatIsReadyAtTheCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, notes, err := h.work(context.Background(), "")
+	got, notes, err := h.Work(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	type row struct {
-		kind  kind
+		kind  Kind
 		title string
-		size  size
+		size  Size
 		grey  bool
 	}
 	want := map[string]row{
-		"iss-21": {kindIssue, "What issue 21 is", sizeSmall, true},
-		"iss-22": {kindIssue, "What issue 22 is", "", true},
-		"itd-11": {kindIntent, "One small thing", sizeSmall, false},
-		"itd-12": {kindIntent, "Two steps", sizeMedium, false},
-		"itd-13": {kindIntent, "Its footprint's three", sizeLarge, false},
+		"iss-21": {KindIssue, "What issue 21 is", sizeSmall, true},
+		"iss-22": {KindIssue, "What issue 22 is", "", true},
+		"itd-11": {KindIntent, "One small thing", sizeSmall, false},
+		"itd-12": {KindIntent, "Two steps", sizeMedium, false},
+		"itd-13": {KindIntent, "Its footprint's three", sizeLarge, false},
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d items are ready: %+v (%q); want %d", len(got), got, notes, len(want))
@@ -348,7 +348,7 @@ func TestARepositoryWithNoDrainRuleListsNoIssue(t *testing.T) {
 	writeIntent(r, 11, "One small thing", "", "", "")
 	r.Commit("records")
 	for commit, n := range map[string]int{"": 1, "HEAD~1": 0} {
-		got, notes, err := h.work(context.Background(), commit)
+		got, notes, err := h.Work(context.Background(), commit)
 		if err != nil || len(got) != n || len(notes) != 1 {
 			t.Errorf("the work at %q = %+v, %q, %v; want %d intents and one note", commit, got, notes, err, n)
 		}
@@ -361,12 +361,12 @@ var seatOrder = map[matrix.Role][]string{matrix.RoleReviewer: {"claude", "openco
 
 // prepareAlone prepares an experiment with model in role, beside a reviewer
 // and a builder that can be chosen, and clears it away again.
-func prepareAlone(t *testing.T, h host, role matrix.Role, m modelAnswer) error {
+func prepareAlone(t *testing.T, h Host, role matrix.Role, m ModelAnswer) error {
 	t.Helper()
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
-	a.Reviewer = modelAnswer{Runner: "claude", Model: "anthropic/reads", CostPerCopy: usd(0.4)}
-	a.Builders = []modelAnswer{{Runner: "opencode", Model: "local/a"}, {Runner: "opencode", Model: "local/b"}}
+	a.Reviewer = ModelAnswer{Runner: "claude", Model: "anthropic/reads", CostPerCopy: usd(0.4)}
+	a.Builders = []ModelAnswer{{Runner: "opencode", Model: "local/a"}, {Runner: "opencode", Model: "local/b"}}
 	switch {
 	case role == matrix.RoleReviewer:
 		a.Reviewer = m
@@ -375,9 +375,9 @@ func prepareAlone(t *testing.T, h host, role matrix.Role, m modelAnswer) error {
 	default:
 		a.Builders[1] = m
 	}
-	p, err := prepare(context.Background(), h, a)
+	p, err := Prepare(context.Background(), h, a)
 	if err == nil {
-		if derr := p.discard(); derr != nil {
+		if derr := p.Discard(); derr != nil {
 			t.Fatal(derr)
 		}
 	}
@@ -386,10 +386,10 @@ func prepareAlone(t *testing.T, h host, role matrix.Role, m modelAnswer) error {
 
 // refusedAlike holds a model the steps grey in role to what prepare says of
 // it: refused on every runner, and on the first one for the row's own reason.
-func refusedAlike(t *testing.T, h host, role matrix.Role, m matrix.ModelOffer, reason string) {
+func refusedAlike(t *testing.T, h Host, role matrix.Role, m matrix.ModelOffer, reason string) {
 	t.Helper()
 	for i, r := range seatOrder[role] {
-		err := prepareAlone(t, h, role, modelAnswer{Runner: r, Model: m.Model, CostPerCopy: m.CostPerCopy})
+		err := prepareAlone(t, h, role, ModelAnswer{Runner: r, Model: m.Model, CostPerCopy: m.CostPerCopy})
 		if err == nil {
 			t.Errorf("%s on %s as a %s is grey (%s), and prepare takes it", m.Model, r, role, reason)
 		} else if i == 0 && !strings.Contains(err.Error(), reason) {
@@ -423,7 +423,7 @@ func TestTheStepsOfferWhatPrepareTakes(t *testing.T) {
 				continue
 			}
 			offered++
-			a, err := chosenModel(m, role)
+			a, err := ChosenModel(m, role)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -467,11 +467,11 @@ func sendsElsewhere(t *testing.T, base string) {
 // the same words.
 func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
 	secret := testsecret.Synthetic(720, 40)
-	claudeSettings := func(body string) func(*testing.T, host) {
-		return func(t *testing.T, h host) { writeHome(t, h, ".claude/settings.json", body) }
+	claudeSettings := func(body string) func(*testing.T, Host) {
+		return func(t *testing.T, h Host) { writeHome(t, h, ".claude/settings.json", body) }
 	}
-	store := func(value string) func(*testing.T, host) {
-		return func(t *testing.T, h host) {
+	store := func(value string) func(*testing.T, Host) {
+		return func(t *testing.T, h Host) {
 			if _, err := credential.Set(h.Home, "another", credential.Choice{Home: credential.HomeABCD, Value: value}); err != nil {
 				t.Fatal(err)
 			}
@@ -479,7 +479,7 @@ func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		replace []string
-		set     func(*testing.T, host)
+		set     func(*testing.T, Host)
 		model   string
 		role    matrix.Role
 		says    []string
@@ -496,7 +496,7 @@ func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
 			[]string{"settings.json cannot be read"}},
 		"a block opencode signs in to itself": {[]string{`"elsewhere":{`, `"gitlab":{`, `"elsewhere/far":{`, `"gitlab/far":{`}, nil, "gitlab/far", matrix.RoleBuilder,
 			[]string{"gitlab", "give the block another name"}},
-		"a block the person is signed in to in opencode": {nil, func(t *testing.T, h host) {
+		"a block the person is signed in to in opencode": {nil, func(t *testing.T, h Host) {
 			writeHome(t, h, ".local/share/opencode/auth.json", `{"elsewhere":{"type":"oauth","access":"`+secret+`"}}`)
 		}, "elsewhere/far", matrix.RoleBuilder, []string{"you are signed in to it in opencode", "opencode auth logout"}},
 		"a key opencode would read as configuration": {[]string{`"key":"elsewhere"`, `"key":"another"`}, store(secret + "{x}"), "elsewhere/far", matrix.RoleBuilder,
@@ -504,7 +504,7 @@ func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
 		"a key too short to take out again": {[]string{`"key":"elsewhere"`, `"key":"another"`}, store("q7z"), "elsewhere/far", matrix.RoleBuilder,
 			[]string{"its key is shorter than 8 characters"}},
 		"a vendor's key for another address": {[]string{`"elsewhere":{`, `"openai":{`, `"key":"elsewhere"`, `"key":"never-stored"`, `"elsewhere/far":{`, `"openai/far":{`},
-			func(t *testing.T, _ host) { t.Setenv("OPENAI_API_KEY", secret) }, "openai/far", matrix.RoleBuilder,
+			func(t *testing.T, _ Host) { t.Setenv("OPENAI_API_KEY", secret) }, "openai/far", matrix.RoleBuilder,
 			[]string{"your shell's OPENAI_API_KEY is a key for api.openai.com", "abcd ahoy credential never-stored"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -528,7 +528,7 @@ func TestARefusedKeyIsAReasonAPersonCanActOn(t *testing.T) {
 }
 
 // writeHome writes a file of the person's own under the account's home.
-func writeHome(t *testing.T, h host, rel, body string) {
+func writeHome(t *testing.T, h Host, rel, body string) {
 	t.Helper()
 	p := filepath.Join(h.Home, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
