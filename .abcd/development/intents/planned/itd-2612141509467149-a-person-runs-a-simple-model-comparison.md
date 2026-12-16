@@ -228,7 +228,7 @@ We expect one command to be enough because every part of a comparison after the 
 
 ## Decisions
 
-Taken by the technical facilitator on the product thinker's delegation, 2026-12-16, after a review of the draft:
+Taken by the technical facilitator, 2026-12-16, after a review of the draft. The product thinker approved the screens on 14 Dec and has not yet walked the criteria added since; they may change any of these.
 
 1. **How a run is driven:** by the one command, every copy through a runner; local models one at a time with remote routes beside them; one or two tries as a quick look; left and returned to without losing finished tries (dcn-2612160115345506).
 2. **What passed means:** the checks abcd itself ran, and a try that never ran is not a try (dcn-2612160115343130).

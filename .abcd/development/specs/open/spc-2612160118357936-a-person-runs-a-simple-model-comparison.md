@@ -26,7 +26,8 @@ outside the repository is needed. They were approved as a mock on 14 Dec 2026.
 **What the product thinker has and has not seen.** They approved the screens.
 They have not walked the acceptance criteria added on 2026-12-16 after the review,
 nor the lines the intent lists under "Changes since the approval". Planning went
-ahead on their delegation; both are theirs to confirm or change.
+ahead on the technical facilitator's word; both are the product thinker's to
+confirm or change.
 
 **Order.** Steps 1 to 7 give a usable path: a person picks intents by hand,
 starts, and real models build real copies that are checked. Steps 8 to 12 close it
