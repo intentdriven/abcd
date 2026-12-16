@@ -3155,10 +3155,15 @@ parentheses, is read as an allowlist, in an unquoted here-document's
 body too: an apostrophe, a backslash, or a double-quoted span holding
 anything but word characters, spaces, parameters and substitutions is
 refused. So are an apostrophe inside a brace expansion within double
-quotes or arithmetic; square-bracket arithmetic, and a dollar sign
-before a line continuation, where the shell expands them, at every
-depth, never in single quotes or behind a backslash; and a closing
-brace in the middle of a command inside a brace group. A reading the hook
+quotes or arithmetic, or inside a brace expansion's subscript;
+square-bracket arithmetic, the process id before a paren, and a line
+continuation straight after a dollar sign, a paren or a dollar and a
+paren, where the shell reads them, at every depth, never in single
+quotes or behind a backslash; and a closing brace in the middle of a
+command inside a brace group. Text between backticks is read as the
+shell reads it, its escapes taken off. The reading refuses the forms
+named here; it is no proof against every line written to fool it, since
+the guard is a mistake filter, not a boundary. A reading the hook
 gives up on after its 2 s deadline is refused with a reason of its own:
 the guard could not finish reading the command in time; send it again,
 or split it into plain commands. In both cases an attended call keeps

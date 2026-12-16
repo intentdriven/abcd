@@ -2151,13 +2151,22 @@ zsh and may be a quote to bash; one directly in an unquoted here-document's
 body is not refused, since the body is read character by character and
 nothing in it is passed over. A `}` in the middle of a command inside a
 brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
-in bash. Square-bracket arithmetic, `$[…]`, which both shells deprecate and
-the reading does not read, and a `$` before a line continuation, which both
-shells join to what follows, are refused where the shell expands them:
-unquoted, in double quotes, in arithmetic and in an unquoted body, at every
-depth, an `eval`'s text and a shell's `-c` string included. In single
-quotes, behind a backslash or in a quoted delimiter's body they are text,
-so `grep -E '\$[0-9]+'` reads on. The registry's
+in bash. An apostrophe in a `${…}` subscript (`${x[ ' … ' ]}`), which zsh
+reads as arithmetic, is refused too. Square-bracket arithmetic, `$[…]`,
+which both shells deprecate and the reading does not read; the process id
+before a paren, `$$(`, which a shell finding a word's end reads as a
+substitution; and a line continuation straight after a `$`, a `(` or a
+`$(`, which both shells join to what follows and which can split an opener,
+are refused where the shell reads them: unquoted, in double quotes, in
+arithmetic and in an unquoted body, at every depth, an `eval`'s text and a
+shell's `-c` string included. In single quotes, behind a backslash or in a
+quoted delimiter's body they are text, so `grep -E '\$[0-9]+'` reads on.
+Text between backticks is read one level down as the shell reads it, a
+backslash before a `$`, a backtick or a backslash taken off, so
+``echo `rm -rf \$D` `` reads as the delete it is. The reading refuses the
+forms named here; it is no proof against every line written to fool it,
+since the guard is a mistake filter, not a boundary, and a form found that
+needs such a line is recorded as an open issue. The registry's
 verdict never waits on it: past the deadline, an attended call keeps that
 verdict alone and an unattended one is refused with a reason of its own
 (the guard could not finish reading the command in time; send it again,

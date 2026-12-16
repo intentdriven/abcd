@@ -53,16 +53,22 @@ import (
 //     backslash in it, or a double-quoted span holding anything but word
 //     characters, spaces, parameters and substitutions, is unreadable, and
 //     so is a `((` that met a double quote and proves no arithmetic. An
-//     apostrophe in a `${…}` within double quotes or arithmetic is a
-//     character to zsh and may be a quote to bash; a `}` in the middle of a
-//     command inside a brace group closes the group in zsh and is a word in
-//     bash. Square-bracket arithmetic, `$[…]`, which the reading does not
-//     read, and a `$` before a line continuation, which hides what follows
-//     it from a reader that keeps the continuation, are refused where a
-//     reader meets them live, unquoted, in double quotes, in arithmetic or
-//     in an unquoted body, at every depth (an eval's text and a shell's
-//     `-c` string included), never in single quotes or behind a backslash.
-//     The reading does not choose between the shells. A
+//     apostrophe in a `${…}` within double quotes or arithmetic, or in a
+//     `${…}` subscript, which zsh reads as arithmetic, is a character to zsh
+//     and may be a quote to bash; a `}` in the middle of a command inside a
+//     brace group closes the group in zsh and is a word in bash.
+//     Square-bracket arithmetic, `$[…]`, which the reading does not read;
+//     the process id before a paren, `$$(`, which a shell finding a word's
+//     end reads as a substitution; and a line continuation straight after a
+//     `$`, a `(` or a `$(`, which can split an opener (heldContinues), are
+//     refused where a reader meets them live, unquoted, in double quotes, in
+//     arithmetic or in an unquoted body, at every depth (an eval's text and
+//     a shell's `-c` string included), never in single quotes or behind a
+//     backslash. Text between backticks is read one level down as the shell
+//     reads it, a backslash before a `$`, a backtick or a backslash taken
+//     off. The reading does not choose between the shells. It refuses the
+//     forms named here and is no proof against every crafted line: the
+//     guard is a mistake filter, not a boundary (dcn-2612161022324869). A
 //     reading the hook stops waiting on at its deadline is refused too, with
 //     a sentence of its own (HostHeldOverrun).
 //
@@ -143,8 +149,9 @@ var hostHeldShapes = map[string]hostHeldShape{
 			"text shells do not all read alike (inside `((…))` or `$((…))`, whether arithmetic or a subshell opened with " +
 			"two parentheses, an unquoted here-document's body included: an apostrophe, a backslash, or a double-quoted " +
 			"span holding anything but word characters, spaces, parameters and substitutions; an apostrophe inside a " +
-			"`${…}` within double quotes or arithmetic; square-bracket arithmetic, `$[…]`, or a `$` before a line " +
-			"continuation, where the shell expands them; or a `}` in the middle of a command inside a brace group), " +
+			"`${…}` within double quotes or arithmetic, or inside a `${…}` subscript; square-bracket arithmetic, `$[…]`, " +
+			"the process id before a paren, `$$(`, or a line continuation straight after a `$`, a `(` or a `$(`, where " +
+			"the shell reads them; or a `}` in the middle of a command inside a brace group), " +
 			"or a reading that failed; " +
 			"the host cannot read such text with certainty either",
 		"run the steps as separate plain commands, each one flat, or write them to a script file with the editor tool " +
@@ -500,10 +507,10 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			switch {
 			case body[k] == '\\':
 				k++
-			case body[k] == '$' && k+1 < len(body) && body[k+1] == '$':
-				k++
 			case body[k] == '$' && heldDollarUnread(body, k):
 				r.stop()
+			case body[k] == '$' && k+1 < len(body) && body[k+1] == '$':
+				k++
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
 				// The body is double-quote context, but only a `$(…)`, a
 				// `$((…))` or a backtick in it is handed to a reader, and
@@ -600,9 +607,12 @@ func heldScan(r *heldRead, text string) heldScanResult {
 					raw.WriteString(text[j : j+2])
 					val.WriteByte(text[j+1])
 					j++
+				case text[j] == '$' && heldDollarUnread(text, j):
+					r.stop()
 				case strings.HasPrefix(text[j:], "$$"):
 					// The shell's process id. Before a `{` the host held a
-					// read-only grep for fourteen minutes on 14 Dec 2026.
+					// read-only grep for fourteen minutes on 14 Dec 2026;
+					// before a `(` heldDollarUnread stops the reading.
 					if j+2 < len(text) && text[j+2] == '{' {
 						res.pidBrace = true
 					}
@@ -610,8 +620,6 @@ func heldScan(r *heldRead, text string) heldScanResult {
 					raw.WriteString("$$")
 					val.WriteString("$$")
 					j++
-				case text[j] == '$' && heldDollarUnread(text, j):
-					r.stop()
 				case text[j] == '`' || text[j] == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 					j = substitution(j, true)
 				case text[j] == '$' && j+1 < len(text) && heldParamStart(text[j+1]):
@@ -653,16 +661,16 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			val.WriteString(text[i+2 : min(j, len(text))])
 			inWord = true
 			i = end - 1
+		case c == '$' && heldDollarUnread(text, i):
+			r.stop()
 		case c == '$' && i+1 < len(text) && text[i+1] == '$':
 			// The shell's process id, read whole, so the `$` after it opens
-			// nothing.
+			// nothing (before a paren heldDollarUnread stopped the reading).
 			w.dollar = true
 			raw.WriteString("$$")
 			val.WriteString("$$")
 			inWord = true
 			i++
-		case c == '$' && heldDollarUnread(text, i):
-			r.stop()
 		case c == '`' || c == '$' && i+1 < len(text) && (text[i+1] == '(' || text[i+1] == '{'):
 			i = substitution(i, false)
 		case c == '$' && i+1 < len(text) && heldParamStart(text[i+1]):
@@ -711,6 +719,9 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			if i+1 < len(text) && text[i+1] == '(' {
 				r.unsure(t.arith(i).unsure)
 			}
+			// A continuation straight after it may split a `((`
+			// (heldContinues).
+			r.unsure(heldContinues(text, i+1))
 			endCmd(true)
 			groups = append(groups, heldOpen{cmd: len(res.cmds), paren: true})
 		case c == ')':
@@ -933,7 +944,7 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			}
 		}
 		end := min(j+1, len(text))
-		return heldSubstRead{end: end, substs: []string{text[min(i+1, end):min(j, len(text))]}}
+		return heldSubstRead{end: end, substs: []string{heldUnescapeBackticks(r, text[min(i+1, end):min(j, len(text))])}}
 	}
 	open, close := text[i+1], byte(')')
 	if open == '{' {
@@ -962,7 +973,15 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			s.substs = append(s.substs, n.substs...)
 		}
 	}
+	if runs && heldContinues(text, i+2) {
+		// A continuation straight after `$(` may split a `$((` the test
+		// above did not see (heldContinues).
+		r.stop()
+	}
 	depth := 0
+	// subscript counts the `[` of a `${…}` not yet closed: what stands in
+	// one is arithmetic to zsh.
+	subscript := 0
 	j := i + 1
 	// docs are the here-documents opened on the current line of a `$(…)`,
 	// whose bodies are data up to their delimiters: an apostrophe or a `)`
@@ -977,11 +996,11 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 		switch {
 		case c == '\\':
 			j++
+		case c == '$' && heldDollarUnread(text, j):
+			r.stop()
 		case c == '$' && j+1 < len(text) && text[j+1] == '$':
 			// The process id, then whatever follows it as text.
 			j++
-		case c == '$' && heldDollarUnread(text, j):
-			r.stop()
 		case c == '\n':
 			if len(docs) > 0 {
 				next, paren := heldSkipDocs(text, j, docs)
@@ -1017,9 +1036,14 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 			d, next := heldDocDelimAt(text, j)
 			docs = append(docs, d)
 			j = next - 1
-		case c == '\'' && literalApostrophe:
-			// zsh's reading, a character; bash may read a quote.
+		case c == '\'' && (literalApostrophe || subscript > 0):
+			// zsh's reading, a character; bash may read a quote. A
+			// subscript in a `${…}` is arithmetic to zsh, quoted or not.
 			s.unsure = true
+		case !runs && c == '[':
+			subscript++
+		case !runs && c == ']' && subscript > 0:
+			subscript--
 		case c == '\'':
 			// A quoted string inside `$(…)` or `${…}` may hold a `)` or a
 			// `}` that closes nothing.
@@ -1143,6 +1167,9 @@ func (t *heldText) readArith(k int) (a heldArithRead) {
 			j = end
 		case c == '$' && heldDollarUnread(text, j):
 			r.stop()
+		case c == '$' && j+1 < len(text) && text[j+1] == '$':
+			// The process id, read whole as every other reader reads it.
+			j++
 		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 			n := t.substIn(j, true)
 			record(n)
@@ -1259,7 +1286,47 @@ func heldDollarUnread(text string, i int) bool {
 	if i+1 >= len(text) {
 		return false
 	}
-	return text[i+1] == '[' || text[i+1] == '\\' && i+2 < len(text) && text[i+2] == '\n'
+	return text[i+1] == '[' || heldContinues(text, i+1) || heldPidParen(text, i)
+}
+
+// heldUnescapeBackticks is the text between two backticks as the shell reads
+// it one level down: a backslash before a `$`, a backtick or a backslash is
+// taken off, so an escaped `$` there is live (`echo \$D` inside backticks
+// expands D). Each byte draws on r's budget.
+func heldUnescapeBackticks(r *heldRead, s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for k := 0; k < len(s) && r.spend(1); k++ {
+		if s[k] == '\\' && k+1 < len(s) && strings.IndexByte("$`\\", s[k+1]) >= 0 {
+			k++
+		}
+		b.WriteByte(s[k])
+	}
+	return b.String()
+}
+
+// heldContinues reports whether a line continuation, a backslash then a
+// newline, starts at text[k]. Both shells drop one before reading on, so one
+// straight after a live `$` or `(` can split an opener (`$(`, `$((`, `((`)
+// that a reader testing the next byte would not see. The reading does not
+// join continuations itself: a join needs a pass of its own that knows
+// single quotes, quoted-delimiter bodies and comments (a continuation at a
+// comment's end does not carry the comment on), and a second lexer that must
+// agree with the readers is a place to disagree. It refuses one straight
+// after a live `$`, `(` or `$(` instead.
+func heldContinues(text string, k int) bool {
+	return k+1 < len(text) && text[k] == '\\' && text[k+1] == '\n'
+}
+
+// heldPidParen reports whether the process id, `$$`, starts at text[i] and
+// an open paren follows it: a shell finding where a word or a string ends
+// reads the second `$` and the paren as a substitution, while a reader that
+// takes the process id whole reads a paren. Like the pid before a brace, no
+// everyday command writes it.
+func heldPidParen(text string, i int) bool {
+	return i+2 < len(text) && text[i] == '$' && text[i+1] == '$' && text[i+2] == '('
 }
 
 // heldWordByte reports whether c is a word character: a letter, a digit or

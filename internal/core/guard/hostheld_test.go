@@ -188,6 +188,36 @@ func TestHostHeldShapes(t *testing.T) {
 			"cat <<EOF\n$\\\n(rm -rf \"$D\")\nEOF", heldUnreadable},
 		{"a substitution behind a line continuation in double quotes",
 			"echo \"$\\\n(rm -rf $D)\"", heldUnreadable},
+		// Round 11. Inside backticks the shell takes the backslash off a
+		// dollar, a backtick and a backslash before it reads the text, so an
+		// escaped dollar there is live.
+		{"escaped square-bracket arithmetic inside backticks",
+			"echo `echo \\$[ 0 ' + $(rm -rf \"$D\") + ' 0 ]`", heldUnreadable},
+		{"escaped square-bracket arithmetic inside double-quoted backticks",
+			"echo \"`echo \\$[ 0 ' + $(rm -rf x/$D) + ' 0 ]`\"", heldUnreadable},
+		{"an escaped variable delete inside backticks", "echo `rm -rf \\$D`", heldDelete},
+		{"an escaped substitution deleting an escaped variable inside backticks",
+			"echo `echo \\$(rm -rf \\$D)`", heldDelete},
+		// A line continuation straight after a live open paren hides
+		// arithmetic from a reader that does not join it.
+		{"a continuation between the parens of an arithmetic expansion",
+			"echo $(\\\n( 0 ' + $(rm -rf \"$D\") + ' 0 ))", heldUnreadable},
+		{"a continuation between the parens of a double-quoted arithmetic expansion",
+			"echo \"$(\\\n( 0 ' + $(rm -rf \"$D\") + ' 0 ))\"", heldUnreadable},
+		{"a continuation between the parens of an arithmetic command",
+			"(\\\n( 0 ' + $(rm -rf \"$D\") + ' 0 ))", heldUnreadable},
+		// A subscript in a brace expansion is arithmetic to zsh, unquoted
+		// too: an apostrophe in it quotes nothing.
+		{"an apostrophe in a subscript of an unquoted brace expansion",
+			`echo ${x[ ' $(rm -rf "$D") ' ]}`, heldUnreadable},
+		// The process id before an open paren: a shell matching the text
+		// reads a substitution there, the reading the pid and a paren.
+		{"the process id before a paren in arithmetic, apostrophes around a delete",
+			`echo $(( $$(')+$(rm -rf "$D")+(') ))`, heldUnreadable},
+		{"the process id before a paren in double quotes, a delete after",
+			`echo "$$("'")"; rm -rf $D; echo ' '`, heldUnreadable},
+		{"the process id before a paren in a brace expansion", `echo ${x:-$$(rm -rf $D)}`, heldUnreadable},
+		{"the process id before a paren, unquoted", `echo $$(rm -rf $D)`, heldUnreadable},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -322,6 +352,11 @@ func TestHostHeldShapes(t *testing.T) {
 		"cat <<'EOF'\nprice \\$[5]\nEOF",
 		"cat <<EOF\nprice \\$[5]\nEOF",
 		`echo "pid $$[x]"`,
+		// Round 11: the process id in arithmetic, and a backtick whose
+		// escapes hide nothing.
+		`echo $(( $$ % 10 ))`,
+		"echo `git rev-parse \\`echo HEAD\\``",
+		"echo `printf '%s' \\\\n`",
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
