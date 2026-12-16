@@ -803,7 +803,8 @@ command string the guard can read (`prompt-input-unread`) or whose command
 holds a NUL byte, which no shell passes on as written (`command-holds-nul`). A role whose contract grants no shell keeps its launch
 as it was, with every prompt refused unasked. The opencode runner has no
 per-launch prompt answerer, so its launches keep the permissions opencode's own
-configuration sets. A script the line runs is read for the registry's hazards
+configuration sets, beside access to the folders their own brief and receipt
+sit in. A script the line runs is read for the registry's hazards
 as everywhere, but the checks above read the line itself, not the script's own
 writes, and a command that writes into a directory (`tar -x`, `unzip -d`,
 `cp -r`) is judged by that directory and, for the writers the protected-path

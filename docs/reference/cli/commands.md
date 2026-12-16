@@ -88,6 +88,57 @@ refusal: launches on record and no session or scope to say whose, or two scopes 
 abcd agents --all
 ```
 
+#### `abcd agents held`
+
+Name each sub-agent tool call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.
+
+**Usage:** `abcd agents held [flags]`
+
+Name each sub-agent tool call that is waiting on a person. The host runs a foreground
+shell call for at most 10m by default and then writes its result, and a file
+edit takes seconds, so a call with no result for longer than that never started: the
+host is holding it for a confirmation, and in a session nobody is watching, the
+sub-agent stands still until someone answers.
+
+It reads the transcripts in --session-dir's subagents folder, the host session's
+transcript path without its .jsonl, and reports each foreground shell call, edit, write
+or notebook edit with no result for --after (default 12m, at least 11m): the
+agent's transcript, the call's id, how long it has waited, when it started and the
+command or file; the id keeps letters, digits and _ . : - and shows every other
+character as _. A call queued behind another of the same turn, of any tool, starts
+when that one ends. A call run in the background, the agent tool and a server's tools
+can run long and are never held, so a stall behind one of them is silent. The floor
+follows the host's default shell limit: on a machine that raises that limit, raise
+--after to match. Each transcript is read from its last 64 MiB; one untouched for a
+day from its last 64 KiB, read further back until it holds the start of the turn of
+its first unanswered call; at most 50 holds are listed, and no link is followed.
+With --watch it reads again every --poll (default 2m, at least 30s) and
+exits on the first hold not skipped, so a session running it in the background is
+woken; --skip <id>, repeated, leaves out calls already reported, by the id as
+printed, so a watch re-armed after one does not fire again on it. It signals no
+agent: stopping or answering the held one stays with the session that started it.
+
+It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
+no --session-dir, since abcd cannot know a session's transcripts from inside it, a
+folder it cannot read, an --after under 11m, a minute past the host's own limit, or
+a --poll under 30s.
+
+**Flags:**
+
+```
+      --after duration       how long a call goes without a result before it counts as held; at least 11m (default 12m0s)
+      --poll duration        with --watch, the wait between two reads; at least 30s (default 2m0s)
+      --session-dir string   the host session's transcript folder, holding subagents/
+      --skip stringArray     leave out the call with this tool_use id as printed, one already reported; repeat for more
+      --watch[=true|false]   read again every --poll and exit on the first held call not skipped
+```
+
+**Example:**
+
+```
+abcd agents held --session-dir /work/example-session --watch
+```
+
 ### `abcd ahoy`
 
 Detect abcd's install state and list its gaps, or report one mode a flag names: Writes nothing; refuses any argument or two modes at once.
@@ -4814,7 +4865,8 @@ A role routed to a command-line runner (roles.<role>.runner in ~/.abcd.noindex/c
 claude or opencode, enabled under runner.<name> there) is started by the step itself when the stage
 hands the lane out: the runner gets the brief and the receipt path the host would get,
 runs in the lane's worktree (claude with the role's tools granted and nothing else asked,
-opencode under its own permission configuration), its
+opencode under its own permission configuration, with access to the folders its brief and
+receipt sit in unless that configuration denies them), its
 transcript is stored in abcd's history store, and its receipt is verified by the stage's
 own verifier, so a verified one completes the stage in the same call and the result and
 the run record name the route that ran it. The claude runner runs in print mode with

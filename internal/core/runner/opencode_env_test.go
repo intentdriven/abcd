@@ -59,6 +59,11 @@ func TestAnOpenCodeLaunchCarriesNoSteeringVariable(t *testing.T) {
 						t.Errorf("the refusal does not say %q: %s", want, fl.Detail)
 					}
 				}
+				// Every run is pointed at a sealed file through OPENCODE_CONFIG, so
+				// the words speak of the person's variables, not of all of them.
+				if !pinned && !strings.Contains(fl.Detail, "with none of your opencode configuration variables set") {
+					t.Errorf("the refusal does not say whose variables are left out: %s", fl.Detail)
+				}
 				if strings.Contains(fl.Detail, "opencode-steer") {
 					t.Errorf("the refusal quotes the variable's value: %s", fl.Detail)
 				}
