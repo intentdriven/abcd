@@ -238,32 +238,43 @@ func assertUnreadableDeny(t *testing.T, so, se, want string) {
 // never waits on the held reading. A reading that overruns its deadline, or
 // panics, leaves an attended call its registry verdict; an unattended one is
 // refused, with the deadline's own sentence for an overrun (round 6).
+//
+// No clock races either answer (iss-2612141004131844): the overrun's reading
+// never returns, so its deadline fires at once through the timer seam, and
+// the panic's answer arrives at once, so it keeps the hook's own 2 s
+// deadline, which a loaded machine does not reach.
 func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 	block := make(chan struct{})
+	fireNow := func(time.Duration) <-chan time.Time {
+		fired := make(chan time.Time, 1)
+		fired <- time.Now()
+		return fired
+	}
 	readers := []struct {
-		name string
-		read func(string) (guard.Decision, bool)
-		want string
+		name     string
+		read     func(string) (guard.Decision, bool)
+		timer    func(time.Duration) <-chan time.Time
+		deadline time.Duration
+		want     string
 	}{
 		{"a reading that overruns", func(string) (guard.Decision, bool) {
 			<-block
 			return guard.Decision{}, false
-		}, overrunReason},
+		}, fireNow, 2 * time.Second, overrunReason},
 		{"a reading that panics", func(string) (guard.Decision, bool) {
 			panic("a reading that panics")
-		}, unreadableReason},
+		}, time.After, 2 * time.Second, unreadableReason},
 	}
-	saved, savedDeadline := hostHeldRead, hostHeldDeadline
+	saved, savedDeadline, savedTimer := hostHeldRead, hostHeldDeadline, hostHeldTimer
 	t.Cleanup(func() {
-		hostHeldRead, hostHeldDeadline = saved, savedDeadline
+		hostHeldRead, hostHeldDeadline, hostHeldTimer = saved, savedDeadline, savedTimer
 		close(block)
 	})
-	hostHeldDeadline = 20 * time.Millisecond
 	// The registry warns on this command, attended (hostHeldCommands).
 	command := hostHeldCommands[1].command
 	for _, r := range readers {
 		t.Run(r.name, func(t *testing.T) {
-			hostHeldRead = r.read
+			hostHeldRead, hostHeldTimer, hostHeldDeadline = r.read, r.timer, r.deadline
 			root := awayCheckout(t)
 			so, se, code := hookWithin(t, preToolUse(t, "Bash", command, root))
 			if isDeny(so) || code != 1 || strings.Contains(so+se, "host-held-shape") {
@@ -279,20 +290,18 @@ func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 
 // TestHostHeldDeadlinePrefersAFinishedReading (round 6): when the reading has
 // returned by the time the deadline fires, its answer is the one taken. The
-// injected timer fires only after the reading has returned, so both are
-// ready when the hook chooses; a plain command must pass unattended every
-// time, never be refused as past its deadline.
+// injected timer fires only once the reading's answer is in the hook's
+// channel (hostHeldSent), so both are ready when the hook chooses, on any
+// machine and under any load: no sleep stands in for that window. A plain
+// command must pass unattended every time, never be refused as past its
+// deadline.
 func TestHostHeldDeadlinePrefersAFinishedReading(t *testing.T) {
-	saved, savedTimer := hostHeldRead, hostHeldTimer
-	t.Cleanup(func() { hostHeldRead, hostHeldTimer = saved, savedTimer })
-	var returned chan struct{}
-	hostHeldRead = func(c string) (guard.Decision, bool) {
-		defer close(returned)
-		return guard.HostHeld(c)
-	}
+	savedTimer, savedSent := hostHeldTimer, hostHeldSent
+	t.Cleanup(func() { hostHeldTimer, hostHeldSent = savedTimer, savedSent })
+	var sent chan struct{}
+	hostHeldSent = func() { close(sent) }
 	hostHeldTimer = func(time.Duration) <-chan time.Time {
-		<-returned
-		time.Sleep(10 * time.Millisecond)
+		<-sent
 		fired := make(chan time.Time, 1)
 		fired <- time.Now()
 		return fired
@@ -301,7 +310,7 @@ func TestHostHeldDeadlinePrefersAFinishedReading(t *testing.T) {
 	f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
 	payload := f.shell("a1", "git status").payload(t)
 	for i := 0; i < 40; i++ {
-		returned = make(chan struct{})
+		sent = make(chan struct{})
 		so, se, _ := hookWithin(t, payload)
 		if isDeny(so) {
 			t.Fatalf("attempt %d: a plain command whose reading had finished was refused:\n%s\n%s", i, so, se)

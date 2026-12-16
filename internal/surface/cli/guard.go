@@ -715,20 +715,21 @@ var hostHeldDeadline = 2 * time.Second
 func readHostHeld(candidate string) (guard.Decision, bool) {
 	// The seams are read once, here, before the reading starts, so a
 	// goroutine left reading never reads them again.
-	read, deadline, timer := hostHeldRead, hostHeldDeadline, hostHeldTimer
+	read, deadline, timer, sent := hostHeldRead, hostHeldDeadline, hostHeldTimer, hostHeldSent
 	type reading struct {
 		held guard.Decision
 		ok   bool
 	}
 	done := make(chan reading, 1)
 	go func() {
+		// A reading that panics leaves its answer the unreadable block.
+		r := reading{guard.HostHeldUnreadable(), true}
 		defer func() {
-			if recover() != nil {
-				done <- reading{guard.HostHeldUnreadable(), true}
-			}
+			_ = recover()
+			done <- r
+			sent()
 		}()
-		held, ok := read(candidate)
-		done <- reading{held, ok}
+		r.held, r.ok = read(candidate)
 	}()
 	select {
 	case r := <-done:
@@ -745,8 +746,12 @@ func readHostHeld(candidate string) (guard.Decision, bool) {
 }
 
 // hostHeldTimer is the channel the deadline fires on; a test replaces it to
-// fire only once the reading has returned.
+// fire only once the reading has returned, or at once.
 var hostHeldTimer = time.After
+
+// hostHeldSent runs once the reading's answer is in the hook's channel; a
+// test replaces it to learn that without a clock.
+var hostHeldSent = func() {}
 
 // unattendedHeld is the held-shape refusal for a shell call nobody attends,
 // so a host confirmation would wait on nobody (dcn-2612140750067858), and
