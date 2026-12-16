@@ -107,10 +107,12 @@ and, when the file could be read, a `title`:
 
 A peer with `not_read` set was named and not read, with the reason: git refused
 to answer for it, its common dir is another repository's, its ledger holds one
-id in two status folders (the reason names the id and the remedy), or it holds
-no records at the committed layout. A worktree whose directory is gone or that
-git will not read leaves its branch in the object store, so that branch is read
-there as a `branch` peer. `skipped` lists the spent peers — a worktree
+id in two status folders (the reason names the id and the remedy), it holds
+no records at the committed layout, it is in a fenced launch, where abcd starts
+no git until the launch ends, or its `.git` file cannot be read, so a launch may
+hold it. A worktree whose directory is gone, that git will not read or that a
+launch holds leaves its branch in the object store, so that branch is read
+there as a `branch` peer: what the worktree has not committed is not in it. `skipped` lists the spent peers — a worktree
 whose directory is `gone`, or a branch `merged` into the default branch (a
 worktree counts as merged only when its record folders are also clean) — and
 the embargo store's worktree, skipped unread with reason `embargo store` and

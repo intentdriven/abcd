@@ -717,7 +717,7 @@ func TestBackticksInTheSeedAndAnswersNeverCloseTheBriefsFences(t *testing.T) {
 		t.Fatal(err)
 	}
 	answers := []Answer{{ID: "Q1", Ask: rec.Ask, Value: "kept", Note: injection, AnsweredIn: Terminal}}
-	brief := r.w.brief(2, 1, answers, carried{})
+	brief := r.w.brief(2, 1, r.w.Seed, answers, carried{})
 	fences, inside := 0, false
 	for _, line := range strings.Split(brief, "\n") {
 		if strings.HasPrefix(line, "````") {
@@ -868,7 +868,7 @@ func TestTheInterviewMeasuresWithItsLimits(t *testing.T) {
 	}
 	r := newWrittenRun(t, "")
 	r.w.Limits = tight
-	brief := r.w.brief(1, 0, nil, carried{})
+	brief := r.w.brief(1, 0, r.w.Seed, nil, carried{})
 	if !strings.Contains(brief, "fits forty rows at eighty columns") || !strings.Contains(brief, "at most four words") {
 		t.Errorf("the brief does not state the limits in force:\n%s", brief)
 	}
@@ -889,7 +889,7 @@ func TestBriefNamesTheFileThatSetTheLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.w.Limits, r.w.LimitsNote = v.V, v.Note()
-	brief := r.w.brief(1, 0, nil, carried{})
+	brief := r.w.brief(1, 0, r.w.Seed, nil, carried{})
 	for _, want := range []string{"fits forty rows at eighty columns", "In this repository, `.abcd/config.json` set the rows."} {
 		if !strings.Contains(brief, want) {
 			t.Errorf("the brief under a repository's rows 40 does not say %q:\n%s", want, brief)
@@ -905,7 +905,7 @@ func TestBriefNamesTheFileThatSetTheLimits(t *testing.T) {
 // so the brief sets those rules aside and keeps the older chip, the role word
 // first.
 func TestBriefSetsTheHostOnlyRulesAside(t *testing.T) {
-	brief := newWrittenRun(t, "").w.brief(1, 0, nil, carried{})
+	brief := newWrittenRun(t, "").w.brief(1, 0, nil, nil, carried{})
 	for _, want := range []string{
 		"to write through the question-writing agent or check a draft with `abcd guard question`",
 		"abcd checks it, and you set no mode",

@@ -78,9 +78,13 @@ func HomeInsideWorkingTree(home string) string {
 // directory lists (repositoryTrees, read from git's link files alone), so a
 // program in any working tree of the same repository is held from every
 // other. The account's own home is not read for its worktrees.
-func WorkingTreesAround(dir string) []string {
+//
+// An error is a tree whose other working trees are not to be read: a lane a
+// fenced launch holds, or one whose .git file cannot be read (HeldLane). The
+// trees found so far would then be fewer than there are, so none are given.
+func WorkingTreesAround(dir string) ([]string, error) {
 	if dir == "" {
-		return nil
+		return nil, nil
 	}
 	starts := []string{filepath.Clean(dir)}
 	if phys, err := filepath.EvalSymlinks(dir); err == nil && phys != starts[0] {
@@ -101,13 +105,17 @@ func WorkingTreesAround(dir string) []string {
 	}
 	trees = slices.DeleteFunc(trees, isAccountHome)
 	for _, t := range slices.Clone(trees) {
-		for _, o := range repositoryTrees(t) {
+		others, err := repositoryTrees(t)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range others {
 			if !slices.Contains(trees, o) {
 				trees = append(trees, o)
 			}
 		}
 	}
-	return slices.DeleteFunc(trees, isAccountHome)
+	return slices.DeleteFunc(trees, isAccountHome), nil
 }
 
 // linkPointerCap bounds a git link file read: one path and its prefix.
@@ -124,15 +132,22 @@ const linkPointerCap = 4096
 // Each linked worktree is read from <shared>/worktrees/<name>/gitdir, which
 // names the worktree's .git file; one whose .git file is gone (removed
 // without a prune) or whose gitdir names no .git is left out. It is empty for
-// a submodule's tree (its git directory carries no commondir) or a file that
-// cannot be read. Each file is read as a regular file within linkPointerCap,
-// never through a link at its leaf and never blocking on a FIFO
-// (fsutil.ReadGuarded), and no git is started.
-func repositoryTrees(tree string) []string {
+// a submodule's tree (its git directory carries no commondir) or a file of the
+// git directory that cannot be read. A lane a fenced launch holds is an error:
+// its git directory is the agent's to write, so nothing in it is followed, and
+// a .git file that cannot be read may name one (HeldLane). Each file is read
+// as a regular file within linkPointerCap, never through a link at its leaf
+// and never blocking on a FIFO (fsutil.ReadGuarded), and no git is started.
+func repositoryTrees(tree string) ([]string, error) {
 	dotGit := filepath.Join(tree, ".git")
 	fi, err := os.Lstat(dotGit)
 	if err != nil {
-		return nil
+		return nil, nil
+	}
+	if !fi.IsDir() {
+		if _, err := HeldLane(tree); err != nil {
+			return nil, err
+		}
 	}
 	common := dotGit
 	switch {
@@ -140,16 +155,16 @@ func repositoryTrees(tree string) []string {
 	case fi.Mode().IsRegular():
 		gitDir, ok := linkPointer(dotGit, "gitdir: ")
 		if !ok {
-			return nil
+			return nil, nil
 		}
 		if common, ok = linkPointer(filepath.Join(gitDir, "commondir"), ""); !ok {
-			return nil
+			return nil, nil
 		}
 		if ci, err := os.Lstat(common); err != nil || !ci.IsDir() {
-			return nil
+			return nil, nil
 		}
 	default:
-		return nil
+		return nil, nil
 	}
 	var trees []string
 	if filepath.Base(common) == ".git" {
@@ -157,7 +172,7 @@ func repositoryTrees(tree string) []string {
 	}
 	entries, err := os.ReadDir(filepath.Join(common, "worktrees"))
 	if err != nil {
-		return trees
+		return trees, nil
 	}
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -174,7 +189,7 @@ func repositoryTrees(tree string) []string {
 			trees = append(trees, wt)
 		}
 	}
-	return trees
+	return trees, nil
 }
 
 // linkPointer is the one path a git link file at p holds after prefix, made

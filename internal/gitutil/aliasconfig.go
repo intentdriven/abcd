@@ -27,6 +27,10 @@ func AliasDefinedContext(ctx context.Context, root, home, name string) (bool, er
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	root, err := RefuseHeldLane(root, []string{"config"})
+	if err != nil {
+		return false, err
+	}
 	cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "--get", "alias."+name)
 	cmd.WaitDelay = time.Second
 	env := ScrubbedEnv()
@@ -44,7 +48,7 @@ func AliasDefinedContext(ctx context.Context, root, home, name string) (bool, er
 	out := &capWriter{remaining: maxAliasBytes}
 	errOut := &capWriter{remaining: maxAliasBytes}
 	cmd.Stdout, cmd.Stderr = out, errOut
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return false, fmt.Errorf("git config --get alias.%s: %w", name, ctxErr)
 	}

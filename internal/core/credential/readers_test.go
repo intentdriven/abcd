@@ -16,7 +16,9 @@ var bypassPatterns = []struct {
 }{
 	{"reads the abcd home directly instead of through Store", regexp.MustCompile(`credential\.(Machine|UserMachine)\(`)},
 	{"writes the abcd home directly instead of through Set or Walk", regexp.MustCompile(`credential\.SetMachine\(`)},
-	{"names a store file instead of resolving by name", regexp.MustCompile(`"[^"]*(credentials\.json|credential-homes\.json)"`)},
+	// A dot before the name makes it another program's file: ".credentials.json"
+	// is where a harness keeps its own sign-in, and no name abcd gives.
+	{"names a store file instead of resolving by name", regexp.MustCompile(`"([^"]*[^".])?(credentials\.json|credential-homes\.json)"`)},
 	{"runs a keychain command instead of resolving by name", regexp.MustCompile(`"(find-generic-password|add-generic-password|secret-tool)"`)},
 	{"reads a secret-shaped environment variable instead of resolving by name",
 		regexp.MustCompile(`os\.(Getenv|LookupEnv)\("[A-Za-z0-9_]*(?i:token|secret|passw|api_?key|_key)[A-Za-z0-9_]*"\)`)},
@@ -89,6 +91,9 @@ func TestTheReaderGrepCatchesABypass(t *testing.T) {
 		`v, err := credential.Machine(home).Resolve("x")`,
 		`credential.SetMachine(home, "x", v)`,
 		`p := filepath.Join(home, ".abcd", "credentials.json")`,
+		`p := home + "/.abcd/credentials.json"`,
+		`p := "old-credentials.json"`,
+		`p := filepath.Join(home, ".abcd", "credential-homes.json")`,
 		`exec.Command("security", "find-generic-password", "-w")`,
 		`tok := os.Getenv("CLOUDFLARE_API_TOKEN")`,
 		`k, _ := os.LookupEnv("OPENROUTER_API_KEY")`,
@@ -99,6 +104,18 @@ func TestTheReaderGrepCatchesABypass(t *testing.T) {
 		}
 		if !hit {
 			t.Errorf("the grep misses a bypass: %s", line)
+		}
+	}
+}
+
+// TestTheReaderGrepPassesAnotherProgramsFile: the fence denies a harness's own
+// sign-in file by name, which reads no credential.
+func TestTheReaderGrepPassesAnotherProgramsFile(t *testing.T) {
+	for _, line := range []string{`".claude/.credentials.json",`, `filepath.Join(dir, ".credentials.json")`} {
+		for _, b := range bypassPatterns {
+			if b.re.MatchString(line) {
+				t.Errorf("the grep takes %s for a bypass: it %s", line, b.why)
+			}
 		}
 	}
 }

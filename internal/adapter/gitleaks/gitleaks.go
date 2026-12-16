@@ -320,7 +320,11 @@ func admitBinary(repoRoot, candidate, origin string) (string, error) {
 	// The repository is held with every working tree it lies in, as the
 	// installer holds its guard (tools.GuardForms): a superproject's content
 	// is repository content as well.
-	for _, root := range append([]string{rootLexical, rootResolved}, tools.GuardForms(rootLexical)...) {
+	guards, err := tools.GuardForms(rootLexical)
+	if err != nil {
+		return refuse("cannot be judged against the repository: " + err.Error())
+	}
+	for _, root := range append([]string{rootLexical, rootResolved}, guards...) {
 		for _, cand := range append([]string{candLexical, candResolved, route.Real}, route.Links...) {
 			if fsutil.PathWithin(cand, root, fold) {
 				return refuse(inside)

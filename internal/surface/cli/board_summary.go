@@ -261,6 +261,9 @@ func facilitatorSummary(st core.StatusInfo, b boardOutput) summary.Model {
 	if w := b.Worktrees; w != nil && w.Reclaimable > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: w.Reclaimable, Noun: "worktrees to clear", Sub: "abcd ahoy worktree prune"})
 	}
+	if w := b.Worktrees; w != nil && w.Fenced > 0 {
+		m.Facts = append(m.Facts, summary.Fact{Count: w.Fenced, Noun: "in a fenced launch", Sub: "abcd ahoy worktree list"})
+	}
 	if t := b.Inbox; t != nil && t.Reports > 0 {
 		m.Facts = append(m.Facts, summary.Fact{Count: t.Reports, Noun: "reports in the inbox", Sub: "abcd inbox"})
 	}

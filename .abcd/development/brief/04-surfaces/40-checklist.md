@@ -78,14 +78,16 @@ write makes it 0600 as the person; a file with a second name (a hard link),
 since the write makes it by a rename; a file under a local tier that is not a
 plain directory (a symlink, or a submodule's top, whose files the outer git
 does not list); and, inside a git checkout, every file when git cannot say
-whether they are tracked. The file it opens is checked the same way, not only
+whether they are tracked, as it cannot for a working copy in a fenced launch,
+where abcd starts no git and the reason says so. The file it opens is checked the same way, not only
 its path, and must be the file the path named. Otherwise it validates and
 scans the file. When the
 file fails, the reader judges the last good copy the same way and says why it
 fell back; when both fail, it reads nothing and says so. A reason never
 quotes the file. A change is held to the same gate, so no item is written
 that the next read would drop: while git tracks the list it refuses with exit
-2 and says to untrack it with `git rm --cached`; it refuses a tier the reader
+2 and says to untrack it with `git rm --cached`; it refuses with exit 2 a
+working copy in a fenced launch; it refuses a tier the reader
 refuses; and it refuses with exit 2 a list the reader refuses for its mode or
 owner, and a working copy whose filesystem does not keep the owner-only mode
 or the owner, which a write shows.

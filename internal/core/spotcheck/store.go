@@ -967,7 +967,8 @@ func storeGit(ctx context.Context, root, index, stdin string, args ...string) (s
 	if err := ctx.Err(); err != nil {
 		return "", fmt.Errorf("writing the spot-check's record: %s: %w", what, err)
 	}
-	if err := gitutil.LazyFetchGuard(ctx, root, args); err != nil {
+	root, err := gitutil.LazyFetchGuard(ctx, root, args)
+	if err != nil {
 		return "", fmt.Errorf("writing the spot-check's record: %s: %w", what, err)
 	}
 	full := append(append(gitutil.ExecPins(), "-c", "core.quotePath=false", "-c", "core.sparseCheckout=false", "-C", root), args...)
@@ -982,7 +983,7 @@ func storeGit(ctx context.Context, root, index, stdin string, args ...string) (s
 	stdout := &boundedBuffer{max: 1 << 20}
 	stderr := &boundedBuffer{max: 4096}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctx.Err() != nil {
 		procgroup.KillLeft(cmd)
 	}

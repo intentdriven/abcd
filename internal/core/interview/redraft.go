@@ -75,13 +75,11 @@ func findingList(fs []question.Finding) string {
 // message is for the person, in plain words: what happened and what to run
 // next, never the check's finding, which the turn's brief and receipt keep.
 type RedraftsSpentError struct {
-	// Interview is the interview's name, Command the verb and target to run
-	// again.
-	Interview, Command string
+	ended
 	// Outcome is true for a done outcome, false for a question.
 	Outcome bool
-	// Redrafts is the bound reached; Answered the answers given before it.
-	Redrafts, Answered int
+	// Redrafts is the bound reached.
+	Redrafts int
 }
 
 func (e *RedraftsSpentError) Error() string {
@@ -93,18 +91,13 @@ func (e *RedraftsSpentError) Error() string {
 	if e.Outcome {
 		what = "abcd could not accept the closing summary the AI writing its questions wrote" + even + ", so nothing was written from it."
 	}
-	kept := "No answer had been given yet."
-	if e.Answered > 0 {
-		kept = fmt.Sprintf("The %d %s you gave %s kept.", e.Answered, plural(e.Answered, "answer", "answers"), plural(e.Answered, "is", "are"))
-	}
-	return fmt.Sprintf("the %s interview has ended: %s %s Run `%s` again to start the interview afresh.", e.Interview, what, kept, e.Command)
+	return fmt.Sprintf("the %s interview has ended: %s %s Run `%s` again to start the interview afresh.", e.Interview, what, e.kept(), e.Command)
 }
 
 // spent is the interview's end at the redrafts bound, after redrafts
 // redrafts and answered answers.
 func (w *Written) spent(outcome bool, redrafts, answered int) *RedraftsSpentError {
-	return &RedraftsSpentError{Interview: w.Name, Command: w.Verb + " " + termsafe.Sanitize(w.Target),
-		Outcome: outcome, Redrafts: redrafts, Answered: answered}
+	return &RedraftsSpentError{ended: w.ended(answered), Outcome: outcome, Redrafts: redrafts}
 }
 
 // carried is what a turn's brief tells the role of its last receipt.

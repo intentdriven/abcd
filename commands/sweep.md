@@ -121,7 +121,8 @@ item, and `--json` gives one row per item, in this order:
   listed; `--apply` removes it all the same, so copy any you need first. A
   dirty one that no live session holds is `save-patch`: its
   uncommitted work is saved as a patch in the notes archive,
-  `~/.abcd.noindex/notes/<root-sha>/`, and the worktree is kept.
+  `~/.abcd.noindex/notes/<root-sha>/`, and the worktree is kept. One a fenced
+  launch holds is kept, its reason saying so, and abcd starts no git in it.
 - **Local branches** with no worktree. A merged one is `delete`, with
   `git branch -d`, so git checks the merge again.
 - **Branches on origin.** A merged one that nothing still needs is `delete`,
