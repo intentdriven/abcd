@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -161,7 +160,7 @@ func TestADrivesUserMomentIsANoteOutsideTheCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.Route != RouteHome || r.Wrote != "a note in the account's abcd folder; nothing in this checkout" ||
-		!strings.Contains(r.Home, "`abcd capture promote "+secondIssue+"`") || r.Draft != "" {
+		!strings.Contains(r.Home, "the next `abcd drain` a person runs outside a drive") || strings.Contains(r.Home, "capture promote") || r.Draft != "" {
 		t.Fatalf("the route reads home and names the way in: %+v", r)
 	}
 	path := notePathOf(t, home, repo, secondIssue)
@@ -307,11 +306,12 @@ func TestASymlinkedStoreTakesNoNote(t *testing.T) {
 	}
 }
 
-// TestTakingInAUserMomentsNotePromotesTheIssue: a move outside a drive, in a
-// checkout that holds the record as origin does at the judged blob, promotes
-// the issue to an intent draft whose id its related_intents names, returns the
-// route for the move to name, and removes the note.
-func TestTakingInAUserMomentsNotePromotesTheIssue(t *testing.T) {
+// TestTakingInAUserMomentsNoteWritesWhatToLookAt: a move outside a drive, in a
+// checkout that holds the record as origin does at the judged blob, writes
+// what to look at onto the open issue as its handed_back:, mints no intent
+// draft and names no intent in related_intents (dcn-2612161203110730),
+// returns the route for the move to name, and removes the note.
+func TestTakingInAUserMomentsNoteWritesWhatToLookAt(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "the page gains a flag"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
@@ -320,18 +320,19 @@ func TestTakingInAUserMomentsNotePromotesTheIssue(t *testing.T) {
 	if len(left) != 0 || len(notes) != 1 {
 		t.Fatalf("the note is read: %+v %q", notes, left)
 	}
+	draftsBefore, _ := os.ReadDir(filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts"))
 	taken, kept, err := takeInHandBackNotes(repo.Root(), notes, origin, noteClock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(kept) != 0 || len(taken) != 1 || taken[0].Issue != secondIssue || taken[0].Route != RoutePromoted || taken[0].Draft == "" {
-		t.Fatalf("the note is taken in as a promotion: taken %+v kept %+v", taken, kept)
+	if len(kept) != 0 || len(taken) != 1 || taken[0].Issue != secondIssue || taken[0].Route != RouteHome || taken[0].Draft != "" {
+		t.Fatalf("the note is taken in as a route home, with no draft: taken %+v kept %+v", taken, kept)
 	}
-	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 || iss.RelatedIntents[0] != taken[0].Draft {
-		t.Fatalf("the issue's related_intents names the draft %s: %v", taken[0].Draft, iss.RelatedIntents)
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 0 || iss.HandedBack != "a user-visible change for a person to look at: the page gains a flag" {
+		t.Fatalf("the issue names no intent and carries what to look at as its handed_back: %v %q", iss.RelatedIntents, iss.HandedBack)
 	}
-	if drafts, _ := filepath.Glob(filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts", taken[0].Draft+"*")); len(drafts) != 1 {
-		t.Fatalf("the draft is written: %v", drafts)
+	if draftsAfter, _ := os.ReadDir(filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")); len(draftsAfter) != len(draftsBefore) {
+		t.Fatalf("no draft is written: %d before, %d after", len(draftsBefore), len(draftsAfter))
 	}
 	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); !os.IsNotExist(err) {
 		t.Fatalf("the note taken in is removed: %v", err)
@@ -937,8 +938,9 @@ func TestADrivesLaneKeepsItsTrustRuleAsANote(t *testing.T) {
 }
 
 // TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn: a move made without the
-// option takes the drive's note in before anything else: the promotion is
-// made, named among the move's routes and taken in, and the note is removed.
+// option takes the drive's note in before anything else: what to look at is
+// written as the issue's handed_back:, no draft is minted, the route is named
+// among the move's routes and taken in, and the note is removed.
 func TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn(t *testing.T) {
 	repo, _, home, _ := notesRepo(t)
 	driveJudgedYes(t, repo, HandBackUserVisible, "the page gains a flag users read")
@@ -946,14 +948,14 @@ func TestTheNextDrainAPersonRunsTakesTheDrivesNoteIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.TakenIn) != 1 || res.TakenIn[0].Issue != secondIssue || res.TakenIn[0].Route != RoutePromoted || res.TakenIn[0].Draft == "" {
-		t.Fatalf("the note is taken in as a promotion: %+v", res.TakenIn)
+	if len(res.TakenIn) != 1 || res.TakenIn[0].Issue != secondIssue || res.TakenIn[0].Route != RouteHome || res.TakenIn[0].Draft != "" {
+		t.Fatalf("the note is taken in as a route home, with no draft: %+v", res.TakenIn)
 	}
-	if r := routeOf(t, res.Routed, secondIssue); r.Draft != res.TakenIn[0].Draft || !strings.Contains(r.Wrote, "taken in from the drive's note") {
-		t.Fatalf("the move names the promotion among its routes: %+v", r)
+	if r := routeOf(t, res.Routed, secondIssue); r.Draft != "" || !strings.Contains(r.Wrote, "taken in from the drive's note") {
+		t.Fatalf("the move names the hand-back among its routes: %+v", r)
 	}
-	if iss := openIssueOf(t, repo.Root(), secondIssue); !slices.Contains(iss.RelatedIntents, res.TakenIn[0].Draft) {
-		t.Fatalf("the issue names the draft: %v", iss.RelatedIntents)
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 0 || !strings.HasPrefix(iss.HandedBack, "a user-visible change for a person to look at: ") {
+		t.Fatalf("the issue names no draft and carries its handed_back: %v %q", iss.RelatedIntents, iss.HandedBack)
 	}
 	if _, err := os.Lstat(notePathOf(t, home, repo, secondIssue)); !os.IsNotExist(err) {
 		t.Fatalf("the note is removed: %v", err)
@@ -1011,24 +1013,32 @@ func TestAMoveNamesANoteItLeavesForStderr(t *testing.T) {
 	}
 }
 
-// TestATakeInThatFailsIsSaidAndTheMoveGoesOn: a promotion the take-in cannot
-// make does not refuse the person's move: the move says so, keeps the notes,
-// and goes on to plan.
+// TestATakeInThatFailsIsSaidAndTheMoveGoesOn: a handed_back: line the take-in
+// cannot write does not refuse the person's move: the move says so, keeps the
+// notes, and goes on to plan.
 func TestATakeInThatFailsIsSaidAndTheMoveGoesOn(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through the read-only modes this test sets")
+	}
 	repo, _, home, origin := notesRepo(t)
 	if _, err := noteHandBack(repo.Root(), secondIssue, "lane", HandBack{Kind: HandBackUserVisible, Reason: "a reason"}, nil, origin, noteClock); err != nil {
 		t.Fatal(err)
 	}
-	drafts := filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")
-	if err := os.RemoveAll(drafts); err != nil {
+	open := filepath.Join(repo.Root(), ".abcd", "work", "issues", "open")
+	records, err := filepath.Glob(filepath.Join(open, secondIssue+"-*.md"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("the issue's open record: %v %v", records, err)
+	}
+	if err := os.Chmod(records[0], 0o444); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(drafts), 0o755); err != nil {
+	if err := os.Chmod(open, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(drafts, []byte("not a folder\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() {
+		_ = os.Chmod(open, 0o755)
+		_ = os.Chmod(records[0], 0o644)
+	})
 	res, err := Drain(repo.Root(), Options{}, DrainOptions{})
 	if err != nil {
 		t.Fatalf("a take-in that fails refuses the move: %v", err)
@@ -1147,8 +1157,8 @@ func TestAJudgementRefusedAfterTheTakeInNamesIt(t *testing.T) {
 	if r, ok := AsRefusal(err); !ok || !strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "stands in this checkout") {
 		t.Fatalf("the refusal says what it wrote: %+v", r)
 	}
-	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
-		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 0 || iss.HandedBack == "" {
+		t.Fatalf("the take-in's handed_back: line stands and nothing was promoted: %+v", iss)
 	}
 	if len(res.NotesLeft) != 1 || !strings.Contains(res.NotesLeft[0], "left where it is") {
 		t.Fatalf("the refused move still names the entry it left: %q", res.NotesLeft)
@@ -1174,7 +1184,8 @@ func TestARefusalSaysWhichTakenInNotesWereKept(t *testing.T) {
 
 // TestADriveWithNoOriginWritesItsHandBackInThePlace: in a checkout with no
 // remote named origin, where no later move could judge a note, a drive's
-// user moment is promoted in the checkout as before, and no note is kept.
+// user moment's handed_back: is written in the checkout, no draft minted, and
+// no note is kept.
 func TestADriveWithNoOriginWritesItsHandBackInThePlace(t *testing.T) {
 	repo := drainRepo(t)
 	home := t.TempDir()
@@ -1192,8 +1203,8 @@ func TestADriveWithNoOriginWritesItsHandBackInThePlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := routeOf(t, next.Routed, first.Judging.Issue)
-	if r.Route != RoutePromoted || r.Draft == "" {
-		t.Fatalf("the user moment is promoted in the checkout: %+v", r)
+	if r.Route != RouteHome || r.Draft != "" || !strings.HasPrefix(r.Wrote, "handed_back: on "+first.Judging.Issue) {
+		t.Fatalf("the user moment's handed_back: is written in the checkout, with no draft: %+v", r)
 	}
 	if _, err := os.Lstat(storeDir(t, home, repo)); !os.IsNotExist(err) {
 		t.Fatalf("a note was kept that no move could judge: %v", err)
@@ -1221,8 +1232,8 @@ func TestAMoveRefusedLaterAfterTheTakeInSaysWhatItWrote(t *testing.T) {
 		!strings.Contains(r.Wrote, "took in the hand-back note of "+secondIssue) || !strings.Contains(r.Wrote, "stands in this checkout") {
 		t.Fatalf("the refusal says what the take-in wrote: %+v", r)
 	}
-	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 1 {
-		t.Fatalf("the take-in's promotion stands: %v", iss.RelatedIntents)
+	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 0 || iss.HandedBack == "" {
+		t.Fatalf("the take-in's handed_back: line stands and nothing was promoted: %+v", iss)
 	}
 }
 
@@ -1635,7 +1646,7 @@ func stoppedLaneRun(runID, kind, reason string, ref *LaneRefused, pr int) State 
 // note in the account's store and nothing is written in the checkout. The
 // stuck and closed notes carry the stage the lane stopped at, the refusal in
 // the drive's own words and the run. A person's next drain takes every note
-// in: the trust rule's question as decision_needed:, the user moment promoted
+// in: the trust rule's question as decision_needed:, the user moment unpromoted
 // with what to look at as handed_back: and no marker, and each lane's stage,
 // refusal and the run's log command as handed_back:.
 func TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord(t *testing.T) {
@@ -1712,9 +1723,9 @@ func TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord(t *testing.T) {
 	if iss := openIssueOf(t, repo.Root(), secondIssue); iss.DecisionNeeded != "may the page name a token?" || iss.HandedBack != "" {
 		t.Fatalf("the judgement's record holds its question as decision_needed: alone: %+v", iss)
 	}
-	if iss := openIssueOf(t, repo.Root(), eligibleIssue); iss.DecisionNeeded != "" || len(iss.RelatedIntents) != 1 ||
+	if iss := openIssueOf(t, repo.Root(), eligibleIssue); iss.DecisionNeeded != "" || len(iss.RelatedIntents) != 0 ||
 		!strings.Contains(iss.HandedBack, "the page gains a flag a person sees") {
-		t.Fatalf("the user moment's record is promoted and says what to look at, with no marker: %+v", iss)
+		t.Fatalf("the user moment's record says what to look at, unpromoted and with no marker: %+v", iss)
 	}
 	iss := openIssueOf(t, repo.Root(), stuckIssue)
 	for _, want := range []string{"stuck", "validate (preflight)", "its preflight failed 3 times in a row", "exit 2 in go vet", "abcd implement status --run " + stuckRun} {
