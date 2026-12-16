@@ -4,7 +4,7 @@ slug: abcd-checks-a-fenced-lane-s-commits
 date: 2026-12-16
 door: two-way
 risk: low
-reverse: "Record a decision that replaces this one, and change step 18 of the sandbox spec."
+reverse: "Record a decision that replaces this one, and change step 20 of the sandbox spec."
 files: [".abcd/development/specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md"]
 on_auto: true
 ---
