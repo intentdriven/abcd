@@ -282,10 +282,12 @@ func restsOn(command []string) []string {
 // folder at p that the frozen commit does not: a folder at a word's path can
 // stand for what the program was asked to make, as `make test` takes one called
 // test. On a filesystem that folds letter case, a frozen path under another
-// spelling is not added, nor is a folder that is another repository's place.
+// spelling is not added, nor is a folder that is another repository's place. A
+// word too long to be a file's name, as a line handed to a shell can be, names
+// no path.
 func addedPath(root *os.Root, p string, tree frozenTree) (bool, error) {
 	fi, err := root.Lstat(filepath.FromSlash(p))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ENAMETOOLONG) {
 		return false, nil
 	}
 	if err != nil {

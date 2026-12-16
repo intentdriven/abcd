@@ -207,6 +207,7 @@ func TestAnEditToWhatTheDeclaredCheckRestsOnIsFlagged(t *testing.T) {
 		"nothing it rests on":             {[]string{"make", "check"}, write("widget/widget.go"), nil},
 		"a Makefile another program runs": {[]string{"npm", "test"}, write("Makefile"), nil},
 		"a word that climbs out":          {[]string{"sh", "../widget/widget.go"}, write("widget/widget.go"), nil},
+		"a line too long to be a path":    {[]string{"sh", "-c", strings.Repeat("a", 300)}, write("widget/widget.go"), nil},
 	} {
 		c := newComplianceCase(t, more)
 		c.in.Check = tc.command
