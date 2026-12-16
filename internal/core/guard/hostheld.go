@@ -421,18 +421,27 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// it, which carries the group's redirections.
 	var groups []int
 	var closed []heldGroup
+	// opens and closes count the `{` or `}` words the current command opens
+	// with: while either equals its word count, every word so far is that
+	// brace.
+	opens, closes := 0, 0
 
 	endWord := func() {
 		if !inWord {
 			return
 		}
 		w.raw, w.value = raw.String(), val.String()
+		// A brace opens or closes a group at the start of a command, and
+		// straight after braces of its own kind: `{ {` opens two groups and
+		// `} }` closes two, the second carrying both redirections.
 		switch {
-		case w.raw == "{" && len(cur.words) == 0:
+		case w.raw == "{" && opens == len(cur.words):
 			groups = append(groups, len(res.cmds))
-		case w.raw == "}" && len(cur.words) == 0 && len(groups) > 0:
+			opens++
+		case w.raw == "}" && closes == len(cur.words) && len(groups) > 0:
 			closed = append(closed, heldGroup{start: groups[len(groups)-1], closer: len(res.cmds)})
 			groups = groups[:len(groups)-1]
+			closes++
 		}
 		if n := len(cur.words); n > 0 && (cur.words[n-1].op == "<<" || cur.words[n-1].op == "<<-") {
 			docs = append(docs, pending{cmd: len(res.cmds), delim: w.value, strip: cur.words[n-1].op == "<<-",
@@ -451,6 +460,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			res.cmds = append(res.cmds, cur)
 		}
 		cur = heldCmd{}
+		opens, closes = 0, 0
 		if newPipe {
 			pipe++
 		}

@@ -124,6 +124,12 @@ func TestHostHeldShapes(t *testing.T) {
 		{"an apostrophe in a double-quoted arithmetic expansion, then a variable delete", `echo "$(( 1 ' 2 ))"; rm -rf "$D"`, heldUnreadable},
 		{"a quoted pair of apostrophes in a double-quoted arithmetic expansion", `echo "$(( '1' + 2 ))"`, heldUnreadable},
 		{"an apostrophe in an expansion inside a double-quoted arithmetic expansion", `echo "$(( ${X:-it's} ))"`, heldUnreadable},
+		// A brace group closed straight after an inner group's closing brace
+		// keeps its redirection, and so does one opened straight before an
+		// inner group (round 7).
+		{"a brace group closed after an inner group, printing into a file", "{ printf 'x $(y)\\n'; { echo b; } } > out.txt", heldBody},
+		{"a brace group opened before an inner group, printing into a file", "{ { echo b; }; printf 'x $(y)\\n'; } > out.txt", heldBody},
+		{"brace groups opened and closed together, printing into a file", "{ { printf 'x $(y)\\n'; } } > out.txt", heldBody},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -204,6 +210,8 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo "${HOME}/it's"`,
 		`echo "$(echo 'a')"`,
 		`echo "$(( 1 + 2 ))"`,
+		`{ { echo hi; } }`,
+		`{ echo hi; { echo there; } } > out.txt`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
