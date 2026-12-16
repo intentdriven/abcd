@@ -79,28 +79,45 @@ func HeldLane(dir string) error {
 
 // RefuseHeldLane is HeldLane for the git command args would run in dir, its
 // refusal a NotRunError naming the subcommand. The folders judged are the one
-// git starts in, each -C of the command's own applied, and each worktree a
-// `git worktree remove`, `move` or `repair` is given, since git goes through
-// that worktree's .git file. Every runner of this package takes it before it
-// starts anything; a package that builds its own git command, or starts a
-// program that runs git for it, takes it too
+// git starts in, each -C of the command's own applied, the repository and the
+// working tree a --git-dir or --work-tree before the subcommand names, and
+// each worktree a `git worktree remove`, `move` or `repair` is given, since
+// git goes through that worktree's .git file. Every runner of this package
+// takes it before it starts anything; a package that builds its own git
+// command, or starts a program that runs git for it, takes it too
 // (TestEveryPlaceThatStartsGitOutsideThePackageIsListed).
+//
+// A lane's path given any other way, as the remote of a fetch or a clone, is
+// not judged.
 func RefuseHeldLane(dir string, args []string) error {
-	at := subcommandIndex(args)
+	refuse := func(err error) error { return &NotRunError{Verb: gitVerb(args), Err: err} }
+	sub := subcommandIndex(args)
 	global, rest := args, []string(nil)
-	if at >= 0 {
-		global, rest = args[:at], args[at:]
+	if sub >= 0 {
+		global, rest = args[:sub], args[sub:]
 	}
-	for i := 0; i+1 < len(global); i++ {
-		if !TakesGlobalValue(global[i]) {
-			continue
+	var named []string
+	for i := 0; i < len(global); i++ {
+		option, value, joined := strings.Cut(global[i], "=")
+		if !joined && TakesGlobalValue(option) && i+1 < len(global) {
+			i++
+			value = global[i]
 		}
-		if global[i] == "-C" {
-			dir = under(dir, global[i+1])
+		switch {
+		case option == "-C" && !joined:
+			dir = under(dir, value)
+		case option == "--git-dir" || option == "--work-tree":
+			named = append(named, value)
 		}
-		i++
 	}
 	dirs := []string{dir}
+	for _, p := range named {
+		// A launch's git directory has no .git entry above it to find.
+		if p = under(dir, p); inFence(p) && !launchedWith(p) {
+			return refuse(ErrLaneHeld)
+		}
+		dirs = append(dirs, p)
+	}
 	if len(rest) > 1 && rest[0] == "worktree" && (rest[1] == "remove" || rest[1] == "move" || rest[1] == "repair") {
 		operands := false
 		for _, a := range rest[2:] {
@@ -114,7 +131,7 @@ func RefuseHeldLane(dir string, args []string) error {
 	}
 	for _, d := range dirs {
 		if err := HeldLane(d); err != nil {
-			return &NotRunError{Verb: gitVerb(args), Err: err}
+			return refuse(err)
 		}
 	}
 	return nil

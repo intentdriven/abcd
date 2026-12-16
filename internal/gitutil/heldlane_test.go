@@ -556,6 +556,40 @@ func TestAPointerIsALaunchsByTheRootCommitItNames(t *testing.T) {
 	}
 }
 
+// TestACommandIsJudgedByTheRepositoryItNames: --git-dir and --work-tree say
+// which repository a git command reads and where, whatever folder it starts
+// in, so one that names a held lane or the launch's git directory is refused.
+func TestACommandIsJudgedByTheRepositoryItNames(t *testing.T) {
+	repo, lane, below := laneRepo(t)
+	gitDir, _ := gittest.HoldLane(t, lane)
+	own := filepath.Join(repo.Root(), ".git")
+	for _, args := range [][]string{
+		{"--git-dir", gitDir, "status"},
+		{"--git-dir=" + filepath.Join(gitDir, "worktrees", "lane"), "status"},
+		{"--git-dir", filepath.Join(lane, ".git"), "status"},
+		{"--git-dir=" + own, "--work-tree=" + lane, "status"},
+		{"--git-dir=" + own, "--work-tree", below, "status"},
+		{"-C", filepath.Dir(lane), "--git-dir=" + own, "--work-tree=lane", "status"},
+	} {
+		if err := gitutil.RefuseHeldLane(repo.Root(), args); !errors.Is(err, gitutil.ErrLaneHeld) {
+			t.Errorf("git %q: %v, want the held lane's own error", args, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"--git-dir", own, "--work-tree=" + repo.Root(), "status"},
+		{"--git-dir=.git", "--work-tree", ".", "status"},
+		{"rev-parse", "--git-dir"},
+	} {
+		if err := gitutil.RefuseHeldLane(repo.Root(), args); err != nil {
+			t.Errorf("git %q: %v, want git to start", args, err)
+		}
+	}
+	t.Setenv(gitutil.FenceGitDirEnv, gitDir)
+	if err := gitutil.RefuseHeldLane(repo.Root(), []string{"--git-dir", gitDir, "--work-tree", lane, "status"}); err != nil {
+		t.Errorf("the launch's own: %v, want git to start", err)
+	}
+}
+
 // TestAnUnreadableGitFileAboveARepositoryStartsNoGit: the .git file of a
 // folder above the repository asked about may be a held lane's, wherever it
 // lies, so one that cannot be read starts no git below it.
