@@ -312,9 +312,11 @@ func newGuardHookCommand() *cobra.Command {
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
 			"the reading's work budget, text shells do not all read alike (an\n" +
 			"apostrophe inside arithmetic or a subshell opened with two parentheses,\n" +
-			"one inside a brace expansion within double quotes, arithmetic or an\n" +
-			"unquoted here-document, or a closing brace in the middle of a command\n" +
-			"inside a brace group), or a reading that fails. A reading the hook\n" +
+			"in an unquoted here-document's body too; one inside a brace expansion\n" +
+			"within double quotes or arithmetic; a double quote inside arithmetic\n" +
+			"whose string runs over a close paren or a command's end; square-bracket\n" +
+			"arithmetic anywhere in the text; or a closing brace in the middle of a\n" +
+			"command inside a brace group), or a reading that fails. A reading the hook\n" +
 			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
 			"the guard could not finish reading the command in time; send it again,\n" +
 			"or split it into plain commands. In both cases an attended call keeps\n" +

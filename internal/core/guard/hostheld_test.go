@@ -136,6 +136,19 @@ func TestHostHeldShapes(t *testing.T) {
 			"cat <<EOF\n$(( 0 ' + $(rm -rf \"$D\") + ' 0 ))\nEOF", heldUnreadable},
 		{"an apostrophe in an expansion inside an unquoted arithmetic expansion, a delete after it",
 			`X=1; echo $(( ${X:-'} + $(rm -rf "$D"; echo 1) )) "'" #"`, heldUnreadable},
+		// A double quote in arithmetic is a character to zsh and opens a
+		// string to bash; one whose string would run over a close paren or a
+		// command separator hides what zsh runs (round 9).
+		{"a double quote in an unquoted arithmetic expansion running over a delete",
+			`echo $(( 0 " + 1 )); rm -rf $D/x; echo " )) '" \'`, heldUnreadable},
+		{"a double quote in an arithmetic command running over a delete",
+			`(( 0 " + 1 )); rm -rf $D/x; echo " )) '" \'`, heldUnreadable},
+		{"a double quote after two hashes in arithmetic running over a delete",
+			`echo $(( ##" )); rm -rf $D; echo $(( ##" ))`, heldUnreadable},
+		// Square-bracket arithmetic, deprecated in both shells, is refused
+		// outright (round 9).
+		{"a delete between two apostrophes in square-bracket arithmetic",
+			`echo $[ 0 ' + $(rm -rf "$D") + ' 0 ]`, heldUnreadable},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -243,6 +256,9 @@ func TestHostHeldShapes(t *testing.T) {
 		`{ a=( } ); echo "${a[0]}"; } > out.txt`,
 		`((cd sub && make); true)`,
 		"cat <<EOF\nhome is ${HOME}, it's here\nEOF",
+		// Round 9: a quoted operand in arithmetic reads as before.
+		`(( "$n" > 0 ))`,
+		`echo $(( "$a" + 1 ))`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

@@ -3100,9 +3100,11 @@ refused as unreadable: strings or substitutions nested more than two
 levels deep, text longer than 64 KiB (not read at all), text that spends
 the reading's work budget, text shells do not all read alike (an
 apostrophe inside arithmetic or a subshell opened with two parentheses,
-one inside a brace expansion within double quotes, arithmetic or an
-unquoted here-document, or a closing brace in the middle of a command
-inside a brace group), or a reading that fails. A reading the hook
+in an unquoted here-document's body too; one inside a brace expansion
+within double quotes or arithmetic; a double quote inside arithmetic
+whose string runs over a close paren or a command's end; square-bracket
+arithmetic anywhere in the text; or a closing brace in the middle of a
+command inside a brace group), or a reading that fails. A reading the hook
 gives up on after its 2 s deadline is refused with a reason of its own:
 the guard could not finish reading the command in time; send it again,
 or split it into plain commands. In both cases an attended call keeps
