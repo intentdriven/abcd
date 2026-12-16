@@ -30,3 +30,31 @@ func TestAnswerPipeAfterEndsAWaitingRead(t *testing.T) {
 		t.Errorf("the read ended after %v, before the answer at %v", took, after)
 	}
 }
+
+// A reader that opens the pipe only after the answer's time is answered too:
+// on a busy machine the process a test starts can reach its read late, and an
+// answer given once would leave it waiting for good (iss-2612161015537268).
+func TestAnswerPipeAfterAnswersALateReader(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "config")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Skipf("no named pipe here: %v", err)
+	}
+	const after = 10 * time.Millisecond
+	AnswerPipeAfter(t, pipe, after)
+	time.Sleep(20 * after)
+	for _, read := range []string{"first", "second"} {
+		ended := make(chan error, 1)
+		go func() {
+			_, err := os.ReadFile(pipe)
+			ended <- err
+		}()
+		select {
+		case err := <-ended:
+			if err != nil {
+				t.Fatalf("the %s late read: %v", read, err)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("the %s late read was never answered", read)
+		}
+	}
+}
