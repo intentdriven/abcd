@@ -2,6 +2,7 @@ package cli
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -294,13 +295,16 @@ func TestHostHeldDeadlineKeepsTheRegistryVerdict(t *testing.T) {
 // channel (hostHeldSent), so both are ready when the hook chooses, on any
 // machine and under any load: no sleep stands in for that window. A plain
 // command must pass unattended every time, never be refused as past its
-// deadline.
+// deadline. Each attempt must reach the timer seam, or the test would pass
+// without testing the choice at all.
 func TestHostHeldDeadlinePrefersAFinishedReading(t *testing.T) {
 	savedTimer, savedSent := hostHeldTimer, hostHeldSent
 	t.Cleanup(func() { hostHeldTimer, hostHeldSent = savedTimer, savedSent })
 	var sent chan struct{}
+	var timed atomic.Int32
 	hostHeldSent = func() { close(sent) }
 	hostHeldTimer = func(time.Duration) <-chan time.Time {
+		timed.Add(1)
 		<-sent
 		fired := make(chan time.Time, 1)
 		fired <- time.Now()
@@ -309,12 +313,16 @@ func TestHostHeldDeadlinePrefersAFinishedReading(t *testing.T) {
 	f := newHoldFixture(t)
 	f.says(t, "a1", readCallLine(t, "/w/AGENTS.md"))
 	payload := f.shell("a1", "git status").payload(t)
-	for i := 0; i < 40; i++ {
+	const attempts = 40
+	for i := 0; i < attempts; i++ {
 		sent = make(chan struct{})
 		so, se, _ := hookWithin(t, payload)
 		if isDeny(so) {
 			t.Fatalf("attempt %d: a plain command whose reading had finished was refused:\n%s\n%s", i, so, se)
 		}
+	}
+	if n := timed.Load(); n != attempts {
+		t.Errorf("the deadline's timer was asked for %d times in %d attempts; want once each", n, attempts)
 	}
 }
 

@@ -722,10 +722,13 @@ func readHostHeld(candidate string) (guard.Decision, bool) {
 		held guard.Decision
 		ok   bool
 	}
+	// The answer a reading that panics leaves is built here, before the
+	// goroutine starts, so the goroutine runs nothing before its deferred
+	// recover but the reading itself.
+	unreadable := reading{guard.HostHeldUnreadable(), true}
 	done := make(chan reading, 1)
 	go func() {
-		// A reading that panics leaves its answer the unreadable block.
-		r := reading{guard.HostHeldUnreadable(), true}
+		r := unreadable
 		defer func() {
 			_ = recover()
 			done <- r
