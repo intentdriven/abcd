@@ -196,7 +196,7 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2609231048308186](2609231048308186-the-catalog-pins-the-latest-release-s.md) | The catalog pins the latest release's plugin archive | accepted | 2026-09-23 |
 | [adr-2609291342092738](2609291342092738-a-drain-takes-an-issue-alone-only-when.md) | A drain takes an issue alone only when its fields say it needs no decision | accepted | 2026-09-29 |
 | [adr-2609292012006845](2609292012006845-now-next-and-later-list-an-intent-in-a.md) | Now, Next and Later list an intent in a lane under Now only; phases stay retired (supersedes adr-2609212115255771) | accepted | 2026-09-29 |
-| [adr-2609292116133348](2609292116133348-a-dependency-bump-inside-the-bound-is-re.md) | A dependency bump inside the bound is re-authored as the owner and only pushed by an App | accepted | 2026-09-29 |
+| [adr-2609292116133348](2609292116133348-a-dependency-bump-inside-the-bound-is-re.md) | A dependency bump inside the bound is re-authored as the owner and only pushed by an App (superseded by adr-2612162248157957) | superseded | 2026-09-29 |
 | [adr-2609300107513982](2609300107513982-a-provider-adapter-s-allowlist-alone.md) | A provider adapter's allowlist alone decides which models it serves, and abcd bundles no vendor denylist (supersedes adr-2609221009491186) | accepted | 2026-09-30 |
 | [adr-2609300821558671](2609300821558671-a-reading-finding-is-matched-against-the.md) | A reading finding is matched against the record when it is stored, reversing itd-180's warm-work-only rule | accepted | 2026-09-30 |
 | [adr-2609301720596683](2609301720596683-abcd-adds-a-missing-site-label-to-an.md) | abcd adds a missing site label to an existing ui.json and never rewrites one | accepted | 2026-09-30 |
@@ -269,4 +269,5 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612100728170293](2612100728170293-only-the-person-s-own-configuration.md) | Only the person's own configuration layer may make a route spend money | proposed | 2026-12-10 |
 | [adr-2612100728177286](2612100728177286-every-runner-abcd-starts-meets-a.md) | Every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | proposed | 2026-12-10 |
 | [adr-2612111049468239](2612111049468239-only-the-person-may-let-a-critical.md) | Only the person may let a critical security finding past a release cut | proposed | 2026-12-11 |
+| [adr-2612162248157957](2612162248157957-the-dependency-bot-authors-its-own-bumps.md) | The dependency bot authors its own bumps inside the declared bound (supersedes adr-2609292116133348) | accepted | 2026-12-16 |
 <!-- /index -->

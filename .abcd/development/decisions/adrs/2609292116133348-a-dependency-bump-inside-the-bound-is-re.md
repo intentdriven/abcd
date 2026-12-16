@@ -1,10 +1,10 @@
 ---
 id: adr-2609292116133348
 slug: a-dependency-bump-inside-the-bound-is-re
-status: accepted
+status: superseded
 date: 2026-09-29
 supersedes: null
-superseded_by: null
+superseded_by: adr-2612162248157957
 related_intents: [itd-2609221842494980]
 related_rfcs: []
 related_adrs: []
