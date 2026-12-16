@@ -556,6 +556,32 @@ func TestAPointerIsALaunchsByTheRootCommitItNames(t *testing.T) {
 	}
 }
 
+// TestAnUnreadableGitFileAboveARepositoryStartsNoGit: the .git file of a
+// folder above the repository asked about may be a held lane's, wherever it
+// lies, so one that cannot be read starts no git below it.
+func TestAnUnreadableGitFileAboveARepositoryStartsNoGit(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	t.Setenv("HOME", t.TempDir())
+	above := t.TempDir()
+	repo := filepath.Join(above, "repo")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gittest.NewRepoAt(t, repo)
+	if err := os.WriteFile(filepath.Join(above, ".git"), []byte("gitdir: /x\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	starts := gittest.RecordGit(t)
+	if _, err := gitutil.Run(repo, "rev-parse", "--git-dir"); !errors.Is(err, gitutil.ErrGitFileUnread) {
+		t.Errorf("%v, want the unread file's own error", err)
+	}
+	if got := starts(); len(got) > 0 {
+		t.Errorf("git started: %q", got)
+	}
+}
+
 // TestAKeptAnswerIsNotGivenInAHeldLane: the tracked listing kept from before a
 // launch began is not answered from while the launch holds the lane, since its
 // key is read from the folder the .git file names.

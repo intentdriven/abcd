@@ -57,13 +57,15 @@ const gitFileCap = 1 << 20
 //
 // The walk goes past a nearer repository to the filesystem root: whatever lies
 // below a held lane's top is the agent's to write, a planted repository
-// included.
+// included. A .git entry that is there and cannot be read refuses wherever it
+// lies. A folder that cannot be asked for one is passed over above a nearer
+// repository, as git never asks it.
 func HeldLane(dir string) error {
 	nearer := false
 	for d := physicalDir(dir); ; d = filepath.Dir(d) {
 		target, entry, err := gitPointer(d)
 		switch {
-		case err != nil && (!nearer || entry && inAbcdHome(d)):
+		case err != nil && (entry || !nearer):
 			return fmt.Errorf("%w (%w)", ErrGitFileUnread, pathless(err))
 		case err == nil && target != "" && inFence(target) && !launchedWith(target):
 			return ErrLaneHeld
@@ -236,12 +238,6 @@ func launchBelow(rest string) bool {
 	}
 	root, _, more := strings.Cut(rest, string(filepath.Separator))
 	return IsFullSHA(root) || !more && rootCommitPart.MatchString(root)
-}
-
-// inAbcdHome reports whether d lies in abcd's home.
-func inAbcdHome(d string) bool {
-	home, err := abcdhome.MachineHome()
-	return err == nil && home != "" && fsutil.PathWithin(d, physicalDir(abcdhome.Path(home)), fsutil.CaseFoldingFS())
 }
 
 // launchedWith reports whether this process runs inside the launch whose
