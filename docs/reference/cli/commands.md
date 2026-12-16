@@ -104,16 +104,19 @@ It reads the transcripts in --session-dir's subagents folder, the host session's
 transcript path without its .jsonl, and reports each foreground shell call, edit, write
 or notebook edit with no result for --after (default 12m, at least 11m): the
 agent's transcript, the call's id, how long it has waited, when it started and the
-command or file. A call queued behind another of the same turn, of any tool, starts
-when that one ends. A call run in the background, the agent tool and a server's tools can run long
-and are never held. The floor follows the host's default shell limit: on a machine
-that raises that limit, raise --after to match. Each transcript is read from its last
-64 MiB; one untouched for a day from its last 64 KiB, read further back until it holds
-a call; at most 50 holds are listed, and no link is followed. With --watch it
-reads again every --poll (default 2m, at least 30s) and exits on the first
-hold not skipped, so a session running it in the background is woken; --skip <id>,
-repeated, leaves out calls already reported, by the id as printed, so a watch re-armed after one does not fire again on it. It signals no agent: stopping
-or answering the held one stays with the session that started it.
+command or file; the id keeps letters, digits and _ . : - and shows every other
+character as _. A call queued behind another of the same turn, of any tool, starts
+when that one ends. A call run in the background, the agent tool and a server's tools
+can run long and are never held, so a stall behind one of them is silent. The floor
+follows the host's default shell limit: on a machine that raises that limit, raise
+--after to match. Each transcript is read from its last 64 MiB; one untouched for a
+day from its last 64 KiB, read further back until it holds the start of the turn of
+its first unanswered call; at most 50 holds are listed, and no link is followed.
+With --watch it reads again every --poll (default 2m, at least 30s) and
+exits on the first hold not skipped, so a session running it in the background is
+woken; --skip <id>, repeated, leaves out calls already reported, by the id as
+printed, so a watch re-armed after one does not fire again on it. It signals no
+agent: stopping or answering the held one stays with the session that started it.
 
 It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
 no --session-dir, since abcd cannot know a session's transcripts from inside it, a

@@ -72,16 +72,19 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 			"transcript path without its .jsonl, and reports each foreground shell call, edit, write\n" +
 			"or notebook edit with no result for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the\n" +
 			"agent's transcript, the call's id, how long it has waited, when it started and the\n" +
-			"command or file. A call queued behind another of the same turn, of any tool, starts\n" +
-			"when that one ends. A call run in the background, the agent tool and a server's tools can run long\n" +
-			"and are never held. The floor follows the host's default shell limit: on a machine\n" +
-			"that raises that limit, raise --after to match. Each transcript is read from its last\n" +
-			"64 MiB; one untouched for a day from its last 64 KiB, read further back until it holds\n" +
-			"a call; at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed, and no link is followed. With --watch it\n" +
-			"reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at least " + heldDuration(heldMinPoll) + ") and exits on the first\n" +
-			"hold not skipped, so a session running it in the background is woken; --skip <id>,\n" +
-			"repeated, leaves out calls already reported, by the id as printed, so a watch re-armed after one does not fire again on it. It signals no agent: stopping\n" +
-			"or answering the held one stays with the session that started it.\n\n" +
+			"command or file; the id keeps letters, digits and _ . : - and shows every other\n" +
+			"character as _. A call queued behind another of the same turn, of any tool, starts\n" +
+			"when that one ends. A call run in the background, the agent tool and a server's tools\n" +
+			"can run long and are never held, so a stall behind one of them is silent. The floor\n" +
+			"follows the host's default shell limit: on a machine that raises that limit, raise\n" +
+			"--after to match. Each transcript is read from its last 64 MiB; one untouched for a\n" +
+			"day from its last 64 KiB, read further back until it holds the start of the turn of\n" +
+			"its first unanswered call; at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed, and no link is followed.\n" +
+			"With --watch it reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at least " + heldDuration(heldMinPoll) + ") and\n" +
+			"exits on the first hold not skipped, so a session running it in the background is\n" +
+			"woken; --skip <id>, repeated, leaves out calls already reported, by the id as\n" +
+			"printed, so a watch re-armed after one does not fire again on it. It signals no\n" +
+			"agent: stopping or answering the held one stays with the session that started it.\n\n" +
 			"It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:\n" +
 			"no --session-dir, since abcd cannot know a session's transcripts from inside it, a\n" +
 			"folder it cannot read, an --after under " + heldDuration(heldcall.Floor) + ", a minute past the host's own limit, or\n" +
@@ -145,7 +148,8 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 // heldSafe is the report with every name and reason it took from the
 // transcripts and their folder made terminal-safe, for the plain report and
 // --json alike. Each id already comes in its printed form
-// (clipped to heldcall.IDMax and made terminal-safe), the form --skip matches, and is left as it is.
+// (clipped to heldcall.IDMax, every byte but letters, digits and _ . : -
+// shown as an underscore), the form --skip matches, and is left as it is.
 func heldSafe(r heldcall.Report) heldcall.Report {
 	line := termsafe.SanitizeLine
 	for i := range r.Holds {

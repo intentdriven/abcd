@@ -209,6 +209,28 @@ func TestAgentsHeldSkipTakesThePrintedID(t *testing.T) {
 	}
 }
 
+// An id with runes the renderer redraws (a no-break space, an ideographic
+// space, a private-use rune, doubled spaces) is skipped by the form the plain
+// report draws.
+func TestAgentsHeldSkipTakesTheIDTheReportDraws(t *testing.T) {
+	now := time.Now().UTC()
+	raw := "toolu_a  b c　de;$f"
+	dir, _ := heldWorld(t, now, heldLine(t, raw, "true", now.Add(-time.Hour), false))
+	_, out, _ := reserveRun(t, t.TempDir(), "agents", "held", "--session-dir", dir)
+	drawn := ""
+	for _, l := range strings.Split(out, "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "id "); ok {
+			drawn = rest
+		}
+	}
+	if drawn == "" {
+		t.Fatalf("no id line in the report:\n%s", out)
+	}
+	if code, o, e := reserveRun(t, t.TempDir(), "agents", "held", "--session-dir", dir, "--skip", drawn); code != 0 {
+		t.Fatalf("--skip %q, the id as drawn: exit %d\n%s\n%s", drawn, code, o, e)
+	}
+}
+
 // With nothing held, the plain sub-line names the skipped calls first, in the
 // right number, and fits the width uncut.
 func TestAgentsHeldSubLineNamesSkippedFirstUncut(t *testing.T) {
