@@ -421,7 +421,7 @@ func declared(t *testing.T, h host, a answers) matrix.Declaration {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := matrix.CheckDeclaration(raw); err != nil {
+	if _, _, err := matrix.PlanExperiment(h.RepoRoot, "", raw, h.Cores); err != nil {
 		t.Fatalf("the declaration is refused: %v\n%s", err, raw)
 	}
 	var d matrix.Declaration

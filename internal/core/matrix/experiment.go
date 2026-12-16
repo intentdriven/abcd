@@ -95,13 +95,6 @@ func PlanExperiment(repoRoot, commit string, declaration []byte, cores int) (Pla
 	return planAt(repoRoot, planLab{pin: commit, experiment: true}, declaration, cores)
 }
 
-// CheckDeclaration refuses a declaration a run would refuse on its bytes
-// alone, whatever the machine is configured with.
-func CheckDeclaration(declaration []byte) error {
-	_, err := parseDeclaration(declaration)
-	return err
-}
-
 // PlainWord reports whether w is one value a record, a command or a terminal
 // takes as it stands: not empty, bounded, valid UTF-8, and with no control,
 // bidirectional or zero-width character.

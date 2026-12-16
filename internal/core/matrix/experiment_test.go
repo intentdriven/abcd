@@ -1,7 +1,6 @@
 package matrix
 
 import (
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -158,7 +157,7 @@ func TestAnExperimentBlockIsTakenByAnExperimentsLabAlone(t *testing.T) {
 	}
 }
 
-// PlainWord and CheckDeclaration are what an experiment holds its answers to.
+// PlainWord is what an experiment holds its answers to.
 func TestAPlainWordCarriesNothingHidden(t *testing.T) {
 	for _, w := range []string{"make", "local/Qwen3.8-Flash-Next", "two words"} {
 		if !PlainWord(w) {
@@ -170,11 +169,5 @@ func TestAPlainWordCarriesNothingHidden(t *testing.T) {
 		if PlainWord(w) {
 			t.Errorf("a word that is %s is plain", name)
 		}
-	}
-	if err := CheckDeclaration([]byte(goodDeclaration)); err != nil {
-		t.Errorf("CheckDeclaration = %v", err)
-	}
-	if err := CheckDeclaration(withRepeats(`{"pilot": 2, "max": 2}`)); err == nil || errors.Is(err, ErrNotConsented) {
-		t.Errorf("CheckDeclaration of a two-copy pilot = %v; want a refusal", err)
 	}
 }
