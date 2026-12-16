@@ -1875,7 +1875,9 @@ routed through opencode is refused while the person's environment sets
 `OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`, `ANTHROPIC_BASE_URL`,
 `OPENAI_BASE_URL`, `NEON_AI_GATEWAY_BASE_URL` or
 `OPENCODE_REPO_CLONE_GITHUB_BASE_URL`, pinned or not: opencode is started with
-none of them set, so a role runs under the configuration in your home alone.
+none of yours set, so a role runs under the configuration in your home and one
+abcd writes for the run, which gives it access to the folders its own brief and
+receipt sit in and is deleted after it.
 `HOME` and the `XDG_*` variables pass through as your environment holds them;
 the guard refuses a line that sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
 `XDG_STATE_HOME` or `XDG_CACHE_HOME` for an abcd command that starts a runner

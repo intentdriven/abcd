@@ -62,8 +62,8 @@ func TestARouteToAPinnedLocalModelIsProbedAndHeld(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no sealed configuration: %v", err)
 	}
-	if string(raw) != wantLocalConfig(name, base) {
-		t.Fatalf("sealed configuration =\n%s\nwant\n%s", raw, wantLocalConfig(name, base))
+	if string(raw) != wantLocalConfig(name, base, f.lane) {
+		t.Fatalf("sealed configuration =\n%s\nwant\n%s", raw, wantLocalConfig(name, base, f.lane))
 	}
 	r := out.Receipt.Route
 	if r.LocalPin == nil || r.LocalPin.WeightsSHA256 != localRunDigest || r.LocalServed == nil || r.Override != text {
@@ -76,8 +76,8 @@ func TestARouteToAPinnedLocalModelIsProbedAndHeld(t *testing.T) {
 }
 
 // TestARouteToAnUnpinnedModelCarriesNoMachinePin: opencode's machine model is
-// pinned, and a --route asks it for an unpinned one: nothing is probed, no
-// sealed configuration is written, and the record carries no pin, since the
+// pinned, and a --route asks it for an unpinned one: nothing is probed, the
+// sealed configuration names no provider, and the record carries no pin, since the
 // machine model's pin is not the --route model's.
 func TestARouteToAnUnpinnedModelCarriesNoMachinePin(t *testing.T) {
 	o := newOllamaRunFake(t, true)
@@ -94,8 +94,8 @@ func TestARouteToAnUnpinnedModelCarriesNoMachinePin(t *testing.T) {
 	if out.Answer == nil || o.probes.Load() != 0 {
 		t.Fatalf("outcome %+v, probes %d: an unpinned --route model was probed", out, o.probes.Load())
 	}
-	if _, err := os.Stat(filepath.Join(f.log, "opencode.config.json")); err == nil {
-		t.Fatal("an unpinned --route model was run against a sealed configuration")
+	if got, want := f.sealedSeen(t), sealedText("", f.lane); got != want {
+		t.Fatalf("an unpinned --route model's sealed configuration =\n%s\nwant its grant alone\n%s", got, want)
 	}
 	if r := out.Receipt.Route; r.LocalPin != nil || r.ProviderPin != nil || r.ModelAsked != name+"/devstral" {
 		t.Fatalf("route = %+v, want the --route's model and no pin", r)

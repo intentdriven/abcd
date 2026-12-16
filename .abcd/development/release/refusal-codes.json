@@ -2,6 +2,21 @@
   "format_version": 1,
   "codes": [
     {
+      "code": "agents/held-below-floor"
+    },
+    {
+      "code": "agents/held-no-session"
+    },
+    {
+      "code": "agents/held-poll-too-short"
+    },
+    {
+      "code": "agents/held-unreadable"
+    },
+    {
+      "code": "agents/held-watch-stopped"
+    },
+    {
       "code": "ahoy/connect-refused"
     },
     {
