@@ -15,7 +15,7 @@ package loop
 // routes the issue exactly as a lane's hand-back of the same kind is routed (a
 // user-visible change handed back with what to look at as its handed_back:
 // line, a trust rule flagged as needing a decision record with the reason as
-// its question; neither mints a record, dcn-2612161203110730), and no lane
+// its question; neither mints a record, dcn-2612161143490004, dcn-2612161203110730), and no lane
 // opens for it; a no changes nothing, and the lane opens as the fields already
 // allow. An answer over an issue that has left the eligible set since the
 // request is recorded and applied to nothing, and an answer over a remedy that

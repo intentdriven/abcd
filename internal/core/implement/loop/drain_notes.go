@@ -17,7 +17,7 @@ package loop
 // the blob the judgement read, it folds the note into the issue's record and
 // removes the note. A trust rule's question is written as decision_needed:; a
 // user moment's what to look at is written as handed_back:, as a hand-back
-// outside a drive writes it, and no draft is minted (dcn-2612161203110730); a stopped lane's stage,
+// outside a drive writes it, and no draft is minted (dcn-2612161143490004, dcn-2612161203110730); a stopped lane's stage,
 // refusal and the run's log command are written as handed_back:. Every move
 // that plans clears a note the ledger no longer needs.
 //

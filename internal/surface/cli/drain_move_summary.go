@@ -46,7 +46,7 @@ type drainHandBackRow struct {
 // an intent an earlier release's drain promoted is planned; a user-visible
 // change is a person's, or the technical facilitator's on auto, to look at,
 // what to look at written on the issue as its handed_back: line, and the
-// drain mints nothing for it (dcn-2612161203110730); a trust rule takes a
+// drain mints nothing for it (dcn-2612161143490004, dcn-2612161203110730); a trust rule takes a
 // decision record; a design finding or a second package takes a reviewed build,
 // which is not held to one package; a lane out of fix rounds and one whose
 // pull request was closed unmerged take a rewritten remedy, which re-admits

@@ -138,7 +138,7 @@ func TestARemedyThatChangesNeitherOpensItsLane(t *testing.T) {
 
 // TestAUserVisibleRemedyIsHandedBackBeforeAnyLaneOpens: a yes of kind
 // user-visible routes the issue as a lane's user-visible hand-back is routed,
-// home with its handed_back: line and no draft (dcn-2612161203110730), and no
+// home with its handed_back: line and no draft (dcn-2612161143490004, dcn-2612161203110730), and no
 // lane opens for it.
 func TestAUserVisibleRemedyIsHandedBackBeforeAnyLaneOpens(t *testing.T) {
 	repo := drainRepo(t)

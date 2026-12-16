@@ -149,7 +149,7 @@ func TestADrainStoppedOnAnOutageWithALaneInProgressClaimsNoNormalEnding(t *testi
 
 // TestADrainsOwnUserVisibleHandBackIsCountedOnce: a judgement's user-visible
 // yes is routed home, what to look at written as the issue's handed_back:,
-// and promotes nothing (dcn-2612161203110730): no draft, no promotion counted.
+// and promotes nothing (dcn-2612161143490004, dcn-2612161203110730): no draft, no promotion counted.
 // The move after counts it once among the homes, the issue is not flagged as
 // the rule's, and the rule's flags hold across the two moves while nothing
 // else changed. The JSON tells the rule from the route by field: a hand-back

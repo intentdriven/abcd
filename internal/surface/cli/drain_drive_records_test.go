@@ -153,7 +153,7 @@ func TestAWholeDriveLeavesTheCheckoutsStatusAsItFoundIt(t *testing.T) {
 // TestALaterTypedDrainTakesInTheDrivesNotes: after the drive, a person's own
 // `abcd drain` in that checkout takes both notes in: the user moment's what to
 // look at is written as its issue's handed_back:, with no draft minted
-// (dcn-2612161203110730), the trust rule's question is written as
+// (dcn-2612161143490004, dcn-2612161203110730), the trust rule's question is written as
 // the issue's marker, both are named in the summary, and the notes are
 // removed; an entry of the store that is no note is named on stderr.
 func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {

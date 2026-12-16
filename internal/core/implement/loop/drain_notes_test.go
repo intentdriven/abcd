@@ -309,7 +309,7 @@ func TestASymlinkedStoreTakesNoNote(t *testing.T) {
 // TestTakingInAUserMomentsNoteWritesWhatToLookAt: a move outside a drive, in a
 // checkout that holds the record as origin does at the judged blob, writes
 // what to look at onto the open issue as its handed_back:, mints no intent
-// draft and names no intent in related_intents (dcn-2612161203110730),
+// draft and names no intent in related_intents (dcn-2612161143490004, dcn-2612161203110730),
 // returns the route for the move to name, and removes the note.
 func TestTakingInAUserMomentsNoteWritesWhatToLookAt(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)

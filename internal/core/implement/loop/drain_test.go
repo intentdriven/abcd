@@ -118,7 +118,7 @@ func TestADrainOpensOneIssueLaneAtATimeInTheDrainOrder(t *testing.T) {
 // TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn is scope 5: a lane that
 // hands its issue back as a user-visible change is routed home, the issue
 // gaining what to look at as its handed_back: line and nothing else, with no
-// intent draft minted (dcn-2612161203110730); one that turns on a trust rule
+// intent draft minted (dcn-2612161143490004, dcn-2612161203110730); one that turns on a trust rule
 // is flagged with its question and nothing is minted; each is said in the
 // summary, and the drain opens the next issue's lane.
 func TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn(t *testing.T) {

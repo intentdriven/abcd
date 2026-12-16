@@ -1877,7 +1877,7 @@ worktree and branch, records the discarded head, and ends the lane. A lane with
 members is refused a `handback`: it hands each issue back alone in `handbacks`,
 and the loop ends it so only when every issue it still holds is handed back.
 The drain then routes each hand-back. No route mints an intent or an issue
-(dcn-2612161203110730): a hand-back returns the issue to the product thinker
+(dcn-2612161143490004, dcn-2612161203110730): a hand-back returns the issue to the product thinker
 or the technical facilitator, who decides what becomes of it, the facilitator
 while `facilitator.mode` is auto, never the drain.
 

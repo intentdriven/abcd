@@ -161,7 +161,7 @@ const (
 const (
 	// RoutePromoted: a user moment an earlier release's drain promoted to an
 	// intent draft with `capture promote`. A drain now promotes nothing
-	// (dcn-2612161203110730): a user moment routes home with what to look at
+	// (dcn-2612161143490004, dcn-2612161203110730): a user moment routes home with what to look at
 	// written as the open issue's handed_back:. The route is kept so a
 	// drain's state an earlier release wrote still reads.
 	RoutePromoted = "promoted"
@@ -752,7 +752,7 @@ type DrainCounts struct {
 	// Promotions, DecisionRecords and Homes are the hand-backs the drain
 	// routed, from its lanes and from the host judgement, by route.
 	// Promotions counts only what an earlier release's drain promoted: a
-	// drain now routes a user moment home (dcn-2612161203110730).
+	// drain now routes a user moment home (dcn-2612161143490004, dcn-2612161203110730).
 	Promotions      int `json:"promotions"`
 	DecisionRecords int `json:"decision_records"`
 	Homes           int `json:"homes"`
@@ -2594,7 +2594,7 @@ func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 // routeHandBack routes a hand-back by its kind (scope 5), from a lane or from
 // the host judgement before one opened, and makes the one record change a
 // route makes. A hand-back mints nothing, no intent and no issue
-// (dcn-2612161203110730): it returns the issue to the product thinker or the
+// (dcn-2612161143490004, dcn-2612161203110730): it returns the issue to the product thinker or the
 // technical facilitator, who decides what becomes of it. A user moment is
 // routed home with what to look at written onto the open issue as its
 // handed_back: line and nothing else (markUserVisible); a trust rule is
@@ -2699,7 +2699,7 @@ func userVisibleNeed(reason string) string {
 
 // userVisibleHome is where a user moment's hand-back goes: to a person, or to
 // the technical facilitator under facilitator.mode auto, who decides what
-// becomes of it (dcn-2612161203110730).
+// becomes of it (dcn-2612161143490004, dcn-2612161203110730).
 func userVisibleHome(issue string) string {
 	return "a person, or the technical facilitator under facilitator.mode auto: what to look at is on " + issue +
 		"'s open record as its handed_back:, and they fix it, reword its remedy, promote it or close it"
