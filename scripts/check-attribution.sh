@@ -49,7 +49,7 @@
 # One machine is admitted in commits mode, and only there: the dependency bot
 # .abcd/config/dependency-bot.conf names, as author and committer of a commit
 # inside the bound that file states, with no trailer required
-# (dcn-2612162243070521; see load_dependency_bots below).
+# (dcn-2612162243070521; see parse_dependency_bots below).
 #
 # Exit 0 clean, 1 a violation, 2 a usage/environment fault.
 set -euo pipefail
@@ -227,15 +227,15 @@ note() { echo "  $1" >&2; }
 # review. And the bound judges which files a bump changes, never what it writes
 # in them: a manifest's content is the reviewer's to read.
 DEPENDENCY_BOT_DECL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.abcd/config/dependency-bot.conf"
-# DEP_BOTS holds "<login> <email>" lines; DEP_ROWS holds "<login> <path>..."
-# lines, each path its row's directory joined to a declared name.
-DEP_BOTS=""
-DEP_ROWS=""
+# DEP_DECL holds the declaration as parsed, one line each: "bot <login> <email>"
+# and "row <login> <path>...", each path its row's directory joined to a
+# declared name, assigned once from the parser's output.
+DEP_DECL=""
 
-# load_dependency_bots parses the declaration, failing closed at exit 2 on a
-# malformed line: a bound the gate cannot read has admitted nothing.
-load_dependency_bots() {
-	local line key val lineno=0 login prefix dir name paths
+# parse_dependency_bots prints the declaration as parsed, failing closed at
+# exit 2 on a malformed line: a bound the gate cannot read has admitted nothing.
+parse_dependency_bots() {
+	local line key val lineno=0 login prefix dir rest name
 	[ -f "$DEPENDENCY_BOT_DECL" ] || return 0
 	while IFS= read -r line || [ -n "$line" ]; do
 		lineno=$((lineno + 1))
@@ -251,30 +251,28 @@ load_dependency_bots() {
 		esac
 		key="${line%%=*}"
 		val="${line#*=}"
-		# No pathname expansion while the row is split: a login such as
-		# dependabot[bot] is a bracket expression to the globber.
-		set -f
-		# shellcheck disable=SC2086 # word-splitting the row is the point
-		set -- $val
-		set +f
+		# Split with read into named fields, never with an unquoted expansion:
+		# the shell guard cannot bound the words one splits into, and it then
+		# blocks the whole script (TestScriptReadingWarnRateOnRepoScripts).
+		login=""
+		prefix=""
+		dir=""
+		rest=""
+		read -r login prefix dir rest <<<"$val"
 		case "$key" in
 		bot)
-			if [ $# -ne 2 ]; then
+			# A bot line is <login> <email>: here prefix holds the email.
+			if [ -z "$prefix" ] || [ -n "$dir" ]; then
 				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: a bot line is <login> <email>" >&2
 				exit 2
 			fi
-			DEP_BOTS="$DEP_BOTS$1 $2
-"
+			printf 'bot %s %s\n' "$login" "$prefix"
 			;;
 		ecosystem)
-			if [ $# -lt 4 ]; then
+			if [ -z "$rest" ]; then
 				echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: an ecosystem row is <bot> <branch prefix> <directory> <file>..." >&2
 				exit 2
 			fi
-			login="$1"
-			prefix="$2"
-			dir="$3"
-			shift 3
 			case "$dir" in
 			/*) ;;
 			*)
@@ -289,19 +287,15 @@ load_dependency_bots() {
 				;;
 			esac
 			: "$prefix" # the branch half: stated, not judged (see above)
-			while :; do
-				case "$dir" in
-				/*) dir="${dir#/}" ;;
-				*/) dir="${dir%/}" ;;
-				*) break ;;
-				esac
-			done
-			paths=""
-			for name in "$@"; do
-				paths="$paths ${dir:+$dir/}$name"
-			done
-			DEP_ROWS="$DEP_ROWS$login$paths
-"
+			# The directory as the bot's configuration writes it, joined to
+			# each name: `/` is the root, `/docs/` and `/docs` are docs/.
+			dir="$(printf '%s' "$dir" | sed -e 's#^/*##' -e 's#/*$##')"
+			printf 'row %s' "$login"
+			while read -r name; do
+				[ -n "$name" ] || continue
+				printf ' %s' "${dir:+$dir/}$name"
+			done <<<"$(printf '%s\n' "$rest" | tr -s ' \t' '\n\n')"
+			printf '\n'
 			;;
 		*)
 			echo "check-attribution: $DEPENDENCY_BOT_DECL line $lineno: unknown key '$key'" >&2
@@ -314,14 +308,7 @@ load_dependency_bots() {
 # is_dependency_bot <name> <email> succeeds when the identity is exactly one the
 # declaration names, both fields whole.
 is_dependency_bot() {
-	local login mail
-	while read -r login mail; do
-		[ -n "$login" ] || continue
-		if [ "$1" = "$login" ] && [ "$2" = "$mail" ]; then
-			return 0
-		fi
-	done <<<"$DEP_BOTS"
-	return 1
+	grep -Fxq -- "bot $1 $2" <<<"$DEP_DECL"
 }
 
 # in_dependency_bound <sha> <author-name> <parents> succeeds when the commit is
@@ -329,11 +316,6 @@ is_dependency_bot() {
 # against it that only modifies regular files one row of that bot names, every
 # path in the same row. On failure it names the clause the commit broke; the
 # identity refusal that follows names the commit.
-#
-# Each clause prints its own line rather than leaving a reason in a variable
-# for the caller: one message word fed by every clause's value is more
-# combinations than the shell guard reads, and the guard then blocks the
-# whole script (TestScriptReadingWarnRateOnRepoScripts).
 outside_bound() {
 	echo "check-attribution: a commit by the declared dependency bot is outside its bound: $1" >&2
 }
@@ -352,7 +334,10 @@ in_dependency_bound() {
 	# Each row of this bot is tried whole: the commit is inside the bound when
 	# one row names every path it changes.
 	while IFS= read -r row; do
-		[ -n "$row" ] || continue
+		case "$row" in
+		"row "*) row="${row#row }" ;;
+		*) continue ;;
+		esac
 		rlogin="${row%% *}"
 		rpaths=" ${row#* } "
 		[ "$rlogin" = "$login" ] || continue
@@ -363,12 +348,9 @@ in_dependency_bound() {
 			# :<old mode> <new mode> <old sha> <new sha> <status>\t<path>
 			meta="${raw%%	*}"
 			path="${raw#*	}"
-			set -f
-			# shellcheck disable=SC2086
-			set -- $meta
-			set +f
-			newmode="$2"
-			status="$5"
+			newmode=""
+			status=""
+			read -r _ newmode _ _ status <<<"$meta"
 			# Modified only: an added manifest carves a new module or project
 			# out of the tree the checks run over, so it is never a bump.
 			if [ "$status" != M ]; then
@@ -397,7 +379,7 @@ in_dependency_bound() {
 			return 1
 		fi
 		[ "$covered" -eq 1 ] && return 0
-	done <<<"$DEP_ROWS"
+	done <<<"$DEP_DECL"
 	outside_bound "it changes a file no single row of the dependency-bot declaration names for $login"
 	return 1
 }
@@ -799,7 +781,9 @@ commits)
 	[ $# -eq 3 ] || usage
 	base="$2"
 	head="$3"
-	load_dependency_bots
+	# A malformed declaration ends the gate here at exit 2 (set -e carries the
+	# parser's status out of the assignment).
+	DEP_DECL="$(parse_dependency_bots)"
 	# Every commit, MERGES INCLUDED. The identity half is what needs them: a merge
 	# commit carries an author and a committer like any other, and the contributor
 	# graph counts them, so `--no-merges` here was a blind spot rather than an
