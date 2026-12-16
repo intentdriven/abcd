@@ -1,6 +1,7 @@
 package experiment
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -20,7 +21,7 @@ func recorded(t *testing.T, h host, hidden string) (labID, run string) {
 	t.Helper()
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
-	p, err := prepare(h, a)
+	p, err := prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
