@@ -369,11 +369,16 @@ anything is planned or spent; builder cells run on any runner. Claude holds
 no provider or local pin, and a matrix cell on OpenRouter or a local model must
 hold one, so a runner judge names another provider your configuration lists,
 its model unpinned; one on OpenRouter, a local model or a pinned one is refused
-when the matrix is read, naming the cell. That provider is only the label the
-plan files the judge's source and cost under: the claude runner hands its CLI
-the model's name alone, and the key that provider's block names, which it
-sends to Anthropic's own address: a block that names a key and another address
-is not started. Its answer is validated as a host judge's is before anything is
+when the matrix is read, naming the cell. That provider's `base_url` is
+Anthropic's own, `https://api.anthropic.com/v1`: the claude runner hands its CLI
+the model's name and that block's key, stored with
+`abcd ahoy credential <name>`, and the CLI sends both there, so a block at
+another address is not started. Where the store holds no key for a cell's
+route, the cell is given your shell's own value of the one variable that key
+would arrive in (`ANTHROPIC_API_KEY` for claude, `<PROVIDER>_API_KEY` for
+opencode) and nothing else of your shell's keys; a claude cell with neither is
+refused. Each such refusal comes before a copy is claimed, so none is spent.
+The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something

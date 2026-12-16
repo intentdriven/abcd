@@ -198,24 +198,24 @@ runs on any runner. Claude holds no provider or local pin, and a matrix cell on
 OpenRouter or a local model must hold one, so a runner judge names another
 provider the person's configuration lists, its model unpinned, and one on
 OpenRouter, a local model or a pinned one is refused as the declaration's
-routes are read, naming the cell (dcn-2611290148091216). That provider is only
-the label the plan files the judge's source and cost under: the claude runner
-hands its CLI the model's name alone, so the judge is served by whatever the
-claude CLI's own login serves under that name. Its answer is untrusted: it is held to the shape the request
+routes are read, naming the cell (dcn-2611290148091216). That provider's block
+sits at Anthropic's own address, `https://api.anthropic.com/v1`, since the
+claude runner hands its CLI the model's name and that block's key, and the CLI
+sends both there. Its answer is untrusted: it is held to the shape the request
 asks for by the parser a host judge's answer passes, as the runner's validator,
 and again before it is recorded, and it then moves the judging on from
 `awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands
-in for it: one whose runner fails, refuses or answers what does not validate
-is recorded failed with why, as is one whose answer the secret screen refuses,
+in for it: one whose runner fails, refuses or answers what does not validate is
+recorded failed with why, as is one whose answer the secret screen refuses,
 never asked again and never handed to the host (where the screen refuses the
 reason its runner's words make, the failure is recorded under a reason that
-carries none of them, its spend kept),
-and the judging says why it stops there. A metered judge is held to the
-spending cap's remainder at its declared cost per answer, and every judge
-answer recorded counts in the remainder a launch and a sizing reckon; one whose
-brief the screen refused was never sent, and counts as spending nothing. The
-plan counts a reviewer at an answer for each copy a code task's review can ask
-about: every builder's copies at the most, and a seeded copy of each.
+carries none of them, its spend kept), and the judging says why it stops there.
+A metered judge is held to the spending cap's remainder at its declared cost
+per answer, and every judge answer recorded counts in the remainder a launch
+and a sizing reckon; one whose brief the screen refused was never sent, and
+counts as spending nothing. The plan counts a reviewer at an answer for each
+copy a code task's review can ask about: every builder's copies at the most,
+and a seeded copy of each.
 
 A scored copy's clone is bundled and then deleted once nothing reads it again,
 as a check copy's clone is deleted once its findings are recorded: a writing
@@ -235,17 +235,39 @@ hand-back, the review draw and every launch sweep the run after their own step.
 A launched cell's harness, a builder's and a judge's alike, is started with a
 named part of the person's environment (spc-2612160118357936 step 3): the list
 a drive's walled launch carries, proxy addresses without their credentials,
-the one key its own route's provider block names, and the runner's own
-switches. A block that names no key is handed none, which is no error. The key
-is resolved by name from the person's credential store and is in no argument,
-error or record. What ends the launch with nothing started, rather than a copy
-scored without its key or the person's settings: a key the store refuses to
-give, a claude cell whose key is not set or whose block is at another address
-than Anthropic's, and a variable that moves the folder the harness reads the
-person's settings or sign-in from (`CLAUDE_CONFIG_DIR` for claude,
-`XDG_CONFIG_HOME` and `XDG_DATA_HOME` for opencode), which the list does not
-carry. A harness still reads the person's home, so a sign-in kept in a file
-there is in its reach.
+the one key of its own route, and the runner's own switches. The key is the one
+the route's provider block names, resolved from the person's credential store.
+Where the store holds none for the route, it is the value the person's shell
+holds of the one variable that key would arrive in, and nothing else of the
+shell's (dcn-2612161057230220); a server on this machine whose block names no
+key is given none. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
+`OPENROUTER_API_KEY` in a shell are their vendors' keys, so they are handed to
+no other address.
+
+A key goes only to its block's address. The claude harness calls Anthropic's,
+so its block sits there. For opencode abcd writes the block's address into the
+file it makes for the run and asks opencode, without the key, which address it
+would use; the key is handed over only where the two are the same. The launch
+ledger records the key's name, never its value: its name in the store, or the
+variable's for the shell's own. The value is in no argument or error, and is
+taken out, as it stands, of the transcript, the answer and a failure's text,
+since the model can read it; a cell that spells it so that it cannot be taken
+out fails, and what holds it is not kept. A value under eight characters, the
+word a server that checks no key is given, is not looked for. What a copy
+writes in its clone is screened by shape alone when it is handed back.
+
+What ends the launch as the run's error, with nothing started, rather than a
+copy scored without its key or the person's settings: a key the store refuses
+to give or one that would go to another address; a claude cell with no key in
+the store or the shell, which names the command that stores one; claude
+settings in the home or the repository that send it to another address; and a
+variable that moves a folder the harness reads from the home
+(`CLAUDE_CONFIG_DIR` for claude, the `XDG_*_HOME` variables for opencode) or
+names opencode a configuration, none of which the list carries. A launch asks
+all of it of every builder cell it would start, and of every runner judge of a
+run launched whole, before it claims a copy, so the copy still waits for its
+runner; the dispatch asks it again. A harness still reads the person's home, so
+a sign-in kept in a file there is in its reach.
 
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after
