@@ -68,6 +68,9 @@ func personalGitContext(parent context.Context, root, stdin string, env []string
 	if err := parent.Err(); err != nil {
 		return "", -1, fmt.Errorf("git %s: %w", args[0], err)
 	}
+	if err := gitutil.RefuseHeldLane(root, args); err != nil {
+		return "", -1, err
+	}
 	trace(args...)
 	ctx, cancel := context.WithTimeout(parent, personalTimeout)
 	defer cancel()

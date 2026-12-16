@@ -576,6 +576,10 @@ func makePreflight(out io.Writer) func(dir string) error {
 		if err != nil {
 			return refuse("make is not installed, and the preflight runs through it", "install make, then run abcd land again; nothing was pushed")
 		}
+		// The preflight's gates run git in dir.
+		if err := gitutil.HeldLane(dir); err != nil {
+			return fmt.Errorf("make preflight was not run: %w", err)
+		}
 		// The preflight leads its own process group, so the bound, or an
 		// interrupt at the terminal (which a group of its own does not
 		// receive), stops every process it started, not make alone.

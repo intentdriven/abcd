@@ -145,6 +145,9 @@ func oneSpelling(entries []entry) error {
 // git set: a hook's GIT_DIR must not answer for another repository. It reads
 // objects as stored (storedGitEnv).
 func gitOutput(ctx context.Context, repo string, args ...string) ([]byte, error) {
+	if err := gitutil.RefuseHeldLane(repo, args); err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = repo
 	cmd.Env = storedGitEnv()

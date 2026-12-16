@@ -257,7 +257,13 @@ func probeGitVersion(ctx context.Context) (string, error) {
 // extension, whatever the config says, so in a partial clone below the floor
 // EVERY ls-files is refused (coordinator ruling on iss-2610091935324732,
 // tightened after review: the config cannot vouch for the index on disk).
+//
+// Before any of that it refuses a lane a fenced launch holds (RefuseHeldLane),
+// so neither the command nor a probe of this check's starts git there.
 func lazyFetchGuard(ctx context.Context, root string, args []string) error {
+	if err := RefuseHeldLane(root, args); err != nil {
+		return err
+	}
 	ok, _, err := gitVersion.atLeastContext(ctx, lazyFetchFloorMajor, lazyFetchFloorMinor)
 	if err != nil {
 		return fmt.Errorf("asking git's version before an object read: %w", err)
@@ -294,7 +300,7 @@ func lazyFetchGuard(ctx context.Context, root string, args []string) error {
 // LazyFetchGuard is lazyFetchGuard for a package that builds its own git
 // command in the isolated environment (the spot-check store's writes), so
 // that command passes the floor every isolated command of this package
-// passes: nil, or the refusal of args, the command line after git's pins,
+// passes, and its look at the lane (HeldLane): nil, or the refusal of args, the command line after git's pins,
 // before git starts.
 func LazyFetchGuard(ctx context.Context, root string, args []string) error {
 	return lazyFetchGuard(ctx, root, args)

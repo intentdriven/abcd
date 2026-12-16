@@ -513,6 +513,9 @@ func gitAsStored(args ...string) ([]byte, error) {
 
 // gitRawEnvCtx is gitRawCtx with git's environment env.
 func gitRawEnvCtx(parent context.Context, limit time.Duration, env []string, args ...string) ([]byte, error) {
+	if err := gitutil.RefuseHeldLane("", args); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(parent, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)

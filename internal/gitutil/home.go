@@ -124,8 +124,9 @@ const linkPointerCap = 4096
 // Each linked worktree is read from <shared>/worktrees/<name>/gitdir, which
 // names the worktree's .git file; one whose .git file is gone (removed
 // without a prune) or whose gitdir names no .git is left out. It is empty for
-// a submodule's tree (its git directory carries no commondir) or a file that
-// cannot be read. Each file is read as a regular file within linkPointerCap,
+// a submodule's tree (its git directory carries no commondir), a lane a fenced
+// launch holds (HeldLane: its git directory is the agent's to write, so nothing
+// in it is followed) or a file that cannot be read. Each file is read as a regular file within linkPointerCap,
 // never through a link at its leaf and never blocking on a FIFO
 // (fsutil.ReadGuarded), and no git is started.
 func repositoryTrees(tree string) []string {
@@ -138,6 +139,9 @@ func repositoryTrees(tree string) []string {
 	switch {
 	case fi.IsDir():
 	case fi.Mode().IsRegular():
+		if HeldLane(tree) != nil {
+			return nil
+		}
 		gitDir, ok := linkPointer(dotGit, "gitdir: ")
 		if !ok {
 			return nil
