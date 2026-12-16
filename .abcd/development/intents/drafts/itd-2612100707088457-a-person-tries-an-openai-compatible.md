@@ -55,6 +55,11 @@ production_mode: hand-written
 - **Given** an opt-in written in a repository's configuration and not in the person's own machine layer, **when** a lane is routed to a harness-less model, **then** the opt-in is not honoured, and the refusal names the machine layer.
 - **Given** a run whose builder or reviewers ran on a harness-less route, **when** its record is read, **then** each role names the model asked for, the model served and the route.
 
+## Decisions
+
+- dcn-2612131637023499: Gemini on Vertex reaches the builder and reviewers by a direct Vertex key through this loop, beside the Antigravity route.
+- dcn-2612161407042520: the product thinker ruled on 16 December that the opencode route comes first: Gemini on Vertex reaches the builders and reviewers first through the opencode runner on opencode's own Vertex provider, under abcd's command check (itd-2612161413391767), and this loop stays the later route. It changes the order only; this draft's scope and criteria stand.
+
 ## Open Questions
 
 1. **Whether the opt-in is one switch or one per endpoint.** One switch is simplest, but a person who opts in to test a local server has then also opted in for any other endpoint connected on the machine, a keyless remote one included; one opt-in per provider costs a setting per endpoint.
