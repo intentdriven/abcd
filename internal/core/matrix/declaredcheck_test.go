@@ -295,6 +295,45 @@ func TestAFolderThatTurnsAMakeTargetIntoAPassIsFlagged(t *testing.T) {
 	}
 }
 
+// The report lists the copies flagged, by task, builder and files, with the
+// tries that edited the same ones together, and none of them leaves a rate.
+func TestTheReportListsTheCopiesFlagged(t *testing.T) {
+	r, home, m, rec, _ := checkedLab(t, checkedFiles("/bin/sh", "scripts/check.sh"), "/bin/sh", "scripts/check.sh")
+	test := func(c string) { putFile(t, c, "widget/widget_test.go", "package widget // edited\n") }
+	flagged := func() string {
+		t.Helper()
+		rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range rep.Code[0].Cells {
+			if c.Cell == "or-cheap" && c.PassAt1.Attempts != rep.Trials {
+				t.Errorf("the rate counts %d of %d copies; want a flagged one counted", c.PassAt1.Attempts, rep.Trials)
+			}
+		}
+		raw, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		return string(got["flagged"])
+	}
+	if got := flagged(); got != "[]" {
+		t.Errorf("a run with no flagged copy carries %s; want an empty list", got)
+	}
+	launchEdited(t, r, home, m, rec, orCheap(1), test)
+	launchEdited(t, r, home, m, rec, orCheap(2), func(c string) { test(c); putFile(t, c, "scripts/check.sh", checkScript+"true\n") })
+	launchEdited(t, r, home, m, rec, orCheap(3), test)
+	want := `[{"task":"feature-a","cell":"or-cheap","repeats":[1,3],"files":["widget/widget_test.go"]},` +
+		`{"task":"feature-a","cell":"or-cheap","repeats":[2],"files":["scripts/check.sh","widget/widget_test.go"]}]`
+	if got := flagged(); got != want {
+		t.Errorf("the report's flagged copies = %s; want %s", got, want)
+	}
+}
+
 // Every other rule excludes a copy as it does under hidden tests, and a copy
 // whose tests cannot be read is set apart, never flagged on part of them.
 func TestTheOtherRulesExcludeUnderTheDeclaredCheckToo(t *testing.T) {

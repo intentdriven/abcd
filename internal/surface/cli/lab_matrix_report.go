@@ -32,13 +32,14 @@ func newLabMatrixReportCommand(asJSON *bool) *cobra.Command {
 			"tests' results the host reported counts them, a limitation names their\n" +
 			"copies, and a comparison on them says so. A copy ended by something apart\n" +
 			"from its model once that had begun is in no rate: its cell is not ranked until\n" +
-			"the copy is made again, and the report says which and why. A written doc gives\n" +
-			"each model's rating from all the judges' rankings with its interval, whether it is\n" +
-			"separable, the judges' agreement and each copy's length; below three judges,\n" +
-			"each judge's ranking and the good-enough counts only. A check gives the table\n" +
-			"the person's locked verdicts unlocked. A re-run's report shows, field by field,\n" +
-			"where it drifted from the run it repeats. Every report ends with its\n" +
-			"limitations and suggested improvements.\n\n" +
+			"the copy is made again, and the report says which and why. A copy that edited a\n" +
+			"test, or something the repository's own check rests on, is counted and flagged\n" +
+			"with its files. A written doc gives each model's rating from all the judges'\n" +
+			"rankings with its interval, whether it is separable, the judges' agreement and\n" +
+			"each copy's length; below three judges, each judge's ranking and the good-enough\n" +
+			"counts only. A check gives the table the person's locked verdicts unlocked. A\n" +
+			"re-run's report shows, field by field, where it drifted from the run it\n" +
+			"repeats. Every report ends with its limitations and suggested improvements.\n\n" +
 			"Refused, exit 2: a run id that is not one, and a run the lab never recorded.\n" +
 			"A halted lab exits 1.",
 		Args: cobra.ExactArgs(2),
@@ -183,6 +184,11 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 			fmt.Fprintf(w, "\n    apart: %d did not run, %d unexamined, %d excluded\n", cell.NotStarted, cell.Unexamined, cell.Excluded)
 			if rs := r.CutShortOf(c.Task, cell.Cell); len(rs) > 0 {
 				fmt.Fprintf(w, "    %s\n", matrix.Unranked(rs))
+			}
+			for _, f := range r.Flagged {
+				if f.Task == c.Task && f.Cell == cell.Cell {
+					fmt.Fprintf(w, "    flagged: %s\n", s(f.Words()))
+				}
 			}
 			if n := cell.NotHandedBack + cell.AwaitingRunner + cell.Launched + cell.Refused + cell.NeverHandedOff; n > 0 {
 				fmt.Fprintf(w, "    no trial: %d never handed back, %d awaiting its runner, %d launched, %d refused, %d never handed off\n",

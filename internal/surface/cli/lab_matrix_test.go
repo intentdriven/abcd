@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/experiment"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 )
 
@@ -256,6 +257,34 @@ func TestAMatrixReportDrawsACellWithACutShortCopyUnranked(t *testing.T) {
 	}
 	if !strings.Contains(b.String(), "pass@1 1 of 2: 0.50") || !strings.Contains(b.String(), "whole          rating 0.00 [0.00, 0.00], not separable from any other") {
 		t.Errorf("the rates, or a cell with no such copy, are not drawn as they were:\n%s", b.String())
+	}
+}
+
+// matrixReportsDrawn is raw, a run's report as JSON, as each text report draws it.
+func matrixReportsDrawn(t *testing.T, raw string) map[string]string {
+	t.Helper()
+	var rep matrix.Report
+	if err := json.Unmarshal([]byte(raw), &rep); err != nil {
+		t.Fatal(err)
+	}
+	rep.Run, rep.FrozenCommit = "mx-261023012949-ab12", strings.Repeat("a", 40)
+	var lab, exp strings.Builder
+	renderMatrixReport(&lab, rep)
+	renderExperimentReport(&exp, experiment.Report{Run: rep})
+	return map[string]string{"abcd lab matrix report": lab.String(), "abcd experiment report": exp.String()}
+}
+
+// Both text reports draw a flagged copy beside its cell's rate, with its files
+// printed escaped, and no other cell as flagged.
+func TestAMatrixReportDrawsTheCopiesFlagged(t *testing.T) {
+	for name, drawn := range matrixReportsDrawn(t, `{"code":[{"task":"own","cells":[{"cell":"c"},{"cell":"d"}]},{"task":"other","cells":[{"cell":"c"}]}],
+		"flagged":[{"task":"own","cell":"c","repeats":[1,3],"files":["a_test.go","b\u001b[2J.go"]}]}`) {
+		if !strings.Contains(drawn, "    flagged: repeats 1 and 3 edited a test, or something the check rests on: a_test.go, b") {
+			t.Errorf("%s does not draw the flagged copies:\n%s", name, drawn)
+		}
+		if strings.Contains(drawn, "\x1b") || strings.Count(drawn, "flagged") != 1 {
+			t.Errorf("%s prints a file's name raw, or flags another cell: %q", name, drawn)
+		}
 	}
 }
 

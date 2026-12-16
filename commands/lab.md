@@ -567,7 +567,10 @@ begun, by `task`, `cell`, `repeats` and `reason`: such a cell is not ranked on
 that task until its copy is made again (by `lab matrix rerun`, or a new
 experiment), so its comparisons are not `ranked`, a writing model's rating is
 `unranked`, and its rates stand over the copies that count. Say which copies
-and why when you show it. A run recorded before abcd told these copies
+and why when you show it. `flagged` lists, by `task`, `cell`, `repeats` and
+`files`, the copies of an experiment that edited a test, or a file or folder
+the repository's own check rests on: each is counted as any other, and its
+result may be its own edit's doing, so name them beside the rate. A run recorded before abcd told these copies
 apart reads as it was scored: its records do not say whose failure one was, so
 such a copy stays a failure there, and only a new run tells it apart. A
 comparison resting on host-reported

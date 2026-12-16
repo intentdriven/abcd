@@ -437,7 +437,8 @@ takes a folder called `test` for a target already made), is scored all the
 same: its `tests_kept` rule reads flagged and names the files, where under
 hidden tests an edited test excludes the copy. A file only such a file names, a script a Makefile runs for
 one, is not followed. Every other rule excludes a copy as it does under hidden
-tests. The trial and the report name which kind of check was used.
+tests. The trial and the report name which kind of check was used, and the report
+names each flagged copy and its files under its cell's rate.
 
 A model run is re-runnable, not reproducible. A re-run starts from a recorded
 run, named by its id in the lab or by a run's folder carried from elsewhere,
