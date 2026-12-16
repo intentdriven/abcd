@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -102,7 +103,7 @@ var cellRoutes = []struct{ name, runner, model, key string }{
 	{"opencode on claude's vendor", OpenCode, "anthropic/claude-opus", "ANTHROPIC_API_KEY"},
 	{"opencode on a key kept in a variable", OpenCode, "pointed/m", "WORK_LLM_KEY"},
 	{"opencode on a key that is not set", OpenCode, "unset/m", "UNSET_API_KEY"},
-	{"opencode on a block that names no key", OpenCode, "open/m", "OPEN_API_KEY"},
+	{"opencode on a block that names no key", OpenCode, "open/m", ""},
 	{"opencode on a local server with a key", OpenCode, "home-server/qwen", "HOME_SERVER_API_KEY"},
 	{"opencode on a local server with none", OpenCode, "local/qwen", ""},
 	{"opencode on its own default model", OpenCode, "", ""},
@@ -226,7 +227,8 @@ func ranWith(t *testing.T, f fakeEnv, runner string) string {
 // TestACellsKeyIsItsOwnRoutes: the value a cell is handed is the one its own
 // block names in the store, over whatever the person's shell holds under that
 // name; where the store holds none it is the shell's own value of that one
-// variable, and where neither does opencode is started with none.
+// variable, and where neither does, or the block names no key, opencode is
+// started with none.
 func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 	for _, tc := range []struct{ name, runner, model, env, want, from string }{
 		{"claude's from the store", Claude, "anthropic/claude-opus", "theirs", "ANTHROPIC_API_KEY", "anthropic-main"},
@@ -234,7 +236,7 @@ func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 		{"one kept in a variable", OpenCode, "pointed/m", "theirs", "WORK_LLM_KEY", "pointed"},
 		{"a local server's from the store", OpenCode, "home-server/qwen", "theirs", "HOME_SERVER_API_KEY", "home-server"},
 		{"one the store lacks, from the shell", OpenCode, "unset/m", "theirs", "UNSET_API_KEY", ""},
-		{"one no block names, from the shell", OpenCode, "open/m", "theirs", "OPEN_API_KEY", ""},
+		{"one no block names, held by the shell", OpenCode, "open/m", "theirs", "", ""},
 		{"one neither holds", OpenCode, "unset/m", "", "", ""},
 		{"one a local server does not need", OpenCode, "local/qwen", "theirs", "", ""},
 	} {
@@ -310,7 +312,8 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 		name, model   string
 		store, shell  bool
 		settings      string
-		checkout      bool // the settings are the checkout's, not the person's
+		checkout      bool   // the settings are the checkout's, not the person's
+		managed       string // the settings are an organisation's, in this file
 		refused, want string
 	}{
 		{name: "a key in the store", model: "anthropic/m", store: true, want: "store"},
@@ -327,6 +330,30 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 			settings: `{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com/"}}`},
 		{name: "a checkout's settings, which a cell is started without", model: "anthropic/m", store: true, want: "store",
 			checkout: true, settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
+		{name: "settings with a key of their own", model: "anthropic/m", store: true, refused: "ANTHROPIC_API_KEY",
+			settings: `{"env":{"ANTHROPIC_API_KEY":"a-value-never-said"}}`},
+		{name: "settings that empty the key", model: "anthropic/m", shell: true, refused: "ANTHROPIC_API_KEY",
+			settings: `{"env":{"ANTHROPIC_API_KEY":""}}`},
+		{name: "settings with a token", model: "anthropic/m", store: true, refused: "ANTHROPIC_AUTH_TOKEN",
+			settings: `{"env":{"ANTHROPIC_AUTH_TOKEN":"a-value-never-said"}}`},
+		{name: "settings with a sign-in", model: "anthropic/m", store: true, refused: "CLAUDE_CODE_OAUTH_TOKEN",
+			settings: `{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"a-value-never-said"}}`},
+		{name: "settings with headers", model: "anthropic/m", store: true, refused: "ANTHROPIC_CUSTOM_HEADERS",
+			settings: `{"env":{"ANTHROPIC_CUSTOM_HEADERS":"x-api-key: a-value-never-said"}}`},
+		{name: "settings with a key helper", model: "anthropic/m", store: true, refused: "apiKeyHelper",
+			settings: `{"apiKeyHelper":"a-value-never-said"}`},
+		{name: "settings that sign in with a cloud", model: "anthropic/m", store: true, refused: "CLAUDE_CODE_USE_BEDROCK",
+			settings: `{"env":{"CLAUDE_CODE_USE_BEDROCK":1}}`},
+		{name: "settings that turn a cloud off", model: "anthropic/m", store: true, want: "store",
+			settings: `{"env":{"CLAUDE_CODE_USE_BEDROCK":"0","ANTHROPIC_AUTH_TOKEN":"","A_PERSONS_OWN":"x"},"apiKeyHelper":""}`},
+		{name: "an organisation's address", model: "anthropic/m", store: true, refused: "ANTHROPIC_BASE_URL", managed: "managed-settings.json",
+			settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
+		{name: "an organisation's key helper, in a part of its settings", model: "anthropic/m", store: true, refused: "apiKeyHelper",
+			managed: "managed-settings.d/10-keys.json", settings: `{"apiKeyHelper":"a-value-never-said"}`},
+		{name: "an organisation's settings with none of it", model: "anthropic/m", store: true, want: "store",
+			managed: "managed-settings.json", settings: `{"permissions":{"deny":["WebFetch"]}}`},
+		{name: "an organisation's settings that do not read", model: "anthropic/m", store: true, refused: "managed-settings.json",
+			managed: "managed-settings.json", settings: `{"env":`},
 		{name: "settings that do not read", model: "anthropic/m", store: true, refused: "settings.json", settings: `{"env":`},
 	} {
 		for _, role := range []string{"implementer", "ruthless-reviewer"} {
@@ -334,7 +361,18 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				f := newFake(t, "names", Claude)
 				home := t.TempDir()
 				t.Setenv("HOME", home)
-				if tc.settings != "" {
+				organisations := t.TempDir()
+				defer func(was string) { claudeManagedDir = was }(claudeManagedDir)
+				claudeManagedDir = organisations
+				if tc.managed != "" {
+					at := filepath.Join(organisations, tc.managed)
+					if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(at, []byte(tc.settings), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				} else if tc.settings != "" {
 					dir := home
 					if tc.checkout {
 						dir = f.repo
@@ -368,6 +406,9 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				_, out, err := dispatchCell(t, f, c, role, Claude, tc.model)
 				if tc.refused != "" {
 					cellRefused(t, f, Claude, out, err, keys, tc.refused)
+					if strings.Contains(err.Error(), "a-value-never-said") {
+						t.Error("the refusal carries a setting's value")
+					}
 					if strings.Contains(err.Error(), "through opencode") {
 						t.Errorf("a judge cannot take the way through: %v", err)
 					}
@@ -388,11 +429,12 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 }
 
 // TestAKeyGoesOnlyToItsBlocksAddress: opencode is told the block's address in
-// the run's own file and asked, without the key, which it would use. Another
-// address, or no answer it can be read from, ends the dispatch as the run's
+// the run's own file, and the package that calls it, and asked, without the key,
+// which its settings come to. Another address or package, or no answer it can be
+// read from, ends the dispatch as the run's
 // error with the run never started and no key in the ledger's entry.
 func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
-	for _, mode := range []string{"address-elsewhere", "address-other-case", "address-unnamed", "address-garbage", "address-fails"} {
+	for _, mode := range []string{"address-elsewhere", "address-other-case", "address-unnamed", "address-package", "address-garbage", "address-fails"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFake(t, mode, OpenCode)
 			t.Setenv("OPENROUTER_API_KEY", "")
@@ -421,9 +463,11 @@ func TestAKeyedCellsFileNamesTheBlocksAddressAndNoKey(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, machine, model, want string }{
 		{"keyed", cellProviders, "openrouter/vendor/model",
-			`{"openrouter":{"options":{"baseURL":"https://openrouter.ai/api/v1","apiKey":"{env:OPENROUTER_API_KEY}"},"models":{"vendor/model":{}}}}`},
+			`{"openrouter":{"npm":"@openrouter/ai-sdk-provider","options":{"baseURL":"https://openrouter.ai/api/v1","apiKey":"{env:OPENROUTER_API_KEY}"},"models":{"vendor/model":{}}}}`},
+		{"keyed, through the package its name means nothing to", cellProviders, "pointed/m",
+			`{"pointed":{"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"https://pointed.example.invalid/v1","apiKey":"{env:WORK_LLM_KEY}"},"models":{"m":{}}}}`},
 		{"keyed and pinned", pinned, "openrouter/vendor/model",
-			`{"openrouter":{"options":{"baseURL":"https://openrouter.ai/api/v1","apiKey":"{env:OPENROUTER_API_KEY}"},` +
+			`{"openrouter":{"npm":"@openrouter/ai-sdk-provider","options":{"baseURL":"https://openrouter.ai/api/v1","apiKey":"{env:OPENROUTER_API_KEY}"},` +
 				`"models":{"vendor/model":{"options":{"provider":{"order":["provider-a"],"allow_fallbacks":false,"require_parameters":true,"data_collection":"deny","quantizations":["fp8"]}}}}}}`},
 		{"no key", cellProviders, "local/qwen", ``},
 	} {
@@ -432,6 +476,10 @@ func TestAKeyedCellsFileNamesTheBlocksAddressAndNoKey(t *testing.T) {
 			r := roots(t, tc.machine, "")
 			key := testsecret.Synthetic(982, 40)
 			if _, err := credential.Set(r.Home, "openrouter", credential.Choice{Home: credential.HomeABCD, Value: key}); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("WORK_LLM_KEY", key)
+			if _, err := credential.Set(r.Home, "pointed", credential.Choice{Home: credential.HomeExternal, Pointer: credential.Pointer{Env: "WORK_LLM_KEY"}}); err != nil {
 				t.Fatal(err)
 			}
 			c, err := Load(r)
@@ -747,4 +795,138 @@ func namesSet(names []string) []string {
 		out = append(out, n+"=v")
 	}
 	return out
+}
+
+// TestAProviderOpencodeSignsInItselfIsHandedNoKey: opencode has code of its own
+// for these names, which signs in or calls an address whatever the block says,
+// so a block so named is refused with the way round it.
+func TestAProviderOpencodeSignsInItselfIsHandedNoKey(t *testing.T) {
+	for _, name := range []string{"gitlab", "google-vertex", "google-vertex-anthropic"} {
+		f := newFake(t, "names", OpenCode)
+		r := roots(t, `{"oracle":{"api":{"`+name+`":{"base_url":"https://gateway.example.invalid/v1","key":"mine","models":["m"]}}},"runner":{"opencode":{}}}`, "")
+		key := testsecret.Synthetic(987, 40)
+		if _, err := credential.Set(r.Home, "mine", credential.Choice{Home: credential.HomeABCD, Value: key}); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Load(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, name+"/m")
+		cellRefused(t, f, OpenCode, out, err, map[string]string{"mine": key}, name, "another name")
+	}
+}
+
+// TestASignInKeptInOpencodeIsNotTakenForTheKey: a sign-in the person made in
+// opencode for the block's provider is used in place of the key a cell is
+// handed, so the cell is refused, naming no value; a key kept there is not
+// used, and neither is another provider's sign-in.
+func TestASignInKeptInOpencodeIsNotTakenForTheKey(t *testing.T) {
+	for _, tc := range []struct{ name, auth, refused string }{
+		{"a sign-in", `{"openrouter":{"type":"oauth","access":"a-value-never-said","refresh":"a-value-never-said"}}`, "opencode auth logout"},
+		{"one that does not read", `{"openrouter":`, "auth.json"},
+		{"a key", `{"openrouter":{"type":"api","key":"a-value-never-said"}}`, ""},
+		{"another provider's", `{"openai":{"type":"oauth","access":"a-value-never-said"}}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, "names", OpenCode)
+			at := filepath.Join(os.Getenv("HOME"), ".local", "share", "opencode")
+			if err := os.MkdirAll(at, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(at, "auth.json"), []byte(tc.auth), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, keys := cellMachine(t)
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "openrouter/vendor/model")
+			if tc.refused == "" {
+				if err != nil || out.Failure != nil {
+					t.Fatalf("the cell did not run: %v %+v", err, out.Failure)
+				}
+				return
+			}
+			keys["sign-in"] = "a-value-never-said"
+			cellRefused(t, f, OpenCode, out, err, keys, "openrouter", tc.refused)
+		})
+	}
+}
+
+// TestABlockThatNamesNoKeyTakesOnlyItsVendorsOwnFromTheShell: a block that
+// names no key is handed the shell's value only under a vendor's own variable
+// at that vendor's own address.
+func TestABlockThatNamesNoKeyTakesOnlyItsVendorsOwnFromTheShell(t *testing.T) {
+	for _, tc := range []struct{ provider, variable, host, want string }{
+		{"openrouter", "OPENROUTER_API_KEY", "openrouter.ai", "handed"},
+		{"openrouter", "OPENROUTER_API_KEY", "gateway.example.invalid", "refused"},
+		{"groq", "GROQ_API_KEY", "gateway.example.invalid", "none"},
+	} {
+		t.Run(tc.provider+" at "+tc.host, func(t *testing.T) {
+			f := newFake(t, "names", OpenCode)
+			shell := testsecret.Synthetic(988, 40)
+			t.Setenv(tc.variable, shell)
+			c, err := Load(roots(t, `{"oracle":{"api":{"`+tc.provider+`":{"base_url":"https://`+tc.host+`/v1","models":["m"]}}},"runner":{"opencode":{}}}`, ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, tc.provider+"/m")
+			if tc.want == "refused" {
+				cellRefused(t, f, OpenCode, out, err, map[string]string{"shell": shell}, tc.variable)
+				return
+			}
+			if err != nil || out.Failure != nil {
+				t.Fatalf("the cell did not run: %v %+v", err, out.Failure)
+			}
+			want := ""
+			if tc.want == "handed" {
+				want = tc.variable + "=" + sumOf(shell)
+			}
+			if got := ranWith(t, f, OpenCode); got != want {
+				t.Errorf("the cell held %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestAKeyTooShortToTakeOutGoesToThisMachineAlone: a value under the length
+// taken out of what a cell leaves is refused, but for a server on this machine,
+// where it is the word a server that checks no key is given.
+func TestAKeyTooShortToTakeOutGoesToThisMachineAlone(t *testing.T) {
+	f := newFake(t, "names", OpenCode)
+	c, _ := cellMachine(t)
+	t.Setenv("WORK_LLM_KEY", "seven77")
+	_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "pointed/m")
+	cellRefused(t, f, OpenCode, out, err, map[string]string{"pointed": "seven77"}, "pointed", "8 characters")
+
+	f = newFake(t, "names", OpenCode)
+	r := roots(t, cellProviders, "")
+	if _, err := credential.Set(r.Home, "home-server", credential.Choice{Home: credential.HomeABCD, Value: "ollama"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err = Load(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, err = dispatchCell(t, f, c, "implementer", OpenCode, "home-server/qwen"); err != nil || out.Failure != nil {
+		t.Fatalf("the local cell did not run: %v %+v", err, out.Failure)
+	}
+}
+
+// TestAnErrorThatCarriedTheKeyKeepsWhatItIs: taking the key out of an error's
+// text leaves the failure it wraps, and what errors.Is reads of it, readable,
+// the key in neither.
+func TestAnErrorThatCarriedTheKeyKeepsWhatItIs(t *testing.T) {
+	k := &handedKey{value: testsecret.Synthetic(989, 40)}
+	was := failAt(ErrKilled, OpenCode, ReasonFailed, "it said %s", k.value)
+	err := k.cleanErr(fmt.Errorf("the launch, under %s: %w", k.value, was))
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.Reason != ReasonFailed || !errors.Is(err, ErrKilled) {
+		t.Fatalf("the error lost the failure it wraps: %#v", err)
+	}
+	for _, text := range []string{err.Error(), fl.Error(), fl.Detail} {
+		if strings.Contains(text, k.value) || !strings.Contains(text, keyRedacted) {
+			t.Error("the key is not taken out of the error")
+		}
+	}
+	if err := k.cleanErr(fmt.Errorf("it ended, under %s: %w", k.value, context.Canceled)); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), k.value) {
+		t.Errorf("an error that wraps no failure lost what it is: %v", err)
+	}
 }

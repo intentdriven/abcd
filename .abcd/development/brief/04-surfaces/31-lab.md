@@ -264,28 +264,38 @@ the one key of its own route, and the runner's own switches. The key is the one
 the route's provider block names, resolved from the person's credential store.
 Where the store holds none for the route, it is the value the person's shell
 holds of the one variable that key would arrive in, and nothing else of the
-shell's (dcn-2612161057230220); a server on this machine whose block names no
-key is given none. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
+shell's (dcn-2612161057230220). `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
 `OPENROUTER_API_KEY` in a shell are their vendors' keys, so they are handed to
-no other address.
+no other address, and a block that names no key is handed nothing else of the
+shell's: nothing says another value is meant for it.
 
-A key goes only to its block's address. The claude harness calls Anthropic's,
-so its block sits there. For opencode abcd writes the block's address into the
-file it makes for the run and asks opencode, without the key, which address it
-would use; the key is handed over only where the two are the same. The launch
+A key is handed over only for its block's address. The claude harness calls
+Anthropic's, so its block sits there. For opencode abcd writes the block's
+address, and the package that calls it, into the file it makes for the run and
+asks opencode, without the key, what its settings for that block come to; the
+key is handed over only where both are as written. That shows no later file
+changed them, not where opencode's own code sends a key, so a block under a name
+opencode signs in to by itself (`gitlab`, `google-vertex`,
+`google-vertex-anthropic`), or one the person is signed in to in opencode, is
+refused. With the rest, opencode 1.18.31 was watched by hand sending a made-up
+key to the block's address alone. The launch
 ledger records the key's name, never its value: its name in the store, or the
 variable's for the shell's own. The value is in no argument or error, and is
 taken out, as it stands, of the transcript, the answer and a failure's text,
 since the model can read it; a cell that spells it so that it cannot be taken
-out fails, and what holds it is not kept. A value under eight characters, the
-word a server that checks no key is given, is not looked for. What a copy
-writes in its clone is screened by shape alone when it is handed back.
+out fails, and what holds it is not kept. A value under eight characters is not
+looked for, so it is handed to a server on this machine alone, where it is the
+word a server that checks no key is given. What a copy writes in its clone, and
+anything but its answer in the hand-off folder, is screened by shape alone when
+it is handed back (iss-2612161502123022).
 
 What ends the launch as the run's error, with nothing started, rather than a
 copy scored without its key or the person's settings: a key the store refuses
 to give or one that would go to another address; a claude cell with no key in
-the store or the shell, which names the command that stores one; claude
-settings in the home that send it to another address; and a variable that moves
+the store or the shell, which names the command that stores one; claude settings
+in the home, or an organisation's, that name a key, a token, a key helper or
+another address, which claude takes over what it is started with, and whose
+value is never said; and a variable that moves
 a folder the harness reads from the home (`CLAUDE_CONFIG_DIR` for claude, the
 `XDG_*_HOME` variables for opencode) or names opencode a configuration, none of
 which the list carries. A launch asks all of it of every builder cell it would

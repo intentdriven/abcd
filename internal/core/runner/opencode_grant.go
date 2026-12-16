@@ -50,7 +50,7 @@ package runner
 // person's default_agent is the one that works, and no command of opencode's
 // names it without printing the whole configuration, its keys included
 // (`debug config`), which abcd asks for in a model-matrix cell alone and reads
-// one address of (cellkey.go). The grant cannot override that
+// two settings of (cellkey.go). The grant cannot override that
 // agent's own denial, which is read after it; but a question or a denial kept
 // for that agent alone is not seen before the run, and one kept for build
 // alone refuses a run build would not have made.

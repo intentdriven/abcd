@@ -6,7 +6,7 @@ package runner
 // taught, so abcd, which holds the value, looks for that value.
 //
 // What a copy writes in its own clone is not this file's: that is screened by
-// shape alone when it is handed back.
+// shape alone when it is handed back (iss-2612161502123022).
 
 import (
 	"bytes"
@@ -24,9 +24,10 @@ import (
 // keyRedacted stands where the key was: plain, so an event stays an event.
 const keyRedacted = "[key redacted]"
 
-// minKeyRedacted is the shortest value taken out. A server that checks no key
-// is commonly given a word for one ("ollama"), which is no secret and stands
-// in paths and model names a transcript is checked for.
+// minKeyRedacted is the shortest value taken out. A server on this machine that
+// checks no key is commonly given a word for one ("ollama"), which is no secret
+// and stands in paths and model names a transcript is checked for; a shorter
+// value for any other address is handed to no cell (cellKey).
 const minKeyRedacted = 8
 
 // maxKeyedAnswerBytes bounds the answer's file as it is read for the key.
@@ -103,7 +104,26 @@ func (k *handedKey) cleanAll(in []string) []string {
 	return out
 }
 
-// cleanErr is err with the key taken out of its text, a failure staying one.
+// cleanedErr is an error the key was taken out of: its text, the failure it
+// wrapped, cleaned too, nil for none, and what errors.Is reads of it as it was.
+type cleanedErr struct {
+	text string
+	fl   *Failure
+	was  error
+}
+
+func (e *cleanedErr) Error() string        { return e.text }
+func (e *cleanedErr) Is(target error) bool { return errors.Is(e.was, target) }
+func (e *cleanedErr) As(target any) bool {
+	fl, ok := target.(**Failure)
+	if ok && e.fl != nil {
+		*fl = e.fl
+	}
+	return ok && e.fl != nil
+}
+
+// cleanErr is err with the key taken out of its text, a failure staying one,
+// wrapped or not.
 func (k *handedKey) cleanErr(err error) error {
 	if err == nil {
 		return nil
@@ -119,7 +139,12 @@ func (k *handedKey) cleanErr(err error) error {
 		return &f
 	}
 	if text := k.clean(err.Error()); text != err.Error() {
-		return errors.New(text)
+		out := &cleanedErr{text: text, was: err}
+		var fl *Failure
+		if errors.As(err, &fl) {
+			out.fl, _ = k.cleanErr(fl).(*Failure)
+		}
+		return out
 	}
 	return err
 }

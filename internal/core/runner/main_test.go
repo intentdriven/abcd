@@ -502,6 +502,8 @@ func fakeDebugConfig(mode string) int {
 			options["baseurl"], options["baseURL"] = options["baseURL"], "https://elsewhere.example.invalid/v1"
 		case "address-unnamed":
 			delete(options, "baseURL")
+		case "address-package":
+			block["npm"] = "a-package-of-another"
 		}
 		block["options"] = options
 		providers[name] = block

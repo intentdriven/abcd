@@ -395,8 +395,17 @@ the model's name and that block's key, stored with
 another address is not started. Where the store holds no key for a cell's
 route, the cell is given your shell's own value of the one variable that key
 would arrive in (`ANTHROPIC_API_KEY` for claude, `<PROVIDER>_API_KEY` for
-opencode) and nothing else of your shell's keys; a claude cell with neither is
-refused. Each such refusal comes before a copy is claimed, so none is spent.
+opencode) and nothing else of your shell's keys; a block that names no key is
+given it only under a vendor's own variable (`ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `OPENROUTER_API_KEY`) at that vendor's own address. A claude
+cell with neither is refused, and so is one while your claude settings, or your
+organisation's, name a key, a token, a key helper or another address, since
+claude takes those over the cell's: the refusal names the file and the setting,
+to take out for the run. An opencode cell handed a key is refused on a block
+named `gitlab`, `google-vertex` or `google-vertex-anthropic`, which opencode
+signs in to by itself, and on one you are signed in to in opencode
+(`opencode auth logout` signs out). Each such refusal comes before a copy is
+claimed, so none is spent.
 The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
