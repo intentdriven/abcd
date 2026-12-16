@@ -47,19 +47,28 @@ call for at most 10 minutes by default before it writes the result, and a file e
 takes seconds, so one past that never started: it can only be waiting on a person.
 The floor follows the host's default shell limit; on a machine that raises that
 limit, raise `--after` to match. A call queued behind another of the same turn,
-whatever tool that one is, starts when that one ends. Each hold gives the agent's transcript, the call's
-`tool_use` id, how long it has waited, when it started and the command or file,
-clipped and made terminal-safe. A shell call run in the background, the agent tool
-and a server's tools can legitimately run long, so they are never held.
+whatever tool that one is, starts when that one ends. Each hold gives the agent's
+transcript, the call's `tool_use` id, how long it has waited, when it started and
+the command or file, clipped and made terminal-safe; in the id, every character
+but letters, digits and `_ . : -` is shown as `_`. A shell call run in the
+background, the agent tool and a server's tools can legitimately run long, so they
+are never held.
+
+A stall behind one of those tools is silent. If a server tool, a web fetch or a
+read outside the workspace is itself waiting on a person, `agents held` reports
+nothing for that agent, and a call queued behind it is not reported either. Every
+hold on record was a shell call, and reporting the tools that can run long would
+wake a watch on agents that are still working.
 
 `<dir>` is the host session's transcript path with `.jsonl` taken off. abcd cannot
 learn it from inside the session, so a call without `--session-dir` is refused
 (exit 2) rather than guessed. Each transcript is read from its last 64 MiB (named
 when capped). One untouched for a day is still read: a sub-agent held on a person
 writes nothing, so its transcript ages while the hold lasts. The read starts from
-its last 64 KiB and reaches further back, up to the same 64 MiB, until it holds a
-call, since a held write carries its whole content on one line and can be longer
-than that. A line that does not decode is passed over, at most 50 holds are listed and
+its last 64 KiB and reaches further back, up to the same 64 MiB, until it holds
+the start of the turn its first unanswered call belongs to, since a held write
+carries its whole content on one line and can be longer than that. A line that
+does not decode is passed over, at most 50 holds are listed and
 the rest counted, and no link is followed.
 
 With `--watch` it reads again every `--poll` (default 2m, at least 30s) and exits on
