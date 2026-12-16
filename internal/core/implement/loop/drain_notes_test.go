@@ -15,6 +15,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -767,7 +768,9 @@ func TestANoteThatCannotBeReadAgainAtItsRemovalIsKept(t *testing.T) {
 
 // TestTakingInStopsAtTheFirstError: a write the take-in cannot make ends it
 // with the error; that note and every note after it are kept, unread, and
-// nothing is written for the ones after it.
+// nothing is written for the ones after it. The write is a user moment's one
+// write, handed_back: onto the issue's open record, made to fail by putting a
+// directory where the ledger's lock file goes.
 func TestTakingInStopsAtTheFirstError(t *testing.T) {
 	repo, _, home, origin := notesRepo(t)
 	for _, id := range []string{eligibleIssue, secondIssue} {
@@ -775,14 +778,11 @@ func TestTakingInStopsAtTheFirstError(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	drafts := filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")
-	if err := os.RemoveAll(drafts); err != nil {
+	lock := filepath.Join(repo.Root(), filepath.FromSlash(recordid.IssuesRelDir), ".iss-alloc.lock")
+	if err := os.RemoveAll(lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(drafts), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(drafts, []byte("not a folder\n"), 0o644); err != nil {
+	if err := os.Mkdir(lock, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	notes, _ := readHandBackNotes(repo.Root())
@@ -793,8 +793,13 @@ func TestTakingInStopsAtTheFirstError(t *testing.T) {
 	if len(taken) != 0 || len(kept) != 2 || kept[0].Issue != eligibleIssue || kept[1].Issue != secondIssue {
 		t.Fatalf("that note and the one after it are kept: taken %+v kept %+v", taken, kept)
 	}
-	if iss := openIssueOf(t, repo.Root(), secondIssue); len(iss.RelatedIntents) != 0 {
-		t.Fatalf("a note after the error was taken in: %v", iss.RelatedIntents)
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{eligibleIssue, secondIssue} {
+		if iss := openIssueOf(t, repo.Root(), id); iss.HandedBack != "" {
+			t.Fatalf("%s's handed_back: was written: %q", id, iss.HandedBack)
+		}
 	}
 	for _, id := range []string{eligibleIssue, secondIssue} {
 		if _, err := os.Lstat(notePathOf(t, home, repo, id)); err != nil {
