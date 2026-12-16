@@ -1,5 +1,7 @@
 package fence
 
+import "github.com/intentdriven/abcd/internal/gitutil"
+
 // Names another package owns, spelled here so that package can import this one.
 // TestTheNamesHereAreTheirOwnersNames holds each to its owner's spelling.
 const (
@@ -16,7 +18,7 @@ var profileHeld = []string{"settings.json", "settings.local.json", "CLAUDE.md", 
 // Folders of abcd's home that this package gives launches a part of.
 const (
 	worktrees    = "worktrees"
-	fences       = "fence"
+	fences       = gitutil.FenceFolder
 	checks       = "checks"
 	temps        = "t"
 	providerKeys = "opencode"

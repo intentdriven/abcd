@@ -39,8 +39,8 @@ var ErrGitFileUnread = errors.New("the .git file that says which repository this
 // launch sets it for what it starts; outside the fence it is unset.
 const FenceGitDirEnv = "ABCD_FENCE_GIT_DIR"
 
-// fenceFolder is the folder of abcd's home every launch's folder lies under.
-const fenceFolder = "fence"
+// FenceFolder is the folder of abcd's home every launch's folder lies under.
+const FenceFolder = "fence"
 
 // gitFileCap is git's own bound on a .git file.
 const gitFileCap = 1 << 20
@@ -194,14 +194,14 @@ func inFence(p string) bool {
 	}
 	home, err := abcdhome.MachineHome()
 	return err == nil && home != "" &&
-		fsutil.PathWithin(real, physicalDir(abcdhome.Path(home, fenceFolder)), fsutil.CaseFoldingFS())
+		fsutil.PathWithin(real, physicalDir(abcdhome.Path(home, FenceFolder)), fsutil.CaseFoldingFS())
 }
 
 // spellsFence reports whether p has the fence folder's two last components
 // next to each other in it.
 func spellsFence(p string) bool {
 	sep := string(filepath.Separator)
-	return strings.Contains(strings.ToLower(p)+sep, strings.ToLower(sep+abcdhome.Rel(fenceFolder)+sep))
+	return strings.Contains(strings.ToLower(p)+sep, strings.ToLower(sep+abcdhome.Rel(FenceFolder)+sep))
 }
 
 // inAbcdHome reports whether d lies in abcd's home.
