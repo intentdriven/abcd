@@ -9,9 +9,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
-	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/matrix"
-	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 )
 
@@ -49,18 +47,15 @@ type prepared struct {
 }
 
 // prepare turns the answers into a plan in a lab of the experiment's own. The
-// plan is built once before the lab is minted, so answers this machine
+// plan is built before the lab is minted (declaration), so answers this machine
 // refuses leave no lab behind, and again in the lab, whose id its digest
 // covers. Whatever fails once the lab is minted discards it.
 func prepare(h host, a answers) (prepared, error) {
 	if err := a.check(); err != nil {
 		return prepared{}, err
 	}
-	decl, err := h.declaration(a)
+	decl, notes, err := h.declaration(a)
 	if err != nil {
-		return prepared{}, err
-	}
-	if _, notes, err := matrix.PlanExperiment(h.RepoRoot, a.Commit, decl, h.Cores); err != nil {
 		return prepared{Notes: notes}, err
 	}
 	m, err := lab.MintExperiment(h.RepoRoot, "how do "+a.title()+"?", a.Commit)
@@ -139,60 +134,84 @@ func count(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// declaration writes checked answers as the matrix declaration they ask for.
-// Every copy is a pilot copy: the run is never sized past the tries chosen.
-func (h host) declaration(a answers) ([]byte, error) {
-	roots, _ := layered.RootsFor(h.RepoRoot)
-	api, err := oracle.LoadAPI(roots)
-	if err != nil {
-		return nil, err
-	}
-	ids := newCellIDs()
-	levels := map[string]string{}
-	cell := func(prefix string, role matrix.Role, m modelAnswer) matrix.Cell {
-		id := ids.next(prefix, m.Model)
-		if m.Level != "" {
-			levels[id] = m.Level
-		}
-		return matrix.Cell{ID: id, Route: m.route(role), CostPerCopy: m.CostPerCopy}
-	}
+// declaration writes checked answers as the matrix declaration they ask for,
+// and plans it, so answers this machine refuses are refused here. Which models
+// are local, and which remote ones share a provider, is read from a first
+// plan's own cells and never from an answer's text, since the plan is what the
+// run is held to. Every copy is a pilot copy: the run is never sized past the
+// tries chosen. The notes are the configuration reader's.
+func (h host) declaration(a answers) ([]byte, []string, error) {
+	// A load cap is declared for the first plan, which takes one whether or
+	// not a cell is local.
+	loadCap := max(1, h.Cores/4)
 	d := matrix.Declaration{
 		SchemaVersion: matrix.DeclarationSchema,
 		Name:          a.title(),
 		Repeats:       matrix.Repeats{Pilot: a.Tries, Max: a.Tries, QuickLook: a.Tries < matrix.MinPilot},
-		Experiment:    &matrix.Experiment{LimitMinutes: a.LimitMinutes, Metrics: []matrix.Metric{}},
+		Concurrency:   1,
+		LoadCap:       &loadCap,
+		Experiment:    &matrix.Experiment{LimitMinutes: a.LimitMinutes, Metrics: []matrix.Metric{}, Levels: map[string]string{}},
 	}
 	for _, w := range a.Work {
 		d.Tasks = append(d.Tasks, matrix.Task{ID: w.ID, Kind: matrix.KindCode, Intent: w.ID})
 	}
-	local, remote := false, map[string]bool{}
+	ids := newCellIDs()
+	cell := func(prefix string, role matrix.Role, m modelAnswer) (matrix.Cell, error) {
+		route, err := matrix.RunnerRoute(role, m.Runner, m.Model)
+		id := ids.next(prefix, m.Model)
+		if m.Level != "" {
+			d.Experiment.Levels[id] = m.Level
+		}
+		return matrix.Cell{ID: id, Route: route, CostPerCopy: m.CostPerCopy}, err
+	}
 	for _, m := range a.Builders {
-		d.Builders = append(d.Builders, cell("", matrix.RoleBuilder, m))
-		if p := provider(m.Model); api.IsLocal(p) {
+		c, err := cell("", matrix.RoleBuilder, m)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.Builders = append(d.Builders, c)
+	}
+	reviewer, err := cell("reviewer-", matrix.RoleReviewer, a.Reviewer)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.Reviewers = []matrix.Cell{reviewer}
+
+	_, first, notes, err := h.plan(a.Commit, d)
+	if err != nil {
+		return nil, notes, err
+	}
+	local, remote := false, map[string]bool{}
+	for _, c := range first.Cells {
+		switch {
+		case c.Role != matrix.RoleBuilder:
+		case c.Source == matrix.SourceLocal:
 			local = true
-		} else {
-			remote[p] = true
+		default:
+			remote[c.Provider] = true
 		}
 	}
-	d.Reviewers = []matrix.Cell{cell("reviewer-", matrix.RoleReviewer, a.Reviewer)}
 	// The run's concurrency bounds its remote copies together: one for each
 	// provider, so none waits on another's queue.
 	d.Concurrency = max(1, len(remote))
 	if local {
-		n := max(1, h.Cores/4)
-		d.LoadCap = &n
 		d.Experiment.Metrics = append(d.Experiment.Metrics, a.Metrics...)
+	} else {
+		d.LoadCap = nil
 	}
-	if len(levels) > 0 {
-		d.Experiment.Levels = levels
-	}
-	return json.Marshal(d)
+	raw, _, notes, err := h.plan(a.Commit, d)
+	return raw, notes, err
 }
 
-// provider is the provider block a model's route runs through.
-func provider(model string) string {
-	p, _, _ := strings.Cut(model, "/")
-	return p
+// plan is the plan of d at commit, in no lab yet, with the bytes it was made
+// from.
+func (h host) plan(commit string, d matrix.Declaration) ([]byte, matrix.Plan, []string, error) {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return nil, matrix.Plan{}, nil, err
+	}
+	p, notes, err := matrix.PlanExperiment(h.RepoRoot, commit, raw, h.Cores)
+	return raw, p, notes, err
 }
 
 // maxCellSlug bounds the part of a cell's id its model's name gives.
@@ -225,9 +244,13 @@ func (c *cellIDs) next(prefix, model string) string {
 func estimateOf(a answers, p matrix.Plan) estimate {
 	perBuilder := len(a.Work) * a.Tries
 	e := estimate{Tries: perBuilder * len(a.Builders)}
-	price := map[string]*matrix.Money{a.Reviewer.route(matrix.RoleReviewer): a.Reviewer.CostPerCopy}
+	type chosen struct {
+		role          matrix.Role
+		runner, model string
+	}
+	price := map[chosen]*matrix.Money{{matrix.RoleReviewer, a.Reviewer.Runner, a.Reviewer.Model}: a.Reviewer.CostPerCopy}
 	for _, m := range a.Builders {
-		price[m.route(matrix.RoleBuilder)] = m.CostPerCopy
+		price[chosen{matrix.RoleBuilder, m.Runner, m.Model}] = m.CostPerCopy
 	}
 	lanes := map[string]int{}
 	total, known := 0.0, true
@@ -245,7 +268,7 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 		if !c.Source.Metered() {
 			continue
 		}
-		if m := price[c.Route]; m != nil {
+		if m := price[chosen{c.Role, c.Runner, c.Model}]; m != nil {
 			total += m.Amount * float64(copies)
 		} else {
 			known = false

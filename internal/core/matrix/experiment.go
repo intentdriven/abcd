@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -114,6 +115,27 @@ func StartExperiment(repoRoot, labID string, declaration []byte, approve string,
 // experiment minted for itself.
 func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string) (LaunchResult, error) {
 	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil)
+}
+
+// RunnerRoute is the route of a cell that runs model, its <provider>/<model>,
+// through the runner named, in role. It refuses a pair no route carries: one
+// the cell check or the route's grammar refuses, and one the plan would read
+// back as another runner or another model, so what chose the two and the plan
+// never see two providers in one answer.
+func RunnerRoute(role Role, runnerName, model string) (string, error) {
+	route := string(role) + "=runner:" + runnerName + "@" + model
+	err := roleCell{Cell{Route: route}, role}.validate()
+	var read []oracle.FlagRoute
+	if err == nil {
+		read, err = oracle.ParseRunnerRoutes([]string{route}, []string{string(role)})
+	}
+	if err == nil && (read[0].Runner != runnerName || read[0].Model != model) {
+		err = fmt.Errorf("it reads back as the runner %q with the model %q", clip(read[0].Runner), clip(read[0].Model))
+	}
+	if err != nil {
+		return "", fmt.Errorf("the runner %q and the model %q make no route: %w", clip(runnerName), clip(model), err)
+	}
+	return route, nil
 }
 
 // PlainWord reports whether w is one value a record, a command or a terminal

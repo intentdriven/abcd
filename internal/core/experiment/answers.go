@@ -10,7 +10,10 @@ package experiment
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
+	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/matrix"
 )
@@ -77,8 +80,19 @@ type modelAnswer struct {
 	CostPerCopy   *matrix.Money
 }
 
-func (m modelAnswer) route(r matrix.Role) string {
-	return string(r) + "=runner:" + m.Runner + "@" + m.Model
+// quoted is an answer as an error repeats it: quoted, so it never reads as the
+// error's own words, and clipped.
+func quoted[T ~string](answer T) string {
+	const most = 80
+	s := string(answer)
+	if len(s) > most {
+		cut := most
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut] + "…"
+	}
+	return strconv.Quote(s)
 }
 
 // answers is everything the screens ask. Going back keeps what was answered,
@@ -148,7 +162,7 @@ func (a answers) check() error {
 		}
 	}
 	if !slices.Contains([]build{buildIssues, buildIntents, buildBoth}, a.Build) {
-		return fmt.Errorf("an experiment builds issues, intents or both, not %q", a.Build)
+		return fmt.Errorf("an experiment builds issues, intents or both, not %s", quoted(a.Build))
 	}
 	if err := a.checkPick(); err != nil {
 		return err
@@ -159,9 +173,15 @@ func (a answers) check() error {
 	if len(a.Builders) < 2 {
 		return errors.New("an experiment compares builders, so it takes at least two")
 	}
+	if _, err := matrix.RunnerRoute(matrix.RoleReviewer, a.Reviewer.Runner, a.Reviewer.Model); err != nil {
+		return fmt.Errorf("the reviewer: %w", err)
+	}
 	for i, m := range a.Builders {
+		if _, err := matrix.RunnerRoute(matrix.RoleBuilder, m.Runner, m.Model); err != nil {
+			return fmt.Errorf("a builder: %w", err)
+		}
 		if slices.ContainsFunc(a.Builders[:i], func(b modelAnswer) bool { return b.Runner == m.Runner && b.Model == m.Model }) {
-			return fmt.Errorf("the builder %s is chosen twice", m.Model)
+			return fmt.Errorf("the builder %s is chosen twice", quoted(m.Model))
 		}
 	}
 	switch a.Local {
@@ -169,7 +189,7 @@ func (a answers) check() error {
 	case localCombined:
 		return errors.New("local models run one at a time: several at once is not built")
 	default:
-		return fmt.Errorf("local models do not run %q", a.Local)
+		return fmt.Errorf("local models do not run %s", quoted(a.Local))
 	}
 	if a.Tries < 1 || a.Tries > matrix.MaxPilot {
 		return fmt.Errorf("each builder tries each item 1 to %d times, not %d", matrix.MaxPilot, a.Tries)
@@ -191,30 +211,44 @@ func (a answers) checkPick() error {
 		}
 		for _, s := range a.Sizes {
 			if !slices.Contains([]size{sizeSmall, sizeMedium, sizeLarge}, s) {
-				return fmt.Errorf("an item is small, medium or large, not %q", s)
+				return fmt.Errorf("an item is small, medium or large, not %s", quoted(s))
 			}
 		}
 		if len(a.Work) > a.Count {
 			return fmt.Errorf("the answer to How many is %d, and the work is %d items", a.Count, len(a.Work))
 		}
 	default:
-		return fmt.Errorf("work is picked at random, by repeating an experiment or by hand, not by %q", a.Pick)
+		return fmt.Errorf("work is picked at random, by repeating an experiment or by hand, not by %s", quoted(a.Pick))
 	}
 	return nil
 }
 
-// checkWork holds the items to what was to be built.
+// intentID and issueID are the shapes of an item's id. One that has its shape
+// is safe to repeat as it stands.
+var (
+	intentID = regexp.MustCompile(`^itd-[0-9]{1,20}$`)
+	issueID  = regexp.MustCompile(`^iss-[0-9]{1,20}$`)
+)
+
+// checkWork holds the items to what was to be built, each to its id's shape
+// before anything repeats it.
 func (a answers) checkWork() error {
 	if len(a.Work) == 0 {
 		return errors.New("an experiment builds at least one item")
 	}
 	for i, w := range a.Work {
+		switch {
+		case w.Kind != kindIssue && w.Kind != kindIntent:
+			return fmt.Errorf("an item of work is an issue or an intent, not %s", quoted(w.Kind))
+		case w.Kind == kindIntent && !intentID.MatchString(w.ID):
+			return fmt.Errorf("an intent is named by its id, itd-<N>, not %s", quoted(w.ID))
+		case w.Kind == kindIssue && !issueID.MatchString(w.ID):
+			return fmt.Errorf("an issue is named by its id, iss-<N>, not %s", quoted(w.ID))
+		}
 		if slices.ContainsFunc(a.Work[:i], func(o item) bool { return o.ID == w.ID }) {
 			return fmt.Errorf("the work names %s twice", w.ID)
 		}
 		switch {
-		case w.Kind != kindIssue && w.Kind != kindIntent:
-			return fmt.Errorf("an item of work is an issue or an intent, not %q", w.Kind)
 		case w.Kind == kindIntent && a.Build == buildIssues:
 			return fmt.Errorf("the experiment builds Issues, and %s is an intent", w.ID)
 		case w.Kind == kindIssue && a.Build == buildIntents:
