@@ -111,7 +111,9 @@ func RefuseHeldLane(dir string, args []string) (at string, err error) {
 	if sub >= 0 {
 		global, rest = args[:sub], args[sub:]
 	}
-	var named []string
+	// The rest is read from the folder git starts in, which has been judged.
+	dir = at
+	var dirs, named []string
 	for i := 0; i < len(global); i++ {
 		option, value, joined := strings.Cut(global[i], "=")
 		if !joined && TakesGlobalValue(option) && i+1 < len(global) {
@@ -121,11 +123,11 @@ func RefuseHeldLane(dir string, args []string) (at string, err error) {
 		switch {
 		case option == "-C" && !joined:
 			dir = under(dir, value)
+			dirs = append(dirs, dir)
 		case option == "--git-dir" || option == "--work-tree":
 			named = append(named, value)
 		}
 	}
-	dirs := []string{dir}
 	for _, p := range named {
 		// A launch's git directory has no .git entry above it to find.
 		if p = under(dir, p); inFence(p) && !launchedWith(p) {
