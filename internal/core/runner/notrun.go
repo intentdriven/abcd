@@ -26,8 +26,9 @@ const (
 	NotRunCap NotRun = "spending_cap"
 	// NotRunProvider: the provider was down, or throttling, when it ended.
 	NotRunProvider NotRun = "provider"
-	// NotRunNamedPath: the harness refused a path abcd itself named in the
-	// launch, and ended the session there (EndedOn).
+	// NotRunNamedPath: the harness refused the read of the brief or the write
+	// of the receipt abcd told the model to make, and ended the session there
+	// (EndedOn).
 	NotRunNamedPath NotRun = "named_path"
 )
 
@@ -99,23 +100,24 @@ func keepUsed(fl *Failure, runner string, transcript []byte) {
 // and ends no session.
 const openCodeRejected = "The user rejected permission to use this specific tool call"
 
-// openCodePathKey is the input that names the path each of opencode's file
-// tools is aimed at. Nothing else in a call is read as a path: what a tool
-// writes, a shell command and a description are the model's own words.
-var openCodePathKey = map[string]string{
-	"read": "filePath", "write": "filePath", "edit": "filePath",
-	"glob": "path", "grep": "path", "list": "path",
-}
+// openCodeTold is what each of opencode's file tools was told to do in a launch:
+// read the brief, and write the receipt. Any other tool aimed at either, the
+// folder they sit in, and whatever a shell was refused, which its command may
+// reach anywhere, are the model's own choice.
+var openCodeTold = map[string]string{"read": "brief", "write": "receipt", "edit": "receipt"}
 
-// openCodeEndedOn is which path of req's launch opencode refused and ended its
-// session on, "" for none. A rejection ends the session once the step it came
-// in is over, so only a step no other follows is read; every call refused in
-// it would have ended the session by itself, so one aimed at a path abcd named
-// is enough. A shell is asked about by the folder it is started in, so one
-// started in the folder the brief or the receipt sits in was refused that
-// folder; what its command reaches is not known, so it counts as no path.
+// openCodeEndedOn is which of the two things req's launch told the model to do
+// opencode refused and ended its session on, "brief" or "receipt", "" for
+// neither. The folder both sit in is known to be open before the run starts
+// (opencode_grant.go), so such a refusal is a rule abcd did not ask about: the
+// person's on reads or edits, or one kept for an agent of their own.
+//
+// A rejection ends the session once the step it came in is over, where it ends
+// one at all, so only a step no other follows is read. A path the session
+// reached in any other call was open to it, so a refusal there is of what the
+// model was doing, a call repeated over and over among them.
 func openCodeEndedOn(req Request, out []byte) string {
-	on := ""
+	on, reached := "", map[string]bool{}
 	for _, line := range bytes.Split(out, []byte("\n")) {
 		var ev struct {
 			Type string `json:"type"`
@@ -133,36 +135,32 @@ func openCodeEndedOn(req Request, out []byte) string {
 		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
 			continue
 		}
-		st := ev.Part.State
-		switch {
-		case ev.Type == "step_start":
+		if ev.Type == "step_start" {
 			on = ""
-		case ev.Type != "tool_use" || on != "" || st.Status != "error" || !strings.HasPrefix(st.Error, openCodeRejected):
-		case ev.Part.Tool == "bash":
-			var at string
-			if json.Unmarshal(st.Input["workdir"], &at) == nil && filepath.Clean(at) != req.Dir && req.named(at) == "folder" {
-				on = "folder"
-			}
-		default:
-			var at string
-			if json.Unmarshal(st.Input[openCodePathKey[ev.Part.Tool]], &at) == nil {
-				on = req.named(at)
-			}
 		}
+		var at string
+		if ev.Type != "tool_use" || json.Unmarshal(ev.Part.State.Input["filePath"], &at) != nil {
+			continue
+		}
+		switch path, st := req.named(at), ev.Part.State; {
+		case path == "":
+		case st.Status != "error" || !strings.HasPrefix(st.Error, openCodeRejected):
+			reached[path] = true
+		case on == "" && openCodeTold[ev.Part.Tool] == path:
+			on = path
+		}
+	}
+	if reached[on] {
+		return ""
 	}
 	return on
 }
 
 // named is which path of the launch p is, as the model spelled it: "brief",
-// "receipt", "folder" for the directory the role runs in or the one its brief
-// or receipt sits in, or "" for any other. A path is compared as written, from
-// the role's directory where it is relative, and never resolved: a link to the
-// receipt, and a spelling that climbs back through another folder, are paths
-// the model chose.
+// "receipt", or "" for any other. A path is compared as written, from the role's
+// directory where it is relative, and never resolved: a link to the receipt, and
+// a spelling that climbs back through another folder, are paths the model chose.
 func (r Request) named(p string) string {
-	if len(p) > 1 {
-		p = strings.TrimSuffix(p, "/")
-	}
 	if p == "" || filepath.Clean(p) != p {
 		return ""
 	}
@@ -174,8 +172,6 @@ func (r Request) named(p string) string {
 		return "brief"
 	case r.Receipt:
 		return "receipt"
-	case r.Dir, filepath.Dir(r.Brief), filepath.Dir(r.Receipt):
-		return "folder"
 	}
 	return ""
 }

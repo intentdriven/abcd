@@ -111,13 +111,15 @@ same pin. A copy something apart from its model refused or ended did not run
 far its model had got, and is never scored, checked, reviewed or used as a
 seed. Those reasons are a program missing or a launch abcd did not start, a
 login or key refused, a route refusing it at a spending cap, a provider down,
-and a harness that refused a path abcd itself named in that copy's launch (the
-folder it runs in or is handed its brief in, its brief, its receipt) and ended
-the session there. Such a path is read from the refused call's own path and
-compared as the model wrote it, so a sibling of the receipt, a link to it, a
-path a shell command reaches and a path in the model's text are the model's. So
-are a limit reached and a copy that changed nothing. What a copy that did not
-run had spent is kept on its record and held against the spending cap. A run
+and a harness that refused one of the two things abcd told the model to do,
+reading its brief or writing its receipt, and ended the session there. That is
+read from the refused call's own path, compared as the model wrote it, and
+counts only where no other call of the session reached it. Every other refusal
+is the model's: a folder, the one its brief sits in among them, a sibling of
+the receipt, a link to it, a path in the model's text, and any shell call,
+whatever folder it started in, since what its command reaches is the model's
+choice. So are a limit reached and a copy that changed nothing. What a copy
+that did not run had spent is kept on its record and held against the spending cap. A run
 recorded before the two were told apart is read as it was scored, since its
 records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented

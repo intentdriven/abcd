@@ -127,7 +127,9 @@ func TestARecordedSessionThatEndedOnItsReceiptSaysSo(t *testing.T) {
 }
 
 // TestOnlyARefusalOfAPathAbcdNamedIsTheLaunchs: a session ended on a path abcd
-// named only where the call the harness refused was aimed at that path itself.
+// named only where the harness refused the very thing abcd told the model to
+// do, a read of the brief or a write of the receipt, every time it was tried.
+// A folder, and whatever a shell was refused, is the model's own choice.
 func TestOnlyARefusalOfAPathAbcdNamedIsTheLaunchs(t *testing.T) {
 	const dir, hand = "/work/clone", "/work/hand"
 	req := Request{Dir: dir, Brief: hand + "/brief.md", Receipt: hand + "/receipt.json"}
@@ -138,6 +140,9 @@ func TestOnlyARefusalOfAPathAbcdNamedIsTheLaunchs(t *testing.T) {
 		}
 		return toolEvent(tool, refusedSays, input)
 	}
+	reached := func(tool, status, path string) string {
+		return strings.Replace(toolEvent(tool, "it did not match", map[string]any{"filePath": path}), `"status":"error"`, `"status":"`+status+`"`, 1)
+	}
 	for _, tc := range []struct {
 		name   string
 		events []string
@@ -146,12 +151,20 @@ func TestOnlyARefusalOfAPathAbcdNamedIsTheLaunchs(t *testing.T) {
 		{"its brief", []string{refused("read", "filePath", req.Brief)}, "brief"},
 		{"its brief, named from its folder", []string{refused("read", "filePath", "../hand/brief.md")}, "brief"},
 		{"its receipt", []string{refused("edit", "filePath", req.Receipt)}, "receipt"},
-		{"its hand-off folder", []string{refused("read", "filePath", hand+"/")}, "folder"},
-		{"its hand-off folder, searched", []string{refused("glob", "pattern", "*", "path", hand)}, "folder"},
-		{"its own folder", []string{refused("read", "filePath", dir)}, "folder"},
-		{"a shell started in its hand-off folder", []string{refused("bash", "command", "git log", "workdir", hand)}, "folder"},
 		{"its brief beside a path of the model's", []string{refused("read", "filePath", "/etc/hosts"), refused("read", "filePath", req.Brief)}, "brief"},
 
+		{"a shell started in its hand-off folder", []string{refused("bash", "command", "cat /tmp/x", "workdir", hand)}, ""},
+		{"a shell started at its brief", []string{refused("bash", "command", "cat", "workdir", req.Brief, "filePath", req.Brief)}, ""},
+		{"its hand-off folder", []string{refused("read", "filePath", hand+"/")}, ""},
+		{"its hand-off folder, searched", []string{refused("glob", "pattern", "*", "path", hand)}, ""},
+		{"its brief, searched", []string{refused("grep", "pattern", "x", "path", req.Brief)}, ""},
+		{"its own folder", []string{refused("read", "filePath", dir)}, ""},
+		{"a write of its brief, which it was told to read", []string{refused("write", "filePath", req.Brief)}, ""},
+		{"a read of its receipt, which it was told to write", []string{refused("read", "filePath", req.Receipt)}, ""},
+		{"its receipt, which it had written", []string{reached("write", "completed", req.Receipt), stepFinish, stepStart,
+			refused("write", "filePath", req.Receipt)}, ""},
+		{"its receipt, which an edit that failed had reached", []string{reached("edit", "error", req.Receipt), refused("edit", "filePath", req.Receipt)}, ""},
+		{"its receipt, reached after the refusal in one step", []string{refused("write", "filePath", req.Receipt), reached("write", "completed", req.Receipt)}, ""},
 		{"a sibling of the receipt", []string{refused("write", "filePath", hand+"/receipt.json.bak")}, ""},
 		{"a file below the folder", []string{refused("read", "filePath", hand+"/docs/receipt.json")}, ""},
 		{"the receipt reached through a link", []string{refused("write", "filePath", hand+"/link/../receipt.json")}, ""},
@@ -212,5 +225,24 @@ func TestACellKeepsWhatALaunchThatDidNotRunHadSpent(t *testing.T) {
 		if tc.used && (fl.Used.Cost == nil || fl.Used.Cost.Amount != 0.01 || fl.Used.Usage == nil || fl.Used.Usage.PromptTokens != 100) {
 			t.Fatalf("%s: used %+v, want its step's 0.01 and 100 prompt tokens", tc.mode, fl.Used)
 		}
+	}
+}
+
+// TestACellThatEndsOnARefusedShellIsTheModelsFailure: a session whose last step
+// is a shell call the model aimed at the folder its receipt sits in, refused,
+// with no receipt written, is the model's failure: what a shell reaches is the
+// model's choice, so it cannot be a way out of being scored.
+func TestACellThatEndsOnARefusedShellIsTheModelsFailure(t *testing.T) {
+	f := newFake(t, "refused-shell", OpenCode)
+	c, _ := cellMachine(t)
+	h := newHarness(t, c, false)
+	h.d.Cell = true
+	if err := routeCell(c, "implementer", OpenCode, "openrouter/vendor/model"); err != nil {
+		t.Fatal(err)
+	}
+	h.d.Validate = func(_ string, req Request, _ Answer) error { _, err := os.Stat(req.Receipt); return err }
+	out, err := h.d.Dispatch(context.Background(), f.request("implementer"))
+	if err != nil || out.Failure == nil || out.Failure.Reason != ReasonInvalid || out.Failure.NotRun() != "" {
+		t.Fatalf("the cell came out %v %+v; want its model's failure", err, out.Failure)
 	}
 }

@@ -286,8 +286,9 @@ type Failure struct {
 	// Unstarted says the failure came before the role's harness was started,
 	// so no model was called.
 	Unstarted bool
-	// EndedOn is which path abcd named in the launch the harness refused and
-	// ended its session on: "brief", "receipt" or "folder"; "" for none.
+	// EndedOn is which of the two things abcd told the model to do the harness
+	// refused and ended its session on, "brief" (reading it) or "receipt"
+	// (writing it); "" for neither.
 	EndedOn string
 	// Used is what a model-matrix cell's launch had spent when it ended for a
 	// reason that is not its model's (NotRun); nil for every other failure,

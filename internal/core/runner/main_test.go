@@ -415,6 +415,14 @@ func fakeHarness(mode string) int {
 		return 0
 	case "tell", "tell-fail", "tell-refused", "tell-escaped", "tell-answer-escaped":
 		return fakeTell(mode, name, promptField(prompt, "Receipt: "))
+	case "refused-shell":
+		// opencode 1.18.31's events for a shell call it refused and ended on.
+		call, _ := json.Marshal(map[string]any{"type": "tool_use", "sessionID": "ses_fake1", "part": map[string]any{"type": "tool", "tool": "bash",
+			"state": map[string]any{"status": "error", "error": "The user rejected permission to use this specific tool call.",
+				"input": map[string]any{"command": "cat /tmp/x", "workdir": filepath.Dir(promptField(prompt, "Receipt: "))}}}})
+		fmt.Printf("%s\n%s\n%s\n", `{"type":"step_start","sessionID":"ses_fake1","part":{"type":"step-start"}}`, call,
+			`{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish","reason":"tool-calls"}}`)
+		return 0
 	case "ok", "noreceipt":
 		if mode == "ok" {
 			if rec := promptField(prompt, "Receipt: "); rec != "" {

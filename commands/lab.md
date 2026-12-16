@@ -343,11 +343,12 @@ runner, and a provider down before the copy began is tried again on the same
 pin. A copy whose launch something apart from its model refused or ended did
 not run: its `status` is `not_started`, whatever its model had done, with the
 `reason` (its program missing, its login or key refused, its route refusing it
-at a spending cap, its provider down, or its harness ending the session on the
-folder, brief or receipt abcd itself named in its launch). It is never scored
+at a spending cap, its provider down, or its harness refusing the read of its
+brief or the write of its receipt that abcd asked for, and ending the session
+there). It is never scored
 and is not launched again, and what it had spent still counts against the cap.
-A copy that reached its time limit, changed nothing, or ended on a refused path
-its model chose is its cell's failure.
+A copy that reached its time limit, changed nothing, or ended on any other
+refusal, every refused shell call among them, is its cell's failure.
 `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
 `refused` when the secret scan, run again first, refuses its clone; a copy left
 `awaiting_runner` names why, as when the spending cap's remainder does not cover
