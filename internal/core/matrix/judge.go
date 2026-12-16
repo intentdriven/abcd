@@ -520,6 +520,9 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 		if _, err := l.configure(j.pin); err != nil {
 			return out, err
 		}
+		if err := l.askReady(ctx, j.pin); err != nil {
+			return out, err
+		}
 		spec, err := l.serverFor(j.pin)
 		if err != nil {
 			return out, fmt.Errorf("cell %s's local server cannot be read: %w", j.pin.Cell, err)

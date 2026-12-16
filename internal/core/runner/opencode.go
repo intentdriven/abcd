@@ -78,7 +78,10 @@ type OpenCodeCLI struct {
 	localPin  *oracle.LocalPin
 	localBase string
 	probe     func(context.Context) (*oracle.LocalServed, error)
-	launch    launcher
+	// key is the one key a model-matrix cell's run is handed (cellkey.go), nil
+	// for none and for every launch outside a cell.
+	key    *handedKey
+	launch launcher
 }
 
 // newOpenCode returns the opencode runner asking for model, a
@@ -159,7 +162,16 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		// Only a pinned run records its configuration and opencode's version.
 		version = o.version(ctx, bin, seal, req.Dir)
 	}
-	res, err := o.launch.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
+	run := o.launch
+	if o.key != nil {
+		// The file is as the run will read it, so opencode is asked now where
+		// the key would go, and the run alone is started with it.
+		if err := o.keyAddress(ctx, bin, seal, req.Dir); err != nil {
+			return Answer{}, nil, err
+		}
+		run.carry = o.key.carry
+	}
+	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
 	transcript := res.transcript()
 	if err != nil {
 		var fl *Failure

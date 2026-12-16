@@ -21,8 +21,9 @@
 //
 // The package never prints. It starts processes only through Dispatch and the
 // adapters' Run, and never logs a harness in: a harness's credential is its
-// own, read from its own environment or configuration, and abcd never puts one
-// on a command line, in an error or in a receipt.
+// own, read from its own environment or configuration, save a model-matrix
+// cell's, which is handed the one key its route names (cellenv.go), and abcd
+// never puts one on a command line, in an error or in a receipt.
 package runner
 
 import (

@@ -28,8 +28,8 @@ package runner
 // and this adds no sandbox.
 //
 // Under --bare the harness reads its Anthropic credential from its own
-// environment or its own settings only; abcd passes the environment through
-// and never names a key.
+// environment or its own settings only. Outside a model-matrix cell abcd names
+// it no key; in one it is handed its route's own (cellkey.go).
 
 import (
 	"bytes"
