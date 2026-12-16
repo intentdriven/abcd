@@ -118,12 +118,15 @@ func connectedProviderAnswers(t *testing.T, home string) {
 	const model = "typesafe/jev-1.13"
 
 	// The setup, at a terminal, with no use chosen: its end screen prints the
-	// command that gives the provider its uses.
+	// command that gives the provider its uses. atTerminal's uses step
+	// answers none.
 	atTerminal(t, connectKey, nil)
-	fakeConnectSeams(t, nil)
 	stdout, stderr, err, _ := runConnect(t, "", append([]string{"remote", "--base-url", p.srv.URL + "/api/v1", "--model", model}, keyArgs...)...)
 	if err != nil {
 		t.Fatalf("ahoy connect: %v\n%s", err, stderr)
+	}
+	if strings.Contains(stdout+stderr, connectKey) {
+		t.Fatal("the key reached the setup's output")
 	}
 	if n, auth, asked := p.seen("verify"); n != 1 || auth != wantAuth || asked != model {
 		t.Fatalf("the verification: %d call(s), the key sent as set up %t, model %q", n, auth == wantAuth, asked)
@@ -145,8 +148,11 @@ func connectedProviderAnswers(t *testing.T, home string) {
 		t.Fatalf("the end screen does not print the command that sets %s:\n%s", example, stdout)
 	}
 	use := []string{"remote", "--use", "readings,drain"}
-	if _, stderr, err, _ = runConnect(t, "", use...); err != nil {
+	if stdout, stderr, err, _ = runConnect(t, "", use...); err != nil {
 		t.Fatalf("ahoy connect %s: %v\n%s", strings.Join(use, " "), err, stderr)
+	}
+	if strings.Contains(stdout+stderr, connectKey) {
+		t.Fatal("the key reached the uses step's output")
 	}
 
 	// readings: the parked run is sent to the provider and its answer ingested.
@@ -167,6 +173,9 @@ func connectedProviderAnswers(t *testing.T, home string) {
 	if err := json.Unmarshal([]byte(stdout), &ingested); err != nil || ingested.RunID != runID || len(ingested.Records) != 1 ||
 		ingested.Route.ConnectionUsed != "remote" {
 		t.Fatalf("the reading's answer was not ingested from remote: %v\n%s", err, stdout)
+	}
+	if strings.Contains(stdout+stderr, connectKey) {
+		t.Fatal("the key reached the reading's output")
 	}
 
 	// drain: the move asks the provider the drain's judgement and takes its
