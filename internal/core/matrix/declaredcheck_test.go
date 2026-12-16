@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -388,6 +389,63 @@ func TestASettingChangedInsideACopyIsNotTheOneRun(t *testing.T) {
 	})
 	if tr.Status != StatusFailed || tr.Score == nil || tr.Score.Passed != 0 {
 		t.Errorf("a copy that named its own check is %s (%s); want it failed by the frozen one", tr.Status, tr.Reason)
+	}
+}
+
+// The check is held to the declaration the launch began with: one stored anew
+// while a copy is made, with the run's record rewritten to name it or not, gives
+// no copy a score, whether the copy changed anything or not, and runs nothing.
+func TestARunWhoseDeclarationChangedScoresNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		record bool
+		edit   func(string)
+	}{
+		"the declaration alone":              {false, func(c string) { putFile(t, c, "made.txt", "made\n") }},
+		"the declaration and the record":     {true, func(c string) { putFile(t, c, "made.txt", "made\n") }},
+		"a copy that changed nothing itself": {true, func(string) {}},
+	} {
+		r, home, m, rec, _ := checkedLab(t, checkedFiles("/bin/sh", "scripts/check.sh"), "/bin/sh", "scripts/check.sh")
+		h := handOffNow(t, r, m, rec, orCheap(1))
+		tc.edit(h.Clone)
+		f := &fakeCell{answer: madeReceipt, transcript: inClone(h.Clone)}
+		_, err := launchOne(t, testLauncher(r, home, m, func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
+			restate(t, runDir(home, m, rec.RunID), `"scripts/check.sh"`, `"scripts/other.sh"`, tc.record)
+			return f.dispatch(ctx, req, check)
+		}), rec, orCheap(1))
+		if err == nil || !strings.Contains(err.Error(), "declaration") || !strings.Contains(err.Error(), "said yes to") {
+			t.Errorf("%s: the launch ended with %v; want it to say the declaration changed", name, err)
+		}
+		if tr, err := os.ReadFile(filepath.Join(runDir(home, m, rec.RunID), "trials", "feature-a", "or-cheap", "1.json")); err == nil {
+			t.Errorf("%s: the copy is scored: %s", name, tr)
+		}
+		if out := outputOf(home, m, rec, orCheap(1)); out != "" {
+			t.Errorf("%s: the check ran: %s", name, out)
+		}
+	}
+}
+
+// restate rewrites the declaration stored in the run's folder dir, was made is,
+// and, with record, the run's record to name it.
+func restate(t *testing.T, dir, was, is string, record bool) {
+	t.Helper()
+	rewrite := func(name, was, is string) (string, string) {
+		p := filepath.Join(dir, name)
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := strings.ReplaceAll(string(raw), was, is)
+		if next == string(raw) {
+			t.Fatalf("%s does not hold %s", name, was)
+		}
+		if err := os.WriteFile(p, []byte(next), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return contentOf(name, raw).SHA256, contentOf(name, []byte(next)).SHA256
+	}
+	old, now := rewrite("declaration.json", was, is)
+	if record {
+		rewrite("run.json", old, now)
 	}
 }
 

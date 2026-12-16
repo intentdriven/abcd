@@ -210,6 +210,50 @@ func TestASetOfAnswersIsRecordedAndLaunchedInOneAct(t *testing.T) {
 	}
 }
 
+// What was said yes to is what is launched: a run whose stored declaration, and
+// the record naming it, are rewritten once it is recorded launches nothing.
+func TestARunRewrittenAfterTheYesIsNotLaunched(t *testing.T) {
+	r, h := machine(t)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","false"]}}`)
+	r.Commit("a check")
+	standInRunner(t)
+	a := chosen()
+	a.Work, a.Tries = a.Work[:1], 1
+	p, err := Prepare(context.Background(), h, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, res, err := p.Start(context.Background(), p.Plan.Digest, func(matrix.RunRecord) {
+		dir := runDirs(t, h)[0]
+		digest := func(raw []byte) string {
+			sum := sha256.Sum256(raw)
+			return hex.EncodeToString(sum[:])
+		}
+		decl, err := os.ReadFile(filepath.Join(dir, "declaration.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Of one length, so the record's count of its bytes still holds.
+		other := []byte(strings.Replace(string(decl), `"false"`, `"true "`, 1))
+		rec, err := os.ReadFile(filepath.Join(dir, "run.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		renamed := strings.Replace(string(rec), digest(decl), digest(other), 1)
+		if string(other) == string(decl) || len(other) != len(decl) || renamed == string(rec) {
+			t.Fatal("the run's records were not rewritten")
+		}
+		for name, data := range map[string]string{"declaration.json": string(other), "run.json": renamed} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "said yes to") || len(res.Copies) != 0 {
+		t.Errorf("the rewritten run ended with %+v, %v; want nothing launched and the change named", res.Copies, err)
+	}
+}
+
 // Answers with no reviewer make an experiment that asks for no review: the
 // plan has no reviewing model, its cost is the builders' alone, and its run
 // ends with every try made and checked.

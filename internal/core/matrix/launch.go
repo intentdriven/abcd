@@ -76,6 +76,7 @@ package matrix
 // runner with no network, and the report says so among its limitations.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -214,6 +215,10 @@ type copyLauncher struct {
 	repoRoot, home, labID string
 	// driver is who launches: byHand, or the experiment whose lab it is.
 	driver string
+	// consented is the run's record as the person's yes wrote it, which the one
+	// the lab stores is held to; nil where the launch was not handed it, as a
+	// launch by hand, a command of its own, is not.
+	consented *RunRecord
 	// configure is cell pin's dispatch for one copy; it refuses a cell that
 	// cannot run here as its run recorded it. It is called once for each cell
 	// before anything is launched, and once for each copy.
@@ -250,12 +255,13 @@ type copyLauncher struct {
 // It is a person's launch, made by hand: a run in an experiment's own lab is
 // refused, and LaunchExperiment launches that one.
 func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *TrialKey) (LaunchResult, error) {
-	return launchCopies(ctx, repoRoot, home, labID, byHand, run, only)
+	return launchCopies(ctx, repoRoot, home, labID, byHand, run, nil, only)
 }
 
-// launchCopies is LaunchCopies for driver, who must be the lab's own.
-func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey) (LaunchResult, error) {
-	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, server: personsServer(repoRoot, home),
+// launchCopies is LaunchCopies for driver, who must be the lab's own, of the run
+// consented where that is given.
+func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, only *TrialKey) (LaunchResult, error) {
+	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, consented: consented, server: personsServer(repoRoot, home),
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
@@ -268,6 +274,22 @@ func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string
 			return dispatchOn(cfg), nil
 		}
 	})
+}
+
+// readRun is readRun, refusing a run whose stored record is not l.consented.
+func (l *copyLauncher) readRun(proc stateReader, run string) (RunRecord, Declaration, error) {
+	rec, d, err := readRun(proc, run)
+	if err != nil || l.consented == nil {
+		return rec, d, err
+	}
+	stored, err := encodeRun(rec)
+	if err != nil {
+		return RunRecord{}, Declaration{}, err
+	}
+	if want, err := encodeRun(*l.consented); err != nil || !bytes.Equal(stored, want) {
+		return RunRecord{}, Declaration{}, fmt.Errorf("the run %s: %w", run, errDeclarationChanged)
+	}
+	return rec, d, nil
 }
 
 // cellReady asks what pin's dispatch, configured by cell, would refuse as the
@@ -797,7 +819,7 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 		return fail(err)
 	}
 	defer proc.Close()
-	rec, d, err := readRun(proc, run)
+	rec, d, err := l.readRun(proc, run)
 	if err != nil {
 		return fail(err)
 	}
@@ -979,7 +1001,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 			return lc, spent, true, err
 		}
 		store := cloneStore(l.home, rec.RootSHA)
-		scored, err := scoreByAbcd(ctx, l.repoRoot, l.labID, store, *p.checks, cloneDir(store, rec.RunID, p.alias), t)
+		scored, err := scoreByAbcd(ctx, l.repoRoot, l.labID, store, rec.Declaration, *p.checks, cloneDir(store, rec.RunID, p.alias), t)
 		if err != nil {
 			if errors.Is(err, ErrWrittenInPart) {
 				lc.Status, lc.Reason = scored.Status, scored.Reason
@@ -1300,6 +1322,9 @@ func (l *copyLauncher) finish(rec RunRecord, p launchPick, t TrialRecord, back l
 		t = c.apply(t)
 	}
 	if t.Status == "" && declared != nil {
+		if err := declarationStands(l.repoRoot, l.labID, rec.RunID, rec.Declaration); err != nil {
+			return t, false, err
+		}
 		t = scoreUnchanged(l.repoRoot, cloneDir(store, rec.RunID, p.alias), t)
 	}
 	if t.Status == "" {

@@ -962,12 +962,16 @@ func digestForChecks(clone string, by ScoreCheck, t TrialRecord) (TrialRecord, e
 // one t names (digestForChecks), and writes t as its trial with abcd's outcome: passed or failed by the test
 // command's exit status, or unexamined where abcd did not see the run end.
 // What the check printed is kept beside the trial once it is written. It
-// refuses a copy not awaiting its score, and a run that returns an error (a
-// stop, a command that could not start) writes nothing: the copy keeps
-// waiting, to be handed back again.
-func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, checks copyChecks, clone string, t TrialRecord) (TrialRecord, error) {
+// refuses a copy not awaiting its score and a run whose stored declaration is no
+// longer consented, the one its checks were read from (declarationStands), and a
+// run that returns an error (a stop, a command that could not start) writes
+// nothing: the copy keeps waiting, to be handed back again.
+func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, consented ContentRef, checks copyChecks, clone string, t TrialRecord) (TrialRecord, error) {
 	if t.Status != "" || t.TreeDigest == "" || !t.abcdScores() || t.CheckUsed() != checks.by {
 		return TrialRecord{}, fmt.Errorf("copy %s is not one whose %s abcd runs now", t.Key, checks.by.called())
+	}
+	if err := declarationStands(repoRoot, labID, t.Run, consented); err != nil {
+		return TrialRecord{}, fmt.Errorf("copy %s is not scored: %w", t.Key, err)
 	}
 	out, err := runHiddenTests(ctx, hiddenRunInputs{RepoRoot: repoRoot, Store: store, Run: t.Run, Task: t.Key.Task, Tests: checks.tests,
 		Clone: clone, TreeDigest: t.TreeDigest, Command: checks.command, Declared: checks.by == ScoredByDeclaredCheck, Deadline: hiddenRunDeadline})
@@ -984,6 +988,25 @@ func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, checks copy
 		}
 	}
 	return t, nil
+}
+
+// errDeclarationChanged is a run whose stored records no longer hold what the
+// person consented to.
+var errDeclarationChanged = errors.New("the run's stored declaration is no longer the one the person said yes to, so nothing more is run or scored by it; start a new run")
+
+// declarationStands refuses run where the declaration its lab stores is not
+// consented, the one the person said yes to: a copy's code runs as the account
+// that owns the lab, so what is stored may change while the run is at work.
+func declarationStands(repoRoot, labID, run string, consented ContentRef) error {
+	proc, err := lab.OpenProcedure(repoRoot, labID)
+	if err != nil {
+		return err
+	}
+	defer proc.Close()
+	if decl, err := proc.ReadState(run + "/declaration.json"); err != nil || contentOf("declaration.json", decl) != consented {
+		return errDeclarationChanged
+	}
+	return nil
 }
 
 // keepCheckOutput keeps what a copy's check printed at rel, passed through the
