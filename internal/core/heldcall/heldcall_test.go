@@ -569,17 +569,42 @@ func TestHeldStaleReadWidensToTheStartOfTheHeldTurn(t *testing.T) {
 func TestHeldStaleReadStopsWhenTheTurnStartIsProven(t *testing.T) {
 	at := now.Add(-25 * time.Hour)
 	far := `{"type":"assistant","tool_use":"` + strings.Repeat("y", 100<<10)
-	dir := staleSession(t, map[string][]string{"agent-p.jsonl": {
+	dir := staleSession(t, map[string][]string{"agent-p.jsonl": append([]string{
 		far,
-		result("toolu_far", at.Add(time.Second)),
-		turnID("msg_1", at.Add(2*time.Second), use("toolu_b", "Bash", map[string]any{"command": "make preflight"})),
-	}})
+		turnID("msg_l", at, use("toolu_l", "Bash", map[string]any{"command": "true"})),
+		result("toolu_l", at),
+	}, heldTurnM(at)...)})
 	r := scan(t, dir)
-	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_b" {
-		t.Fatalf("holds %+v", r.Holds)
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_a" {
+		t.Fatalf("want the held shell call named alone, got %+v", r.Holds)
 	}
 	if r.MalformedLines != 0 {
-		t.Fatalf("the read widened past a proven turn start: %d malformed", r.MalformedLines)
+		t.Fatalf("the read widened past turn L, a proven turn start: %d malformed", r.MalformedLines)
+	}
+}
+
+// heldTurnM is one turn as the host writes it: an untracked Read, a held
+// shell call, an 80 KiB queued Write, the Read's result written while the
+// turn's later calls still are, then a server call.
+func heldTurnM(at time.Time) []string {
+	return []string{
+		turnID("msg_m", at, use("toolu_x", "Read", map[string]any{"file_path": "/w/a.go"})),
+		turnID("msg_m", at, use("toolu_a", "Bash", map[string]any{"command": "make preflight"})),
+		turnID("msg_m", at, use("toolu_bw", "Write", map[string]any{"file_path": "/w/big.txt", "content": strings.Repeat("x", 80<<10)})),
+		result("toolu_x", at),
+		turnID("msg_m", at, use("toolu_c", "mcp__x__y", map[string]any{})),
+	}
+}
+
+// A sibling's result is written between a turn's own calls, so a result line
+// in the read does not prove the turn began inside it: a day-old read whose
+// tail starts inside the turn's long Write widens past that result and names
+// the held shell call.
+func TestHeldStaleReadIsNotSettledByAResultInsideTheTurn(t *testing.T) {
+	dir := staleSession(t, map[string][]string{"agent-m.jsonl": heldTurnM(now.Add(-25 * time.Hour))})
+	r := scan(t, dir)
+	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_a" {
+		t.Fatalf("want the held shell call named alone, got %+v", r.Holds)
 	}
 }
 
@@ -623,7 +648,8 @@ func TestHeldCallKeySplitAcrossTwoChunksIsFound(t *testing.T) {
 
 // The reading is linear in the calls it holds open: many open one-call
 // turns, and results for other calls between them, cost a bounded number of
-// steps per call.
+// comparisons of a call against a result or another call, counted where a
+// quadratic reading would spend them.
 func TestHeldReadingIsLinearInOpenCalls(t *testing.T) {
 	const n = 3000
 	var b strings.Builder
@@ -633,6 +659,9 @@ func TestHeldReadingIsLinearInOpenCalls(t *testing.T) {
 		b.WriteString(result(fmt.Sprintf("toolu_other_%d", i), now.Add(-time.Hour)))
 		b.WriteByte('\n')
 	}
+	comparisons := 0
+	compareHook = func() { comparisons++ }
+	t.Cleanup(func() { compareHook = nil })
 	res, err := pending(strings.NewReader(b.String()))
 	if err != nil {
 		t.Fatal(err)
@@ -640,7 +669,7 @@ func TestHeldReadingIsLinearInOpenCalls(t *testing.T) {
 	if len(res.calls) != n {
 		t.Fatalf("calls %d, want %d", len(res.calls), n)
 	}
-	if res.steps > 4*n {
-		t.Fatalf("%d steps for %d open calls, over %d", res.steps, n, 4*n)
+	if comparisons > 4*n {
+		t.Fatalf("%d comparisons for %d open calls and %d results, over %d", comparisons, n, n, 4*n)
 	}
 }

@@ -22,9 +22,12 @@
 // The reading is bounded: a transcript is read from the complete lines of its
 // last MaxBytes only, since the sub-agent writes nothing while it waits. One
 // not written to in the last day, which is what a transcript held that long
-// looks like, is read from its last StaleTailBytes, widened back until the read
-// holds a call (a held Write's line carries its whole content, and can be
-// longer than the tail) and never past MaxBytes. A line that does not decode
+// looks like, is read from its last StaleTailBytes, doubled back until the
+// read is settled, holding the start of the turn of its first unanswered call
+// (a held Write's line carries its whole content, and can be longer than the
+// tail), and never past MaxBytes. Each widening scans and parses its window
+// again, so a stale transcript that never settles costs about four times
+// MaxBytes of reading in all. A line that does not decode
 // is passed over; at most MaxHolds holds are listed, the rest counted; and no
 // link is followed, neither the subagents directory nor a transcript in it.
 // The directory listing itself is not bounded: a session holds one transcript
@@ -62,9 +65,11 @@ const (
 	DefaultAfter = 12 * time.Minute
 	// FreshWithin is how recently a transcript must have been written to for
 	// it to be read up to MaxBytes. An older one is read from its last
-	// StaleTailBytes, widened back until the read holds a call: a sub-agent
-	// held on a person writes nothing, so its transcript ages while the hold
-	// lasts, and the hold is in its last calls.
+	// StaleTailBytes, doubled back until the read holds the start of the turn
+	// of its first unanswered call, never past MaxBytes, and about four times
+	// MaxBytes read in all when it never does: a sub-agent held on a person
+	// writes nothing, so its transcript ages while the hold lasts, and the hold
+	// is in its last turn.
 	FreshWithin = 24 * time.Hour
 	// StaleTailBytes is how much of a transcript older than FreshWithin is
 	// read first.
@@ -269,9 +274,6 @@ type pendingCall struct {
 	// results is how many timed result lines came before the call, so the
 	// ones after it are those its start moves to.
 	results int
-	// proven says a result line or a line of another turn came before the
-	// call in the read, so its turn begins inside the read.
-	proven bool
 }
 
 // readFile opens name inside root, held to the file lstat saw, and reads the
@@ -396,15 +398,13 @@ type reading struct {
 	answered  map[string]bool
 	lines     int
 	malformed int
-	steps     int // work done past one pass over the lines, for the bound test
 	// resultTimes holds the time of each timed line carrying a result, in
 	// file order; a call starts no earlier than the last one after it.
 	resultTimes []time.Time
-	// sawUse, sawResult, firstTurn and mixedTurns say what the lines read so
-	// far were, for proving where a call's turn begins.
-	sawUse, sawResult bool
-	firstTurn         string
-	mixedTurns        bool
+	// sawUse says the read held a call; firstTurn is the turn of its first
+	// assistant line, the one turn that may have begun before the read.
+	sawUse    bool
+	firstTurn string
 }
 
 // pendingResult is what pending read: the calls held so far, the lines
@@ -413,16 +413,28 @@ type pendingResult struct {
 	calls     []pendingCall
 	malformed int
 	settled   bool
-	steps     int
+}
+
+// compareHook, nil but in a test, is called at each comparison of a call
+// against a result or another call, so a test can bound that work by count
+// rather than by time.
+var compareHook func()
+
+func compared() {
+	if compareHook != nil {
+		compareHook()
+	}
 }
 
 // pending reads a transcript's lines and returns the tracked calls still
 // without a result that have begun, in the order they were made: a tracked
 // call queued behind an earlier call of its turn still open has not. The
-// read is settled when its first call with no result provably begins its
-// turn inside it, a result line or a line of another turn coming before that
-// call, or when every call it holds is answered; otherwise a sibling the call
-// waits behind may sit further back.
+// read is settled when its first call with no result belongs to a turn that
+// provably begins inside it, an assistant line of another turn coming before
+// that turn's first line, or when every call it holds is answered; otherwise
+// a sibling the call waits behind may sit further back. A result line proves
+// nothing on its own, since the host writes a sibling's result between a
+// turn's own calls.
 func pending(r io.Reader) (pendingResult, error) {
 	rd := reading{open: map[string]bool{}, answered: map[string]bool{}}
 	br := bufio.NewReader(r)
@@ -445,6 +457,7 @@ func pending(r io.Reader) (pendingResult, error) {
 	latest := make([]time.Time, len(rd.resultTimes)+1)
 	for k := len(rd.resultTimes) - 1; k >= 0; k-- {
 		latest[k] = rd.resultTimes[k]
+		compared()
 		if latest[k+1].After(latest[k]) {
 			latest[k] = latest[k+1]
 		}
@@ -453,24 +466,24 @@ func pending(r io.Reader) (pendingResult, error) {
 	first := true
 	turnOpen := map[string]bool{} // a turn with an earlier call still open
 	for _, c := range rd.calls {
-		rd.steps++
 		if rd.answered[c.id] {
 			continue
 		}
 		if first {
-			res.settled, first = c.proven, false
+			res.settled, first = c.turn != rd.firstTurn, false
 		}
+		compared() // against the earlier calls of its turn, as one entry
 		queued := turnOpen[c.turn]
 		turnOpen[c.turn] = true
 		if !c.tracked || queued {
 			continue
 		}
+		compared() // against the results after it, as one entry
 		if latest[c.results].After(c.started) {
 			c.started = latest[c.results]
 		}
 		res.calls = append(res.calls, c)
 	}
-	res.steps = rd.steps
 	return res, nil
 }
 
@@ -516,13 +529,11 @@ func (rd *reading) take(line []byte) bool {
 	if rec.Message.ID == "" {
 		turn = fmt.Sprintf("line:%d", rd.lines)
 	}
-	// A call on this line begins its turn inside the read when a line before
-	// it carried a result or belonged to another turn.
-	proven := rd.sawResult || rd.mixedTurns || (rd.firstTurn != "" && rd.firstTurn != turn)
-	if rd.firstTurn == "" {
+	// The first assistant turn read may have begun before the read did; any
+	// later one began inside it. A result line proves nothing: the host
+	// writes a sibling's result between a turn's own calls.
+	if rec.Type == "assistant" && rd.firstTurn == "" {
 		rd.firstTurn = turn
-	} else if rd.firstTurn != turn {
-		rd.mixedTurns = true
 	}
 	resulted := false
 	for _, raw := range items {
@@ -558,14 +569,11 @@ func (rd *reading) take(line []byte) bool {
 			subject, ok := tracked(item.Name, item.Input)
 			rd.open[item.ID] = true
 			rd.calls = append(rd.calls, pendingCall{id: item.ID, tool: item.Name, command: subject, turn: turn, tracked: ok,
-				started: at, results: len(rd.resultTimes), proven: proven})
+				started: at, results: len(rd.resultTimes)})
 		}
 	}
-	if resulted {
-		rd.sawResult = true
-		if timed {
-			rd.resultTimes = append(rd.resultTimes, at)
-		}
+	if resulted && timed {
+		rd.resultTimes = append(rd.resultTimes, at)
 	}
 	return true
 }
