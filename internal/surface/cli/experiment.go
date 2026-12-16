@@ -43,9 +43,11 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			"no more than that: it proves nothing about who typed.\n\n" +
 			"Past those it asks, one screen at a time, what to build, with which models, how\n" +
 			"many times and for how long at most. The last screen shows how many tries that\n" +
-			"is, the most time and money they take and the command that checks each one, and\n" +
-			"nothing is recorded or started until you type y there. ESC goes back to the\n" +
-			"question before, with every answer kept, and at the first one leaves, exit 0.\n" +
+			"is, the most time they take (not counting each try's check or any wait at the\n" +
+			"load gate), what they cost (an estimate: the run stops at the spending cap) and\n" +
+			"the command that checks each one, and nothing is recorded or started until you\n" +
+			"type y there. ESC goes back to the question before, with every answer kept, and\n" +
+			"at the first one leaves, exit 0.\n" +
 			"Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away\n" +
 			"on every way out of it.\n\n" +
 			"The tries then run with nothing more to type, until the last one ends. Ctrl-C\n" +

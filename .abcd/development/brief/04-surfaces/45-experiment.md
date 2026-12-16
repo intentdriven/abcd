@@ -80,7 +80,7 @@ in red above the question and loses nothing. In a narrow window a long value is
 broken under its own row and never cut, and where there is no colour or no Unicode
 the marks are plain text.
 
-The last screen shows the plan: the tries, the most time they take, the cost, the
+The last screen shows the plan: the tries, the most time they take, the cost (an estimate; the run stops at the spending cap), the
 repository's own check with the fact that it runs each try's code as the person's
 account and not in a sandbox, and that account. The lab is made, and the plan
 checked in it, before the screen is drawn, so what is shown is what starts; a plan
@@ -104,6 +104,9 @@ exit 130. Ctrl-Z does nothing from just before the first try starts until the la
 line is drawn: stopping the command would leave the runners, the hidden tests and
 the local server running with nothing watching their costs or their limits, so
 Ctrl-C is the one way to stop.
+
+The last screen's time is the tries times the longest one may run, and leaves out
+each try's check (up to 30 minutes) and any wait at the load gate.
 
 No review is asked of any try, and the last screen shows no figures: the report
 gives them.

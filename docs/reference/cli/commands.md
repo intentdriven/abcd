@@ -2741,9 +2741,11 @@ no more than that: it proves nothing about who typed.
 
 Past those it asks, one screen at a time, what to build, with which models, how
 many times and for how long at most. The last screen shows how many tries that
-is, the most time and money they take and the command that checks each one, and
-nothing is recorded or started until you type y there. ESC goes back to the
-question before, with every answer kept, and at the first one leaves, exit 0.
+is, the most time they take (not counting each try's check or any wait at the
+load gate), what they cost (an estimate: the run stops at the spending cap) and
+the command that checks each one, and nothing is recorded or started until you
+type y there. ESC goes back to the question before, with every answer kept, and
+at the first one leaves, exit 0.
 Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away
 on every way out of it.
 

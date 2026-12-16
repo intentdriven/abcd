@@ -63,8 +63,9 @@ The command refuses, with exit 2 and nothing started:
 
 Past those it asks the person, one screen at a time: what to build, which intents,
 which models build each, how many tries, and how long each may run. The last
-screen shows how many tries that comes to, the most time and money they take,
-which account they run as and the repository's own check, which runs each try's
+screen shows how many tries that comes to, the most time they take (not counting
+each try's check or any wait at the load gate), what they cost (an estimate: the
+run stops at the spending cap), which account they run as and the repository's own check, which runs each try's
 code as the person and not in a sandbox. Only `y` there starts anything. ESC
 goes back to the question before, with every answer kept, and at the first one
 leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away on
