@@ -262,19 +262,22 @@ named part of the person's environment (spc-2612160118357936 step 3): the list
 a drive's walled launch carries, proxy addresses without their credentials,
 the one key of its own route, and the runner's own switches. The key is the one
 the route's provider block names, resolved from the person's credential store.
-Where the store holds none for the route, it is the value the person's shell
-holds of the one variable that key would arrive in, and nothing else of the
-shell's (dcn-2612161057230220). `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
-`OPENROUTER_API_KEY` in a shell are their vendors' keys, so they are handed to
-no other address, and a block that names no key is handed nothing else of the
-shell's: nothing says another value is meant for it.
+Where the store holds none for the route, the shell gives one thing alone: a
+vendor's own key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
+`OPENROUTER_API_KEY`) at that vendor's own address (dcn-2612161057230220).
+Nothing says another value is meant for the block, so one that names a key the
+store lacks is refused where the shell holds the variable called after its
+provider, with the command that stores the key or a pointer to that variable,
+and one that names no key is handed none.
 
 A key is handed over only for its block's address. The claude harness calls
 Anthropic's, so its block sits there. For opencode abcd writes the block's
 address, and the package that calls it, into the file it makes for the run and
 asks opencode, without the key, what its settings for that block come to; the
-key is handed over only where both are as written. That shows no later file
-changed them, not where opencode's own code sends a key, so a block under a name
+key is handed over only where they are the block as written, member for member.
+One more, one fewer or one that differs (a header, a key, a model's own address)
+refuses the cell, naming the member and never its value. That shows no other file
+changed the block, not where opencode's own code sends a key, so a block under a name
 opencode signs in to by itself (`gitlab`, `google-vertex`,
 `google-vertex-anthropic`), or one the person is signed in to in opencode, is
 refused. Under 34 other names opencode 1.18.31 was watched by hand sending a
@@ -296,7 +299,10 @@ to give or one that would go to another address; a claude cell with no key in
 the store or the shell, which names the command that stores one; claude settings
 in the home, or an organisation's, that name a key, a token, a key helper or
 another address, which claude takes over what it is started with, and whose
-value is never said; and a variable that moves
+value is never said (an organisation's are read in its settings files, in a
+macOS device profile, and in the copy claude keeps of what the organisation's
+server last sent; what that server sends as the cell starts is not known
+before, and is not checked); and a variable that moves
 a folder the harness reads from the home (`CLAUDE_CONFIG_DIR` for claude, the
 `XDG_*_HOME` variables for opencode) or names opencode a configuration, none of
 which the list carries. A launch asks all of it of every builder cell it would

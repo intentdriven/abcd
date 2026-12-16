@@ -54,13 +54,14 @@ const cellProviders = `{"oracle":{"api":{` +
 	`"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"]},` +
 	`"pointed":{"base_url":"https://pointed.example.invalid/v1","key":"pointed","models":["m"]},` +
 	`"unset":{"base_url":"https://unset.example.invalid/v1","key":"unset","models":["m"]},` +
+	`"openai":{"base_url":"https://api.openai.com/v1","key":"openai","models":["m"]},` +
 	`"open":{"base_url":"https://open.example.invalid/v1","models":["m"]},` +
 	`"home-server":{"base_url":"http://127.0.0.1:11535/v1","key":"home-server","models":["qwen"]},` +
 	`"local":{"base_url":"http://localhost:11434/v1","models":["qwen"]}}},` +
 	`"runner":{"claude":{},"opencode":{}}}`
 
 // cellMachine is cellProviders loaded for a home holding a key for each
-// provider that names one but unset, made at run time, and the keys by name.
+// provider that names one but unset and openai, made at run time, and the keys by name.
 func cellMachine(t *testing.T) (*Config, map[string]string) {
 	t.Helper()
 	r := roots(t, cellProviders, "")
@@ -105,7 +106,6 @@ var cellRoutes = []struct{ name, runner, model, key string }{
 	{"opencode on OpenRouter", OpenCode, "openrouter/vendor/model", "OPENROUTER_API_KEY"},
 	{"opencode on claude's vendor", OpenCode, "anthropic/claude-opus", "ANTHROPIC_API_KEY"},
 	{"opencode on a key kept in a variable", OpenCode, "pointed/m", "WORK_LLM_KEY"},
-	{"opencode on a key that is not set", OpenCode, "unset/m", "UNSET_API_KEY"},
 	{"opencode on a block that names no key", OpenCode, "open/m", ""},
 	{"opencode on a local server with a key", OpenCode, "home-server/qwen", "HOME_SERVER_API_KEY"},
 	{"opencode on a local server with none", OpenCode, "local/qwen", ""},
@@ -229,8 +229,7 @@ func ranWith(t *testing.T, f fakeEnv, runner string) string {
 
 // TestACellsKeyIsItsOwnRoutes: the value a cell is handed is the one its own
 // block names in the store, over whatever the person's shell holds under that
-// name; where the store holds none it is the shell's own value of that one
-// variable, and where neither does, or the block names no key, opencode is
+// name, and where neither holds one, or the block names no key, opencode is
 // started with none.
 func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 	for _, tc := range []struct{ name, runner, model, env, want, from string }{
@@ -238,7 +237,7 @@ func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 		{"OpenRouter's from the store", OpenCode, "openrouter/vendor/model", "theirs", "OPENROUTER_API_KEY", "openrouter"},
 		{"one kept in a variable", OpenCode, "pointed/m", "theirs", "WORK_LLM_KEY", "pointed"},
 		{"a local server's from the store", OpenCode, "home-server/qwen", "theirs", "HOME_SERVER_API_KEY", "home-server"},
-		{"one the store lacks, from the shell", OpenCode, "unset/m", "theirs", "UNSET_API_KEY", ""},
+		{"a vendor's own the store lacks, from the shell", OpenCode, "openai/m", "theirs", "OPENAI_API_KEY", ""},
 		{"one no block names, held by the shell", OpenCode, "open/m", "theirs", "", ""},
 		{"one neither holds", OpenCode, "unset/m", "", "", ""},
 		{"one a local server does not need", OpenCode, "local/qwen", "theirs", "", ""},
@@ -494,6 +493,76 @@ func TestADeviceProfilesSettingsForClaudeRefuseACell(t *testing.T) {
 	}
 }
 
+// TestAProviderBlockOpencodeHoldsMoreOfIsRefused: what opencode holds for the
+// key's provider is the block abcd wrote, member for member, the key's reading
+// empty, since it is not there yet. One more, one fewer or one that differs
+// ends the dispatch as the run's error, naming the member and never its value.
+func TestAProviderBlockOpencodeHoldsMoreOfIsRefused(t *testing.T) {
+	for mode, member := range map[string]string{
+		"settings-key":           "options.apiKey",
+		"settings-headers":       "options.headers",
+		"settings-name":          "name",
+		"settings-model":         "models.another",
+		"settings-model-package": "models.vendor/model.provider",
+		"settings-fewer":         "models.vendor/model",
+		"settings-long":          "member",
+	} {
+		t.Run(mode, func(t *testing.T) {
+			f := newFake(t, mode, OpenCode)
+			t.Setenv("OPENROUTER_API_KEY", "")
+			c, keys := cellMachine(t)
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "openrouter/vendor/model")
+			cellRefused(t, f, OpenCode, out, err, keys, "openrouter", member)
+			if strings.Contains(err.Error(), "a-value-never-kept") || strings.ContainsAny(err.Error(), "\x1b\n") || len(err.Error()) > 1000 {
+				t.Errorf("the refusal carries a value, or a name as it stands: %q", err)
+			}
+		})
+	}
+}
+
+// TestAKeyABlockNamesAndTheStoreLacksIsNotTakenFromTheShell: nothing ties a
+// shell's variable to the key a block names, though it is called after the
+// block, so it is not handed over in its place: the refusal says how to store
+// that key, its value or a pointer to the variable. A vendor's own key at its
+// own address is handed over as it was.
+func TestAKeyABlockNamesAndTheStoreLacksIsNotTakenFromTheShell(t *testing.T) {
+	for _, tc := range []struct{ name, provider, base, variable, want string }{
+		{"a gateway's", "corp", "https://gateway.example.invalid/v1", "CORP_API_KEY", "refused"},
+		{"another vendor's, under its name", "groq", "https://gateway.example.invalid/v1", "GROQ_API_KEY", "refused"},
+		{"a server's on this machine", "box", "http://127.0.0.1:11434/v1", "BOX_API_KEY", "refused"},
+		{"a vendor's own at its own address", "openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "shell"},
+		{"one pointed at the variable", "corp", "https://gateway.example.invalid/v1", "CORP_API_KEY", "pointed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, "names", OpenCode)
+			shell := testsecret.Synthetic(978, 40)
+			t.Setenv(tc.variable, shell)
+			r := roots(t, `{"oracle":{"api":{"`+tc.provider+`":{"base_url":"`+tc.base+`","key":"mine","models":["m"]}}},"runner":{"opencode":{}}}`, "")
+			if tc.want == "pointed" {
+				if _, err := credential.Set(r.Home, "mine", credential.Choice{Home: credential.HomeExternal, Pointer: credential.Pointer{Env: tc.variable}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, err := Load(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, tc.provider+"/m")
+			if tc.want == "refused" {
+				cellRefused(t, f, OpenCode, out, err, map[string]string{"shell": shell}, "mine", tc.variable,
+					"`abcd ahoy credential mine`", "`abcd ahoy credential mine --home external --env "+tc.variable+"`")
+				return
+			}
+			if err != nil || out.Failure != nil {
+				t.Fatalf("the cell did not run: %v %+v", err, out.Failure)
+			}
+			if got := ranWith(t, f, OpenCode); got != tc.variable+"="+sumOf(shell) {
+				t.Errorf("the cell held %q", got)
+			}
+		})
+	}
+}
+
 // TestAKeyGoesOnlyToItsBlocksAddress: opencode is told the block's address in
 // the run's own file, and the package that calls it, and asked, without the key,
 // which its settings come to. Another address or package, or no answer it can be
@@ -716,11 +785,11 @@ func TestTheLedgerNamesTheKeyACellWasHanded(t *testing.T) {
 		{Claude, "anthropic/claude-opus", "anthropic-main"},
 		{OpenCode, "openrouter/vendor/model", "openrouter"},
 		{OpenCode, "pointed/m", "pointed"},
-		{OpenCode, "unset/m", "unset_api_key"},
+		{OpenCode, "openai/m", "openai_api_key"},
 		{OpenCode, "local/qwen", ""},
 	} {
 		f := newFake(t, "ok", Claude, OpenCode)
-		t.Setenv("UNSET_API_KEY", testsecret.Synthetic(986, 40))
+		t.Setenv("OPENAI_API_KEY", testsecret.Synthetic(986, 40))
 		c, _ := cellMachine(t)
 		if _, out, err := dispatchCell(t, f, c, "implementer", tc.runner, tc.model); err != nil || out.Failure != nil {
 			t.Fatalf("%s: the cell did not run: %v %+v", tc.model, err, out.Failure)
