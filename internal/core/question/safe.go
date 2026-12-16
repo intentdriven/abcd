@@ -26,6 +26,7 @@ func Safe(a Ask) Ask {
 			ChangeLater: termsafe.Sanitize(q.ChangeLater),
 			Typed:       termsafe.Sanitize(q.Typed),
 			Default:     termsafe.Sanitize(q.Default),
+			Choice:      q.Choice,
 		}
 		if q.Material != nil {
 			s.Material = make([]Block, len(q.Material))

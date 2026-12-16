@@ -68,19 +68,22 @@ func TestSetupQuestionDrawsAt80Columns(t *testing.T) {
 // Terminal under the question's own id.
 func TestSetupQuestionAnswersByArrowsAndByNumber(t *testing.T) {
 	pt := ptytest.Open(t, 80, 24)
+	hearReady(t, pt)
 	env := map[string]string{"TERM": "xterm", "LANG": "en_US.UTF-8"}
 	p := &drawnPrompter{
 		setupQuestions: setupQuestions{w: pt.Terminal},
 		term: ask.Terminal{In: pt.Terminal, Out: pt.Terminal, Getenv: func(k string) string { return env[k] },
 			Mode: term.Mono, Roots: layered.Roots{Home: t.TempDir()}},
 	}
-	ask1 := func(keys string) string {
+	ask1 := func(keys ...string) string {
 		t.Helper()
 		offset := len(pt.Output())
 		got := make(chan string, 1)
 		go func() { got <- p.Prompt("visibility", []string{"private", "public"}, "") }()
-		pt.WaitFor(t, offset, "3. Decide later", 20*time.Second)
-		pt.Type(t, keys)
+		pt.WaitFor(t, pt.WaitFor(t, offset, "3. Decide later", ptyWait), enterReadyMarker, ptyWait)
+		for _, k := range keys {
+			typeRead(t, pt, k) // each key typed on its own, at the question
+		}
 		select {
 		case v := <-got:
 			return v
@@ -89,8 +92,8 @@ func TestSetupQuestionAnswersByArrowsAndByNumber(t *testing.T) {
 		}
 		return ""
 	}
-	byArrows := ask1("\x1b[B\r")
-	byNumber := ask1("2\r")
+	byArrows := ask1("\x1b[B", "\r")
+	byNumber := ask1("2", "\r")
 	if byArrows != "public" || byNumber != "public" {
 		t.Fatalf("Down+Enter chose %q and 2+Enter chose %q; both should choose public", byArrows, byNumber)
 	}

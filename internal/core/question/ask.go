@@ -41,6 +41,13 @@ type Question struct {
 	// says it (Fields leaves it out), since an answer marked or put first
 	// would read as recommended.
 	Default string `json:"default,omitempty"`
+	// Choice says the answer is a plain choice, with no yes among its options
+	// that installs, replaces, removes or switches something on. A drawn list
+	// of a few options without it is read as an approval: letters do not
+	// answer it, and it takes one key at a time (package ask). A caller names
+	// a plain choice; one that says nothing has an approval. It is how the
+	// question is read, no part of what is asked, so no record carries it.
+	Choice bool `json:"-"`
 }
 
 // TypedTextPrefix opens the line of the question text that says what the

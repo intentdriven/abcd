@@ -32,9 +32,10 @@ func writtenLines(out string) []string {
 func TestRedrawNeverWritesAWrappingLine(t *testing.T) {
 	long := strings.Repeat("w", 120)
 	a := question.Ask{Questions: []question.Question{{
-		ID:   "model",
-		Chip: "Setup Q4",
-		Ask:  "Which model should abcd use?",
+		ID:     "model",
+		Chip:   "Setup Q4",
+		Ask:    "Which model should abcd use?",
+		Choice: true,
 		Options: []question.Option{
 			{Value: "long", Label: long, Meaning: "A label that is one long word."},
 			{Value: "short", Label: "Short", Meaning: "A short label."},

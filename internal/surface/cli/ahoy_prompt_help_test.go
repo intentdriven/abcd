@@ -1,13 +1,13 @@
 package cli
 
 import (
-	"bufio"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/question"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 )
 
 // TestAhoyInstallRendersCoreHelpAboveEachValueQuestion is iss-163 at the front
@@ -75,7 +75,7 @@ func TestAhoyInstallRendersCoreHelpAboveEachValueQuestion(t *testing.T) {
 // inventing help: a key core has no help for is asked as the bare question.
 func TestStdinPrompterRendersNoHelpForAnUnknownKey(t *testing.T) {
 	var buf strings.Builder
-	p := &stdinPrompter{r: bufio.NewReader(strings.NewReader("x\n")), w: &buf}
+	p := &stdinPrompter{r: ask.NewLines(strings.NewReader("x\n")), w: &buf}
 	if got := p.Prompt("no_such_question", []string{"x", "y"}, "x"); got != "x" {
 		t.Fatalf("answer = %q", got)
 	}
@@ -98,7 +98,7 @@ func TestStdinPrompterSaysWhereAFlaglessAnswerIsChangedLater(t *testing.T) {
 		t.Fatalf("artefact_kind: flag %q, change later %q; want no flag and where the answer is changed", h.Flag, h.ChangeLater)
 	}
 	var buf strings.Builder
-	p := &stdinPrompter{r: bufio.NewReader(strings.NewReader("plugin\n")), w: &buf}
+	p := &stdinPrompter{r: ask.NewLines(strings.NewReader("plugin\n")), w: &buf}
 	if got := p.Prompt("artefact_kind", []string{"plugin", "binary", "application"}, "application"); got != "plugin" {
 		t.Fatalf("answer = %q", got)
 	}

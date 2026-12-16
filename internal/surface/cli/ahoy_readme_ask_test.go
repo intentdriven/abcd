@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -34,7 +33,7 @@ func readmeLicenceHelp(t *testing.T) ahoy.PromptHelp {
 func TestStdinPrompterRendersAReadmePartsNowAndExample(t *testing.T) {
 	h := readmeLicenceHelp(t)
 	var buf strings.Builder
-	p := &stdinPrompter{r: bufio.NewReader(strings.NewReader("off\n")), w: &buf}
+	p := &stdinPrompter{r: ask.NewLines(strings.NewReader("off\n")), w: &buf}
 	if got := p.PromptHelped(h, []string{"on", "off", "later"}, "on"); got != "off" {
 		t.Fatalf("answer = %q", got)
 	}
@@ -61,7 +60,7 @@ func TestStdinPrompterRendersAReadmePartsNowAndExample(t *testing.T) {
 
 	h.Example, h.ExampleLeft = []string{"- [Section 0](#section-0)", "  - [Sub 0](#sub-0)"}, 58
 	buf.Reset()
-	p = &stdinPrompter{r: bufio.NewReader(strings.NewReader("\n")), w: &buf}
+	p = &stdinPrompter{r: ask.NewLines(strings.NewReader("\n")), w: &buf}
 	p.PromptHelped(h, []string{"on", "off", "later"}, "on")
 	if out := buf.String(); !strings.Contains(out, "  Here it writes 60 lines, the first 2 of them:\n    - [Section 0](#section-0)\n      - [Sub 0](#sub-0)\n") ||
 		strings.Contains(out, "more") {
@@ -70,7 +69,7 @@ func TestStdinPrompterRendersAReadmePartsNowAndExample(t *testing.T) {
 
 	h.Example, h.ExampleLeft, h.ExampleNone = nil, 0, "no LICENSE file \x1b[2J at the root"
 	buf.Reset()
-	p = &stdinPrompter{r: bufio.NewReader(strings.NewReader("\n")), w: &buf}
+	p = &stdinPrompter{r: ask.NewLines(strings.NewReader("\n")), w: &buf}
 	p.PromptHelped(h, []string{"on", "off", "later"}, "on")
 	if out := buf.String(); !strings.Contains(out, "  Here it writes nothing: no LICENSE file ?[2J at the root.\n") {
 		t.Errorf("the reason it writes none is not printed, terminal-safe:\n%q", out)

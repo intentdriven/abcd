@@ -415,7 +415,11 @@ target's `.abcd/.work.local/scratch/` (create the directory via
    - `unarmed` — point git at the committed hooks, once per clone. Where no
      hooks path is set at any scope, `abcd ahoy install` run at a terminal asks
      this as its own question (the `banlist.hooks_unarmed` gap), naming
-     `core.hooksPath` and the clone's `.git/config`, sets it on a yes and reads
+     `core.hooksPath` and the clone's `.git/config`, saying that the checks come
+     from this repository and naming the hooks git would run there, now or added later: three of them, those
+     that run outside a commit or a push first, the rest and the folder's other
+     programs counted. All of them are listed on `?`, or above the question where it
+     is asked on a line. It sets it on a yes and reads
      it back; off a terminal, under `--yes` or on a no, the report lists the
      command, and the install is `partial`, never `clean`, until git runs the
      hooks:
@@ -538,7 +542,8 @@ it can, each on one line
    the drain rule, the README parts, the status line's parts, all on, and a
    tool's file that only repeats AGENTS.md, kept), and each question that
    follows; then the plan is asked again. It asks once: `proceed`, `customise` or `cancel`; a
-   bare Enter is no answer, so it asks again, and end of input cancels.
+   bare Enter is no answer, so it asks again, and end of input cancels. Drawn
+   as a list, it starts on `cancel`.
    Proceed makes every change and takes every default listed; customise asks
    each kind of change and each value in turn before anything is written;
    cancel, or deciding later, writes nothing. For a repository abcd does not
@@ -779,7 +784,17 @@ install draws each question itself on its one line with its answers' labels
 (the plan screen with its counts), answered by the arrow keys or by its number;
 `?` draws the whole question (the material, each answer with its meaning, and
 decide later last), at the plan screen after the plan in full, and asks it again, and Ctrl-C ends the run with exit 130,
-keeping the answers given before it. Every answer is recorded, with the question as it was asked and
+keeping the answers given before it. The commit-checks question shows its
+material on its one line too. A question that approves a change starts on no,
+the plan screen on cancel and the question that removes a tool's file on
+decide later, so Enter alone approves nothing; no text marks the start. At
+these questions letters do nothing but draw a note, and the answer is chosen
+with the arrow keys or by its number, which moves the highlight to it; `?` explains, a number typed or
+not. Each
+question is answered only by what is typed once it is on screen: keys typed
+before it are dropped, and several keys that arrive together, as a paste's do,
+answer none of these, with a note saying they were not used. Where an answer is typed on a line, the end of input is
+a no, and a piped stream still answers one line a question. Every answer is recorded, with the question as it was asked and
 where it was answered, in `.abcd/.work.local/interviews/setup-<stamp>.json`,
 and the answers that change the machine (the status line, the machine's
 routing table) in `~/.abcd.noindex/interviews/`; a run that ends aborted or
@@ -1936,8 +1951,10 @@ location, where the key lives, the variable, the key and the model; a new
 key home asks again for the variable and the key; a new name asks again for
 the key; a new address, project or location asks again for the key and
 for the model. Keys typed ahead are dropped as
-each question appears, and ENTER is ignored for its first 300 ms, so a burst
-of ENTERs answers one question, not several.
+each question appears, and ENTER is ignored for its first 300 ms (at a
+question of a few answers with none to type, every key but ESC and Ctrl-C is),
+so a burst of ENTERs answers one question, not several; a note says when a key
+was not used.
 
 With no `--model`, the command lists the service's models with the key it
 holds (the pasted key, the value the `external` pointer names, or none for

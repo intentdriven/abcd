@@ -8,7 +8,6 @@ package cli
 // this front door's.
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
@@ -175,7 +175,7 @@ func agreeing(inv copies.Inventory, target string) *updateCopies {
 func levelForUpdate(cmd interface {
 	InOrStdin() io.Reader
 	ErrOrStderr() io.Writer
-}, in *bufio.Reader, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold, back bool) *updateCopies {
+}, in *ask.Lines, tag string, yes, asJSON bool, head *updateHead, hold func() *update.Hold, back bool) *updateCopies {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil
@@ -235,10 +235,7 @@ func levelForUpdate(cmd interface {
 		if bold != "" {
 			q = strings.Replace(q, bold, st.bold(bold), 1)
 		}
-		fmt.Fprint(errw, updateMargin+q)
-		line, _ := in.ReadString('\n')
-		a := strings.ToLower(strings.TrimSpace(line))
-		ok = a == "y" || a == "yes"
+		ok = in.Confirm(errw, updateMargin+q)
 		uc.Declined = !ok
 		fmt.Fprintln(errw)
 	}

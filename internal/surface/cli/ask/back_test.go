@@ -13,7 +13,7 @@ import (
 // never leaves the list.
 func TestEscapeGoesBackOnlyWhereAllowed(t *testing.T) {
 	a := question.Ask{Questions: []question.Question{{
-		ID: "kind", Chip: "Setup", Ask: "Which service?",
+		ID: "kind", Chip: "Setup", Ask: "Which service?", Choice: true,
 		Options: []question.Option{{Value: "vertex", Label: "Gemini on Vertex AI"}, {Value: "openai", Label: "OpenAI-compatible"}},
 		Later:   question.Option{Value: "#cancel", Label: "Cancel"},
 	}}}

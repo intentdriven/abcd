@@ -119,6 +119,19 @@ func runUpdateWithCopies(t *testing.T, terminal bool, answer string, args ...str
 // userVersion, and with userOnly the host's record naming that copy alone.
 func runUpdateWithCopiesAt(t *testing.T, userVersion string, userOnly, terminal bool, answer string, args ...string) (stdout, stderr, hostArgs string) {
 	t.Helper()
+	log := updateWithCopies(t, userVersion, userOnly, terminal)
+	var out, errw bytes.Buffer
+	if code := run(append([]string{"update"}, args...), strings.NewReader(answer), &out, &errw); code != 0 {
+		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
+	}
+	b, _ := os.ReadFile(log)
+	return out.String(), errw.String(), strings.TrimSpace(string(b))
+}
+
+// updateWithCopies is runUpdateWithCopiesAt's machine; it returns the file the
+// fake host logs its arguments to.
+func updateWithCopies(t *testing.T, userVersion string, userOnly, terminal bool) string {
+	t.Helper()
 	repo := hermeticRepo(t)
 	user := copiesFixture(t, repo, userVersion, "0.18.1")
 	if userOnly {
@@ -154,12 +167,7 @@ func runUpdateWithCopiesAt(t *testing.T, userVersion string, userOnly, terminal 
 	orig := newUpdater
 	newUpdater = func() updater { return fake }
 	t.Cleanup(func() { newUpdater = orig })
-	var out, errw bytes.Buffer
-	if code := run(append([]string{"update"}, args...), strings.NewReader(answer), &out, &errw); code != 0 {
-		t.Fatalf("exit = %d; stdout %q stderr %q", code, out.String(), errw.String())
-	}
-	b, _ := os.ReadFile(log)
-	return out.String(), errw.String(), strings.TrimSpace(string(b))
+	return log
 }
 
 // TestUpdateLevelsThePluginCopiesOnAYes is the leveling criterion end to end:

@@ -442,14 +442,15 @@ gets the rows whole, so no fact the yes covers is cut there. Where key mode can 
 entered, the question is one key line under the plan (`drivescreen.LaunchKeys`,
 `ESC cancel  y start  ? plan`), read a key at a time by `driveAskKeys`: `y` starts, ESC
 or `n` cancels, `?` prints the full plan and the key line again, and any other key, keys
-that came together (a paste) and anything read within `driveTypeAhead` of the key line
-appearing do nothing. What the terminal held unread as key mode began is discarded
-(`term.FlushInput`), and the first interrupt or termination cancels, with the key line
+that came together (a paste) and any key but ESC read within 300 ms of the key line
+appearing do nothing (`ask.KeyGate`). What the terminal held unread as key mode began is discarded
+(`term.FlushInput`), a terminal that cannot discard it declines with a line saying so, and the first interrupt or termination cancels, with the key line
 gone and the terminal restored. Where key mode cannot be entered the question is typed,
 `Start? y start, anything else cancels` (`drivescreen.Question`): `?` prints the full
 plan (`drivescreen.PlanLines`), every labelled line the start used to show, the review's
 models and efforts among them, each wrapped at word breaks to the window, and asks again
-from the same reader, so an answer typed ahead is kept; `y` or `yes` starts and anything
+from the same reader (`ask.Lines`), which at a terminal drops what was typed before the
+question; `y` or `yes` starts and anything
 else is a no. A scripted yes prints the tree and asks nothing. The window is read through
 `driveWindow`, a seam the tests pin. The drive's log is opened once in a process, by
 whichever needs it first (the start once its own checks hold, a start tried again, the
