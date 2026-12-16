@@ -25,11 +25,12 @@ type host struct {
 type estimate struct {
 	// Tries is every copy a builder makes; a review is none.
 	Tries int
-	// CeilingMinutes is the longest the tries may take, not a forecast.
+	// CeilingMinutes is the longest the tries may take where each is ended at
+	// its limit, not a forecast; no launch ends one yet.
 	CeilingMinutes int
-	// Cost is the person's prices over every try and its review, nil where a
-	// model that spends has none: an unknown cost never reads as no cost.
-	Cost *matrix.Money
+	// Cost is the person's prices over every try and its review: a plan with a
+	// model that spends and has none is refused.
+	Cost matrix.Money
 }
 
 // prepared is an experiment ready to start: its lab minted and checked, and
@@ -263,7 +264,7 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 		price[chosen{matrix.RoleBuilder, m.Runner, m.Model}] = m.CostPerCopy
 	}
 	lanes := map[string]int{}
-	total, known := 0.0, true
+	total := 0.0
 	for _, c := range p.Cells {
 		copies := e.Tries
 		if c.Role == matrix.RoleBuilder {
@@ -275,17 +276,10 @@ func estimateOf(a answers, p matrix.Plan) estimate {
 			lanes[lane] += copies
 			e.CeilingMinutes = max(e.CeilingMinutes, lanes[lane]*a.LimitMinutes)
 		}
-		if !c.Source.Metered() {
-			continue
-		}
-		if m := price[chosen{c.Role, c.Runner, c.Model}]; m != nil {
+		if m := price[chosen{c.Role, c.Runner, c.Model}]; c.Source.Metered() && m != nil {
 			total += m.Amount * float64(copies)
-		} else {
-			known = false
 		}
 	}
-	if known {
-		e.Cost = &matrix.Money{Amount: math.Round(total*100) / 100, Unit: "usd"}
-	}
+	e.Cost = matrix.Money{Amount: math.Round(total*100) / 100, Unit: "usd"}
 	return e
 }

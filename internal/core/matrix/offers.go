@@ -9,7 +9,6 @@ package matrix
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,7 +150,7 @@ func (o offering) seat(ctx context.Context, role Role, m ModelOffer) Seat {
 		}
 		if why == "" {
 			// The probe's own cell id is no name the person gave.
-			why = strings.TrimPrefix(strings.TrimPrefix(err.Error(), "cell "+probeCell+": "), "runner: ")
+			why = strings.TrimPrefix(strings.TrimPrefix(plainly(err).Error(), "cell "+probeCell+": "), "runner: ")
 		}
 	}
 	return Seat{Reason: why}
@@ -181,9 +180,8 @@ func (o offering) ask(ctx context.Context, role Role, r string, m ModelOffer) er
 		return err
 	}
 	i := slices.IndexFunc(p.Cells, func(c PlannedCell) bool { return c.Role == role })
-	if p.Cells[i].Source.Metered() && m.CostPerCopy == nil {
-		return fmt.Errorf("it spends money, and you have set no price for one copy of it: set %s in %s, with an entry for %s",
-			CostPerCopyKey, layered.Config.MachineOrigin(), clip(m.Model))
+	if err := unpriced(d, p.Cells); err != nil {
+		return err
 	}
 	provider, _, _ := strings.Cut(m.Model, "/")
 	key := r + " " + provider

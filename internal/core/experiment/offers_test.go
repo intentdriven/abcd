@@ -77,13 +77,13 @@ func TestEachModelTheLabRefusesSaysWhy(t *testing.T) {
 		reviewer, builder string // a part of the reason, "" where it can be chosen
 	}{
 		{"anthropic/reads", "", ""},
-		{"vertex/gemini", "refused before any runner is launched", "refused before any runner is launched"},
+		{"vertex/gemini", "uses the vertex API, which no runner can call", "uses the vertex API, which no runner can call"},
 		{"anthropic/unpriced", matrix.CostPerCopyKey, matrix.CostPerCopyKey},
-		{"openrouter/vendor/model", "a judge cell", ""},
-		{"openrouter/vendor/loose", "a judge cell", "no provider pin"},
+		{"openrouter/vendor/model", "takes no model that is local, on OpenRouter or pinned", ""},
+		{"openrouter/vendor/loose", "takes no model that is local, on OpenRouter or pinned", "no provider pin"},
 		{"elsewhere/far", "base_url is another address", ""},
-		{"local/a", "a judge cell", ""},
-		{"local/loose", "a judge cell", "no pin"},
+		{"local/a", "takes no model that is local, on OpenRouter or pinned", ""},
+		{"local/loose", "takes no model that is local, on OpenRouter or pinned", "no pin"},
 	} {
 		m, ok := got[tc.model]
 		if !ok {
@@ -119,7 +119,7 @@ func TestWhatTheMachineLacksIsTheReason(t *testing.T) {
 		"a route with no key": {[]string{`"key":"anthropic"`, `"key":"never-stored"`}, "anthropic/reads", matrix.RoleReviewer, "there is none in the credential store",
 			"openrouter/vendor/model"},
 		"a reviewer the lab does not confine": {[]string{`,"claude":{}`, ""}, "anthropic/reads", matrix.RoleReviewer, "cannot be confined", "anthropic/reads"},
-		"no runner for a builder":             {[]string{`"opencode":{},`, ""}, "local/a", matrix.RoleBuilder, "claude", ""},
+		"no runner for a builder":             {[]string{`"opencode":{},`, ""}, "local/a", matrix.RoleBuilder, "the route asks claude for local/a, which the machine pins", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, h := offerMachine(t, tc.replace...)
@@ -388,24 +388,21 @@ func prepareAlone(t *testing.T, h host, role matrix.Role, m modelAnswer) error {
 // it: refused on every runner, and on the first one for the row's own reason.
 func refusedAlike(t *testing.T, h host, role matrix.Role, m matrix.ModelOffer, reason string) {
 	t.Helper()
-	prefix := map[matrix.Role]string{matrix.RoleReviewer: "reviewer-"}[role]
-	// The catalogue asks about a cell of its own, named "model".
-	want := strings.ReplaceAll(reason, "cell model ", "cell "+newCellIDs().next(prefix, m.Model)+" ")
 	for i, r := range seatOrder[role] {
 		err := prepareAlone(t, h, role, modelAnswer{Runner: r, Model: m.Model, CostPerCopy: m.CostPerCopy})
 		if err == nil {
 			t.Errorf("%s on %s as a %s is grey (%s), and prepare takes it", m.Model, r, role, reason)
-		} else if i == 0 && !strings.Contains(err.Error(), want) {
-			t.Errorf("%s as a %s is grey for %q, and prepare refuses it for %q", m.Model, role, want, err)
+		} else if i == 0 && !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s as a %s is grey for %q, and prepare refuses it for %q", m.Model, role, reason, err)
 		}
 	}
 }
 
 // What the steps offer is what prepare takes, and what prepare refuses is grey
-// with the same reason, in each role: those of the plan, those asked of a
-// block's key, and opencode's own answer about where that key would go. A
-// missing price is the steps' alone, since prepare takes a try whose cost is
-// not known and says so.
+// with the same reason, in each role: those of the plan, a missing price,
+// those asked of a block's key, and opencode's own answer about where that key
+// would go. No reason names what a person never wrote: a --route value's
+// position, the probe's cell or a decision's id.
 func TestTheStepsOfferWhatPrepareTakes(t *testing.T) {
 	_, h := offerMachine(t, `"elsewhere":{`, `"gitlab":{"base_url":"https://api.example.com/v1","key":"elsewhere","models":["own"]},
 "moved":{"base_url":"https://moved.example.com/v1","key":"elsewhere","models":["away"]},
@@ -415,8 +412,10 @@ func TestTheStepsOfferWhatPrepareTakes(t *testing.T) {
 	offered, grey := 0, 0
 	for _, m := range offersOf(t, h) {
 		for role, seat := range map[matrix.Role]matrix.Seat{matrix.RoleReviewer: m.Reviewer, matrix.RoleBuilder: m.Builder} {
-			if strings.Contains(seat.Reason, matrix.CostPerCopyKey) {
-				continue
+			for _, not := range []string{"--route", "cell model", "declared route", "adr-", "dcn-", "judge cell"} {
+				if strings.Contains(seat.Reason, not) {
+					t.Errorf("%s as a %s is grey in the lab's words (%s): %s", m.Model, role, not, seat.Reason)
+				}
 			}
 			if seat.Runner == "" {
 				grey++
@@ -433,8 +432,8 @@ func TestTheStepsOfferWhatPrepareTakes(t *testing.T) {
 			}
 		}
 	}
-	if offered != 7 || grey != 15 {
-		t.Errorf("%d seats are offered and %d grey; want 7 and 15", offered, grey)
+	if offered != 7 || grey != 17 {
+		t.Errorf("%d seats are offered and %d grey; want 7 and 17", offered, grey)
 	}
 	if l := labs(t, h.Home); len(l) != 0 {
 		t.Errorf("the labs %v are left", l)

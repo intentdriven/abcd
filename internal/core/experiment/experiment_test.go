@@ -624,8 +624,8 @@ func declared(t *testing.T, h host, a answers) matrix.Declaration {
 func TestTheDeclarationCarriesTheAnswers(t *testing.T) {
 	_, h := machine(t)
 	a := chosen()
-	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model"},
-		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low"})
+	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)},
+		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low", CostPerCopy: usd(0.15)})
 	a.Builders[0].Level = "on"
 	a.Metrics = []matrix.Metric{matrix.MetricGPUUse, matrix.MetricPowerDraw}
 	a.Tries = 2
@@ -675,7 +675,7 @@ func TestModelsOfLikeNamesKeepACellEach(t *testing.T) {
 
 // The time is a ceiling, the larger of the local builders' tries one after
 // another and the busiest remote provider's; the cost is each metered model's
-// price for its tries, and is nil, never nothing, where one has no price.
+// price for its tries, and a model that spends and has none is refused.
 func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 	_, h := machine(t)
 	est := func(a answers) estimate {
@@ -692,10 +692,10 @@ func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 	}
 	a := chosen()
 	a.Builders = localBuilders("a", "b", "c", "d")
-	if e := est(a); e.Tries != 24 || e.CeilingMinutes != 24*60 || e.Cost == nil || *e.Cost != *usd(3.60) {
+	if e := est(a); e.Tries != 24 || e.CeilingMinutes != 24*60 || e.Cost != *usd(3.60) {
 		t.Errorf("four local builders = %+v (cost %v); want 24 tries, 24 hours and the reviewer's 24 readings, 3.60 usd", e, e.Cost)
 	}
-	if e := est(chosen()); e.Tries != 12 || e.CeilingMinutes != 12*60 || e.Cost == nil || *e.Cost != *usd(2.70) {
+	if e := est(chosen()); e.Tries != 12 || e.CeilingMinutes != 12*60 || e.Cost != *usd(2.70) {
 		t.Errorf("two builders on one provider = %+v (cost %v); want 12 hours and 2.70 usd", e, e.Cost)
 	}
 	a = chosen()
@@ -704,7 +704,10 @@ func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 		t.Errorf("one local builder beside two remote ones = %+v; want the busiest provider's 12 hours", e)
 	}
 	a.Builders[1].CostPerCopy = nil
-	if e := est(a); e.Cost != nil {
-		t.Errorf("a metered builder with no price costs %v; want no figure", e.Cost)
+	if _, err := prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), matrix.CostPerCopyKey) {
+		t.Errorf("a metered builder with no price = %v; want it refused naming %s", err, matrix.CostPerCopyKey)
+	}
+	if l := labs(t, h.Home); len(l) != 0 {
+		t.Errorf("the refusal left %v", l)
 	}
 }

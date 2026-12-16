@@ -112,3 +112,20 @@ func costsPerCopy(r layered.Roots) (map[string]Money, []string, error) {
 	}
 	return prices, notes, nil
 }
+
+// unpriced refuses an experiment's cell that spends and has no price for one
+// copy, so an experiment always has a figure. The lab's own plan takes one and
+// says its cost is not estimated.
+func unpriced(d Declaration, cells []PlannedCell) error {
+	price := map[string]*Money{}
+	for _, c := range d.cells() {
+		price[c.ID] = c.CostPerCopy
+	}
+	for _, c := range cells {
+		if c.Source.Metered() && price[c.Cell] == nil {
+			return fmt.Errorf("cell %s: it spends money, and you have set no price for one copy of it: set %s in %s, with an entry for %s",
+				c.Cell, CostPerCopyKey, layered.Config.MachineOrigin(), clip(c.Model))
+		}
+	}
+	return nil
+}

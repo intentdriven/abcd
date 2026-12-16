@@ -506,8 +506,9 @@ func (d Declaration) judgesConfined() error {
 			return fmt.Errorf("cell %s: %w", c.ID, declaredRoute(c.Route, err))
 		}
 		if r := routes[0].Runner; !confinedRunners[r] {
-			return fmt.Errorf("the %s cell %s runs on the runner %s, which cannot be confined to the judge's folder: a judge cell runs only on a runner whose tool grants abcd can rely on (claude)",
-				c.role, c.ID, clip(r))
+			return plainRefusal{fmt.Errorf("the %s cell %s runs on the runner %s, which cannot be confined to the judge's folder: a judge cell runs only on a runner whose tool grants abcd can rely on (claude)",
+				c.role, c.ID, clip(r)),
+				fmt.Sprintf("cell %s: a %s runs in the claude runner alone, and not in %s, which cannot be confined to what it is handed", c.ID, c.role, clip(r))}
 		}
 	}
 	return nil
@@ -542,7 +543,41 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	if !api.IsOpenRouter(provider) && !api.IsLocal(provider) && !pinned && !local {
 		return nil
 	}
-	return fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: %s", c.role, c.ID, clip(fr.Model), takes)
+	return plainRefusal{fmt.Errorf("the %s cell %s names %s, a model on OpenRouter, on a local provider or pinned: %s", c.role, c.ID, clip(fr.Model), takes),
+		fmt.Sprintf("a %s runs in the %s runner, which takes no model that is local, on OpenRouter or pinned; "+
+			"choose one from a provider block whose base_url is https://api.anthropic.com/v1", c.role, fr.Runner)}
+}
+
+// plainRefusal is a refusal with the words an experiment shows in its place:
+// the whole text names the route, the cell's role in the lab and what a
+// declaration may write, which a person who picked a model from a list never
+// wrote.
+type plainRefusal struct {
+	error
+	plain string
+}
+
+// plainly is err as an experiment shows it: a plainRefusal's own words, with
+// what was written before the refusal kept, and any other error as it stands.
+func plainly(err error) error {
+	var p plainRefusal
+	if !errors.As(err, &p) {
+		return err
+	}
+	return errors.New(strings.Replace(err.Error(), p.Error(), p.plain, 1))
+}
+
+// plainRoute is the runner configuration's refusal of fr's route, err, in an
+// experiment's words.
+func plainRoute(fr oracle.FlagRoute, api *oracle.APIConfig, err error) string {
+	provider, _, _ := strings.Cut(fr.Model, "/")
+	if p, ok := api.Provider(provider); ok && p.Kind() != oracle.KindOpenAI {
+		return fmt.Sprintf("the provider %s uses the %s API, which no runner can call; choose a model from a provider block that does not set api", provider, p.Kind())
+	}
+	if _, says, ok := strings.Cut(err.Error(), "--route "+oracle.RoutePosition(0)+" "); ok {
+		return "the route " + says
+	}
+	return err.Error()
 }
 
 // judgeOnBuilder is the refusal of a judge named as a builder cell.

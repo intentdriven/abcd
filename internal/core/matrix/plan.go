@@ -228,7 +228,7 @@ func resolveCell(c roleCell, api *oracle.APIConfig, check func(oracle.FlagRoute)
 		return PlannedCell{}, err
 	}
 	if err := check(fr); err != nil {
-		return PlannedCell{}, declaredRoute(c.Route, err)
+		return PlannedCell{}, plainRefusal{declaredRoute(c.Route, err), plainRoute(fr, api, err)}
 	}
 	pc.Runner, pc.Model = fr.Runner, fr.Model
 	if fr.Model == "" {

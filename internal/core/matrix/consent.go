@@ -169,8 +169,12 @@ type planLab struct {
 	experiment bool
 }
 
-// planAt is PlanForLab once its lab is known.
-func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, []string, error) {
+// planAt is PlanForLab once its lab is known. An experiment's is refused in its
+// own words (plainly), and where a cell that spends has no price.
+func planAt(repoRoot string, at planLab, declaration []byte, cores int) (plan Plan, notes []string, err error) {
+	if at.experiment {
+		defer func() { err = plainly(err) }()
+	}
 	roots, notes := layered.RootsFor(repoRoot)
 	d, err := parseDeclaration(declaration)
 	if err != nil {
@@ -192,9 +196,15 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, [
 	if err != nil {
 		return Plan{}, notes, err
 	}
-	plan, err := buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
+	plan, err = buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
 		API: api, CheckRoute: routeCheck(roots), Cap: cap, Cores: cores})
-	return plan, notes, err
+	if err == nil && at.experiment {
+		err = unpriced(d, plan.Cells)
+	}
+	if err != nil {
+		return Plan{}, notes, err
+	}
+	return plan, notes, nil
 }
 
 // routeCheck is the runner configuration's check of one cell's route, against

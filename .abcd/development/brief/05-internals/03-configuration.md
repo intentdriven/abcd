@@ -56,8 +56,9 @@ run's own `spend_cap` overrides it, and a metered run with neither is refused;
 `internal/core/matrix/cap.go`), the person's price for one copy of each
 metered model `matrix.cost_per_copy` (an amount in usd by
 `<provider>/<model>`, from the machine layer alone, a repository's named as
-ignored: an experiment offers no metered model without one and puts it in its
-declaration; `internal/core/matrix/cap.go`), the build's review set under `review`, the
+ignored: an experiment offers no metered model without one, is refused one, and
+puts the price in its declaration, while a plain lab run needs none;
+`internal/core/matrix/cap.go`), the build's review set under `review`, the
 class map `models.classes` and each class's effort `models.effort`
 (`internal/core/implement/loop/reviewset.go`), the question limits
 under `question` (below), the spot-check's window and sample under `spotcheck`
