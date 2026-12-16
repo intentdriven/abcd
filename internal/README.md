@@ -179,7 +179,9 @@ plugin surface, and a future MCP server share one engine.
   are written together or not at all (`lab.Procedure.WriteStates`). A writing
   task's copies are judged by people from a packet that names no model, its
   documents rendered as inert text, and the judging session's verdicts are read
-  back as an untrusted file, refused whole when any part fails.
+  back as an untrusted file, refused whole when any part fails. An experiment's
+  launch has `core/machineload`'s recorder read the machine beside its tries and
+  keeps each reading.
 - **`core/experiment/`** — the model comparison a person starts from one command
   (itd-2612141509467149): the answers its screens ask for as one plain value,
   checked, written as a `core/matrix` declaration, planned in a lab minted for

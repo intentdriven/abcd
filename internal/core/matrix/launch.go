@@ -93,6 +93,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -201,6 +202,10 @@ type LaunchResult struct {
 	// Bundled is each scored copy's clone as the front door's sweep left it
 	// once the launch ended (BundleScored).
 	Bundled []BundledCopy `json:"bundled,omitempty"`
+	// Load is the peaks of what an experiment's run recorded of the machine, over
+	// every launch of it, and LoadLost why some of its readings are not there.
+	Load     *LoadPeaks `json:"load,omitempty"`
+	LoadLost string     `json:"load_lost,omitempty"`
 }
 
 // cellDispatch runs one try of a launched copy's request in its cell: the
@@ -235,6 +240,10 @@ type copyLauncher struct {
 	wait func(ctx context.Context, n int) error
 	// now is the launch's clock.
 	now func() time.Time
+	// gauges is this machine's gauges, which an experiment's launch records it
+	// with every loadEvery, 0 for the recorder's own pace; nil records nothing.
+	gauges    func() map[Metric]machineload.Gauge
+	loadEvery time.Duration
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
@@ -256,7 +265,7 @@ func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *
 // launchCopies is LaunchCopies for driver, who must be the lab's own.
 func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey) (LaunchResult, error) {
 	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, server: personsServer(repoRoot, home),
-		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
+		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
 		l.ready = func(ctx context.Context, pin CellPin) error { return cellReady(ctx, repoRoot, cell, pin) }
@@ -745,7 +754,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	budget := newSpendBudget(rec, d, trials, handed, calls, kept)
 	budget.keep = l.keepSpending(run)
 	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
+	stopLoad := l.recordLoad(ctx, rec, d, lanes)
 	lanes.run(ctx)
+	out.Load, out.LoadLost = stopLoad()
 	for _, r := range lanes.results {
 		if r != nil {
 			out.Copies = append(out.Copies, *r)
