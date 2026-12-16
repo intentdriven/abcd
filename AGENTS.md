@@ -467,7 +467,9 @@ gate.
   `noreply` mailbox. The one exception is the dependency bot
   `.abcd/config/dependency-bot.conf` declares: it authors its own bump, with
   no trailer, on a commit that only modifies the files a row of that file
-  names, and a human lands every other bot change
+  names, read as the range's base holds it (a range cannot widen its own
+  bound, and a bot commit touching the file is refused), and a human lands
+  every other bot change
   ([adr-2612162248157957](.abcd/development/decisions/adrs/2612162248157957-the-dependency-bot-authors-its-own-bumps.md)).
 - **A revert or cherry-pick takes its trailer from one command:**
   `git -c abcd.assistedBy=<Vendor>:<model-version> revert|cherry-pick <sha>`.

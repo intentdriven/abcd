@@ -176,7 +176,10 @@ disclosure, and never an authorship assertion for a tool. The rules:
   dependency bot `.abcd/config/dependency-bot.conf` declares authors its own
   bump, with no trailer, when the commit has one parent and only modifies a
   declared ecosystem's manifest and lock files at the directory the bot's
-  configuration declares. Any other bot change, an Actions bump included, is
+  configuration declares. The gate reads that declaration as the base of the
+  range holds it, so a row added in a pull request admits nothing until the
+  pull request has landed, and a bot commit that edits the declaration is
+  refused. Any other bot change, an Actions bump included, is
   landed by a human.
 - **Disclosure by trailer, not co-authorship.** AI-assisted commits carry an
   `Assisted-by: <Agent>:<model-version>` trailer (the kernel format) —

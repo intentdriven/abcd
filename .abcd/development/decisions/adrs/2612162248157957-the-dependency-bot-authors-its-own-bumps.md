@@ -43,28 +43,40 @@ commit inside its bound, and no other machine.
    (`ecosystem=<login> <branch prefix> <directory> <file>...`). The file was
    renamed from `.abcd/config/dependency-reauthor.conf` because its presence is
    the opt-in `abcd launch scaffold` reads for the re-author workflow, and this
-   repository no longer opts in. With the file absent, no bot is admitted.
-2. **The bound is judged from the commit.** `scripts/check-attribution.sh`
+   repository no longer opts in.
+2. **The declaration is read from the range's base.** The gate runs from the
+   head's checkout, so a declaration read from the tree under test is one the
+   range being judged can write: a bot-identity commit could add a row naming
+   any file, or the declaration itself, and pass. So the gate reads the file as
+   the base of the range holds it (a pull request's base, a queue entry's base,
+   a push's previous tip), as the re-author route read its bound from the pull
+   request's base. A row admits nothing until the change adding it has landed
+   through a person's review; a bot commit that touches the declaration is
+   outside the bound whatever a row names; a base without the file admits no
+   bot, and a range whose base is not a commit is not judged at all.
+3. **The bound is judged from the commit.** `scripts/check-attribution.sh`
    runs on a pull request's range, on a merge-queue entry and on a push to
    main, and the last two carry no branch. So a commit is inside the bound
    when its author is a declared bot, both fields whole; it has exactly one
-   parent; and its diff against that parent only modifies regular files one
-   row of that bot names, at that row's directory. A file added, deleted or
-   renamed, a declared name in another directory, files of two rows in one
-   commit, or a commit that changes nothing is outside. The branch prefix and
+   parent; and its diff against that parent only modifies the content of
+   regular files (mode 100644 before and after) one row of that bot names,
+   each path matched whole, at that row's directory. A file added, deleted or
+   renamed, a mode change or a symlink, a declared name in another directory,
+   files of two rows in one commit, or a commit that changes nothing is
+   outside. The branch prefix and
    the one-commit branch rule are not judged, and the gate says why; each bot
    commit is judged on its own parent instead, which bounds what it can change
    to the same files whatever branch carried it.
-3. **What is admitted inside the bound.** The bot as author, and as committer
+4. **What is admitted inside the bound.** The bot as author, and as committer
    when it is that too; any other committer is judged as usual (the forge's
    `GitHub <noreply@github.com>`, which commits the bot's changes, already
    passes). The missing-trailer refusal is waived for that commit only; the
    footer, co-authorship and abcd-label rules still apply to its message, and
    the session-URL check runs as on every commit.
-4. **Outside the bound nothing changes.** A bot commit outside it is refused
+5. **Outside the bound nothing changes.** A bot commit outside it is refused
    like any machine, with the clause it broke named first; every other bot,
    and the bot's name at any other mailbox, is refused as before.
-5. **The re-author route retires.** `.github/workflows/dependency-reauthor.yml`
+6. **The re-author route retires.** `.github/workflows/dependency-reauthor.yml`
    and `scripts/dependency-reauthor.sh` are removed from this repository. The
    App and its two Dependabot secrets are the person's to delete. The scaffold
    that lays the route in a managed repository stays as it is.
@@ -92,8 +104,9 @@ commit inside its bound, and no other machine.
   person's has its first stated exception; a change to that exception is a
   change to this record and to the brief invariant that cites it.
 - Identity fields are text a committer writes, so a commit can claim the bot's
-  identity; what it can change is still the declared files only, and the pull
-  request carrying it is a person's to review. The bound judges which files a
+  identity; what it can change is still the files the base's declaration names
+  and nothing else, never the declaration itself, and the pull request carrying
+  it is a person's to review. The bound judges which files a
   bump changes, never what it writes in them, as before.
 - An Actions bump stays outside the bound (a workflow file is never a
   manifest) and is still landed by a person.

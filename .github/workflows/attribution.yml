@@ -82,8 +82,9 @@ jobs:
     # AUTHORSHIP, and authorship is what the gate is enforcing: a commit is
     # authored by a human, machine assistance is disclosed by the trailer alone.
     # The one stated exception is the dependency bot .abcd/config/dependency-bot.conf
-    # declares, on a commit inside the bound that file states
-    # (adr-2612162248157957); the script judges it, so this workflow carries no
+    # declares, on a commit inside the bound that file states as the range's
+    # BASE holds it, never this checkout (adr-2612162248157957); the script
+    # judges it, so this workflow carries no
     # exemption of its own, and any other bot's change is landed by a human.
     # 10 rather than 5: the job now compiles the outbound checker from source, and
     # the corpus compiles it again to prove a bare checkout can. A required check
