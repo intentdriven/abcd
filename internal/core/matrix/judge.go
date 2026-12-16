@@ -473,25 +473,25 @@ func (l *copyLauncher) writeJudgeCall(c *judgeCall) error {
 // local judge is served by the run's one local server. An error is the
 // launch's, never a judge's answer: a stop, a dispatch refused whole, a
 // record that could not be written.
-func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells func(RunRecord, Declaration) func(CellPin) (cellDispatch, error)) (out []JudgeAnswer, err error) {
+func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells func(RunRecord, Declaration) func(CellPin) (cellDispatch, error)) (out []JudgeAnswer, capped bool, err error) {
 	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	rec, d, err := readRun(proc, run)
 	proc.Close()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if rec.RootSHA != rootSHA {
-		return nil, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab", run)
+		return nil, false, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab", run)
 	}
 	if err := sweepJudgeFolders(handoffStore(l.home, rootSHA), run); err != nil {
-		return nil, fmt.Errorf("the judges' folders a launch that was killed left could not be deleted: %w", err)
+		return nil, false, fmt.Errorf("the judges' folders a launch that was killed left could not be deleted: %w", err)
 	}
 	jobs, err := l.judgeJobs(rec, d)
 	if err != nil || len(jobs) == 0 {
-		return nil, err
+		return nil, false, err
 	}
 	if l.configure == nil {
 		l.configure = cells(rec, d)
@@ -504,13 +504,13 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 			continue
 		}
 		if err := j.apply([]byte(j.recorded.Answer)); err != nil {
-			return out, fmt.Errorf("the %s %s's answer on %s is recorded and could not move its judging on: %w", j.pin.Role, j.pin.Cell, j.task, err)
+			return out, capped, fmt.Errorf("the %s %s's answer on %s is recorded and could not move its judging on: %w", j.pin.Role, j.pin.Cell, j.task, err)
 		}
 		out = append(out, JudgeAnswer{Role: j.pin.Role, Cell: j.pin.Cell, Task: j.task, State: JudgeAnswered,
 			Reason: "its answer, recorded by an earlier launch, now moves the judging on"})
 	}
 	if len(asks) == 0 {
-		return out, nil
+		return out, capped, nil
 	}
 	checked := map[string]bool{}
 	specs := map[string]*serverSpec{}
@@ -519,14 +519,14 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 			continue
 		}
 		if _, err := l.configure(j.pin); err != nil {
-			return out, err
+			return out, capped, err
 		}
 		if err := l.askReady(ctx, j.pin); err != nil {
-			return out, err
+			return out, capped, err
 		}
 		spec, err := l.serverFor(j.pin, len(asks), 0)
 		if err != nil {
-			return out, fmt.Errorf("cell %s's local server cannot be read: %w", j.pin.Cell, err)
+			return out, capped, fmt.Errorf("cell %s's local server cannot be read: %w", j.pin.Cell, err)
 		}
 		specs[j.pin.Cell] = spec
 		checked[j.pin.Cell] = true
@@ -548,38 +548,41 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 	}()
 	budget, err := l.judgeBudget(rec, d)
 	if err != nil {
-		return out, err
+		return out, capped, err
 	}
+	defer func() { capped = budget.capped() }()
 	for _, j := range asks {
 		if err := ctx.Err(); err != nil {
-			return out, err
+			return out, capped, err
 		}
 		ans := JudgeAnswer{Role: j.pin.Role, Cell: j.pin.Cell, Task: j.task, Label: j.label}
-		need, rerr := budget.reserve(j.pin)
+		s, rerr := budget.begin(ctx, judgeSpend(j.pin.Role, j.pin.Cell, j.task, j.label), j.pin)
+		if errors.Is(rerr, errSpendingUnkept) {
+			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, rerr)
+		}
 		if rerr != nil {
 			ans.State, ans.Reason = JudgeHeld, termsafe.SanitizeLine(rerr.Error())
 			out = append(out, ans)
 			if err := slot.skip(j.pin); err != nil {
-				return out, fmt.Errorf("the local server could not be stopped: %w", err)
+				return out, capped, fmt.Errorf("the local server could not be stopped: %w", err)
 			}
 			continue
 		}
 		release, aerr := slot.acquire(l.recordGroups(ctx, rec.RunID, "servers/"+j.pin.Cell), j.pin, nil)
 		if aerr != nil {
-			budget.settle(TrialKey{}, j.pin, need, nil, false)
-			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, aerr)
+			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, errors.Join(aerr, s.settle(nil, false)))
 		}
-		got, spent, ran, jerr := l.judgeOne(ctx, rec, j)
+		got, spent, ran, jerr := l.judgeOne(ctx, rec, j, s)
 		if rerr := release(); rerr != nil {
 			jerr = errors.Join(jerr, fmt.Errorf("the local server could not be stopped once cell %s's judges ended: %w", j.pin.Cell, rerr))
 		}
-		budget.settle(TrialKey{Task: j.task, Cell: j.pin.Cell, Repeat: 1}, j.pin, need, spent, ran)
+		jerr = errors.Join(jerr, s.settle(spent, ran))
 		if jerr != nil {
-			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, jerr)
+			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, jerr)
 		}
 		out = append(out, got)
 	}
-	return out, nil
+	return out, capped, nil
 }
 
 // judgeBudget is the run's spending budget for its judges: every copy's
@@ -602,7 +605,13 @@ func (l *copyLauncher) judgeBudget(rec RunRecord, d Declaration) (*spendBudget, 
 	if err != nil {
 		return nil, err
 	}
-	return newSpendBudget(rec, d, trials, handed, calls), nil
+	kept, err := readSpending(proc, rec.RunID)
+	if err != nil {
+		return nil, err
+	}
+	b := newSpendBudget(rec, d, trials, handed, calls, kept)
+	b.keep = l.keepSpending(rec.RunID)
+	return b, nil
 }
 
 // judgeCalls is every runner judge answer run rec records.
@@ -616,8 +625,9 @@ func (l *copyLauncher) judgeCalls(rec RunRecord, d Declaration) ([]judgeCall, er
 }
 
 // judgeOne asks one runner judge in its own folder of the hand-off store and
-// records how it came out: what it spent, and whether its runner ran.
-func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) (JudgeAnswer, *oracle.Cost, bool, error) {
+// records how it came out: what it spent, and whether its runner ran. s follows
+// what it spends, and may end it.
+func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob, s *spender) (JudgeAnswer, *oracle.Cost, bool, error) {
 	ans := JudgeAnswer{Role: j.pin.Role, Cell: j.pin.Cell, Task: j.task, Label: j.label}
 	// The brief leaves this machine where the judge's provider does, so it
 	// passes the secret screen first, as a provider-bound clone does; one the
@@ -662,12 +672,16 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob) 
 	res, err := runCopy(ctx, j.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {
 		check.reset()
 		started = l.now()
+		var done func()
+		ctx, req.Spend, done = s.meter(ctx)
+		defer done()
 		out, err := dispatch(ctx, req, check)
+		s.tried(out.Failure)
 		finished = l.now()
 		return out, err
 	})
 	if err != nil {
-		return ans, nil, false, err
+		return ans, nil, s.started(), err
 	}
 	call := judgeCall{SchemaVersion: JudgeCallSchema, Run: rec.RunID, Task: j.task, Role: j.pin.Role, Cell: j.pin.Cell, Source: j.pin.Source,
 		Label: j.label, ModelAsked: j.pin.Model, StartedAt: started, FinishedAt: finished}

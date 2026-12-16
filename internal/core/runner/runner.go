@@ -130,6 +130,8 @@ type Request struct {
 	Timeout time.Duration
 	// Work is the piece of work the launch is for, as the ledger lists it.
 	Work LaunchWork
+	// Spend, when set, follows what the launch costs while it runs (spend.go).
+	Spend *SpendMeter
 	// Key is the configured name of the key abcd hands this launch, never its
 	// value, which the ledger's route reads; "" when it hands none.
 	Key string

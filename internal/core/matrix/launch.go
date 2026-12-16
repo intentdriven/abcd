@@ -37,10 +37,10 @@ package matrix
 //     provider-bound clone passes the launch bundle's scan again just before
 //     its runner starts.
 //   - A metered copy is launched only while the spending cap's remainder, less
-//     what the copies in flight may spend, covers its declared cost; the
-//     remainder is reckoned from the run's records (newSpendBudget), the
-//     copies earlier launches made and left without a trial included, and one
-//     launch per run runs at a time, holding the run's launch lock.
+//     what the copies in flight hold, covers its declared cost, and is ended
+//     once what they spend reaches the cap (spending.go); the remainder is
+//     reckoned from the run's records (newSpendBudget), and one launch per run
+//     runs at a time, holding the run's launch lock.
 //   - The brief and the receipt sit in a third store, the hand-off store
 //     (handoffStore), outside the clone, the clone store and the lab state,
 //     each copy's in a folder named by its alias; the compliance check treats a
@@ -189,6 +189,9 @@ type LaunchedCopy struct {
 type LaunchResult struct {
 	Run    string         `json:"run"`
 	Copies []LaunchedCopy `json:"copies"`
+	// CapReached says the run's spending cap ended a copy, or kept one or a
+	// judge's answer from being started.
+	CapReached bool `json:"cap_reached,omitempty"`
 	// Sized is each code task's repeats past the pilot, which the front door
 	// sizes once a launch has written its copies (SizeRepeats).
 	Sized []TaskSizing `json:"sized,omitempty"`
@@ -440,7 +443,9 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 			if out.Copies == nil {
 				out.Copies = []LaunchedCopy{}
 			}
-			out.Judges, lerr = l.judges(ctx, run, rootSHA, cells)
+			var capped bool
+			out.Judges, capped, lerr = l.judges(ctx, run, rootSHA, cells)
+			out.CapReached = out.CapReached || capped
 		}
 		return lerr
 	})
@@ -740,7 +745,12 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if err != nil {
 		return LaunchResult{}, err
 	}
-	budget := newSpendBudget(rec, d, trials, handed, calls)
+	kept, err := l.spendings(run)
+	if err != nil {
+		return LaunchResult{}, err
+	}
+	budget := newSpendBudget(rec, d, trials, handed, calls, kept)
+	budget.keep = l.keepSpending(run)
 	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
 	lanes.run(ctx)
 	for _, r := range lanes.results {
@@ -748,6 +758,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			out.Copies = append(out.Copies, *r)
 		}
 	}
+	out.CapReached = budget.capped()
 	if err := errors.Join(lanes.err, ctx.Err()); err != nil {
 		err = fmt.Errorf("the launch ended before every copy was made: %w", err)
 		if lanes.claimed {
@@ -856,8 +867,9 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 // one launches one copy, and reports how it came out, what it spent (nil
 // where nothing was reported) and whether it claimed the copy. An error is
 // the run's, never the copy's score: a stop, a dispatch the runner refused
-// whole, or a record that could not be written.
-func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (LaunchedCopy, *oracle.Cost, bool, error) {
+// whole, or a record that could not be written. s follows what it spends, and
+// may end it.
+func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *spender) (LaunchedCopy, *oracle.Cost, bool, error) {
 	key, h := p.h.Key, p.h
 	lc := LaunchedCopy{Key: key, State: h.State}
 	store := cloneStore(l.home, rec.RootSHA)
@@ -922,7 +934,11 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	res, err := runCopy(ctx, p.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {
 		check.reset()
 		started = l.now()
+		var done func()
+		ctx, req.Spend, done = s.meter(ctx)
+		defer done()
 		out, err := dispatch(ctx, req, check)
+		s.tried(out.Failure)
 		finished = l.now()
 		return out, err
 	})
@@ -930,6 +946,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 		// The run's error: the copy is not scored, and not launched again.
 		werr := setState(HandOffInterrupted, "its launch was stopped before the copy was made ("+err.Error()+
 			"); this is the run's error, not the copy's score, and the copy is not launched again, since its clone holds what its runner left")
+		lc.idle = p.pin.Source.Metered() && !s.started()
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
@@ -1387,134 +1404,4 @@ func scoreLaunched(repoRoot, labID string, h HandOff, rc CopyReceipt, back CopyB
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 	}
 	return t, writeTrial(repoRoot, labID, t)
-}
-
-// spendBudget holds a launch's metered copies to the run's spending cap: what
-// the run's trials spent, and what the copies in flight may spend, by their
-// cells' declared cost per copy. A cost a runner reports in OpenRouter's
-// credits is set against the cap at face value, an over-count where a credit
-// is worth less than a dollar and never an under-count.
-type spendBudget struct {
-	mu       sync.Mutex
-	cap      *Money
-	perCopy  map[string]*Money
-	spent    float64
-	reserved float64
-	// unknown names the first metered copy whose spend can be reckoned from
-	// neither its record nor its cell's declared cost per copy; while one
-	// stands, no metered copy is launched.
-	unknown string
-}
-
-// newSpendBudget is run rec's budget, counted from its records, so it holds
-// across launches as within one: each trial's spend, and each metered copy an
-// earlier launch began that holds no trial yet (one launching, one made and
-// awaiting its score, one interrupted), at the cost its kept trial reports,
-// else its cell's declared cost per copy, else unknown.
-func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) *spendBudget {
-	b := &spendBudget{cap: rec.SpendCap, perCopy: map[string]*Money{}}
-	// A judge cell's declared cost is its cost per answer (plan.go, costOf).
-	for _, c := range d.cells() {
-		b.perCopy[c.ID] = c.CostPerCopy
-	}
-	tried := map[TrialKey]bool{}
-	for _, t := range trials {
-		tried[t.Key] = true
-		if !t.Source.Metered() || !t.began() {
-			continue
-		}
-		if !b.add(t.Key.Cell, t.Cost) && b.unknown == "" {
-			b.unknown = t.Key.String()
-		}
-	}
-	for _, h := range handed {
-		if tried[h.Key] || !h.Source.Metered() {
-			continue
-		}
-		switch h.State {
-		case HandOffLaunching, HandOffLaunched, HandOffInterrupted:
-		default:
-			continue
-		}
-		var c *oracle.Cost
-		if h.Trial != nil {
-			c = h.Trial.Cost
-		}
-		if !b.add(h.Key.Cell, c) && b.unknown == "" {
-			b.unknown = h.Key.String()
-		}
-	}
-	// Every runner judge answer recorded spent, answered or failed.
-	for _, c := range calls {
-		if !c.Source.Metered() {
-			continue
-		}
-		if !b.add(c.Cell, c.Cost) && b.unknown == "" {
-			b.unknown = fmt.Sprintf("%s %s's answer on %s", c.Role, c.Cell, c.Task)
-		}
-	}
-	return b
-}
-
-// add counts a metered copy's spend: its reported cost, else its cell's
-// declared cost per copy; false where it has neither.
-func (b *spendBudget) add(cell string, c *oracle.Cost) bool {
-	switch {
-	case c != nil:
-		b.spent += c.Amount
-	case b.perCopy[cell] != nil:
-		b.spent += b.perCopy[cell].Amount
-	default:
-		return false
-	}
-	return true
-}
-
-// reserve holds back what a copy on pin may spend before it is launched, and
-// refuses one the cap's remainder does not cover.
-func (b *spendBudget) reserve(pin CellPin) (float64, error) {
-	if !pin.Source.Metered() {
-		return 0, nil
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.cap == nil {
-		return 0, fmt.Errorf("cell %s spends, and the run names no spending cap, so its copy is not launched", pin.Cell)
-	}
-	if b.unknown != "" {
-		return 0, fmt.Errorf("the spend of %s is neither recorded nor declared, so the spending cap's remainder cannot be reckoned and no metered copy is launched; "+
-			"declare the cell's cost_per_copy in a new run", b.unknown)
-	}
-	need := 0.0
-	if c := b.perCopy[pin.Cell]; c != nil {
-		need = c.Amount
-	}
-	left := b.cap.Amount - b.spent - b.reserved
-	if left <= 0 || need > left {
-		return 0, fmt.Errorf("the spending cap's remainder is %.2f %s, with %.2f spent and %.2f held for the copies in flight, which does not cover a copy of cell %s (%.2f declared), so it waits",
-			max(0, left), b.cap.Unit, b.spent, b.reserved, pin.Cell, need)
-	}
-	b.reserved += need
-	return need, nil
-}
-
-// settle releases copy key's reserve and counts what it spent: its reported
-// cost, else, where its runner ran, its declared cost per copy; a copy that ran
-// with neither leaves the remainder unknown.
-func (b *spendBudget) settle(key TrialKey, pin CellPin, need float64, spent *oracle.Cost, ran bool) {
-	if !pin.Source.Metered() {
-		return
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.reserved -= need
-	switch {
-	case spent != nil:
-		b.spent += spent.Amount
-	case !ran:
-	case need > 0:
-		b.spent += need
-	case b.unknown == "":
-		b.unknown = key.String()
-	}
 }

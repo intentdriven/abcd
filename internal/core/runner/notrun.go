@@ -22,7 +22,8 @@ const (
 	NotRunUnstarted NotRun = "unstarted"
 	// NotRunLogin: the login or the key the launch ran on was refused.
 	NotRunLogin NotRun = "login"
-	// NotRunCap: the route refused it for want of credit under its cap.
+	// NotRunCap: the route refused it for want of credit under its cap, or it
+	// was ended over the run's own spending cap (ErrSpendCap).
 	NotRunCap NotRun = "spending_cap"
 	// NotRunProvider: the provider was down, or throttling, when it ended.
 	NotRunProvider NotRun = "provider"
@@ -38,6 +39,8 @@ const (
 // anything (ProviderDown).
 func (f *Failure) NotRun() NotRun {
 	switch {
+	case errors.Is(f, ErrSpendCap):
+		return NotRunCap
 	case f.EndedOn != "":
 		return NotRunNamedPath
 	case f.Unstarted, f.Reason == ReasonAbsent, errors.Is(f, ErrNotStarted):
@@ -63,9 +66,10 @@ func (f *Failure) NotRun() NotRun {
 }
 
 // Began reports whether the launch's model is known to have worked before it
-// ended, so the launch may have spent.
+// ended, or may have, so the launch may have spent: one ended over its spending
+// was at work, unless it was never started.
 func (f *Failure) Began() bool {
-	return f.EndedOn != "" || f.Seen != nil && f.Seen.Spent
+	return errors.Is(f, ErrSpendCap) && !errors.Is(f, ErrNotStarted) || f.EndedOn != "" || f.Seen != nil && f.Seen.Spent
 }
 
 // unstarted marks the failure err is, if it is one, as a launch whose harness

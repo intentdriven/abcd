@@ -137,11 +137,30 @@ recorded before the two were told apart is read as it was scored, since its
 records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented
 to, a provider-bound clone passes the secret scan again, and a metered copy
-waits while the spending cap's remainder, less what the copies in flight may
-spend, does not cover its declared cost. The remainder is reckoned from the
-run's records, so a copy an earlier launch made and left without a trial still
-counts, at its reported cost or else its declared one; a copy whose cost is
-neither stops every further metered launch. The brief and the copy's answer sit in
+waits while the spending cap's remainder, less what the copies in flight hold,
+does not cover its declared cost.
+
+The spending is added up while the copies run (spc-2612160118357936 step 5), and
+every metered copy in flight is ended once it reaches the cap; nothing metered
+starts after that, and the local lane goes on. Such a copy did not run, its
+spend kept. A harness that reports each step's cost (opencode) is followed step
+by step. One that reports its cost only at its end (claude) is handed what is
+left of the cap as its own limit, and holds all of it until it ends: no other
+metered copy starts meanwhile, and one already at work is ended once it spends
+past its own declared cost into what is held. A cost that is not known is never
+counted as nothing: steps that report tokens at a cost of zero count at the
+cell's declared cost, once a copy, and where none is declared leave the spending
+unknown, as below; a step that cannot be read ends its copy; a copy cut off
+counts at its declared cost at least; and an end with no cost, on a harness that
+reports there, counts at all the copy held. The step or the response that crosses the cap is paid for
+before it is reported, so a run can pass its cap by that much. Each copy's hold,
+and then what it is counted at, is written to the run's records, so the next
+launch counts the same, after one killed outright too; a copy whose cost is
+neither reported nor declared stops every further metered launch. An
+experiment's plan refuses a metered cell that names no cost per copy; a run
+planned by hand may leave it out.
+
+The brief and the copy's answer sit in
 a third store, outside the clone, the clone store and the lab's state, one
 folder per copy under its alias, and a copy whose transcript names another
 copy's folder there read outside its copy, by its absolute path or by a climb
@@ -248,8 +267,8 @@ recorded failed with why, as is one whose answer the secret screen refuses,
 never asked again and never handed to the host (where the screen refuses the
 reason its runner's words make, the failure is recorded under a reason that
 carries none of them, its spend kept), and the judging says why it stops there.
-A metered judge is held to the spending cap's remainder at its declared cost
-per answer, and every judge answer recorded counts in the remainder a launch
+A metered judge is held to the spending cap as a metered copy is, at its declared
+cost per answer, and every judge answer recorded counts in the remainder a launch
 and a sizing reckon; one whose brief the screen refused was never sent, and
 counts as spending nothing. The plan counts a reviewer at an answer for each
 copy a code task's review can ask about: every builder's copies at the most,

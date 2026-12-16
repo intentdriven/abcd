@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -80,6 +81,14 @@ func (r *laneRun) fail(err error) {
 	r.err = errors.Join(r.err, err)
 }
 
+// settle ends s, and keeps a record of it that could not be written as the run's
+// error.
+func (r *laneRun) settle(s *spender, cost *oracle.Cost, ran bool) {
+	if err := s.settle(cost, ran); err != nil {
+		r.fail(err)
+	}
+}
+
 func (r *laneRun) stopped() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -100,7 +109,15 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 	if ctx.Err() != nil || r.stopped() {
 		return false
 	}
-	need, err := r.budget.reserve(p.pin)
+	s, err := r.budget.begin(ctx, copySpend(p.h.Key), p.pin)
+	if errors.Is(err, errSpendingUnkept) {
+		r.fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
+		return false
+	}
+	if ctx.Err() != nil {
+		r.settle(s, nil, false)
+		return false
+	}
 	if err != nil {
 		r.results[i] = &LaunchedCopy{Key: p.h.Key, State: p.h.State, Reason: termsafe.SanitizeLine(err.Error())}
 		if err := r.slot.skip(p.pin); err != nil {
@@ -113,7 +130,7 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 	// cell before it having stopped its own.
 	release, err := r.slot.acquire(r.l.recordGroups(ctx, r.rec.RunID, "servers/"+p.pin.Cell), p.pin, r.stopped)
 	if err != nil {
-		r.budget.settle(p.h.Key, p.pin, need, nil, false)
+		r.settle(s, nil, false)
 		if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {
 			r.fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
 		}
@@ -125,10 +142,10 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 		if rerr := release(); rerr != nil {
 			r.fail(fmt.Errorf("the local server could not be stopped: %w", rerr))
 		}
-		r.budget.settle(p.h.Key, p.pin, need, nil, false)
+		r.settle(s, nil, false)
 		return false
 	}
-	lc, spent, took, err := r.l.one(ctx, r.rec, p)
+	lc, spent, took, err := r.l.one(ctx, r.rec, p, s)
 	// The copy's error is the run's before its lane or its place among the
 	// remote copies is given up, so no copy waiting for either runs after it.
 	if err != nil {
@@ -137,7 +154,7 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 	if rerr := release(); rerr != nil {
 		r.fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
 	}
-	r.budget.settle(p.h.Key, p.pin, need, spent, took && !lc.idle)
+	r.settle(s, spent, took && !lc.idle)
 	r.mu.Lock()
 	r.results[i] = &lc
 	r.claimed = r.claimed || took

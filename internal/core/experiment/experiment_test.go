@@ -624,8 +624,8 @@ func declared(t *testing.T, h host, a answers) matrix.Declaration {
 func TestTheDeclarationCarriesTheAnswers(t *testing.T) {
 	_, h := machine(t)
 	a := chosen()
-	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model"},
-		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low"})
+	a.Builders = append(localBuilders("a", "b"), modelAnswer{Runner: "opencode", Model: "openrouter/vendor/model", CostPerCopy: usd(0.05)},
+		modelAnswer{Runner: "claude", Model: "paid/judge", Level: "low", CostPerCopy: usd(0.15)})
 	a.Builders[0].Level = "on"
 	a.Metrics = []matrix.Metric{matrix.MetricGPUUse, matrix.MetricPowerDraw}
 	a.Tries = 2
@@ -703,8 +703,19 @@ func TestTheStartScreensTriesTimeAndCost(t *testing.T) {
 	if e := est(a); e.Tries != 18 || e.CeilingMinutes != 12*60 {
 		t.Errorf("one local builder beside two remote ones = %+v; want the busiest provider's 12 hours", e)
 	}
+	raw, _, err := h.declaration(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := matrix.PlanExperiment(h.RepoRoot, "", raw, h.Cores)
+	if err != nil {
+		t.Fatal(err)
+	}
 	a.Builders[1].CostPerCopy = nil
-	if e := est(a); e.Cost != nil {
+	if e := estimateOf(a, p); e.Cost != nil {
 		t.Errorf("a metered builder with no price costs %v; want no figure", e.Cost)
+	}
+	if _, _, err := h.declaration(a); err == nil || !strings.Contains(err.Error(), "cost_per_copy") {
+		t.Errorf("an experiment with an unpriced builder = %v; want it refused, naming the price", err)
 	}
 }

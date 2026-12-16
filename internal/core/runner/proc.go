@@ -191,8 +191,12 @@ var fileGroup = func(fi os.FileInfo) (uint32, bool) {
 }
 
 // run starts bin with args in dir and waits for it, at most timeout. seal is
-// the adapter's KEY=value switches, set over the parent's.
+// the adapter's KEY=value switches, set over the parent's. Nothing is started
+// once ctx was ended over what the launch spends (SpendStop).
 func (l launcher) run(ctx context.Context, runner, bin string, args, seal []string, dir string, timeout time.Duration) (procResult, error) {
+	if over := spendStopped(ctx); over != nil {
+		return procResult{}, failAt(errors.Join(ErrNotStarted, ErrSpendCap), runner, ReasonFailed, "%s was not started: %s", filepath.Base(bin), over.Why)
+	}
 	// #nosec G204 -- bin is a fixed harness name resolved by admit (absolute,
 	// outside the repository); args are a vector built by the adapter, never a
 	// shell line.
@@ -279,7 +283,7 @@ func (l launcher) run(ctx context.Context, runner, bin string, args, seal []stri
 		done <- err
 	}()
 	var werr error
-	killed := ""
+	killed, why := "", ErrKilled
 wait:
 	for {
 		select {
@@ -303,6 +307,9 @@ wait:
 			break wait
 		case <-ctx.Done():
 			killed = "was stopped: the run it belongs to ended"
+			if over := spendStopped(ctx); over != nil {
+				killed, why = "was ended: "+over.Why, errors.Join(ErrKilled, ErrSpendCap)
+			}
 			break wait
 		}
 	}
@@ -343,7 +350,7 @@ wait:
 		if held {
 			what += ", and a process it started had left its group and may still be running"
 		}
-		return res, failAt(ErrKilled, runner, ReasonFailed, "%s %s; %s", name, killed, what)
+		return res, failAt(why, runner, ReasonFailed, "%s %s; %s", name, killed, what)
 	case res.overflow != "":
 		return res, fail(runner, ReasonFailed, "%s wrote past the %s bound (%d bytes); the rest was discarded",
 			name, res.overflow, l.bound(res.overflow))

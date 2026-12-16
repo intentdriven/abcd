@@ -345,10 +345,10 @@ runner, and a provider down before the copy began is tried again on the same
 pin. A copy whose launch something apart from its model refused or ended did
 not run: its `status` is `not_started`, whatever its model had done, with the
 `reason` (its program missing, its login or key refused, its route refusing it
-at a spending cap, its provider down, or its harness refusing the read of its
-brief or the write of its receipt that abcd asked for, and ending the session
-there). It is never scored
-and is not launched again, and what it had spent still counts against the cap.
+at a spending cap, the run's own cap reached while it ran, its provider down, or
+its harness refusing the read of its brief or the write of its receipt that abcd
+asked for, and ending the session there). It is never scored and is not launched
+again, and what it had spent still counts against the cap.
 A copy that reached its time limit, changed nothing, or ended on any other
 refusal, every refused shell call among them, is its cell's failure.
 `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
@@ -370,8 +370,20 @@ is not launched again; a launch killed outright leaves its copies read as
 `interrupted` once nothing holds the run, and leaves none of their harnesses
 running: each runs in a process group that ends once abcd is gone. A process a
 harness moved out of that group is the one thing such an end does not reach.
-What the copies earlier launches
-made may spend counts against the cap until their scores are handed back.
+What the copies earlier launches made may spend counts against the cap until
+their scores are handed back.
+
+The run's spending is added up while its copies run. Once it reaches the
+spending cap every metered copy at work is ended, no other is started, and the
+local models' copies go on. `cap_reached` says the cap ended a copy or kept one
+from starting. A copy on claude, which
+reports its cost only at its end, is handed what is left of the cap as its own
+limit and holds it until it ends, so no other metered copy starts beside it
+until then. Steps that report tokens at a cost of zero count at the cell's
+`cost_per_copy`; where the cell names none, no metered copy is started after it.
+The step that crosses the cap is paid for before it is reported, so a run can
+pass its cap by that much.
+
 Refused, exit 2, with nothing launched: a host cell's copy, a refused cell's,
 one already launched, a key the run did not hand off, and a cell whose route,
 source or pin on this machine is not the one the run recorded. One launch per

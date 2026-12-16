@@ -40,7 +40,10 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"compliance and written as its trial through the secret screen, as a host copy's\n" +
 			"hand-back is; a made code copy waits for its hidden tests' result, handed back\n" +
 			"with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the\n" +
-			"spending cap's remainder does not cover is left waiting and named. Every launch\n" +
+			"spending cap's remainder does not cover is left waiting and named. Once what the\n" +
+			"copies spend reaches the cap while they run, every metered copy at work is\n" +
+			"ended and recorded as not started, no other is started, and the local models'\n" +
+			"copies go on; the launch says the cap was reached. Every launch\n" +
 			"then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix\n" +
 			"copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or\n" +
 			"left held, and the copies it hands off past the pilot wait for the next launch.\n" +
@@ -145,6 +148,9 @@ func renderLaunch(w io.Writer, verb string, res matrix.LaunchResult) {
 		return
 	}
 	fmt.Fprintf(w, "%s %s: %d copies\n", verb, termsafe.Sanitize(res.Run), len(res.Copies))
+	if res.CapReached {
+		fmt.Fprintln(w, "  the spending cap was reached: it ended a copy, or kept one from starting")
+	}
 	for _, c := range res.Copies {
 		status := string(c.Status)
 		if status == "" {

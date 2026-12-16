@@ -177,8 +177,12 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 		}
 		run.carry = o.key.carry
 	}
+	spend := newSpendTap(req.Spend, openCodeSpend)
+	run.stdoutTap = tapped(run.stdoutTap, spend)
 	started = true
+	req.Spend.started()
 	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
+	spend.Close()
 	transcript := res.transcript()
 	if err != nil {
 		var fl *Failure

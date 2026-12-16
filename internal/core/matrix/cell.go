@@ -13,6 +13,7 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -114,6 +115,9 @@ func notRunReason(f *runner.Failure) string {
 		why = "the login or key it ran on was refused"
 	case runner.NotRunCap:
 		why = "its route refused it at a spending cap"
+		if errors.Is(f, runner.ErrSpendCap) {
+			why = "it was ended over what it spends and not over its work"
+		}
 	case runner.NotRunProvider:
 		why = "its provider went down or throttled it once it had begun"
 	case runner.NotRunNamedPath:

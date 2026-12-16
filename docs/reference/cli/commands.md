@@ -5752,7 +5752,10 @@ the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
 with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the
-spending cap's remainder does not cover is left waiting and named. Every launch
+spending cap's remainder does not cover is left waiting and named. Once what the
+copies spend reaches the cap while they run, every metered copy at work is
+ended and recorded as not started, no other is started, and the local models'
+copies go on; the launch says the cap was reached. Every launch
 then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
 copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
 left held, and the copies it hands off past the pilot wait for the next launch.

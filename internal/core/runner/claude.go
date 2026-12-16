@@ -191,7 +191,7 @@ func (c *ClaudeCLI) args(req Request, synced []byte) []string {
 	if m := c.askedModel(req); m != "" {
 		a = append(a, "--model="+m)
 	}
-	return append(effortFlag(a, req), "--", prompt(req))
+	return append(effortFlag(budgetFlag(a, req), req), "--", prompt(req))
 }
 
 // effortFlag is a with the harness's effort flag for a request at a class
@@ -257,7 +257,7 @@ func (c *ClaudeCLI) walledFlags(req Request, synced []byte) []string {
 	if m := c.askedModel(req); m != "" {
 		a = append(a, "--model="+m)
 	}
-	return effortFlag(a, req)
+	return effortFlag(budgetFlag(a, req), req)
 }
 
 // stageWriteDirs are where a walled launch's file tools write: its working tree
@@ -359,8 +359,12 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	if tap != nil {
 		launch.stdoutTap = tap
 	}
+	spend := newSpendTap(req.Spend, claudeSpend)
+	launch.stdoutTap = tapped(launch.stdoutTap, spend)
 	started = true
+	req.Spend.started()
 	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), seal, req.Dir, req.timeout())
+	spend.Close()
 	tap.Close()
 	if tap != nil && req.ActivityLost != nil {
 		*req.ActivityLost = tap.loss()
@@ -377,6 +381,14 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 			keepSeen(fl, res, req.modelOr(c.model))
 			return Answer{}, transcript, fl
 		}
+	}
+	if req.Spend != nil && claudeBudgetSpent(res.stdout) {
+		// Its limit is what abcd handed it, so it is the run's and no failure
+		// of the model's.
+		fl := failAt(ErrSpendCap, Claude, ReasonFailed, "it stopped at the spending limit it was handed, %s USD, the rest of the run's spending cap",
+			strconv.FormatFloat(req.Spend.Budget, 'f', -1, 64))
+		keepSeen(fl, res, req.modelOr(c.model))
+		return Answer{}, transcript, fl
 	}
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that
