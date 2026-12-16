@@ -158,6 +158,18 @@ branch's open pull request, which an item may name in place of its branch.
 An item names work in its owner_refs, which the verbs write; a branch whose
 head was committed after the list's updated_at has moved.
 
+A dropped item retires the branches it names (iss-2612162309243963). A
+session that has recorded a branch as superseded cannot clear it from the
+owed work itself, since deleting a branch is the person's act, so the stop
+check reads the list as it reads the owed work: a branch of the session's own
+that an item in state `dropped` names as `branch:<name>`, and that no item in
+another state names, is neither owed nor counted as owned work. The stop
+names it once, in a short note saying the checklist dropped it, never as the
+next item. The list is read through its own reader, within the stop check's
+deadline and only while an own branch remains; a read the deadline ends
+retires nothing, and the behind check uses the same read rather than reading
+the list again.
+
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already
 blocks, the note is added to its reason, and on one it allows, the note is a

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
 // OwedKind is one of the four kinds of owed work, the reservation kind split
@@ -123,6 +125,10 @@ type Owed struct {
 	// checklist's behind check compares with the items' owner_refs
 	// (spc-2610230805429429 step 4).
 	Owned []OwnedRef `json:"owned,omitempty"`
+	// Checklist is this copy's checklist as the reading read it to leave out
+	// the branches it dropped (iss-2612162309243963), nil when it was not read,
+	// so the behind check need not read it again.
+	Checklist *checklist.Result `json:"-"`
 }
 
 // OwnedRef is one piece of work the session owns, spelled as a checklist

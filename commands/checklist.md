@@ -128,6 +128,12 @@ while they are present the next prompt carries the same note. Bring the list
 up to date when it does, naming each reference the note lists with
 `--owner-ref` on `add` or `set`.
 
+A branch of this session's that is superseded, which only the person may
+delete, is retired by setting the item that names it as `branch:<name>` to
+`dropped`. While no item in another state names that branch, the stop check
+does not count it as owed or as owned work, and names it once, in a note
+saying your checklist dropped it, never as the next item.
+
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's
 reading of your git identity.
