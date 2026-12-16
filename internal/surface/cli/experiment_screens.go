@@ -749,7 +749,8 @@ func (x *experimentScreens) start() error {
 	var rec matrix.RunRecord
 	var res matrix.LaunchResult
 	var found matrix.Findings
-	var ferr error
+	var unpacked []matrix.BundledCopy
+	var ferr, berr error
 	var took time.Duration
 	var reading []string
 	err := ask.Quiet(x.in, out, func() (err error) {
@@ -767,6 +768,7 @@ func (x *experimentScreens) start() error {
 		}
 		if took = time.Since(began); rec.RunID != "" && x.ctx.Err() == nil {
 			found, ferr = p.Findings(rec, res)
+			unpacked, berr = p.Bundle(rec)
 		}
 		return err
 	})
@@ -802,6 +804,14 @@ func (x *experimentScreens) start() error {
 		summary.Render(summary.Model{Run: summary.Run{Command: "abcd experiment report " + rec.RunID}}, summaryFrame(out, false))[1:]...)
 	if werr := ask.WriteLines(out, lines...); werr != nil {
 		return werr
+	}
+	// What could not be packed is kept whole, so nothing is lost and the run
+	// stands: a note, and no failure of it.
+	for _, c := range unpacked {
+		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine(fmt.Sprintf("a try's copy of the project is kept unpacked (%s): %s", c.Key, c.Reason)))
+	}
+	if berr != nil {
+		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine("some tries' copies of the project are kept unpacked: "+scrubPaths(berr)))
 	}
 	if err == nil && ferr != nil {
 		err = fmt.Errorf("the run ended, and what it found could not be read: %w", ferr)

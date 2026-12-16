@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
@@ -138,6 +139,14 @@ func (p Prepared) Start(ctx context.Context, approve string, recorded func(matri
 // res is what Start answered with it.
 func (p Prepared) Findings(rec matrix.RunRecord, res matrix.LaunchResult) (matrix.Findings, error) {
 	return matrix.ReadFindings(p.host.RepoRoot, rec.Lab, rec.RunID, res)
+}
+
+// Bundle packs each scored try's copy of the project into one file and deletes
+// the copy, once its result and its review are in (matrix.BundleScored). It
+// answers with the copies that could not be packed, which stay as they are.
+func (p Prepared) Bundle(rec matrix.RunRecord) ([]matrix.BundledCopy, error) {
+	copies, err := matrix.BundleScored(p.host.RepoRoot, p.host.Home, rec.Lab, rec.RunID)
+	return slices.DeleteFunc(copies, func(c matrix.BundledCopy) bool { return c.State != matrix.BundleKept }), err
 }
 
 // Discard clears away the experiment's lab, the clone in it and all, where it

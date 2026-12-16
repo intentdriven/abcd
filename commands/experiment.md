@@ -89,6 +89,15 @@ under it. Below the rows it says where there were too few tries to rank the mode
 and where the spending cap was reached. A local model's row also gives the peak of
 the memory it filled and the least that was left beside it.
 
+Each try works in a copy of the project of its own. When the run has ended, the copy
+of every try that has its result and its review is packed into one file and deleted:
+`~/.abcd.noindex/matrix/<root-commit>/<run-id>/bundles/copy_<hex>.tar.gz`, which
+`tar -xzf` unpacks. It holds the files as the try left them, without the git history.
+Which file is which try is in the run's records, under the lab's
+`state/matrix/<run-id>/bundles/<task>/<builder>/<n>.json`. A try that did not run or
+was set aside keeps its copy whole beside `bundles/`, and so does every try of a run
+that was stopped; so does one that could not be packed, which a line names.
+
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other
 program names), and any write below a run's records

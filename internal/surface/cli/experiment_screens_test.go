@@ -586,6 +586,24 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	if got := w.reviews(t); got != 4 {
 		t.Errorf("%d readings were asked for, want one of each try", got)
 	}
+	if whole, packed := w.copies(t); len(whole) != 0 || len(packed) != 4 {
+		t.Errorf("the copies %v are left whole and %v are packed; want all four packed", whole, packed)
+	}
+}
+
+// copies is what is left of the tries' copies of the project: those still whole,
+// and those packed into one file each.
+func (w experimentWorld) copies(t *testing.T) (whole, packed []string) {
+	t.Helper()
+	store := abcdhome.Path(w.home, "matrix", "*", "mx-*")
+	whole, err := filepath.Glob(filepath.Join(store, "copy_*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if packed, err = filepath.Glob(filepath.Join(store, "bundles", "copy_*.tar.gz")); err != nil {
+		t.Fatal(err)
+	}
+	return whole, packed
 }
 
 // trialsPassed is how many of run's tries are recorded as passed.
@@ -833,6 +851,9 @@ func TestStoppingAReviewKeepsEveryTry(t *testing.T) {
 	}
 	for _, pid := range pids {
 		gone(t, pid)
+	}
+	if whole, packed := w.copies(t); len(whole) != 2 || len(packed) != 0 {
+		t.Errorf("a stopped run leaves the copies %v whole and %v packed; want both whole", whole, packed)
 	}
 }
 

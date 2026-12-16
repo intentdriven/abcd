@@ -131,6 +131,11 @@ local builder's row ends with the peak of the graphics memory and the least memo
 left while its own tries ran, or where neither was recorded, with two of the others;
 a builder that ran elsewhere has none, since the load is not its own.
 
+Last, the lab bundles the clone of each try that has its score and, where there is a
+reviewer, whose task's review was drawn, and deletes it ([`31-lab.md`](31-lab.md)).
+Every other try's clone stays whole, and so does every clone of a run that was
+stopped. One that cannot be bundled is kept and named, and does not fail the run.
+
 ## Who may not start one
 
 The shell guard refuses an agent the same act
