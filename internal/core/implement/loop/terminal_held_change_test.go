@@ -46,8 +46,13 @@ func handPull(repo *gittest.Repo) {
 func heldTerminal(t *testing.T, repo *gittest.Repo, onSleep func()) (*terminal, *[]string) {
 	t.Helper()
 	said := &[]string{}
-	tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: sayInto(said),
-		Sleep: func(context.Context, time.Duration) {
+	// The clock moves by what is slept alone. The drive reads whole seconds, so
+	// on the machine's clock a second that turns as a wait starts has the wait
+	// slept in two stretches, and a test that counts them sees two.
+	clock := time.Now()
+	tm := newTerminal(repo.Root(), TerminalOptions{Options: Options{Now: func() time.Time { return clock }}, Stages: DefaultStages(), Say: sayInto(said),
+		Sleep: func(_ context.Context, d time.Duration) {
+			clock = clock.Add(d)
 			if onSleep != nil {
 				onSleep()
 			}
