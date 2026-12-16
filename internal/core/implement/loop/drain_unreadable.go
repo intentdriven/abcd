@@ -76,6 +76,9 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 //   - A worktree git would not answer for: `git worktree repair`, run in this
 //     repository with no argument, which points every worktree's git file back
 //     at it and touches no work.
+//   - A worktree a fenced launch holds: let the launch end. No git command is
+//     offered, since the agent in it can write the git directory its git file
+//     names.
 //   - Any other branch: settle what its reason names, or delete it once spent.
 //   - Any other worktree: settle what its reason names, and before anyone
 //     removes it, `git -C "<path>" status --ignored` to list the ignored files
@@ -92,6 +95,9 @@ func peerRemedy(p peers.Peer) string {
 		return "it is owned by " + owner + ", not this account, which cannot read or repair it; ask whoever uses that account to repair or remove it"
 	case ownerUnknown:
 		return "its owner could not be read, so whose work it holds is unknown and no command is offered; find which account owns it, and leave it to that account to settle"
+	}
+	if strings.HasPrefix(p.NotRead, peers.NotReadFenced) {
+		return "let its launch end; run no git in it before then"
 	}
 	if strings.HasPrefix(p.NotRead, peers.NotReadGitRefused) {
 		return "`git worktree repair`, run in this repository with no argument, points every worktree's git file back at it and touches no work"

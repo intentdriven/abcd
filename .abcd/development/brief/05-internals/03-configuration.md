@@ -1380,6 +1380,24 @@ Three properties are load-bearing:
 Worktrees already sitting beside a checkout are outside the store by definition:
 listed as such, never moved, and retired by the user's own `git worktree remove`.
 
+**No git starts in a lane a fenced launch holds** (itd-2610161621364075,
+spc-2610161751056096 step 5). While a launch runs in a fence, its worktree's
+`.git` file names a git directory of the launch's own under
+`~/.abcd.noindex/fence/`, which the agent can write: git started there from
+outside the fence would take a program from a configuration the agent wrote. So
+`internal/gitutil` reads the `.git` file that governs the folder it is asked
+about, and every one above it, before it starts git, and where one names a
+folder under a fence folder it starts nothing and answers `ErrLaneHeld`. A
+`.git` file it cannot read may name one too, and is `ErrGitFileUnread`. abcd
+inside the fence goes on: `ABCD_FENCE_GIT_DIR` names the launch's git directory,
+and only where the `.git` file names that same one. Each caller says the lane is
+in a fenced launch and takes the branch from the main checkout's own record of
+its worktrees. A place that starts git without the package takes the same look
+or is listed with the reason it never runs in a held lane; a test reads the
+source and fails on one the list does not name. Nothing makes such a launch yet:
+the fence and the `.git` file that names it are later steps of that spec, so
+until they land no lane is held.
+
 **One primitive owns the store and its notes archive.** One package under `ahoy`
 derives the lane from the root commit, makes every level of
 `~/.abcd.noindex/worktrees/<root-sha>/` and of the notes archive

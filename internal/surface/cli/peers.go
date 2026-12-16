@@ -454,6 +454,11 @@ type boardPeersLine struct {
 func boardScan(cwd string, stderr io.Writer) (*boardPeersLine, *boardWorktreesLine) {
 	root, err := gitutil.CheckoutRoot(cwd, peersStore)
 	if err != nil {
+		// Outside a checkout there is no line to miss; in a lane a fenced launch
+		// holds there is, and no git is started to read it.
+		if errors.Is(err, gitutil.ErrLaneHeld) || errors.Is(err, gitutil.ErrGitFileUnread) {
+			fmt.Fprintf(stderr, "abcd: the peers line is omitted — %s\n", termsafe.Sanitize(fsutil.DisplayPathsIn(err.Error(), cwd)))
+		}
 		return nil, nil
 	}
 	rep, err := peers.Scan(root)

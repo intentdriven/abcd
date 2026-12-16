@@ -595,6 +595,9 @@ func (j judge) row(r store.Row) Row {
 		}
 	}
 	row.State = stateOf(r)
+	if r.Reason == store.ReasonFenced {
+		return keep(r.Reason, storeSaid(Proven, r.Reason))
+	}
 	if r.Reason != "" {
 		return keep("cannot classify: "+r.Reason, storeSaid(Proven, r.Reason))
 	}

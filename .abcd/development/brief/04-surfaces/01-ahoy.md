@@ -456,8 +456,12 @@ The appendix lists the sub-verbs and their options.
   lane git does not list, each with its branch, `clean` or `dirty`, `merged` or
   `unmerged` and how a merged one was judged, and whether it sits in the
   `store`, `outside` it, or is the embargo store (`sibling`). A row that fails
-  the proof of belonging carries its reason in place of those columns. A
-  directory under the store whose name abbreviates this repository's root
+  the proof of belonging carries its reason in place of those columns. So does
+  a worktree a fenced launch holds, or whose `.git` file cannot be read: abcd
+  starts no git there, so its row gives the branch the checkout's own list
+  names and says its state is unknown until the launch ends
+  ([`../05-internals/03-configuration.md` § The worktree store](../05-internals/03-configuration.md#the-worktree-store)).
+  A directory under the store whose name abbreviates this repository's root
   commit is "not a lane", named with the full-key lane it should have been.
   Listing every lane on the machine works from any folder, shows each lane
   under its repository's name where its root commit is registered in
@@ -469,7 +473,7 @@ The appendix lists the sub-verbs and their options.
   cannot be read, or is refused, does the same and adds one note saying so,
   without naming a path. Neither stops the listing.
 - **Pruning** removes a worktree only when it passes the proof of belonging, is
-  not locked, held by an unfinished build run, owned by another account or the
+  not in a fenced launch, locked, held by an unfinished build run, owned by another account or the
   prune's own working directory, and is clean with its branch merged, or is a
   quiet unmerged one the person names on the command line. Each worktree gets a
   row, `reclaimed`, `quiet` or `kept` with its reason. Before a removal it copies
