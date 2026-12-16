@@ -1895,7 +1895,8 @@ words the drive's end summary uses, and the run's log command (`abcd implement
 status --run <run>`). `handed_back:` is a record of what is needed, one line
 added to the open issue's frontmatter with every other line kept; no rule of
 the drain reads it, so take it out once it is settled. `abcd capture promote <iss-N>`
-stays a person's verb, to promote one by hand. Every move that plans, a drive's included, removes a note
+stays a person's verb, or the technical facilitator's under `facilitator.mode`
+`auto`, to promote one by hand. Every move that plans, a drive's included, removes a note
 whose issue is no longer open on origin's default branch, whose record there
 changed, or which origin shows promoted or marked, in one line of `next`. A
 note that is not a regular file of this account within 64 KiB, that is not

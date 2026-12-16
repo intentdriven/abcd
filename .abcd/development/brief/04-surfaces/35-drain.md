@@ -2168,7 +2168,7 @@ drain state it cannot read as its own; another drain moving in the checkout is
 a contention (exit 3). A bare move run by an agent's session in a repository's
 main checkout, or by anyone in one two or more live sessions started in, backs
 off with exit 3 before it reads or writes anything, since the notes it takes in
-become draft intents and marked issues there (iss-2612111035265445); a drive,
+become handed_back: lines and marked issues there (iss-2612111035265445); a drive,
 which a person types, is not judged by it. It refuses a judgement's answer when the drain awaits
 none, when it is given at another path than the one the request names, when it
 cannot be read or is not exactly the request's shape, and when the remedy it

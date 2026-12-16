@@ -257,9 +257,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"changed or finished on origin's default branch since, one origin holds in no one\n" +
 			"file, or a tombstone the hand-back would take past its cap drops it, and the move\n" +
 			"says it was dropped and why; a default branch that could not be read keeps it\n" +
-			"pending. A promotion\n" +
-			"this checkout cannot make, not holding the record as origin does, is left to a\n" +
-			"checkout that can. The reservation is taken once per request: one unanswered when it lapses is\n" +
+			"pending. A handed_back:\n" +
+			"line this checkout cannot write, not holding the record as origin does, is not\n" +
+			"written here and is left to a checkout that holds the record. The reservation is taken once per request: one unanswered when it lapses is\n" +
 			"dropped and the issue asked again only after the drain's other eligible work, and no\n" +
 			"sooner than five minutes after it was dropped. The\n" +
 			"judgement can never make an issue eligible:\n" +
@@ -348,7 +348,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"naming the rule, less one this drain marked itself, which is counted once, as its\n" +
 			"decision record. Nothing but the handed_back: line and the decision_needed: marker\n" +
 			"is written to the ledger, and every hand-back is in the summary;\n" +
-			"`abcd capture promote <iss-N>` stays a person's verb. A drive in a checkout with a\n" +
+			"`abcd capture promote <iss-N>` stays a person's verb, or the technical\n" +
+			"facilitator's under facilitator.mode auto. A drive in a checkout with a\n" +
 			"remote named origin writes nothing in the checkout: it keeps each user-visible,\n" +
 			"trust-rule, stuck and closed hand-back\n" +
 			"as a note in " + abcdhome.Display("handbacks") + "/, under the repository's root commit, and\n" +
@@ -596,8 +597,8 @@ type drainSkips struct {
 // runDrain is the bare verb: one move of the drain run.
 func runDrain(cmd *cobra.Command, asJSON, full bool, repoRoot string, maxLanes, inWork int, pace, subAgents, fixRounds, judgement string, takeOver bool, sk drainSkips) error {
 	const prefix = "abcd drain"
-	// A move writes records here: a hand-back note it takes in promotes an
-	// issue to a draft intent or marks it, so it keeps the record writers'
+	// A move writes records here: a hand-back note it takes in writes an
+	// issue's handed_back: line or marks it, so it keeps the record writers'
 	// rule before anything is written (iss-2612111035265445).
 	if err := refuseSharedMainCheckout(cmd, prefix, repoRoot); err != nil {
 		return err

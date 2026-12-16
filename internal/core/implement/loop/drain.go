@@ -363,8 +363,8 @@ type DrainOptions struct {
 	// again (retryHeldLeads). Held in the drive's memory alone, never written.
 	PassedLeads []DrainPassedLead
 	// RecordsOutside keeps the move's hand-back records outside the checkout
-	// (spc-2611251808377435 step 3): a user moment's promotion and a trust
-	// rule's decision_needed: marker are each written as a note in the
+	// (spc-2611251808377435 step 3): a user moment's handed_back: line and a
+	// trust rule's decision_needed: marker are each written as a note in the
 	// account's own abcd folder instead, and routed home (drain_notes.go).
 	// The drive's front door sets it; a move made without it, a person's own
 	// or their host session's, takes those notes in.
@@ -674,7 +674,8 @@ type DrainResult struct {
 	// Routed are the hand-backs this call routed; HandBacks every one the
 	// drain has routed; Flags the rule's hand-backs over the ledger as this
 	// call read it, each naming its rule, written nowhere, less the issues
-	// this drain promoted itself (fieldFlags).
+	// this drain marked itself, or an earlier release's drain promoted
+	// (fieldFlags).
 	Routed    []DrainRoute `json:"routed"`
 	HandBacks []DrainRoute `json:"hand_backs"`
 	Flags     []DrainRoute `json:"flags"`
@@ -756,7 +757,8 @@ type DrainCounts struct {
 	DecisionRecords int `json:"decision_records"`
 	Homes           int `json:"homes"`
 	// RuleFlags are the rule's hand-backs over the ledger as this call read it,
-	// less the issues this drain promoted itself, which Promotions counts.
+	// less the issues this drain marked itself, which DecisionRecords counts,
+	// and those an earlier release's drain promoted, which Promotions counts.
 	RuleFlags  int        `json:"rule_flags"`
 	Judgements int        `json:"judgements"`
 	Passed     int        `json:"passed"`
@@ -2555,16 +2557,18 @@ func drainCounts(repoRoot string, st DrainState, flags []DrainRoute, passed []Ex
 
 // fieldFlags are the rule's hand-backs over the ledger: each open issue the
 // rule hands back, flagged naming the rule that did. They are written nowhere
-// (decision 8: the classification is re-derived every run). An issue the
-// drain itself promoted, among routed, reads as promoted on every move after,
-// and that is the drain's own hand-back, counted once among routed's
-// promotions; it is not flagged as the rule's as well. So, alike, is an issue
+// (decision 8: the classification is re-derived every run). An issue an
+// earlier release's drain promoted, among routed in the state it wrote, reads
+// as promoted on every move after, and that is the drain's own hand-back,
+// counted once among routed's promotions; it is not flagged as the rule's as
+// well. A drain now mints nothing for a user moment (dcn-2612161143490004,
+// dcn-2612161203110730), so no new promotion is ever routed. So, alike, is an issue
 // the drain marked decision_needed: on its own trust-rule hand-back, which
 // reads as decision-needed on every move after and is counted once among
 // routed's decision records (spc-2609212015054359 step 6). A flag says which it
 // is by its fields: `from` is "field" and `route` is "rule", with the rule in
-// `rule`, where a promotion the drain routed has `route` "promoted" and its
-// draft.
+// `rule`, where an earlier release's routed promotion has `route` "promoted"
+// and its draft.
 func fieldFlags(plan capture.DrainPlan, routed []DrainRoute) []DrainRoute {
 	out := []DrainRoute{}
 	for _, v := range plan.Dispositions {
@@ -2653,8 +2657,8 @@ func routeHandBack(repoRoot, issue, from string, hb HandBack, origin *DrainOrigi
 // nothing else in the record changed; no decision record is minted. It
 // returns the route's Wrote. A marker a killed call already wrote is found,
 // not written twice. A move planned from origin marks only an issue this
-// checkout holds as origin's default branch does, as a promotion is made
-// only there; the hand-back is still flagged in the summary and published on
+// checkout holds as origin's default branch does, as a handed_back: line is
+// written only there; the hand-back is still flagged in the summary and published on
 // origin, and the route says why the marker is not written here. A drive's
 // move, its records kept outside the checkout, writes it only in a checkout
 // with no remote named origin, where no note could be judged

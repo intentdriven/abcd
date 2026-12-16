@@ -2151,9 +2151,9 @@ release, as the first commit of a branch no one has made again since. A record
 changed or finished on origin's default branch since, one origin holds in no one
 file, or a tombstone the hand-back would take past its cap drops it, and the move
 says it was dropped and why; a default branch that could not be read keeps it
-pending. A promotion
-this checkout cannot make, not holding the record as origin does, is left to a
-checkout that can. The reservation is taken once per request: one unanswered when it lapses is
+pending. A handed_back:
+line this checkout cannot write, not holding the record as origin does, is not
+written here and is left to a checkout that holds the record. The reservation is taken once per request: one unanswered when it lapses is
 dropped and the issue asked again only after the drain's other eligible work, and no
 sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
@@ -2242,7 +2242,8 @@ is flagged with the home the lane names. Every issue the rule hands back is flag
 naming the rule, less one this drain marked itself, which is counted once, as its
 decision record. Nothing but the handed_back: line and the decision_needed: marker
 is written to the ledger, and every hand-back is in the summary;
-`abcd capture promote <iss-N>` stays a person's verb. A drive in a checkout with a
+`abcd capture promote <iss-N>` stays a person's verb, or the technical
+facilitator's under facilitator.mode auto. A drive in a checkout with a
 remote named origin writes nothing in the checkout: it keeps each user-visible,
 trust-rule, stuck and closed hand-back
 as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
