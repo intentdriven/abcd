@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -123,6 +124,9 @@ func decimals(amount float64) int {
 	return n + 2
 }
 
+// probeCell is the id of the one cell a model is asked about in.
+const probeCell = "model"
+
 // offering is the machine every model is asked of.
 type offering struct {
 	repoRoot string
@@ -146,7 +150,8 @@ func (o offering) seat(ctx context.Context, role Role, m ModelOffer) Seat {
 			return Seat{Runner: r}
 		}
 		if why == "" {
-			why = err.Error()
+			// The probe's own cell id is no name the person gave.
+			why = strings.TrimPrefix(strings.TrimPrefix(err.Error(), "cell "+probeCell+": "), "runner: ")
 		}
 	}
 	return Seat{Reason: why}
@@ -160,7 +165,7 @@ func (o offering) ask(ctx context.Context, role Role, r string, m ModelOffer) er
 		return err
 	}
 	loadCap := ExperimentLoadCap(o.cores)
-	cell := Cell{ID: "model", Route: route, CostPerCopy: m.CostPerCopy}
+	cell := Cell{ID: probeCell, Route: route, CostPerCopy: m.CostPerCopy}
 	d := Declaration{SchemaVersion: DeclarationSchema, Name: "what one model may do", Concurrency: 1, LoadCap: &loadCap,
 		Tasks: []Task{{ID: "item", Kind: KindCode, Intent: "itd-1"}}, Repeats: Repeats{Pilot: MinPilot, Max: MinPilot},
 		Builders: []Cell{cell}}
@@ -175,33 +180,25 @@ func (o offering) ask(ctx context.Context, role Role, r string, m ModelOffer) er
 	if err != nil {
 		return err
 	}
-	for _, c := range p.Cells {
-		if c.Role == role && c.Source.Metered() && m.CostPerCopy == nil {
-			return fmt.Errorf("it spends money, and you have set no price for one copy of it: set %s in %s, with an entry for %s",
-				CostPerCopyKey, layered.Config.MachineOrigin(), clip(m.Model))
-		}
+	i := slices.IndexFunc(p.Cells, func(c PlannedCell) bool { return c.Role == role })
+	if p.Cells[i].Source.Metered() && m.CostPerCopy == nil {
+		return fmt.Errorf("it spends money, and you have set no price for one copy of it: set %s in %s, with an entry for %s",
+			CostPerCopyKey, layered.Config.MachineOrigin(), clip(m.Model))
 	}
 	provider, _, _ := strings.Cut(m.Model, "/")
 	key := r + " " + provider
 	if _, asked := o.ready[key]; !asked {
-		o.ready[key] = o.launches(ctx, role, route)
+		o.ready[key] = o.launches(ctx, d, p.Cells[i].pin())
 	}
 	return o.ready[key]
 }
 
-// launches asks what a launch asks before it claims a copy.
-func (o offering) launches(ctx context.Context, role Role, route string) error {
-	routes, err := oracle.ParseRunnerRoutes([]string{route}, []string{string(role)})
+// launches asks what a launch, and an experiment before it is recorded
+// (cellReady), ask of the same cell, configured by the same function.
+func (o offering) launches(ctx context.Context, d Declaration, pin CellPin) error {
+	cfg, err := personsCells(o.repoRoot, d)(pin)
 	if err != nil {
 		return err
 	}
-	cfg, err := runner.Load(o.roots)
-	if err != nil {
-		return err
-	}
-	routes[0].Agent = loopRole[role]
-	if err := cfg.OverrideCell(routes[:1]); err != nil {
-		return err
-	}
-	return cfg.CellReady(ctx, loopRole[role], o.repoRoot)
+	return cfg.CellReady(ctx, loopRole[pin.Role], o.repoRoot)
 }
