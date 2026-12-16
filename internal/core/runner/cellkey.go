@@ -461,8 +461,9 @@ func (k *handedKey) block(model string, pin *oracle.Pin) map[string]any {
 // key's provider come to, and refuses unless they are the block abcd wrote for
 // the run's model, whole, with the key's own setting empty: the variable it
 // names is not there yet. Its error is the run's, never the cell's failure, and
-// of what opencode printed names a member alone.
-func (o *OpenCodeCLI) keyAddress(ctx context.Context, bin string, seal []string, dir string) error {
+// of what opencode printed names a member alone. level is the run's thinking
+// level, which the block carries too.
+func (o *OpenCodeCLI) keyAddress(ctx context.Context, bin string, seal []string, dir, level string) error {
 	if o.key == nil {
 		return nil
 	}
@@ -477,7 +478,11 @@ func (o *OpenCodeCLI) keyAddress(ctx context.Context, bin string, seal []string,
 		_ = json.Unmarshal(jsonAt(block, "npm"), &pkg)
 		bare := *o.key
 		bare.env = ""
-		wrote, err := json.Marshal(bare.block(o.model, o.pin))
+		want, err := o.withThinking(bare.block(o.model, o.pin), level)
+		if err != nil {
+			return fmt.Errorf("runner: %w", err)
+		}
+		wrote, err := json.Marshal(want)
 		if err != nil {
 			return fmt.Errorf("runner: the block of provider %s is not written as JSON: %w", o.key.provider, err)
 		}
@@ -575,10 +580,11 @@ func jsonAt(raw json.RawMessage, path ...string) json.RawMessage {
 // CellReady asks what role's cell would be refused for as the run's error when
 // it is dispatched from checkout, so a caller can ask it before it gives up
 // anything to the launch: the variables that move the person's settings, the
-// route's key and the address it would go to. It starts no run; opencode is
-// asked its address in a folder of its own. A harness that is not there is the
-// dispatch's to say, and the dispatch asks all this again.
-func (c *Config) CellReady(ctx context.Context, role, checkout string) error {
+// cell's thinking level (thinking, "" for none), the route's key and the address
+// it would go to. It starts no run; opencode is asked its address in a folder of
+// its own. A harness that is not there is the dispatch's to say, and the
+// dispatch asks all this again.
+func (c *Config) CellReady(ctx context.Context, role, checkout, thinking string) error {
 	rc, _, ok := c.runnerFor(c.RouteFor(role).Runner, role)
 	if !ok {
 		return nil
@@ -587,11 +593,16 @@ func (c *Config) CellReady(ctx context.Context, role, checkout string) error {
 	if err != nil {
 		return err
 	}
+	if t, ok := adapter.(interface{ thinks(level string) error }); ok {
+		if err := t.thinks(thinking); err != nil {
+			return fmt.Errorf("runner: %w", err)
+		}
+	}
 	o, ok := adapter.(*OpenCodeCLI)
 	if !ok || key == nil {
 		return nil
 	}
-	cfg, err := o.sealedConfig()
+	cfg, err := o.sealedConfig(thinking)
 	if err != nil {
 		return err
 	}
@@ -604,5 +615,5 @@ func (c *Config) CellReady(ctx context.Context, role, checkout string) error {
 	if err != nil {
 		return nil
 	}
-	return o.keyAddress(ctx, bin, sealed.env(), sealed.dir)
+	return o.keyAddress(ctx, bin, sealed.env(), sealed.dir, thinking)
 }

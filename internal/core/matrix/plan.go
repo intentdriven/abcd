@@ -40,6 +40,9 @@ type PlannedCell struct {
 	// names exactly what each copy is held to (decision 6).
 	ProviderPin *ProviderPin `json:"provider_pin,omitempty"`
 	LocalPin    *LocalPin    `json:"local_pin,omitempty"`
+	// Thinking is the thinking level the cell was set to, "" where none was
+	// chosen and it runs as its route does by itself.
+	Thinking string `json:"thinking,omitempty"`
 }
 
 // pin is the cell as the plan holds it, which a run records with what it finds
@@ -172,6 +175,9 @@ func buildPlan(in PlanInputs) (Plan, error) {
 	for _, c := range d.cells() {
 		pc, err := resolveCell(c, in.API, in.CheckRoute)
 		if err != nil {
+			return Plan{}, fmt.Errorf("cell %s: %w", c.ID, err)
+		}
+		if pc.Thinking, err = cellLevel(d, pc, in.API); err != nil {
 			return Plan{}, fmt.Errorf("cell %s: %w", c.ID, err)
 		}
 		p.Cells = append(p.Cells, pc)

@@ -79,6 +79,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -150,7 +151,7 @@ func localBlock(model, base string) (map[string]any, error) {
 // sealedConfig is the run's sealed configuration before its grant: the
 // provider block of the key a cell is handed, with its pin (handedKey.block),
 // the OpenRouter pin's, the local pin's, or none for a run with neither.
-func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
+func (o *OpenCodeCLI) sealedConfig(level string) (openCodeConfig, error) {
 	c := openCodeConfig{Schema: openCodeConfigSchema, Experimental: openCodeExperimental{ContinueLoopOnDeny: true}}
 	switch {
 	case o.key != nil:
@@ -163,6 +164,10 @@ func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
 		c.Provider = p
 	case o.pin != nil:
 		c.Provider = pinnedBlock(o.model, *o.pin)
+	}
+	var err error
+	if c.Provider, err = o.withThinking(c.Provider, level); err != nil {
+		return openCodeConfig{}, fmt.Errorf("runner: %w", err)
 	}
 	return c, nil
 }

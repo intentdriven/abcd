@@ -123,6 +123,11 @@ type Request struct {
 	// harness's default effort, as a runner's own configured model does.
 	Class  string
 	Effort string
+	// Thinking is the thinking level the person chose for a model-matrix cell
+	// (thinking.go), "" for none. It is not a class's effort: a runner that
+	// cannot pass an effort says so and runs, and one that cannot pass this is
+	// not started.
+	Thinking string
 	// SessionID names the run's transcript record when the harness reports no
 	// session of its own.
 	SessionID string
@@ -524,6 +529,9 @@ func (r Request) check() error {
 	if r.Effort != "" && !slices.Contains(EffortLevels, r.Effort) {
 		return fmt.Errorf("runner: the request's effort %q is not one of %s", termsafe.Sanitize(layered.BoundKey(r.Effort)),
 			strings.Join(EffortLevels, ", "))
+	}
+	if r.Effort != "" && r.Thinking != "" {
+		return errors.New("runner: the request carries a class's effort and a chosen thinking level; a launch runs at one")
 	}
 	if !sessionRe.MatchString(r.SessionID) {
 		return errors.New("runner: the request names no session id for its transcript")
