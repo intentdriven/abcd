@@ -580,12 +580,24 @@ func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error)
 		es = append(es, e)
 	}
 	note := ""
+	// The folder each checkout is asked from, and here last, under no common
+	// directory, where a held worktree's branch may be read from it.
+	from := map[string]string{"": here}
+	for c, idx := range byCommon {
+		from[c] = es[idx[0]].path
+	}
+	if len(fenced) > 0 && here != "" {
+		commons = append(commons, "")
+	}
 	// Every worktree the checkouts asked list, by its real path.
 	known := map[string]gitutil.Worktree{}
 	for _, c := range commons {
-		idx := byCommon[c]
-		first := es[idx[0]].path
+		idx, first := byCommon[c], from[c]
 		wts, err := gitutil.ListWorktrees(first, gitutil.MaxWorktreeListing)
+		if err != nil && c == "" {
+			// here cannot list them, which leaves their branch unsaid.
+			break
+		}
 		if err != nil {
 			return nil, "", "", fmt.Errorf("listing the worktrees of %s's checkout: %w", fsutil.RedactHome(first), err)
 		}
@@ -594,6 +606,9 @@ func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error)
 			listed[fsutil.RealExistingPath(wt.Path)] = wt
 		}
 		maps.Copy(known, listed)
+		if c == "" {
+			break
+		}
 		group := make([]*entry, 0, len(idx))
 		for _, i := range idx {
 			wt, ok := listed[fsutil.RealExistingPath(es[i].path)]
@@ -610,13 +625,6 @@ func scanLane(lane Lane, here string, forge GH) ([]entry, string, string, error)
 		}
 		if n := judgeAll(first, lane, group, forge); n != "" && note == "" {
 			note = n
-		}
-	}
-	if len(fenced) > 0 && here != "" {
-		// A checkout that cannot list them leaves their branch unsaid.
-		wts, _ := gitutil.ListWorktrees(here, gitutil.MaxWorktreeListing)
-		for _, wt := range wts {
-			known[fsutil.RealExistingPath(wt.Path)] = wt
 		}
 	}
 	for _, i := range fenced {

@@ -457,7 +457,7 @@ func boardScan(cwd string, stderr io.Writer) (*boardPeersLine, *boardWorktreesLi
 		// Outside a checkout there is no line to miss; in a lane a fenced launch
 		// holds there is, and no git is started to read it.
 		if errors.Is(err, gitutil.ErrLaneHeld) || errors.Is(err, gitutil.ErrGitFileUnread) {
-			fmt.Fprintf(stderr, "abcd: the peers line is omitted — %s\n", termsafe.Sanitize(fsutil.DisplayPathsIn(err.Error(), cwd)))
+			fmt.Fprintf(stderr, "abcd: the peers line is omitted — %s\n", wholeField(summaryFrame(stderr, false), fsutil.DisplayPathsIn(err.Error(), cwd)))
 		}
 		return nil, nil
 	}
