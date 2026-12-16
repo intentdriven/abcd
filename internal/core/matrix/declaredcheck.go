@@ -77,7 +77,8 @@ var ErrCheckSetting = errors.New(ExperimentCheckKey + " cannot be used")
 // refuses, naming the setting and its file, one that is not a list of bounded
 // plain words, and one whose program could not start: a program not on this
 // machine, or a path that is no executable file of the commit, which no copy
-// could pass by; each is ErrCheckSetting.
+// could pass by, or is a link there, whose end is not looked up; each is
+// ErrCheckSetting.
 func ExperimentCheck(repoRoot, commit string) ([]string, error) {
 	if commit == "" {
 		commit = "HEAD"
@@ -133,11 +134,15 @@ func checkStarts(repoRoot, commit, program string) error {
 	if err != nil {
 		return fmt.Errorf("the program %q cannot be looked up in the commit: %w", clip(program), err)
 	}
-	mode, _, _ := strings.Cut(string(out), " ")
-	if mode != "100755" && mode != "120000" {
+	switch mode, _, _ := strings.Cut(string(out), " "); mode {
+	case "100755":
+		return nil
+	case "120000":
+		// One that leads to nothing that runs would fail every copy.
+		return fmt.Errorf("the program %q is a link in the commit; name the file it leads to", clip(program))
+	default:
 		return fmt.Errorf("the program %q is no executable file the commit holds", clip(program))
 	}
-	return nil
 }
 
 // insidePath is a word as the path it names in a copy's tree, where it names

@@ -350,7 +350,8 @@ hold it and is not asked. Absent, there is no such check. A value that is not a
 list of words, is empty, or holds more than 64 words or a word of more than
 1024 bytes or with a hidden character is refused naming the key and the file,
 and so is one whose first word is a program not on this machine or a path that
-is no executable file of that commit; a misspelt key under `experiment` is
+is no executable file of that commit, a link among them, since where one leads
+is not checked: name the file itself; a misspelt key under `experiment` is
 refused the same way. The command runs in an export of the copy, which holds no
 `.git`, as the person's account and not sandboxed, and the plan the person says
 yes to shows it ([`04-surfaces/31-lab.md`](../04-surfaces/31-lab.md)).

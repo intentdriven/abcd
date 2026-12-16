@@ -3,6 +3,7 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -393,6 +394,22 @@ func TestAnExperimentsCheckThatCannotRunIsRefusedByName(t *testing.T) {
 		r := experimentCheckRepo(t, `{"experiment":{"check":`+value+`}}`)
 		if got, err := ExperimentCheck(r.Root(), ""); err == nil || !strings.Contains(err.Error(), "experiment.check") || !strings.Contains(err.Error(), ".abcd/config.json") {
 			t.Errorf("%s = %q, %v; want a refusal naming experiment.check and its file", name, got, err)
+		}
+	}
+	for name, target := range map[string]string{
+		"a script that runs": "check.sh",
+		"a file that cannot": "../README.md",
+		"a folder":           ".",
+		"nothing":            "none.sh",
+		"a file outside":     "../../check.sh",
+	} {
+		r := experimentCheckRepo(t, `{"experiment":{"check":["./scripts/check"]}}`)
+		if err := os.Symlink(target, filepath.Join(r.Root(), "scripts", "check")); err != nil {
+			t.Fatal(err)
+		}
+		r.Commit("link")
+		if got, err := ExperimentCheck(r.Root(), ""); !errors.Is(err, ErrCheckSetting) || !strings.Contains(err.Error(), "is a link") {
+			t.Errorf("a program that is a link to %s = %q, %v; want it refused as a link", name, got, err)
 		}
 	}
 	r := experimentCheckRepo(t, `{"experiment":{"chekc":["make"]}}`)
