@@ -25,6 +25,15 @@ func awaitExit(pid int) error {
 			return nil // already exited: the registration finds a zombie nothing watches
 		case err != nil:
 			return err
+		case n > 0 && out[0].Flags&syscall.EV_ERROR != 0:
+			// A registration that failed comes back as an event.
+			switch e := syscall.Errno(out[0].Data); e {
+			case 0: // registered; wait on
+			case syscall.ESRCH:
+				return nil
+			default:
+				return e
+			}
 		case n > 0:
 			return nil
 		}
