@@ -106,7 +106,7 @@ func experimentMachine(t *testing.T) *gittest.Repo {
 }
 
 const experimentDecl = `{"schema_version":1,"name":"two tries","tasks":[{"id":"feature-a","kind":"code","intent":"itd-2610161733316518"}],` +
-	`"builders":[{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model"}],"repeats":{"pilot":3,"max":3},"concurrency":1,` +
+	`"builders":[{"id":"or-cheap","route":"builder=runner:opencode@openrouter/vendor/model","cost_per_copy":{"amount":0.05,"unit":"usd"}}],"repeats":{"pilot":3,"max":3},"concurrency":1,` +
 	`"judging":{"guests_may_judge":false},"experiment":{"limit_minutes":60,"metrics":[]}}`
 
 // Nothing but an experiment's own lab takes a declaration with an experiment
@@ -155,6 +155,38 @@ func TestAnExperimentBlockIsTakenByAnExperimentsLabAlone(t *testing.T) {
 	}
 	if _, _, err := PlanExperiment(r.Root(), hand.Pin, []byte(strings.Replace(experimentDecl, "vendor/model", "vendor/unknown", 1)), 16); err == nil {
 		t.Error("a model this machine does not list is planned")
+	}
+}
+
+// A model that spends and has no price is refused an experiment, before its lab
+// is minted and in it, and a plan of the person's own lab still takes it.
+func TestOnlyAnExperimentIsRefusedAModelWithNoPrice(t *testing.T) {
+	unpriced := strings.Replace(experimentDecl, `,"cost_per_copy":{"amount":0.05,"unit":"usd"}`, "", 1)
+	// A repository for each lab, since a second lab of one second is refused.
+	minted := func(f func(string, string, string) (lab.Minted, error)) (*gittest.Repo, lab.Minted) {
+		r := experimentMachine(t)
+		m, err := f(r.Root(), "how do two models compare?", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lab.Preflight(r.Root(), m.ID); err != nil {
+			t.Fatal(err)
+		}
+		return r, m
+	}
+	r, own := minted(lab.MintExperiment)
+	_, _, before := PlanExperiment(r.Root(), own.Pin, []byte(unpriced), 16)
+	_, _, in := PlanExperimentIn(r.Root(), own.ID, []byte(unpriced), 16)
+	for name, err := range map[string]error{"before its lab": before, "in its lab": in} {
+		if err == nil || !strings.Contains(err.Error(), CostPerCopyKey) || !strings.Contains(err.Error(), "openrouter/vendor/model") {
+			t.Errorf("an experiment with no price, %s = %v; want it refused naming %s and the model", name, err, CostPerCopyKey)
+		}
+	}
+	r, hand := minted(lab.Mint)
+	plain := strings.Replace(unpriced, `,"experiment":{"limit_minutes":60,"metrics":[]}`, "", 1)
+	p, _, err := PlanForLab(r.Root(), hand.ID, []byte(plain), 16)
+	if err != nil || len(p.Cost) != 1 || p.Cost[0].Expected != nil {
+		t.Errorf("the lab's own plan with no price = %+v, %v; want it planned with its cost not estimated", p.Cost, err)
 	}
 }
 
