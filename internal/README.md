@@ -545,7 +545,9 @@ plugin surface, and a future MCP server share one engine.
   (spc-2610030911534855): the pure layout from a `question.Ask` to lines at a
   width and a colour rung, and the sanitising every part passes first. The
   width comes from `term.Size`; text is measured and wrapped through
-  `textwidth`.
+  `textwidth`. One loop holds every drawn list in raw mode with the cursor
+  hidden: a question's numbered list, and the plain list of `MultiSelect`,
+  whose rows may come from outside and are masked as they are painted.
 - **`surface/cli/drivescreen/`** — the drawing of `abcd drain --drive`
   (spc-2611251805244246): the model of a drive built from the loop's events
   and states as values of its own, and from it the start, the board and its

@@ -474,6 +474,35 @@ func (p *Picker) Lines(f Frame) (head, live []string) {
 	return head, live
 }
 
+// takes is the pace of the part shown (paceOf).
+func (p *Picker) takes() pace { return paceOf(p.ask.Questions[p.tab]) }
+
+// dropped notes that keys of a read were not used.
+func (p *Picker) dropped(_, _ []Key) { p.cur().note = droppedNote }
+
+// draw is the list's lines in a window of rows rows: the window of entries is
+// the rows left beneath the head and what is above it, less the filter, note,
+// more-above, more-below and Later lines, and at least five.
+func (p *Picker) draw(f Frame, rows, above int) []string {
+	head, _ := p.Lines(f)
+	stateLines := 0
+	if s := newDrawer(f).state(p.ask.Questions[p.tab]); len(s) > 0 {
+		stateLines = len(s) + 1
+	}
+	p.SetWindow(rows - 1 - above - len(head) - 5 - stateLines)
+	head, live := p.Lines(f)
+	return append(head, live...)
+}
+
+// leaves is the one-line record of an answer; an interrupt leaves the question
+// as it was, and any other way out nothing.
+func (p *Picker) leaves(out Outcome, f Frame) (lines []string, keep bool) {
+	if out == Done {
+		return p.Collapsed(f), false
+	}
+	return nil, out == Interrupted
+}
+
 // Collapsed is what stays on screen once the Ask is answered: one plain line
 // per part, "› <chip>: <label>".
 func (p *Picker) Collapsed(f Frame) []string {
