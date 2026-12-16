@@ -789,7 +789,8 @@ material on its one line too. A question that approves a change starts on no,
 the plan screen on cancel and the question that removes a tool's file on
 decide later, so Enter alone approves nothing; no text marks the start. At
 these questions letters do nothing but draw a note, and the answer is chosen
-with the arrow keys or by its number, which moves the highlight to it. Each
+with the arrow keys or by its number, which moves the highlight to it; `?` explains, a number typed or
+not. Each
 question is answered only by what is typed once it is on screen: keys typed
 before it are dropped, and several keys that arrive together, as a paste's do,
 answer none of these, with a note saying they were not used. Where an answer is typed on a line, the end of input is

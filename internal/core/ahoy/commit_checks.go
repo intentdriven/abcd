@@ -214,9 +214,9 @@ func armHooksQuestion(cwd string) string {
 func armHooksText(theirs []string, others int, own []string) string {
 	text := "A yes lets git run the hooks in " + guardHooksDirRelPath + ", any added or changed later too: " + named(theirs, armHooksNamed)
 	if others > 0 {
-		text += ", beside " + countOf(others, "other program")
+		text += ", beside " + countOf(others, "program")
 	}
-	text += ". It then skips .git/hooks"
+	text += ". It skips .git/hooks"
 	if len(own) > 0 {
 		text += " (" + named(own, ownHooksNamed) + ")"
 	}

@@ -1291,7 +1291,7 @@ anything, in this order:
    approval unless its builder names it a plain choice
    (`question.Question.Choice`): at an approval letters narrow nothing and draw
    a note, and the highlight moves only by the keys that move it or to the
-   answer whose number is typed, so what ENTER takes is always the one shown.
+   answer whose number is typed, so what ENTER takes is always the one shown; `?` explains whatever is typed.
 
    Every confirm at a terminal, here and at the other verbs, is asked through
    `internal/surface/cli/ask`: the drawn list, `ask.Lines` for an answer typed

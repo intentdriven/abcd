@@ -100,8 +100,9 @@ type Picker struct {
 	back    bool
 }
 
-// AllowExplain makes ? typed as the first key of a part ask for the full
-// explanation (Explain), rather than narrow the list by it.
+// AllowExplain makes ? typed as the first key of a part, or at any time at an
+// approval, ask for the full explanation (Explain), rather than narrow the list
+// by it.
 func (p *Picker) AllowExplain() { p.explain = true }
 
 // AllowBack lets ESC with nothing typed answer Back; with text typed it
@@ -236,7 +237,7 @@ func (p *Picker) Apply(k Key) Outcome {
 	case KeyEnd:
 		pt.cur = len(pt.shown)
 	case KeyRune:
-		if p.explain && k.Rune == '?' && pt.typed == "" {
+		if p.explain && k.Rune == '?' && (pt.typed == "" || pt.approval) {
 			return Explain
 		}
 		if pt.approval && !isNumber(string(k.Rune)) {

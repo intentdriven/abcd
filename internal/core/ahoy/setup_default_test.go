@@ -89,7 +89,7 @@ func TestTheCommitChecksQuestionNamesWhatItRuns(t *testing.T) {
 	}
 	for _, form := range commitChecksForms(t, repo) {
 		text := form.Material[0].Text
-		if want := "added or changed later too: post-checkout, pre-commit, beside 3 other programs"; !strings.Contains(text, want) {
+		if want := "added or changed later too: post-checkout, pre-commit, beside 3 programs"; !strings.Contains(text, want) {
 			t.Errorf("the question lacks %q:\n%s", want, text)
 		}
 		for _, not := range []string{"\x1b", "\n", "helper.sh", "post-merge", "folder/", "Nothing here"} {
@@ -135,7 +135,7 @@ func TestTheCommitChecksQuestionFitsWhateverTheFolderHolds(t *testing.T) {
 						t.Errorf("%s", f)
 					}
 				}
-				want := fmt.Sprintf("and %d more, beside %d other programs", len(c.theirs)-armHooksNamed, c.others)
+				want := fmt.Sprintf("and %d more, beside %d programs", len(c.theirs)-armHooksNamed, c.others)
 				if text := form.Material[0].Text; !strings.Contains(text, want) {
 					t.Errorf("the question lacks %q:\n%s", want, text)
 				}
@@ -152,8 +152,8 @@ func TestTheCommitChecksQuestionFitsWhateverTheFolderHolds(t *testing.T) {
 }
 
 // TestTheCommitChecksQuestionFitsWhicheverHooksItNames: whichever three hooks
-// the question names, with more behind them, other programs beside them and any
-// hook skipped, it stays within the rows of the smallest limit. Only a name's
+// the question names, with one more or ten behind them, other programs beside
+// them, and any one hook skipped, alone or with another, it stays within the rows of the smallest limit. Only a name's
 // length moves a line's end, so one set of names stands for all of its lengths.
 func TestTheCommitChecksQuestionFitsWhicheverHooksItNames(t *testing.T) {
 	seen := map[string]bool{}
@@ -166,12 +166,17 @@ func TestTheCommitChecksQuestionFitsWhicheverHooksItNames(t *testing.T) {
 						continue
 					}
 					seen[size] = true
-					for _, others := range []int{5, 50000} {
-						text := armHooksText([]string{first, second, third, "another"}, others, []string{own, "another"})
-						q := SetupConfirmQuestion(1, text)
-						for _, f := range question.CheckLimits(question.Ask{Questions: []question.Question{q}}.Fields(), question.FloorsForTest(question.Default), question.Addressee{}) {
-							if f.Rule == question.RuleRows {
-								t.Fatalf("%s:\n%s", f.Value, text)
+					many := []string{first, second, third, "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}
+					for _, theirs := range [][]string{many[:4], many} {
+						for _, others := range []int{5, 50000} {
+							for _, skipped := range [][]string{{own}, {own, "another"}} {
+								text := armHooksText(theirs, others, skipped)
+								q := SetupConfirmQuestion(1, text)
+								for _, f := range question.CheckLimits(question.Ask{Questions: []question.Question{q}}.Fields(), question.FloorsForTest(question.Default), question.Addressee{}) {
+									if f.Rule == question.RuleRows {
+										t.Fatalf("%s:\n%s", f.Value, text)
+									}
+								}
 							}
 						}
 					}
