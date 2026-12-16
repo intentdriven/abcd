@@ -182,7 +182,7 @@ plugin surface, and a future MCP server share one engine.
   back as an untrusted file, refused whole when any part fails. An experiment's
   launch has `core/machineload`'s recorder read the machine beside its tries and
   keeps each reading, and draws and asks each task's review once its last try is
-  in.
+  in. `ReadFindings` is what such a run found, builder by builder.
 - **`core/experiment/`** — the model comparison a person starts from one command
   (itd-2612141509467149): the answers its screens ask for as one plain value,
   checked, written as a `core/matrix` declaration, planned in a lab minted for

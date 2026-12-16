@@ -108,14 +108,19 @@ func (l *copyLauncher) keepReading(run string, r machineload.Reading) error {
 	return proc.WriteState(loadDir(run)+"/"+r.At.Format(loadStamp)+".json", data)
 }
 
-// loadPeaks is the peaks of every reading on run's records, nil where there is
-// none. One that does not read is left out and named in the error.
+// loadPeaks is peaksOf run, read from its lab.
 func (l *copyLauncher) loadPeaks(run string) (*LoadPeaks, error) {
 	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
 	if err != nil {
 		return nil, err
 	}
 	defer proc.Close()
+	return peaksOf(proc, run)
+}
+
+// peaksOf is the peaks of every reading on run's records, nil where there is
+// none. One that does not read is left out and named in the error.
+func peaksOf(proc stateReader, run string) (*LoadPeaks, error) {
 	names, err := proc.ListState(loadDir(run))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

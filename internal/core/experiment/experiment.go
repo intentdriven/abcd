@@ -130,6 +130,12 @@ func (p prepared) start(ctx context.Context, approve string, recorded func(matri
 	return rec, res, err
 }
 
+// findings is what the run rec found, for the screen that ends the experiment:
+// res is what start answered with it.
+func (p prepared) findings(rec matrix.RunRecord, res matrix.LaunchResult) (matrix.Findings, error) {
+	return matrix.ReadFindings(p.host.RepoRoot, rec.Lab, rec.RunID, res)
+}
+
 // discard clears away the experiment's lab, the clone in it and all, where it
 // was not started: a front door calls it on every way out between prepare and
 // a run being recorded. A lab a run is recorded in is refused and kept.

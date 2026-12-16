@@ -258,7 +258,7 @@ func TestNoReadingStartsBeforeTheLastMeteredTryIsIn(t *testing.T) {
 }
 
 // TestAReviewerThatFailsOnOneCopyReadsTheRest: the copy it failed on is named
-// with why, in the report, and so is one no
+// with why, in the report and beside the builder's figures, and so is one no
 // request can be made for.
 func TestAReviewerThatFailsOnOneCopyReadsTheRest(t *testing.T) {
 	r, home, m, rec := reviewLab(t, localBuilderCells, meteredReviewerCell, "25", 1)
@@ -308,6 +308,19 @@ func TestAReviewerThatFailsOnOneCopyReadsTheRest(t *testing.T) {
 			t.Errorf("the report does not say %q:\n%s", want, said)
 		}
 	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Read != 2 || len(f.Builders) != 2 {
+		t.Fatalf("the findings = %+v; want two tries read", f)
+	}
+	for i, want := range []TrialKey{failing, secret} {
+		b := f.Builders[i]
+		if b.Read != 1 || b.NoDefect != 0 || len(b.Unread) != 1 || b.Unread[0].Key != want || b.Unread[0].Reason == "" {
+			t.Errorf("%s's findings = %+v; want %s unread, with why", b.Cell, b, want)
+		}
+	}
 }
 
 // TestARunWithNothingToReviewEndsAndSaysSo: every builder changed nothing, so
@@ -320,6 +333,18 @@ func TestARunWithNothingToReviewEndsAndSaysSo(t *testing.T) {
 	res, err := l.launch(context.Background(), rec.RunID, nil, nil)
 	if err != nil || len(res.Judges) != 0 || len(c.reqs) != 0 || len(res.Undrawn) != 0 {
 		t.Fatalf("the launch = %+v, %v; want it ended with nothing asked", res, err)
+	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Reviewed || f.Read != 0 {
+		t.Errorf("the findings say reviewed %v, read %d; want a reviewer that read nothing", f.Reviewed, f.Read)
+	}
+	for _, b := range f.Builders {
+		if b.Tried != 2 || len(b.NothingToRead) != 2 || b.NothingToRead[0].Reason == "" || len(b.Unread) != 0 {
+			t.Errorf("%s's findings = %+v; want two tries with nothing to read, saying why", b.Cell, b)
+		}
 	}
 }
 
@@ -339,6 +364,10 @@ func TestARunWithNoReviewerEndsWithNoReviewAsked(t *testing.T) {
 	}
 	if said := strings.Join(rep.Limitations, "\n"); strings.Count(said, "the run has no reviewer, so nobody read the copies") != 2 {
 		t.Errorf("the report does not say each task went unread:\n%s", said)
+	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, res)
+	if err != nil || f.Reviewed || f.Read != 0 || len(f.Builders[0].Unread)+len(f.Builders[0].NothingToRead) != 0 {
+		t.Errorf("the findings = %+v, %v; want a run with no reviewer and no try called unread", f, err)
 	}
 }
 
@@ -361,6 +390,14 @@ func TestReadingsAreHeldToTheCap(t *testing.T) {
 	}
 	if len(c.reqs) != 1 || held != 3 || len(res.Judges) != 4 || !res.CapReached {
 		t.Fatalf("%d readings asked, of %+v, cap reached %v; want one asked, three held, each named once", len(c.reqs), res.Judges, res.CapReached)
+	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, res)
+	if err != nil || !f.CapReached || f.Read != 1 {
+		t.Fatalf("the findings = %+v, %v; want the cap reached and one try read", f, err)
+	}
+	unread := append(f.Builders[0].Unread, f.Builders[1].Unread...)
+	if len(unread) != 3 || !strings.Contains(unread[0].Reason, "cap") {
+		t.Errorf("the unread tries = %+v; want three, held by the cap", unread)
 	}
 }
 

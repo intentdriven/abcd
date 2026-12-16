@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // Started once, an experiment ends with every try read, through the runners as
-// they are.
+// they are, and its findings hold each builder's figures.
 func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	r, h := machine(t)
 	standInRunner(t)
@@ -24,7 +25,7 @@ func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, res, err := p.start(context.Background(), p.Plan.Digest, nil)
+	rec, res, err := p.start(context.Background(), p.Plan.Digest, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +35,18 @@ func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	for _, j := range res.Judges {
 		if j.State != matrix.JudgeAnswered {
 			t.Errorf("the reading %+v; want it answered", j)
+		}
+	}
+	f, err := p.findings(rec, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Reviewed || f.Read != 4 || !f.AllRan || f.Ranked || f.CapReached || len(f.Builders) != 2 {
+		t.Fatalf("the findings = %+v; want four tries read, all run, none ranked", f)
+	}
+	for i, b := range f.Builders {
+		if b.Model != a.Builders[i].Model || b.Passed != 2 || b.Tried != 2 || b.MedianMinutes == nil || b.Read != 2 || b.NoDefect != 2 {
+			t.Errorf("the builder %+v; want %s with 2/2, a median and no defect found in 2", b, a.Builders[i].Model)
 		}
 	}
 }
@@ -65,6 +78,14 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 	}
 	if len(res.Judges) != 4 || states[matrix.JudgeAnswered] != 3 || states[matrix.JudgeFailed] != 1 || res.CapReached {
 		t.Fatalf("run %s's readings are %+v, cap reached %v; want three answered and one failed inside the cap", rec.RunID, res.Judges, res.CapReached)
+	}
+	f, err := p.findings(rec, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unread := slices.Concat(f.Builders[0].Unread, f.Builders[1].Unread)
+	if f.Read != 3 || f.CapReached || len(unread) != 1 || !strings.Contains(unread[0].Reason, "verdict") {
+		t.Errorf("%d tries are read and %+v are not, cap reached %v; want three read and one named with why", f.Read, unread, f.CapReached)
 	}
 }
 
@@ -109,7 +130,9 @@ func TestAnExperimentRunsWithoutReviewsOnlyWhereNoModelCanReview(t *testing.T) {
 	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, "the run has no reviewer, so nobody read the copies") {
 		t.Errorf("the report does not say it has no reviews:\n%s", said)
 	}
-
+	if f, err := p.findings(rec, res); err != nil || f.Reviewed || f.Read != 0 {
+		t.Errorf("the findings = %+v, %v; want a run with no reviewer", f, err)
+	}
 	a.Reviewer = chosen().Reviewer
 	if _, err := prepare(context.Background(), h, a); err == nil || !strings.Contains(err.Error(), "names no reviewer") {
 		t.Errorf("a reviewer named in an experiment without reviews = %v; want it refused", err)
