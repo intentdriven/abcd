@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -314,6 +317,7 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 		settings      string
 		checkout      bool   // the settings are the checkout's, not the person's
 		managed       string // the settings are an organisation's, in this file
+		sent          bool   // the settings are the ones claude keeps of an organisation's server
 		refused, want string
 	}{
 		{name: "a key in the store", model: "anthropic/m", store: true, want: "store"},
@@ -354,6 +358,14 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 			managed: "managed-settings.json", settings: `{"permissions":{"deny":["WebFetch"]}}`},
 		{name: "an organisation's settings that do not read", model: "anthropic/m", store: true, refused: "managed-settings.json",
 			managed: "managed-settings.json", settings: `{"env":`},
+		{name: "an organisation's program that works its settings out", model: "anthropic/m", store: true, refused: "policyHelper",
+			managed: "managed-settings.json", settings: `{"policyHelper":{"path":"/a-value-never-said"}}`},
+		{name: "that program in the person's own settings, which claude does not run", model: "anthropic/m", store: true, want: "store",
+			settings: `{"policyHelper":{"path":"/a-value-never-said"}}`},
+		{name: "settings an organisation's server sent", model: "anthropic/m", store: true, refused: "remote-settings.json", sent: true,
+			settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
+		{name: "settings an organisation's server sent with none of it", model: "anthropic/m", store: true, want: "store", sent: true,
+			settings: `{"permissions":{"deny":["WebFetch"]}}`},
 		{name: "settings that do not read", model: "anthropic/m", store: true, refused: "settings.json", settings: `{"env":`},
 	} {
 		for _, role := range []string{"implementer", "ruthless-reviewer"} {
@@ -362,8 +374,7 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				home := t.TempDir()
 				t.Setenv("HOME", home)
 				organisations := t.TempDir()
-				defer func(was string) { claudeManagedDir = was }(claudeManagedDir)
-				claudeManagedDir = organisations
+				t.Cleanup(ClaudeManagedSettingsForTest(organisations))
 				if tc.managed != "" {
 					at := filepath.Join(organisations, tc.managed)
 					if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
@@ -380,7 +391,11 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 					if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o700); err != nil {
 						t.Fatal(err)
 					}
-					if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(tc.settings), 0o600); err != nil {
+					name := "settings.json"
+					if tc.sent {
+						name = "remote-settings.json"
+					}
+					if err := os.WriteFile(filepath.Join(dir, ".claude", name), []byte(tc.settings), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -425,6 +440,57 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestADeviceProfilesSettingsForClaudeRefuseACell: macOS keeps the settings a
+// device-management profile gives claude in a property list, one for everybody
+// on the machine and one for each person: both are read as the settings files
+// are, and one that does not read refuses the cell.
+func TestADeviceProfilesSettingsForClaudeRefuseACell(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS has managed preferences")
+	}
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const open = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>`
+	for _, tc := range []struct{ name, at, plist, refused string }{
+		{"an address", "", open + `<key>env</key><dict><key>ANTHROPIC_BASE_URL</key><string>https://gateway.example.invalid</string></dict></dict></plist>`, "ANTHROPIC_BASE_URL"},
+		{"a key helper, for one person", me.Username, open + `<key>apiKeyHelper</key><string>a-value-never-said</string></dict></plist>`, "apiKeyHelper"},
+		{"a key helper, for another person", "somebody-else", open + `<key>apiKeyHelper</key><string>a-value-never-said</string></dict></plist>`, ""},
+		{"none of it", "", open + `<key>permissions</key><dict><key>deny</key><array><string>WebFetch</string></array></dict></dict></plist>`, ""},
+		{"one that does not read", "", `{"env":`, "com.anthropic.claudecode.plist"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, "names", Claude)
+			organisations := t.TempDir()
+			t.Cleanup(ClaudeManagedSettingsForTest(organisations))
+			at := filepath.Join(organisations, "Managed Preferences", tc.at, "com.anthropic.claudecode.plist")
+			if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(at, []byte(tc.plist), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(tc.plist, "<") {
+				// As a profile's is kept.
+				if out, err := exec.Command("/usr/bin/plutil", "-convert", "binary1", at).CombinedOutput(); err != nil {
+					t.Fatalf("plutil: %v %s", err, out)
+				}
+			}
+			c, keys := cellMachine(t)
+			_, out, err := dispatchCell(t, f, c, "implementer", Claude, "anthropic/claude-opus")
+			if tc.refused != "" {
+				keys["profile"] = "a-value-never-said"
+				cellRefused(t, f, Claude, out, err, keys, tc.refused)
+				return
+			}
+			if err != nil || out.Failure != nil {
+				t.Fatalf("the cell did not run: %v %+v", err, out.Failure)
+			}
+		})
 	}
 }
 

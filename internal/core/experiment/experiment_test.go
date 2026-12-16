@@ -66,6 +66,7 @@ func machine(t *testing.T) (*gittest.Repo, host) {
 		t.Setenv(v, "")
 	}
 	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(996, 40))
+	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	for _, v := range runner.PersonsConfigVarsForTest() {
 		t.Setenv(v, "")
 	}

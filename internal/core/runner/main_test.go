@@ -702,8 +702,9 @@ func newFake(t *testing.T, mode string, harnesses ...string) fakeEnv {
 	}
 	t.Setenv("PATH", f.bin)
 	// Nor is the home of whoever runs the tests, whose claude settings a cell
-	// is refused over.
+	// is refused over, nor the settings an organisation put on this machine.
 	t.Setenv("HOME", t.TempDir())
+	t.Cleanup(ClaudeManagedSettingsForTest(t.TempDir()))
 	// The person's own opencode configuration, if the machine running the
 	// tests names one, is not the test's: a test that wants one sets it.
 	for _, name := range PersonsConfigVarsForTest() {

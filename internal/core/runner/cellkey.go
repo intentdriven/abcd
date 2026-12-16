@@ -30,6 +30,7 @@ package runner
 // have sent them was not seen, and neither was any other name or version.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,10 +38,13 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -250,14 +254,67 @@ func settingsFile(path string) ([]byte, error) {
 	return fsutil.ReadGuarded(path, maxSettingsBytes)
 }
 
-// claudeManagedDir is where an organisation's settings for claude sit, which no
-// flag leaves out: managed-settings.json and the parts beside it.
-var claudeManagedDir = func() string {
+// claudeManagedDir is where an organisation's settings files for claude sit,
+// which no flag leaves out: managed-settings.json and the parts beside it. And
+// claudeManagedPrefs is where macOS keeps what a device-management profile gives
+// an application, "" on a system that has none.
+var claudeManagedDir, claudeManagedPrefs = func() (string, string) {
 	if runtime.GOOS == "darwin" {
-		return "/Library/Application Support/ClaudeCode"
+		return "/Library/Application Support/ClaudeCode", "/Library/Managed Preferences"
 	}
-	return "/etc/claude-code"
+	return "/etc/claude-code", ""
 }()
+
+// claudePrefsFile is the property list macOS keeps claude's managed preferences
+// in, and plutilTool the system's reader of one, by absolute path.
+const (
+	claudePrefsFile = "com.anthropic.claudecode.plist"
+	plutilTool      = "/usr/bin/plutil"
+	plutilTimeout   = 10 * time.Second
+)
+
+// claudeSettings is one place claude reads settings from, and whether an
+// organisation put them there.
+type claudeSettings struct {
+	path    string
+	managed bool
+}
+
+// read is the settings as JSON, fs.ErrNotExist where there are none.
+func (s claudeSettings) read() ([]byte, error) {
+	raw, err := settingsFile(s.path)
+	if err != nil || filepath.Ext(s.path) != ".plist" {
+		return raw, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), plutilTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, plutilTool, "-convert", "json", "-o", "-", "-")
+	cmd.Env, cmd.Stdin = []string{}, bytes.NewReader(raw)
+	return cmd.Output()
+}
+
+// claudeSettingsRead is every place on this machine claude's own documentation
+// says a cell's harness takes settings from (code.claude.com, read 2026-12-16):
+// the person's file; the copy claude keeps of what an organisation's server last
+// sent it; the organisation's file and its parts; and, on macOS, a device
+// profile's, for everybody and for this person. What a server sends as the
+// harness starts, when that is not the copy kept, cannot be read before it does.
+func claudeSettingsRead() []claudeSettings {
+	own := filepath.Join(os.Getenv("HOME"), ".claude")
+	places := []claudeSettings{{filepath.Join(own, "settings.json"), false}, {filepath.Join(own, "remote-settings.json"), true},
+		{filepath.Join(claudeManagedDir, "managed-settings.json"), true}}
+	parts, _ := filepath.Glob(filepath.Join(claudeManagedDir, "managed-settings.d", "*.json"))
+	for _, part := range parts {
+		places = append(places, claudeSettings{part, true})
+	}
+	if claudeManagedPrefs != "" {
+		places = append(places, claudeSettings{filepath.Join(claudeManagedPrefs, claudePrefsFile), true})
+		if me, err := user.Current(); err == nil && me.Username != "" {
+			places = append(places, claudeSettings{filepath.Join(claudeManagedPrefs, me.Username, claudePrefsFile), true})
+		}
+	}
+	return places
+}
 
 // claudeOwnSignIns are the variables, beside its key and its address, that have
 // the harness sign in some other way than with the key it is started with, and
@@ -274,19 +331,25 @@ var (
 // ledger does not name, or send its own elsewhere. It is started without the
 // working tree's settings (userSettingsOnly).
 func claudeOwnSignIn() error {
-	parts, _ := filepath.Glob(filepath.Join(claudeManagedDir, "managed-settings.d", "*.json"))
-	files := append([]string{filepath.Join(os.Getenv("HOME"), ".claude", "settings.json"), filepath.Join(claudeManagedDir, "managed-settings.json")}, parts...)
-	for _, path := range files {
-		raw, err := settingsFile(path)
+	for _, place := range claudeSettingsRead() {
+		path := place.path
+		raw, err := place.read()
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		var settings struct {
 			Env       map[string]any `json:"env"`
 			KeyHelper any            `json:"apiKeyHelper"`
+			// Policy is a program whose output claude takes as an
+			// organisation's settings in place of these.
+			Policy any `json:"policyHelper"`
 		}
 		if err != nil || json.Unmarshal(raw, &settings) != nil {
 			return fmt.Errorf("%s cannot be read, so whether it gives claude another key or address is not known", fsutil.RedactHome(path))
+		}
+		if place.managed && settings.Policy != nil {
+			return fmt.Errorf("%s sets policyHelper, a program that works out your organisation's settings as claude starts, "+
+				"so whether they give claude another key or address is not known; run the cell on a machine without it", fsutil.RedactHome(path))
 		}
 		if name := ownSignIn(settings.Env, settings.KeyHelper); name != "" {
 			return fmt.Errorf("%s sets %s, which claude takes over the key a cell is handed and the address that key is for (%s); take it out for the run",
