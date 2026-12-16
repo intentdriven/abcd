@@ -138,7 +138,7 @@ The Start screen of a run of two intents with four local builders, three tries e
 - `d` opens a details screen for the row under the cursor, under the same header and tree, headed by the row's label in bold. It shows a connected tree, labels grey and values plain, columns aligned across rows:
   - Run: the id plain, then the date and time grey.
   - Work: each item's short title plain, then its id grey.
-  - Builders, and Reviewer.
+  - Builders, and Reviewer, which reads `no reviews` for a run made without them.
   - Settings: one row per model, its thinking level plain, then the other recorded settings grey, for example `Opus 5.5   thinking high` then grey `temperature 1.0 · seed not available`, or `Ornith-1.0-35B   thinking on` then grey `temperature 0.6 · top-p 0.95 · seed 1214 · 4-bit`. Where a row would not fit the terminal, the grey part goes on a line of its own.
   - Tries: `3 tries each` plain, then grey `up to 90 min`.
   - Results: per builder, passed of tried (`6/6`) coloured as above, then grey `(median 18 min)`.
@@ -153,7 +153,8 @@ Every try records the settings it ran with, wherever the route reports or accept
 
 - The chosen experiment supplies the work, which is fixed and not asked again, and the commit it was built from, so the new tries start where the earlier ones did.
 - The reviewer is kept, not asked: the Reviewer step is skipped and its tree row shows the earlier reviewer with a grey `(as before)`, so results stay comparable.
-- The Reviewer step is asked only when the earlier reviewer is no longer available. It then shows a red `✗ <model> is no longer available` line above the question, and nothing is preselected.
+- An earlier run made without reviews has no reviewer to keep: the Reviewer step is asked where one can run now, with nothing preselected, and where none can the row reads `no reviews` as for a new run.
+- Otherwise the Reviewer step is asked only when the earlier reviewer is no longer available. It then shows a red `✗ <model> is no longer available` line above the question, and nothing is preselected.
 - Builders, Thinking, Tries and Time are still shown, filled in from the earlier run (tree values, cursor and ticks), so ENTER through them repeats it exactly and any one can be changed. No grey line names where a prefilled answer came from.
 
 ### Endings
@@ -186,11 +187,11 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 
 - `Combine N models` is drawn grey with its reason, because the lab runs one local model at a time.
 - The note on `60 min` no longer says what today's local tries took, and the note on `90 min` no longer says it is the longest the lab allows: no valid run has measured a local try, and the lab allows longer.
-- The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`.
+- The Start plan's Time is marked `(at most, before the reviews)` in place of `(estimated)`. It does not count the time a paid builder waits while a reviewer that reports its cost only at its end holds what is left of the cap.
 - A row that cannot be chosen is drawn grey with its reason and passed over. The approved screens had no such row; it is used for `Combine N models`, for `Issues` and `Both`, for a model or a metric that cannot run here, and for an earlier run that cannot be repeated.
 - The Start plan gains a `Check` row. This is the technical facilitator's addition to an approved screen, made so that nobody says yes to running model-written code without seeing the command; the product thinker has not seen it.
 - Coming back to a stopped run shows the Start plan again and waits for `y`.
-- Where no reviewer can run, the Reviewer step, the Start plan and the end screen each say that the experiment runs without reviews.
+- Where no reviewer can run, the Reviewer step, the Start plan and the end screen each say that the experiment runs without reviews. An earlier run made so reads `no reviews` in its details, and repeating it asks for a reviewer, with nothing preselected, where one can run now.
 - The end screen gains one row per builder between `Finished` and the `Run` line, because the press release promises the findings there.
 - A run that is stopped, and one in which no pair could be ranked, each gain a line.
 
@@ -198,7 +199,7 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 
 The first local-model comparison was run by hand on 14 Dec 2026, on one Apple-silicon machine of the 128 GB class, its local model server running one local copy at a time: two intents, four local models and three tries each, so 24 local copies, plus six copies on the subscription host that were never made.
 
-- **Outcome: none of the 24 local copies passed, and that says nothing about the models.** Run without a person at the keyboard, the harness refuses any file outside its working directory and ends the session on the first refusal, and abcd kept each copy's brief and receipt outside that directory (iss-2612160104546713). 20 of the 24 ended so, some within 5 to 31 seconds. Of the other four, one reached the three-hour limit, one stopped to ask whether to go on, and two reached the limit on output length. No reviews were spent. <!-- record-lint: forward-looking -->
+- **Outcome: none of the 24 local copies passed, and that says nothing about the models.** Run without a person at the keyboard, the harness refuses any file outside its working directory and ends the session on the first refusal, and abcd kept each copy's brief and receipt outside that directory (iss-2612160104546713). 20 of the 24 ended so, some within 5 to 31 seconds. Of the other four, one reached the three-hour limit, one stopped to ask whether to go on, and two reached the limit on output length. No reviews were spent.
 - **Time per try is not known.** The copies were cut short by the fault, so their lengths are not representative, and an early reading of 1 to 1.5 hours a copy is withdrawn. Until a valid run measures it, a time shown is the limit times the copies and is called a ceiling.
 - **Load,** sampled every 15 seconds by a hand-written recorder. In the first four hours free memory stayed above 42%, nothing was swapped out, and the graphics chip ran near 95%. Overnight, with the largest models, GPU memory rose to about 88 GB, free memory fell to 20% and stayed below 30% for about 25 minutes, and the first 128 swap-outs came as the model server loaded another model. One model at a time is safe on that machine, and its largest models sit near the limit. Two at once has never been tried.
 - **Context** grew past what the models' pins assume, to about 574 thousand tokens for one model and over a million for another, so a try records the context length it was given and the tokens it used.
