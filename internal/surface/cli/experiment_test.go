@@ -128,6 +128,28 @@ func TestExperimentRefusesWhoeverCannotStartOne(t *testing.T) {
 	}
 }
 
+// A repository with no commit holds no configuration to score by and no run, so
+// the bare command refuses it as any other without a check, and starts nothing,
+// and the report as any other without a run.
+func TestExperimentRefusesARepositoryWithNoCommit(t *testing.T) {
+	labCheckout(t)
+	repo := t.TempDir()
+	gitInitAt(t, repo)
+	writeRel(t, repo, ".abcd/config.json", `{"experiment":{"check":["make","check"]}}`)
+	t.Chdir(repo)
+	streamsAre(t, true)
+	exit, out, errOut := runLab(t, "experiment")
+	if exit != 2 || out != "" || !strings.Contains(errOut, "experiment/no-check") || !strings.Contains(errOut, "nothing was started") {
+		t.Errorf("exit %d, %q %q; want exit 2 with experiment/no-check", exit, out, errOut)
+	}
+	if exit, _, errOut := runLab(t, "experiment", "report"); exit != 2 || !strings.Contains(errOut, "experiment/unknown-run") {
+		t.Errorf("report: exit %d, %q; want exit 2 with experiment/unknown-run", exit, errOut)
+	}
+	if _, err := os.Lstat(abcdhome.Path(os.Getenv("HOME"), "lab")); err == nil {
+		t.Error("the refusal made a lab store")
+	}
+}
+
 // With a session marker set and a pseudo-terminal given, the start refuses
 // before it asks anything, run through `go run`, from a renamed build and from a
 // wrapper script alike, and a typed y reaches nothing: the program name is never

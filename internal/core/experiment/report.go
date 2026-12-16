@@ -15,6 +15,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/guard"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/matrix"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // ErrNoRun is a report asked of a run the repository's labs do not hold.
@@ -115,8 +116,11 @@ func checkOf(d matrix.Declaration, c matrix.CodeReport) string {
 }
 
 // eachRun calls visit with every run recorded in the repository's labs, and
-// counts the labs that could not be listed.
+// counts the labs that could not be listed. A repository with no commit has none.
 func eachRun(repoRoot string, visit func(labID, run string)) (unread int, err error) {
+	if has, err := hasCommit(repoRoot); err != nil || !has {
+		return 0, err
+	}
 	ls, err := lab.List(repoRoot)
 	if err != nil {
 		return 0, err
@@ -140,13 +144,24 @@ func eachRun(repoRoot string, visit func(labID, run string)) (unread int, err er
 	return unread, nil
 }
 
+// hasCommit reports whether HEAD reaches a commit; a git that does not answer is
+// an error, never read as none.
+func hasCommit(repoRoot string) (bool, error) {
+	sha, err := gitutil.RootCommit(repoRoot)
+	return sha != "", err
+}
+
 // maxConfigBytes bounds the committed configuration file read for the setting.
 const maxConfigBytes = 1 << 20
 
 // HasCheck reports whether a try could be scored here: the configuration
 // committed at HEAD sets experiment.check, or an earlier run had hidden tests.
-// What the setting holds is read where a run is prepared, not here.
+// What the setting holds is read where a run is prepared, not here. A repository
+// with no commit has neither.
 func HasCheck(repoRoot string) (bool, error) {
+	if has, err := hasCommit(repoRoot); err != nil || !has {
+		return false, err
+	}
 	raw, ok, err := guard.FileAtCommit(repoRoot, "HEAD", ".abcd/config.json", maxConfigBytes)
 	if err != nil {
 		return false, fmt.Errorf("cannot read the configuration committed at HEAD: %w", err)
