@@ -178,7 +178,9 @@ const (
 	// ReauthorYMLPath is the dependency-bump re-authoring workflow.
 	ReauthorYMLPath = ".github/workflows/dependency-reauthor.yml"
 	// ReauthorScriptPath is its script in a managed repository, beside the
-	// reviews-charter check; AbcdReauthorScriptPath is abcd's own copy.
+	// reviews-charter check; AbcdReauthorScriptPath is where abcd's profile
+	// would find it. abcd itself no longer opts in (adr-2612162248157957), so
+	// no copy is committed there.
 	ReauthorScriptPath     = ".abcd/development/release-gate/dependency-reauthor.sh"
 	AbcdReauthorScriptPath = "scripts/dependency-reauthor.sh"
 	// ReauthorConfPath is the declaration: its presence is the repository's

@@ -43,8 +43,10 @@ func TestSelfScaffoldParity(t *testing.T) {
 	}{
 		{"release.yml", ReleaseYMLPath, rendered.ReleaseYML},
 		{"auto-release.yml", AutoReleaseYMLPath, rendered.AutoReleaseYML},
-		{"dependency-reauthor.yml", ReauthorYMLPath, rendered.ReauthorYML},
-		{"dependency-reauthor.sh", AbcdReauthorScriptPath, rendered.ReauthorScript},
+		// The dependency re-author workflow and script are not here: abcd
+		// retired its own copy when the dependency bot became the author of
+		// its own bumps (adr-2612162248157957). Their templates are proven
+		// by the fixture tests in dependency_reauthor_test.go.
 	}
 	for _, c := range cases {
 		want, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(c.rel)))

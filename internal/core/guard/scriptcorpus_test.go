@@ -31,19 +31,18 @@ const maxScriptCorpusWarns = 1
 // scriptCorpusBlocks are the repository scripts that do run a blocker, and so
 // block when an agent runs them: each is named with what it runs.
 var scriptCorpusBlocks = map[string]string{
-	"bash scripts/dependency-reauthor.sh": "the dependency re-author pushes with --force-with-lease, from CI",
-	"bash hooks/notification.sh":          shimDogfoodBlock,
-	"bash hooks/permission-request.sh":    shimDogfoodBlock,
-	"bash hooks/post-tool-use.sh":         shimDogfoodBlock,
-	"bash hooks/pre-compact.sh":           shimDogfoodBlock,
-	"bash hooks/pre-tool-use.sh":          shimDogfoodBlock,
-	"bash hooks/session-end.sh":           shimDogfoodBlock,
-	"bash hooks/session-start.sh":         shimDogfoodBlock,
-	"bash hooks/stop-failure.sh":          shimDogfoodBlock,
-	"bash hooks/stop.sh":                  shimDogfoodBlock,
-	"bash hooks/subagent-start.sh":        shimDogfoodBlock,
-	"bash hooks/subagent-stop.sh":         shimDogfoodBlock,
-	"bash hooks/user-prompt-submit.sh":    shimDogfoodBlock,
+	"bash hooks/notification.sh":       shimDogfoodBlock,
+	"bash hooks/permission-request.sh": shimDogfoodBlock,
+	"bash hooks/post-tool-use.sh":      shimDogfoodBlock,
+	"bash hooks/pre-compact.sh":        shimDogfoodBlock,
+	"bash hooks/pre-tool-use.sh":       shimDogfoodBlock,
+	"bash hooks/session-end.sh":        shimDogfoodBlock,
+	"bash hooks/session-start.sh":      shimDogfoodBlock,
+	"bash hooks/stop-failure.sh":       shimDogfoodBlock,
+	"bash hooks/stop.sh":               shimDogfoodBlock,
+	"bash hooks/subagent-start.sh":     shimDogfoodBlock,
+	"bash hooks/subagent-stop.sh":      shimDogfoodBlock,
+	"bash hooks/user-prompt-submit.sh": shimDogfoodBlock,
 }
 
 // shimDogfoodBlock is why each hook shim blocks when an agent runs it.
