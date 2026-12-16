@@ -338,26 +338,27 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"conflict on generated files alone, or in no file when this checkout merges, enters\n" +
 			"the sync again, an armed merge withdrawn first; one whose head already holds the\n" +
 			"default branch waits at exit 3. A lane\n" +
-			"that finds a decision in its issue hands it back by kind, its work discarded: a\n" +
-			"user-visible change is promoted to an intent draft (`capture promote`, which\n" +
-			"stamps the issue's related_intents and nothing else); a trust or safety rule is\n" +
-			"flagged as needing a decision record, with the question written onto the open issue\n" +
-			"as its decision_needed: marker; a design finding or a second package is flagged with\n" +
-			"the home the lane names. Every issue the rule hands back is flagged naming the rule,\n" +
-			"less one this drain promoted or marked itself, which is counted once, as its\n" +
-			"promotion or decision record. Nothing but the promotion, the decision_needed:\n" +
-			"marker and a drive's handed_back: line is written to the ledger, and every hand-back\n" +
-			"is in the summary. A drive in a checkout with a remote named origin writes nothing\n" +
-			"in the checkout: it keeps each user-visible, trust-rule, stuck and closed hand-back\n" +
+			"that finds a decision in its issue hands it back by kind, its work discarded, and\n" +
+			"mints nothing, no intent and no issue: a user-visible change is routed home with\n" +
+			"what to look at written onto the open issue as its handed_back: line, for a person,\n" +
+			"or the technical facilitator under facilitator.mode auto, to decide; a trust or\n" +
+			"safety rule is flagged as needing a decision record, with the question written onto\n" +
+			"the open issue as its decision_needed: marker; a design finding or a second package\n" +
+			"is flagged with the home the lane names. Every issue the rule hands back is flagged\n" +
+			"naming the rule, less one this drain marked itself, which is counted once, as its\n" +
+			"decision record. Nothing but the handed_back: line and the decision_needed: marker\n" +
+			"is written to the ledger, and every hand-back is in the summary;\n" +
+			"`abcd capture promote <iss-N>` stays a person's verb. A drive in a checkout with a\n" +
+			"remote named origin writes nothing in the checkout: it keeps each user-visible,\n" +
+			"trust-rule, stuck and closed hand-back\n" +
 			"as a note in " + abcdhome.Display("handbacks") + "/, under the repository's root commit, and\n" +
 			"routes the hand-back home. A later `abcd drain` without --drive takes each note in,\n" +
 			"where this checkout holds the issue's record as origin's default branch does at the\n" +
 			"blob judged, and removes it: a trust rule's question as the marker; a user-visible\n" +
-			"change promoted, with what to look at as the issue's handed_back: line; a stuck or\n" +
-			"closed lane's stage, refusal and run's log command as handed_back:, which no rule\n" +
-			"of the drain reads;\n" +
-			"`abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a\n" +
-			"drive's included, removes a note whose issue is no longer open there, whose record\n" +
+			"change's what to look at as the issue's handed_back: line, no draft minted; a stuck\n" +
+			"or closed lane's stage, refusal and run's log command as handed_back:, which no\n" +
+			"rule of the drain reads. Every move that plans, a drive's included, removes a note\n" +
+			"whose issue is no longer open there, whose record\n" +
 			"changed, or which origin shows promoted or marked, in one line. A note that cannot\n" +
 			"be trusted is left where it is, and `abcd drain` without --drive names it on stderr.\n\n" +
 			"The drain is paced as a run is: its window and pause are --pace, --sub-agents and\n" +

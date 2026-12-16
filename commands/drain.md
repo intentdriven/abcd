@@ -1,6 +1,6 @@
 ---
 name: drain
-description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record."
+description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a returned issue's hand-back line; refuses without the rule's record."
 argument-hint: "[--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
 block: agents
 user-invocable: false
@@ -105,8 +105,8 @@ command that clears them, largest first, and the one command to run next:
 
       ✓ Pull requests  120
       ✗ Handed back     61
-         ├─ Intents to plan      22
-         │  abcd intent interview <id>
+         ├─ To look at           22
+         │  abcd <id>
          ├─ Needs a decision     14
          │  abcd decide --adr "<title>"
          ├─ Needs a build        12
@@ -119,10 +119,12 @@ command that clears them, largest first, and the one command to run next:
 
       Run abcd implement step --run run-2612071200000188
 
-A hand-back counts under the row that clears it: an intent a lane promoted is
-planned (`abcd intent interview <id>`); a user-visible change this checkout
-could not promote is promoted where the record is held (`abcd capture promote
-<id>`); a trust rule takes a decision record; a design finding or a second
+A hand-back counts under the row that clears it: a user-visible change is a
+person's, or under `facilitator.mode` auto the technical facilitator's, to look
+at and decide, from what its `handed_back:` line says (`abcd <id>`): fix it,
+reword its remedy, promote it with `abcd capture promote <id>`, or close it;
+the drain itself mints no intent and no issue for it; an intent an earlier
+release's drain promoted is planned (`abcd intent interview <id>`); a trust rule takes a decision record; a design finding or a second
 package takes a reviewed build; a lane out of fix rounds and a pull request closed
 unmerged take a rewritten remedy, which re-admits the issue; a stuck lane is discarded; an issue whose `found_at` names
 no file has no command. The Run line is the host's answer to a judgement
@@ -1402,9 +1404,9 @@ what it did in `next`:
   the blob id of the issue's record on origin's default branch
   (`Abcd-Record`), never free text. A user-visible `yes` over an issue this
   checkout does not hold as origin's default branch does (absent here, or
-  held here as another record) promotes nothing here: the route is a flag
-  whose `wrote` says why and whose `home` names the checkout that can promote
-  it, and the hand-back is published all the same. A `yes` whose hold the
+  held here as another record) writes nothing here: the route is a flag
+  whose `wrote` says why and whose `home` names a checkout that holds the
+  record, and the hand-back is published all the same. A `yes` whose hold the
   move cannot release with the hand-back on it (you renewed or reserved the
   issue again by hand, another took it over, you released it, or the drain
   took none because you held the issue live) says in `wrote` that the
@@ -1823,11 +1825,15 @@ a lane's, before any lane opens. A lane without members that meets a decision wr
 its receipt in place of `resolves`; the loop discards the lane's worktree and
 branch and ends it. A lane with members is refused a `handback`: it hands each
 issue back alone in `handbacks`, and the loop ends it so only when every issue
-it still holds is handed back. The drain routes each hand-back:
+it still holds is handed back. The drain routes each hand-back, and no route
+mints an intent or an issue: a hand-back returns the issue to the product
+thinker or the technical facilitator, who decides what becomes of it, the
+facilitator while `facilitator.mode` is auto, never the drain
+(dcn-2612161203110730):
 
 | `kind` | `route` | Written |
 | --- | --- | --- |
-| `user-visible` | `promoted`: an intent draft seeded from the issue (`capture promote`) | the draft, and the issue's `related_intents`; nothing else |
+| `user-visible` | `home`: flagged, the issue staying open for a person, or the technical facilitator on auto, to look at | `handed_back:` on the open issue, holding what to look at; nothing else; no draft is minted |
 | `trust-rule` | `decision-record`: flagged, with the lane's reason as `question` | `decision_needed:` on the open issue, holding the question; nothing else; no record is minted |
 | `design-finding`, `second-package` | `home`: flagged with the `home` the lane names | nothing |
 | (fix rounds exhausted with a security, major or critical finding left; a lane leaving only minor or nitpick findings lands, filing each as an open issue) | `home`: flagged, the issue staying open | nothing |
@@ -1836,20 +1842,33 @@ it still holds is handed back. The drain routes each hand-back:
 
 Every issue the rule hands back is in `flags` with `from: "field"`,
 `route: "rule"` and the `rule` that excluded it; `flags` are re-derived at every
-move that plans and written nowhere. An issue this drain promoted itself reads as
-`promoted` at every plan after whose ledger carries the promotion, and is not flagged again: it is counted once,
-in `hand_backs` with `route: "promoted"` and its `draft`. So the rule
-`promoted` is always a flag's `rule` field, and the route `promoted` always a
-hand-back's `route` field.
+move that plans and written nowhere. The rule `promoted` reads an issue whose
+`related_intents` names an intent, a promotion a person made or an earlier
+release's drain made, and is always a flag's `rule` field; the route
+`promoted` is only ever an earlier release's, in a drain's state it wrote, with
+its `draft`, and `counts.promotions` counts only those.
+
+The `handed_back:` line is the one write a user-visible hand-back makes, the
+judgement's as a lane's: `handed_back: a user-visible change for a person to
+look at: <reason>` added to the open issue's frontmatter, every other line of
+the record left as it was, so a person, or the technical facilitator on auto,
+finds what to look at without this summary. It is written in this checkout,
+uncommitted; a move planned from `origin` writes it only when this checkout
+holds the record as origin's default branch does, and otherwise the route's
+`wrote` says why it did not. It is counted once, in `hand_backs` with `route:
+"home"`. No rule of the drain reads `handed_back:`: the hand-back published on
+`origin` keeps every drain off the issue while its record there is unchanged,
+and once the line lands the record has changed, so the next drain judges the
+issue afresh. Take the line out once the hand-back is settled.
 
 The decision-record marker is the one write a trust-rule hand-back makes, the
 judgement's as a lane's: `decision_needed: <question>` added to the open
 issue's frontmatter, every other line of the record left as it was, so a
 person finds the decision it owes without this summary. It is written in this
-checkout, uncommitted, as a promotion is; a move planned from `origin` writes
+checkout, uncommitted, as the `handed_back:` line is; a move planned from `origin` writes
 it only when this checkout holds the record as origin's default branch does,
 and otherwise the route's `wrote` says why it did not. The marked issue reads
-as `decision-needed` at every plan after whose ledger carries the marker, and, as with a promotion, this
+as `decision-needed` at every plan after whose ledger carries the marker, and this
 drain counts it once, in `hand_backs` with `route: "decision-record"`; a later
 drain, and the dry run, once the ledger they read carries it, flag it by the rule `decision-needed` with the
 question as its reason. Once the decision record is written, take the
@@ -1869,14 +1888,14 @@ default branch does, at the blob the judgement read, it folds the note into the
 issue's record, names it under "taken in from the notes a drive kept outside
 this checkout" (and among `routed` in `--json`), and removes the note; any
 other note is kept. A trust rule's note writes the marker with its question. A
-user-visible note makes the promotion and writes what to look at as the
-issue's `handed_back:` line, never a marker. A stuck or closed lane's note
+user-visible note writes what to look at as the issue's `handed_back:` line,
+as a hand-back outside a drive does, never a marker and never a draft. A stuck or closed lane's note
 writes `handed_back:` holding the stage the lane stopped at, its refusal in the
 words the drive's end summary uses, and the run's log command (`abcd implement
 status --run <run>`). `handed_back:` is a record of what is needed, one line
 added to the open issue's frontmatter with every other line kept; no rule of
 the drain reads it, so take it out once it is settled. `abcd capture promote <iss-N>`
-promotes one by hand. Every move that plans, a drive's included, removes a note
+stays a person's verb, to promote one by hand. Every move that plans, a drive's included, removes a note
 whose issue is no longer open on origin's default branch, whose record there
 changed, or which origin shows promoted or marked, in one line of `next`. A
 note that is not a regular file of this account within 64 KiB, that is not
@@ -1939,8 +1958,9 @@ again and on what; `next_eligible_at`, `stopped` (`cap`, `empty`,
 `outage` or `origin`) and `complete` say whether it paused or ended; `counts` totals the
 drain as it stands: `lanes_opened`, `in_progress`, `pull_requests` (the lanes
 whose landing opened one; a merge is a person's gate and is not counted),
-`lanes_handed_back`, the hand-backs by route (`promotions`, `decision_records`,
-`homes`), `rule_flags`, `judgements`, `passed`, and `spend` (`agent_runs`, the
+`lanes_handed_back`, the hand-backs by route (`promotions`, which counts only
+an earlier release's drain's promotions, since a drain promotes nothing,
+`decision_records` and `homes`, which a user-visible hand-back counts under), `rule_flags`, `judgements`, `passed`, and `spend` (`agent_runs`, the
 sum of `implementers`, each implementer's receipt the loop verified, and
 `validators`, each validator's return it read a verdict from, the unit the
 budget check counts in; `unread` names a lane's run whose state could not be
@@ -1994,8 +2014,10 @@ so, and nothing asks an armed gate again. A checkout with no remote named
 Tell the user any loosened floors first, then what this move did (the
 judgement asked or taken, the merged lanes finished, the lane opened, the
 hand-back routed, the pause or the end), then every hand-back with its route and what it wrote, then the
-counts, the hand-backs per pull request and the spend, then `next`. Do not plan a promoted draft or write
-a flagged decision: those are a person's.
+counts, the hand-backs per pull request and the spend, then `next`. Do not
+promote a handed-back issue, plan a draft or write a flagged decision: those
+are a person's, or, while `facilitator.mode` is auto, the technical
+facilitator's, never the drain's.
 
 ## Refusals
 
@@ -2021,8 +2043,8 @@ a flagged decision: those are a person's.
   retry. A bare move run by an agent's session in a repository's main checkout,
   or by anyone in one two or more live sessions started in, exits 3 before it
   reads or writes anything, as every record writer does: a move writes records
-  in the checkout (the notes it takes in become draft intents and marked
-  issues), and agents and drains do all record writing in a linked worktree
+  in the checkout (the notes it takes in become `handed_back:` lines and
+  marked issues), and agents and drains do all record writing in a linked worktree
   (iss-2612111035265445). Run the move from a worktree of your own, made with
   the command the refusal names; a drive, which a person types, is not judged
   by it. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,

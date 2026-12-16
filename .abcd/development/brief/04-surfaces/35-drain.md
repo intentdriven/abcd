@@ -368,8 +368,9 @@ the lanes in work, pull requests waiting, issues passed over, or nothing due
 and until when), the drain's pull requests and hand-backs so far, the
 hand-backs broken into one row per command that clears them, largest first,
 and the one command to run next. A hand-back's row is read from its route and
-kind: a promotion is an intent to plan; a user-visible change this checkout
-could not promote is promoted where the record is held; a trust rule needs a
+kind: a user-visible change is a person's, or the technical facilitator's on
+auto, to look at, from its `handed_back:` line; an earlier release's promotion
+is an intent to plan; a trust rule needs a
 decision record; a design finding or a second package needs a reviewed build;
 a lane out of fix rounds and a pull request closed unmerged need the remedy
 rewritten, which re-admits the issue; a
@@ -1519,10 +1520,10 @@ on origin's default branch backs off, with a tip or without one
    the hand-back standing, since that release's tombstone keeps it.
    A user-visible yes over an issue this checkout does not hold as origin's
    default branch does (absent here, or held here as another record, judged
-   by git's object name for this checkout's file) promotes nothing here: the
+   by git's object name for this checkout's file) writes nothing here: the
    route is a flag whose home is a checkout that holds the record, and the
-   hand-back is published all the same, so the promotion is left to a person
-   whose checkout can make it. A yes whose hold the move cannot release with
+   hand-back is published all the same, so its `handed_back:` line is left to
+   a person whose checkout holds the record. A yes whose hold the move cannot release with
    the hand-back on it (renewed or reserved again by hand, taken over,
    released by a person, or never taken because this person held the issue
    live from this copy), or whose release did not reach origin, says in its
@@ -1768,7 +1769,8 @@ way.
   it was handed back and its record has changed since (above).
 - A **yes** hands the issue back before any lane opens, routed exactly as a
   lane's hand-back of the same kind (the table below): a user-visible change is
-  promoted to an intent draft, and a trust rule is flagged as needing a
+  routed home with what to look at written as its `handed_back:` line, and a
+  trust rule is flagged as needing a
   decision record with the host's reason as its question, which is written
   onto the open issue as its `decision_needed:` marker. The route is in the
   summary with `from` `judgement`, and the drain asks about the next issue, in
@@ -1874,11 +1876,14 @@ resolving it. The loop reads it before the validators, discards the lane's
 worktree and branch, records the discarded head, and ends the lane. A lane with
 members is refused a `handback`: it hands each issue back alone in `handbacks`,
 and the loop ends it so only when every issue it still holds is handed back.
-The drain then routes each hand-back:
+The drain then routes each hand-back. No route mints an intent or an issue
+(dcn-2612161203110730): a hand-back returns the issue to the product thinker
+or the technical facilitator, who decides what becomes of it, the facilitator
+while `facilitator.mode` is auto, never the drain.
 
 | Kind | Route | What is written |
 | --- | --- | --- |
-| `user-visible` | the issue is promoted to an intent draft by the capture verb's promotion | the draft, and the issue's `related_intents` naming it; nothing else |
+| `user-visible` | flagged home, the issue staying open for a person, or the technical facilitator on auto, to look at | `handed_back:` on the open issue, holding what to look at; nothing else; no draft is minted |
 | `trust-rule` | flagged as needing a decision record, the lane's reason as the question | `decision_needed:` on the open issue, holding the question; nothing else; no record is minted |
 | `design-finding`, `second-package` | flagged with the home the lane names | nothing |
 | a lane stopped after its fix rounds (a security, major or critical finding left; one leaving only minor or nitpick findings lands and files each as an open issue, by the ruling of 2 December 2026) | flagged, the issue staying open with the last findings | nothing |
@@ -1896,7 +1901,7 @@ question, added to the open issue's frontmatter with every other line of the
 record left as it was, so a person finds the decision it owes without the
 summary. It is the hand-back's flag, not the classification, which stays
 re-derived every run (decision 8). It is written in the checkout, uncommitted,
-as a promotion is, and only where the checkout holds the record as origin's
+as a user moment's `handed_back:` line is, and only where the checkout holds the record as origin's
 default branch does; a marker a killed move already wrote is found, not
 written twice. The field rule hands an issue carrying it back under
 `decision-needed`, after the severity rule and before `waits-on-ruling`, with
@@ -1905,7 +1910,16 @@ they read carries the marker, pass it over until a person writes the decision
 record and takes the field out; on origin the hand-back's tombstone holds the
 issue until then. The drain
 that wrote it counts it once, as its own decision-record hand-back, not again
-as the rule's flag, as a drain counts an issue it promoted once, as its promotion.
+as the rule's flag.
+
+A user moment's `handed_back:` line is the one write its hand-back makes, a
+lane's or the judgement's, written the same way: one line holding what to look
+at, the rest of the record kept. No rule of the drain reads it, so the
+hand-back's tombstone on origin is what keeps every drain off the issue; once
+the line lands, the record has changed, and the next drain judges the issue
+afresh. Earlier releases promoted a user moment into a seed-only intent
+draft; the rule `promoted` still reads such an issue through the intent its
+`related_intents` names.
 
 A drive keeps every write out of the checkout (spc-2611251808377435 step 3;
 itd-2611141610201875 decision 2), where the checkout has a remote named
@@ -1922,8 +1936,8 @@ the stop, the ones its end summary says (iss-2612092210544262). A move of
 before it judges or opens anything, and takes in each note whose record the
 checkout holds as origin's default branch does at the judged blob, folding it
 into the issue's record and removing the note: a trust rule's question as the
-marker above; a user moment promoted as above, with what to look at written as
-the issue's `handed_back:` line and never a marker; a stuck or closed lane's
+marker above; a user moment's what to look at written as the issue's
+`handed_back:` line, as above, never a marker and never a draft; a stuck or closed lane's
 stage, refusal and the command that shows its run's log written as
 `handed_back:`. That line is a record of what is needed, one line added to the
 open issue with every other line kept, and no rule of the drain reads it
@@ -1969,7 +1983,8 @@ nothing written.
 Every move's summary totals the drain as it stands, in text and in the
 machine-readable payload's `counts`: the lanes opened, by outcome (in progress,
 handed back), and the pull requests they opened; the hand-backs routed, by
-route (promoted, flagged for a decision record, flagged with a home); the
+route (flagged for a decision record, flagged with a home, and an earlier
+release's promotions); the
 issues the rule flags; the host judgements taken; the eligible issues the move
 passed over; and the spend. The spend is counted in agent runs, the unit the
 budget check estimates a run in: each implementer's receipt the loop verified
