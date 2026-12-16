@@ -5,7 +5,7 @@ status: proposed
 date: 2026-12-16
 supersedes: null
 superseded_by: null
-related_intents: [itd-2612161234177016, itd-2612161229129789, itd-2612100728152309, itd-2612092118041024]
+related_intents: [itd-2612161234177016, itd-2612161229129789, itd-2612100728152309, itd-2612092118041024, itd-2609170822093401]
 related_rfcs: []
 related_adrs: [adr-2612100728170293, adr-2612100728177286]
 ---
@@ -81,7 +81,14 @@ launches, and we will give each assurance role a floor built on `review.floor`.
    This record extends it from the two code-review roles to every assurance
    role, and from the class to the switch: no repository value, flag or
    environment variable takes an assurance role below its floor or switches
-   it off. Where abcd later runs an assurance role only on changes that touch
+   it off. A repository value that would is refused at the head that brings
+   it; one already at the base is skipped with a diagnostic naming it, and the
+   role resolves from the person's layer as if it were absent. Classes in the
+   person's own layer that cannot meet the floor refuse the run before any
+   launch, naming the role, the floor and the person's file; the role is
+   never moved up a class. Each listed role takes `review.floor`'s own values
+   and predicate, bundled at `refuse`, with no second key and no new class
+   level. (dcn-2612161302419083, dcn-2612161303006803) Where abcd later runs an assurance role only on changes that touch
    what it guards, the map of what it guards is read from the base, and a
    repository may widen it, never narrow it. Only the person's own layer may
    lower the bundled floor, and the read view and the run record name every
@@ -90,7 +97,11 @@ launches, and we will give each assurance role a floor built on `review.floor`.
    lowers a role's class below the bundled default, rewords a reviewer's added
    context, or edits a role definition, the bundled roster or the floor data
    is a roster change. Each reviewer's brief, the run record and the pull
-   request abcd opens for it name it as one. (dcn-2612161247183660)
+   request abcd opens for it name it as one. (dcn-2612161247183660) A roster
+   change lands as a change of its own, as evaluator-outside-the-loop asks of
+   a change to a gate: a lane refuses a head whose diff holds a roster change
+   together with any other path, naming both and the repair.
+   (dcn-2612161302465276)
 7. **Where the guarantee holds.** Points 1 to 6 bind the build and drain
    lanes abcd launches itself, with and without the drive. A reviewer a host
    session dispatches on its own is outside this record's guarantee, as
@@ -139,11 +150,27 @@ launches, and we will give each assurance role a floor built on `review.floor`.
   environment variable lowers the class or effort of any role that judges a
   change. Invariant 33's wording is unchanged while both records are
   proposed; the person can fold the narrowing into it when they accept them.
+- **A narrowing of brief invariant 33 is declared here**
+  (dcn-2612161302361855). Its sentence on flags and environment variables
+  lets either ask for the model the person's class map gives a class it
+  lowered to. On acceptance it gains this clause: "for a role that judges a
+  change, neither may lower its class or effort, switch it off, reword its
+  context or loosen its floor, on any route". Above an assurance floor or
+  not, the narrowing holds for every reviewer and the judge; for a role that
+  judges nothing, the invariant stands as written. The same bound applies to
+  the per-run `--route` override of itd-2609170822093401, which stays a
+  measurement tool inside invariant 33 (dcn-2612161303108774).
 - **A narrowing of itd-2612092118041024 is declared here.** Its first step
   asks a reviewer at the small class when a configured list names it. For an
-  assurance role, a list from a repository, a flag or an environment variable
-  that goes below the floor is skipped instead. Invariant 31's floor and its
-  bound on dearer classes are unchanged.
+  assurance role, the bundled floor stands at `refuse`, so a list that goes
+  below it is refused at the head that brings it, skipped where it is already
+  at the base, and refused when it comes from the person's own classes,
+  unless the person's own layer lowered the floor (dcn-2612161302419083).
+  Invariant 31's floor and its bound on dearer classes are unchanged: no role
+  is moved up a class.
+- A roster change lands alone, so abcd's own lanes refuse a change that
+  bundles one with other work. In abcd's own repository a change to the
+  bundled roster's source files lands apart from the code beside it.
 - A session's change is held to the base rule only when a build or drain lane
   reviews it. The sub-agent hook's detection of a project agent file that
   shadows a shipped role, and its record of the dispatch, are criteria of
