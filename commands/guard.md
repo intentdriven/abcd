@@ -2151,11 +2151,22 @@ zsh and may be a quote to bash; one directly in an unquoted here-document's
 body is not refused, since the body is read character by character and
 nothing in it is passed over. A `}` in the middle of a command inside a
 brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
-in bash. An apostrophe in a `${…}` subscript (`${x[ ' … ' ]}`), which zsh
-reads as arithmetic, is refused too; a `[` elsewhere in one
-(`${x:-['a']}`) is no subscript, except where no plain name opens it (a
-nested `${…}`, `@`, `*`) or zsh's flags do, where zsh reads a subscript
-wherever their text ends, so every `[` in it counts. Square-bracket arithmetic, `$[…]`,
+in bash. A subscript, which zsh reads as arithmetic, and the offset and
+length of `${x:offset:length}`, which every shell does, are read as
+arithmetic is: an apostrophe or a backslash in one is refused, and so is a
+double-quoted span holding anything but word characters, spaces,
+parameters and substitutions (`${m["$k"]}` reads on). A subscript is the
+`[` straight after a `${…}`'s name and each `[` straight after a
+subscript's close (`${a[1][' … ']}`); the `[` straight after a bare
+parameter, `$a[…]` or `$$[…]`, which zsh subscripts and bash reads as a
+pattern's bracket, where in double quotes any double quote in it is
+refused, since zsh reads it as opening a string and bash as closing one;
+and the `[` an assignment word opens with, `a[' … ']=1`, which both shells
+read as arithmetic. A `[` elsewhere in a `${…}` (`${x:-['a']}`) is no
+subscript, except where no plain name opens it (a nested `${…}`, `@`, `*`)
+or zsh's flags do, where zsh reads a subscript wherever their text ends, so
+every `[` in it counts, and every colon not followed by `-`, `=`, `?` or `+`
+opens an offset. Square-bracket arithmetic, `$[…]`,
 which both shells deprecate and the reading does not read; the process id
 before a paren, `$$(`, which a shell finding a word's end reads as a
 substitution, and in double quotes before a square bracket, `"$$[`, which
@@ -2171,8 +2182,9 @@ as the delete it is, and before a `"` too when the backticks open directly
 in a double-quoted string, as both shells take it off there. In a `${…}`
 within double quotes, and in a double-quoted string inside one, zsh takes
 that last one off and bash does not, and in a double-quoted span in
-arithmetic bash takes it off and zsh does not, so an escaped `"` in
-backticks there is refused as unreadable. The reading refuses the
+arithmetic, a subscript or an offset bash 5 takes it off and zsh does not
+(bash 3.2 keeps it in `$((…))`), so an escaped `"` in backticks there is
+refused as unreadable. The reading refuses the
 forms named here; it is no proof against every line written to fool it,
 since the guard is a mistake filter, not a boundary, and a form found that
 needs such a line is recorded as an open issue. The registry's

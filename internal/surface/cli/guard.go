@@ -315,10 +315,11 @@ func newGuardHookCommand() *cobra.Command {
 			"parentheses, is read as an allowlist, in an unquoted here-document's\n" +
 			"body too: an apostrophe, a backslash, or a double-quoted span holding\n" +
 			"anything but word characters, spaces, parameters and substitutions is\n" +
-			"refused. So are an apostrophe inside a brace expansion within double\n" +
-			"quotes or arithmetic, or inside a brace expansion's subscript (after\n" +
-			"a nested expansion, an at-sign, a star or zsh's flags, inside any\n" +
-			"square bracket);\n" +
+			"refused, and a subscript (in a brace expansion, after a bare parameter,\n" +
+			"or opening an assignment word) and an offset or length in a brace\n" +
+			"expansion are read the same way; in double quotes a double quote in a\n" +
+			"bare parameter's subscript is refused. So are an apostrophe inside a\n" +
+			"brace expansion within double quotes or arithmetic;\n" +
 			"square-bracket arithmetic, the process id before a paren (in double\n" +
 			"quotes, before a square bracket too), and a line continuation straight\n" +
 			"after a dollar sign, a paren or a dollar and a paren, where the shell\n" +
@@ -329,7 +330,8 @@ func newGuardHookCommand() *cobra.Command {
 			"and before a double quote when the backticks open directly in a\n" +
 			"double-quoted string; in a brace expansion within double quotes, in a\n" +
 			"double-quoted string inside one, and in a double-quoted span in\n" +
-			"arithmetic, where the shells part on that last, an escaped double\n" +
+			"arithmetic, a subscript or an offset, where the shells part on that\n" +
+			"last, an escaped double\n" +
 			"quote is refused. The\n" +
 			"reading refuses the forms named here; it is no proof against every\n" +
 			"line written to fool it, since the guard is a mistake filter, not a\n" +

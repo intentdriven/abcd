@@ -52,15 +52,22 @@ import (
 //     an unquoted here-document's body included, an apostrophe or a
 //     backslash in it, or a double-quoted span holding anything but word
 //     characters, spaces, parameters and substitutions, is unreadable, and
-//     so is a `((` that met a double quote and proves no arithmetic. An
-//     apostrophe in a `${…}` within double quotes or arithmetic, or in a
-//     `${…}` subscript (the `[` straight after the name; with no plain name,
-//     or after zsh's flags, any `[`), which zsh reads as arithmetic, is a
-//     character to zsh and may be a quote to bash; so is a `\"` between
-//     backticks in a `${…}` within double quotes, or in a double-quoted
-//     string inside one, which zsh unescapes and bash does not, and in a
-//     double-quoted span in arithmetic, which bash unescapes and zsh does
-//     not; a `}` in the middle of a command inside a
+//     so is a `((` that met a double quote and proves no arithmetic. A
+//     subscript, which zsh reads as arithmetic, and the offset and length
+//     of `${x:offset:length}`, which every shell does, are read by the same
+//     allowlist: in a `${…}` the `[` straight after the name and each `[`
+//     straight after a subscript's close (with no plain name, or after
+//     zsh's flags, any `[`, and any colon opens an offset); the `[`
+//     straight after a bare parameter, `$a[…]`, which zsh subscripts and
+//     bash reads as a pattern's bracket, where in double quotes any `"` is
+//     unreadable too; and the `[` an assignment word opens with,
+//     `a[…]=v` (bracketUnsure). An apostrophe in a `${…}` within double
+//     quotes or arithmetic is a character to zsh and may be a quote to
+//     bash; so is a `\"` between backticks in a `${…}` within double
+//     quotes, or in a double-quoted string inside one, which zsh unescapes
+//     and bash does not, and in a double-quoted span in arithmetic, a
+//     subscript or an offset, which bash 5 unescapes and zsh does not; a
+//     `}` in the middle of a command inside a
 //     brace group closes the group in zsh and is a word in bash.
 //     Square-bracket arithmetic, `$[…]`, which the reading does not read;
 //     the process id before a paren, `$$(`, which a shell finding a word's
@@ -157,10 +164,12 @@ var hostHeldShapes = map[string]hostHeldShape{
 			"text longer than 64 KiB, text that spends the reading's work budget, " +
 			"text shells do not all read alike (inside `((…))` or `$((…))`, whether arithmetic or a subshell opened with " +
 			"two parentheses, an unquoted here-document's body included: an apostrophe, a backslash, or a double-quoted " +
-			"span holding anything but word characters, spaces, parameters and substitutions; an apostrophe inside a " +
-			"`${…}` within double quotes or arithmetic, or inside a `${…}` subscript (after a nested expansion, `@`, `*` " +
-			"or flags, inside any `[`); an escaped double quote between backticks in a `${…}` within double quotes, " +
-			"in a double-quoted string inside one, or in a double-quoted span in arithmetic; square-bracket arithmetic, `$[…]`, " +
+			"span holding anything but word characters, spaces, parameters and substitutions, read the same way in a " +
+			"subscript (of a `${…}`, chained or after a nested expansion, `@`, `*` or flags; of a bare parameter, `$a[…]`, " +
+			"where in double quotes any double quote; of an assignment, `a[…]=v`) and in a `${x:offset:length}`; an apostrophe inside a " +
+			"`${…}` within double quotes or arithmetic; an escaped double quote between backticks in a `${…}` within double quotes, " +
+			"in a double-quoted string inside one, or in a double-quoted span in arithmetic, a subscript or an offset; " +
+			"square-bracket arithmetic, `$[…]`, " +
 			"the process id before a paren, `$$(`, or in double quotes before a bracket, `\"$$[`, or a line continuation straight after a `$`, a `(` or a `$(`, where " +
 			"the shell reads them; or a `}` in the middle of a command inside a brace group), " +
 			"or a reading that failed; " +
@@ -634,6 +643,10 @@ func heldScan(r *heldRead, text string) heldScanResult {
 				case text[j] == '`' || text[j] == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 					j = substitution(j, heldInString)
 				case text[j] == '$' && j+1 < len(text) && heldParamStart(text[j+1]):
+					// A `[` straight after the name is a subscript to zsh.
+					if e := heldParamEnd(text, j+1); e < len(text) && text[e] == '[' {
+						r.unsure(t.bracketUnsure(e, heldBracketQuoted))
+					}
 					w.dollar = true
 					raw.WriteByte('$')
 					val.WriteByte('$')
@@ -682,9 +695,16 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			val.WriteString("$$")
 			inWord = true
 			i++
+			if i+1 < len(text) && text[i+1] == '[' {
+				r.unsure(t.bracketUnsure(i+1, heldBracketBare))
+			}
 		case c == '`' || c == '$' && i+1 < len(text) && (text[i+1] == '(' || text[i+1] == '{'):
 			i = substitution(i, heldBare)
 		case c == '$' && i+1 < len(text) && heldParamStart(text[i+1]):
+			// A `[` straight after the name is a subscript to zsh.
+			if e := heldParamEnd(text, i+1); e < len(text) && text[e] == '[' {
+				r.unsure(t.bracketUnsure(e, heldBracketBare))
+			}
 			w.dollar = true
 			raw.WriteByte('$')
 			val.WriteByte('$')
@@ -783,6 +803,11 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			cur.words = append(cur.words, heldWord{raw: op, value: op, op: op})
 			i += len(op) - 1
 		default:
+			// A word that opens with a name and a `[` may be an
+			// assignment to a subscript, which is arithmetic.
+			if c == '[' && inWord && heldName(raw.String()) {
+				r.unsure(t.bracketUnsure(i, heldBracketAssign))
+			}
 			raw.WriteByte(c)
 			val.WriteByte(c)
 			inWord = true
@@ -877,9 +902,10 @@ const (
 	// heldInContext: other double-quote context, arithmetic or an unquoted
 	// here-document's body. Both shells leave `\"` between backticks.
 	heldInContext
-	// heldInArithString: in a double-quoted span in arithmetic, a string to
-	// bash and characters to zsh. bash takes the backslash off `\"` between
-	// backticks and zsh does not.
+	// heldInArithString: in a double-quoted span in arithmetic, a subscript
+	// or an offset, a string to bash and characters to zsh. bash 5 takes the
+	// backslash off `\"` between backticks and zsh does not (bash 3.2 keeps
+	// it in `$((…))`); either way the shells part somewhere.
 	heldInArithString
 )
 
@@ -1028,15 +1054,26 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 	depth := 0
 	// subscript counts the `[` of a `${…}`'s subscript not yet closed: what
 	// stands in one is arithmetic to zsh. A subscript opens at the `[`
-	// straight after the parameter's name (heldSubscriptAt); a `[` anywhere
-	// else in a `${…}` (`${x:-[a]}`, `${v//[ab]/}`) is a character or a
-	// pattern's bracket, and counts only inside an open subscript. With no
-	// plain name, or after zsh's flags, every `[` counts (everyBracket).
+	// straight after the parameter's name (heldSubscriptAt), at a `[`
+	// straight after a subscript's close (zsh reads a chain, `${a[1][2]}`),
+	// and at the `[` straight after a bare parameter inside (`${u:-$a[1]}`,
+	// bracket), which zsh subscripts too; a `[` anywhere else in a `${…}`
+	// (`${x:-[a]}`, `${v//[ab]/}`) is a character or a pattern's bracket,
+	// and counts only inside an open subscript. With no plain name, or after
+	// zsh's flags, every `[` counts (everyBracket). next is where a subscript
+	// or an offset's colon may stand: just past the name or a subscript.
 	subscript := 0
-	opens, everyBracket := -1, false
+	next, everyBracket := -1, false
 	if !runs {
-		opens, everyBracket = heldSubscriptAt(text, i+2)
+		next, everyBracket = heldSubscriptAt(text, i+2)
 	}
+	bracket := -1
+	// offset records the offset and length of `${x:offset:length}`, which
+	// every shell reads as arithmetic: a colon where a subscript may stand
+	// (anywhere, with everyBracket) opens it unless `-`, `=`, `?` or `+`
+	// follows, which make the word after it a word to both shells. The
+	// offset is read as a subscript is.
+	offset := false
 	j := i + 1
 	// docs are the here-documents opened on the current line of a `$(…)`,
 	// whose bodies are data up to their delimiters: an apostrophe or a `)`
@@ -1048,14 +1085,29 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			break
 		}
 		c := text[j]
+		arithmetic := subscript > 0 || offset
 		switch {
 		case c == '\\':
+			// zsh reads a backslash in arithmetic as a character (readArith).
+			s.unsure = s.unsure || arithmetic
 			j++
 		case c == '$' && heldDollarUnread(text, j):
 			r.stop()
 		case c == '$' && j+1 < len(text) && text[j+1] == '$':
-			// The process id, then whatever follows it as text.
+			// The process id, then whatever follows it as text; a `[`
+			// straight after it is a subscript to zsh.
 			j++
+			if !runs && j+1 < len(text) && text[j+1] == '[' {
+				bracket = j + 1
+			}
+		case !runs && c == '$' && j+1 < len(text) && heldParamStart(text[j+1]):
+			// A bare parameter: a `[` straight after its name is a
+			// subscript to zsh.
+			e := heldParamEnd(text, j+1)
+			if e < len(text) && text[e] == '[' {
+				bracket = e
+			}
+			j = e - 1
 		case c == '\n':
 			if len(docs) > 0 {
 				next, paren := heldSkipDocs(text, j, docs)
@@ -1095,14 +1147,28 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			d, next := heldDocDelimAt(text, j)
 			docs = append(docs, d)
 			j = next - 1
-		case c == '\'' && (literalApostrophe || subscript > 0):
+		case c == '\'' && (literalApostrophe || arithmetic):
 			// zsh's reading, a character; bash may read a quote. A
-			// subscript in a `${…}` is arithmetic to zsh, quoted or not.
+			// subscript in a `${…}` is arithmetic to zsh, quoted or not,
+			// and an offset to every shell.
 			s.unsure = true
-		case !runs && c == '[' && (j == opens || everyBracket || subscript > 0):
+		case !runs && c == '[' && (j == next || j == bracket || everyBracket || subscript > 0):
 			subscript++
 		case !runs && c == ']' && subscript > 0:
 			subscript--
+			if subscript == 0 {
+				next = j + 1
+			}
+		case !runs && c == ':' && !offset && subscript == 0 && depth == 1 && (j == next || everyBracket):
+			offset = j+1 >= len(text) || strings.IndexByte("-=?+", text[j+1]) < 0
+		case c == '"' && arithmetic:
+			// A string in arithmetic is held to the arithmetic rules
+			// (readArith): bash takes the backslash off `\"` between
+			// backticks in it and zsh does not, and only a span of word
+			// characters, spaces, parameters and substitutions reads on.
+			end, bare := t.dquote(j, heldInArithString, keep)
+			s.unsure = s.unsure || bare
+			j = end
 		case c == '\'':
 			// A quoted string inside `$(…)` or `${…}` may hold a `)` or a
 			// `}` that closes nothing.
@@ -1169,6 +1235,11 @@ func (t *heldText) dquote(j int, q heldQuoting, each func(heldSubstRead)) (end i
 			each(n)
 			k = n.end - 1
 		case c == '$' && k+1 < len(text) && heldParamStart(text[k+1]):
+			// A `[` straight after the name is a subscript to zsh.
+			if e := heldParamEnd(text, k+1); e < len(text) && text[e] == '[' && t.bracketUnsure(e, heldBracketQuoted) {
+				t.r.stop()
+				return len(text), true
+			}
 			k++
 		case heldWordByte(c) || c == ' ':
 		default:
@@ -1381,11 +1452,11 @@ func heldUnescapeBackticks(r *heldRead, s string, inString bool) string {
 	return b.String()
 }
 
-// heldSubscriptAt is the index of the `[` that opens the subscript of the
+// heldSubscriptAt is the index just past the parameter's plain name in the
 // `${…}` whose text starts at text[k], just past its `${`, or -1 when none
-// does: the `[` straight after the parameter's plain name, past the prefixes
-// `#`, `!`, `=`, `^`, `~` and `+`, so a subscript zsh reads is counted
-// wherever bash would refuse the line. every reports that no plain name was
+// is read: where a subscript's `[` or an offset's colon may stand, past the
+// prefixes `#`, `!`, `=`, `^`, `~` and `+`, so a subscript zsh reads is
+// counted wherever bash would refuse the line. every reports that no plain name was
 // read, or that zsh's flags open the expansion: zsh reads a subscript after
 // a nested `${…}`, after `@` and `*`, and after flags whose delimiters may
 // hold a `)` (`${(j:):)a[…]}`), wherever their text ends, so the reading
@@ -1404,10 +1475,137 @@ func heldSubscriptAt(text string, k int) (at int, every bool) {
 	if k == name {
 		return -1, true
 	}
-	if k >= len(text) || text[k] != '[' {
-		return -1, false
-	}
 	return k, false
+}
+
+// heldParamEnd is the index just past the name of the bare parameter whose
+// name starts at text[k], just past its `$`: a name, a positional
+// parameter's digits (zsh reads them all), or one special character. A `[`
+// there is a subscript to zsh and a pattern's bracket to bash.
+func heldParamEnd(text string, k int) int {
+	switch {
+	case k >= len(text):
+		return k
+	case heldWordByte(text[k]):
+		digits := text[k] >= '0' && text[k] <= '9'
+		for k < len(text) && heldWordByte(text[k]) && (!digits || text[k] >= '0' && text[k] <= '9') {
+			k++
+		}
+		return k
+	case strings.IndexByte("@*#?$!-", text[k]) >= 0:
+		return k + 1
+	}
+	return k
+}
+
+// heldName reports whether s is a plain variable name.
+func heldName(s string) bool {
+	if s == "" || s[0] >= '0' && s[0] <= '9' {
+		return false
+	}
+	for k := 0; k < len(s); k++ {
+		if !heldWordByte(s[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+// heldBracketMode is where a `[` straight after a name stands, which zsh
+// reads as a subscript and bash as a pattern's bracket or, in an
+// assignment, as a subscript too.
+type heldBracketMode uint8
+
+const (
+	// heldBracketBare: after an unquoted bare parameter, `$a[…]`. zsh ends
+	// the subscript, in error, at a blank.
+	heldBracketBare heldBracketMode = iota
+	// heldBracketQuoted: after a bare parameter in double quotes, `"$a[…]"`,
+	// where zsh reads a double quote as opening a string in the subscript
+	// and bash as closing the one around it.
+	heldBracketQuoted
+	// heldBracketAssign: after the name an assignment word opens with,
+	// `a[…]=v`, which both shells read as a subscript, bash across blanks.
+	heldBracketAssign
+)
+
+// bracketUnsure reports whether the subscript whose `[` stands at text[k]
+// holds what the shells read apart, read as arithmetic is (readArith): an
+// apostrophe (a quote to bash outside double quotes, a character to zsh,
+// and in an assignment's subscript a character to both, so a substitution
+// between two runs), a backslash, a double-quoted span holding more than
+// word characters, spaces, parameters and substitutions, or `\"` between
+// backticks in one; in double quotes, any double quote. In an assignment it
+// counts only when the subscript closes on `=` or `+=`; a bracket that never
+// closes there is a pattern's. It reads ahead only: the reader that met the
+// bracket reads on from it as it would have.
+func (t *heldText) bracketUnsure(k int, mode heldBracketMode) bool {
+	text, r := t.text, t.r
+	if t.nest >= heldMaxNest {
+		r.stop()
+		return true
+	}
+	t.nest++
+	defer func() { t.nest-- }()
+	bad := false
+	each := func(n heldSubstRead) { bad = bad || n.unsure }
+	done := func() bool { return bad && mode != heldBracketAssign }
+	depth := 0
+	for j := k; j < len(text); j++ {
+		if !r.spend(1) {
+			return true
+		}
+		switch c := text[j]; {
+		case c == '[':
+			depth++
+		case c == ']':
+			depth--
+			if depth > 0 {
+				break
+			}
+			if mode == heldBracketAssign {
+				return bad && (strings.HasPrefix(text[j+1:], "=") || strings.HasPrefix(text[j+1:], "+="))
+			}
+			return bad
+		case c == '\\':
+			bad = true
+			j++
+		case c == '\'' && mode == heldBracketQuoted:
+			// A character to both shells in double quotes.
+		case c == '\'':
+			bad = true
+			e := strings.IndexByte(text[j+1:], '\'')
+			if e < 0 {
+				return done()
+			}
+			r.spend(e)
+			j += e + 1
+		case c == '"' && mode == heldBracketQuoted:
+			return true
+		case c == '"':
+			end, bare := t.dquote(j, heldInArithString, each)
+			bad = bad || bare
+			j = end
+		case c == '$' && heldDollarUnread(text, j):
+			return true
+		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
+			q := heldBare
+			if mode == heldBracketQuoted {
+				q = heldInArithString
+			}
+			n := t.substIn(j, q)
+			each(n)
+			j = n.end - 1
+		case mode == heldBracketBare && (c == ' ' || c == '\t' || strings.IndexByte("\n;&|<>", c) >= 0):
+			return bad
+		case mode == heldBracketAssign && strings.IndexByte("\n;&|", c) >= 0:
+			return false
+		}
+		if done() {
+			return true
+		}
+	}
+	return done()
 }
 
 // heldContinues reports whether a line continuation, a backslash then a

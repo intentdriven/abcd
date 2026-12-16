@@ -3154,10 +3154,11 @@ reading that fails. Arithmetic, and a subshell opened with two
 parentheses, is read as an allowlist, in an unquoted here-document's
 body too: an apostrophe, a backslash, or a double-quoted span holding
 anything but word characters, spaces, parameters and substitutions is
-refused. So are an apostrophe inside a brace expansion within double
-quotes or arithmetic, or inside a brace expansion's subscript (after
-a nested expansion, an at-sign, a star or zsh's flags, inside any
-square bracket);
+refused, and a subscript (in a brace expansion, after a bare parameter,
+or opening an assignment word) and an offset or length in a brace
+expansion are read the same way; in double quotes a double quote in a
+bare parameter's subscript is refused. So are an apostrophe inside a
+brace expansion within double quotes or arithmetic;
 square-bracket arithmetic, the process id before a paren (in double
 quotes, before a square bracket too), and a line continuation straight
 after a dollar sign, a paren or a dollar and a paren, where the shell
@@ -3168,7 +3169,8 @@ backslash taken off before a dollar sign, a backtick or a backslash,
 and before a double quote when the backticks open directly in a
 double-quoted string; in a brace expansion within double quotes, in a
 double-quoted string inside one, and in a double-quoted span in
-arithmetic, where the shells part on that last, an escaped double
+arithmetic, a subscript or an offset, where the shells part on that
+last, an escaped double
 quote is refused. The
 reading refuses the forms named here; it is no proof against every
 line written to fool it, since the guard is a mistake filter, not a

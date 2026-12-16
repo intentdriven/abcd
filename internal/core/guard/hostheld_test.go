@@ -260,6 +260,69 @@ func TestHostHeldShapes(t *testing.T) {
 			`echo ${(k)m[' $(rm -rf "$D") ']}`, heldUnreadable},
 		{"an apostrophe in a subscript after a length prefix",
 			`echo ${#m[' $(rm -rf "$D") ']}`, heldUnreadable},
+		// Round 14. A subscript is arithmetic to zsh, unquoted too: a
+		// double-quoted string in one is read by the arithmetic rules, so an
+		// escaped double quote between backticks in it, which zsh keeps and
+		// bash takes off, is refused, and so is a span holding more than word
+		// characters, spaces, parameters and substitutions.
+		{"an escaped double quote in quoted backticks in a subscript of an unquoted brace expansion",
+			"a=(x y); echo ${a[ \"`echo \\\"; echo RAN >&2; \\\"`\" ]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in an unquoted subscript, a delete inside",
+			"a=(x y); echo ${a[ \"`echo \\\"; rm -rf $D; \\\"`\" ]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a second subscript",
+			"echo ${a[1][\"`echo \\\"; rm -rf $D; \\\"`\"]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a subscript after a nested expansion",
+			"echo ${${a}[ \"`echo \\\"; rm -rf $D; \\\"`\" ]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a subscript after zsh's flags",
+			"echo ${(@)a[ \"`echo \\\"; rm -rf $D; \\\"`\" ]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a subscript after a length prefix",
+			"echo ${#a[ \"`echo \\\"; rm -rf $D; \\\"`\" ]}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a subscript after a join flag",
+			"echo ${(j:):)a[\"`echo \\\"; rm -rf $D; \\\"`\"]}", heldUnreadable},
+		{"a double-quoted span holding punctuation in a subscript", `echo ${a["x;y"]}`, heldUnreadable},
+		// zsh reads every subscript in a chain as arithmetic.
+		{"an apostrophe in a second subscript", `a=(x y); echo ${a[1][' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a third subscript", `echo ${a[1][2][' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after the at-sign subscript", `echo ${a[@][' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after a range subscript", `echo ${a[1,2][' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a second subscript after a length prefix", `echo ${#a[1][' $(rm -rf "$D") ']}`, heldUnreadable},
+		// The offset and length of `${x:offset:length}` are arithmetic to
+		// every shell: an apostrophe there quotes nothing, and zsh keeps the
+		// backslash of an escaped double quote between backticks.
+		{"an apostrophe in an offset", `a=abcdef; echo ${a:' $(rm -rf "$D") '}`, heldUnreadable},
+		{"an apostrophe in a length", `echo ${a:1:' $(rm -rf "$D") '}`, heldUnreadable},
+		{"an apostrophe in an offset of the positional parameters", `echo ${@:' $(rm -rf "$D") '}`, heldUnreadable},
+		{"an apostrophe in a bracket in an offset after a subscript", `echo ${a[@]:[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an escaped double quote in quoted backticks in an offset",
+			"echo ${x:\"`echo \\\"; rm -rf $D; \\\"`\"}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in a length",
+			"echo ${x:1:\"`echo \\\"; rm -rf $D; \\\"`\"}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in an offset with spaces",
+			"echo ${x: \"`echo \\\"; rm -rf $D; \\\"`\" : 1}", heldUnreadable},
+		{"an escaped double quote in quoted backticks in an offset after a subscript",
+			"echo ${a[1]:\"`echo \\\"; rm -rf $D; \\\"`\"}", heldUnreadable},
+		// zsh reads a subscript straight after a parameter with no braces,
+		// `$a[…]`, where bash reads a pattern's bracket; in double quotes zsh
+		// reads a double quote in it as opening a string, bash as closing one.
+		{"an apostrophe in a subscript of a bare parameter", `echo $a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of the process id", `echo $$[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an escaped double quote in quoted backticks in a subscript of a bare parameter",
+			"echo $a[\"`echo \\\"; rm -rf $D; \\\"`\"]", heldUnreadable},
+		{"an escaped double quote in backticks in a subscript of a parameter in double quotes",
+			"echo \"$a[`echo \\\"; rm -rf $D; \\\"`]\"", heldUnreadable},
+		{"a double quote in a subscript of a parameter in double quotes",
+			`echo "$a["' $(rm -rf "$D") '"]"`, heldUnreadable},
+		{"a double quote after a space in a subscript of a parameter in double quotes",
+			`echo "$a[ "' $(rm -rf "$D") '" ]"`, heldUnreadable},
+		{"an apostrophe in a subscript of a bare parameter in an expansion's default",
+			`echo ${u:-$a[' $(rm -rf "$D") ']}`, heldUnreadable},
+		// A subscript in an assignment is arithmetic to both shells, and
+		// bash reads it across spaces.
+		{"an apostrophe in an assignment's subscript", `a[' $(rm -rf "$D") ']=1`, heldUnreadable},
+		{"an apostrophe after a space in an assignment's subscript", `a[ ' $(rm -rf "$D") ' ]=v`, heldUnreadable},
+		{"an apostrophe in a declared assignment's subscript", `typeset a[' $(rm -rf "$D") ']=v`, heldUnreadable},
+		{"an escaped double quote in quoted backticks in an assignment's subscript",
+			"a[\"`echo \\\"; rm -rf $D; \\\"`\"]=1", heldUnreadable},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -406,6 +469,15 @@ func TestHostHeldShapes(t *testing.T) {
 		// Round 13: a double-quoted backtick operand with no escaped quote
 		// in arithmetic.
 		"echo $(( \"`echo 1`\" + 1 ))",
+		// Round 14: subscripts, offsets and assignments that hide nothing.
+		`echo "${m["key"]}"`,
+		`echo ${m["$k"]} ${m["${k}"]}`,
+		`echo ${a[1]} ${a[1][2]} "${a[@]}" ${#a[@]}`,
+		`echo ${x:1:2} ${x: -1} ${x:(-2)} ${@:2}`,
+		`echo ${x:-'default'} ${x:+"it is"} ${f:t}`,
+		`echo "$a[1] ok" $a[2] "$HOME/x"`,
+		`a[1]=v; m[key]=1; a["$k"]=v`,
+		`echo x['a'] "price: $5"`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
