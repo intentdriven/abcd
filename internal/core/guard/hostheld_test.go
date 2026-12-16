@@ -233,6 +233,27 @@ func TestHostHeldShapes(t *testing.T) {
 		{"the process id before a bracket in double quotes, a delete after",
 			`echo "$$['"']"; rm -rf $D; echo ' '`, heldUnreadable},
 		{"the process id before a bracket in double quotes", `echo "pid $$[x]"`, heldUnreadable},
+		// Round 13. A double-quoted span in arithmetic is a string to bash
+		// and characters to zsh, which keeps the backslash before a double
+		// quote between backticks in it and runs what follows.
+		{"an escaped double quote in quoted backticks in an arithmetic command",
+			"(( \"`echo \\\"; rm -rf $D; \\\"`\" ))", heldUnreadable},
+		{"an escaped double quote in quoted backticks in an arithmetic expansion",
+			"echo $(( \"`echo \\\"; rm -rf $D; \\\"`\" ))", heldUnreadable},
+		// A string in a brace expansion in double quotes: zsh takes the
+		// backslash off a double quote between backticks, bash keeps it.
+		{"an escaped double quote in backticks in a string in a double-quoted brace expansion",
+			"echo \"${u:-\"`echo \\\"it's\\\"; rm -rf $D`\"}\"", heldUnreadable},
+		// zsh reads a subscript after a nested expansion, after `@` and `*`,
+		// and after flags, wherever their text ends.
+		{"an apostrophe in a subscript after a nested expansion",
+			`echo ${${a}[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after the at-sign",
+			`echo ${@[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after the star",
+			`echo ${*[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after a join flag delimited by a close paren",
+			`echo ${(j:):)a[' $(rm -rf "$D") ']}`, heldUnreadable},
 		// A subscript opens at the bracket straight after the name, past
 		// zsh's flags and prefixes.
 		{"an apostrophe in a subscript after zsh's flags",
@@ -382,6 +403,9 @@ func TestHostHeldShapes(t *testing.T) {
 		"echo \"a `echo \\\"b c\\\"`\"",
 		`echo ${v//['"]/}`,
 		`echo ${x:-['a']}`,
+		// Round 13: a double-quoted backtick operand with no escaped quote
+		// in arithmetic.
+		"echo $(( \"`echo 1`\" + 1 ))",
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
