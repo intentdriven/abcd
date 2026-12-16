@@ -198,6 +198,7 @@ func trialOf(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, key Tri
 func launchCell(t *testing.T, home, script string) cellDispatch {
 	t.Helper()
 	bin := t.TempDir()
+	script = strings.Replace(script, "#!/bin/sh\n", "#!/bin/sh\n"+openCodeRules, 1)
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

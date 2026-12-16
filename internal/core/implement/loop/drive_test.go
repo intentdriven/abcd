@@ -118,6 +118,12 @@ func TestMain(m *testing.M) {
 // then, by mode, writes the receipt its prompt names (a reviewer's return for
 // a reviewer, an implementer's receipt otherwise) or does not.
 func loopFakeHarness(mode string) int {
+	// opencode asked for the permission rules a run would have, which is no
+	// launch of a role: it answers with its own default.
+	if len(os.Args) > 1 && os.Args[1] == "debug" {
+		fmt.Println(`{"permission":[{"permission":"external_directory","pattern":"*","action":"ask"}]}`)
+		return 0
+	}
 	name := "claude"
 	if len(os.Args) > 1 && os.Args[1] == "run" {
 		name = "opencode"

@@ -61,7 +61,9 @@ type Sides struct {
 	// ProviderPin is the pin the run's opencode was pointed at, and
 	// PinConfigSHA256 the SHA-256 of the sealed configuration that carried it
 	// (pin.go); empty when the run was not pinned. It is what was configured,
-	// not what reached OpenRouter, so Unpinned lists it as not verified.
+	// not what reached OpenRouter, so Unpinned lists it as not verified. The
+	// file also names the run's own folders (opencode_grant.go), so the SHA-256
+	// of one pin differs from run to run.
 	ProviderPin     *oracle.Pin `json:"provider_pin,omitempty"`
 	PinConfigSHA256 string      `json:"pin_config_sha256,omitempty"`
 	// LocalPin is the local pin of a run routed to a model on this machine

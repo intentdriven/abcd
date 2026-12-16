@@ -431,10 +431,25 @@ review is skipped.
   working tree, granted reading that directory and writing its answer file
   there alone and refused the checkout, each rule naming its real absolute
   path.
+  Every run through opencode, pinned or not, reads a configuration abcd seals
+  for that run alone (iss-2612160104546713, dcn-2612160133564383). opencode
+  asks before a tool touches a folder outside its working directory, run mode
+  answers every question with a rejection, and a rejection ends the session,
+  while a role's brief and receipt sit outside that directory. The sealed
+  configuration allows `external_directory` for the folder the brief sits in
+  and the one the receipt sits in, and for no folder beside, above or inside
+  them, and sets `experimental.continue_loop_on_deny`, so any other refused
+  path reaches the model as the tool call's error and the session goes on.
+  opencode is asked first which rules the run would have (`opencode debug agent
+  build`, which calls no model): a folder the person's own configuration denies
+  refuses the run, one it allows is granted nothing, and rules that cannot be
+  read refuse the run, as does a folder whose name holds a pattern character or
+  a brace. The flag that approves everything is never passed. A run with no pin
+  records neither the file's SHA-256 nor opencode's version.
   A role routed
   through opencode to a model the machine pins to one OpenRouter provider
-  (iss-2610161734413178) runs against a sealed configuration abcd writes for
-  that run alone, carrying the pin under the model's options
+  (iss-2610161734413178) runs with that sealed configuration also
+  carrying the pin under the model's options
   (`provider.<name>.models.<model>.options.provider`), in a directory made for
   the run under the system's temporary directory (0700, the file 0600, refused
   when it resolves inside the repository or its checkout, and removed when the
@@ -453,7 +468,8 @@ review is skipped.
   refused before anything is written or launched while any of the three is
   set and not empty, naming the variable, never its value: unset it for
   pinned runs, or route the role to a model without a pin. opencode is
-  started with none of these variables set, nor `OPENCODE_PERMISSION`,
+  started with none of these variables set but `OPENCODE_CONFIG`, naming the
+  run's own file, nor `OPENCODE_PERMISSION`,
   `OPENCODE_TEST_HOME`, `OPENCODE_TEST_MANAGED_CONFIG_DIR`,
   `OPENCODE_MODELS_PATH` or `OPENCODE_MODELS_URL` (the model catalogue,
   which sets each provider's address and the package opencode loads for
@@ -491,7 +507,7 @@ review is skipped.
   through opencode to a model a local pin names is refused on the same three
   variables, then the server is probed and held to tool calls and a context
   it can say it serves (every role a runner runs uses tools), and only then
-  is a sealed configuration written, carrying the provider's `baseURL` alone
+  is its sealed configuration written, carrying the provider's `baseURL`
   so opencode reaches the server the probe read. opencode pins no served
   context on any of the three runtimes (its `limit.context` is its own
   reckoning and needs `limit.output` beside it, which would replace the

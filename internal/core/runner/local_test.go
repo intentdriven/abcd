@@ -133,10 +133,10 @@ func TestARunnerRouteToALocalModelListsTheLocalFields(t *testing.T) {
 }
 
 // wantLocalConfig is the sealed configuration of a pinned local run: the
-// provider's base URL, the server the probe read, and nothing else.
-func wantLocalConfig(name, base string) string {
-	return `{"$schema":"https://opencode.ai/config.json","provider":{"` + name + `":{"options":{"baseURL":"` + base +
-		`"},"models":{"` + localRunModel + `":{}}}}}` + "\n"
+// provider's base URL, the server the probe read, the run's own grant, and
+// nothing else.
+func wantLocalConfig(name, base, lane string) string {
+	return sealedText(`{"`+name+`":{"options":{"baseURL":"`+base+`"},"models":{"`+localRunModel+`":{}}}}`, lane)
 }
 
 // TestAPinnedLocalRunIsProbedAndSealed: opencode routed to a pinned local
@@ -161,8 +161,8 @@ func TestAPinnedLocalRunIsProbedAndSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(raw) != wantLocalConfig(name, base) {
-		t.Fatalf("sealed configuration =\n%s\nwant\n%s", raw, wantLocalConfig(name, base))
+	if string(raw) != wantLocalConfig(name, base, f.lane) {
+		t.Fatalf("sealed configuration =\n%s\nwant\n%s", raw, wantLocalConfig(name, base, f.lane))
 	}
 	sum := sha256.Sum256(raw)
 	if ans.PinConfigSHA256 != hex.EncodeToString(sum[:]) || ans.HarnessVersion != "1.18.31" {

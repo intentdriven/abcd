@@ -27,10 +27,11 @@ const orModel = "meta-llama/llama-3.1-8b-instruct"
 var testPin = oracle.Pin{Order: []string{"deepinfra"}, RequireParameters: true, DataCollection: "deny",
 	Quantizations: []string{"fp8"}, CanonicalSlug: "meta-llama/llama-3.1-8b-instruct-20240723"}
 
-// wantPinConfig is the sealed configuration, byte for byte.
-const wantPinConfig = `{"$schema":"https://opencode.ai/config.json","provider":{"openrouter":{"models":{"` + orModel +
+// wantPinBlock is the sealed configuration's provider block, byte for byte;
+// sealedText puts the run's grant around it.
+const wantPinBlock = `{"openrouter":{"models":{"` + orModel +
 	`":{"options":{"provider":{"order":["deepinfra"],"allow_fallbacks":false,"require_parameters":true,` +
-	`"data_collection":"deny","quantizations":["fp8"]}}}}}}}` + "\n"
+	`"data_collection":"deny","quantizations":["fp8"]}}}}}}`
 
 // envOf reads the environment the named fake launch saw.
 func envOf(t *testing.T, f fakeEnv, file string) []string {
@@ -109,6 +110,7 @@ func TestAPinnedOpenCodeRunIsPointedAtASealedConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantPinConfig := sealedText(wantPinBlock, f.lane)
 	if string(raw) != wantPinConfig {
 		t.Fatalf("sealed configuration =\n%s\nwant\n%s", raw, wantPinConfig)
 	}
@@ -200,7 +202,7 @@ func TestAPinnedRunRefusesThePersonsOwnOpenCodeConfiguration(t *testing.T) {
 // through OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT or OPENCODE_CONFIG_DIR is
 // refused before anything is launched, naming the variable and never its
 // value; and with each set empty the launch's environment carries none of
-// the three.
+// the three but the run's own sealed file.
 func TestAnUnpinnedOpenCodeLaunchCarriesNoConfigurationVariable(t *testing.T) {
 	for _, name := range personsConfigVars {
 		t.Run(name, func(t *testing.T) {
@@ -233,18 +235,21 @@ func TestAnUnpinnedOpenCodeLaunchCarriesNoConfigurationVariable(t *testing.T) {
 			t.Fatal(err)
 		}
 		env := envOf(t, f, OpenCode+".env")
+		if v, _ := envValue(env, "OPENCODE_CONFIG"); !strings.HasPrefix(filepath.Base(filepath.Dir(v)), "abcd-opencode-") {
+			t.Errorf("OPENCODE_CONFIG = %q, want the run's own sealed file", v)
+		}
 		for _, kv := range env {
-			if strings.HasPrefix(kv, "OPENCODE_CONFIG") {
+			if strings.HasPrefix(kv, "OPENCODE_CONFIG") && !strings.HasPrefix(kv, "OPENCODE_CONFIG=") {
 				t.Errorf("the launch's environment carries %q", kv)
 			}
 		}
 	})
 }
 
-// TestAnUnpinnedOpenCodeRunWritesNoConfiguration: without a pin the launch
-// is what it was: no configuration written, no version asked, the provider
-// pin listed as not configured.
-func TestAnUnpinnedOpenCodeRunWritesNoConfiguration(t *testing.T) {
+// TestAnUnpinnedOpenCodeRunIsNotRecordedAsPinned: without a pin the sealed
+// configuration carries the run's grant alone, so the record names no
+// configuration and no version, and lists the provider pin as not configured.
+func TestAnUnpinnedOpenCodeRunIsNotRecordedAsPinned(t *testing.T) {
 	f := newFake(t, "ok", OpenCode)
 	ans, _, err := newOpenCode("openrouter/"+orModel).Run(context.Background(), f.request("ruthless-reviewer"))
 	if err != nil {
@@ -253,7 +258,10 @@ func TestAnUnpinnedOpenCodeRunWritesNoConfiguration(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.log, "version.env")); err == nil {
 		t.Error("an unpinned run asked for the version")
 	}
-	if ans.PinConfigSHA256 != "" || ans.ProviderPin != nil {
+	if strings.Contains(f.sealedSeen(t), `"provider"`) {
+		t.Error("an unpinned run's configuration names a provider")
+	}
+	if ans.PinConfigSHA256 != "" || ans.ProviderPin != nil || ans.HarnessVersion != "" {
 		t.Errorf("an unpinned run recorded a pin: %+v", ans.Sides)
 	}
 	if reasons(ans.Unpinned)[oracle.AskedProviderPin] != oracle.NotConfigured {
@@ -278,29 +286,35 @@ func TestAVersionThatDoesNotReadIsNotReported(t *testing.T) {
 	}
 }
 
-// TestAPinnedRunNeverWritesIntoTheRepository: a temporary directory that
+// TestARunNeverWritesItsConfigurationIntoTheRepository: a temporary directory that
 // resolves inside the repository the role runs in is refused before anything
 // is written or launched.
-func TestAPinnedRunNeverWritesIntoTheRepository(t *testing.T) {
-	f := newFake(t, "ok", OpenCode)
-	tmp := filepath.Join(f.repo, "tmp")
-	if err := os.Mkdir(tmp, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("TMPDIR", tmp)
-	pin := testPin
-	o := newOpenCode("openrouter/" + orModel)
-	o.pin = &pin
-	_, _, err := o.Run(context.Background(), f.request("ruthless-reviewer"))
-	var fl *Failure
-	if !errors.As(err, &fl) || fl.Reason != ReasonFailed {
-		t.Fatalf("err = %v, want a failure", err)
-	}
-	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
-		t.Fatalf("the run wrote into the repository: %v", entries)
-	}
-	if f.launched(OpenCode) {
-		t.Fatal("opencode was launched")
+func TestARunNeverWritesItsConfigurationIntoTheRepository(t *testing.T) {
+	for _, pinned := range []bool{true, false} {
+		t.Run(map[bool]string{true: "pinned", false: "unpinned"}[pinned], func(t *testing.T) {
+			f := newFake(t, "ok", OpenCode)
+			tmp := filepath.Join(f.repo, "tmp")
+			if err := os.Mkdir(tmp, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TMPDIR", tmp)
+			o := newOpenCode("openrouter/" + orModel)
+			if pinned {
+				pin := testPin
+				o.pin = &pin
+			}
+			_, _, err := o.Run(context.Background(), f.request("ruthless-reviewer"))
+			var fl *Failure
+			if !errors.As(err, &fl) || fl.Reason != ReasonFailed {
+				t.Fatalf("err = %v, want a failure", err)
+			}
+			if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+				t.Fatalf("the run wrote into the repository: %v", entries)
+			}
+			if f.launched(OpenCode) {
+				t.Fatal("opencode was launched")
+			}
+		})
 	}
 }
 

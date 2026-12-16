@@ -53,6 +53,11 @@ func (s *scripted) make(_ context.Context, pin CellPin) (runner.Outcome, error) 
 const openCodeDown = `{"type":"step_start","timestamp":1,"sessionID":"ses_down","part":{"type":"step-start"}}
 {"type":"error","timestamp":2,"sessionID":"ses_down","error":{"name":"APIError","data":{"message":"Service Unavailable","statusCode":503,"isRetryable":true}}}`
 
+// openCodeRules is the line of a fake opencode's script that answers for the
+// permission rules a run would have, which every launch asks for first and is
+// no launch itself.
+const openCodeRules = `case "$1" in debug) echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"ask"}]}'; exit 0;; esac` + "\n"
+
 // realCell is a copy's dispatch through the runners' real cell mode: the
 // builder role routed to opencode on the person's own layer, and on PATH a
 // fake opencode that answers every launch with stream and exits with exit,
@@ -68,7 +73,7 @@ func newRealCell(t *testing.T, stream string, exit int) *realCell {
 	bin, lane, dir := t.TempDir(), t.TempDir(), t.TempDir()
 	launches := filepath.Join(lane, "launches")
 	quoted := "'" + strings.ReplaceAll(stream, "'", `'\''`) + "'"
-	script := fmt.Sprintf("#!/bin/sh\necho launched >> '%s'\nprintf '%%s\\n' %s\nexit %d\n", launches, quoted, exit)
+	script := "#!/bin/sh\n" + openCodeRules + fmt.Sprintf("echo launched >> '%s'\nprintf '%%s\\n' %s\nexit %d\n", launches, quoted, exit)
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +277,7 @@ func TestAnOutageWaitIsBoundByTheRun(t *testing.T) {
 func TestACopyStoppedMidLaunchIsTheRunsNotTheCopys(t *testing.T) {
 	c := newRealCell(t, "", 0)
 	// The fake opencode stays up until it is killed, as a copy at work does.
-	script := fmt.Sprintf("#!/bin/sh\necho launched >> '%s'\nexec /bin/sleep 30\n", c.launches)
+	script := "#!/bin/sh\n" + openCodeRules + fmt.Sprintf("echo launched >> '%s'\nexec /bin/sleep 30\n", c.launches)
 	if err := os.WriteFile(filepath.Join(os.Getenv("PATH"), "opencode"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

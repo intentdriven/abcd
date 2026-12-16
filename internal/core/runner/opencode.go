@@ -19,8 +19,12 @@ package runner
 // flag.ts, config.ts and instruction.ts, read 2026-10-02); the other two are
 // in both. The owner's global configuration still applies: it names the model
 // and the server, and is the person's own. Permissions are left at that
-// configuration too: abcd does not pass the flag that approves every request
-// unasked.
+// configuration too, but for one thing (dcn-2612160133564383): every run reads
+// a configuration sealed for it that lets it reach the folders its own brief
+// and receipt sit in, and no other folder outside its directory, never over a
+// denial of the person's, and that hands any other refusal to the model as the
+// tool call's error instead of ending the session (opencode_grant.go). abcd
+// does not pass the flag that approves every request unasked.
 //
 // The runner reaches opencode through run mode only; its server's session
 // endpoints, where a server is already up, are a later adapter.
@@ -51,7 +55,7 @@ import (
 // names take the configuration and permission variables (personsConfigVars)
 // out of the launch: one set and not empty has already refused the run
 // (personsOpenCodeConfig), and one set empty is removed, so none reaches
-// opencode; a pinned run then sets OPENCODE_CONFIG to its own file.
+// opencode; every run then sets OPENCODE_CONFIG to its own sealed file.
 var openCodeSeal = append([]string{
 	"OPENCODE_DISABLE_PROJECT_CONFIG=1",
 	"OPENCODE_DISABLE_CLAUDE_CODE=1",
@@ -109,27 +113,47 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 	if err != nil {
 		return Answer{}, nil, err
 	}
-	seal, version := openCodeSeal, ""
-	var sealed sealedPin
+	// The folders the run must reach outside its directory are read before
+	// anything is written or launched (opencode_grant.go).
+	folders, err := handoffFolders(req)
+	if err != nil {
+		return Answer{}, nil, err
+	}
 	var served *oracle.LocalServed
-	if pinned {
-		// A pinned run reads the pin from a configuration made for it alone
-		// (pin.go), and its opencode's version is recorded beside it. A local
-		// pin's server is probed before anything is written or launched.
-		if o.localPin != nil {
-			if served, err = o.probeLocal(ctx); err != nil {
-				return Answer{}, nil, err
-			}
+	if o.localPin != nil {
+		// A local pin's server is probed before anything is written or
+		// launched.
+		if served, err = o.probeLocal(ctx); err != nil {
+			return Answer{}, nil, err
 		}
-		raw, err := o.sealedConfig()
+	}
+	// Every run reads a configuration made for it alone: its grant, and a
+	// pinned run's pin (pin.go).
+	cfg, err := o.sealedConfig()
+	if err != nil {
+		return Answer{}, nil, err
+	}
+	sealed, err := o.seal(req, cfg)
+	if err != nil {
+		return Answer{}, nil, err
+	}
+	defer os.RemoveAll(sealed.dir)
+	seal := sealed.env()
+	if len(folders) > 0 {
+		rules, err := o.rules(ctx, bin, seal, req.Dir)
 		if err != nil {
 			return Answer{}, nil, err
 		}
-		if sealed, err = o.sealPin(req, raw); err != nil {
+		if cfg.Permission, err = grants(folders, rules); err != nil {
 			return Answer{}, nil, err
 		}
-		defer os.RemoveAll(sealed.dir)
-		seal = pinnedSeal(sealed)
+		if err := sealed.write(cfg); err != nil {
+			return Answer{}, nil, err
+		}
+	}
+	version := ""
+	if pinned {
+		// Only a pinned run records its configuration and opencode's version.
 		version = o.version(ctx, bin, seal, req.Dir)
 	}
 	res, err := o.launch.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())

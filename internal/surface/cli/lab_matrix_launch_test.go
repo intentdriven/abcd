@@ -94,6 +94,8 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 	}
 	script := "#!/bin/sh\n" +
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
+		// The permission rules a run would have, asked for before it starts.
+		`case "$1" in debug) echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"ask"}]}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"printf '# README\\n\\nIt is the root.\\n' > \"$r\"\n" +
 		"cat '" + stream + "'\n"

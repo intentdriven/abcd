@@ -30,6 +30,10 @@ const (
 	fakeCredEnv = "ANTHROPIC_API_KEY"
 	// fakeStreamEnv names the fixture the stream mode answers with.
 	fakeStreamEnv = "ABCD_RUNNER_FAKE_STREAM"
+	// fakeRulesEnv is the permission rules the person's own opencode
+	// configuration adds to opencode's, as JSON entries each after a comma;
+	// "none" is an opencode that does not answer for its rules.
+	fakeRulesEnv = "ABCD_RUNNER_FAKE_RULES"
 )
 
 func TestMain(m *testing.M) {
@@ -77,8 +81,27 @@ func fakeHarness(mode string) int {
 	if mode == "badversion" {
 		mode = "ok"
 	}
-	// The configuration a pinned run points opencode at, copied as the run
-	// saw it, with its own mode and its directory's: the run deletes it.
+	// The permission rules a run would have, which every run whose brief or
+	// receipt sits outside its directory asks for before it starts: opencode
+	// 1.18.31's own, then the ones the test says the person wrote.
+	if len(os.Args) > 1 && os.Args[1] == "debug" {
+		if logDir != "" {
+			argv, _ := json.Marshal(os.Args[1:])
+			_ = os.WriteFile(filepath.Join(logDir, "rules.argv.json"), argv, 0o600)
+			_ = os.WriteFile(filepath.Join(logDir, "rules.env"), []byte(strings.Join(os.Environ(), "\n")), 0o600)
+		}
+		own := os.Getenv(fakeRulesEnv)
+		if own == "none" {
+			return 1
+		}
+		fmt.Println(`{"name":"build","permission":[{"permission":"*","action":"allow","pattern":"*"},` +
+			`{"permission":"external_directory","pattern":"*","action":"ask"},` +
+			`{"permission":"external_directory","pattern":"/tmp/opencode/*","action":"allow"},` +
+			`{"permission":"read","pattern":"*.env","action":"ask"}` + own + `],"tools":{"bash":true}}`)
+		return 0
+	}
+	// The configuration a run points opencode at, copied as the run saw it,
+	// with its own mode and its directory's: the run deletes it.
 	if cfg := os.Getenv("OPENCODE_CONFIG"); cfg != "" && name == "opencode" && logDir != "" {
 		if raw, err := os.ReadFile(cfg); err == nil {
 			_ = os.WriteFile(filepath.Join(logDir, "opencode.config.json"), raw, 0o600)
