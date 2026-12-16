@@ -2720,6 +2720,55 @@ Report what a lifeboat would write into a target, coverage blanks first: Writes 
 abcd embark probe ../lifeboat
 ```
 
+### `abcd experiment`
+
+Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+
+**Usage:** `abcd experiment`
+
+Compare models on this repository's own work. Starting a comparison is the
+person's own act, at their own terminal: it spends their money and their
+machine's time, and it runs code the models wrote. `abcd experiment report`
+reads back what a comparison found, and anyone may run it.
+
+A start is refused, exit 2, where an agent host's session marker or a run's
+ABCD_STAGE_ variable is set, whatever name abcd was started under; where
+standard input or output is not a terminal; outside a git checkout; and where
+nothing could say whether a try passed: no experiment.check committed in
+.abcd/config.json and no earlier run that had hidden tests. The first refusal
+catches a cooperating agent's mistake and is no more than that: it proves
+nothing about who typed.
+
+This version starts no comparison: past those refusals it says so, exit 2.
+
+**Example:**
+
+```
+abcd experiment
+```
+
+#### `abcd experiment report`
+
+Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.
+
+**Usage:** `abcd experiment report [<run-id>]`
+
+Print what a recorded run found, the latest one when no run is named, from
+whichever of this repository's labs holds it. Before the lab's own report, the
+one `abcd lab matrix report` prints, stands the kind of check that decided
+whether each task's tries passed, or that none is recorded. The latest is the
+run started last, whatever started it. It writes nothing.
+
+Refused, exit 2: a run this repository's labs do not hold, no run at all, and a
+call outside a checkout. A run in a lab a gate holds halted exits 1, and no
+earlier run is shown in its place.
+
+**Example:**
+
+```
+abcd experiment report mx-260901000000-0a1b
+```
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.

@@ -538,6 +538,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 	root.AddCommand(newDrainCommand(&asJSON))
 	root.AddCommand(newBuildCommand(&asJSON))
 	root.AddCommand(newLabCommand(&asJSON))
+	root.AddCommand(newExperimentCommand(&asJSON))
 	root.AddCommand(newImplementCommand(&asJSON))
 	root.AddCommand(newReportCommand(&asJSON))
 	root.AddCommand(newMemoryCommand(&asJSON))

@@ -351,6 +351,11 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
+	"abcd experiment": "Refuse whoever cannot start a model comparison, or read one back with report: " +
+		"Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+	"abcd experiment report": "Print what a recorded model run found, the latest when none is named: " +
+		"Writes nothing; refuses a run this repository's labs do not hold.",
+
 	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd lab harvest": "Assemble a lab's harvest with its capture candidates: " +

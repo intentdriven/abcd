@@ -1,0 +1,224 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/occupancy"
+	"github.com/intentdriven/abcd/internal/term/ptytest"
+)
+
+// streamsAre makes every stream read as a terminal, or as none.
+func streamsAre(t *testing.T, is bool) {
+	t.Helper()
+	old := connectIsTerminal
+	connectIsTerminal = func(any) bool { return is }
+	t.Cleanup(func() { connectIsTerminal = old })
+}
+
+// commitCheck commits a configuration that sets experiment.check.
+func commitCheck(t *testing.T, repo string) {
+	t.Helper()
+	writeRel(t, repo, ".abcd/config.json", `{"experiment":{"check":["make","check"]}}`)
+	gitCmd(t, repo, "add", "-A")
+	gitCommit(t, repo, "commit", "-q", "-m", "set the check")
+}
+
+// `abcd experiment report` prints a run by its id and, with none, the latest,
+// from whichever lab holds it: the kind of check each task used, then the lab's
+// own report.
+func TestExperimentReportPrintsARunByIDAndTheLatest(t *testing.T) {
+	home, id, run, copies := startHostSizingRun(t)
+	transcript := filepath.Join(t.TempDir(), "transcript.txt")
+	if err := os.WriteFile(transcript, []byte("edited README.md\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runLab(t, "lab", "matrix", "copy", id, run, copies[0].key(), "--receipt", hostReceipt(t, 4), "--transcript", transcript); code != 0 {
+		t.Fatalf("handing back a copy (exit %d): %s%s", code, out, errOut)
+	}
+	_, own, _ := runLab(t, "lab", "matrix", "report", id, run)
+	for _, c := range []struct {
+		args []string
+		head string
+	}{
+		{[]string{"experiment", "report", run}, "abcd experiment report — " + run + "\n"},
+		{[]string{"experiment", "report"}, "abcd experiment report — " + run + ", the latest run\n"},
+	} {
+		code, out, errOut := runLab(t, c.args...)
+		if code != 0 || out != c.head+"  check for feature-a: hidden tests\n\n"+own {
+			t.Errorf("%v (exit %d):\n%s%s\nwant its checks, then the lab's own report:\n%s", c.args, code, out, errOut, own)
+		}
+		if strings.Contains(out+errOut, home) {
+			t.Errorf("%v carries the home path", c.args)
+		}
+	}
+	code, out, _ := runLab(t, "experiment", "report", "--json")
+	var rep struct {
+		Latest bool
+		Checks []struct{ Task, Check string }
+		Run    struct{ Run, Lab string }
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &rep) != nil || !rep.Latest || rep.Run.Run != run || rep.Run.Lab != id ||
+		len(rep.Checks) != 1 || rep.Checks[0].Task != "feature-a" || rep.Checks[0].Check != "hidden tests" {
+		t.Errorf("report --json (exit %d): %s", code, out)
+	}
+}
+
+// An id no lab records, text that is no id and a repository with no run are
+// exit 2, and the text given is not repeated.
+func TestExperimentReportRefusesARunNoLabHolds(t *testing.T) {
+	labCheckout(t)
+	if code, _, errOut := runLab(t, "experiment", "report"); code != 2 || !strings.Contains(errOut, "no run is recorded") {
+		t.Errorf("the latest of none: exit %d, %s; want 2", code, errOut)
+	}
+	for _, id := range []string{"mx-261023012949-ffff", "no-such-run", ""} {
+		code, out, errOut := runLab(t, "experiment", "report", id)
+		if code != 2 || !strings.Contains(errOut, "experiment/unknown-run") || id != "" && strings.Contains(out+errOut, id) {
+			t.Errorf("report %q: exit %d, %s%s; want 2, the text not repeated", id, code, out, errOut)
+		}
+	}
+	if _, err := os.Lstat(abcdhome.Path(os.Getenv("HOME"), "lab")); err == nil {
+		t.Error("the refusals made a lab store")
+	}
+}
+
+// The bare command refuses in order: an agent's session or a run's stage, no
+// terminal, no checkout, no check to score by, naming experiment.check; and
+// past them all it starts nothing.
+func TestExperimentRefusesWhoeverCannotStartOne(t *testing.T) {
+	_, repo := labCheckout(t)
+	refusal := func(code string, says ...string) {
+		t.Helper()
+		exit, out, errOut := runLab(t, "experiment")
+		if exit != 2 || out != "" || !strings.Contains(errOut, "experiment/"+code) {
+			t.Errorf("exit %d, %q %q; want exit 2 with experiment/%s", exit, out, errOut, code)
+		}
+		for _, s := range says {
+			if !strings.Contains(errOut, s) {
+				t.Errorf("experiment/%s does not say %q: %s", code, s, errOut)
+			}
+		}
+	}
+	streamsAre(t, true)
+	for _, k := range append([]string{"ABCD_STAGE_ANYTHING"}, occupancy.AgentSessionMarkers...) {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, "1")
+			exit, _, errOut := runLab(t, "experiment")
+			if exit != 2 || !strings.Contains(errOut, "experiment/agent-session") || !strings.Contains(errOut, k) {
+				t.Errorf("with %s set: exit %d, %s; want the agent's refusal naming it", k, exit, errOut)
+			}
+		})
+	}
+	refusal("no-check", "experiment.check")
+	commitCheck(t, repo)
+	refusal("not-started", "nothing was started")
+	streamsAre(t, false)
+	refusal("outside-a-terminal", "your own terminal")
+	streamsAre(t, true)
+	t.Chdir(t.TempDir())
+	refusal("outside-checkout")
+	if _, err := os.Lstat(abcdhome.Path(os.Getenv("HOME"), "lab")); err == nil {
+		t.Error("the refusals made a lab store")
+	}
+}
+
+// With a session marker set and a pseudo-terminal given, the start refuses
+// before it asks anything, run through `go run`, from a renamed build and from a
+// wrapper script alike, and a typed y reaches nothing: the program name is never
+// read. The same calls without the marker get past it, so the marker is what
+// refused them.
+func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
+	built := builtAbcd.Path(t)
+	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// go run is told where the caller's caches are, asked before the fixture's git
+	// moves HOME; each program then runs under the fixture's home.
+	caches := []string{"GOPATH", "GOMODCACHE", "GOCACHE"}
+	found, err := exec.Command("go", append([]string{"env"}, caches...)...).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"TERM=xterm", "NO_COLOR=1"}
+	for i, v := range strings.Split(strings.TrimSpace(string(found)), "\n") {
+		base = append(base, caches[i]+"="+v)
+	}
+	home := filepath.Join(t.TempDir(), "xq9zhome")
+	repo := filepath.Join(home, "repo")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gitInitAt(t, repo)
+	commitCheck(t, repo)
+	dir := t.TempDir()
+	renamed := filepath.Join(dir, "renamed")
+	if err := os.Link(built, renamed); err != nil {
+		t.Fatal(err)
+	}
+	wrapper := filepath.Join(dir, "wrapper.sh")
+	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nexec '"+renamed+"' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// `go run` answers 1 whatever the program it ran exited with, and says the
+	// status it read. Its -C runs the program in this checkout, not the fixture.
+	gorun := filepath.Join(dir, "gorun.sh")
+	if err := os.WriteFile(gorun, []byte("#!/bin/sh\nexec go run -C '"+module+"' -trimpath ./cmd/abcd \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "HOME=") {
+			base = append(base, kv)
+		}
+	}
+	base = append(base, "HOME="+home)
+	start := func(t *testing.T, argv []string, env ...string) (int, string) {
+		t.Helper()
+		p := ptytest.Open(t, 80, 24)
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir = repo
+		cmd.Env = append(append([]string{}, base...), env...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = p.Terminal, p.Terminal, p.Terminal
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		p.Type(t, "y\n")
+		err := cmd.Run()
+		if cmd.ProcessState == nil {
+			t.Fatal(err)
+		}
+		return cmd.ProcessState.ExitCode(), strings.Join(strings.Fields(p.Settled(t, ptySettle)), " ")
+	}
+	for _, c := range []struct {
+		name    string
+		program string
+		exit    int
+	}{
+		{"go run", gorun, 1},
+		{"a renamed build", renamed, 2},
+		{"a wrapper script", wrapper, 2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			argv := []string{c.program, "experiment"}
+			for _, marker := range []string{"CLAUDECODE", "ABCD_STAGE_ANYTHING"} {
+				exit, out := start(t, argv, marker+"=1")
+				if exit != c.exit || !strings.Contains(out, "experiment/agent-session") || !strings.Contains(out, marker) || strings.Contains(out, "?") {
+					t.Errorf("with %s set: exit %d, %s; want exit %d, the agent's refusal and no question", marker, exit, out, c.exit)
+				}
+				if c.exit == 1 && !strings.Contains(out, "exit status 2") {
+					t.Errorf("go run does not say its program exited 2: %s", out)
+				}
+			}
+			if exit, out := start(t, argv); exit != c.exit || !strings.Contains(out, "(abcd explain experiment/") || strings.Contains(out, "experiment/agent-session") {
+				t.Errorf("with no marker: exit %d, %s; want another of its refusals", exit, out)
+			}
+		})
+	}
+	if _, err := os.Lstat(abcdhome.Path(home, "lab")); err == nil {
+		t.Error("a refused start made a lab")
+	}
+}

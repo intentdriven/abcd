@@ -102,11 +102,12 @@ func TestRootHelpListsThePersonsGroups(t *testing.T) {
 	// and landings joins records by spc-2610301950480609's approach 8; sweep
 	// joins set-up beside ahoy, whose worktree prune it calls
 	// (spc-2610230730269295, step 5); start joins set-up too, as the verb a person
-	// types to work on abcd alone (spc-2611251757236507).
+	// types to work on abcd alone (spc-2611251757236507), and experiment joins
+	// checks beside lab (itd-2612141509467149).
 	for group, want := range map[string][]string{
 		"Set-up:":      {"ahoy", "completion", "dashboard", "help", "needs", "session", "start", "sweep", "update"},
 		"Records:":     {"agents", "build", "capture", "decide", "ideate", "intent", "land", "landings", "library", "status"},
-		"Checks:":      {"lab", "reading"},
+		"Checks:":      {"experiment", "lab", "reading"},
 		"Portability:": {"disembark", "embark"},
 		"Release:":     {"embargo", "launch"},
 	} {

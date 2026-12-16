@@ -188,6 +188,9 @@ var examples = map[string]string{
 	"abcd intent target":             "abcd intent target itd-2609010000000001 v0.11.0",
 	"abcd intent unhold":             "abcd intent unhold itd-2609010000000001",
 
+	"abcd experiment":        "abcd experiment",
+	"abcd experiment report": "abcd experiment report mx-260901000000-0a1b",
+
 	"abcd lab":               "abcd lab",
 	"abcd lab harvest":       "abcd lab harvest lab-260901000000-0123abc",
 	"abcd lab matrix":        "abcd lab matrix lab-260901000000-0123abc matrix.json",
