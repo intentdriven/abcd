@@ -399,7 +399,7 @@ owes the newest release's alone.
 
 ### When it goes wrong
 
-Seven failures are worth recognising, because each looks like something else.
+These failures are worth recognising, because each looks like something else.
 
 - **The run says `Waiting` for a long time and nothing happens.** With a
   reviewer on the `release` environment, that is the approval gate, not a
@@ -461,6 +461,16 @@ Seven failures are worth recognising, because each looks like something else.
   naming the repository the tag will be pushed to, exits 0 when the release
   will pass. Without `--repository` a pin whose address names another
   repository passes locally and is refused in `verify`.
+- **A test fails after the ship pull request merged.** The commonest
+  failure: in abcd's own workflow `macos-gate` stops the run when a macOS
+  suite shard's tests fail, as on a test that lapsed the morning of a cut, and
+  a scaffolded `verify` stops it the same way on its own test step. Either
+  runs before the tag, so nothing was tagged and the version is still free.
+  Re-run the failed jobs of the same run (`gh run rerun <run-id> --failed`);
+  if the test fails again, land a pull request that fixes `main`, and its
+  merge re-runs `auto-release`, which tags once the tests pass. Meanwhile the
+  catalog still names the previous release (**No install window**, above), so
+  installs and updates get that release, not a 404.
 - **The first release of a plugin archive.** A repository that has just
   declared `publishes_plugin_archive` has no previous release's archive for the
   catalog to name, so `verify` refuses, and its refusal prints the address and
