@@ -21,7 +21,7 @@ const drainFullCmd = "abcd drain --" + drainFullFlag
 // The commands that clear a hand-back, which name the summary's tree rows.
 const (
 	drainInterviewCmd = "abcd intent interview <id>"
-	drainPromoteCmd   = "abcd capture promote <id>"
+	drainLookCmd      = "abcd <id>"
 	drainDecisionCmd  = `abcd decide --adr "<title>"`
 	drainRemedyCmd    = "abcd capture remedy <id>"
 	drainDiscardCmd   = "abcd implement step --discard <lane>"
@@ -43,8 +43,10 @@ type drainHandBackRow struct {
 }
 
 // drainHandBackRows are the rows a hand-back can fall under, by what clears it:
-// an intent a lane promoted is planned; a user-visible change this checkout
-// could not promote is promoted where the record is held; a trust rule takes a
+// an intent an earlier release's drain promoted is planned; a user-visible
+// change is a person's, or the technical facilitator's on auto, to look at,
+// what to look at written on the issue as its handed_back: line, and the
+// drain mints nothing for it (dcn-2612161203110730); a trust rule takes a
 // decision record; a design finding or a second package takes a reviewed build,
 // which is not held to one package; a lane out of fix rounds and one whose
 // pull request was closed unmerged take a rewritten remedy, which re-admits
@@ -53,7 +55,7 @@ type drainHandBackRow struct {
 // fix; any other kind is in the detail.
 var drainHandBackRows = []drainHandBackRow{
 	{label: "Intents to plan", command: drainInterviewCmd},
-	{label: "To promote", command: drainPromoteCmd},
+	{label: "To look at", command: drainLookCmd},
 	{label: "Needs a decision", command: drainDecisionCmd},
 	{label: "Needs a build", command: drainBuildCmd},
 	{label: "Remedy to rewrite", command: drainRemedyCmd},
