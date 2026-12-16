@@ -437,14 +437,24 @@ review is skipped.
   answers every question with a rejection, and a rejection ends the session,
   while a role's brief and receipt sit outside that directory. The sealed
   configuration allows `external_directory` for the folder the brief sits in
-  and the one the receipt sits in, and for no folder beside, above or inside
-  them, and sets `experimental.continue_loop_on_deny`, so any other refused
-  path reaches the model as the tool call's error and the session goes on.
+  and the one the receipt sits in, and for no folder beside or above them, and
+  sets `experimental.continue_loop_on_deny`, so any other refused path reaches
+  the model as the tool call's error and the session goes on. A search or a
+  listing aimed at a granted folder reads everything below it: for a lane's
+  implementer that is the lane's folder, its validators' briefs and returns
+  included. The setting covers every question, a tool the person set to ask and
+  opencode's check for a repeating call included, so a model that repeats
+  itself is ended by the run's time limit.
   opencode is asked first which rules the run would have (`opencode debug agent
   build`, which calls no model): a folder the person's own configuration denies
-  refuses the run, one it allows is granted nothing, and rules that cannot be
-  read refuse the run, as does a folder whose name holds a pattern character or
-  a brace. The flag that approves everything is never passed. A run with no pin
+  refuses the run, one it allows is granted nothing, and one it asks about is
+  granted. It is asked again under the grant, since rules of the person's that
+  opencode reads later (the agent's own, `~/.opencode/opencode.json`, an
+  organisation's) decide over it, and a folder that does not come to allow
+  refuses the run. Rules that cannot be read refuse the run too, as does a
+  folder that needs a grant and whose name holds a pattern character or a
+  brace. The rules are the `build` agent's: opencode names a person's
+  `default_agent` in no command that does not print the configuration's keys. The flag that approves everything is never passed. A run with no pin
   records neither the file's SHA-256 nor opencode's version.
   A role routed
   through opencode to a model the machine pins to one OpenRouter provider

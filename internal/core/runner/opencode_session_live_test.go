@@ -13,8 +13,10 @@ package runner
 //
 // With ABCD_LIVE_LOCAL_MODEL (a <provider>/<model> route) and
 // ABCD_LIVE_LOCAL_BASE (its server's base URL) set, the same session runs on
-// that model instead: opencode then reads the provider's key from the person's
-// own store, where it keeps it, and the test never reads it.
+// that model instead, under the same scratch home, so the session is kept in
+// no store of the person's. The scratch store then holds one link, to the file
+// the person's opencode keeps its providers' keys in: opencode reads the key
+// there, and the test neither reads nor prints it.
 
 import (
 	"context"
@@ -46,10 +48,11 @@ func needOpenCode(t *testing.T) {
 	}
 }
 
-// scratchConfig gives opencode a configuration directory of the test's own,
-// holding config.
-func scratchConfig(t *testing.T, root, config string) {
+// scratchOpenCode gives opencode a home of the test's own: its store, state,
+// cache and configuration, which holds config.
+func scratchOpenCode(t *testing.T, config string) {
 	t.Helper()
+	root := t.TempDir()
 	dir := filepath.Join(root, "config", "opencode")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -57,19 +60,29 @@ func scratchConfig(t *testing.T, root, config string) {
 	if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
-}
-
-// scratchOpenCode gives opencode a home of the test's own: its store, state,
-// cache and configuration, which holds config.
-func scratchOpenCode(t *testing.T, config string) {
-	t.Helper()
-	root := t.TempDir()
-	scratchConfig(t, root, config)
 	t.Setenv("HOME", root)
-	for _, v := range []string{"DATA", "STATE", "CACHE"} {
+	for _, v := range []string{"CONFIG", "DATA", "STATE", "CACHE"} {
 		t.Setenv("XDG_"+v+"_HOME", filepath.Join(root, strings.ToLower(v)))
 	}
+}
+
+// openCodeKeys is the file the person's opencode keeps its providers' keys in,
+// found by name and never opened here.
+func openCodeKeys(t *testing.T) string {
+	t.Helper()
+	data := os.Getenv("XDG_DATA_HOME")
+	if data == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = filepath.Join(home, ".local", "share")
+	}
+	keys := filepath.Join(data, "opencode", "auth.json")
+	if _, err := os.Lstat(keys); err != nil {
+		t.Fatal("opencode keeps no providers' keys on this account, so the local model cannot be asked")
+	}
+	return keys
 }
 
 // toolCall is one tool call the stub asks for.
@@ -164,7 +177,15 @@ func TestLiveOpenCodeSessionReachesItsReceiptPastARefusal(t *testing.T) {
 	}
 	if model != "" && base != "" {
 		provider, name, _ := strings.Cut(model, "/")
-		scratchConfig(t, t.TempDir(), config(provider, name, base, ""))
+		keys := openCodeKeys(t)
+		scratchOpenCode(t, config(provider, name, base, ""))
+		store := filepath.Join(os.Getenv("XDG_DATA_HOME"), "opencode")
+		if err := os.MkdirAll(store, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(keys, filepath.Join(store, filepath.Base(keys))); err != nil {
+			t.Fatal(err)
+		}
 	} else {
 		stub = &stubModel{calls: []toolCall{
 			{"read", map[string]string{"filePath": brief}},

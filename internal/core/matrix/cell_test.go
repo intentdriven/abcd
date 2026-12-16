@@ -55,8 +55,8 @@ const openCodeDown = `{"type":"step_start","timestamp":1,"sessionID":"ses_down",
 
 // openCodeRules is the line of a fake opencode's script that answers for the
 // permission rules a run would have, which every launch asks for first and is
-// no launch itself.
-const openCodeRules = `case "$1" in debug) echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"ask"}]}'; exit 0;; esac` + "\n"
+// no launch itself: a question until the run's configuration gives access.
+const openCodeRules = `case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n"
 
 // realCell is a copy's dispatch through the runners' real cell mode: the
 // builder role routed to opencode on the person's own layer, and on PATH a

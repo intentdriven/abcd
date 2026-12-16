@@ -293,7 +293,7 @@ func personsOpenCodeConfig(pinned bool) error {
 				name, name)
 		}
 		return fail(OpenCode, ReasonFailed, "%s is set, and a role runs on opencode under the configuration in your home, "+
-			"with none of opencode's configuration variables set; abcd neither drops nor follows it, so the run "+
+			"with none of your opencode configuration variables set; abcd neither drops nor follows it, so the run "+
 			"is not started: unset %s for abcd's runs, and keep what it carries in opencode's own configuration in your home",
 			name, name)
 	}

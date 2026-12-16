@@ -34,6 +34,9 @@ const (
 	// configuration adds to opencode's, as JSON entries each after a comma;
 	// "none" is an opencode that does not answer for its rules.
 	fakeRulesEnv = "ABCD_RUNNER_FAKE_RULES"
+	// fakeAgentRulesEnv is the same for the rules the person's configuration
+	// gives the agent itself, which opencode reads after OPENCODE_CONFIG's.
+	fakeAgentRulesEnv = "ABCD_RUNNER_FAKE_AGENT_RULES"
 )
 
 func TestMain(m *testing.M) {
@@ -83,7 +86,8 @@ func fakeHarness(mode string) int {
 	}
 	// The permission rules a run would have, which every run whose brief or
 	// receipt sits outside its directory asks for before it starts: opencode
-	// 1.18.31's own, then the ones the test says the person wrote.
+	// 1.18.31's own, then the ones the test says the person wrote, the sealed
+	// configuration's, and the ones the test says the person gave the agent.
 	if len(os.Args) > 1 && os.Args[1] == "debug" {
 		if logDir != "" {
 			argv, _ := json.Marshal(os.Args[1:])
@@ -94,6 +98,19 @@ func fakeHarness(mode string) int {
 		if own == "none" {
 			return 1
 		}
+		var sealed struct {
+			Permission map[string]map[string]string `json:"permission"`
+		}
+		if raw, err := os.ReadFile(os.Getenv("OPENCODE_CONFIG")); err == nil {
+			_ = json.Unmarshal(raw, &sealed)
+		}
+		for permission, patterns := range sealed.Permission {
+			for pattern, action := range patterns {
+				rule, _ := json.Marshal(map[string]string{"permission": permission, "pattern": pattern, "action": action})
+				own += "," + string(rule)
+			}
+		}
+		own += os.Getenv(fakeAgentRulesEnv)
 		fmt.Println(`{"name":"build","permission":[{"permission":"*","action":"allow","pattern":"*"},` +
 			`{"permission":"external_directory","pattern":"*","action":"ask"},` +
 			`{"permission":"external_directory","pattern":"/tmp/opencode/*","action":"allow"},` +

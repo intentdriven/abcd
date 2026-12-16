@@ -16,17 +16,6 @@ import (
 	"testing"
 )
 
-// ruling is what rules decide for a tool reaching a file of folder.
-func ruling(rules []openCodeRule, folder string) string {
-	action := "ask"
-	for _, r := range rules {
-		if openCodeMatch(externalDirectory, r.Permission) && openCodeMatch(folder+"/*", r.Pattern) {
-			action = r.Action
-		}
-	}
-	return action
-}
-
 func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 	needOpenCode(t)
 	o := newOpenCode("")
@@ -36,33 +25,47 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, own string
-		// folder is what the run's folder comes to, "refused" for a run that
-		// is not started; other is what a folder beside it comes to.
+		// folder is what the run's folder comes to: "refused" for a run that
+		// is not started over a denial, "undecided" for one not started since
+		// a later rule decides over the grant; other is what a folder beside
+		// it comes to.
 		folder, other string
+		// home is the person's ~/.opencode/opencode.json, "" for none.
+		home string
 	}{
-		{"no rules", `{}`, "allow", "ask"},
-		{"asked in one word", `{"permission":{"external_directory":"ask"}}`, "allow", "ask"},
-		{"allowed in one word", `{"permission":{"external_directory":"allow"}}`, "allow", "allow"},
-		{"everything allowed", `{"permission":"allow"}`, "allow", "allow"},
-		{"denied in one word", `{"permission":{"external_directory":"deny"}}`, "refused", ""},
-		{"everything denied", `{"permission":{"*":"deny"}}`, "refused", ""},
-		{"denied by the old tools map", `{"tools":{"external_directory":false}}`, "refused", ""},
-		{"another folder denied", `{"permission":{"external_directory":{"*/beside/*":"deny"}}}`, "allow", "deny"},
+		{"no rules", `{}`, "allow", "ask", ""},
+		{"asked in one word", `{"permission":{"external_directory":"ask"}}`, "allow", "ask", ""},
+		{"allowed in one word", `{"permission":{"external_directory":"allow"}}`, "allow", "allow", ""},
+		{"everything allowed", `{"permission":"allow"}`, "allow", "allow", ""},
+		{"denied in one word", `{"permission":{"external_directory":"deny"}}`, "refused", "", ""},
+		{"everything denied", `{"permission":{"*":"deny"}}`, "refused", "", ""},
+		{"denied by the old tools map", `{"tools":{"external_directory":false}}`, "refused", "", ""},
+		{"another folder denied", `{"permission":{"external_directory":{"*/beside/*":"deny"}}}`, "allow", "deny", ""},
+		{"asked for the agent", `{"agent":{"build":{"permission":{"external_directory":"ask"}}}}`, "undecided", "", ""},
+		{"denied for the agent", `{"agent":{"build":{"permission":{"external_directory":"deny"}}}}`, "refused", "", ""},
+		{"asked in the home file", `{}`, "undecided", "", `{"permission":{"external_directory":"ask"}}`},
+		{"denied in the home file", `{}`, "refused", "", `{"permission":{"external_directory":"deny"}}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
 			repo, lane, beside := filepath.Join(root, "repo"), filepath.Join(root, "lane"), filepath.Join(root, "beside")
 			scratchOpenCode(t, c.own)
+			if c.home != "" {
+				dir := filepath.Join(os.Getenv("HOME"), ".opencode")
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(c.home), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for _, d := range []string{repo, lane, beside} {
 				if err := os.MkdirAll(d, 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}
 			req := Request{Role: "live-check", Dir: repo, Brief: filepath.Join(lane, "brief.md"), Receipt: filepath.Join(lane, "receipt.json")}
-			folders, err := handoffFolders(req)
-			if err != nil {
-				t.Fatal(err)
-			}
+			folders := handoffFolders(req)
 			cfg, err := o.sealedConfig()
 			if err != nil {
 				t.Fatal(err)
@@ -93,8 +96,10 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := ruling(after, lane); got != c.folder {
-				t.Errorf("the run's folder comes to %s, want %s", got, c.folder)
+			if err := granted(folders, after); (err != nil) != (c.folder == "undecided") {
+				t.Fatalf("the run's folder comes to %s (%v), want %s", ruling(after, lane), err, c.folder)
+			} else if err != nil {
+				return
 			}
 			for _, d := range []string{beside, root, filepath.Join(lane, "sub")} {
 				if got, was := ruling(after, d), ruling(before, d); got != was {

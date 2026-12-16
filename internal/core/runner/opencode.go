@@ -113,12 +113,6 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 	if err != nil {
 		return Answer{}, nil, err
 	}
-	// The folders the run must reach outside its directory are read before
-	// anything is written or launched (opencode_grant.go).
-	folders, err := handoffFolders(req)
-	if err != nil {
-		return Answer{}, nil, err
-	}
 	var served *oracle.LocalServed
 	if o.localPin != nil {
 		// A local pin's server is probed before anything is written or
@@ -139,7 +133,8 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 	}
 	defer os.RemoveAll(sealed.dir)
 	seal := sealed.env()
-	if len(folders) > 0 {
+	// The folders the run must reach outside its directory (opencode_grant.go).
+	if folders := handoffFolders(req); len(folders) > 0 {
 		rules, err := o.rules(ctx, bin, seal, req.Dir)
 		if err != nil {
 			return Answer{}, nil, err
@@ -147,8 +142,16 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		if cfg.Permission, err = grants(folders, rules); err != nil {
 			return Answer{}, nil, err
 		}
-		if err := sealed.write(cfg); err != nil {
-			return Answer{}, nil, err
+		if len(cfg.Permission) > 0 {
+			if err := sealed.write(cfg); err != nil {
+				return Answer{}, nil, err
+			}
+			if rules, err = o.rules(ctx, bin, seal, req.Dir); err != nil {
+				return Answer{}, nil, err
+			}
+			if err := granted(folders, rules); err != nil {
+				return Answer{}, nil, err
+			}
 		}
 	}
 	version := ""

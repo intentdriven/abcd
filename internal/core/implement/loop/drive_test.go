@@ -119,9 +119,14 @@ func TestMain(m *testing.M) {
 // a reviewer, an implementer's receipt otherwise) or does not.
 func loopFakeHarness(mode string) int {
 	// opencode asked for the permission rules a run would have, which is no
-	// launch of a role: it answers with its own default.
+	// launch of a role: it answers with its own default, and with access once
+	// the run's configuration gives some.
 	if len(os.Args) > 1 && os.Args[1] == "debug" {
-		fmt.Println(`{"permission":[{"permission":"external_directory","pattern":"*","action":"ask"}]}`)
+		action := "ask"
+		if raw, err := os.ReadFile(os.Getenv("OPENCODE_CONFIG")); err == nil && strings.Contains(string(raw), `"permission"`) {
+			action = "allow"
+		}
+		fmt.Printf(`{"permission":[{"permission":"external_directory","pattern":"*","action":%q}]}`+"\n", action)
 		return 0
 	}
 	name := "claude"

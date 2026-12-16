@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -229,8 +230,8 @@ func openCodeStream(t *testing.T) string {
 	return string(raw)
 }
 
-// fakeOpenCode is a fake opencode that logs its working folder and prompt to
-// logDir, writes receipt at the prompt's Receipt path (none when receipt is
+// fakeOpenCode is a fake opencode that logs its working folder, its prompt and
+// what the folder its receipt goes in held when it started to logDir, writes receipt at the prompt's Receipt path (none when receipt is
 // empty), prints stream and exits with exit.
 func fakeOpenCode(logDir, receipt, stream string, exit int) string {
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -243,6 +244,7 @@ func fakeOpenCode(logDir, receipt, stream string, exit int) string {
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"printf '%s\\n' \"$r\" > " + q(filepath.Join(logDir, "receipt-path")) + "\n" +
 		"for a in \"$@\"; do case \"$a\" in *'Brief: '*) printf '%s\\n' \"$a\" | sed -n 's/^Brief: //p' > " + q(filepath.Join(logDir, "brief-path")) + ";; esac; done\n" +
+		"ls -A \"${r%/*}\" > " + q(filepath.Join(logDir, "held")) + "\n" +
 		write +
 		"printf '%s\\n' " + q(stream) + "\n" +
 		fmt.Sprintf("exit %d\n", exit)
@@ -296,6 +298,12 @@ func TestALaunchedCopyIsMadeInItsCloneInCellMode(t *testing.T) {
 				t.Errorf("the %s %s sits in the %s", what, p, name)
 			}
 		}
+	}
+	// The folder is what a copy run through opencode is given outside its
+	// clone, with everything below it (dcn-2612160133564383), so it holds the
+	// copy's own brief and claim and nothing of the run's.
+	if held := strings.Fields(readLog(t, logs, "held")); !slices.Equal(held, []string{launchBriefName, launchClaimName}) {
+		t.Errorf("the copy's hand-off folder held %v when its runner started", held)
 	}
 	text, err := os.ReadFile(brief)
 	if err != nil {

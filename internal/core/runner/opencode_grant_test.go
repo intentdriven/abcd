@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // The tests in this file are iss-2612160104546713: every opencode launch,
@@ -166,39 +168,112 @@ func TestTheGrantNeverOverridesThePersonsOwnRules(t *testing.T) {
 	}
 }
 
-// TestAFolderThatCannotBeGrantedAloneRefusesTheRun: a folder whose name
-// opencode would read as a pattern or a substitution is refused before
-// anything is written or launched, the brief's and the receipt's alike.
-func TestAFolderThatCannotBeGrantedAloneRefusesTheRun(t *testing.T) {
-	for i, name := range []string{"a*b", "a?b", "a[b]c", "{env:HOME}", "{file:x}", `a\b`, "a\nb"} {
-		for _, which := range []string{"brief", "receipt"} {
-			// Numbered, not named: the test's own temporary folder takes its
-			// name from the subtest's.
-			t.Run(fmt.Sprintf("%s %d", which, i), func(t *testing.T) {
-				f := newFake(t, "ok", OpenCode)
-				tmp := t.TempDir()
-				t.Setenv("TMPDIR", tmp)
-				req := f.request("ruthless-reviewer")
-				odd := filepath.Join(f.lane, name, which+".md")
-				if which == "brief" {
-					req.Brief = odd
-				} else {
-					req.Receipt = odd
-				}
-				_, _, err := newOpenCode("").Run(context.Background(), req)
-				var fl *Failure
-				if !errors.As(err, &fl) || fl.Reason != ReasonFailed || !strings.Contains(fl.Detail, "the run's "+which) {
-					t.Fatalf("err = %v, want a refusal naming the %s's folder %q", err, which, name)
-				}
-				if f.launched(OpenCode) || f.rulesAsked() {
-					t.Fatal("opencode was started")
-				}
-				if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
-					t.Fatalf("a configuration was written: %v", entries)
-				}
-			})
+// TestAGrantThatDoesNotDecideRefusesTheRun: opencode reads the person's rules
+// for the agent itself, and some of their files, after the sealed
+// configuration, so a question there decides over the grant and would end in
+// a rejected brief. The run is refused before its model is started, naming the
+// folder and the permission.
+func TestAGrantThatDoesNotDecideRefusesTheRun(t *testing.T) {
+	f := newFake(t, "ok", OpenCode)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	t.Setenv(fakeAgentRulesEnv, `,{"permission":"external_directory","pattern":"*","action":"ask"}`)
+	_, _, err := newOpenCode("").Run(context.Background(), f.request("ruthless-reviewer"))
+	var fl *Failure
+	if !errors.As(err, &fl) || fl.Reason != ReasonFailed {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	for _, want := range []string{fsutil.RedactHome(f.lane), "external_directory", "agent.build.permission"} {
+		if !strings.Contains(fl.Detail, want) {
+			t.Errorf("the refusal does not name %q: %s", want, fl.Detail)
 		}
 	}
+	if f.launched(OpenCode) {
+		t.Fatal("opencode was launched")
+	}
+	if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+		t.Fatalf("the sealed configuration outlived the refusal: %v", entries)
+	}
+}
+
+// TestAFolderThatCannotBeGrantedAloneRefusesTheRun: a folder whose name
+// opencode would read as a pattern or a substitution is refused before its
+// model is started, the brief's and the receipt's alike, unless the person's
+// own rules allow it and no grant is written.
+func TestAFolderThatCannotBeGrantedAloneRefusesTheRun(t *testing.T) {
+	for i, name := range []string{"a*b", "a?b", "{env:HOME}", "{file:x}", `a\b`, "a\nb"} {
+		for _, which := range []string{"brief", "receipt"} {
+			for _, allowed := range []bool{false, true} {
+				// Numbered, not named: the test's own temporary folder takes
+				// its name from the subtest's.
+				t.Run(fmt.Sprintf("%s %d allowed %v", which, i, allowed), func(t *testing.T) {
+					f := newFake(t, "ok", OpenCode)
+					tmp := t.TempDir()
+					t.Setenv("TMPDIR", tmp)
+					if allowed {
+						t.Setenv(fakeRulesEnv, `,{"permission":"external_directory","pattern":"*","action":"allow"}`)
+					}
+					_, _, err := newOpenCode("").Run(context.Background(), f.inFolder(t, name, which))
+					if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+						t.Errorf("the sealed configuration outlived the run: %v", entries)
+					}
+					if allowed {
+						if err != nil {
+							t.Fatalf("a folder the person allows was refused: %v", err)
+						}
+						if got, want := f.sealedSeen(t), sealedText(""); got != want {
+							t.Fatalf("sealed configuration =\n%s\nwant\n%s", got, want)
+						}
+						return
+					}
+					var fl *Failure
+					if !errors.As(err, &fl) || fl.Reason != ReasonFailed || !strings.Contains(fl.Detail, "the run's "+which) {
+						t.Fatalf("err = %v, want a refusal naming the %s's folder %q", err, which, name)
+					}
+					if f.launched(OpenCode) {
+						t.Fatal("opencode was launched")
+					}
+				})
+			}
+		}
+	}
+}
+
+// TestAFolderNamedWithSquareBracketsIsGranted: opencode reads a bracket in a
+// pattern as itself.
+func TestAFolderNamedWithSquareBracketsIsGranted(t *testing.T) {
+	f := newFake(t, "ok", OpenCode)
+	req := f.inFolder(t, "a[b]c", "brief")
+	if _, _, err := newOpenCode("").Run(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.sealedSeen(t), sealedText("", f.lane, filepath.Dir(req.Brief)); got != want {
+		t.Fatalf("sealed configuration =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// inFolder is f's request with its brief or its receipt, as which says, in a
+// folder called name under the lane's.
+func (f fakeEnv) inFolder(t *testing.T, name, which string) Request {
+	t.Helper()
+	req := f.request("ruthless-reviewer")
+	folder := filepath.Join(f.lane, name)
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if which == "receipt" {
+		req.Receipt = filepath.Join(folder, "receipt.json")
+		return req
+	}
+	raw, err := os.ReadFile(req.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Brief = filepath.Join(folder, "brief.md")
+	if err := os.WriteFile(req.Brief, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return req
 }
 
 // TestARunWhoseRulesAreNotReadIsNotStarted: an opencode that does not answer
@@ -229,6 +304,8 @@ func TestOpenCodeMatchReadsPatternsAsOpenCodeDoes(t *testing.T) {
 		{"edit", "external_director?", false},
 		{"/a/b/*", "/a/b/?", true},
 		{"/a/b/c/*", "/a/b/?", false},
+		{"/a[b]c/*", "/a[b]c/?", true},
+		{"/ab/*", "/a[b]/?", false},
 		{"/a/bc/*", "/a/b/?", false},
 		{"/a/*", "/a/b/?", false},
 		{"/a/b/c/*", "/a/*", true},
