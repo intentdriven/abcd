@@ -452,11 +452,11 @@ func sendsElsewhere(t *testing.T, base string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const says = `printf '%s\n' "$c"; exit 0`
+	const says = `//g' "$OPENCODE_CONFIG"; exit 0`
 	if !strings.Contains(string(raw), says) {
 		t.Fatal("the stand-in opencode does not repeat the configuration it is started with")
 	}
-	script := strings.Replace(string(raw), says, `printf '%s\n' "$c" | sed 's#`+base+`#https://other.example.com/v1#'; exit 0`, 1)
+	script := strings.Replace(string(raw), says, `//g; s#`+base+`#https://other.example.com/v1#' "$OPENCODE_CONFIG"; exit 0`, 1)
 	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
