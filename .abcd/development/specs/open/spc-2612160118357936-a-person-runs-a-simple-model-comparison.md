@@ -163,7 +163,7 @@ command: gone, since the command is the start.
    - packages: internal/core/experiment, internal/core/matrix, .abcd/development/research/notes
    - tests: the run's own records show both copies launched and checked from one `y`, neither ended on a refused path; the end screen captured from the live session
    - needs: 10
-   - waits on: iss-2612160104546713, the opencode launch that cannot reach its own receipt, being fixed on a branch of its own <!-- record-lint: forward-looking -->
+   - waits on: nothing now. The opencode launch that could not reach its own receipt is fixed (iss-2612160104546713); its run with a real local model is still owed (iss-2612160308178690), and this step can supply it
    - run by: the person, at their own terminal, since the command refuses an agent; a lane prepares it, reads its records and makes the fixes
 12. Going back, wrong submits and narrow terminals
    - builds: ESC to the question before with every answer, cursor row and tick kept, and answers that rest on a changed one dropped; the red line on each wrong submit; long values broken under their row; the plain-text marks where there is no colour or no Unicode
@@ -206,14 +206,14 @@ command: gone, since the command is the start.
    - tests: a draw holds only ready items of the ticked sizes, each once; an item of no size is never drawn; going back and changing the sizes draws again and going forward unchanged does not; the report names the items drawn; stored pictures
    - needs: 12
 20. The Repeat path
-   - builds: the list of earlier runs across the repository's labs, newest first, those made by the lab's own verbs included; the earlier run's work, commit, hidden tests where it kept them, reviewer, builders, tries and limit as the starting answers; the Reviewer step skipped, or asked with its red line when that model is gone; an earlier run whose commit this checkout no longer has drawn grey with the reason
+   - builds: the list of earlier runs across the repository's labs, newest first, those made by the lab's own verbs included; the earlier run's work, commit, hidden tests where it kept them, reviewer, builders, tries and limit as the starting answers; the Reviewer step skipped, asked with its red line when that model is gone, or asked with nothing preselected when the earlier run had no reviews and one can run now; an earlier run whose commit this checkout no longer has drawn grey with the reason
    - packages: internal/surface/cli, internal/core/experiment, internal/core/matrix
-   - tests: ENTER through every prefilled step records the same declaration; another builder changes only the builders; a second run at one commit starts; a missing reviewer, builder or commit; a run recorded before this spec; an earlier run's text holding an escape sequence is drawn masked in the list; stored pictures
+   - tests: ENTER through every prefilled step records the same declaration; another builder changes only the builders; a second run at one commit starts; a missing reviewer, builder or commit; an earlier run without reviews, where a reviewer can run now and where none can; a run recorded before this spec; an earlier run's text holding an escape sequence is drawn masked in the list; stored pictures
    - needs: 12, 14
 21. An earlier run's details
    - builds: the details screen on `d`: run, work, builders, reviewer, tries, results and metrics, its columns aligned across rows; ESC back to the same row of the list
    - packages: internal/surface/cli, internal/core/experiment
-   - tests: the details of a run with all readings, with some and with none, which reads not recorded; a run with tries that never ran; a run's text holding control characters is drawn masked; stored pictures, one at 40 columns
+   - tests: the details of a run with all readings, with some and with none, which reads not recorded; a run made without reviews, whose Reviewer row reads `no reviews`; a run with tries that never ran; a run's text holding control characters is drawn masked; stored pictures, one at 40 columns
    - needs: 15, 17, 20
 22. A thinking level reaches each model
    - builds: the levels each route accepts, held in one table with the page of primary documentation each rests on, checked again when the step is built; the level carried into every copy's request and the reviewer's, and passed by each runner that can pass it
