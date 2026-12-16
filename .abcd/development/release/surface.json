@@ -104,7 +104,7 @@
     {
       "path": "abcd agents held",
       "hidden": false,
-      "sentence": "Name each sub-agent shell call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
+      "sentence": "Name each sub-agent tool call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
       "flags": [
         {
           "name": "after",
@@ -124,6 +124,13 @@
           "name": "session-dir",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "skip",
+          "shorthand": "",
+          "type": "stringArray",
           "required": false,
           "hidden": false
         },

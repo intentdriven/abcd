@@ -37,7 +37,7 @@
     },
     {
       "path": "abcd agents held",
-      "sentence": "Name each sub-agent shell call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
+      "sentence": "Name each sub-agent tool call waiting on a person, or watch for one: Writes nothing; refuses without --session-dir, and exits 1 when a call is held.",
       "usage": "abcd agents held [flags]",
       "flags": [
         {
@@ -53,6 +53,10 @@
         {
           "name": "session-dir",
           "type": "string"
+        },
+        {
+          "name": "skip",
+          "type": "list"
         },
         {
           "name": "watch",

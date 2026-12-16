@@ -1,19 +1,21 @@
 package cli
 
 // agents_held.go is `abcd agents held`, the detection half of
-// iss-2612011407194598 (dcn-2612141233545122): it names each sub-agent shell
+// iss-2612011407194598 (dcn-2612141233545122): it names each sub-agent tool
 // call a host session's transcripts show waiting on a person, and with --watch
-// it waits for the first one, so an orchestrating session running it in the
-// background is woken when a sub-agent stalls. It reads only.
+// it waits for the first one not skipped, so an orchestrating session running
+// it in the background is woken when a sub-agent stalls. It reads only.
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/heldcall"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -39,8 +41,11 @@ var heldSleep = func(ctx context.Context, d time.Duration) error {
 const (
 	// heldDefaultPoll is --watch's wait between two reads.
 	heldDefaultPoll = 2 * time.Minute
-	// heldMinPoll is the shortest --poll taken.
-	heldMinPoll = time.Second
+	// heldMinPoll is the shortest --poll taken: a hold is a call waiting past
+	// eleven minutes, so a shorter wait finds it no sooner.
+	heldMinPoll = 30 * time.Second
+	// heldIDMax bounds a tool_use id shown or written, in bytes.
+	heldIDMax = 128
 )
 
 // heldOutput is the verb's --json: the session read, the threshold, and the
@@ -57,37 +62,46 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 	var sessionDir string
 	var after, poll time.Duration
 	var watch bool
+	var skip []string
 	cmd := &cobra.Command{
 		Use: "held",
-		Long: "Name each sub-agent shell call that is waiting on a person. The host runs a foreground\n" +
-			"shell call for at most " + heldDuration(heldcall.HostForegroundLimit) + " and then writes its result, so a call with no result\n" +
-			"for longer than that never started: the host is holding it for a confirmation, and in a\n" +
-			"session nobody is watching, the sub-agent stands still until someone answers.\n\n" +
+		Long: "Name each sub-agent tool call that is waiting on a person. The host runs a foreground\n" +
+			"shell call for at most " + heldDuration(heldcall.HostForegroundLimit) + " by default and then writes its result, and a file\n" +
+			"edit takes seconds, so a call with no result for longer than that never started: the\n" +
+			"host is holding it for a confirmation, and in a session nobody is watching, the\n" +
+			"sub-agent stands still until someone answers.\n\n" +
 			"It reads the transcripts in --session-dir's subagents folder, the host session's\n" +
-			"transcript path without its .jsonl, and reports each foreground shell call with no result\n" +
-			"for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the agent's transcript, how long it has\n" +
-			"waited, when it started and the command. A call run in the background is never held. A\n" +
-			"transcript untouched for a day is skipped, each is read from its last 64 MiB, and no link\n" +
-			"is followed. With --watch it reads again every --poll (default " + heldDuration(heldDefaultPoll) + ") and exits on the\n" +
-			"first hold, so a session running it in the background is woken. It signals no agent:\n" +
-			"stopping or answering the held one stays with the session that started it.\n\n" +
+			"transcript path without its .jsonl, and reports each foreground shell call, edit, write\n" +
+			"or notebook edit with no result for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the\n" +
+			"agent's transcript, the call's id, how long it has waited, when it started and the\n" +
+			"command or file. A call queued behind another of the same turn starts when that one\n" +
+			"ends. A call run in the background, the agent tool and a server's tools can run long\n" +
+			"and are never held. The floor follows the host's default shell limit: on a machine\n" +
+			"that raises that limit, raise --after to match. Each transcript is read from its last\n" +
+			"64 MiB, one untouched for a day from its last 64 KiB, at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed,\n" +
+			"and no link is followed. With --watch it reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at\n" +
+			"least " + heldDuration(heldMinPoll) + ") and exits on the first hold not skipped, so a session running it in\n" +
+			"the background is woken; --skip <id>, repeated, leaves out calls already reported, so\n" +
+			"a watch re-armed after one does not fire again on it. It signals no agent: stopping\n" +
+			"or answering the held one stays with the session that started it.\n\n" +
 			"It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:\n" +
 			"no --session-dir, since abcd cannot know a session's transcripts from inside it, a\n" +
-			"folder it cannot read, or an --after under " + heldDuration(heldcall.Floor) + ", a minute past the host's own limit.",
+			"folder it cannot read, an --after under " + heldDuration(heldcall.Floor) + ", a minute past the host's own limit, or\n" +
+			"a --poll under " + heldDuration(heldMinPoll) + ".",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd agents held: "
 			if sessionDir == "" {
-				return &exitError{Code: 2, Msg: prefix + "abcd cannot tell which host session this is from inside it, so it reads none rather than guess; " +
-					"pass --session-dir <dir>, the session's transcript path without its .jsonl (the folder holding subagents/)"}
+				return refused(2, refusal.AgentsHeldNoSession, prefix+"abcd cannot tell which host session this is from inside it, so it reads none rather than guess; "+
+					"pass --session-dir <dir>, the session's transcript path without its .jsonl (the folder holding subagents/)")
 			}
 			if err := heldcall.CheckAfter(after); err != nil {
-				return &exitError{Code: 2, Msg: prefix + "--after " + heldDuration(after) + " is under " + heldDuration(heldcall.Floor) +
-					": the host runs a foreground call for up to " + heldDuration(heldcall.HostForegroundLimit) +
-					", so a shorter threshold could report a call that is still running"}
+				return refused(2, refusal.AgentsHeldBelowFloor, prefix+"--after "+heldDuration(after)+" is under "+heldDuration(heldcall.Floor)+
+					": the host runs a foreground call for up to "+heldDuration(heldcall.HostForegroundLimit)+
+					" by default, so a shorter threshold could report a call that is still running")
 			}
 			if watch && poll < heldMinPoll {
-				return &exitError{Code: 2, Msg: prefix + "--poll " + heldDuration(poll) + " is under " + heldDuration(heldMinPoll) + "; name a longer wait"}
+				return refused(2, refusal.AgentsHeldPollTooShort, prefix+"--poll "+heldDuration(poll)+" is under "+heldDuration(heldMinPoll)+"; name a longer wait")
 			}
 			ctx := cmd.Context()
 			if ctx == nil {
@@ -99,28 +113,24 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 			}
 			polls := 0
 			for {
-				rep, err := heldcall.Scan(heldcall.Options{SessionDir: sessionDir, Now: heldClock(), After: after})
+				rep, err := heldcall.Scan(heldcall.Options{SessionDir: sessionDir, Now: heldClock(), After: after, Skip: skip})
 				if err != nil {
-					return &exitError{Code: 2, Msg: prefix + termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
+					return refused(2, refusal.AgentsHeldUnreadable, prefix+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 				}
 				if len(rep.Holds) > 0 || !watch {
-					out := heldOutput{SessionDir: shown, AfterSeconds: int64(after / time.Second), Watch: watch, Polls: polls, Report: rep}
-					for i := range out.Holds {
-						out.Holds[i].Command = termsafe.SanitizeLine(out.Holds[i].Command)
-						out.Holds[i].Agent = termsafe.SanitizeLine(out.Holds[i].Agent)
-					}
+					out := heldOutput{SessionDir: shown, AfterSeconds: int64(after / time.Second), Watch: watch, Polls: polls, Report: heldSafe(rep)}
 					if err := render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 						writeSummary(w, heldSummary(out, after), false)
 					}); err != nil {
 						return err
 					}
 					if len(rep.Holds) > 0 {
-						return &exitError{Code: 1}
+						return exitWith(1, refusal.None, "")
 					}
 					return nil
 				}
 				if err := heldSleep(ctx, poll); err != nil {
-					return &exitError{Code: 2, Msg: prefix + "the watch stopped before any call was held: " + termsafe.Sanitize(err.Error())}
+					return refused(2, refusal.AgentsHeldWatchStopped, prefix+"the watch stopped before any call was held: "+termsafe.Sanitize(err.Error()))
 				}
 				polls++
 			}
@@ -128,9 +138,32 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&sessionDir, "session-dir", "", "the host session's transcript folder, holding subagents/")
 	cmd.Flags().DurationVar(&after, "after", heldcall.DefaultAfter, "how long a call goes without a result before it counts as held; at least "+heldDuration(heldcall.Floor))
-	cmd.Flags().BoolVar(&watch, "watch", false, "read again every --poll and exit on the first held call")
-	cmd.Flags().DurationVar(&poll, "poll", heldDefaultPoll, "with --watch, the wait between two reads")
+	cmd.Flags().BoolVar(&watch, "watch", false, "read again every --poll and exit on the first held call not skipped")
+	cmd.Flags().DurationVar(&poll, "poll", heldDefaultPoll, "with --watch, the wait between two reads; at least "+heldDuration(heldMinPoll))
+	cmd.Flags().StringArrayVar(&skip, "skip", nil, "leave out the call with this tool_use id, one already reported; repeat for more")
 	return cmd
+}
+
+// heldSafe is the report with every name, id and reason it took from the
+// transcripts and their folder made terminal-safe, and each id clipped, for
+// the plain report and --json alike.
+func heldSafe(r heldcall.Report) heldcall.Report {
+	line := termsafe.SanitizeLine
+	for i := range r.Holds {
+		h := &r.Holds[i]
+		h.Command, h.Agent, h.Tool = line(h.Command), line(h.Agent), line(h.Tool)
+		id, _ := heldcall.Clip(h.ToolUseID, heldIDMax)
+		h.ToolUseID = line(id)
+	}
+	r.Capped = slices.Clone(r.Capped)
+	for i := range r.Capped {
+		r.Capped[i] = line(r.Capped[i])
+	}
+	r.Skipped = slices.Clone(r.Skipped)
+	for i := range r.Skipped {
+		r.Skipped[i].File, r.Skipped[i].Why = line(r.Skipped[i].File), line(fsutil.RedactHome(r.Skipped[i].Why))
+	}
+	return r
 }
 
 // heldSummary is the plain report: the held calls, each its age, agent, start
@@ -141,18 +174,22 @@ func heldSummary(o heldOutput, after time.Duration) summary.Model {
 	if o.NoSubagents {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "No sub-agent has written a transcript yet"})
 	}
+	// o's names and reasons were made terminal-safe by heldSafe.
 	if n := len(o.Capped); n > 0 {
-		m.Warnings = append(m.Warnings, summary.Warning{Text: countOf(n, "transcript") + " read from the last 64 MiB only",
-			Notes: termsafe.SanitizeAll(o.Capped)})
+		m.Warnings = append(m.Warnings, summary.Warning{Text: countOf(n, "transcript") + " read from the last 64 MiB only", Notes: o.Capped})
 	}
 	for _, s := range o.Skipped {
-		m.Warnings = append(m.Warnings, summary.Warning{Text: "Not read: " + termsafe.SanitizeLine(s.File), Notes: []string{termsafe.SanitizeLine(s.Why)}})
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "Not read: " + s.File, Notes: []string{s.Why}})
 	}
 	if o.MalformedLines > 0 {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: countOf(o.MalformedLines, "line") + " passed over as unreadable"})
 	}
+	if o.HoldsOmitted > 0 {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: fmt.Sprintf("%d more held calls not listed", o.HoldsOmitted),
+			Notes: []string{fmt.Sprintf("at most %d are listed", heldcall.MaxHolds)}})
+	}
 	if len(o.Holds) == 0 {
-		m.Facts = []summary.Fact{{Count: o.Read, Noun: nounFor(o.Read, "transcript read", "transcripts read"), Sub: heldStale(o.Stale)}}
+		m.Facts = []summary.Fact{{Count: o.Read + o.Stale, Noun: nounFor(o.Read+o.Stale, "transcript read", "transcripts read"), Sub: heldStale(o.Stale, o.HoldsSkipped)}}
 		m.Body = []summary.Line{{Text: "No call held past " + heldDuration(after)}}
 		return m
 	}
@@ -164,23 +201,32 @@ func heldSummary(o heldOutput, after time.Duration) summary.Model {
 			body = append(body, summary.Line{})
 		}
 		cmdText := h.Command
+		if h.Tool != "Bash" {
+			cmdText = h.Tool + " " + cmdText
+		}
 		if h.CommandClipped {
 			cmdText += " …"
 		}
 		body = append(body,
 			summary.Line{Lead: heldDuration(h.Age.Round(time.Minute)), Text: h.Agent, Sub: "since " + h.Started.UTC().Format("2006-01-02 15:04 UTC")},
+			summary.Line{Text: "id " + h.ToolUseID, Whole: true, Indent: 2},
 			summary.Line{Text: cmdText, Whole: true, Indent: 2})
 	}
-	m.Body = body
+	m.Body = append(body, summary.Line{}, summary.Line{Text: "To watch past these, pass each id to --skip"})
 	return m
 }
 
-// heldStale is the sub-line naming transcripts skipped as a day old.
-func heldStale(n int) string {
-	if n == 0 {
-		return ""
+// heldStale is the sub-line naming transcripts read from their tail as a day
+// old, and calls skipped.
+func heldStale(stale, skipped int) string {
+	var parts []string
+	if stale > 0 {
+		parts = append(parts, countOf(stale, "transcript")+" older than a day, read from its tail")
 	}
-	return countOf(n, "transcript") + " older than a day skipped"
+	if skipped > 0 {
+		parts = append(parts, countOf(skipped, "held call")+" skipped")
+	}
+	return strings.Join(parts, "; ")
 }
 
 // heldDuration is d as a person writes it: 12m, 3h29m, 30s.
