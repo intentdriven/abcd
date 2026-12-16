@@ -103,6 +103,7 @@ case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permi
 r=''
 for a in "$@"; do case "$a" in *'Receipt: '*) r=$(printf '%s\n' "$a" | sed -n 's/^Receipt: //p');; esac; done
 echo try >> BIN/tries
+while [ -e BIN/gate ] && [ ! -e BIN/open ]; do sleep 0.05; done
 if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
 	sleep 600 &
 	echo "$$ $!" > BIN/pids.part && mv BIN/pids.part BIN/pids
@@ -218,15 +219,26 @@ const underAShell = `trap : INT TERM
 echo $? > "$DIR/status.part"; mv "$DIR/status.part" "$DIR/status"
 while [ ! -e "$DIR/seen" ]; do sleep 0.05; done`
 
+// underAJobShell is underAShell with job control on, as a person's shell has:
+// the command leads a process group of its own, which is not orphaned, so the
+// terminal's stop can really stop it.
+const underAJobShell = "set -m\n" + underAShell
+
 // start runs `abcd experiment` in w at a window of cols by rows.
 func (w experimentWorld) start(t *testing.T, cols, rows int, env ...string) *experimentSession {
+	t.Helper()
+	return w.startUnder(t, underAShell, cols, rows, env...)
+}
+
+// startUnder is start under the shell the script names.
+func (w experimentWorld) startUnder(t *testing.T, script string, cols, rows int, env ...string) *experimentSession {
 	t.Helper()
 	s := &experimentSession{t: t, pty: ptytest.Open(t, cols, rows), dir: t.TempDir(), cols: cols, rows: rows}
 	var err error
 	if s.before, err = ptytest.Attrs(s.pty.Terminal); err != nil {
 		t.Fatal(err)
 	}
-	s.shell = exec.Command("/bin/sh", "-c", underAShell, "sh", os.Args[0], "experiment")
+	s.shell = exec.Command("/bin/sh", "-c", script, "sh", os.Args[0], "experiment")
 	s.shell.Dir = w.repo
 	s.shell.Env = []string{experimentChildEnv + "=1", "DIR=" + s.dir, "HOME=" + w.home, "PATH=" + w.bin + ":/usr/bin:/bin", "TMPDIR=" + os.TempDir(),
 		"TERM=xterm", "LANG=en_US.UTF-8", "USER=" + os.Getenv("USER")}

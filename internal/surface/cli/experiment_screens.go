@@ -564,6 +564,12 @@ func (x *experimentScreens) start() error {
 		return ask.ErrInterrupted
 	}
 	out := x.cmd.OutOrStdout()
+	// Ctrl-Z does nothing from here until the last line is drawn: stopping
+	// abcd would leave the harnesses, the hidden tests and the local server
+	// running with nothing reading costs or ending a try at its limit, and
+	// Ctrl-C is the way to stop. The earlier disposition returns on every way
+	// out.
+	defer term.IgnoreStops()()
 	var began time.Time
 	var rec matrix.RunRecord
 	var res matrix.LaunchResult

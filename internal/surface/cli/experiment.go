@@ -49,8 +49,8 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			"Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away\n" +
 			"on every way out of it.\n\n" +
 			"The tries then run with nothing more to type, until the last one ends. Ctrl-C\n" +
-			"stops them, exit 130, and keeps the tries that had finished. A run that ended is\n" +
-			"exit 0, whatever its tries came to.",
+			"stops them, exit 130, and keeps the tries that had finished; Ctrl-Z does nothing\n" +
+			"while they run. A run that ended is exit 0, whatever its tries came to.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd experiment"

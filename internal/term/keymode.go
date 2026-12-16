@@ -367,6 +367,7 @@ var stops struct {
 	once  sync.Once
 	mu    sync.Mutex
 	owner chan<- struct{}
+	sigs  atomic.Pointer[chan os.Signal] // the watcher's channel, once started
 }
 
 // suspending is the process's suspend hook (OnSuspend), nil for none.
@@ -414,10 +415,38 @@ func claimStops(c chan<- struct{}) {
 	stops.mu.Unlock()
 }
 
+// IgnoreStops makes this process ignore the terminal's stop signal (SIGTSTP),
+// so Ctrl-Z does nothing, and returns the call that puts the stop back to the
+// watcher that takes it (startStops), which stops the process as the default
+// action does when no session stands. os/signal cannot put the default back
+// itself: once the runtime has handled SIGTSTP it keeps its own handler, and
+// Reset leaves the signal ignored. A program calls this around work it must not
+// leave running unwatched, as a stop of its own group would leave the process
+// groups its children lead. A stop already ignored when it is called, as for a
+// process started ignoring it, stays ignored, and the returned call does
+// nothing.
+//
+// Every child started meanwhile inherits the ignored stop: exec keeps what
+// was ignored and resets only what was caught.
+func IgnoreStops() (restore func()) {
+	if signal.Ignored(syscall.SIGTSTP) {
+		return func() {}
+	}
+	signal.Ignore(syscall.SIGTSTP)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			startStops()
+			signal.Notify(*stops.sigs.Load(), syscall.SIGTSTP)
+		})
+	}
+}
+
 // startStops starts the watcher, once for the life of the process.
 func startStops() {
 	stops.once.Do(func() {
 		sigs := make(chan os.Signal, 1)
+		stops.sigs.Store(&sigs)
 		signal.Notify(sigs, syscall.SIGTSTP)
 		go func() {
 			for range sigs {

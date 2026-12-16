@@ -76,7 +76,8 @@ tries start from the commit that was checked out when the command was typed.
 The run then needs nothing more typed. It ends with the run's id, the time taken
 and the line that reads it back. `Failed` there means that at least one try never
 ran, or that the run broke off; a try that ran and did not pass is a result, not a
-failure. Ctrl-C while it runs stops every runner and keeps the finished tries.
+failure. Ctrl-C while it runs stops every runner and keeps the finished tries;
+Ctrl-Z does nothing while it runs.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other

@@ -2748,8 +2748,8 @@ Ctrl-C leaves at any, exit 130. The lab made for the last screen is cleared away
 on every way out of it.
 
 The tries then run with nothing more to type, until the last one ends. Ctrl-C
-stops them, exit 130, and keeps the tries that had finished. A run that ended is
-exit 0, whatever its tries came to.
+stops them, exit 130, and keeps the tries that had finished; Ctrl-Z does nothing
+while they run. A run that ended is exit 0, whatever its tries came to.
 
 **Example:**
 

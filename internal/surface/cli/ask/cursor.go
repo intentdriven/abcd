@@ -96,7 +96,10 @@ func (s *session) suspend() error {
 // a screen's caller does between two questions, or after the last. The
 // terminal's own keys still act, so Ctrl-C is the interrupt the caller's
 // context catches and Ctrl-Z stops the process, its cursor shown until it
-// continues. What was typed meanwhile is dropped. A terminal that takes no key
+// continues, unless the caller has made the process ignore the stop signal
+// (term.IgnoreStops), as the experiment's run does while it holds children in
+// groups of their own that a stop would leave running. What was typed
+// meanwhile is dropped. A terminal that takes no key
 // mode, one this process is not in the foreground of among them, is an error,
 // with do not run and nothing written.
 func Quiet(in *os.File, out io.Writer, do func() error) error {
