@@ -4,7 +4,8 @@ Dated 2026-12-16. Step 1 of
 [spc-2610161751056096](../../specs/open/spc-2610161751056096-a-person-who-leaves-abcd-to-run-on-its.md)
 asks for probes of Anthropic's sandbox-runtime (srt) before any of the fence is
 built. This note covers the ones that need neither a person nor a paid model,
-on macOS. Nothing ran on Linux.
+on macOS. On Linux the fence was tried in a container and did not start, so no
+probe ran there.
 
 ## Outcome
 
@@ -20,11 +21,14 @@ Two results change the plan:
    - **Local ports are the product thinker's choice.** srt's setting for them
      also lets the launch reach every server on the computer, lets it be reached
      through the computer's network address, and lets a forwarder there carry it
-     to a host off the list. That changes the answers to questions (c) and (g).
-     Nothing is settled here.
+     to a host off the list. With it on, the answer to question (c) changes and
+     (g) can hold; with it off, (c) holds and (g) cannot be met for abcd on a
+     Mac. Nothing is settled here.
    - **`ps` has a way round inside the fence.** The kernel's `kern.proc` sysctl
-     gives the same facts, so the code and tests that start `ps` can be changed.
-     No test of a lane runs outside the fence.
+     gave each process's parent, state, owner and start time, so the code and
+     tests that need no more can be changed. No command line was read, and the
+     readers that need one want another answer. No test of a lane runs outside
+     the fence.
 2. **A model server on this computer is out of reach as planned**, even with its
    host on the list.
 
@@ -56,12 +60,12 @@ server on the same computer.
 | An organisation's configuration | seen, in a stand-in folder | It lies in `/Library/Application Support/opencode` on macOS and `/etc/opencode` on Linux, or in managed preferences named `ai.opencode.managed` (read from the program). The folder refused, opencode does not start; readable, its rule counts, and the launch can read everything else in it, providers, keys and addresses included. |
 | Those managed preferences | read, not run | Two files, `/Library/Managed Preferences/<account>/ai.opencode.managed.plist` and the same name one folder up. The program skips one it cannot read and says nothing, so a refused one would drop the organisation's rules. |
 | The person's permission rules, inside and outside | seen | The same rules in the same order for a block of patterns, one word, comments and a named default agent, for each of `build`, `explore`, `general` and the named one. Asked in an empty folder and in a repository with opencode settings, the same. No key was printed. |
-| The same comparison as the spec words it | seen to fail | Two more paths differ than the data folders: the temporary folder, and the `plan` agent's data path, spelled relative to the root of the repository it is asked in, or from `/` where there is none. A folder below a root was not tried. |
+| The same comparison as the spec words it | seen to fail | Two more paths differ than the data folders: the temporary folder, and the `plan` agent's data path, spelled relative to the root of the repository it is asked in, or from `/` where there is none. Asked inside the fence in the lane's worktree, it came back from `/` too, for a cause not isolated. A folder below a root was not tried. |
 | `go test` of three abcd packages, the planned policy | seen to fail | Unfenced, 435 of 436 pass; the other fails because the probe set `GIT_CONFIG_GLOBAL`. Fenced, two packages ended in a panic at the first test that opens a port, and 310 tests never ran. |
-| The same with `allowLocalBinding` | seen, 5 fail | 431 pass. Three of the five read a process's state through `/bin/ps`. One fails in the sweep abcd ships, which reads the process table through `ps` and gives up without it. The fifth is the one that fails unfenced. |
-| What else `allowLocalBinding` opens | seen | A fenced program listening on every interface was reached through this computer's own network address. A forwarder on the computer, written for the probe, carried a fenced request to a public host off the list, which the fence refused when asked for straight. With the setting off the fence refused both ways. Another computer was not tried. |
-| A process's state without `ps` | seen | By `kern.proc.pid` in a small C program: 4 for a stopped child, 2 for a running or sleeping one, 5 for a zombie, an empty answer for one already reaped. `kern.proc.all` gives the whole table, with parents and start times. `proc_pidinfo` gives the same values, a zombie only with its argument set to 1. All as unfenced. |
-| What a fenced launch sees of other processes | seen | Every process on the computer, through the same table. `ps` and `pgrep` show none. |
+| The same with `allowLocalBinding` | seen, 5 fail | 431 pass. Three of the five read a process's state through `/bin/ps`. One fails in the sweep abcd ships, which reads the process table through `ps` and gives up without it. The fifth is the one that fails unfenced. One of the 431 checks less than it seems: its helper takes a `ps` that cannot start as a process that is gone. |
+| What else `allowLocalBinding` opens | seen | A fenced program listening on every interface was reached through this computer's own network address. A forwarder on the computer, written for the probe, carried a fenced request to a public host off the list, which the fence refused when asked for straight. With the setting off the fence refused both ways, tried under 0.0.83 only. Another computer was not tried. |
+| A process's state without `ps` | seen | By `kern.proc.pid` in a small C program: 4 for a stopped child, 2 for a running or sleeping one, 5 for a zombie, an empty answer for one already reaped. `kern.proc.all` gives the whole table, with parents, owners and start times. No program name and no command line was read. `proc_pidinfo` gives the same values, a zombie only with its argument set to 1. All as unfenced. |
+| What a fenced launch sees of other processes | seen | Every process on the computer, through the same table, with its owner, parent, state and start time. srt's list of allowed kernel values, read in both versions, does not name the call that gives a command line; that was not tried. `ps` and `pgrep` show none. |
 | `go test ./...` of abcd | not run | It cannot pass before the two causes above are settled. |
 | A commit without the gc seal | seen | It lands. Where a gc is due, that gc is refused after it, as the spec expects. |
 | A commit with signing on | seen | The key refused: no commit. With the seal: it lands unsigned. |
@@ -75,7 +79,7 @@ server on the same computer.
 | The kernel's log of refusals | seen, with a gap | git's refusal at `~/.gitconfig` was in no log line. |
 | `claude --print --bare` as a session | not run | abcd's guard leaves a `claude` started with its permission flags to the person. |
 | A walled claude, its sign-in, the keychain's names, opencode's sign-in, an interview's turn | not run | Each needs the person, a sign-in or a paid model. |
-| Linux, all of it | not run | No tool that runs Linux was running on the computer. Nothing was started or installed. |
+| Linux, all of it | not run | The fence did not start in a container, as told below, so none of the rows was reached. |
 
 ## What opencode was refused
 
@@ -89,9 +93,32 @@ to try:
   `/Library/Keychains/System.keychain`;
 - the system's logging service, `/dev/tty` and `/dev/dtracehelper`;
 - making a file named `opencode` in the launch's `.git`, and, for Go, making
-  `~/Library`.
+  `~/Library`;
+- for git, setting the times of five object files in the main checkout's `.git`;
+- two network connections opencode tried to make itself, past srt's proxy. The
+  log names no address for them.
 
 It worked without all of them.
+
+## Linux, tried and stopped
+
+The same day srt 0.0.83 was started under an ordinary account in Docker
+containers with Ubuntu 24.04 and bubblewrap 0.9.0. The pass rules were hashed
+before the first container.
+
+- **An ordinary container:** the fence does not start. The container refuses
+  bubblewrap a user namespace.
+- **Docker's system-call filter opened for the five calls bubblewrap needs, and
+  nothing else:** the user namespace works, and the fence still does not start,
+  since mounting a fresh `/proc` is refused.
+- **`/proc` unmasked, and nothing else:** nothing changes; the user namespace is
+  refused as in the ordinary container.
+
+Each time srt failed shut: the command never ran. The two together were not
+tried. None of the Linux rows was run. A container is not a bare Linux machine,
+so this says nothing of how the fence does on one. The product thinker chose on
+2026-12-16 not to use Docker for this; the rows wait for a hosted or owned Linux
+machine.
 
 ## What the hooks write
 
@@ -121,16 +148,18 @@ that fetches from or sends to an address its caller names leads off the list.
 
 **A decision, the product thinker's, before step 10** (iss-2612160833346777). May
 a fenced launch that runs tests open ports on this computer? It could then reach
-every server on it, be reached from the network, and through a server that passes
-traffic on reach addresses that are not on its list. If it may not, abcd's own
+every server on it, be reached through this computer's own network address, and
+through a server that passes traffic on reach addresses that are not on its list.
+Another computer reaching it is to be expected where the firewall allows it, and
+was not tried. If it may not, abcd's own
 tests that open a port do not run inside the fence, and a drive's full check
 cannot pass on a Mac.
 
 **Acts.** `<policy>` is a settings file with the step 3 policy, `<profile>` the profile's
 directory.
 
-1. **Linux.** Start a tool that runs Linux here, or name a Linux computer with
-   bubblewrap.
+1. **Linux.** Name a Linux machine, hosted or owned, with bubblewrap. Not a
+   container.
 2. **A bare claude session.** In a plain terminal, with a key:
    `CLAUDE_CONFIG_DIR=<fresh folder> srt --settings <policy> -- claude --print --bare --output-format stream-json --verbose "<a small task>"`.
 3. **The keychain item's name.** Names only, no value and no account:
@@ -154,6 +183,8 @@ directory.
 
 Still an agent's to do: the whole test run once ports and `ps` are settled; the
 approver as a harness starts it, with the claude session above; opencode with an
-organisation's file alone readable and with its managed preferences; and the open
+organisation's file alone readable and with its managed preferences; why a fenced
+opencode gave the `plan` path from `/` in the lane, and whether a path rule
+matches the same file inside and outside; and the open
 reports against srt that iss-2612070916395438 lists, which were not
 read here.
