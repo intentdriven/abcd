@@ -2,6 +2,7 @@ package fence
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/netip"
 	"net/url"
@@ -20,10 +21,10 @@ func (d *deriver) hosts() {
 		return
 	}
 	d.reach("the model's endpoint", l.Endpoint)
-	for _, h := range l.Hosts {
+	for i, h := range l.Hosts {
 		p, ok := pattern(h)
 		if !ok {
-			d.fail("the added host %s is not a host, or is too broad to allow", strconv.Quote(h))
+			d.fail("the added host %s is not a host, or is too broad to allow", shown(h, i))
 			return
 		}
 		d.host = append(d.host, p)
@@ -57,7 +58,7 @@ func (d *deriver) hosts() {
 		d.reach("GOSUMDB", name)
 	}
 	for _, v := range []struct{ name, patterns string }{{"GOPRIVATE", l.Go.Private}, {"GONOPROXY", l.Go.NoProxy}} {
-		for _, e := range strings.Split(v.patterns, ",") {
+		for i, e := range strings.Split(v.patterns, ",") {
 			if e = strings.TrimSpace(e); e == "" {
 				continue
 			}
@@ -65,10 +66,19 @@ func (d *deriver) hosts() {
 			if p, ok := pattern(h); ok {
 				d.host = append(d.host, p)
 			} else {
-				d.leftOut = append(d.leftOut, v.name+"'s pattern "+strconv.Quote(e)+", whose host is too broad to allow or is none")
+				d.leftOut = append(d.leftOut, v.name+"'s pattern "+shown(e, i)+", whose host is too broad to allow or is none")
 			}
 		}
 	}
+}
+
+// shown is the entry at index i of a list as a message names it: as it is
+// written, or by its place alone where it could hold a password.
+func shown(entry string, i int) string {
+	if strings.Contains(entry, "@") || strings.Contains(entry, "://") {
+		return fmt.Sprintf("number %d (its value is not repeated here)", i+1)
+	}
+	return strconv.Quote(entry)
 }
 
 // reach gives the host of an address. A refusal does not repeat the address,

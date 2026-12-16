@@ -47,7 +47,10 @@ type Evidence struct {
 	// against that one.
 	Version string
 	Tested  bool
-	Trial   Trial
+	// OwnWrites are the paths the mechanism lets every launch write whatever
+	// the policy says, so the record of a launch can name them.
+	OwnWrites []string
+	Trial     Trial
 }
 
 // Trial is what a trial launch did, judged from outside it. A fence holds only

@@ -80,7 +80,25 @@ func TestAnAddressThatCannotBeReadRefuses(t *testing.T) {
 		l.Hosts = []string{b}
 		y.refuse(l)
 	}
+	// An added host is named by its place where it could hold a password, and as
+	// it is written where it could not.
+	for _, b := range []string{"https://u:hunter2@proxy.example.com", "u:hunter2@proxy.example.com", "https://hunter2.example.com"} {
+		l := y.lane()
+		l.Hosts = []string{"ok.example.com", b}
+		y.refuse(l, "added host", "number 2")
+		if _, err := deriveOn(mac, l); err != nil && strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("the refusal reads %v", err)
+		}
+		l = y.lane()
+		l.Go.Private = "ok.example.com," + b
+		if p := y.derive(l); len(p.LeftOut) != 1 || strings.Contains(p.LeftOut[0], "hunter2") || !strings.Contains(p.LeftOut[0], "number 2") {
+			t.Errorf("GOPRIVATE: left out %q", p.LeftOut)
+		}
+	}
 	l := y.lane()
+	l.Hosts = []string{"*.com"}
+	y.refuse(l, `"*.com"`)
+	l = y.lane()
 	l.Go.Proxy = "https://u:hunter2@bad host/"
 	if _, err := deriveOn(mac, l); err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("the refusal reads %v", err)

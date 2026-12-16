@@ -19,9 +19,12 @@ import (
 type Policy struct {
 	// Write are the paths the launch may write. It may read them too.
 	Write []string
-	// WriteDeny are the paths it may not write, there or not.
+	// WriteDeny are the paths it may not write, there or not. A folder around
+	// one may not be moved away either, or another put in its place.
 	WriteDeny []string
-	// Read are the paths it may read beside those it may write.
+	// Read are the paths it may read beside those it may write. Where a path of
+	// the system's is a link, it stands for the link, so a program can follow
+	// it, and for nothing the link leads to.
 	Read []string
 	// ReadDeny are the paths it may not read, there or not.
 	ReadDeny []string
@@ -29,8 +32,8 @@ type Policy struct {
 	// port, or "*." before a name for every host below it.
 	Hosts []string
 	// LeftOut names what the launch was described with and is not given
-	// without being refused for it: a host pattern too broad to allow, or a
-	// hooks folder outside the repository.
+	// without being refused for it: a host pattern too broad to allow, a hooks
+	// folder outside the repository, or a folder that is not there.
 	LeftOut []string
 	// Folder and Temp are the launch's own, as Launch gives them. The fence
 	// keeps its settings in Folder, which is on no list above.
@@ -156,7 +159,7 @@ func (d *deriver) fits() {
 		{"a brief's folder", l.BriefDir != "", []Kind{Judge, Interview, WallProof, LimitProbe}, []Kind{Lane}},
 		{"a receipt's folder", l.ReceiptDir != "", []Kind{Judge, Interview, WallProof, LimitProbe}, []Kind{Lane}},
 		{"declared records", len(l.Declared) > 0, nil, []Kind{Interview}},
-		{"a git directory of its own", l.GitDir != "", []Kind{BringBack}, []Kind{Lane}},
+		{"a git directory of its own", l.GitDir != "", []Kind{Lane, BringBack}, nil},
 		{"a hooks folder", l.HooksDir != "", nil, []Kind{Lane}},
 		{"a bundle's folder", l.BundleDir != "", []Kind{BringBack}, nil},
 		{"a profile directory", l.Profile != "", []Kind{LoginStatus}, agents},
@@ -221,8 +224,8 @@ func (d *deriver) own() {
 	d.allow(grant{what: "the temporary folder", path: d.l.Temp, write: true}, true)
 }
 
-// lane gives a role its worktree, its brief's and receipt's folders and, in a
-// linked worktree, what a commit writes in the git directory of its own.
+// lane gives a role its worktree, its brief's and receipt's folders and what a
+// commit writes in the git directory of its own.
 func (d *deriver) lane() {
 	l := d.l
 	d.repository()
@@ -243,21 +246,15 @@ func (d *deriver) lane() {
 
 	git := filepath.Join(l.Dir, ".git")
 	fi := d.walk("the worktree's .git", git, false)
-	switch {
-	case d.err != nil:
+	if d.err != nil {
 		return
-	case fi.IsDir():
-		if l.GitDir != "" {
-			d.fail("its worktree has a git directory in it, and it is given another git directory of its own")
-		}
-		// What git runs there is refused, as it is in every other git directory.
-		d.writeDeny = append(d.writeDeny, filepath.Join(git, "hooks"), filepath.Join(git, "config"))
-	case l.GitDir == "":
-		d.fail("its worktree is a linked one and it is given no git directory of its own, so its commits could not be brought back")
-	default:
-		d.writeDeny = append(d.writeDeny, git)
-		d.commits(git)
 	}
+	if fi.IsDir() {
+		d.refuse("the worktree", l.Dir, "has a git directory in it, and a lane's worktree is a linked one")
+		return
+	}
+	d.writeDeny = append(d.writeDeny, git)
+	d.commits(git)
 	d.hooks()
 
 	// An earlier launch could write the worktree, so a link on the way to its
@@ -280,8 +277,15 @@ func (d *deriver) commits(git string) {
 		d.folder("the git directory's "+p, at)
 		d.allow(grant{what: "the git directory's " + p, path: at, write: true}, true)
 	}
-	for _, p := range []string{"objects/info", "worktrees/" + name + "/config.worktree", "worktrees/" + name + "/gitdir", "worktrees/" + name + "/commondir"} {
-		d.writeDeny = append(d.writeDeny, filepath.Join(d.l.GitDir, p))
+	d.keepGit(d.l.GitDir)
+	d.keepGit(filepath.Join(d.l.GitDir, "worktrees", name))
+}
+
+// keepGit refuses writes to every name in a git directory that could redirect
+// the git that reads it next, or have it run something.
+func (d *deriver) keepGit(dir string) {
+	for _, n := range gitRedirects {
+		d.writeDeny = append(d.writeDeny, filepath.Join(dir, n))
 	}
 }
 
@@ -301,7 +305,7 @@ func (d *deriver) gitDirs() {
 // checkout, and names it as left out where it lies outside the repository.
 func (d *deriver) hooks() {
 	l := d.l
-	if l.HooksDir == "" {
+	if l.HooksDir == "" || d.absent("the hooks folder", l.HooksDir, true) {
 		return
 	}
 	d.folder("the hooks folder", l.HooksDir)
@@ -326,10 +330,16 @@ func (d *deriver) alone() {
 		d.repository()
 	}
 	d.private("the working directory", l.Dir)
-	if d.err == nil {
-		if _, err := d.look(filepath.Join(l.Dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
-			d.refuse("the working directory", l.Dir, "holds a repository, and the one abcd makes for this launch holds none")
+	git := filepath.Join(l.Dir, ".git")
+	fi := d.walk("the working directory's .git", git, true)
+	if l.Kind == WallProof {
+		// abcd makes this one a repository, for the approver to judge against.
+		if fi != nil && !fi.IsDir() {
+			d.refuse("the working directory", l.Dir, "holds a .git that is not the repository abcd makes there")
 		}
+		d.keepGit(git)
+	} else if fi != nil {
+		d.refuse("the working directory", l.Dir, "holds a repository, and the one abcd makes for this launch holds none")
 	}
 	d.allow(grant{what: "the working directory", path: l.Dir, write: true}, false)
 }
@@ -356,6 +366,8 @@ func (d *deriver) interview() {
 		at := filepath.Join(l.Dir, filepath.FromSlash(r))
 		if fi := d.walk("the declared record", at, false); fi != nil && !fi.Mode().IsRegular() {
 			d.refuse("the declared record", at, "is not a file")
+		} else if fi != nil && !oneName(fi) {
+			d.refuse("the declared record", at, "has more than one name, so a write to it would change a file elsewhere")
 		}
 		d.allow(grant{what: "the declared record", path: at, write: true}, d.below(l.Dir) != nil)
 	}
@@ -475,8 +487,11 @@ func (d *deriver) programs() {
 		d.walk("the harness", h, false)
 		d.allow(grant{what: "the harness", path: h, fixed: true}, false)
 	}
-	for _, g := range []struct{ what, path string }{{"the Go toolchain", l.Go.Root}, {"the module cache", l.Go.ModCache}} {
-		if g.path != "" {
+	for _, g := range []struct {
+		what, path string
+		optional   bool
+	}{{"the Go toolchain", l.Go.Root, false}, {"the module cache", l.Go.ModCache, true}} {
+		if g.path != "" && !(g.optional && d.absent(g.what, g.path, false)) {
 			d.folder(g.what, g.path)
 			d.allow(grant{what: g.what, path: g.path, fixed: true}, false)
 		}

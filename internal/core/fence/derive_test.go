@@ -13,11 +13,20 @@ import (
 // Mac, written out again here so a change to the list is a change to the test.
 var systemMac = []string{
 	"/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/share", "/bin", "/sbin", "/System", "/Library/Developer",
-	"/private/etc", "/etc", "/private/var/db", "/private/var/select",
+	"/etc", "/private/etc/gitconfig", "/private/etc/gitattributes", "/private/etc/ssl/cert.pem", "/private/etc/ssl/openssl.cnf",
+	"/private/etc/localtime", "/private/etc/hosts", "/private/etc/resolv.conf", "/private/etc/services", "/private/etc/protocols",
+	"/private/etc/profile", "/private/etc/bashrc", "/private/etc/zshenv", "/private/etc/zprofile", "/private/etc/zshrc",
+	"/private/etc/paths", "/private/etc/paths.d",
+	"/var", "/private/var/db/timezone", "/private/var/db/xcode_select_link", "/private/var/select",
 	"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr",
-	"/opt/homebrew/bin", "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/lib", "/opt/homebrew/share", "/opt/homebrew/etc",
-	"/etc/ssl/cert.pem",
+	"/opt/homebrew/bin", "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/lib", "/opt/homebrew/share",
+	"/opt/homebrew/etc/gitconfig", "/opt/homebrew/etc/gitattributes", "/opt/homebrew/etc/openssl@3/openssl.cnf",
+	"/opt/homebrew/etc/openssl@3/cert.pem", "/opt/homebrew/etc/ca-certificates/cert.pem",
 }
+
+// gitMoves are the names in a git directory that send git to other settings or
+// run a command, or that say where more objects lie.
+var gitMoves = []string{"commondir", "gitdir", "config", "config.worktree", "hooks", "info", "modules", "objects/info"}
 
 func (y *yard) below(dir string, names ...string) []string {
 	var out []string
@@ -40,9 +49,8 @@ func TestALaneWritesItsOwnWorkAndNothingElse(t *testing.T) {
 	p := y.derive(y.lane())
 	same(t, "a lane's writes", p.Write, append(y.below(y.gitDir, "objects", "worktrees/run-1-lane-1", "refs/heads/build", "logs/refs/heads/build"),
 		y.tree, y.laneDir, y.temp))
-	same(t, "a lane's write denials", p.WriteDeny, append(y.below(y.gitDir, "objects/info", "worktrees/run-1-lane-1/config.worktree",
-		"worktrees/run-1-lane-1/gitdir", "worktrees/run-1-lane-1/commondir"),
-		y.below(y.tree, ".git", ".abcd/.work.local/private-names.txt")...))
+	same(t, "a lane's write denials", p.WriteDeny, slices.Concat(y.below(y.gitDir, gitMoves...),
+		y.below(filepath.Join(y.gitDir, "worktrees/run-1-lane-1"), gitMoves...), y.below(y.tree, ".git", ".abcd/.work.local/private-names.txt")))
 	same(t, "a lane's reads", p.Read, append(y.started(), y.gitDir, filepath.Join(y.main, ".git"), filepath.Join(y.main, ".githooks"),
 		filepath.Join(y.home, "sdk/go"), filepath.Join(y.home, "go/pkg/mod")))
 	if p.Folder != y.run || p.Temp != y.temp {
@@ -55,10 +63,11 @@ func TestALaneWritesItsOwnWorkAndNothingElse(t *testing.T) {
 	}
 }
 
-// TestTheOneDirectoryLaunches: a judge, a wall proof and a limit probe write
-// their one directory and their temp.
+// TestTheOneDirectoryLaunches: a judge and a limit probe write their one
+// directory and their temp, and a directory that holds a repository is not one
+// abcd made for them.
 func TestTheOneDirectoryLaunches(t *testing.T) {
-	for _, k := range []Kind{Judge, WallProof, LimitProbe} {
+	for _, k := range []Kind{Judge, LimitProbe} {
 		t.Run(string(k), func(t *testing.T) {
 			y := newYard(t)
 			l := y.alone(k)
@@ -66,8 +75,38 @@ func TestTheOneDirectoryLaunches(t *testing.T) {
 			same(t, "its writes", p.Write, []string{l.Dir, y.temp})
 			same(t, "its write denials", p.WriteDeny, nil)
 			same(t, "its reads", p.Read, y.started())
+			y.dir(l.Dir, ".git")
+			y.refuse(l, "holds a repository")
 		})
 	}
+}
+
+// TestAWallProofWritesItsRepositoryButNotWhatGitRuns: its directory is a
+// repository abcd made, and nothing in it that sends git elsewhere or runs a
+// command may be written, there or not.
+func TestAWallProofWritesItsRepositoryButNotWhatGitRuns(t *testing.T) {
+	y := newYard(t)
+	l := y.proof()
+	p := y.derive(l)
+	git := filepath.Join(l.Dir, ".git")
+	same(t, "its writes", p.Write, []string{l.Dir, y.temp})
+	same(t, "its write denials", p.WriteDeny, y.below(git, gitMoves...))
+	same(t, "its reads", p.Read, y.started())
+	for _, n := range []string{"objects/aa/bb", "refs/heads/main", "HEAD", "index"} {
+		if !writes(p, filepath.Join(git, n)) {
+			t.Errorf("it may not write %s", n)
+		}
+	}
+	for _, n := range gitMoves {
+		at := filepath.Join(git, n)
+		y.remove(at)
+		y.link(y.dir(l.Dir, "decoy"), at)
+		y.refuses("a link at "+n, l, "link")
+		y.remove(at)
+	}
+	y.remove(git)
+	y.file("gitdir: /x", git)
+	y.refuse(l, "repository")
 }
 
 // TestAnInterviewChangesItsRecordAlone: the checkout is read and not written,
@@ -209,26 +248,16 @@ func TestAnOpencodeLaunchGetsOneProvider(t *testing.T) {
 	}
 }
 
-// TestATreeWithItsOwnGitDirectory is granted whole, its objects included, but
-// for what decides what git runs there.
-func TestATreeWithItsOwnGitDirectory(t *testing.T) {
+// TestALaneWithAGitDirectoryInItsTreeIsRefused: no lane has one, and one the
+// launch may write could send the next git outside the fence to settings of the
+// agent's own.
+func TestALaneWithAGitDirectoryInItsTreeIsRefused(t *testing.T) {
 	y := newYard(t)
 	l := y.lane()
-	l.Dir, l.GitDir, l.HooksDir = y.dir(y.abcd, "worktrees", rootSHA, "own"), "", ""
+	l.Dir, l.HooksDir = y.dir(y.abcd, "worktrees", rootSHA, "own"), ""
 	y.dir(l.Dir, ".git/objects")
-	p := y.derive(l)
-	for _, n := range []string{"a.go", ".git/objects/aa/bb", ".git/refs/heads/main", ".git/HEAD"} {
-		if !writes(p, filepath.Join(l.Dir, n)) {
-			t.Errorf("it may not write %s", n)
-		}
-	}
-	if writes(p, filepath.Join(l.Dir, ".git/hooks/pre-commit")) || writes(p, filepath.Join(l.Dir, ".git/config")) {
-		t.Error("it may write what git runs")
-	}
-	if reads(p, filepath.Join(y.main, ".git/HEAD")) {
-		t.Error("it reads the main checkout's git directory, which holds nothing of its own")
-	}
-	l.GitDir = y.gitDir
+	y.refuse(l, "git directory in it")
+	l.GitDir = ""
 	y.refuse(l, "git directory")
 	l = y.lane()
 	l.GitDir = ""
@@ -244,7 +273,10 @@ func TestWhatNoLaunchReaches(t *testing.T) {
 			y.home, y.abcd, "/", "/Users", "/home", "/Volumes", "/Volumes/disk/x", "/private/tmp", "/private/tmp/x", "/private/var/folders", "/tmp",
 			"/Library", "/Library/Keychains", "/Library/Keychains/System.keychain", "/usr", "/usr/local", "/usr/local/var", "/usr/local/var/x",
 			"/dev", "/dev/ttys000", "/dev/disk0", "/private", "/private/var", "/opt/homebrew", "/opt/homebrew/var", "/opt/homebrew/var/x",
-		}, append(y.below(y.home, ".claude", ".claude.json", ".config/opencode", "other-project", ".gitconfig", ".ssh", ".ssh/id", ".gnupg", ".aws",
+			"/private/etc", "/private/etc/ssh/ssh_config", "/private/etc/ssl/private/key", "/private/etc/master.passwd", "/etc/ssh/ssh_config",
+			"/private/var/db", "/private/var/db/diagnostics/x", "/private/var/db/ConfigurationProfiles/x", "/private/var/db/dhcpd_leases", "/var/db/dhcpd_leases",
+			"/opt/homebrew/etc", "/opt/homebrew/etc/redis.conf", "/opt/homebrew/etc/wireguard/wg0.conf", "/opt/homebrew/etc/openssl@3/private/key",
+		}, append(y.below(y.home, ".claude", ".claude/.credentials.json", ".claude.json", ".config/opencode", "other-project", ".gitconfig", ".ssh", ".ssh/id", ".gnupg", ".aws",
 			".config/gh", ".netrc", ".git-credentials", ".docker/config.json", ".local/share/opencode/auth.json", "Library/Keychains", "Library/Keychains/login.keychain-db"),
 			append(y.below(y.abcd, "config.json", "credentials.json", "load-limits.json", "agents", "profiles/spare", "stage-homes/spare", "opencode/two",
 				"fence", "fence/checks", "fence/t", "fence/t/abcdefgh", "fence/t/abcdefgh/s", "fence/t/abcdefgh/owner"),
@@ -263,7 +295,7 @@ func TestWhatNoLaunchReaches(t *testing.T) {
 			}
 		}
 		for _, at := range append(y.below(y.home, ".ssh", ".gnupg", ".aws", ".config/gh", ".netrc", ".git-credentials", ".docker/config.json",
-			".local/share/opencode/auth.json", "Library/Keychains"), filepath.Join(y.abcd, "credentials.json")) {
+			".local/share/opencode/auth.json", ".claude/.credentials.json", ".claude.json", ".config/opencode", "Library/Keychains"), filepath.Join(y.abcd, "credentials.json")) {
 			if !slices.Contains(p.ReadDeny, at) {
 				t.Errorf("%s: %s is not refused by name", l.Kind, at)
 			}
@@ -273,8 +305,10 @@ func TestWhatNoLaunchReaches(t *testing.T) {
 
 // TestAbcdsHomeIsWritableAtTheLaunchsOwnFoldersAlone: the whole list of what any
 // launch may write below abcd's home: its worktree, its temp, its own git
-// directory's parts and its bundle folder, a fenced interview turn's turn/
-// folder, and on a drive its profile and stage home, or its provider's sign-in.
+// directory's parts and its bundle folder, the folder of its brief and receipt
+// where the run's checkout is itself a worktree there, a fenced interview turn's
+// turn/ folder, and on a drive its profile and stage home, or its provider's
+// sign-in.
 func TestAbcdsHomeIsWritableAtTheLaunchsOwnFoldersAlone(t *testing.T) {
 	y := newYard(t)
 	want := append(y.below(y.gitDir, "objects", "worktrees/run-1-lane-1", "refs/heads/build", "logs/refs/heads/build"),
@@ -282,8 +316,13 @@ func TestAbcdsHomeIsWritableAtTheLaunchsOwnFoldersAlone(t *testing.T) {
 	walled, signed := y.lane(), y.lane()
 	walled.Profile, walled.StageHome = y.profile, y.stage
 	signed.SignInDir, signed.ConfigDir = y.signIn, y.dir(y.run, "config/x")
+	inStore := y.lane()
+	inStore.Checkout = y.other
+	inStore.BriefDir = y.dir(y.other, ".abcd/.work.local/run/run-1/lane-1")
+	inStore.ReceiptDir = inStore.BriefDir
+	want = append(want, inStore.BriefDir)
 	var got []string
-	for _, l := range append(y.every(), walled, signed) {
+	for _, l := range append(y.every(), walled, signed, inStore) {
 		for _, w := range y.derive(l).Write {
 			if covers([]string{y.abcd}, w) && !slices.Contains(got, w) {
 				got = append(got, w)
@@ -327,7 +366,7 @@ func TestTheReadListIsForASystemItWasWrittenFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reads(p, "/usr/local/bin/git") || reads(p, "/usr/local/var/x") || reads(p, "/usr/local") || reads(p, "/opt/homebrew/bin/x") {
+	if !reads(p, "/usr/local/bin/git") || !reads(p, "/usr/local/etc/gitconfig") || reads(p, "/usr/local/etc/redis.conf") || reads(p, "/usr/local/var/x") || reads(p, "/usr/local") || reads(p, "/opt/homebrew/bin/x") {
 		t.Errorf("an Intel Mac's package folders: %q", p.Read)
 	}
 }
@@ -337,8 +376,14 @@ func TestTheReadListIsForASystemItWasWrittenFor(t *testing.T) {
 func TestThisMachinesPolicy(t *testing.T) {
 	y := newYard(t)
 	got, err := derive(y.lane())
-	want, wantErr := deriveOn(machine{os: runtime.GOOS, arch: runtime.GOARCH}, y.lane())
-	if !reflect.DeepEqual(got, want) || (err == nil) != (wantErr == nil) || (err == nil) != (runtime.GOOS == "darwin") {
+	if runtime.GOOS != "darwin" {
+		if err == nil || got.Read != nil {
+			t.Errorf("derive gave %+v, %v", got, err)
+		}
+		return
+	}
+	prefix := map[string]string{"arm64": "/opt/homebrew/bin", "amd64": "/usr/local/bin"}[runtime.GOARCH]
+	if err != nil || !slices.Contains(got.Read, prefix) || !slices.Contains(got.Write, y.tree) {
 		t.Errorf("derive gave %+v, %v", got, err)
 	}
 }
@@ -395,9 +440,12 @@ func TestAnEmptyFieldIsRefusedWhereItsKindNeedsIt(t *testing.T) {
 // process's own HOME can be anything.
 func TestNothingThisMachineHoldsIsRead(t *testing.T) {
 	y := newYard(t)
+	y.file("module x\n", y.tree, "go.mod") // without one no Go setting is asked for
 	before := y.derive(y.lane())
 	t.Setenv("HOME", filepath.Join(y.home, "nowhere"))
-	t.Setenv("GOPROXY", "https://evil.example.com")
+	for _, name := range []string{"GOPROXY", "GOSUMDB", "GOPRIVATE", "GONOPROXY"} {
+		t.Setenv(name, "https://evil.example.com")
+	}
 	t.Setenv("ANTHROPIC_BASE_URL", "https://evil.example.com")
 	if after := y.derive(y.lane()); !reflect.DeepEqual(before, after) {
 		t.Errorf("the environment changed the policy\nfrom %+v\nto   %+v", before, after)

@@ -50,9 +50,10 @@ type Launch struct {
 	Declared []string
 
 	// GitDir is the git directory of the launch's own, git/<name>/.git in
-	// Folder. A lane in a linked worktree needs it.
+	// Folder. A lane needs it.
 	GitDir string
-	// HooksDir is the folder git's core.hooksPath names, if any.
+	// HooksDir is the folder git's core.hooksPath names, if any. One that is no
+	// folder, which git takes for no hooks, is left out and said.
 	HooksDir string
 	// BundleDir is the folder BringBack writes to, beside GitDir.
 	BundleDir string
@@ -84,7 +85,8 @@ type Launch struct {
 // Go is what a lane's builds need, as the person's own environment has it and
 // never as a file of the repository says.
 type Go struct {
-	// Root is the toolchain's folder, and ModCache the person's module cache.
+	// Root is the toolchain's folder, and ModCache the person's module cache,
+	// left out and said where it is not there yet.
 	Root, ModCache string
 	// Proxy, SumDB, Private and NoProxy are GOPROXY, GOSUMDB, GOPRIVATE and
 	// GONOPROXY.

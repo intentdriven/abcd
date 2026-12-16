@@ -97,16 +97,18 @@ func TestTheNamesHereAreTheirOwnersNames(t *testing.T) {
 	for _, c := range []struct{ what, here, theirs string }{
 		{"the private list", privateList, banlist.PrivateRelPath},
 		{"the local tier", localTier, localtier.RelDir},
+		{"the machine's rules", abcdhome.Rel(homeReads[0]), rules.UserRelPath},
 		{"the trusted roots", abcdhome.Rel(homeReads[1]), rules.TrustedRootsRelPath},
 	} {
 		if c.here != c.theirs {
 			t.Errorf("%s is %q here and %q where it is kept", c.what, c.here, c.theirs)
 		}
 	}
-	// The runner's own are unexported, and it will import this package.
+	// The runner's own are unexported, and it and the worktree store are to
+	// import this package.
 	src := ""
-	for _, n := range []string{"wall.go", "profile.go"} {
-		b, err := os.ReadFile(filepath.Join("..", "runner", n))
+	for _, n := range []string{"runner/wall.go", "runner/profile.go", "ahoy/worktree/worktree.go"} {
+		b, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(n)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,6 +125,9 @@ func TestTheNamesHereAreTheirOwnersNames(t *testing.T) {
 	if got := find(`stageHomesLeaf\s*= "([^"]+)"`); got != stageHomes {
 		t.Errorf("the stage homes lie in %q, not %q", got, stageHomes)
 	}
+	if got := find(`var StoreRel = abcdhome\.Rel\("([^"]+)"\)`); got != worktrees {
+		t.Errorf("the worktrees lie in %q, not %q", got, worktrees)
+	}
 	if got := find(`profilesLeaf\s*= "([^"]+)"`); got != profiles {
 		t.Errorf("the profiles lie in %q, not %q", got, profiles)
 	}
@@ -136,5 +141,31 @@ func TestTheNamesHereAreTheirOwnersNames(t *testing.T) {
 	}
 	if !slices.Equal(held, profileHeld) {
 		t.Errorf("a launch loads %q from its profile, and %q are refused for writes", held, profileHeld)
+	}
+}
+
+// TestTheWallProofsDirectoryIsTheRunnersOwn: the repository the tests derive a
+// wall proof in is made as the runner makes it.
+func TestTheWallProofsDirectoryIsTheRunnersOwn(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "runner", "wall.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`base, err := wallProofRepository(dir)`,
+		`gitutil.Run(dir, "init", "-q", "--template=", "--object-format=sha1")`,
+		`claudeDir := filepath.Join(dir, ".claude")`,
+	} {
+		if !strings.Contains(string(src), line) {
+			t.Errorf("the runner no longer holds %q, so yard.proof lays out another directory", line)
+		}
+	}
+}
+
+// TestTheEvidenceHoldsWhatTheMechanismWrites: what a mechanism lets every launch
+// write beside the policy has a field, so the record of a launch can name it.
+func TestTheEvidenceHoldsWhatTheMechanismWrites(t *testing.T) {
+	if f, ok := reflect.TypeFor[Evidence]().FieldByName("OwnWrites"); !ok || f.Type != reflect.TypeFor[[]string]() {
+		t.Error("Evidence has no list of the mechanism's own write paths")
 	}
 }

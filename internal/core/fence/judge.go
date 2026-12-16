@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 
@@ -82,7 +83,7 @@ func (d *deriver) walk(what, p string, absent bool) fs.FileInfo {
 		case fi.Mode()&fs.ModeSymlink != 0:
 			d.refuse(what, p, "goes through a link at "+d.show(at))
 		case fsutil.CaseFoldingFS() && !slices.Contains(d.names(what, parent), part):
-			d.refuse(what, p, "is not spelled as it is on disk, or its folders could not be listed")
+			d.refuse(what, p, "is not spelled as it is on disk: "+strconv.Quote(part)+d.written(parent, part))
 		}
 		if d.err != nil {
 			return nil
@@ -103,6 +104,42 @@ func (d *deriver) look(p string) (fs.FileInfo, error) {
 		d.looked[p] = l
 	}
 	return l.fi, l.err
+}
+
+// written says how the name that part finds in dir is spelled there.
+func (d *deriver) written(dir, part string) string {
+	for _, n := range d.listed[dir] {
+		if fsutil.PathWithin(n, part, true) {
+			return " is " + strconv.Quote(n) + " there"
+		}
+	}
+	return " is written with other characters there"
+}
+
+// absent reports that nothing is at p, a folder the launch can do without, or
+// with file that something else than a folder is. It is left out and said.
+// Anything else at p is judged as every path is.
+func (d *deriver) absent(what, p string, file bool) bool {
+	if d.err != nil || !filepath.IsAbs(p) {
+		return false
+	}
+	if fi, err := os.Stat(p); (err == nil && (fi.IsDir() || !file)) || (err != nil && !nowhere(err)) {
+		return false
+	}
+	d.leftOut = append(d.leftOut, what+" "+d.show(p)+", since no folder is there")
+	return true
+}
+
+// nowhere reports that err says nothing is at a path, which is also so where a
+// file stands in the place of a folder on the way.
+func nowhere(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// oneName reports whether the file fi describes is known to have no other name.
+func oneName(fi fs.FileInfo) bool {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && st.Nlink == 1
 }
 
 // names are the entries of dir, read once.
@@ -171,33 +208,66 @@ func (d *deriver) allow(g grant, mine bool) {
 }
 
 // keep puts a store on the denied reads, there or not, under the name it is
-// given and the one it has where a link leads. A store that cannot be resolved
-// refuses the launch, since its denial would name the wrong place.
+// given and the one it has where a link leads. A link that leads nowhere, into a
+// disk that is not there for one, is denied the same way as far as it resolves.
+// A store whose place cannot be told refuses the launch, since its denial would
+// name the wrong one.
 func (d *deriver) keep(what, p, in string) {
 	if !d.spelled(what, p) {
 		return
 	}
-	real, rest := p, ""
-	for {
-		_, err := d.look(real)
-		if err == nil {
-			if real, err = filepath.EvalSymlinks(real); err == nil {
-				break
-			}
-		}
-		// A link that leads nowhere leaves real empty.
-		if !errors.Is(err, fs.ErrNotExist) || real == "" {
-			d.refuse(what, p, "could not be resolved, so it could not be denied")
-			return
-		}
-		real, rest = filepath.Dir(real), filepath.Join(filepath.Base(real), rest)
+	real, err := d.resolve(p)
+	switch {
+	case errors.Is(err, syscall.ELOOP):
+		d.refuse(what, p, "is or lies behind a link that leads back to itself, so it could not be denied")
+		return
+	case err != nil:
+		d.refuse(what, p, "could not be resolved, so it could not be denied")
+		return
 	}
-	for _, at := range list([]string{p, filepath.Join(real, rest)}) {
+	for _, at := range list([]string{p, real}) {
 		if d.spelled(what, at) {
 			d.readDeny = append(d.readDeny, at)
 			d.kept = append(d.kept, store{what, at, in})
 		}
 	}
+}
+
+// maxLinks is more links than a system follows on one path.
+const maxLinks = 64
+
+// resolve is where p leads with each link on the way followed, and from the
+// first name that is not there the rest as it is written.
+func (d *deriver) resolve(p string) (string, error) {
+	const sep = string(filepath.Separator)
+	at, rest := sep, strings.Split(strings.TrimPrefix(p, sep), sep)
+	for links := 0; len(rest) > 0; {
+		next := filepath.Join(at, rest[0])
+		fi, err := d.look(next)
+		if err != nil && nowhere(err) {
+			return filepath.Join(at, filepath.Join(rest...)), nil
+		}
+		if err != nil {
+			return "", err
+		}
+		rest = rest[1:]
+		if fi.Mode()&fs.ModeSymlink == 0 {
+			at = next
+			continue
+		}
+		if links++; links > maxLinks {
+			return "", syscall.ELOOP
+		}
+		to, err := os.Readlink(next)
+		if err != nil {
+			return "", err
+		}
+		if filepath.IsAbs(to) {
+			at = sep
+		}
+		rest = append(strings.Split(to, sep), rest...)
+	}
+	return at, nil
 }
 
 // keepOthers denies everything below root but own, the launch's one folder
@@ -299,14 +369,14 @@ func (d *deriver) holds(outer, inner string) bool {
 	}
 	o, err := d.look(outer)
 	if err != nil {
-		return !errors.Is(err, fs.ErrNotExist)
+		return !nowhere(err)
 	}
 	for at := inner; ; at = filepath.Dir(at) {
 		i, err := d.look(at)
 		switch {
 		case err == nil && os.SameFile(o, i):
 			return true
-		case err != nil && !errors.Is(err, fs.ErrNotExist):
+		case err != nil && !nowhere(err):
 			return true
 		case at == filepath.Dir(at):
 			return false

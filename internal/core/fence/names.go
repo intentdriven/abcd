@@ -35,7 +35,15 @@ var homeReads = []string{"rules.json", "trusted-roots"}
 var homeStores = []string{
 	".ssh", ".gnupg", ".aws", ".config/gh", ".netrc", ".git-credentials", ".docker/config.json",
 	".local/share/opencode/auth.json",
+	// A harness's own sign-in and the settings that can hold a key. ~/.claude
+	// whole is none, since a harness can be installed in it.
+	".claude/.credentials.json", ".claude.json", ".config/opencode",
 }
+
+// gitRedirects are the names in a git directory that can send git to other
+// settings or to other objects, or make it run a command. No launch may write
+// one, there or not, in any git directory it may write a part of.
+var gitRedirects = []string{"commondir", "gitdir", "config", "config.worktree", "hooks", "info", "modules", "objects/info"}
 
 // keychains is the login keychain's folder below the home of a Mac.
 const keychains = "Library/Keychains"
@@ -45,6 +53,8 @@ const keychains = "Library/Keychains"
 var tooWide = []string{
 	"/Users", "/home", "/Volumes", "/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/Library", "/dev",
 	"/usr/local/var", "/opt/homebrew/var",
+	// The disk's own root, under which every other folder has a second name.
+	"/System/Volumes",
 }
 
 // systemKeychains is the Mac's own keychain folder, which no path may lie in.
@@ -53,23 +63,32 @@ const systemKeychains = "/Library/Keychains"
 // systemReads are the system's own folders a launch may read on m, by name and
 // never the folder around them: /Library holds the system's keychain, a var
 // folder the data of services the person runs, and /dev the other terminals
-// (dcn-2612160516266552). A system without a list of its own has none.
+// (dcn-2612160516266552). Of the folders that hold settings and state beside
+// what tools open, the files themselves are named (dcn-2612161108289509). A
+// system without a list of its own has none.
 func systemReads(m machine) []string {
 	if m.os != "darwin" {
 		return nil
 	}
 	list := []string{
 		"/usr/bin", "/usr/sbin", "/usr/lib", "/usr/libexec", "/usr/share", "/bin", "/sbin", "/System", "/Library/Developer",
-		// git reads its settings through the link /etc, and Go its certificates.
-		"/private/etc", "/etc", "/etc/ssl/cert.pem", "/private/var/db", "/private/var/select",
+		"/private/var/select", "/private/var/db/timezone", "/private/var/db/xcode_select_link",
 		"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/fd", "/dev/stdin", "/dev/stdout", "/dev/stderr",
+		// Links, through which git finds its settings and every program the time.
+		"/etc", "/var",
 	}
+	add := func(dir string, names ...string) {
+		for _, n := range names {
+			list = append(list, dir+"/"+n)
+		}
+	}
+	add("/private/etc", "gitconfig", "gitattributes", "ssl/cert.pem", "ssl/openssl.cnf", "localtime", "hosts", "resolv.conf", "services", "protocols",
+		"profile", "bashrc", "zshenv", "zprofile", "zshrc", "paths", "paths.d")
 	prefix := "/opt/homebrew"
 	if m.arch == "amd64" {
 		prefix = "/usr/local"
 	}
-	for _, leaf := range []string{"bin", "Cellar", "opt", "lib", "share", "etc"} {
-		list = append(list, prefix+"/"+leaf)
-	}
+	add(prefix, "bin", "Cellar", "opt", "lib", "share",
+		"etc/gitconfig", "etc/gitattributes", "etc/openssl@3/openssl.cnf", "etc/openssl@3/cert.pem", "etc/ca-certificates/cert.pem")
 	return list
 }

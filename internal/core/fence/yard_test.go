@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 const rootSHA = "0123456789012345678901234567890123456789"
@@ -131,6 +132,22 @@ func (y *yard) alone(k Kind) Launch {
 	return y.programs(Launch{Kind: k, Folder: y.check, Dir: dir, BriefDir: dir, ReceiptDir: dir})
 }
 
+// proof is a wall proof in a directory laid out as the runner's ProveWall lays
+// it out (TestTheWallProofsDirectoryIsTheRunnersOwn).
+func (y *yard) proof() Launch {
+	y.t.Helper()
+	l := y.alone(WallProof)
+	l.Dir = y.dir(filepath.Dir(y.home), "proof")
+	l.BriefDir, l.ReceiptDir = l.Dir, l.Dir
+	if _, err := gitutil.Run(l.Dir, "init", "-q", "--template=", "--object-format=sha1"); err != nil {
+		y.t.Fatal(err)
+	}
+	for _, n := range []string{"settings.json", "settings.local.json"} {
+		y.file("{}", l.Dir, ".claude", n)
+	}
+	return l
+}
+
 func (y *yard) interview() Launch {
 	turn := filepath.Join(y.check, "turn")
 	return y.programs(Launch{Kind: Interview, Folder: y.check, Dir: y.main, Checkout: y.main, MainCheckout: y.main,
@@ -148,7 +165,7 @@ func (y *yard) bringBack() Launch {
 
 // every is one launch of each kind.
 func (y *yard) every() []Launch {
-	return []Launch{y.lane(), y.alone(Judge), y.interview(), y.alone(WallProof), y.alone(LimitProbe), y.login(), y.bringBack()}
+	return []Launch{y.lane(), y.alone(Judge), y.interview(), y.proof(), y.alone(LimitProbe), y.login(), y.bringBack()}
 }
 
 func (y *yard) derive(l Launch) Policy {
@@ -202,8 +219,14 @@ func same(t *testing.T, what string, got, want []string) {
 	}
 }
 
+// systemLinks are the entries that are links: each lets a program follow it,
+// and stands for nothing it leads to.
+var systemLinks = []string{"/etc", "/var"}
+
 func covers(list []string, p string) bool {
-	return slices.ContainsFunc(list, func(e string) bool { return p == e || strings.HasPrefix(p, strings.TrimSuffix(e, "/")+"/") })
+	return slices.ContainsFunc(list, func(e string) bool {
+		return p == e || (!slices.Contains(systemLinks, e) && strings.HasPrefix(p, strings.TrimSuffix(e, "/")+"/"))
+	})
 }
 
 // writes and reads are what a fence that keeps the policy would let through.

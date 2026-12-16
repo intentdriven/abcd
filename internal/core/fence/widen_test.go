@@ -50,6 +50,9 @@ func TestEveryPathIsJudged(t *testing.T) {
 			around := direct + "-around"
 			y.link(good, direct)
 			y.link(filepath.Clean(parent), around)
+			// A launch can do without these two, so one that is not there is named
+			// and not given (TestTheHooksFolder, TestAModuleCacheThatIsNotThere).
+			optional := name == "HooksDir" || name == "Go.ModCache"
 			for why, bad := range map[string]string{
 				"a link to it":             direct,
 				"a link above it":          filepath.Join(around, leaf),
@@ -71,6 +74,9 @@ func TestEveryPathIsJudged(t *testing.T) {
 				"a NUL":                    good + "\x00",
 				"nothing there":            good + "-absent",
 			} {
+				if optional && (why == "nothing there" || why == "a way up") {
+					continue
+				}
 				l := all[i]
 				l.Harness = slices.Clone(l.Harness)
 				*paths(&l)[name] = bad
@@ -132,8 +138,8 @@ func TestNoStoreIsGivenNorAFolderAroundOne(t *testing.T) {
 		}
 		for name, do := range set {
 			for _, p := range at {
-				if name == "HooksDir" && !covers([]string{y.main}, p) {
-					continue // outside the repository it is named and not given (TestTheHooksFolder)
+				if fi, err := os.Stat(p); name == "HooksDir" && (!covers([]string{y.main}, p) || err != nil || !fi.IsDir()) {
+					continue // it is named and not given (TestTheHooksFolder)
 				}
 				l := base
 				do(&l, p)
@@ -143,7 +149,7 @@ func TestNoStoreIsGivenNorAFolderAroundOne(t *testing.T) {
 			}
 		}
 	}
-	for _, p := range []string{"/Library/Keychains", "/Library", "/Users", "/Volumes", "/private/tmp", "/dev", "/"} {
+	for _, p := range []string{"/Library/Keychains", "/Library", "/Users", "/Volumes", "/private/tmp", "/dev", "/", "/System/Volumes", "/System"} {
 		l := y.lane()
 		l.Harness = []string{p}
 		if _, err := deriveOn(mac, l); err == nil {
@@ -187,24 +193,82 @@ func TestAStoreBehindALinkIsDeniedWhereItLies(t *testing.T) {
 	y.refuse(l)
 }
 
+// TestAStoreBehindALinkThatLeadsNowhere, as into a disk that is not there, is
+// denied by its own name and by its target as far as that resolves, and the
+// launch goes on: the store cannot be read while nothing is there, and is
+// refused under both names when something is.
+func TestAStoreBehindALinkThatLeadsNowhere(t *testing.T) {
+	y := newYard(t)
+	real := y.dir(y.home, "disks/real")
+	y.link(real, y.home, "disks/mine")
+	y.link(filepath.Join(y.home, "disks/mine/gone/gnupg"), y.home, ".gnupg")
+	y.link("../elsewhere/aws", y.home, "dots/aws")
+	y.link("dots/aws", y.home, ".aws")
+	y.file("", y.home, "plain")
+	y.link(filepath.Join(y.home, "plain/netrc"), y.home, ".netrc")
+	y.file("", y.home, ".docker")
+	for _, l := range y.every() {
+		p := y.derive(l)
+		for _, at := range y.below(y.home, ".gnupg", "disks/real/gone/gnupg", ".aws", "elsewhere/aws", ".netrc", "plain/netrc", ".docker/config.json") {
+			if !slices.Contains(p.ReadDeny, at) {
+				t.Errorf("%s: %s is not refused by name: %q", l.Kind, at, p.ReadDeny)
+			}
+		}
+	}
+	l := y.lane()
+	l.Harness = []string{real}
+	y.refuse(l, "credential store")
+
+	// A target no fence could be given refuses as a store named so does.
+	y.remove(filepath.Join(y.home, ".netrc"))
+	y.link(filepath.Join(y.home, "it's/netrc"), y.home, ".netrc")
+	y.refuse(y.lane(), "quote")
+}
+
+// TestAHarnessBesideAStoreIsGiven: a harness that installs itself in ~/.claude
+// is given by its own folder, and the folder that holds its sign-in is not.
+func TestAHarnessBesideAStoreIsGiven(t *testing.T) {
+	y := newYard(t)
+	l := y.lane()
+	l.Harness = []string{y.dir(y.home, ".claude/local")}
+	if p := y.derive(l); !reads(p, filepath.Join(y.home, ".claude/local/claude")) || reads(p, filepath.Join(y.home, ".claude/.credentials.json")) {
+		t.Errorf("a harness in ~/.claude: %q", p.Read)
+	}
+	l.Harness = []string{filepath.Join(y.home, ".claude")}
+	y.refuse(l, ".credentials.json")
+}
+
 // TestAStoreThatCannotBeJudgedRefusesTheLaunch: a denial is never left out
 // without a word.
 func TestAStoreThatCannotBeJudgedRefusesTheLaunch(t *testing.T) {
 	for why, make := range map[string]func(*yard){
-		"a link to nothing": func(y *yard) { y.link(filepath.Join(y.home, "gone"), y.home, ".netrc") },
-		"a link to itself":  func(y *yard) { y.link(filepath.Join(y.home, ".netrc"), y.home, ".netrc") },
-		"a file where a folder belongs": func(y *yard) {
-			y.file("", y.home, ".docker")
+		"a link to itself": func(y *yard) { y.link(filepath.Join(y.home, ".netrc"), y.home, ".netrc") },
+		"two links in a ring": func(y *yard) {
+			y.link(filepath.Join(y.home, "b"), y.home, ".gnupg")
+			y.link(filepath.Join(y.home, ".gnupg"), y.home, "b")
 		},
 	} {
 		t.Run(why, func(t *testing.T) {
 			y := newYard(t)
 			make(y)
 			for _, l := range y.every() {
-				y.refuse(l)
+				y.refuse(l, "leads back to itself")
 			}
 		})
 	}
+	t.Run("a link into a folder that cannot be looked in", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root looks in every folder")
+		}
+		y := newYard(t)
+		shut := y.dir(y.home, "shut")
+		y.link(filepath.Join(shut, "in/ssh"), y.home, ".ssh")
+		if err := os.Chmod(shut, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(shut, 0o700) })
+		y.refuse(y.lane(), ".ssh")
+	})
 	t.Run("a folder that cannot be listed", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root lists every folder")
@@ -270,8 +334,12 @@ func TestAnotherSpellingOnAVolumeThatFoldsCase(t *testing.T) {
 	if !fsutil.CaseFoldingFS() {
 		return
 	}
-	// A composed and a decomposed letter are one name there.
+	// The refusal names the part that differs and how it is written on disk.
 	l := y.lane()
+	l.Go.Root = filepath.Join(y.home, "SDK/go")
+	y.refuse(l, `"SDK"`, `"sdk"`)
+	// A composed and a decomposed letter are one name there.
+	l = y.lane()
 	y.dir(y.home, "café")
 	l.Go.Root = filepath.Join(y.home, "café")
 	y.refuse(l)
@@ -328,18 +396,15 @@ func TestAFolderOfAnotherShapeIsRefused(t *testing.T) {
 // that reason and not for what else is wrong with them.
 func TestTheRepositoryItselfIsNoWorktree(t *testing.T) {
 	y := newYard(t)
-	alone := func(dir string) Launch {
-		l := y.lane()
-		l.Dir, l.GitDir = dir, ""
-		return l
-	}
-	y.refuses("the main checkout", alone(y.main), "is the checkout")
-	inside := y.dir(y.main, ".git/modules/x")
-	y.dir(inside, ".git")
-	y.refuses("a repository in the main git directory", alone(inside), "the main checkout's git directory")
+	l := y.lane()
+	l.Dir = y.main
+	y.refuses("the main checkout", l, "git directory in it")
+	l.Dir = y.dir(y.main, ".git/modules/x")
+	y.file("gitdir: "+filepath.Join(y.gitDir, "worktrees/run-1-lane-1"), l.Dir, ".git")
+	y.refuses("a worktree in the main git directory", l, "the main checkout's git directory")
 
 	y.dir(y.gitDir, "worktrees/run-1-lane-2")
-	l := y.lane()
+	l = y.lane()
 	l.Dir, l.Checkout, l.BriefDir, l.ReceiptDir = y.other, y.other, "", ""
 	y.refuses("the run's checkout, a linked worktree", l, "is the checkout")
 }
@@ -461,6 +526,12 @@ func TestDeclaredPathsStayRecords(t *testing.T) {
 		l.Declared = []string{d}
 		y.refuses(d, l)
 	}
+	l := y.interview()
+	if err := os.Link(filepath.Join(y.abcd, "config.json"), filepath.Join(y.main, ".abcd/development/twin.md")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	l.Declared = []string{".abcd/development/twin.md"}
+	y.refuse(l, "more than one name")
 }
 
 // TestNoProgramLiesWhereTheLaunchMayWrite, or an agent could change what runs
@@ -539,4 +610,38 @@ func TestTheHooksFolder(t *testing.T) {
 	if p := y.derive(l); len(p.LeftOut) != 0 {
 		t.Errorf("the worktree's own hooks folder is left out: %q", p.LeftOut)
 	}
+	// A path git reads as no hooks: switched off, not installed yet, or a link
+	// to nothing.
+	y.link(filepath.Join(y.main, "gone"), y.main, "dangling")
+	l.HooksDir = ""
+	none := y.derive(l).Read
+	for _, at := range []string{os.DevNull, filepath.Join(y.tree, ".husky/_"), filepath.Join(y.main, "absent"), filepath.Join(y.main, "dangling"), y.file("", y.main, "plain")} {
+		l.HooksDir = at
+		p := y.derive(l)
+		if !slices.Equal(p.Read, none) || len(p.LeftOut) != 1 || !strings.Contains(p.LeftOut[0], "hooks folder") {
+			t.Errorf("%s: read %q, left out %q", at, p.Read, p.LeftOut)
+		}
+	}
+	// One that is there is still refused through a link, and where no path can
+	// be told from the words.
+	l.HooksDir = y.link(filepath.Join(y.main, ".githooks"), y.main, "hooklink")
+	y.refuse(l, "link")
+	l.HooksDir = ".githooks"
+	y.refuse(l, "absolute")
+}
+
+// TestAModuleCacheThatIsNotThere, as before a person's first build, is named and
+// not given. A toolchain that is not there refuses.
+func TestAModuleCacheThatIsNotThere(t *testing.T) {
+	y := newYard(t)
+	l := y.lane()
+	l.Go.ModCache = filepath.Join(y.home, "go/pkg/absent")
+	if p := y.derive(l); slices.Contains(p.Read, l.Go.ModCache) || len(p.LeftOut) != 1 || !strings.Contains(p.LeftOut[0], "module cache") {
+		t.Errorf("read %q, left out %q", p.Read, p.LeftOut)
+	}
+	l.Go.ModCache = y.file("", y.home, "go/pkg/file")
+	y.refuse(l, "is not a folder")
+	l = y.lane()
+	l.Go.Root = filepath.Join(y.home, "sdk/absent")
+	y.refuse(l, "toolchain")
 }
