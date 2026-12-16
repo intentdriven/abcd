@@ -145,7 +145,7 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 // heldSafe is the report with every name and reason it took from the
 // transcripts and their folder made terminal-safe, for the plain report and
 // --json alike. Each id already comes in its printed form
-// (heldcall.PrintedID), the form --skip matches, and is left as it is.
+// (clipped to heldcall.IDMax and made terminal-safe), the form --skip matches, and is left as it is.
 func heldSafe(r heldcall.Report) heldcall.Report {
 	line := termsafe.SanitizeLine
 	for i := range r.Holds {

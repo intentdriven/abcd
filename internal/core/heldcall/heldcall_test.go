@@ -500,7 +500,7 @@ func TestHeldSkipMatchesThePrintedID(t *testing.T) {
 		t.Fatalf("holds %+v", r.Holds)
 	}
 	printed := r.Holds[0].ToolUseID
-	if printed != PrintedID(raw) || len(printed) > IDMax || strings.Contains(printed, "‮") {
+	if printed != printedID(raw) || len(printed) > IDMax || strings.Contains(printed, "‮") {
 		t.Fatalf("the hold's id %q is not the printed form", printed)
 	}
 	r, err := Scan(Options{SessionDir: dir, Now: now, After: DefaultAfter, Skip: []string{printed}})

@@ -115,7 +115,7 @@ type Hold struct {
 	// Tool is the host's tool the call is to: Bash, Edit, Write or
 	// NotebookEdit.
 	Tool string `json:"tool"`
-	// ToolUseID is the call's id in its printed form (PrintedID), the form
+	// ToolUseID is the call's id in its printed form (printedID), the form
 	// Options.Skip matches.
 	ToolUseID string `json:"tool_use_id"`
 	// Started is when the call began, in UTC: its own line's time, or the
@@ -236,7 +236,7 @@ func Scan(o Options) (Report, error) {
 			if age < o.After {
 				continue
 			}
-			id := PrintedID(c.id)
+			id := printedID(c.id)
 			if slices.Contains(o.Skip, id) || slices.Contains(o.Skip, c.id) {
 				r.HoldsSkipped++
 				continue
@@ -538,22 +538,22 @@ func tracked(tool string, input json.RawMessage) (string, bool) {
 // IDMax bounds a tool_use id as a hold carries it, in bytes.
 const IDMax = 128
 
-// PrintedID is a tool_use id as a hold carries it, printed and written to
+// printedID is a tool_use id as a hold carries it, printed and written to
 // --json alike: clipped to IDMax bytes and made terminal-safe. Skip matches
 // this form, so an id read off a report always skips its call.
-func PrintedID(id string) string {
-	clipped, _ := Clip(id, IDMax)
+func printedID(id string) string {
+	clipped, _ := clipTo(id, IDMax)
 	return termsafe.SanitizeLine(clipped)
 }
 
 // clip bounds s to CommandMax bytes of valid text.
 func clip(s string) (string, bool) {
-	return Clip(s, CommandMax)
+	return clipTo(s, CommandMax)
 }
 
-// Clip bounds s to at most n bytes, cut back to the start of a rune, and says
-// whether it cut.
-func Clip(s string, n int) (string, bool) {
+// clipTo bounds s to at most n bytes, cut back to the start of a rune, and
+// says whether it cut.
+func clipTo(s string, n int) (string, bool) {
 	if len(s) <= n {
 		return s, false
 	}
