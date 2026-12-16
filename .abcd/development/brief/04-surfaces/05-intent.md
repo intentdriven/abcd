@@ -621,17 +621,9 @@ Role 1 records per-criterion verdicts; **itd-50 adds the POLICY that decides wha
 
 **The `UNACHIEVABLE` replan surface (no rollback).** A terminal `UNACHIEVABLE` writes a `why-unachievable` explanation + a **replan invitation** block (naming both the product thinker and the facilitator) into the intent's `## Audit Notes`. The intent **stays in `shipped/`** — its `spec_id` / `kind` / directory + delivered artifacts are byte-untouched (a `drafts/` move would break the lifecycle invariant + spc-48 (predecessor store) lint and read as a partial un-ship). The invitation seeds the grill step; no machine authors a replan, nothing is auto-rolled-back.
 
-**Gated manual verification + verification receipt (R5).** The manual-verification invitation renders **only** when the machine rollup is acceptance-eligible (all `MET`, or `MET_WITH_CONCERNS` with no `NOT_MET`) — if any criterion is not `MET`/concerns, the loop or replan invitation runs first; the product thinker is never asked to hand-test something the audit already knows is broken. The sign-off is recorded as a **verification receipt distinct from the machine verdict of record** — a separate JSON artifact under `.abcd/.work.local/logs/audit/verify-<ts>/receipt.json`, never merged into `## Audit Notes`:
+**Gated manual verification, recorded as a grounds entry (R5).** The manual-verification invitation renders **only** when the machine rollup is acceptance-eligible (all `MET`, or `MET_WITH_CONCERNS` with no `NOT_MET`) — if any criterion is not `MET`/concerns, the loop or replan invitation runs first; the product thinker is never asked to hand-test something the audit already knows is broken. The sign-off is recorded as a **grounds entry on the intent, in the product thinker's words**, not as a separate receipt (itd-50 decision 4, carried by the draft itd-2612090409554137 since dcn-2612090409472166): the product thinker either confirms the intention is delivered, or rejects the criteria themselves because every criterion passes but the *why* is not delivered. The machine verdict of record stays in `## Audit Notes`, and the grounds entry stands beside it in the record's append-only grounds.
 
-```json
-{ "intent_id": "itd-N", "machine_rollup": "MET", "state": "offered",
-  "justification": "...optional...", "recorded_by_role": "product thinker",
-  "ts": "20260614T…Z" }
-```
-
-Receipt **states**: `offered` (the gate opened — the drainer stamps this on a `MET` loop outcome), `accepted` (the product thinker confirms the intention is delivered), `rejected_wrong_criteria` (every criterion passes but the *why* is not delivered).
-
-**`rejected_wrong_criteria` → replan, NOT a synthetic `NOT_MET`.** When the machine says `MET` but the product thinker judges the criteria themselves were wrong, the defect is the *criteria*, not the code — so the rejection routes to the **same replan surface** as `UNACHIEVABLE` (one writer, two entry points), carrying the rejection justification into the seeded grill. It does **not** write a `NOT_MET` (which would re-loop the implementation against criteria that already pass) and does **not** move the intent.
+**A rejection of the criteria → replan, NOT a synthetic `NOT_MET`.** When the machine says `MET` but the product thinker judges the criteria themselves were wrong, the defect is the *criteria*, not the code — so the rejection routes to the **same replan surface** as `UNACHIEVABLE` (one writer, two entry points), carrying the rejection justification into the seeded grill. It does **not** write a `NOT_MET` (which would re-loop the implementation against criteria that already pass) and does **not** move the intent.
 
 ### Role 2 — cross-document fidelity → the consistency pass
 
