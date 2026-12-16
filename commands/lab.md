@@ -347,6 +347,9 @@ at a spending cap, its provider down, or its harness refusing the read of its
 brief or the write of its receipt that abcd asked for, and ending the session
 there). It is never scored
 and is not launched again, and what it had spent still counts against the cap.
+Where its model had begun, its cell is drawn unranked until that copy is made
+again (see the report). The cap counts what each harness reports of its spend,
+so set a spending limit on the run's key at the provider as well.
 A copy that reached its time limit, changed nothing, or ended on any other
 refusal, every refused shell call among them, is its cell's failure.
 `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
@@ -393,15 +396,20 @@ Anthropic's own, `https://api.anthropic.com/v1`: the claude runner hands its CLI
 the model's name and that block's key, stored with
 `abcd ahoy credential <name>`, and the CLI sends both there, so a block at
 another address is not started. Where the store holds no key for a cell's
-route, the cell is given your shell's own value of the one variable that key
-would arrive in (`ANTHROPIC_API_KEY` for claude, `<PROVIDER>_API_KEY` for
-opencode) and nothing else of your shell's keys; a block that names no key is
-given it only under a vendor's own variable (`ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `OPENROUTER_API_KEY`) at that vendor's own address. A claude
-cell with neither is refused, and so is one while your claude settings, or your
+route, the cell is given nothing of your shell's but a vendor's own key
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`) at that vendor's
+own address. A block that names a key the store lacks, while your shell holds
+`<PROVIDER>_API_KEY`, is refused: store that key with
+`abcd ahoy credential <name>`, or point the store at the variable with
+`abcd ahoy credential <name> --home external --env <VARIABLE>`. A claude
+cell with no key is refused, and so is one while your claude settings, or your
 organisation's, name a key, a token, a key helper or another address, since
 claude takes those over the cell's: the refusal names the file and the setting,
-to take out for the run. An opencode cell handed a key is refused on a block
+to take out for the run. An organisation's are read in its settings files, in a
+macOS device profile and in the copy claude keeps of what your organisation's
+server last sent; what that server sends as the cell starts is not checked. An
+opencode cell handed a key is refused where any configuration opencode reads
+sets something on the block abcd did not write, naming the setting, on a block
 named `gitlab`, `google-vertex` or `google-vertex-anthropic`, which opencode
 signs in to by itself, and on one you are signed in to in opencode
 (`opencode auth logout` signs out). Each such refusal comes before a copy is
@@ -554,7 +562,12 @@ at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
 difference it could have detected, in its `note`; `limitations` names the copies
 that did not run by their repeats under each reason, and what they had spent is
-in `costs` but not in `per_pass`. A run recorded before abcd told these copies
+in `costs` but not in `per_pass`. `cut_short` lists the ones whose model had
+begun, by `task`, `cell`, `repeats` and `reason`: such a cell is not ranked on
+that task until its copy is made again (by `lab matrix rerun`, or a new
+experiment), so its comparisons are not `ranked`, a writing model's rating is
+`unranked`, and its rates stand over the copies that count. Say which copies
+and why when you show it. A run recorded before abcd told these copies
 apart reads as it was scored: its records do not say whose failure one was, so
 such a copy stays a failure there, and only a new run tells it apart. A
 comparison resting on host-reported
