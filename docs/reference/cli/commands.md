@@ -1930,7 +1930,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 ### `abcd drain`
 
-Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a returned issue's hand-back line; refuses without the rule's record.
+Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record.
 
 **Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 

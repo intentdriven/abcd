@@ -1,6 +1,6 @@
 ---
 name: drain
-description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a returned issue's hand-back line; refuses without the rule's record."
+description: "Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record."
 argument-hint: "[--dry-run] [--list | --show <kind>] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>]"
 block: agents
 user-invocable: false
