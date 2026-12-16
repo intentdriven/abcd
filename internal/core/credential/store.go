@@ -119,17 +119,36 @@ func (e notSetError) Error() string {
 func (notSetError) Is(target error) bool { return target == ErrNotSet }
 
 func (s store) Resolve(name string) (string, error) {
+	v, _, err := ResolveIn(s.home, name)
+	return v, err
+}
+
+// ResolveIn is Store(home).Resolve, and beside the value the environment
+// variable name's external home points at, "" where it lives anywhere else: a
+// caller that hands the credential to a program hands it under the variable the
+// person keeps it in. The variable is named where it is not set too, beside
+// ErrNotSet, and is from the one read of the index the value came by.
+func ResolveIn(home, name string) (value, env string, err error) {
 	if !nameRe.MatchString(name) {
-		return "", errors.New("credential: the name is not a plain credential name")
+		return "", "", errors.New("credential: the name is not a plain credential name")
 	}
-	if s.home == "" {
-		return "", notSetError{name: name}
+	if home == "" {
+		return "", "", notSetError{name: name}
 	}
-	idx, err := readIndex(s.home)
+	idx, err := readIndex(home)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	v, err := Machine(s.home).Resolve(name)
+	value, err = resolveIndexed(home, name, idx)
+	if err == nil || errors.Is(err, ErrNotSet) {
+		env = idx[name].Env
+	}
+	return value, env, err
+}
+
+// resolveIndexed is name's value in the home idx, the index, gives it.
+func resolveIndexed(home, name string, idx map[string]indexEntry) (string, error) {
+	v, err := Machine(home).Resolve(name)
 	e, indexed := idx[name]
 	switch {
 	case err != nil && !errors.Is(err, ErrNotSet):
@@ -146,7 +165,7 @@ func (s store) Resolve(name string) (string, error) {
 		// dotfiles-in-HOME checkout, keeps a value it already holds. Set's
 		// write refusal below is a different rule and stays whole: a value
 		// written into any working tree is one commit from leaving it.
-		if tree := gitutil.HomeInsideWorkingTree(s.home); tree != "" {
+		if tree := gitutil.HomeInsideWorkingTree(home); tree != "" {
 			return "", errors.New("credential: HOME lies inside a git working tree and is not this account's home, so " +
 				name + " is not read from " + abcdhome.Display() + "; run abcd with your own HOME")
 		}
@@ -159,7 +178,7 @@ func (s store) Resolve(name string) (string, error) {
 	case HomeKeychain:
 		return keychainLookup(name)
 	case HomeExternal:
-		return resolvePointer(s.home, name, e.Pointer)
+		return resolvePointer(home, name, e.Pointer)
 	}
 	return "", fmt.Errorf("credential: %s names an unknown home for %s, so it is not read", IndexPath, name)
 }
@@ -187,21 +206,6 @@ func Where(home, name string) (string, error) {
 		return "", err
 	}
 	return "", nil
-}
-
-// EnvPointer is the environment variable name's external home points at, ""
-// when name lives anywhere else or nowhere. It reads the index and never a
-// value: a caller that hands the credential to a program hands it under the
-// variable the person keeps it in.
-func EnvPointer(home, name string) (string, error) {
-	if home == "" {
-		return "", nil
-	}
-	idx, err := readIndex(home)
-	if err != nil {
-		return "", err
-	}
-	return idx[name].Env, nil
 }
 
 // Set stores a credential under name in the chosen home: the one write every

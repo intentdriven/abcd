@@ -198,6 +198,10 @@ type copyLauncher struct {
 	// cannot run here as its run recorded it. It is called once for each cell
 	// before anything is launched, and once for each copy.
 	configure func(pin CellPin) (cellDispatch, error)
+	// ready asks what pin's dispatch would refuse as the run's error (its key,
+	// and the person's settings: runner.Config.CellReady), before any copy is
+	// claimed; nil asks nothing.
+	ready func(ctx context.Context, pin CellPin) error
 	// server is a local cell's server as the person's machine layer names
 	// it, nil where it names none; nil starts none for any cell.
 	server func(pin CellPin) (*serverSpec, error)
@@ -223,7 +227,24 @@ func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *
 	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, server: personsServer(repoRoot, home),
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
-		return personsCells(repoRoot, d)
+		cell := personsCells(repoRoot, d)
+		l.ready = func(ctx context.Context, pin CellPin) error {
+			cfg, err := cell(pin)
+			if err != nil {
+				return err
+			}
+			if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot); err != nil {
+				return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
+			}
+			return nil
+		}
+		return func(pin CellPin) (cellDispatch, error) {
+			cfg, err := cell(pin)
+			if err != nil {
+				return nil, err
+			}
+			return dispatchOn(cfg), nil
+		}
 	})
 }
 
@@ -239,12 +260,20 @@ func outageWait(ctx context.Context, n int) error {
 	}
 }
 
-// personsCells is a cell's dispatch on this machine, as the person's own
+// askReady asks ready of pin, where the launcher has one.
+func (l *copyLauncher) askReady(ctx context.Context, pin CellPin) error {
+	if l.ready == nil {
+		return nil
+	}
+	return l.ready(ctx, pin)
+}
+
+// personsCells is a cell's runner configuration on this machine, as the person's own
 // layers configure it: the cell's route is resolved again and held to the
 // source and pin the run recorded, then placed as the implementer's route for
 // this launch alone.
-func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, error) {
-	return func(pin CellPin) (cellDispatch, error) {
+func personsCells(repoRoot string, d Declaration) func(CellPin) (*runner.Config, error) {
+	return func(pin CellPin) (*runner.Config, error) {
 		roots, _ := layered.RootsFor(repoRoot)
 		var dc *roleCell
 		for _, c := range d.cells() {
@@ -289,7 +318,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 		if err := cfg.OverrideCell([]oracle.FlagRoute{fr}); err != nil {
 			return nil, err
 		}
-		return dispatchOn(cfg), nil
+		return cfg, nil
 	}
 }
 
@@ -620,12 +649,25 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if _, err := l.configure(p.pin); err != nil {
 			return LaunchResult{}, err
 		}
+		if err := l.askReady(ctx, p.pin); err != nil {
+			return LaunchResult{}, err
+		}
 		spec, err := l.serverFor(p.pin)
 		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
 		specs[p.pin.Cell] = spec
 		checked[p.pin.Cell] = true
+	}
+	// A whole run's judges are asked once its copies are made, so a judge that
+	// cannot run is refused before any is: the copies would be paid for and
+	// left unjudged.
+	for _, pin := range rec.Cells {
+		if only == nil && pin.Role != RoleBuilder && pin.Source != SourceHost {
+			if err := l.askReady(ctx, pin); err != nil {
+				return LaunchResult{}, err
+			}
+		}
 	}
 	// A local cell's copies are made together, so its server is started
 	// once and stopped once, not once for each copy.

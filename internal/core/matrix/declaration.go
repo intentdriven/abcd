@@ -478,7 +478,8 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	}
 	takes := fmt.Sprintf("a judge cell on the %s runner takes a model with no provider or local pin, named in its route, since the runner "+
 		"holds neither and a matrix cell on OpenRouter or a local model must hold one; name, unpinned under another provider your "+
-		"configuration lists, a model the %s CLI serves under its own login, which is handed the model's name alone", fr.Runner, fr.Runner)
+		"configuration lists, a model the %s CLI serves, that provider's base_url being https://api.anthropic.com/v1 and its key stored with "+
+		"`abcd ahoy credential <name>`", fr.Runner, fr.Runner)
 	// A route naming no model would take the runner's own from the
 	// machine's layer, which can be pinned and can change before the run.
 	if fr.Model == "" {

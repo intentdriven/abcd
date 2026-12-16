@@ -14,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
 // The build loop's trial mode (itd-2610161733316518 decision 4,
@@ -125,7 +126,9 @@ func asTrial(t *testing.T, root, id string) {
 
 // newCellEnv is newDriveEnv for a cell's claude. A cell's harness is started
 // with a named list and its route's key alone, so the fake's own two variables
-// do not reach it: the script in its place on PATH sets them itself.
+// do not reach it: the script in its place on PATH sets them itself. The key
+// is one the shell holds, without which no claude cell is started, and the home
+// one with no settings of whoever runs the tests.
 func newCellEnv(t *testing.T, mode string) driveEnv {
 	t.Helper()
 	e := newDriveEnv(t, mode)
@@ -140,6 +143,8 @@ func newCellEnv(t *testing.T, mode string) driveEnv {
 	for _, name := range runner.PersonsConfigVarsForTest() {
 		t.Setenv(name, "")
 	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(995, 40))
 	return e
 }
 

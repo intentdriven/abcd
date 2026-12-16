@@ -59,8 +59,9 @@ package runner
 //
 // The route records the configuration's SHA-256 and opencode's version, asked
 // with --version under the same seal before the run. The key stays in
-// opencode's own configuration or environment and abcd never reads it, so the
-// generation readback is not made on this path and the served provider, the
+// opencode's own configuration or environment and abcd never reads it, save
+// the one it hands a model-matrix cell itself (cellkey.go); the generation
+// readback is made on this path in neither case and the served provider, the
 // attempts and the provider's own counts stay not reported. Nothing on this
 // path shows the pin reached OpenRouter either, so the record carries the pin
 // and lists it as not verified: configured, not verified on the wire.
@@ -147,11 +148,13 @@ func localBlock(model, base string) (map[string]any, error) {
 }
 
 // sealedConfig is the run's sealed configuration before its grant: the
-// OpenRouter pin's provider block, the local pin's, or none for a run with no
-// pin.
+// provider block of the key a cell is handed, with its pin (handedKey.block),
+// the OpenRouter pin's, the local pin's, or none for a run with neither.
 func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
 	c := openCodeConfig{Schema: openCodeConfigSchema, Experimental: openCodeExperimental{ContinueLoopOnDeny: true}}
 	switch {
+	case o.key != nil:
+		c.Provider = o.key.block(o.model, o.pin)
 	case o.localPin != nil:
 		p, err := localBlock(o.model, o.localBase)
 		if err != nil {

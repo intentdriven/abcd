@@ -406,6 +406,103 @@ func TestALaunchedCopysEnvironmentHoldsOnlyWhatItNeeds(t *testing.T) {
 	}
 }
 
+// refusalLab is a run with one awaiting builder copy on openrouter and a claude
+// reviewer on the provider work, as LaunchCopies reads it from the person's own
+// machine layer, whose block for work sits at base; its opencode is a stand-in
+// that says its provider's address is at, "" for the one it is told.
+func refusalLab(t *testing.T, base, at string) (r *gittest.Repo, m lab.Minted, rec RunRecord, key TrialKey, logs string) {
+	t.Helper()
+	const builder, reviewer = "builder=runner:opencode@openrouter/vendor/model", "reviewer=runner:claude@work/judge"
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
+		in.Declaration = []byte(strings.Replace(goodDeclaration, "reviewer=runner:claude@local/qwen", reviewer, 1))
+		in.Cells[1].Route = builder
+		in.Cells[1].ProviderPin = &ProviderPin{Order: []string{"provider-a"}, RequireParameters: true, DataCollection: "deny",
+			Quantizations: []string{"fp8"}, CanonicalSlug: "vendor/model-1"}
+		in.Cells[2] = CellPin{Cell: "local-rev", Role: RoleReviewer, Source: SourceProvider, Route: reviewer, Runner: "claude", Model: "work/judge", HarnessVersion: "1.2.3"}
+	})
+	key = TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	awaitRunner(t, r, home, m, rec, key, KindCode)
+	logs = t.TempDir()
+	script := fakeOpenCode(logs, string(madeReceipt), openCodeStream(t), 0)
+	launchCell(t, home, script)
+	if at != "" {
+		// The stand-in's own answer comes before the one launchCell gives it.
+		says := `case "$1 $2" in "debug config") echo '{"provider":{"openrouter":{"options":{"baseURL":"` + at + `"}}}}'; exit 0;; esac` + "\n"
+		bin, _, _ := strings.Cut(os.Getenv("PATH"), ":")
+		if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(strings.Replace(script, "#!/bin/sh\n", "#!/bin/sh\n"+says+openCodeRules, 1)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, name := range []string{"openrouter", "work"} {
+		if _, err := credential.Set(home, name, credential.Choice{Home: credential.HomeABCD, Value: testsecret.Synthetic(uint64(990+i), 40)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	machine := `{"oracle":{"api":{"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"],` +
+		`"pins":{"vendor/model":{"order":["provider-a"],"quantizations":["fp8"],"canonical_slug":"vendor/model-1"}}},` +
+		`"work":{"base_url":"` + base + `","key":"work","models":["judge"]}}},"runner":{"opencode":{},"claude":{}}}`
+	if err := os.WriteFile(abcdhome.Path(home, "config.json"), []byte(machine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return r, m, rec, key, logs
+}
+
+// TestARefusedCellSpendsNoCopy: what a cell's dispatch would refuse as the
+// run's error is asked before any copy is claimed, for the builders a launch
+// picks and for every runner judge of a run launched whole, so the copy still
+// waits for its runner and is made once the cause is put right.
+func TestARefusedCellSpendsNoCopy(t *testing.T) {
+	const anthropic, gateway = "https://api.anthropic.com/v1", "https://gateway.example.invalid/v1"
+	for _, tc := range []struct {
+		name, base, at, moved string
+		whole                 bool
+		says                  string
+	}{
+		{name: "a builder away from the person's settings", base: anthropic, moved: "XDG_CONFIG_HOME", says: "XDG_CONFIG_HOME"},
+		{name: "a builder opencode would send elsewhere", base: anthropic, at: gateway, says: "address"},
+		{name: "a builder while a variable points opencode elsewhere", base: anthropic, moved: "OPENCODE_CONFIG", says: "OPENCODE_CONFIG"},
+		{name: "a judge at another address", base: gateway, whole: true, says: "work"},
+		{name: "a judge away from the person's settings", base: anthropic, moved: "CLAUDE_CONFIG_DIR", whole: true, says: "CLAUDE_CONFIG_DIR"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, m, rec, key, logs := refusalLab(t, tc.base, tc.at)
+			home := os.Getenv("HOME")
+			if tc.moved != "" {
+				t.Setenv(tc.moved, filepath.Join(home, "elsewhere"))
+			}
+			only := &key
+			if tc.whole {
+				only = nil
+			}
+			res, err := LaunchCopies(context.Background(), r.Root(), home, m.ID, rec.RunID, only)
+			if err == nil || !strings.Contains(err.Error(), tc.says) || len(res.Copies) != 0 {
+				t.Fatalf("want the launch refused saying %q, got %v %+v", tc.says, err, res.Copies)
+			}
+			if h := handOffNow(t, r, m, rec, key); h.State != HandOffAwaitingRunner {
+				t.Fatalf("the copy was spent: %s, %s", h.State, h.Reason)
+			}
+			own := handoffDir(handoffStore(home, rec.RootSHA), rec.RunID, cloneAlias(t, home, m, rec, key))
+			if _, err := os.Lstat(filepath.Join(own, launchClaimName)); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("the copy was claimed: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(logs, "cwd")); err == nil {
+				t.Fatal("the builder's runner was started")
+			}
+			if tc.at != "" {
+				return
+			}
+			// The cause put right, the same copy is made.
+			if tc.moved != "" {
+				t.Setenv(tc.moved, "")
+			}
+			res, err = LaunchCopies(context.Background(), r.Root(), home, m.ID, rec.RunID, &key)
+			if err != nil || len(res.Copies) != 1 || res.Copies[0].State != HandOffLaunched {
+				t.Fatalf("the copy is launched once its cell can run: %v %+v", err, res.Copies)
+			}
+		})
+	}
+}
+
 // TestALaunchedRunnerThatFailsIsTheCellsFailure: a runner that exits non-zero,
 // one that answers in no structured event, and one that writes no answer at
 // its Receipt path are each the cell's failure, written as a failed trial

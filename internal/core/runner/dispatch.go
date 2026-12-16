@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -251,11 +252,18 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			return Answer{}, fmt.Errorf("runner: %s is %q, %w", where, rc.Model, err)
 		}
 	}
-	adapter := d.Config.adapter(rc)
+	adapter, start := d.Config.adapter(rc), launchStartOf(name, rc.Model, req)
+	var key *handedKey
 	if d.Cell {
+		// Asked before a copy is claimed too (CellReady); here it holds for
+		// whatever changed since.
 		var err error
-		if adapter, err = d.Config.cellAdapter(rc); err != nil {
+		if adapter, key, err = d.Config.cellAdapter(rc, filepath.Join(req.Dir, ".claude", "settings.json"),
+			filepath.Join(req.Dir, ".claude", "settings.local.json")); err != nil {
 			return Answer{}, err
+		}
+		if key != nil {
+			start.Key = key.name
 		}
 	}
 	if d.Prepare != nil {
@@ -265,10 +273,14 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 	}
 	// Every launch passes through here, and so through the one door to the
 	// ledger: a launch it cannot record is not started.
-	end, err := RecordLaunch(ctx, d.Config.Ledger(), launchStartOf(name, rc.Model, req), func(ctx context.Context) LaunchEnd {
+	end, err := RecordLaunch(ctx, d.Config.Ledger(), start, func(ctx context.Context) LaunchEnd {
 		ans, transcript, err := adapter.Run(ctx, req)
 		launchExited(ctx)
-		end := LaunchEnd{Answer: ans, Transcript: transcript, Err: err}
+		withheld := key != nil && (!key.handed || errors.Is(err, ErrNotStarted))
+		if key != nil && !withheld {
+			ans, transcript, err = key.takeOut(name, req, ans, transcript, err)
+		}
+		end := LaunchEnd{Answer: ans, Transcript: transcript, Err: err, KeyWithheld: withheld}
 		if len(transcript) > 0 {
 			if serr := d.Transcripts.Store(name, req, ans, transcript); serr != nil {
 				end.Err = fmt.Errorf("runner: the %s transcript for %s was not stored: %w", name, req.Role, serr)
