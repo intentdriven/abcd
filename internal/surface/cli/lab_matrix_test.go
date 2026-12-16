@@ -288,6 +288,25 @@ func TestAMatrixReportDrawsTheCopiesFlagged(t *testing.T) {
 	}
 }
 
+// Both text reports name the kind of check each task used, and say which
+// check's result a copy waits for.
+func TestAMatrixReportNamesTheCheckEachTaskUsed(t *testing.T) {
+	for name, drawn := range matrixReportsDrawn(t, `{"code":[{"task":"own","check":"declared_check"},{"task":"hidden","check":"hidden_tests"},{"task":"none","check":""}],
+		"unreturned":[{"task":"own","cell":"c","state":"awaiting_score","repeats":[2]},{"task":"hidden","cell":"c","state":"awaiting_score","repeats":[2]}]}`) {
+		for _, want := range []string{
+			"code own (), check: the repository's own check\n",
+			"code hidden (), check: hidden tests\n",
+			"code none (), check: not recorded\n",
+			"own on c: 1 made by its runner, awaiting the result of the repository's own check\n",
+			"hidden on c: 1 made by its runner, awaiting the result of their hidden tests\n",
+		} {
+			if !strings.Contains(drawn, want) {
+				t.Errorf("%s does not say %q:\n%s", name, want, drawn)
+			}
+		}
+	}
+}
+
 // A matrix refusal says nothing was written only when nothing was: a failure
 // the core marks as raised after a write keeps its own account of what was
 // written.

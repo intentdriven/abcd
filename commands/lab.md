@@ -584,7 +584,7 @@ the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.
 `unreturned` lists every copy handed off that holds no trial, by task, cell
 and `state` (`not_handed_back`, `awaiting_runner`, `launching`,
-`awaiting_score` for a launched code copy waiting for its hidden tests' result,
+`awaiting_score` for a launched code copy waiting for the result of its task's check,
 `interrupted`, `refused`, or `never_handed_off` when the run's start stopped
 before it), with its `repeats`; each code cell counts them too (`launched` for
 the three launch states), and none is in any rate. Show the person the rows and read them `limitations` and `improvements` in

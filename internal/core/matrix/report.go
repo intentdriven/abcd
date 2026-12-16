@@ -106,8 +106,8 @@ type CodeCell struct {
 	// NotHandedBack, AwaitingRunner, Launched, Refused and NeverHandedOff
 	// count the copies with no trial, by where they stand; none is in any
 	// rate. Launched counts a runner cell's copies whose launch began and
-	// wrote no trial: at work, stopped, or made and awaiting their hidden
-	// tests' result.
+	// wrote no trial: at work, stopped, or made and awaiting the result of
+	// their task's check.
 	NotHandedBack  int         `json:"not_handed_back"`
 	AwaitingRunner int         `json:"awaiting_runner"`
 	Launched       int         `json:"launched"`
@@ -136,8 +136,8 @@ const (
 	// UnreturnedInterrupted: a runner cell's copy whose launch was stopped
 	// before the copy was made; it is not launched again.
 	UnreturnedInterrupted UnreturnedState = "interrupted"
-	// UnreturnedAwaitingScore: a code copy its runner made, waiting for its
-	// hidden tests' result.
+	// UnreturnedAwaitingScore: a code copy its runner made, waiting for the
+	// result of its task's check.
 	UnreturnedAwaitingScore UnreturnedState = "awaiting_score"
 	// UnreturnedRefused: its cell's clone was refused before the copy started.
 	UnreturnedRefused UnreturnedState = "refused"

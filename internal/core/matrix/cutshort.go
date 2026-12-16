@@ -87,7 +87,7 @@ func (b *reportBuilder) unrank(task string, cmp *Comparison) {
 func (b *reportBuilder) unrankModels(task string, ratings []BTRating) {
 	for i := range ratings {
 		if len(cutShortOf(b.cutShort, task, ratings[i].Model)) > 0 {
-			ratings[i].Unranked, ratings[i].SeparableFrom = true, nil
+			ratings[i].Unranked, ratings[i].SeparableFrom = true, []string{}
 		}
 		ratings[i].SeparableFrom = slices.DeleteFunc(ratings[i].SeparableFrom, func(m string) bool {
 			return len(cutShortOf(b.cutShort, task, m)) > 0

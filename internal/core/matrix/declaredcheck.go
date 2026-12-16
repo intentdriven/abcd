@@ -52,6 +52,17 @@ func (s ScoreCheck) called() string {
 	return "hidden tests"
 }
 
+// Words is the kind of check as a report names it.
+func (s ScoreCheck) Words() string {
+	switch s {
+	case ScoredByHiddenTests:
+		return "hidden tests"
+	case ScoredByDeclaredCheck:
+		return "the repository's own check"
+	}
+	return "not recorded"
+}
+
 // The score details of a copy the declared check scores: one it ran on, and
 // one that changed nothing, which it does not run on.
 const (
