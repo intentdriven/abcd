@@ -57,8 +57,8 @@ func Record(repoRoot, id, name string) (Probe, error) {
 		return Probe{}, fmt.Errorf("cannot scaffold the probe: %v", redact(err, l.store.home))
 	}
 	artefact := "none: bin/abcd is absent"
-	if !l.studiesAbcd() {
-		artefact = "none: the work binary is not applicable: " + notAbcdWhy
+	if why := l.noWorkBinary(); why != "" {
+		artefact = "none: the work binary is not applicable: " + why
 	} else if fi, err := l.root.Lstat(workBinary); err == nil && fi.Mode().IsRegular() {
 		if cur, hash, err := l.binaryIdentity(workBinary); err == nil {
 			rev := cur.Revision

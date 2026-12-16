@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -33,6 +34,40 @@ type Minted struct {
 // removed, so nothing done in the lab world can be pushed back into the checkout
 // it came from.
 func Mint(repoRoot, question, pin string) (Minted, error) {
+	return mintAs(repoRoot, question, pin, "")
+}
+
+// maxMintTries bounds how often MintExperiment waits for an id of its own: each
+// wait is to the next second, and only as many experiments as start in one
+// second contend for it.
+const maxMintTries = 10
+
+// pause waits out the rest of a second; tests replace it with the clock.
+var pause = time.Sleep
+
+// MintExperiment is Mint for a lab an experiment drives itself: it is held to
+// no work binary (noWorkBinary), and where another lab already took its id,
+// minted at the same commit in the same second, it waits for the next second
+// rather than refusing, so two experiments at one commit both start.
+func MintExperiment(repoRoot, question, pin string) (Minted, error) {
+	for try := 1; ; try++ {
+		m, err := mintAs(repoRoot, question, pin, DriverExperiment)
+		var taken idTaken
+		if !errors.As(err, &taken) || try == maxMintTries {
+			return m, err
+		}
+		at := now()
+		pause(at.Truncate(time.Second).Add(time.Second).Sub(at))
+	}
+}
+
+// idTaken is a lab id another mint of the same commit took in the same second.
+type idTaken struct{ id string }
+
+func (e idTaken) Error() string { return "a lab " + e.id + " already exists; mint again in a second" }
+
+// mintAs is Mint for a lab driver drives, "" for a lab a person minted.
+func mintAs(repoRoot, question, pin, driver string) (Minted, error) {
 	q := strings.TrimSpace(question)
 	if q == "" {
 		return Minted{}, fmt.Errorf("%w: a lab is minted for a question; give it as one quoted line", ErrRefused)
@@ -67,6 +102,7 @@ func Mint(repoRoot, question, pin string) (Minted, error) {
 		Pin:      sha,
 		Created:  stamp(),
 		Question: q,
+		Driver:   driver,
 	}
 	sr, err := os.OpenRoot(s.dir)
 	if err != nil {
@@ -77,7 +113,7 @@ func Mint(repoRoot, question, pin string) (Minted, error) {
 	// same second collide here, and the second is refused rather than merged.
 	if err := sr.Mkdir(e.ID, storeDirPerm); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return Minted{}, fmt.Errorf("%w: a lab %s already exists; mint again in a second", ErrRefused, e.ID)
+			return Minted{}, fmt.Errorf("%w: %w", ErrRefused, idTaken{e.ID})
 		}
 		return Minted{}, fmt.Errorf("cannot create the lab home: %v", redact(err, s.home))
 	}
@@ -116,7 +152,7 @@ func layDown(s store, sr *os.Root, dir, repoRoot string, e Entry) (Minted, error
 			return Minted{}, fmt.Errorf("cannot scaffold %s: %v", d, redact(err, s.home))
 		}
 	}
-	abcd := studiesAbcd(s.rootSHA, snap, e.Pin)
+	abcd := noWorkBinary(e, snap) == ""
 	docs := []struct{ rel, body string }{
 		{intentionName, intentionDoc(e, abcd)},
 		{findingsName, findingsDoc(e)},
@@ -153,7 +189,7 @@ func layDown(s store, sr *os.Root, dir, repoRoot string, e Entry) (Minted, error
 
 // intentionDoc is the INTENTION scaffold: the pre-mutation contract the
 // harvest is scored against, and the map of the lifecycle onto the lab home.
-// The work binary bin/abcd is mapped only for a lab of abcd's own repository.
+// The work binary bin/abcd is mapped only for a lab held to one.
 func intentionDoc(e Entry, abcd bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "---\nlab_id: %s\nroot_sha: %s\nsnapshot_pin: %s\ncreated: %s\n---\n\n", e.ID, e.RootSHA, e.Pin, e.Created)

@@ -107,6 +107,10 @@ var idRe = regexp.MustCompile(`^lab-[0-9]{12}-[0-9a-f]{7}$`)
 // ValidID reports whether s is a lab id as the store names one.
 func ValidID(s string) bool { return idRe.MatchString(s) }
 
+// DriverExperiment marks a lab an experiment minted for its own run
+// (itd-2612141509467149).
+const DriverExperiment = "experiment"
+
 // Entry is one registry line: what a lab was minted for, and at which pin.
 type Entry struct {
 	ID       string `json:"id"`
@@ -114,6 +118,9 @@ type Entry struct {
 	Pin      string `json:"pin"`
 	Created  string `json:"created"`
 	Question string `json:"question"`
+	// Driver names the procedure that minted the lab for itself and drives it
+	// alone (DriverExperiment); empty for a lab a person minted.
+	Driver string `json:"driver,omitempty"`
 }
 
 // studiesAbcd reports whether a lab studies abcd's own repository: the one
@@ -147,9 +154,28 @@ func entryPointAtPin(snap, pin string) bool {
 	return err != nil || out != ""
 }
 
-// studiesAbcd is the package function for this lab.
-func (l *lab) studiesAbcd() bool {
-	return studiesAbcd(l.store.rootSHA, filepath.Join(l.dir, snapshotDir), l.entry.Pin)
+// noWorkBinary is why the dual-binary gate does not apply to a lab, "" where
+// it does. An experiment's lab is held to none whatever repository it studies:
+// the abcd that drives it is the person's own, and every run records that
+// binary's sha256, so nothing in the lab rests on one built from the snapshot.
+// The mark is the registry's, written as the lab is minted, so a lab a person
+// minted never reads as one.
+func noWorkBinary(e Entry, snap string) string {
+	switch {
+	case e.Driver == DriverExperiment:
+		return driverPinnedWhy
+	case !studiesAbcd(e.RootSHA, snap, e.Pin):
+		return notAbcdWhy
+	}
+	return ""
+}
+
+// noWorkBinary is the package function for this lab, keyed on the store's root
+// commit rather than the registry line's own copy of it.
+func (l *lab) noWorkBinary() string {
+	e := l.entry
+	e.RootSHA = l.store.rootSHA
+	return noWorkBinary(e, filepath.Join(l.dir, snapshotDir))
 }
 
 // store is one repository's lane of the lab store.
