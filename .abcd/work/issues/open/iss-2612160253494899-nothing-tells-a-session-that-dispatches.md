@@ -4,8 +4,8 @@ id: "iss-2612160253494899"
 slug: "nothing-tells-a-session-that-dispatches"
 severity: "minor"
 category: "process"
-source: "user-observation"
-found_during: "manual-capture"
+source: "impl-review"
+found_during: "heldwatch-1214 ruthless review"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/rules"
