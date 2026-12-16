@@ -385,9 +385,9 @@ func (x *experimentScreens) wait(step string, do func() ([]string, error)) error
 		return ask.ErrInterrupted
 	}
 	for _, n := range notes {
-		if n = noteLine(n); !x.said[n] {
+		if !x.said[n] {
 			x.said[n] = true
-			fmt.Fprintln(x.cmd.ErrOrStderr(), n)
+			fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine(n))
 		}
 	}
 	return err
