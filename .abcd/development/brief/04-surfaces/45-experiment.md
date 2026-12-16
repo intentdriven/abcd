@@ -118,11 +118,13 @@ process group and keep the tries that had ended. The first two say how many, and
 exit 130. Ctrl-Z does nothing while the tries run: the terminal's suspend key is
 switched off for the run and put back after, since stopping the command would
 leave the runners, the hidden tests and the local server running with nothing
-watching their costs or their limits, so Ctrl-C is the one way to stop. No signal
-is ignored, so what a try's check runs behaves as in any shell.
+watching their costs or their limits, so Ctrl-C is the one way to stop. The terminal's stop
+signal (SIGTSTP) is not ignored, only its key is off; the key session still ignores
+SIGTTIN, and what the run starts inherits that.
 
 The last screen's time is the tries times the longest one may run, and leaves out
-each try's check (up to 30 minutes) and any wait at the load gate.
+each try's check (up to 30 minutes), a local model's server starting, and any wait at
+the load gate or while a provider is out.
 
 The end screen then gives each builder a row, from the lab's own records: the
 tries passed of those that counted, coloured by whether all, some or none did; the

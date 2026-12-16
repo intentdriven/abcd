@@ -126,8 +126,9 @@ const PassControls KeyOption = 1
 
 // NoSuspend also switches off the terminal's suspend character (VSUSP, and
 // VDSUSP on macOS) while key mode stands, so Ctrl-Z reaches the program as a
-// key and makes no signal: nothing is stopped, and no signal is ignored for
-// the children the program starts. Restore puts it back as found. A command's
+// key and makes no signal: nothing is stopped, and SIGTSTP is not ignored for
+// the children the program starts (the session still ignores SIGTTIN, which
+// they inherit). Restore puts it back as found. A command's
 // questions keep their Ctrl-Z by not asking for it.
 const NoSuspend KeyOption = 2
 

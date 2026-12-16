@@ -2745,12 +2745,13 @@ run, how many times and for how long at most. Where no model can review, it
 says so and runs without reviews.
 
 The last screen shows how many tries that is, the most time they take (not
-counting each try's check or any wait at the load gate), what they cost (an
-estimate: the run stops at the spending cap) and the command that checks each
-one, and nothing is recorded or started until you type y there. ESC goes back
-to the question before, with every answer kept, and at the first one leaves,
-exit 0. Ctrl-C leaves at any, exit 130. The lab made for the last screen is
-cleared away on every way out of it.
+counting each try's check, a local model's server starting, or any wait at the
+load gate or while a provider is out), what they cost (an estimate: the run
+stops at the spending cap) and the command that checks each one, and nothing
+is recorded or started until you type y there. ESC goes back to the question
+before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
+leaves at any, exit 130. The lab made for the last screen is cleared away on
+every way out of it.
 
 The tries then run with nothing more to type, until the last one ends and its
 review is in. Ctrl-C stops them, exit 130, and keeps the tries that had

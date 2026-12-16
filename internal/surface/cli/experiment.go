@@ -46,12 +46,13 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			"run, how many times and for how long at most. Where no model can review, it\n" +
 			"says so and runs without reviews.\n\n" +
 			"The last screen shows how many tries that is, the most time they take (not\n" +
-			"counting each try's check or any wait at the load gate), what they cost (an\n" +
-			"estimate: the run stops at the spending cap) and the command that checks each\n" +
-			"one, and nothing is recorded or started until you type y there. ESC goes back\n" +
-			"to the question before, with every answer kept, and at the first one leaves,\n" +
-			"exit 0. Ctrl-C leaves at any, exit 130. The lab made for the last screen is\n" +
-			"cleared away on every way out of it.\n\n" +
+			"counting each try's check, a local model's server starting, or any wait at the\n" +
+			"load gate or while a provider is out), what they cost (an estimate: the run\n" +
+			"stops at the spending cap) and the command that checks each one, and nothing\n" +
+			"is recorded or started until you type y there. ESC goes back to the question\n" +
+			"before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C\n" +
+			"leaves at any, exit 130. The lab made for the last screen is cleared away on\n" +
+			"every way out of it.\n\n" +
 			"The tries then run with nothing more to type, until the last one ends and its\n" +
 			"review is in. Ctrl-C stops them, exit 130, and keeps the tries that had\n" +
 			"finished; Ctrl-Z does nothing while they run. A run that ended is exit 0,\n" +

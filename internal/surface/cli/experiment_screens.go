@@ -786,7 +786,8 @@ func (x *experimentScreens) start() error {
 	// The suspend key is off while the run goes: a stop of abcd would leave the
 	// harnesses, the hidden tests and the local server running with nothing
 	// reading costs or ending a try at its limit, and Ctrl-C is the way to
-	// stop. No signal is ignored, since every check a try runs would inherit it.
+	// stop. The terminal's stop signal (SIGTSTP) is not ignored, only its key is off:
+	// the key session still ignores SIGTTIN, and what the run starts inherits that.
 	err := ask.Quiet(x.in, out, func() (err error) {
 		rec, res, err = p.Start(x.ctx, p.Plan.Digest, func(rec matrix.RunRecord) {
 			began = time.Now()

@@ -69,8 +69,9 @@ can review on this machine, the reviewer's step says so and what to set up, and 
 experiment runs without reviews.
 
 The last screen shows how many tries that comes to, the most time they take (not counting
-each try's check or any wait at the load gate), what they cost (an estimate: the run
-stops at the spending cap), which account they run as and the repository's own check, which runs each
+each try's check, a local model's server starting, or any wait at the load gate or
+while a provider is out), what they cost (an estimate: the run stops at the spending
+cap), which account they run as and the repository's own check, which runs each
 try's code as the person and not in a sandbox. Only `y` there starts anything. ESC
 goes back to the question before, with every answer kept, and at the first one
 leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away on

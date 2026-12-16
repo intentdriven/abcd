@@ -38,10 +38,8 @@ const vdisable = 0
 // keyAttrs is key mode made from a: line buffering and echo cleared, and a
 // read returning at the first byte with no timer. With controls, output flow
 // control (IXON) and the extended input characters (IEXTEN: C-v) are cleared
-// too. With NoSuspend, the suspend character is switched off, so Ctrl-Z
-// is a key and no signal. With NoSuspend, the suspend
-// character (VSUSP) is switched off, so Ctrl-Z is a key and no signal. Nothing
-// else changes.
+// too. With NoSuspend, the suspend character (VSUSP) is switched off, so Ctrl-Z
+// is a key and no signal. Nothing else changes.
 func keyAttrs(a termAttrs, opts KeyOption) termAttrs {
 	a.Lflag &^= syscall.ICANON | syscall.ECHO
 	if opts&PassControls != 0 {
