@@ -75,9 +75,10 @@ const minWindow = 5
 // Up and Down move the current entry; Page Up and Page Down move a window;
 // Home and End go to the ends, Later being the last. A printable character
 // narrows: the typed text is matched by question.Matches against each
-// answer's label and value, and Backspace widens, Escape clears. Text that is
-// all digits is a number instead: it narrows nothing, and Enter chooses the
-// entry with that number, which is the entry's place in the full list, so a
+// answer's label and value, a plain choice's labels by how they start first
+// (narrow), and Backspace widens, Escape clears. Text that is all digits is a
+// number instead: it narrows nothing, and Enter chooses the entry with that
+// number, which is the entry's place in the full list, so a
 // number read off a narrowed list chooses what it names. Enter otherwise
 // chooses the current entry, except that on a question with a typed part,
 // Enter on text no answer matches answers with the text. An approval (a few
@@ -123,6 +124,7 @@ type part struct {
 	takesTyped bool
 	// approval is a question whose letters do nothing (paceOf's oneKey).
 	approval bool
+	q        question.Question // as drawn, which narrow reads
 	// start is the entry the list opened on.
 	start int
 }
@@ -141,7 +143,7 @@ func NewPicker(a question.Ask) *Picker {
 	for i, q := range p.ask.Questions {
 		all := entries(q)
 		all = all[:len(all)-1]
-		pt := &part{all: all, chosen: -1, takesTyped: q.Typed != "", approval: paceOf(q) == oneKey}
+		pt := &part{all: all, chosen: -1, takesTyped: q.Typed != "", approval: paceOf(q) == oneKey, q: q}
 		pt.shown = span(len(all))
 		pt.start = defaultEntry(a.Questions[i])
 		pt.cur = pt.start
@@ -348,7 +350,7 @@ func (pt *part) refilter(narrowing bool) {
 	if isNumber(filter) {
 		filter = ""
 	}
-	pt.shown = narrow(filter, pt.all)
+	pt.shown = narrow(filter, pt.all, pt.q)
 	pt.note = ""
 	pt.top = 0
 	if narrowing {
@@ -383,14 +385,35 @@ func (pt *part) scroll(w int) {
 
 // narrow returns the indices of the options filter keeps, in order, by the
 // one narrowing rule, question.Matches, which guided connect's session shares.
-func narrow(filter string, opts []question.Option) []int {
-	out := make([]int, 0, len(opts))
+// At a plain choice of q's few answers, where a label starts with the text,
+// Later's included, only the labels that do are kept: typing n never keeps a
+// yes that holds an n.
+func narrow(filter string, opts []question.Option, q question.Question) []int {
+	held, starts := make([]int, 0, len(opts)), []int(nil)
 	for i, o := range opts {
-		if question.Matches(filter, o) {
-			out = append(out, i)
+		if !question.Matches(filter, o) {
+			continue
+		}
+		held = append(held, i)
+		if startsWith(o, filter) {
+			starts = append(starts, i)
 		}
 	}
-	return out
+	if len(starts) > 0 && paceOf(q) == moves || namesLater(filter, q) {
+		return starts
+	}
+	return held
+}
+
+// startsWith reports whether o's label starts with text, in any letter case.
+func startsWith(o question.Option, text string) bool {
+	return strings.HasPrefix(strings.ToLower(o.Label), strings.ToLower(text))
+}
+
+// namesLater reports whether filter, typed at a plain choice, is the start of
+// Later's label, so the list is not said to match nothing.
+func namesLater(filter string, q question.Question) bool {
+	return filter != "" && paceOf(q) == moves && startsWith(q.Later, filter)
 }
 
 // isNumber reports whether s is a number to choose by: one or more digits.
@@ -431,7 +454,7 @@ func (p *Picker) Lines(f Frame) (head, live []string) {
 	if pt.note != "" {
 		live = append(live, pad+pt.note)
 	}
-	if len(pt.shown) == 0 {
+	if len(pt.shown) == 0 && !namesLater(pt.typed, q) {
 		live = append(live, pad+fmt.Sprintf("nothing matches %q", termsafe.Sanitize(pt.typed)))
 	}
 	if pt.top > 0 {

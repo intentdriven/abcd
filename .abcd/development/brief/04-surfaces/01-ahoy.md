@@ -1292,6 +1292,9 @@ anything, in this order:
    (`question.Question.Choice`): at an approval letters narrow nothing and draw
    a note, and the highlight moves only by the keys that move it or to the
    answer whose number is typed, so what ENTER takes is always the one shown; `?` explains whatever is typed.
+   At a plain choice letters narrow the answers to those whose label starts with
+   them, decide later among them, and only where none does to those that hold
+   them; a long list and one with a typed part are searched anywhere in a name.
 
    Every confirm at a terminal, here and at the other verbs, is asked through
    `internal/surface/cli/ask`: the drawn list, `ask.Lines` for an answer typed
