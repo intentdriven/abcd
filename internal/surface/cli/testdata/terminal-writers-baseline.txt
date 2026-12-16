@@ -214,7 +214,7 @@ session.go newSessionServeCommand 2
 session.go newSessionSetupCommand 7
 session.go newSessionStartCommand 2
 setup_interview.go answersPrompter.answer 1
-setup_interview.go writePlanInFull 2
+setup_interview.go writeInFull 2
 setup_interview.go writeSetupRecords 2
 ship.go launchTargets 2
 ship.go renderFreeze 5

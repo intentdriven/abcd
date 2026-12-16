@@ -37,7 +37,9 @@ func TestQuestionMarkAsksForTheExplanation(t *testing.T) {
 		if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Explain {
 			t.Fatalf("? as the first key = %v, want Explain", got)
 		}
-		p = NewPicker(fixture(t, "key-home"))
+		a := fixture(t, "key-home")
+		a.Questions[0].Choice = true
+		p = NewPicker(a)
 		p.AllowExplain()
 		p.Apply(Key{Kind: KeyRune, Rune: 'f'})
 		if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Pending {

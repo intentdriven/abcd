@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -165,7 +165,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				return runUpdateCheck(cmd, *asJSON, verbose)
 			}
 			res := updateResult{Verbose: verbose}
-			in := bufio.NewReader(cmd.InOrStdin())
+			in := ask.NewLines(cmd.InOrStdin())
 			requested := ""
 			if len(args) == 1 {
 				requested = args[0]
@@ -253,10 +253,8 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 					res.head.done()
 					errw := cmd.ErrOrStderr()
 					st := updateStyleFor(errw)
-					fmt.Fprintf(errw, "%sUpdate %s to %s? [y/N] ", updateMargin,
-						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))
-					line, _ := in.ReadString('\n')
-					if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+					if !in.Confirm(errw, fmt.Sprintf("%sUpdate %s to %s? [y/N] ", updateMargin,
+						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))) {
 						fmt.Fprintf(errw, "\n%sDeclined: nothing was changed.\n\n", updateMargin)
 						return nil
 					}

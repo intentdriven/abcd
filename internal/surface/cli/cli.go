@@ -6,7 +6,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -62,6 +61,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
@@ -5660,12 +5660,12 @@ func installToolNames(names []string) (map[string]bool, error) {
 // --install-tool, which is how a host relays the answer its own question tool
 // got. --yes never installs a tool. Every no carries the way to say yes.
 func toolConfirm(p ahoy.Prompter, named map[string]bool, yes bool, w io.Writer) tools.Confirm {
-	ask := askToolAtTerminal(p, yes, w, func(e tools.Explanation) string { return "name it with --install-tool " + e.Tool })
+	confirm := askToolAtTerminal(p, yes, w, func(e tools.Explanation) string { return "name it with --install-tool " + e.Tool })
 	return func(e tools.Explanation) tools.Answer {
 		if named[e.Tool] {
 			return tools.Answer{Yes: true, Why: "named with --install-tool"}
 		}
-		return ask(e)
+		return confirm(e)
 	}
 }
 
@@ -5704,10 +5704,7 @@ func askToolAtTerminal(p ahoy.Prompter, yes bool, w io.Writer, otherwise func(to
 		for _, line := range e.Lines() {
 			fmt.Fprintln(w, termsafe.Sanitize(line))
 		}
-		fmt.Fprintf(w, "Install %s now: %s? [y/N] ", e.Tool, e.StepText())
-		line, _ := sp.r.ReadString('\n')
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "y", "yes":
+		if sp.r.Confirm(w, fmt.Sprintf("Install %s now: %s? [y/N] ", e.Tool, e.StepText())) {
 			fmt.Fprintf(w, "downloading %s; nothing is written until it passes its check\n", e.Tool)
 			return tools.Answer{Yes: true, Why: "answered yes at the terminal"}
 		}
@@ -5740,7 +5737,7 @@ func newPrompter(cmd *cobra.Command) ahoy.Prompter {
 		}
 		return &drawnPrompter{setupQuestions: setupQuestions{cwd: cwd, w: t.Out}, term: t}
 	}
-	p := &stdinPrompter{r: bufio.NewReader(in), w: cmd.ErrOrStderr()}
+	p := &stdinPrompter{r: ask.NewLines(in), w: cmd.ErrOrStderr()}
 	if f, ok := in.(*os.File); ok && term.IsTerminal(f) {
 		p.tty = true
 	}
@@ -5750,7 +5747,7 @@ func newPrompter(cmd *cobra.Command) ahoy.Prompter {
 // stdinPrompter is the Prompter: it reads answers from stdin, whether a human
 // types them or a caller pipes them in.
 type stdinPrompter struct {
-	r *bufio.Reader
+	r *ask.Lines
 	w io.Writer
 	// tty records that a human is answering: the terminal echoes their own
 	// typing, so the prompter must not echo it a second time. Off a terminal
@@ -5808,11 +5805,9 @@ func (p *stdinPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 		fmt.Fprintf(p.w, "\n%s\n", termsafe.Sanitize(b.Text))
 	}
 	for {
-		fmt.Fprintf(p.w, "\n%s [proceed/customise/cancel] %s: ", q.Ask, ahoy.ExplainHint)
-		line, err := p.r.ReadString('\n')
-		line = strings.TrimSpace(line)
+		line, err := p.r.Ask(p.w, fmt.Sprintf("\n%s [proceed/customise/cancel] %s: ", q.Ask, ahoy.ExplainHint))
 		if line == "?" {
-			writePlanInFull(p.w, ahoy.PlanInFull(plan))
+			writeInFull(p.w, planInFullHeading, ahoy.PlanInFull(plan))
 			for _, o := range q.Options {
 				fmt.Fprintf(p.w, "  %s — %s\n", strings.ToLower(o.Label), o.Meaning)
 			}
@@ -5832,11 +5827,9 @@ func (p *stdinPrompter) Plan(plan ahoy.SetupPlan) (ahoy.PlanChoice, bool) {
 }
 
 func (p *stdinPrompter) Confirm(question string) bool {
-	fmt.Fprintf(p.w, "%s [y/N] ", question)
-	line, _ := p.r.ReadString('\n')
-	line = strings.ToLower(strings.TrimSpace(line))
-	p.echo(line)
-	return line == "y" || line == "yes"
+	line, _ := p.r.Ask(p.w, question+" [y/N] ")
+	p.echo(strings.ToLower(line))
+	return ask.Yes(line)
 }
 
 // Prompt renders core's canonical explanation of the question above it (what
@@ -5892,9 +5885,7 @@ func (p *stdinPrompter) help(h ahoy.PromptHelp) {
 // ask writes the question line and reads its answer: the default for an
 // empty line or end of input.
 func (p *stdinPrompter) ask(key string, choices []string, def string) string {
-	fmt.Fprintf(p.w, "%s (%s) [%s]: ", key, strings.Join(choices, "/"), def)
-	line, _ := p.r.ReadString('\n')
-	line = strings.TrimSpace(line)
+	line, _ := p.r.Ask(p.w, fmt.Sprintf("%s (%s) [%s]: ", key, strings.Join(choices, "/"), def))
 	p.echo(line)
 	if line == "" {
 		return def

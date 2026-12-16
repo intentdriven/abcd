@@ -80,7 +80,10 @@ const minWindow = 5
 // entry with that number, which is the entry's place in the full list, so a
 // number read off a narrowed list chooses what it names. Enter otherwise
 // chooses the current entry, except that on a question with a typed part,
-// Enter on text no answer matches answers with the text. Left, Right and Tab
+// Enter on text no answer matches answers with the text. An approval (a few
+// options, question.Question.Choice not set) has no narrowing: a letter moves
+// nothing and a note says so, and the current entry changes only by the keys
+// that move it. Left, Right and Tab
 // move between the parts of a
 // tabbed Ask, and the Ask is done when every part is answered. Later is never
 // narrowed away: when nothing matches, it is the current entry.
@@ -115,7 +118,12 @@ type part struct {
 	// takesTyped is the question's typed part: Enter on text no option
 	// matches answers with the text.
 	takesTyped bool
+	// approval is a question whose letters do nothing (paceOf's oneKey).
+	approval bool
 }
+
+// lettersNote is what an approval says of a letter typed at it.
+const lettersNote = "letters do not answer here; use the arrow keys or a number, then ENTER"
 
 // typedChoice is part.chosen for an answer typed for the typed part.
 func (pt *part) typedChoice() int { return len(pt.all) + 1 }
@@ -128,7 +136,7 @@ func NewPicker(a question.Ask) *Picker {
 	for i, q := range p.ask.Questions {
 		all := entries(q)
 		all = all[:len(all)-1]
-		pt := &part{all: all, chosen: -1, takesTyped: q.Typed != ""}
+		pt := &part{all: all, chosen: -1, takesTyped: q.Typed != "", approval: paceOf(q) == oneKey}
 		pt.shown = span(len(all))
 		pt.cur = defaultEntry(a.Questions[i])
 		pt.scroll(p.window)
@@ -194,6 +202,7 @@ func (p *Picker) Apply(k Key) Outcome {
 		return Done
 	}
 	pt := p.cur()
+	pt.note = ""
 	switch k.Kind {
 	case KeyInterrupt:
 		return Interrupted
@@ -218,6 +227,10 @@ func (p *Picker) Apply(k Key) Outcome {
 	case KeyRune:
 		if p.explain && k.Rune == '?' && pt.typed == "" {
 			return Explain
+		}
+		if pt.approval && !isNumber(string(k.Rune)) {
+			pt.note = lettersNote
+			break
 		}
 		pt.typed += string(k.Rune)
 		pt.refilter(!isNumber(pt.typed))

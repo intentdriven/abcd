@@ -42,6 +42,8 @@ func ptyChild(c string) int {
 			}
 		}
 	}
+	// A bell, which draws nothing, says the list now takes ENTER.
+	term.EnterReadyHook = func() { fmt.Fprint(os.Stderr, enterReady) }
 	t := Terminal{In: os.Stdin, Out: os.Stderr, Getenv: os.Getenv, Mode: term.Mono,
 		Roots: layered.Roots{Home: os.Getenv(childHomeEnv)}}
 	got, err := t.Put(longList(300))
@@ -71,6 +73,9 @@ type child struct {
 }
 
 const wait = 20 * time.Second
+
+// enterReady is what the child writes once its list takes ENTER.
+const enterReady = "\a"
 
 func startChild(t *testing.T, c string) *child {
 	t.Helper()
@@ -110,9 +115,9 @@ func startChildWith(t *testing.T, c string, hupIgnored bool) *child {
 			_ = cmd.Wait()
 		}
 	})
-	// The list is drawn after raw mode is entered, so Later on screen means
-	// the keys typed next reach the loop as keys.
-	p.WaitFor(t, 0, "301. Decide later", wait)
+	// The list is drawn after raw mode is entered and takes ENTER a moment
+	// later, so every key typed from here reaches it.
+	p.WaitFor(t, p.WaitFor(t, 0, "301. Decide later", wait), enterReady, wait)
 	return ch
 }
 

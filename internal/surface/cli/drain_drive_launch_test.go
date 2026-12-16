@@ -12,10 +12,11 @@ import (
 
 	"github.com/intentdriven/abcd/internal/surface/cli/drivekeys"
 	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
+	"github.com/intentdriven/abcd/internal/term"
 )
 
 // keysApartPause is the pause before each key keysApart hands: far longer
-// than driveTypeAhead, so a stalled test process still reads each key as
+// than term.EnterDebounce, so a stalled test process still reads each key as
 // typed at the question, never ahead of it.
 const keysApartPause = 10 * drivekeys.EscWait
 
@@ -26,8 +27,8 @@ type keysApart struct {
 	keys [][]byte
 	mu   sync.Mutex
 	end  chan struct{}
-	// ahead is set where the first key was typed ahead of the question: it
-	// is read at once.
+	// ahead is set where the first key was typed as the question appeared: it
+	// is read sooner than an approval takes a key.
 	ahead bool
 }
 
@@ -52,11 +53,12 @@ func (k *keysApart) Read(p []byte) (int, error) {
 	ahead := k.ahead
 	k.ahead = false
 	k.mu.Unlock()
+	pause := keysApartPause
 	if ahead {
-		return copy(p, key), nil
+		pause = term.EnterDebounce / 2
 	}
 	select {
-	case <-time.After(keysApartPause):
+	case <-time.After(pause):
 	case <-k.end:
 		return 0, io.EOF
 	}
@@ -77,7 +79,7 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 		{"ESC cancels", []string{"x", "?", "\x1b"}, 0, 1},
 		{"y starts", []string{"j", "y"}, 1, 0},
 		{"n cancels", []string{"n"}, 0, 0},
-		// A y typed before the question appeared is no answer to it.
+		// A y typed as the question appeared is no answer to it.
 		{"typed ahead", []string{"y", "\x1b"}, 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -92,11 +94,12 @@ func TestDriveStartAsksWithKeysWhereItReadsThem(t *testing.T) {
 			var flushes, flushedInKeys atomic.Int32
 			wasFlush := driveFlushInput
 			t.Cleanup(func() { driveFlushInput = wasFlush })
-			driveFlushInput = func(io.Reader) {
+			driveFlushInput = func(io.Reader) error {
 				flushes.Add(1)
 				if keys.starts.Load() > keys.restores.Load() {
 					flushedInKeys.Add(1)
 				}
+				return nil
 			}
 			input := newKeysApart(t, c.keys...)
 			input.ahead = c.name == "typed ahead"
@@ -138,7 +141,7 @@ func TestAnInterruptAtTheStartsKeyLineCancelsAndRestoresTheTerminal(t *testing.T
 	keys := recordKeyMode(t)
 	wasFlush := driveFlushInput
 	t.Cleanup(func() { driveFlushInput = wasFlush })
-	driveFlushInput = func(io.Reader) {}
+	driveFlushInput = func(io.Reader) error { return nil }
 	input := newKeysApart(t)
 	wasInput := driveAnswerInput
 	t.Cleanup(func() { driveAnswerInput = wasInput })
@@ -153,7 +156,7 @@ func TestAnInterruptAtTheStartsKeyLineCancelsAndRestoresTheTerminal(t *testing.T
 		yes, asked := driveAskKeys(starting, &out, strings.NewReader(""), &errOut, frame, drivescreen.Plan{})
 		done <- answer{yes, asked}
 	}()
-	time.Sleep(2 * driveTypeAhead)
+	time.Sleep(2 * term.EnterDebounce)
 	cancel()
 	select {
 	case a := <-done:
@@ -168,5 +171,22 @@ func TestAnInterruptAtTheStartsKeyLineCancelsAndRestoresTheTerminal(t *testing.T
 	}
 	if keys.starts.Load() != 1 || keys.restores.Load() < keys.starts.Load() {
 		t.Errorf("key mode entered %d times and ended %d", keys.starts.Load(), keys.restores.Load())
+	}
+}
+
+// Where what waits at the terminal cannot be cleared, the start is declined
+// with no key read, a line says so, and key mode ends.
+func TestTheStartIsDeclinedWhereTheInputCannotBeCleared(t *testing.T) {
+	keys := recordKeyMode(t)
+	wasFlush := driveFlushInput
+	t.Cleanup(func() { driveFlushInput = wasFlush })
+	driveFlushInput = func(io.Reader) error { return io.ErrClosedPipe }
+	var out, errOut bytes.Buffer
+	yes, asked := driveAskKeys(context.Background(), &out, strings.NewReader("y"), &errOut, drivescreen.Frame{Cols: 80, Rows: 24, UTF8: true}, drivescreen.Plan{})
+	if yes || !asked || !strings.Contains(errOut.String(), "could not be cleared") {
+		t.Errorf("yes %v, asked %v, and it said %q", yes, asked, errOut.String())
+	}
+	if keys.restores.Load() < keys.starts.Load() {
+		t.Error("key mode was left on")
 	}
 }

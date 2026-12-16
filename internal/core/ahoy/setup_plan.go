@@ -171,7 +171,8 @@ const planHelpSentence = "Answer ? to see every item."
 // defaults, the questions that follow), the one line, and the three answers,
 // deciding later cancelling. Every item, each default with where to change
 // it, is PlanInFull's, which ? shows, so the question fits abcd's rows limit
-// at its floor however much setup would do (iss-2611152326582649).
+// at its floor however much setup would do (iss-2611152326582649). A drawn list
+// starts on Cancel, so ENTER alone never starts the changes.
 func SetupPlanQuestion(n int, p SetupPlan) question.Question {
 	return question.Question{
 		ID:       PlanQuestionID,
@@ -185,6 +186,7 @@ func SetupPlanQuestion(n int, p SetupPlan) question.Question {
 		},
 		Later: question.Option{Value: SetupLaterValue, Label: question.Default.LaterLabels[0],
 			Meaning: "Cancels for now, so the next setup run shows the plan again."},
+		Default:     string(PlanCancel),
 		Now:         question.Default.NotApplicable,
 		ChangeLater: "the full plan says where to change each default",
 	}

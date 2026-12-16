@@ -32,10 +32,11 @@ var briefValueAsks = map[string]string{
 // BriefQuestion is q in its one-line form: the question's one line, ending on
 // ExplainHint, and the answers' labels, with the material, the meanings and
 // the Now and change-later lines left for ?. The plan screen keeps its
-// material, which is the plan in counts.
+// material, which is the plan in counts, and the commit-checks question its
+// own, which says whose hooks a yes runs and names them.
 func BriefQuestion(q question.Question) question.Question {
 	b := q
-	if q.ID != PlanQuestionID {
+	if q.ID != PlanQuestionID && q.ID != HooksArmGapID {
 		b.Material = nil
 	}
 	b.Ask = briefAsk(q) + " " + ExplainHint

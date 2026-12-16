@@ -34,14 +34,20 @@ func setupChip(n int) string { return fmt.Sprintf("Setup Q%d", n) }
 // beneath; the change-later line from ChangeLaterLine; and the decide-later
 // answer, whose meaning says what the install does with no answer. For a
 // config value (a question a flag answers) no answer leaves the value unset,
-// so the gap stays listed; for any other question no answer takes def. A key
-// core has no help for is asked bare.
+// so the gap stays listed; for any other question no answer takes def. A
+// question whose def is to decide later starts a drawn list there. A key core
+// has no help for is asked bare.
 func SetupValueQuestion(n int, cwd, key string, choices []string, def string) question.Question {
 	h, ok := HelpIn(cwd, key)
 	if !ok {
 		h = PromptHelp{Key: key}
 	}
-	return valueQuestion(n, h, choices, def)
+	q := valueQuestion(n, h, choices, def)
+	if def == SetupLaterValue {
+		// The question that removes a file: ENTER alone decides nothing.
+		q.Default = def
+	}
+	return q
 }
 
 // SetupHelpedQuestion is the n-th question of setup, PromptHelped(h,
@@ -120,6 +126,9 @@ func valueQuestion(n int, h PromptHelp, choices []string, def string) question.Q
 		Later:       later,
 		Now:         now,
 		ChangeLater: change,
+		// A question that decides later by itself removes a file or switches
+		// something on: it is read as an approval.
+		Choice: def != SetupLaterValue,
 	}
 }
 
@@ -194,7 +203,8 @@ func setupConfirmID(text string) string {
 // change says how many listed changes it writes, or which questions it goes
 // on to (approvalYes), and an approval asked whole makes the change its
 // question names (iss-2610071528375981). The re-founding lineage question
-// says what registerRepo does with each answer instead.
+// says what registerRepo does with each answer instead. A drawn list starts on
+// no, so ENTER alone never approves a change; no text marks it.
 func SetupConfirmQuestion(n int, text string) question.Question {
 	material, ask := splitConfirm(text)
 	id := setupConfirmID(text)
@@ -221,6 +231,7 @@ func SetupConfirmQuestion(n int, text string) question.Question {
 		},
 		Later: question.Option{Value: SetupLaterValue, Label: question.Default.LaterLabels[0],
 			Meaning: laterMeaning},
+		Default:     "no",
 		Now:         question.Default.NotApplicable,
 		ChangeLater: question.Default.NotApplicable,
 	}
