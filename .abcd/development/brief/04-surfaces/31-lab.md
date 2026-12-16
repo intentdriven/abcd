@@ -260,14 +260,14 @@ What ends the launch as the run's error, with nothing started, rather than a
 copy scored without its key or the person's settings: a key the store refuses
 to give or one that would go to another address; a claude cell with no key in
 the store or the shell, which names the command that stores one; claude
-settings in the home or the repository that send it to another address; and a
-variable that moves a folder the harness reads from the home
-(`CLAUDE_CONFIG_DIR` for claude, the `XDG_*_HOME` variables for opencode) or
-names opencode a configuration, none of which the list carries. A launch asks
-all of it of every builder cell it would start, and of every runner judge of a
-run launched whole, before it claims a copy, so the copy still waits for its
-runner; the dispatch asks it again. A harness still reads the person's home, so
-a sign-in kept in a file there is in its reach.
+settings in the home that send it to another address; and a variable that moves
+a folder the harness reads from the home (`CLAUDE_CONFIG_DIR` for claude, the
+`XDG_*_HOME` variables for opencode) or names opencode a configuration, none of
+which the list carries. A launch asks all of it of every builder cell it would
+start, and of every runner judge of a run launched whole, before it claims a
+copy, so the copy still waits for its runner; the dispatch asks it again. A
+harness still reads the person's home, so a sign-in kept in a file there is in
+its reach.
 
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after

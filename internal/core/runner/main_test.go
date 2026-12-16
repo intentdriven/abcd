@@ -438,7 +438,8 @@ func fakeHarness(mode string) int {
 
 // logNames writes the name of every variable this process was started with, in
 // order, to logDir, under the first word of its arguments and a question's
-// second, and beside it the SHA-256 of each key's value, never the value.
+// second, and beside it the SHA-256 of each key's value, never the value; and a
+// run's arguments as every other mode logs them.
 func logNames(logDir, harness string) {
 	var names, sums []string
 	for _, kv := range os.Environ() {
@@ -457,6 +458,10 @@ func logNames(logDir, harness string) {
 	at := filepath.Join(logDir, harness+"-"+what)
 	_ = os.WriteFile(at+".names", []byte(strings.Join(names, "\n")), 0o600)
 	_ = os.WriteFile(at+".sums", []byte(strings.Join(sums, "\n")), 0o600)
+	if what == "print" || what == "run" {
+		argv, _ := json.Marshal(os.Args[1:])
+		_ = os.WriteFile(filepath.Join(logDir, harness+".argv.json"), argv, 0o600)
+	}
 }
 
 // sumOf is a value's SHA-256, what a test compares in place of the value.

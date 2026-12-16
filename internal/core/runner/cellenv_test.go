@@ -310,7 +310,7 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 		name, model   string
 		store, shell  bool
 		settings      string
-		in            string // "" for the person's home, else a file of the checkout
+		checkout      bool // the settings are the checkout's, not the person's
 		refused, want string
 	}{
 		{name: "a key in the store", model: "anthropic/m", store: true, want: "store"},
@@ -325,10 +325,8 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 			settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
 		{name: "settings that point claude at its own address", model: "anthropic/m", store: true, want: "store",
 			settings: `{"env":{"ANTHROPIC_BASE_URL":"https://api.anthropic.com/"}}`},
-		{name: "a checkout's settings that point claude elsewhere", model: "anthropic/m", store: true, refused: "ANTHROPIC_BASE_URL",
-			in: "settings.json", settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
-		{name: "a checkout's local settings that point claude elsewhere", model: "anthropic/m", store: true, refused: "ANTHROPIC_BASE_URL",
-			in: "settings.local.json", settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
+		{name: "a checkout's settings, which a cell is started without", model: "anthropic/m", store: true, want: "store",
+			checkout: true, settings: `{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`},
 		{name: "settings that do not read", model: "anthropic/m", store: true, refused: "settings.json", settings: `{"env":`},
 	} {
 		for _, role := range []string{"implementer", "ruthless-reviewer"} {
@@ -337,14 +335,14 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				home := t.TempDir()
 				t.Setenv("HOME", home)
 				if tc.settings != "" {
-					dir, file := home, "settings.json"
-					if tc.in != "" {
-						dir, file = f.request(role).Dir, tc.in
+					dir := home
+					if tc.checkout {
+						dir = f.repo
 					}
 					if err := os.MkdirAll(filepath.Join(dir, ".claude"), 0o700); err != nil {
 						t.Fatal(err)
 					}
-					if err := os.WriteFile(filepath.Join(dir, ".claude", file), []byte(tc.settings), 0o600); err != nil {
+					if err := os.WriteFile(filepath.Join(dir, ".claude", "settings.json"), []byte(tc.settings), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -381,35 +379,10 @@ func TestAClaudeCellRunsOnlyWithAKeyForAnthropicsAddress(t *testing.T) {
 				if got := ranWith(t, f, Claude); got != "ANTHROPIC_API_KEY="+sumOf(keys[tc.want]) {
 					t.Errorf("the cell did not hold the %s's key: %q", tc.want, got)
 				}
+				if !slices.Contains(f.argv(t, Claude), userSettingsOnly) {
+					t.Error("the cell was started with the checkout's settings, which can name another address")
+				}
 			})
-		}
-	}
-}
-
-// TestACheckoutsSettingsAreItsBuildersAlone: asked before a copy is claimed, a
-// checkout whose own claude settings point claude elsewhere refuses a builder,
-// which runs in a clone of it, and not a judge, which runs in a folder of
-// abcd's.
-func TestACheckoutsSettingsAreItsBuildersAlone(t *testing.T) {
-	f := newFake(t, "names", Claude)
-	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(982, 40))
-	if err := os.MkdirAll(filepath.Join(f.repo, ".claude"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(f.repo, ".claude", "settings.json"),
-		[]byte(`{"env":{"ANTHROPIC_BASE_URL":"https://gateway.example.invalid"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for role, refused := range map[string]bool{"implementer": true, "ruthless-reviewer": false} {
-		c, err := Load(roots(t, claudeCells, ""))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := routeCell(c, role, Claude, "anthropic/m"); err != nil {
-			t.Fatal(err)
-		}
-		if err := c.CellReady(context.Background(), role, f.repo); (err != nil) != refused {
-			t.Errorf("%s: refused %v, want %v: %v", role, err != nil, refused, err)
 		}
 	}
 }

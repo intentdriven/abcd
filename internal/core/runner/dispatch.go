@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -258,8 +257,7 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 		// Asked before a copy is claimed too (CellReady); here it holds for
 		// whatever changed since.
 		var err error
-		if adapter, key, err = d.Config.cellAdapter(rc, filepath.Join(req.Dir, ".claude", "settings.json"),
-			filepath.Join(req.Dir, ".claude", "settings.local.json")); err != nil {
+		if adapter, key, err = d.Config.cellAdapter(rc); err != nil {
 			return Answer{}, err
 		}
 		if key != nil {

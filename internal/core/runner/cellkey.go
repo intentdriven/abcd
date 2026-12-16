@@ -88,7 +88,7 @@ func (k *handedKey) carry(env []string) []string {
 // one, since it may hold a sign-in of its own in the person's home, and a
 // server on this machine whose block names none needs none. The claude harness
 // in print mode has no other sign-in, so there it is refused.
-func (c *Config) cellKey(rc RunnerConfig, project ...string) (*handedKey, error) {
+func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
 	claude := rc.Name == Claude
 	provider, _, _ := strings.Cut(rc.Model, "/")
 	p, ok := c.providerOf(provider)
@@ -116,7 +116,7 @@ func (c *Config) cellKey(rc RunnerConfig, project ...string) (*handedKey, error)
 			return refuse("in a cell the claude harness sends its key to %s alone, and this block's base_url is another address; "+
 				"name in the route a block whose base_url is %s, its key stored with `%s`", claudeHost, claudeBase, credential.Walkthrough("<name>"))
 		}
-		if err := claudeElsewhere(project); err != nil {
+		if err := claudeElsewhere(); err != nil {
 			return refuse("%w", err)
 		}
 	}
@@ -191,25 +191,13 @@ func atHost(base, host string) bool {
 // maxClaudeSettingsBytes bounds the person's own claude settings.
 const maxClaudeSettingsBytes = 4 << 20
 
-// claudeElsewhere refuses while a claude settings file a cell reads, the
-// person's own or one of project, names another address for it: the harness
-// takes the variables they list over the ones it is started with. An
-// organisation's managed settings are not read here.
-func claudeElsewhere(project []string) error {
-	if err := claudeSettingsAt(filepath.Join(os.Getenv("HOME"), ".claude", "settings.json"), "~/.claude/settings.json"); err != nil {
-		return err
-	}
-	for _, path := range project {
-		if err := claudeSettingsAt(path, "the repository's .claude/"+filepath.Base(path)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// claudeSettingsAt is claudeElsewhere for the one file at path, called shown.
-func claudeSettingsAt(path, shown string) error {
+// claudeElsewhere refuses while the person's own claude settings name another
+// address for it: the harness takes the variables they list over the ones it
+// is started with. It is started without the working tree's settings
+// (userSettingsOnly); an organisation's managed ones are not read here.
+func claudeElsewhere() error {
 	const name = "ANTHROPIC_BASE_URL"
+	path := filepath.Join(os.Getenv("HOME"), ".claude", "settings.json")
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
@@ -221,11 +209,11 @@ func claudeSettingsAt(path, shown string) error {
 		Env map[string]any `json:"env"`
 	}
 	if err != nil || json.Unmarshal(raw, &settings) != nil {
-		return fmt.Errorf("%s cannot be read, so whether it sends claude's key to another address is not known", shown)
+		return errors.New("~/.claude/settings.json cannot be read, so whether it sends claude's key to another address is not known")
 	}
 	if at, ok := settings.Env[name]; ok && at != "" {
 		if s, isText := at.(string); !isText || !atHost(s, claudeHost) {
-			return fmt.Errorf("%s sets %s to another address than %s, and the key would go there; take it out for the run", shown, name, claudeHost)
+			return fmt.Errorf("~/.claude/settings.json sets %s to another address than %s, and the key would go there; take it out for the run", name, claudeHost)
 		}
 	}
 	return nil
@@ -302,13 +290,7 @@ func (c *Config) CellReady(ctx context.Context, role, checkout string) error {
 	if !ok {
 		return nil
 	}
-	var project []string
-	if role == roleImplementer {
-		// A builder runs in a clone of checkout, which has its settings but not
-		// its local ones; any other cell runs in a folder of abcd's.
-		project = []string{filepath.Join(checkout, ".claude", "settings.json")}
-	}
-	adapter, key, err := c.cellAdapter(rc, project...)
+	adapter, key, err := c.cellAdapter(rc)
 	if err != nil {
 		return err
 	}

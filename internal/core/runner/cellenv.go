@@ -33,14 +33,13 @@ func cellEnv(env []string, key string) []string {
 // cellAdapter is the enabled runner's adapter for one launch in a cell, every
 // process it starts held to cellEnv, and the one key its run is handed, nil for
 // none (cellkey.go): what the harness is only asked before its run is asked
-// without the key. project are the claude settings files of the folder the cell
-// runs in, which are not the person's. Its error is the run's and never the cell's failure: nothing
+// without the key. Its error is the run's and never the cell's failure: nothing
 // was started, and it says nothing of the model.
-func (c *Config) cellAdapter(rc RunnerConfig, project ...string) (Runner, *handedKey, error) {
+func (c *Config) cellAdapter(rc RunnerConfig) (Runner, *handedKey, error) {
 	if err := cellSettings(rc); err != nil {
 		return nil, nil, err
 	}
-	key, err := c.cellKey(rc, project...)
+	key, err := c.cellKey(rc)
 	if err != nil {
 		return nil, nil, err
 	}
