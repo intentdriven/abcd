@@ -197,8 +197,11 @@ type LaunchResult struct {
 	// sizes once a launch has written its copies (SizeRepeats).
 	Sized []TaskSizing `json:"sized,omitempty"`
 	// Judges is each runner judge cell's answer the launch asked for, once
-	// its copies were made (judge.go).
+	// its copies were made (judge.go), or beside them for an experiment's
+	// reviews (reviews.go).
 	Judges []JudgeAnswer `json:"judges,omitempty"`
+	// Undrawn is each task whose review an experiment's launch could not draw.
+	Undrawn []UndrawnReview `json:"undrawn,omitempty"`
 	// Bundled is each scored copy's clone as the front door's sweep left it
 	// once the launch ended (BundleScored).
 	Bundled []BundledCopy `json:"bundled,omitempty"`
@@ -450,16 +453,22 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 		defer os.Remove(holder)
 		var lerr error
 		out, lerr = l.launchLocked(ctx, run, rootSHA, only, cells)
-		// The run's runner judges are asked once its copies are made, by a
-		// launch of the whole run alone.
+		// The run's runner judges are asked by a launch of the whole run
+		// alone, and what is left of them once its copies are made.
 		if lerr == nil && only == nil {
 			out.Run = run
 			if out.Copies == nil {
 				out.Copies = []LaunchedCopy{}
 			}
-			var capped bool
-			out.Judges, capped, lerr = l.judges(ctx, run, rootSHA, cells)
-			out.CapReached = out.CapReached || capped
+			// An experiment's reviews not drawn while its copies were made are
+			// drawn here, and what no reviewer answered then is asked again.
+			if out.Undrawn, lerr = l.drawReviews(ctx, run); lerr == nil {
+				var later []JudgeAnswer
+				var capped bool
+				later, capped, lerr = l.judges(ctx, run, rootSHA, cells)
+				out.Judges = append(slices.DeleteFunc(out.Judges, func(a JudgeAnswer) bool { return !recordedJudge(a) }), later...)
+				out.CapReached = out.CapReached || capped
+			}
 		}
 		return lerr
 	})
@@ -766,6 +775,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	budget := newSpendBudget(rec, d, trials, handed, calls, kept)
 	budget.keep = l.keepSpending(run)
 	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
+	if only == nil {
+		lanes.reviews = l.newReviewLane(rec, d, picks)
+	}
 	stopLoad := l.recordLoad(ctx, rec, d, lanes)
 	lanes.run(ctx)
 	out.Load, out.LoadLost = stopLoad()
@@ -775,6 +787,8 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		}
 	}
 	out.CapReached = budget.capped()
+	judges, rerr := lanes.reviews.ended()
+	out.Judges = judges
 	if err := errors.Join(lanes.err, ctx.Err()); err != nil {
 		err = fmt.Errorf("the launch ended before every copy was made: %w", err)
 		if lanes.claimed {
@@ -782,7 +796,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		}
 		return out, err
 	}
-	return out, nil
+	return out, afterWriteIf(rerr)
 }
 
 // serverFor is pin's cell's local server, nil for a cell that is not local or

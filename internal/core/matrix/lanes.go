@@ -39,6 +39,8 @@ type laneRun struct {
 	picks  []launchPick
 	slot   *localSlot
 	budget *spendBudget
+	// reviews asks a task's review once its last try is in (reviews.go).
+	reviews *reviewLane
 	// remote holds one token for each remote copy being made.
 	remote chan struct{}
 
@@ -55,7 +57,7 @@ type laneRun struct {
 }
 
 // run makes every pick, each in its lane in the order it stands in picks, and
-// returns once every lane has ended.
+// returns once every lane, the reviews' included, has ended.
 func (r *laneRun) run(ctx context.Context) {
 	r.remote = make(chan struct{}, max(1, r.rec.Concurrency))
 	r.results = make([]*LaunchedCopy, len(r.picks))
@@ -75,7 +77,15 @@ func (r *laneRun) run(ctx context.Context) {
 			}
 		}()
 	}
-	wg.Wait()
+	if r.reviews == nil {
+		wg.Wait()
+		return
+	}
+	go func() {
+		wg.Wait()
+		close(r.reviews.due)
+	}()
+	r.reviews.run(ctx, r.budget, r.slot, r.stopped)
 }
 
 func (r *laneRun) fail(err error) {
@@ -127,6 +137,7 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 			r.fail(fmt.Errorf("the local server could not be stopped: %w", err))
 			return false
 		}
+		r.reviews.in(p)
 		return true
 	}
 	// A local cell's copy starts its cell's server where none serves it, the
@@ -164,5 +175,8 @@ func (r *laneRun) next(ctx context.Context, i int) bool {
 	r.results[i] = &lc
 	r.claimed = r.claimed || took
 	r.mu.Unlock()
+	if err == nil {
+		r.reviews.in(p)
+	}
 	return true
 }

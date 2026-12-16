@@ -114,7 +114,11 @@ type answers struct {
 	// Work is the items chosen, whichever way they were.
 	Work     []item
 	Reviewer modelAnswer
-	Builders []modelAnswer
+	// NoReviews says no model can review on this machine, so the experiment
+	// runs without one and Reviewer is empty. It is never a person's choice:
+	// prepare refuses it where a model can.
+	NoReviews bool
+	Builders  []modelAnswer
 	// Local is asked where two or more builders are local, and Metrics where
 	// any is.
 	Local   localMode
@@ -143,7 +147,11 @@ func (a answers) texts() []text {
 	for _, m := range a.Metrics {
 		out = append(out, text{name: "the metrics", value: string(m)})
 	}
-	for _, m := range append([]modelAnswer{a.Reviewer}, a.Builders...) {
+	models := a.Builders
+	if !a.NoReviews {
+		models = append([]modelAnswer{a.Reviewer}, models...)
+	}
+	for _, m := range models {
 		out = append(out, text{name: "a model's runner", value: m.Runner}, text{name: "a model", value: m.Model},
 			text{"a model's thinking level", m.Level, true})
 	}
@@ -173,7 +181,11 @@ func (a answers) check() error {
 	if len(a.Builders) < 2 {
 		return errors.New("an experiment compares builders, so it takes at least two")
 	}
-	if _, err := matrix.RunnerRoute(matrix.RoleReviewer, a.Reviewer.Runner, a.Reviewer.Model); err != nil {
+	if a.NoReviews {
+		if a.Reviewer != (modelAnswer{}) {
+			return errors.New("an experiment without reviews names no reviewer")
+		}
+	} else if _, err := matrix.RunnerRoute(matrix.RoleReviewer, a.Reviewer.Runner, a.Reviewer.Model); err != nil {
 		return fmt.Errorf("the reviewer: %w", err)
 	}
 	for i, m := range a.Builders {

@@ -486,34 +486,14 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	for _, task := range d.Tasks {
 		switch task.Kind {
 		case KindCode:
-			var rr *reviewRecord
-			if raw, err := proc.ReadState(reviewRel(run, task.ID)); err == nil {
-				var r reviewRecord
-				if err := jsonstrict.Decode(raw, &r); err != nil || r.Run != run || r.Task != task.ID {
-					return Report{}, fmt.Errorf("the reviews of %s do not read as its own", task.ID)
-				}
-				rr = &r
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return Report{}, err
-			}
-			// A runner reviewer cell's verdicts are recorded by its launch,
-			// each apart (judge.go), and join the host's here.
-			a, asked, err := readAsked(proc, run, task.ID)
+			rv, err := readReviews(proc, rec, task.ID)
 			if err != nil {
 				return Report{}, err
 			}
-			if asked {
-				rv, err := runnerVerdicts(proc, rec, task.ID, a)
-				if err != nil {
-					return Report{}, err
-				}
-				switch {
-				case len(rv) == 0:
-				case rr == nil:
-					rr = &reviewRecord{SchemaVersion: ReportSchema, Run: run, Task: task.ID, Copies: a.Copies, Verdicts: rv}
-				default:
-					rr.Verdicts = append(slices.Clone(rr.Verdicts), rv...)
-				}
+			b.unreadLimits(task.ID, rv)
+			var rr *reviewRecord
+			if rv.recorded || len(rv.verdicts) > 0 {
+				rr = &reviewRecord{SchemaVersion: ReportSchema, Run: run, Task: task.ID, Copies: rv.copies, Verdicts: rv.verdicts}
 			}
 			cr, err := b.code(task, rr)
 			if err != nil {
@@ -839,6 +819,8 @@ func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
 				r.Unconfirmed++
 			}
 		}
+	} else if !slices.ContainsFunc(b.rec.Cells, func(p CellPin) bool { return p.Role == RoleReviewer }) {
+		b.limit("the run has no reviewer, so nobody read the copies of %s", task.ID)
 	} else {
 		b.limit("no reviewer verdicts are recorded for %s, so nothing is reported of what the reviewers caught", task.ID)
 	}

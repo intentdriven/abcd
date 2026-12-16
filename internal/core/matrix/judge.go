@@ -551,26 +551,38 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 		return out, capped, err
 	}
 	defer func() { capped = budget.capped() }()
+	got, err := l.askJudges(ctx, rec, asks, budget, slot, nil)
+	return append(out, got...), capped, err
+}
+
+// askJudges asks each of asks in turn, held to budget and, where its model is
+// local, served through slot, and answers how each came out. It asks no more
+// once stopped, where given, says the launch has stopped.
+func (l *copyLauncher) askJudges(ctx context.Context, rec RunRecord, asks []judgeJob, budget *spendBudget, slot *localSlot, stopped func() bool) ([]JudgeAnswer, error) {
+	var out []JudgeAnswer
 	for _, j := range asks {
 		if err := ctx.Err(); err != nil {
-			return out, capped, err
+			return out, err
+		}
+		if stopped != nil && stopped() {
+			return out, nil
 		}
 		ans := JudgeAnswer{Role: j.pin.Role, Cell: j.pin.Cell, Task: j.task, Label: j.label}
 		s, rerr := budget.begin(ctx, judgeSpend(j.pin.Role, j.pin.Cell, j.task, j.label), j.pin)
 		if errors.Is(rerr, errSpendingUnkept) {
-			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, rerr)
+			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, rerr)
 		}
 		if rerr != nil {
 			ans.State, ans.Reason = JudgeHeld, termsafe.SanitizeLine(rerr.Error())
 			out = append(out, ans)
 			if err := slot.skip(j.pin); err != nil {
-				return out, capped, fmt.Errorf("the local server could not be stopped: %w", err)
+				return out, fmt.Errorf("the local server could not be stopped: %w", err)
 			}
 			continue
 		}
 		release, aerr := slot.acquire(l.recordGroups(ctx, rec.RunID, "servers/"+j.pin.Cell), j.pin, nil)
 		if aerr != nil {
-			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, errors.Join(aerr, s.settle(nil, false)))
+			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, errors.Join(aerr, s.settle(nil, false)))
 		}
 		got, spent, ran, jerr := l.judgeOne(ctx, rec, j, s)
 		if rerr := release(); rerr != nil {
@@ -578,11 +590,11 @@ func (l *copyLauncher) judges(ctx context.Context, run, rootSHA string, cells fu
 		}
 		jerr = errors.Join(jerr, s.settle(spent, ran))
 		if jerr != nil {
-			return out, capped, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, jerr)
+			return out, fmt.Errorf("the %s %s on %s: %w", j.pin.Role, j.pin.Cell, j.task, jerr)
 		}
 		out = append(out, got)
 	}
-	return out, capped, nil
+	return out, nil
 }
 
 // judgeBudget is the run's spending budget for its judges: every copy's

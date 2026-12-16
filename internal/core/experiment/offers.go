@@ -56,6 +56,21 @@ func (h host) models(ctx context.Context) ([]matrix.ModelOffer, []string, error)
 	return append(out, blocks...), notes, nil
 }
 
+// noReviewer refuses to leave the reviews out where a model can review here: a
+// reviewer that can run is never skipped (dcn-2612160115345506).
+func (h host) noReviewer(ctx context.Context) error {
+	all, _, err := h.models(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range all {
+		if m.Reviewer.Runner != "" {
+			return fmt.Errorf("%s can review here, so the experiment is not run without reviews; choose a reviewer", quoted(m.Model))
+		}
+	}
+	return nil
+}
+
 // chosenModel is a row's answer for a role, its price with it, which the
 // declaration carries. A model that cannot be used there has none.
 func chosenModel(m matrix.ModelOffer, role matrix.Role) (modelAnswer, error) {

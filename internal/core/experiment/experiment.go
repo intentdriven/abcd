@@ -58,6 +58,11 @@ func prepare(ctx context.Context, h host, a answers) (prepared, error) {
 	if err := a.check(); err != nil {
 		return prepared{}, err
 	}
+	if a.NoReviews {
+		if err := h.noReviewer(ctx); err != nil {
+			return prepared{}, err
+		}
+	}
 	decl, notes, err := h.declaration(a)
 	if err != nil {
 		return prepared{Notes: notes}, err
@@ -108,8 +113,9 @@ var minted = func() {}
 // the plan the person said yes to: the plan is built again, and one that
 // changed since it was shown starts nothing. recorded, where given, is called
 // once, when the run is recorded and its copies handed off and before any is
-// launched; start returns when every copy has ended or ctx does. An error
-// after the run was recorded comes with its record.
+// launched; start returns when every copy has ended and the reviewer has been
+// asked about each one it can read, or ctx does. An error after the run was
+// recorded comes with its record.
 func (p prepared) start(ctx context.Context, approve string, recorded func(matrix.RunRecord)) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
@@ -184,11 +190,13 @@ func (h host) declaration(a answers) ([]byte, []string, error) {
 		}
 		d.Builders = append(d.Builders, c)
 	}
-	reviewer, err := cell("reviewer-", matrix.RoleReviewer, a.Reviewer)
-	if err != nil {
-		return nil, nil, err
+	if !a.NoReviews {
+		reviewer, err := cell("reviewer-", matrix.RoleReviewer, a.Reviewer)
+		if err != nil {
+			return nil, nil, err
+		}
+		d.Reviewers = []matrix.Cell{reviewer}
 	}
-	d.Reviewers = []matrix.Cell{reviewer}
 
 	_, first, notes, err := h.plan(a.Commit, d)
 	if err != nil {
@@ -255,8 +263,8 @@ func (c *cellIDs) next(prefix, model string) string {
 // beside them, so the time is the larger of the local tries and the busiest
 // provider's, each try at its limit; where one metered builder takes turns with
 // the others (takesTurns), all their tries count as one provider's. A reviewer
-// reads every try once, and the time a builder waits while its reading holds
-// what is left of the cap is not counted.
+// reads every try once, none before the last metered try is in, so no try waits
+// for a reading; the readings' own time is not counted.
 func estimateOf(a answers, p matrix.Plan) estimate {
 	perBuilder := len(a.Work) * a.Tries
 	e := estimate{Tries: perBuilder * len(a.Builders)}

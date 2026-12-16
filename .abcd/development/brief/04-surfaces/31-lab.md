@@ -302,6 +302,20 @@ counts as spending nothing. The plan counts a reviewer at an answer for each
 copy a code task's review can ask about: every builder's copies at the most,
 and a seeded copy of each.
 
+An experiment's own launch draws and asks its reviews itself
+(spc-2612160118357936 step 14). Once a task's last try is in, its review is
+drawn and its reviewer asked for each copy, while another task's tries may still
+run, and the launch ends only when the last review is in. No reading starts while
+a metered try is still to be made, since a reading holds all that is left of the
+cap. Nobody is there to act on a refusal, so a copy no request can be made for,
+or whose request the secret screen refuses, is kept apart with its reason and
+the rest are asked; no copy is seeded, the plan having priced one reading of each
+try, so recall on seeded defects is not measured. A task whose review could not
+be drawn is named with why, and its tries stand. An experiment with no reviewer
+asks none, and is refused where a model this machine has can review. The report
+names each copy a runner reviewer gave no verdict on or was not asked about, with
+why, and says when a run has no reviewer.
+
 A scored copy's clone is bundled and then deleted once nothing reads it again,
 as a check copy's clone is deleted once its findings are recorded: a writing
 copy's once it is scored, a code copy's once its task's review is drawn, the

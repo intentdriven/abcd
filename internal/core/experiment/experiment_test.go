@@ -105,7 +105,10 @@ func localBuilders(models ...string) []modelAnswer {
 }
 
 // standInRunner puts an opencode on PATH that makes every copy it is asked
-// for: a change in the clone it starts in and a receipt saying so.
+// for: a change in the clone it starts in, one file of it of a kind a review
+// shows, and a receipt saying so; and a claude
+// that finds no defect in any copy it is asked to read, and gives no verdict on
+// the first where a file fail-one stands beside it.
 func standInRunner(t *testing.T) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "runner", "testdata", "opencode-run-1.18.31.jsonl"))
@@ -122,10 +125,27 @@ func standInRunner(t *testing.T) {
 		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
-		"echo changed > made.txt\n" +
+		"echo changed > made.txt\necho changed > made.md\n" +
 		`printf '{"schema_version": 1, "outcome": "made"}' > "$r"` + "\n" +
 		"cat '" + stream + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if raw, err = os.ReadFile(filepath.Join("..", "runner", "testdata", "claude-stream-2.1.302.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	answers := filepath.Join(bin, "answers.jsonl")
+	if err := os.WriteFile(answers, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reviewer := "#!/bin/sh\n" +
+		"case \"$1\" in --version|-v) echo '2.1.302 (Claude Code)'; exit 0;; esac\n" +
+		"r=''\nb=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p'); b=$(printf '%s\\n' \"$a\" | sed -n 's/^Brief: //p');; esac; done\n" +
+		`l=$(/usr/bin/grep -o 'copy-[0-9a-f]\{8\}' "$b" | head -1)` + "\n" +
+		`v=clean; if [ -e "${0%/*}/fail-one" ]; then rm "${0%/*}/fail-one"; v=maybe; fi` + "\n" +
+		`printf '{"label":"%s","verdict":"'$v'","findings":[],"author_guess":""}' "$l" > "$r"` + "\n" +
+		"cat '" + answers + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(reviewer), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
