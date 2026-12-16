@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/cloudflare/circl v1.6.5
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/minio/selfupdate v0.6.0
 	github.com/sigstore/sigstore-go v1.4.1
 	github.com/spf13/cobra v1.10.2
