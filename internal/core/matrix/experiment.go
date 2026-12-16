@@ -106,6 +106,26 @@ func PlanExperimentIn(repoRoot, labID string, declaration []byte, cores int) (Pl
 	return planIn(repoRoot, labID, lab.DriverExperiment, declaration, cores)
 }
 
+// ExperimentReady asks of every runner cell of p, the plan of an experiment's
+// declaration, what its launch asks before it claims a copy, so an experiment
+// that could not be launched is refused before its run is recorded.
+func ExperimentReady(ctx context.Context, repoRoot string, declaration []byte, p Plan) error {
+	d, err := parseDeclaration(declaration)
+	if err != nil {
+		return err
+	}
+	cell := personsCells(repoRoot, d)
+	for _, c := range p.Cells {
+		if c.Source == SourceHost {
+			continue
+		}
+		if err := cellReady(ctx, repoRoot, cell, c.pin()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // StartExperiment is StartRun in the lab an experiment minted for itself.
 func StartExperiment(repoRoot, labID string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
 	return startRun(repoRoot, labID, lab.DriverExperiment, declaration, approve, cores, executable, version, s)

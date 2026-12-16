@@ -17,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
 // TestMain points HOME at a throwaway directory before any test runs, so no
@@ -33,13 +34,13 @@ func TestMain(m *testing.M) {
 }
 
 // machineConfig runs two OpenRouter builders, four local ones and a reviewer
-// on a block of its own.
+// on a block of its own, at the one address a claude cell's key goes to.
 const machineConfig = `{"oracle":{"api":{
 "openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model","vendor/other"],"pins":{
  "vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"},
  "vendor/other":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/other-20240723"}}},
 "local":{"base_url":"http://127.0.0.1:11535/v1","models":["a","b","c","d"],"pins":{"a":PIN,"b":PIN,"c":PIN,"d":PIN}},
-"paid":{"base_url":"https://api.example.com/v1","key":"paid","models":["judge"]}}},
+"paid":{"base_url":"https://api.anthropic.com/v1","key":"paid","models":["judge"]}}},
 "runner":{"opencode":{"model":"openrouter/vendor/model"},"claude":{}},
 "matrix":{"spend_cap":{"amount":25,"unit":"usd"}}}`
 
@@ -47,7 +48,9 @@ const localPin = `{"runtime":"ollama","runtime_version":"0.14.2","weights_sha256
 
 // machine is abcd's own repository (as far as the lab can tell) with no work
 // binary built anywhere, an account whose configuration is machineConfig, and
-// a driving binary that is no build of the repository: the test's own.
+// a driving binary that is no build of the repository: the test's own. Of the
+// vendors' key variables its shell holds the reviewer's alone, made up, so no
+// result depends on the shell the tests run in.
 func machine(t *testing.T) (*gittest.Repo, host) {
 	t.Helper()
 	home := filepath.Join(t.TempDir(), "xq9zhome")
@@ -59,6 +62,13 @@ func machine(t *testing.T) (*gittest.Repo, host) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	for _, v := range []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY", "LOCAL_API_KEY"} {
+		t.Setenv(v, "")
+	}
+	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(996, 40))
+	for _, v := range runner.PersonsConfigVarsForTest() {
+		t.Setenv(v, "")
+	}
 	r := gittest.NewRepo(t)
 	r.Write("README.md", "root\n")
 	r.Commit("root")
@@ -108,6 +118,7 @@ func standInRunner(t *testing.T) {
 	}
 	script := "#!/bin/sh\n" +
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
+		`case "$1 $2" in "debug config") read -r c < "$OPENCODE_CONFIG"; printf '%s\n' "$c"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"echo changed > made.txt\n" +
@@ -117,9 +128,6 @@ func standInRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
-	for _, v := range runner.PersonsConfigVarsForTest() {
-		t.Setenv(v, "")
-	}
 }
 
 // labs is every lab home in the account's store.
@@ -139,7 +147,7 @@ func labs(t *testing.T, home string) []string {
 func TestASetOfAnswersIsRecordedAndLaunchedInOneAct(t *testing.T) {
 	r, h := machine(t)
 	standInRunner(t)
-	p, err := prepare(h, chosen())
+	p, err := prepare(context.Background(), h, chosen())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +227,7 @@ func runDirs(t *testing.T, h host) []string {
 // whose configuration changed after the plan was shown each start nothing.
 func TestAPlanChangedAfterItWasShownIsRefused(t *testing.T) {
 	_, h := machine(t)
-	p, err := prepare(h, chosen())
+	p, err := prepare(context.Background(), h, chosen())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,11 +261,11 @@ func TestTwoExperimentsAtOneCommitBothStart(t *testing.T) {
 	standInRunner(t)
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
-	first, err := prepare(h, a)
+	first, err := prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := prepare(h, a)
+	second, err := prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatalf("the second experiment at one commit = %v", err)
 	}
@@ -282,7 +290,7 @@ func TestAnExperimentRunsAtTheCommitItsAnswersName(t *testing.T) {
 	r.Commit("later")
 	a := chosen()
 	a.Pick, a.Earlier, a.Commit = pickRepeat, "mx-261214150600-ab12", earlier
-	p, err := prepare(h, a)
+	p, err := prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,14 +311,14 @@ func TestARefusedAnswerLeavesNoLabBehind(t *testing.T) {
 	} {
 		a := chosen()
 		change(&a)
-		if _, err := prepare(h, a); err == nil {
+		if _, err := prepare(context.Background(), h, a); err == nil {
 			t.Errorf("%s is prepared", name)
 		}
 	}
 	if l := labs(t, h.Home); len(l) != 0 {
 		t.Errorf("the refusals left %v", l)
 	}
-	if _, err := prepare(h, chosen()); err != nil || len(labs(t, h.Home)) != 1 {
+	if _, err := prepare(context.Background(), h, chosen()); err != nil || len(labs(t, h.Home)) != 1 {
 		t.Errorf("the answers unspoiled = %v, with the labs %v; want one", err, labs(t, h.Home))
 	}
 }
@@ -336,7 +344,7 @@ func TestARefusedPreflightLeavesNoLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
-	_, err := prepare(h, chosen())
+	_, err := prepare(context.Background(), h, chosen())
 	if !errors.Is(err, lab.ErrHalted) || !strings.Contains(err.Error(), "isolation.hooks") || !strings.Contains(err.Error(), "core.hooksPath") || strings.Contains(err.Error(), "findings.md") {
 		t.Errorf("a refused preflight = %v; want the failed check and why, and no file that is gone", err)
 	}
@@ -353,7 +361,7 @@ func TestAPlanRefusedInItsLabLeavesNoLab(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { minted = func() {} })
-	if _, err := prepare(h, chosen()); err == nil {
+	if _, err := prepare(context.Background(), h, chosen()); err == nil {
 		t.Error("a plan the machine no longer takes is prepared")
 	}
 	noLabStands(t, h, 1)
@@ -366,7 +374,7 @@ func TestAnExperimentNotStartedIsDiscarded(t *testing.T) {
 	standInRunner(t)
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
-	p, err := prepare(h, a)
+	p, err := prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +385,7 @@ func TestAnExperimentNotStartedIsDiscarded(t *testing.T) {
 	if _, _, err := p.start(context.Background(), p.Plan.Digest, nil); err == nil || !strings.Contains(err.Error(), "discarded") {
 		t.Errorf("starting a discarded experiment = %v; want it refused", err)
 	}
-	if p, err = prepare(h, a); err != nil {
+	if p, err = prepare(context.Background(), h, a); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := p.start(context.Background(), p.Plan.Digest, nil); err != nil {
@@ -385,6 +393,47 @@ func TestAnExperimentNotStartedIsDiscarded(t *testing.T) {
 	}
 	if err := p.discard(); !errors.Is(err, lab.ErrRefused) || len(runDirs(t, h)) != 1 {
 		t.Errorf("discarding a started experiment = %v, with the runs %v; want it refused and the run kept", err, runDirs(t, h))
+	}
+}
+
+// An experiment one of whose cells its launch would refuse is refused before
+// its run is recorded, and its lab with it: a reviewer with no key and
+// builders away from the person's settings alike.
+func TestACellThatCannotRunLeavesNoRunAndNoLab(t *testing.T) {
+	for name, tc := range map[string]struct{ variable, value, says string }{
+		"a claude reviewer with no key":            {"ANTHROPIC_API_KEY", "", "abcd ahoy credential paid"},
+		"builders away from the person's settings": {"XDG_CONFIG_HOME", "/elsewhere", "XDG_CONFIG_HOME"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, h := machine(t)
+			standInRunner(t)
+			t.Setenv(tc.variable, tc.value)
+			_, err := prepare(context.Background(), h, chosen())
+			if err == nil || !strings.Contains(err.Error(), tc.says) {
+				t.Errorf("the experiment is prepared: %v; want it refused naming %s", err, tc.says)
+			}
+			if runs := runDirs(t, h); len(runs) != 0 {
+				t.Errorf("the refusal recorded %v", runs)
+			}
+			noLabStands(t, h, 1)
+		})
+	}
+}
+
+// With the shell holding a key for the builders' provider too, opencode is
+// asked where it would go, and the experiment runs as it does without.
+func TestAnExperimentRunsOnAKeyTheShellHolds(t *testing.T) {
+	_, h := machine(t)
+	standInRunner(t)
+	t.Setenv("OPENROUTER_API_KEY", testsecret.Synthetic(997, 40))
+	a := chosen()
+	a.Work, a.Tries = a.Work[:1], 1
+	p, err := prepare(context.Background(), h, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, res, err := p.start(context.Background(), p.Plan.Digest, nil); err != nil || len(res.Copies) != 2 {
+		t.Errorf("the experiment made %d copies (%v); want 2", len(res.Copies), err)
 	}
 }
 

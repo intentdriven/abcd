@@ -49,8 +49,9 @@ type prepared struct {
 // prepare turns the answers into a plan in a lab of the experiment's own. The
 // plan is built before the lab is minted (declaration), so answers this machine
 // refuses leave no lab behind, and again in the lab, whose id its digest
-// covers. Whatever fails once the lab is minted discards it.
-func prepare(h host, a answers) (prepared, error) {
+// covers. Each cell is then asked whether it can run here, since a run that is
+// recorded keeps its lab. Whatever fails once the lab is minted discards it.
+func prepare(ctx context.Context, h host, a answers) (prepared, error) {
 	if err := a.check(); err != nil {
 		return prepared{}, err
 	}
@@ -64,7 +65,10 @@ func prepare(h host, a answers) (prepared, error) {
 	}
 	minted()
 	p := prepared{host: h, lab: m.ID, declaration: decl}
-	if p.Plan, p.Notes, err = p.planInLab(); err != nil {
+	if p.Plan, p.Notes, err = p.planInLab(); err == nil {
+		err = matrix.ExperimentReady(ctx, h.RepoRoot, decl, p.Plan)
+	}
+	if err != nil {
 		if derr := p.discard(); derr != nil {
 			err = fmt.Errorf("%w; and the lab made for the experiment is not cleared away: %w", err, derr)
 		}

@@ -242,16 +242,7 @@ func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
-		l.ready = func(ctx context.Context, pin CellPin) error {
-			cfg, err := cell(pin)
-			if err != nil {
-				return err
-			}
-			if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot); err != nil {
-				return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
-			}
-			return nil
-		}
+		l.ready = func(ctx context.Context, pin CellPin) error { return cellReady(ctx, repoRoot, cell, pin) }
 		return func(pin CellPin) (cellDispatch, error) {
 			cfg, err := cell(pin)
 			if err != nil {
@@ -260,6 +251,19 @@ func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string
 			return dispatchOn(cfg), nil
 		}
 	})
+}
+
+// cellReady asks what pin's dispatch, configured by cell, would refuse as the
+// run's error.
+func cellReady(ctx context.Context, repoRoot string, cell func(CellPin) (*runner.Config, error), pin CellPin) error {
+	cfg, err := cell(pin)
+	if err != nil {
+		return err
+	}
+	if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot); err != nil {
+		return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
+	}
+	return nil
 }
 
 // outageWait waits n steps, or until ctx ends.

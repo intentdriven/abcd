@@ -83,8 +83,7 @@ func consent(repoRoot string, p Plan, approve string, in ConsentInputs, s Starte
 	}
 	pins := make([]CellPin, 0, len(p.Cells))
 	for _, c := range p.Cells {
-		cp := CellPin{Cell: c.Cell, Role: c.Role, Source: c.Source, Runner: c.Runner, Model: c.Model,
-			ProviderPin: c.ProviderPin, LocalPin: c.LocalPin}
+		cp := c.pin()
 		if c.Source == SourceHost {
 			// The host names its model only in its own receipt, after the call.
 			cp.Model = ""
