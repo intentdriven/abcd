@@ -54,8 +54,9 @@ var seatRunners = map[Role][]string{
 // plan's own checks and of the launch's question before it claims a copy
 // (runner.Config.CellReady), so a model with no pin, with no key, refused by
 // the allowlist or that the lab cannot confine says so here and not after the
-// yes; and one that spends says so where it has no price or the machine no
-// cap. The notes are for the front door to print.
+// yes; and one that spends says so where it has no price, the machine no cap,
+// or its harness no way to be held to one (runner.CostReportOf). The notes are
+// for the front door to print.
 func ModelOffers(ctx context.Context, repoRoot string, cores int) ([]ModelOffer, []string, error) {
 	roots, notes := layered.RootsFor(repoRoot)
 	api, err := oracle.LoadAPI(roots)
@@ -180,7 +181,7 @@ func (o offering) ask(ctx context.Context, role Role, r string, m ModelOffer) er
 		return err
 	}
 	i := slices.IndexFunc(p.Cells, func(c PlannedCell) bool { return c.Role == role })
-	if err := refuseUnpriced(d, p.Cells); err != nil {
+	if err := experimentSpends(d, p); err != nil {
 		return err
 	}
 	provider, _, _ := strings.Cut(m.Model, "/")

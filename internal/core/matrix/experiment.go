@@ -99,6 +99,10 @@ func (e Experiment) validate(cells []roleCell) error {
 var errExperimentBlock = errors.New("the declaration's experiment block holds what an experiment asked the person (a limit for each copy, " +
 	"metrics, thinking levels), and only a lab an experiment minted for itself takes it; leave the block out")
 
+// costReportOf is runner.CostReportOf, and a test's seam: every runner this
+// build ships can be held to a cap.
+var costReportOf = runner.CostReportOf
+
 // experimentSpends refuses an experiment a cell of which spends money abcd could
 // not hold to the cap: one with no price (refuseUnpriced), which is what its copies are
 // counted at where its harness reports none, or on a runner that neither reports
@@ -108,7 +112,7 @@ func experimentSpends(d Declaration, p Plan) error {
 		return err
 	}
 	for _, c := range p.Cells {
-		if c.Source.Metered() && runner.CostReportOf(c.Runner) == "" {
+		if c.Source.Metered() && costReportOf(c.Runner) == "" {
 			return fmt.Errorf("cell %s: it spends money on the runner %q, which reports no cost and takes no limit, so an experiment could not hold it to the spending cap",
 				c.Cell, clip(c.Runner))
 		}

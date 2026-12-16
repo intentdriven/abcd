@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -310,5 +311,41 @@ func TestAnExperimentWithAnUnpricedOrUncappedCellIsRefused(t *testing.T) {
 	config("")
 	if _, _, err := PlanExperiment(r.Root(), m.Pin, []byte(experimentDecl), 16); err == nil || !strings.Contains(err.Error(), "cap") {
 		t.Errorf("an experiment with no spending cap = %v; want it refused", err)
+	}
+}
+
+// A model whose harness neither reports a cost nor takes a limit could not be
+// held to the spending cap: a screen greys it with that reason, in the words the
+// start refuses it in, and a local one, which spends nothing, stays.
+func TestAModelNoCapCanHoldIsNotOffered(t *testing.T) {
+	const pinned = `{"runtime":"ollama","runtime_version":"0.14.2","weights_sha256":"sha256:06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca",` +
+		`"quantisation":"Q4_K_M","context_length":32768,"kv_cache_type":"f16"}`
+	old := costReportOf
+	costReportOf = func(string) runner.CostReport { return "" }
+	t.Cleanup(func() { costReportOf = old })
+	r := experimentMachine(t)
+	home := os.Getenv("HOME")
+	writeMachineConfig(t, home, `{"oracle":{"api":{"openrouter":{"base_url":"https://openrouter.ai/api/v1","key":"openrouter","models":["vendor/model"],`+
+		`"pins":{"vendor/model":{"order":["deepinfra"],"quantizations":["fp8"],"canonical_slug":"vendor/model-20240723"}}},`+
+		`"local":{"base_url":"http://127.0.0.1:11535/v1","models":["a"],"pins":{"a":`+pinned+`}}}},"runner":{"opencode":{}},`+
+		`"matrix":{"spend_cap":{"amount":25,"unit":"usd"},"cost_per_copy":{"openrouter/vendor/model":{"amount":0.05,"unit":"usd"}}}}`)
+	offers, _, err := ModelOffers(t.Context(), r.Root(), 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const why = `it spends money on the runner "opencode", which reports no cost and takes no limit, so an experiment could not hold it to the spending cap`
+	for _, m := range offers {
+		switch {
+		case m.Model == "local/a" && m.Builder.Runner == "":
+			t.Errorf("the local model is refused: %s", m.Builder.Reason)
+		case m.Model == "openrouter/vendor/model" && (m.Builder.Runner != "" || m.Builder.Reason != why):
+			t.Errorf("the model no cap can hold = %+v; want it refused, %q", m.Builder, why)
+		}
+	}
+	if len(offers) != 2 {
+		t.Errorf("%d models are listed; want both", len(offers))
+	}
+	if _, _, err := PlanExperiment(r.Root(), "", []byte(experimentDecl), 16); err == nil || !strings.HasSuffix(err.Error(), why) {
+		t.Errorf("an experiment with it = %v; want it refused for %q", err, why)
 	}
 }
