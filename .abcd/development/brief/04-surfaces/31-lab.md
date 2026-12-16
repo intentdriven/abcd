@@ -54,8 +54,9 @@ the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
 copy's time limit, the metrics to record and each cell's thinking level). The
 digest covers the block. Only the experiment itself, in the lab it minted for its
 own run, starts such a declaration; every verb a person drives a lab with
-refuses it, since nothing in their launch acts on it. Nor does any other launch
-yet: the limit, the metrics and the levels are written down and not kept.
+refuses it, since nothing in their launch acts on it. The experiment's own launch
+ends each copy at the limit and no other; the metrics and the levels are written
+down, and nothing records the ones or passes on the others yet.
 
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone
