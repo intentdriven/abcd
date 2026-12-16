@@ -18,6 +18,7 @@
   «grey»├─ Check     «plain»make test
   «grey»│            (runs each try's code as
   «grey»│            you, not in a sandbox)
+  «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 
   «bold»ESC «grey»back   «bold»y «grey»start

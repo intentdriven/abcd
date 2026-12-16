@@ -15,6 +15,7 @@
   «grey»├─ Time      «plain»~2 h «grey»(at most)
   «grey»├─ Cost      «plain»~$0.15 «grey»(estimated)
   «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)
+  «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 
   «bold»ESC «grey»back   «bold»y «grey»start

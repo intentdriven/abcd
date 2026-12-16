@@ -525,7 +525,7 @@ func TestEachAnswerIsRefusedWithAHiddenCharacterInIt(t *testing.T) {
 		} {
 			a := chosen()
 			a.Sizes, a.Earlier, a.Commit = []Size{sizeSmall}, "mx-261214150600-ab12", strings.Repeat("a", 40)
-			a.Local, a.Metrics = localOneAtATime, []matrix.Metric{matrix.MetricSwap}
+			a.Local, a.Metrics = LocalOneAtATime, []matrix.Metric{matrix.MetricSwap}
 			if err := a.check(); err != nil {
 				t.Fatalf("the answers are refused before they are spoiled: %v", err)
 			}
@@ -621,7 +621,7 @@ func TestAnErrorRepeatsAnAnswerQuotedAndClipped(t *testing.T) {
 		"the build":      func(a *Answers) { a.Build = Build(long) },
 		"the pick":       func(a *Answers) { a.Pick = Pick(long) },
 		"a size":         func(a *Answers) { a.Pick, a.Count, a.Sizes = pickRandom, 2, []Size{Size(long)} },
-		"the local mode": func(a *Answers) { a.Local = localMode(long) },
+		"the local mode": func(a *Answers) { a.Local = LocalMode(long) },
 		"a builder": func(a *Answers) {
 			a.Builders[0].Model = "openrouter/" + strings.Repeat("m", 600)
 			a.Builders[1] = a.Builders[0]
@@ -659,7 +659,7 @@ func TestAnAnswerOffThePathTakenChangesNothing(t *testing.T) {
 	}
 	a := chosen()
 	a.Sizes, a.Count, a.Earlier = []Size{sizeLarge}, 1, "mx-261214150600-ab12"
-	a.Local, a.Metrics = localOneAtATime, []matrix.Metric{matrix.MetricGPUUse}
+	a.Local, a.Metrics = LocalOneAtATime, []matrix.Metric{matrix.MetricGPUUse}
 	if err := a.check(); err != nil {
 		t.Fatal(err)
 	}

@@ -206,7 +206,55 @@ func builderNotes(b matrix.BuilderFindings, found matrix.Findings) []string {
 	if found.Reviewed {
 		some(len(unreviewedTries(b)), "not reviewed")
 	}
+	if peaks := peakNotes(b); len(peaks) > 0 {
+		out = append(out, strings.Join(peaks, ", "))
+	}
 	return out
+}
+
+// peakNotes is the machine's load while b, a local builder, worked: the memory
+// its model filled and the least left beside it, or where neither was recorded,
+// the first two metrics that were. The report holds the rest. A builder that
+// ran elsewhere put no load on this machine, so it has none.
+func peakNotes(b matrix.BuilderFindings) []string {
+	if !b.Local {
+		return nil
+	}
+	note := func(of []matrix.Metric) (out []string) {
+		for _, m := range of {
+			p, ok := b.Peaks[m]
+			if !ok || len(out) == 2 {
+				continue
+			}
+			which := "peak "
+			if m == matrix.MetricFreeMemory {
+				which = "lowest "
+			}
+			out = append(out, which+metricWords[m].label+" "+metricValue(m, p.Value))
+		}
+		return out
+	}
+	if out := note([]matrix.Metric{matrix.MetricGPUMemory, matrix.MetricFreeMemory}); len(out) > 0 {
+		return out
+	}
+	return note([]matrix.Metric{matrix.MetricGPUUse, matrix.MetricServerMemory, matrix.MetricSwap, matrix.MetricCPULoad,
+		matrix.MetricTokensPerSecond, matrix.MetricPowerDraw})
+}
+
+// metricValue is a metric's value in its unit, in whole numbers but for the
+// processor's load, which is a load average and small.
+func metricValue(m matrix.Metric, v float64) string {
+	switch m {
+	case matrix.MetricGPUUse, matrix.MetricFreeMemory:
+		return fmt.Sprintf("%.0f%%", v)
+	case matrix.MetricGPUMemory, matrix.MetricServerMemory, matrix.MetricSwap:
+		return fmt.Sprintf("%.0f GB", v/(1<<30))
+	case matrix.MetricCPULoad:
+		return fmt.Sprintf("%.1f", v)
+	case matrix.MetricPowerDraw:
+		return fmt.Sprintf("%.0f W", v)
+	}
+	return fmt.Sprintf("%.0f", v)
 }
 
 // unreviewedTries is b's tries that count and no reviewer read.

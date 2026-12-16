@@ -18,6 +18,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/experiment"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 	"github.com/intentdriven/abcd/internal/term/vttest"
@@ -35,12 +37,14 @@ func actAsExperimentChild(marker string, args []string) bool {
 }
 
 // settleExperimentChild keeps that child from what is the real machine's: the
-// settings an organisation gives claude on it.
+// settings an organisation gives claude on it, and what it lets abcd read of its
+// load.
 func settleExperimentChild() {
 	if os.Getenv(experimentChildEnv) == "" {
 		return
 	}
 	runner.ClaudeManagedSettingsForTest(filepath.Join(os.Getenv("HOME"), "no-managed-settings"))
+	experiment.MetricsForTest(map[matrix.Metric]string{matrix.MetricPowerDraw: "macOS gives the power only to an administrator"})
 }
 
 // The keys the tests type.
@@ -505,6 +509,14 @@ var (
 // toStartWith is toStart with the builders that keys tick.
 func (s *experimentSession) toStartWith(keys ...string) {
 	s.t.Helper()
+	s.toBuilders()
+	s.presses(append(slices.Clone(keys), typeEnter)...)
+	s.fromTries()
+}
+
+// toBuilders answers the questions before the Builders step and waits for it.
+func (s *experimentSession) toBuilders() {
+	s.t.Helper()
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
@@ -514,7 +526,12 @@ func (s *experimentSession) toStartWith(keys ...string) {
 	s.asks(asksReviewer)
 	s.presses(typeEnter)
 	s.asks(asksBuilders)
-	s.presses(append(slices.Clone(keys), typeEnter)...)
+}
+
+// fromTries answers the questions from the Tries step on, one try each, and
+// waits for the Start screen.
+func (s *experimentSession) fromTries() {
+	s.t.Helper()
 	s.asks(asksTries)
 	s.presses(typeUp, typeEnter)
 	s.asks(asksTime)
@@ -842,11 +859,19 @@ func (w experimentWorld) held(t *testing.T, s *experimentSession) []int {
 }
 
 // A run one of whose tries never ran ends in Failed, with exit 0: here the
-// local model's server gives no answer.
+// local model's server gives no answer. With nothing ticked to record, no
+// reading of the real machine is on its end screen.
 func TestARunWithATryThatNeverRanEndsInFailed(t *testing.T) {
 	w := newExperimentWorld(t)
 	s := w.start(t, 80, 40)
-	s.toStartWith(localAndPriced...)
+	s.toBuilders()
+	s.presses(append(slices.Clone(localAndPriced), typeEnter)...)
+	s.asks(asksMetrics)
+	s.presses(" ", typeDown, " ", typeDown, " ", typeDown, " ", typeDown, " ", typeDown, " ", typeDown, " ", typeEnter)
+	s.fromTries()
+	if got := s.sees(); !strings.Contains(got, "Metrics    «plain»none") && !strings.Contains(got, "Metrics    none") {
+		t.Errorf("with nothing ticked the plan's tree is\n%s", got)
+	}
 	s.presses("y")
 	s.exitsWith(0)
 	s.pictured("failed-80")

@@ -4,7 +4,7 @@
 // matrix (core/matrix) in a lab of its own (core/lab). It draws nothing and
 // asks nothing: a front door fills an Answers in, shows what Prepare returns
 // and, on the person's yes, calls Start. What no front door asks for yet, the
-// Random and Repeat picks and the local models' turns, stays unexported.
+// Random and Repeat picks and local models at once, stays unexported.
 package experiment
 
 import (
@@ -54,12 +54,12 @@ const (
 	KindIntent Kind = "intent"
 )
 
-// localMode is how two or more local builders run.
-type localMode string
+// LocalMode is how two or more local builders run.
+type LocalMode string
 
 const (
-	localOneAtATime localMode = "one_at_a_time"
-	localCombined   localMode = "combined"
+	LocalOneAtATime LocalMode = "one_at_a_time"
+	localCombined   LocalMode = "combined"
 )
 
 // Item is one piece of work every builder tries.
@@ -122,7 +122,7 @@ type Answers struct {
 	Builders  []ModelAnswer
 	// Local is asked where two or more builders are local, and Metrics where
 	// any is.
-	Local   localMode
+	Local   LocalMode
 	Metrics []matrix.Metric
 	// Tries is how many times each builder tries each item, and LimitMinutes
 	// how long one try may run.
@@ -203,7 +203,7 @@ func (a Answers) check() error {
 		}
 	}
 	switch a.Local {
-	case "", localOneAtATime:
+	case "", LocalOneAtATime:
 	case localCombined:
 		return errors.New("local models run one at a time: several at once is not built")
 	default:

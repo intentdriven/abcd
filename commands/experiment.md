@@ -59,8 +59,10 @@ The command refuses, with exit 2 and nothing started:
 
 Past those it asks the person, one screen at a time: what to build, which intents,
 which model reviews every try, which models build each, how many tries, and how
-long each may run. Where no model can review on this machine, that step says so
-and what to set up, and the experiment runs without reviews.
+long each may run. With a local model among the builders it also asks what to record
+of the machine while it runs, and with two or more, how they take turns. Where no model
+can review on this machine, the reviewer's step says so and what to set up, and the
+experiment runs without reviews.
 
 The last screen shows how many tries that comes to, the most time and money they
 take, which account they run as and the repository's own check, which runs each
@@ -84,7 +86,8 @@ how many tries passed of those that counted, the median minutes a try took, in h
 many of those the reviewer read it found no defect, and how many edited an existing
 test, did not run, were set aside or were not reviewed, with the reason for each
 under it. Below the rows it says where there were too few tries to rank the models
-and where the spending cap was reached.
+and where the spending cap was reached. A local model's row also gives the peak of
+the memory it filled and the least that was left beside it.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other

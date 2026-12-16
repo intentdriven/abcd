@@ -43,13 +43,16 @@ const (
 	expWork     = "Work"
 	expReviewer = "Reviewer"
 	expBuilders = "Builders"
+	expLocal    = "Local"
+	expMetrics  = "Metrics"
 	expTries    = "Tries"
 	expTime     = "Time"
 	expStart    = "Start"
 )
 
-// experimentSteps is the steps in the order they are asked.
-var experimentSteps = []string{expBuild, expPick, expWork, expReviewer, expBuilders, expTries, expTime, expStart}
+// experimentSteps is the steps in the order they are asked, those a path may
+// leave out included.
+var experimentSteps = []string{expBuild, expPick, expWork, expReviewer, expBuilders, expLocal, expMetrics, expTries, expTime, expStart}
 
 // tryCounts and tryLimits are the answers of the Tries and Time steps.
 var (
@@ -72,6 +75,18 @@ var (
 	}
 )
 
+// metricWords is each metric the Metrics step lists: its name and its note.
+var metricWords = map[matrix.Metric]struct{ label, note string }{
+	matrix.MetricGPUUse:          {"GPU use", "how busy the graphics chip is"},
+	matrix.MetricGPUMemory:       {"GPU memory", "how much of its memory the models fill"},
+	matrix.MetricServerMemory:    {"model server memory", "what the server holding the models takes"},
+	matrix.MetricFreeMemory:      {"free memory", "what is left for everything else"},
+	matrix.MetricSwap:            {"swap", "memory pushed out to disk, which slows every try"},
+	matrix.MetricCPULoad:         {"CPU load", "how busy the processor is"},
+	matrix.MetricTokensPerSecond: {"tokens per second", "how fast each model writes"},
+	matrix.MetricPowerDraw:       {"power draw", "the watts the machine pulls"},
+}
+
 // The answers the Tries and Time steps start on.
 const usualTries, usualLimit = "3 tries", "60 min"
 
@@ -89,6 +104,9 @@ type experimentScreens struct {
 	scored bool
 	work   []experiment.WorkRow
 	models []matrix.ModelOffer
+	// metrics is what this machine lets abcd record for the builders metricsFor.
+	metrics    []matrix.MetricOffer
+	metricsFor []string
 	// answer is each step's answer so far.
 	answer map[string]stepAnswer
 	// said is every note already printed.
@@ -174,8 +192,10 @@ func (x *experimentScreens) questions() error {
 		return experimentNotStarted(err)
 	}
 	x.scored = check != nil
-	for i := 0; i < len(experimentSteps); {
-		err := x.ask(experimentSteps[i])
+	// No answer changes which steps stand before its own, so a place in the
+	// path holds when the path is read again.
+	for i := 0; i < len(x.steps()); {
+		err := x.ask(x.steps()[i])
 		switch {
 		case errors.Is(err, ask.ErrInterrupted):
 			return err
@@ -222,6 +242,26 @@ func (x *experimentScreens) held() *experiment.Prepared {
 	return x.unstarted
 }
 
+// steps is the steps on the path taken: how the local models run is asked only
+// with two or more of them, and what to record only with any.
+func (x *experimentScreens) steps() []string {
+	local := x.localBuilders()
+	return slices.DeleteFunc(slices.Clone(experimentSteps), func(step string) bool {
+		return step == expLocal && local < 2 || step == expMetrics && local < 1
+	})
+}
+
+// localBuilders is how many of the builders chosen run on this machine.
+func (x *experimentScreens) localBuilders() int {
+	b, n := x.answer[expBuilders], 0
+	for _, m := range x.models {
+		if b.given && m.Local && slices.Contains(b.chosen, m.Model) {
+			n++
+		}
+	}
+	return n
+}
+
 // unreviewed reports whether no model this machine offers can review, so the
 // experiment runs without reviews.
 func (x *experimentScreens) unreviewed() bool {
@@ -234,8 +274,15 @@ func (x *experimentScreens) shown(step string) string {
 	if !x.answer[step].given {
 		return ""
 	}
-	if step == expReviewer && x.unreviewed() {
+	switch {
+	case step == expReviewer && x.unreviewed():
 		return "no reviews"
+	case step == expMetrics && len(a) == 0:
+		return "none"
+	case step == expMetrics && len(a) == len(x.metrics):
+		return fmt.Sprintf("all %d", len(a))
+	case step == expMetrics:
+		return fmt.Sprintf("%d of %d", len(a), len(x.metrics))
 	}
 	if len(a) == 0 {
 		return ""
@@ -251,6 +298,8 @@ func (x *experimentScreens) shown(step string) string {
 		return fmt.Sprintf("%d picked", len(a))
 	case expBuilders:
 		return fmt.Sprintf("%d builders", len(a))
+	case expLocal:
+		return "one at a time"
 	case expTries:
 		n, _, _ := strings.Cut(a[0], " ")
 		return n + " each"
@@ -266,7 +315,7 @@ func (x *experimentScreens) shown(step string) string {
 func (x *experimentScreens) tree(step string) []string {
 	cols, _ := term.Size(x.in, os.Getenv)
 	var rows []stepRow
-	for _, s := range experimentSteps {
+	for _, s := range x.steps() {
 		if s == expWork && x.shown(expPick) == "" {
 			continue
 		}
@@ -462,6 +511,21 @@ func (x *experimentScreens) ask(step string) error {
 	case expBuilders:
 		return x.list(step, ask.List{Title: "Which model(s) build every try?", Strong: "build",
 			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Builder }), Refuse: atLeast(2, "select at least two models")})
+	case expLocal:
+		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How should the local models run?", Opts: []ask.MultiOption{
+			{Value: string(experiment.LocalOneAtATime), Label: "One model at a time", Note: "steadiest timings; the slowest"},
+			{Value: "combine", Label: fmt.Sprintf("Combine %d models", x.localBuilders()), Note: "not available yet; the lab runs one local model at a time", Blocked: true},
+		}})
+	case expMetrics:
+		if err := x.readMetrics(step); err != nil {
+			return err
+		}
+		var rows []ask.MultiOption
+		for _, o := range x.metrics {
+			words := metricWords[o.Metric]
+			rows = append(rows, ask.MultiOption{Value: string(o.Metric), Label: words.label, Note: cmp.Or(o.Reason, words.note), Blocked: o.Reason != ""})
+		}
+		return x.list(step, ask.List{Title: "What should it record while the local models run?", Opts: rows})
 	case expTries:
 		var rows []ask.MultiOption
 		for _, c := range tryCounts {
@@ -476,6 +540,40 @@ func (x *experimentScreens) ask(step string) error {
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How long may each try run before it is stopped?", Opts: rows, At: usualLimit})
 	}
 	return x.askStart(step)
+}
+
+// readMetrics finds out what this machine lets abcd record for the builders
+// chosen, once for each choice of them. Everything it gives is ticked, until the
+// person unticked some; then what they left ticked stays, as far as it is given.
+func (x *experimentScreens) readMetrics(step string) error {
+	builders := x.answer[expBuilders].chosen
+	if x.metrics != nil && slices.Equal(builders, x.metricsFor) {
+		return nil
+	}
+	given := func() (out []string) {
+		for _, o := range x.metrics {
+			if o.Reason == "" {
+				out = append(out, string(o.Metric))
+			}
+		}
+		return out
+	}
+	was := given()
+	if err := x.wait(step, func() (_ []string, err error) {
+		x.metrics, err = x.host.Metrics(x.ctx, builders)
+		return nil, err
+	}); err != nil {
+		return err
+	}
+	x.metricsFor = slices.Clone(builders)
+	a, now := x.answer[step], given()
+	if len(a.chosen) == len(was) {
+		a.chosen = now
+	} else {
+		a.chosen = slices.DeleteFunc(slices.Clone(a.chosen), func(m string) bool { return !slices.Contains(now, m) })
+	}
+	x.answer[step] = a
+	return nil
 }
 
 // noReviewerLines is what stands under the Reviewer question where no model can
@@ -537,6 +635,14 @@ func (x *experimentScreens) answers() (experiment.Answers, error) {
 			a.Builders = append(a.Builders, b)
 		}
 	}
+	if x.localBuilders() > 1 {
+		a.Local = experiment.LocalOneAtATime
+	}
+	if x.localBuilders() > 0 {
+		for _, m := range x.answer[expMetrics].chosen {
+			a.Metrics = append(a.Metrics, matrix.Metric(m))
+		}
+	}
 	for _, c := range tryCounts {
 		if c.label == x.first(expTries) {
 			a.Tries = c.tries
@@ -589,11 +695,32 @@ func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
 	if c := p.Plan.DeclaredCheck; c != nil {
 		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(), Note: "(runs each try's code as you, not in a sandbox)"})
 	}
+	rows = append(rows, x.recordsRow())
 	account := os.Getenv("USER")
 	if u, err := user.Current(); err == nil && u.Username != "" {
 		account = u.Username
 	}
 	return append(rows, ask.PlanRow{Label: "Account", Value: account})
+}
+
+// recordsRow is what the run records of the machine: what was ticked, or with
+// no local builder, when nobody is asked, the load every run records.
+func (x *experimentScreens) recordsRow() ask.PlanRow {
+	row := ask.PlanRow{Label: "Records", Value: "load", Note: "(every 15 s)"}
+	if x.localBuilders() == 0 {
+		return row
+	}
+	switch n := len(x.answer[expMetrics].chosen); n {
+	case 0:
+		row.Value, row.Note = "nothing", ""
+	case len(x.metrics):
+		row.Value = "all metrics"
+	case 1:
+		row.Value = "1 metric"
+	default:
+		row.Value = fmt.Sprintf("%d metrics", n)
+	}
+	return row
 }
 
 // hoursAtMost is the tries' ceiling in whole hours, rounded up.

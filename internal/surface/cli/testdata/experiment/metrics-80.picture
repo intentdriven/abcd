@@ -1,0 +1,24 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Reviewer   claude-opus-5-5
+  «grey»├─ Builders   2 builders
+  «grey»├─ Local      one at a time
+  «grey»├─ Metrics    «blue»…
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»What should it record while the local models run?
+  «yellow»› «green»● «yellow»GPU use               «grey»how busy the graphics chip is
+    «green»● «plain»GPU memory            «grey»how much of its memory the models fill
+    «green»● «plain»model server memory   «grey»what the server holding the models takes
+    «green»● «plain»free memory           «grey»what is left for everything else
+    «green»● «plain»swap                  «grey»memory pushed out to disk, which slows every try
+    «green»● «plain»CPU load              «grey»how busy the processor is
+    «green»● «plain»tokens per second     «grey»how fast each model writes
+    «grey»○ power draw            macOS gives the power only to an administrator
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

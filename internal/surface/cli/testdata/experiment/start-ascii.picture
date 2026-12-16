@@ -14,6 +14,7 @@
   |- Time      ~4 h (at most, before the reviews)
   |- Cost      ~$0.90 (estimated)
   |- Check     make test (runs each try's code as you, not in a sandbox)
+  |- Records   load (every 15 s)
   `- Account   the-account
 
   ESC back   y start

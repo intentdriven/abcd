@@ -79,6 +79,13 @@ says that the experiment runs without reviews and what would have to be set up,
 and it is passed without an answer. The plan and the last screen say it again. It
 is never a choice: where a model can review, an experiment without one is refused.
 
+Two questions are asked only of local builders. With two or more, how they run: one
+at a time is the only answer, and running them together is shown grey, since the lab
+does not. With any, what to record of the machine meanwhile: every metric is read
+once before it is offered, one that cannot be read is grey with the reason, and the
+rest start ticked. Any number is an answer, none included. The plan says what is
+recorded, and with no local builder it is the machine's load alone.
+
 ESC goes back to the question before, and at the first one leaves. Every answer,
 tick and cursor row is as the person left it, and only what rests on a changed
 answer goes: building another kind of work drops the work it does not cover. An
@@ -119,7 +126,10 @@ stand under the row, those alike together, each masked as any text abcd did not
 write is. The spending cap is said once for the whole run and on no builder's row.
 A line says so where the tries were too few to rank any two builders, where nothing
 could be reviewed, where there was no reviewer, and where readings of the machine's
-load were lost. The counts and the ranking are the report's, so the two agree.
+load were lost. The counts and the ranking are the report's, so the two agree. A
+local builder's row ends with the peak of the graphics memory and the least memory
+left while its own tries ran, or where neither was recorded, with two of the others;
+a builder that ran elsewhere has none, since the load is not its own.
 
 ## Who may not start one
 

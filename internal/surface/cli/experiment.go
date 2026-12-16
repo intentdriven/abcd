@@ -42,8 +42,9 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			"that cannot run. The first refusal catches a cooperating agent's mistake and is\n" +
 			"no more than that: it proves nothing about who typed.\n\n" +
 			"Past those it asks, one screen at a time, what to build, which model reviews\n" +
-			"every try, which models build, how many times and for how long at most. Where\n" +
-			"no model can review, it says so and runs without reviews.\n\n" +
+			"every try, which models build, what to record of the machine while local ones\n" +
+			"run, how many times and for how long at most. Where no model can review, it\n" +
+			"says so and runs without reviews.\n\n" +
 			"The last screen shows how many tries that is, the most time and money they take\n" +
 			"and the command that checks each one, and nothing is recorded or started until\n" +
 			"you type y there. ESC goes back to the question before, with every answer kept,\n" +

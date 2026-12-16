@@ -2740,8 +2740,9 @@ that cannot run. The first refusal catches a cooperating agent's mistake and is
 no more than that: it proves nothing about who typed.
 
 Past those it asks, one screen at a time, what to build, which model reviews
-every try, which models build, how many times and for how long at most. Where
-no model can review, it says so and runs without reviews.
+every try, which models build, what to record of the machine while local ones
+run, how many times and for how long at most. Where no model can review, it
+says so and runs without reviews.
 
 The last screen shows how many tries that is, the most time and money they take
 and the command that checks each one, and nothing is recorded or started until

@@ -43,6 +43,9 @@ type BuilderFindings struct {
 	Cell   string `json:"cell"`
 	Runner string `json:"runner"`
 	Model  string `json:"model"`
+	// Local says the builder ran on this machine, so Peaks is its own load and
+	// not only what the machine carried beside it.
+	Local bool `json:"local"`
 	// Passed is of Tried, the tries that count: none that did not run and none
 	// set aside.
 	Passed int `json:"passed"`
@@ -132,7 +135,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	}
 	for _, b := range d.Builders {
 		pin, _ := pinFor(rec, b.ID)
-		row := BuilderFindings{Cell: b.ID, Runner: pin.Runner, Model: pin.Model, Unread: []TryNote{}, NothingToRead: []TryNote{},
+		row := BuilderFindings{Cell: b.ID, Runner: pin.Runner, Model: pin.Model, Local: pin.Source == SourceLocal, Unread: []TryNote{}, NothingToRead: []TryNote{},
 			NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}}
 		if p := peaks.Builders[b.ID]; len(p) > 0 {
 			row.Peaks = p

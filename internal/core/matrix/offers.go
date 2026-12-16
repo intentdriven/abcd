@@ -27,6 +27,8 @@ type ModelOffer struct {
 	// block. Detail is what is known of it there, "" for nothing: a local
 	// model's quantisation, or the person's price for one copy.
 	Route, Detail string
+	// Local says it runs on this machine.
+	Local bool
 	// CostPerCopy is the person's own price for one copy of a metered model,
 	// nil where they set none.
 	CostPerCopy *Money
@@ -96,7 +98,7 @@ func ModelOffers(ctx context.Context, repoRoot string, cores int) ([]ModelOffer,
 				m.CostPerCopy, m.Detail = &price, "~$"+strconv.FormatFloat(price.Amount, 'f', max(2, decimals(price.Amount)), 64)+" a try"
 			}
 			if api.IsLocal(p.Name) {
-				m.Route, m.CostPerCopy, m.Detail = string(SourceLocal), nil, ""
+				m.Route, m.Local, m.CostPerCopy, m.Detail = string(SourceLocal), true, nil, ""
 				if pin, ok := api.LocalPinFor(p.Name, name); ok {
 					m.Detail = pin.Quantisation
 				}
