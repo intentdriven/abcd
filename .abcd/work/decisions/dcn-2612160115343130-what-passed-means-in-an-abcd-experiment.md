@@ -1,0 +1,11 @@
+---
+id: dcn-2612160115343130
+slug: what-passed-means-in-an-abcd-experiment
+date: 2026-12-16
+door: two-way
+risk: low
+reverse: "Record a superseding decision and change the scoring step of the spec of itd-2612141509467149; each try keeps its own reason and check kind, so an earlier run can be counted again under the new rule."
+files: [".abcd/development/intents/drafts/itd-2612141509467149-a-person-runs-a-simple-model-comparison.md"]
+on_auto: true
+---
+2026-12-16 — What passed means in an abcd experiment (itd-2612141509467149). A try passed when the checks abcd itself ran on it passed: the task's hidden tests where it has them, otherwise the check command the repository declares in its committed configuration, read at the frozen commit and run by abcd in an export of the copy, never the builder's own word. A copy that changed nothing is not a pass. Declared checks show that nothing broke and not that the item was delivered, so the summary names which kind of check it used and puts the reviewer's verdicts beside the count. A try that a launch fault ended before the model could work, or that the harness closed on a refused path, a refused credential or a missing program, is reported as not run with its reason, is left out of passed-of-tried, and turns the finish line red; a try the model itself ended badly, or that ran into its time limit, was tried and did not pass. The grounds are the 14 December run, where 24 local copies passed nothing and 20 of them had ended on one launch fault that says nothing about the models. Settled by the technical facilitator on the product thinker's delegation.
