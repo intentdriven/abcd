@@ -1707,23 +1707,24 @@
         "command": "abcd",
         "subcommand": "experiment",
         "not_subcommand2": ["report"],
-        "subcommand_named": true,
-        "not_flags": ["--help|-h"]
+        "subcommand_named": true
       },
       "why": "Starting a model comparison, or going back to one, is the person's own act: a run spends their money and their machine's time and runs code the models wrote, so one an agent starts is one no person said yes to.",
-      "successor": "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`.",
+      "successor": "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`. So is the command's help, through `abcd explain experiment`; a help flag on `abcd experiment` itself is refused.",
       "fixtures": {
         "known_bad": [
           "abcd experiment",
           "abcd experiment --json",
           "abcd experiment resume",
+          "abcd experiment --help",
+          "abcd experiment resume -h",
           "go run ./cmd/abcd experiment resume mx-261214150600-ab12"
         ],
         "known_good": [
           "abcd experiment report",
           "abcd experiment report --json \"$RUN\"",
-          "abcd experiment --help",
           "abcd explain experiment",
+          "abcd help experiment",
           "abcd capture \"an agent ran abcd experiment\""
         ]
       }

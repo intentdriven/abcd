@@ -62,7 +62,9 @@ Past those it starts nothing in this version, and says so with exit 2.
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other
 program names), and any write below a run's records
-(`lab-matrix-store-write`). The report is allowed.
+(`lab-matrix-store-write`). The report is allowed. A help flag on either is
+refused too: read the help with `abcd explain experiment` or
+`abcd help experiment`.
 
 These checks catch a cooperating agent's mistake and are no more than that. They
 prove nothing about who typed the line, and an agent that clears the variables

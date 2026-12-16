@@ -2,7 +2,6 @@ package guard
 
 import (
 	"path"
-	"slices"
 	"strings"
 )
 
@@ -85,8 +84,7 @@ type personAct struct {
 	// program named for abcd alone (tagAct).
 	tag bool
 	// start makes the act its first verb alone, under a program named for abcd,
-	// whatever follows it but the sub-verb but names or a call for help
-	// (startAct). It stands beside adjacent, whose verbs are refused under any
+	// whatever follows it but the sub-verb but names (startAct). It stands beside adjacent, whose verbs are refused under any
 	// program.
 	start bool
 	but   string
@@ -209,7 +207,7 @@ var personActs = []personAct{
 		id: experimentStartAnyEntryID, entry: "abcd-experiment-start", family: "experiment",
 		verbs: []string{"experiment", "resume"}, adjacent: true, start: true, but: "report",
 		why:       "Starting a model comparison, or going back to one, is the person's own act: a run spends their money and their machine's time and runs code the models wrote, so one an agent starts is one no person said yes to.",
-		successor: "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`.",
+		successor: "Leave this one to the person: tell them what you would compare and why, and let them run `abcd experiment` at their own terminal. Reading what a run found is yours: `abcd experiment report`. So is the command's help, through `abcd explain experiment`; a help flag on `abcd experiment` itself is refused.",
 	},
 	{
 		id: facilitatorAutoAnyEntryID, entry: "abcd-facilitator-auto", family: "facilitator",
@@ -336,14 +334,9 @@ func (a personAct) startAct(s segment, site arrival, inAbcd bool) bool {
 
 // startsWith reads the words as the registry entry does: options pass, the first
 // other word is the verb, and the next stands the act down where it is the sub-verb
-// but and the line leaves open no word before it. A call for help on a line that
-// fixes every word runs nothing.
+// but and the line leaves open no word before it. A help word is an option like
+// any other: it is not proof of what the command will do.
 func (a personAct) startsWith(words []actWord) bool {
-	help := func(w actWord) bool { return w.text == "--help" || w.text == "-h" }
-	open := func(w actWord) bool { return w.unfixed }
-	if slices.ContainsFunc(words, help) && !slices.ContainsFunc(words, open) {
-		return false
-	}
 	verb, left := false, false
 	for _, w := range words {
 		left = left || w.unfixed
