@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestAnswerPipeAfterEndsAWaitingRead: a read waiting on the pipe, as a git
@@ -19,8 +21,8 @@ func TestAnswerPipeAfterEndsAWaitingRead(t *testing.T) {
 		t.Skipf("no named pipe here: %v", err)
 	}
 	const after = 200 * time.Millisecond
-	AnswerPipeAfter(t, pipe, after)
 	start := time.Now()
+	AnswerPipeAfter(t, pipe, after)
 	data, err := os.ReadFile(pipe)
 	if err != nil || len(data) != 0 {
 		t.Fatalf("the read got %q, %v; want an empty file", data, err)
@@ -53,7 +55,7 @@ func TestAnswerPipeAfterAnswersALateReader(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the %s late read: %v", read, err)
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(testtiming.Patience(t)):
 			t.Fatalf("the %s late read was never answered", read)
 		}
 	}
