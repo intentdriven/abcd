@@ -393,7 +393,7 @@ func openCodeMeasuredSpend(ans Answer) bool {
 // (Failure.ProviderDown), and whether its model had worked. A failure whose
 // stream carries no error event is told nothing else.
 func keepOpenCodeSeen(fl *Failure, res procResult) {
-	fl.Worked = openCodeWorked(res.stdout)
+	fl.Worked = openCodeWorked(res.stdout) || errors.Is(fl, ErrSpendCap) && atWork(OpenCode, res.stdout)
 	s := openCodeSeen(res)
 	if s == nil {
 		return

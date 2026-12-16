@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // A run's spending stops at its cap while its copies work (spc-2612160118357936
@@ -316,17 +318,77 @@ func TestAnUnreadableStepEndsItsCopy(t *testing.T) {
 	}
 }
 
-// TestACopyCutOffCountsAtItsDeclaredCostAtLeast: a copy killed in a step that
-// was never reported spent more than it said.
+// steppingLab is a run of two copies of one priced metered cell, made one after
+// the other: the first finishes a step at cost first and works on until it is
+// killed, the second the same at second.
+func steppingLab(t *testing.T, first, second string) (*gittest.Repo, lab.Minted, RunRecord, *copyLauncher, [2]TrialKey) {
+	t.Helper()
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
+		in.Declaration = []byte(strings.Replace(string(in.Declaration), `"settings": {"temperature": 0.6}`,
+			`"settings": {"temperature": 0.6}, "cost_per_copy": {"amount": 2, "unit": "usd"}`, 1))
+	})
+	keys := [2]TrialKey{{Task: "feature-a", Cell: "or-cheap", Repeat: 1}, {Task: "feature-a", Cell: "or-cheap", Repeat: 2}}
+	for _, k := range keys {
+		awaitRunner(t, r, home, m, rec, k, KindCode)
+	}
+	ran := filepath.Join(t.TempDir(), "ran")
+	d := launchCell(t, home, "#!/bin/sh\ncost="+first+"\nif [ -e '"+ran+"' ]; then cost="+second+"; fi\n: > '"+ran+"'\n"+
+		`echo '{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","reason":"tool-calls","cost":'$cost',"tokens":{"input":900,"output":50}}}'`+
+		"\nexec /bin/sleep 300\n")
+	l := testLauncher(r, home, m, d)
+	l.limit = 3 * time.Second
+	return r, m, rec, l, keys
+}
+
+// TestACopyCutOffCountsAtItsDeclaredCostAtLeast: a copy killed at its limit, in
+// a step no one reports, spent more than it said, so it counts at its declared
+// cost, or at what it said where that is more.
 func TestACopyCutOffCountsAtItsDeclaredCostAtLeast(t *testing.T) {
-	for said, want := range map[float64]float64{0.5: 2, 3: 3} {
-		b := testBudget(10)
-		f := fly(t, b, bySteps)
-		f.m.Report(runner.SpendReport{Cost: said})
-		f.cut = true
-		if err := f.settle(usd(said), true); err != nil || !sameSum(b.spent, want) {
-			t.Errorf("a copy cut off having reported %v is counted %v (%v); want %v", said, b.spent, err, want)
+	_, _, rec, l, keys := steppingLab(t, "0.5", "3")
+	if _, err := l.launch(context.Background(), rec.RunID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := l.spendings(rec.RunID)
+	if err != nil || len(kept) != 2 {
+		t.Fatalf("the run's spending records read %+v, %v; want two", kept, err)
+	}
+	for _, s := range kept {
+		want := map[string]float64{copySpend(keys[0]): 2, copySpend(keys[1]): 3}[s.What]
+		if s.Spent == nil || !sameSum(*s.Spent, want) {
+			t.Errorf("%s was cut off and is counted %+v; want %v", s.What, s, want)
 		}
+	}
+}
+
+// TestACopyEndedOverTheCapLeavesItsCellUnrankedAndOneAtItsLimitDoesNot: of two
+// copies cut off at work, the one its limit ended is its model's failure, in the
+// rates, and the one the spending cap ended is in none, so its cell is unranked
+// and the report names that copy alone, with the cap as why.
+func TestACopyEndedOverTheCapLeavesItsCellUnrankedAndOneAtItsLimitDoesNot(t *testing.T) {
+	r, m, rec, l, keys := steppingLab(t, "0.5", "30")
+	res, err := l.launch(context.Background(), rec.RunID, nil, nil)
+	if err != nil || !res.CapReached {
+		t.Fatalf("the launch = %+v, %v; want its cap reached", res, err)
+	}
+	if tr, ok := trialOf(t, r, m, rec, keys[0]); !ok || tr.Status != StatusFailed || tr.cutShort() {
+		t.Errorf("the copy at its limit = %+v; want it tried and failed", tr)
+	}
+	if tr, ok := trialOf(t, r, m, rec, keys[1]); !ok || tr.Status != StatusNotStarted || !tr.cutShort() {
+		t.Errorf("the copy over the cap = %+v; want it not run, its model begun", tr)
+	}
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rep.CutShortOf("feature-a", "or-cheap"); len(got) != 1 || got[0] != 2 {
+		t.Errorf("the copies that leave the cell unranked are %v; want repeat 2, the one over the cap", got)
+	}
+	if c := codeCell(t, rep, "or-cheap"); c.PassAt1.Attempts != 1 || c.PassAt1.Passed != 0 || c.NotStarted != 1 {
+		t.Errorf("the cell = %+v; want one attempt, the copy at its limit, and one that did not run", c)
+	}
+	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, "(repeat 2) did not run") || !strings.Contains(said, capReached) ||
+		!strings.Contains(said, "or-cheap is not ranked on feature-a") || strings.Contains(said, "(repeat 1) did not run") {
+		t.Errorf("the limitations do not say which copy the cap ended and what that does:\n%s", said)
 	}
 }
 

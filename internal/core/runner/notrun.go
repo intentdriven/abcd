@@ -68,10 +68,9 @@ func (f *Failure) NotRun() NotRun {
 }
 
 // Began reports whether the launch's model is known to have worked before it
-// ended, or may have, so the launch may have spent: one ended over its spending
-// was at work, unless it was never started.
+// ended, so the launch may have spent.
 func (f *Failure) Began() bool {
-	return errors.Is(f, ErrSpendCap) && !errors.Is(f, ErrNotStarted) || f.EndedOn != "" || f.Worked || f.Seen != nil && f.Seen.Spent
+	return f.EndedOn != "" || f.Worked || f.Seen != nil && f.Seen.Spent
 }
 
 // openCodeWorked reports whether an opencode launch's stream shows its model at

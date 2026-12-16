@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -98,6 +99,32 @@ func spendStopped(ctx context.Context) *SpendStop {
 		return over
 	}
 	return nil
+}
+
+// atWork reports whether the output of a launch on harness that was ended over
+// its spending shows its model at work. Such a launch is cut off in the middle
+// of a step, which neither harness has reported a spend of or said a word from:
+// opencode then shows the step as started, and claude its thinking, or a message
+// that is no error. Other failures are read by what their model did alone
+// (Failure.Worked), since a step also starts where its provider then fails it.
+func atWork(harness string, out []byte) bool {
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev struct {
+			Type    string          `json:"type"`
+			Subtype string          `json:"subtype"`
+			Error   json.RawMessage `json:"error"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
+			continue
+		}
+		switch {
+		case harness == OpenCode && slices.Contains([]string{"step_start", "step_finish", "text", "reasoning", "tool_use"}, ev.Type),
+			harness == Claude && ev.Type == "assistant" && len(ev.Error) == 0,
+			harness == Claude && ev.Type == "system" && ev.Subtype == "thinking_tokens":
+			return true
+		}
+	}
+	return false
 }
 
 // spendMaxLine is the longest line of a harness's output the tap reads whole; a

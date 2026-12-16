@@ -88,11 +88,13 @@ func TestEachHarnessesCostIsReadAsItReportsIt(t *testing.T) {
 }
 
 // harnessAt puts a fake program named harness on PATH and returns a request for
-// it.
+// it. The program answers what opencode is asked of its permission rules before
+// a run, so script is the run alone.
 func harnessAt(t *testing.T, harness, script string) Request {
 	t.Helper()
 	f := newFake(t, "ok")
-	if err := os.WriteFile(filepath.Join(f.bin, harness), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(f.bin, harness), []byte("#!/bin/sh\n"+
+		`if [ "$1" = debug ]; then echo '{"permission":[{"permission":"*","pattern":"*","action":"allow"}]}'; exit 0; fi`+"\n"+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", f.bin+":/usr/bin:/bin")
@@ -175,6 +177,56 @@ func TestALaunchWhoseSpendingHasEndedIsNotStarted(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
 		t.Error("its harness was started")
+	}
+}
+
+// TestALaunchEndedOverItsSpendingHadBegunOnlyWhereItsModelWasAtWork: a launch
+// ended over the cap reads as begun where its harness showed the model at work,
+// a step not yet finished included, and not where it had only started itself,
+// since what is said of its model is what was seen.
+func TestALaunchEndedOverItsSpendingHadBegunOnlyWhereItsModelWasAtWork(t *testing.T) {
+	const start = `{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}`
+	for _, tc := range []struct {
+		name, harness, said string
+		began               bool
+	}{
+		{"opencode that said nothing yet", OpenCode, "", false},
+		{"opencode in its first step", OpenCode, `{"type":"step_start","sessionID":"ses_1","part":{"type":"step-start"}}`, true},
+		{"opencode after a step it reported no tokens of", OpenCode, `{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish"}}`, true},
+		{"claude that only started", Claude, start, false},
+		{"claude thinking", Claude, start + "\n" + `{"type":"system","subtype":"thinking_tokens","session_id":"s"}`, true},
+		{"claude that said something", Claude, start + "\n" + `{"type":"assistant","session_id":"s","message":{"content":[{"type":"text","text":"I will"}]}}`, true},
+		{"claude waiting on a rate limit once it had worked", Claude, start + "\n" + `{"type":"assistant","session_id":"s","message":{"content":[],"usage":{"input_tokens":5,"output_tokens":9}}}` +
+			"\n" + `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour"}}`, true},
+		{"claude whose login was refused", Claude, start + "\n" + `{"type":"assistant","session_id":"s","error":"authentication_failed","message":{"content":[]}}`, false},
+		{"claude refused by its service", Claude, start + "\n" + `{"type":"assistant","session_id":"s","error":"server_error","message":{"content":[]}}`, false},
+	} {
+		dir := t.TempDir()
+		req := harnessAt(t, tc.harness, "cat <<'EOF'\n"+tc.said+"\nEOF\n: > '"+dir+"/said'\nexec sleep 60\n")
+		ctx, end := context.WithCancelCause(context.Background())
+		go func() {
+			for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+				if _, err := os.Stat(filepath.Join(dir, "said")); err == nil {
+					break
+				}
+			}
+			end(&SpendStop{Why: "the cap was reached"})
+		}()
+		req.Spend = &SpendMeter{Report: func(SpendReport) {}}
+		var r Runner = newOpenCode("")
+		if tc.harness == Claude {
+			r = newClaude("")
+		}
+		_, _, err := r.Run(ctx, req)
+		end(nil)
+		var fl *Failure
+		if !errors.As(err, &fl) || fl.NotRun() != NotRunCap {
+			t.Errorf("%s = %v; want it ended over the cap", tc.name, err)
+			continue
+		}
+		if fl.Began() != tc.began {
+			t.Errorf("%s reads as begun %v, want %v", tc.name, fl.Began(), tc.began)
+		}
 	}
 }
 

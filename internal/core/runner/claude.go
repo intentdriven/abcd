@@ -393,14 +393,16 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that
 		// reported a limit and then waited until it was killed is that limit
-		// too: what its events say is the reason, not the exit.
-		if what := claudeRateLimit(res.stdout); what != "" {
+		// too: what its events say is the reason, not the exit. One abcd ended
+		// over its spending is neither: the cap is why it did not finish.
+		capped := errors.Is(err, ErrSpendCap)
+		if what := claudeRateLimit(res.stdout); what != "" && !capped {
 			fl := limitFailure(what, res.stdout)
 			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
 			return Answer{}, transcript, fl
 		}
 		// A login the harness refused is the login, whatever the exit says.
-		if claudeAuthFailed(res.stdout) {
+		if !capped && claudeAuthFailed(res.stdout) {
 			fl := loginFailed()
 			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
 			return Answer{}, transcript, fl
