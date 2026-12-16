@@ -2137,20 +2137,26 @@ walk steps, charged its length) draws on a work budget proportional to the
 command's length, and the passes that read each word once more add no more
 than that; and the hook waits on it for 2 seconds at most. Text shells do
 not all read alike is refused as unreadable too, since the reading does not
-choose one shell's answer: shells read arithmetic, `((…))` or `$((…))`, as
-if double-quoted wherever it stands, an unquoted here-document's body
-included, so an apostrophe in arithmetic (or in a `((` that proves a
-subshell opened with two parentheses), or in a `${…}` within double quotes
-or arithmetic (`"${X:-it's}"`), is a character to zsh and may be a quote to
-bash; a double quote in arithmetic is a character to zsh and opens a string
-to bash, and is refused when that string would run over a `)` or a
-command's end (a quoted operand, `(( "$n" > 0 ))`, reads on); and a `}` in
-the middle of a command inside a brace group (`{ echo a } > out.txt`) closes
-the group in zsh and is a word in bash. An apostrophe in a `${…}` directly
-in an unquoted here-document's body is not refused: the body is read
-character by character, so nothing in it is passed over. Square-bracket
-arithmetic, `$[…]`, which both shells deprecate and the reading does not
-read, is refused wherever the text holds it. The registry's
+choose one shell's answer. Arithmetic, `((…))` or `$((…))`, is read as an
+allowlist, since zsh and bash read it apart: wherever it stands, an
+unquoted here-document's body included, and in a `((` that proves a
+subshell opened with two parentheses, an apostrophe or a backslash in it is
+refused, and so is a double-quoted span holding anything but word
+characters, spaces, parameters and substitutions, while a quoted operand
+reads on (`(( "$n" > 0 ))`, `$(( "${#arr[@]}" - 1 ))`); a `((` that holds a
+double quote and proves a subshell is refused too. An apostrophe in a
+`${…}` within double quotes or arithmetic (`"${X:-it's}"`) is a character to
+zsh and may be a quote to bash; one directly in an unquoted here-document's
+body is not refused, since the body is read character by character and
+nothing in it is passed over. A `}` in the middle of a command inside a
+brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
+in bash. Square-bracket arithmetic, `$[…]`, which both shells deprecate and
+the reading does not read, and a `$` before a line continuation, which both
+shells join to what follows, are refused where the shell expands them:
+unquoted, in double quotes, in arithmetic and in an unquoted body, at every
+depth, an `eval`'s text and a shell's `-c` string included. In single
+quotes, behind a backslash or in a quoted delimiter's body they are text,
+so `grep -E '\$[0-9]+'` reads on. The registry's
 verdict never waits on it: past the deadline, an attended call keeps that
 verdict alone and an unattended one is refused with a reason of its own
 (the guard could not finish reading the command in time; send it again,

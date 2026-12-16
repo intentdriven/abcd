@@ -79,7 +79,10 @@ func TestHostHeldShapes(t *testing.T) {
 			"x=$(echo $(( 1 << 2 ))\necho done)\nbash -c 'echo $(date)'", heldShellString},
 		// A `((` that does not close with `))` is two subshells, and a
 		// substitution inside arithmetic runs (B3).
-		{"nested subshells opening with two parens", `((rm -rf "$D"); true)`, heldDelete},
+		{"nested subshells opening with two parens", `((rm -rf $D); true)`, heldDelete},
+		// One holding a double quote is unsure (round 10): zsh may have
+		// counted what bash quoted when it judged the parens no arithmetic.
+		{"nested subshells opening with two parens around a double-quoted word", `((rm -rf "$D"); true)`, heldUnreadable},
 		{"a substitution inside an arithmetic command", `(( n = $(rm -rf "$D") ))`, heldDelete},
 		// An unquoted here-document's body expands (B4).
 		{"a substitution in an unquoted here-document body", "cat <<EOF\n$(rm -rf \"$D\")\nEOF", heldDelete},
@@ -149,6 +152,42 @@ func TestHostHeldShapes(t *testing.T) {
 		// outright (round 9).
 		{"a delete between two apostrophes in square-bracket arithmetic",
 			`echo $[ 0 ' + $(rm -rf "$D") + ' 0 ]`, heldUnreadable},
+		// Round 10: arithmetic is an allowlist (dcn-2612160929506311). A
+		// double-quoted span in it reads on only when it holds word
+		// characters, spaces and parameters; an open paren in one is a
+		// subshell to zsh.
+		{"an open paren in a double-quoted span in an arithmetic command",
+			`((rm -rf $D " ( " ))`, heldUnreadable},
+		{"an open paren in a double-quoted span in an arithmetic expansion",
+			`echo $((rm -rf $D " ( " ))`, heldUnreadable},
+		{"a bare open paren in a double-quoted span in an arithmetic expansion",
+			`echo $((rm -rf $D "(" ))`, heldUnreadable},
+		{"an open paren in a double-quoted span in arithmetic in a here-document body",
+			"cat <<EOF\n$((rm -rf $D \" ( \" ))\nEOF", heldUnreadable},
+		{"an open paren in a double-quoted span in an arithmetic if condition",
+			`if ((rm -rf $D " ( " )); then echo T; fi`, heldUnreadable},
+		{"an open paren in a hash-pair span before a substitution in arithmetic",
+			`echo $(( ##"(" ) + $(rm -rf "$D") ))`, heldUnreadable},
+		// A backslash directly in arithmetic: zsh counts an escaped open
+		// paren and runs a subshell.
+		{"an escaped open paren in an arithmetic expansion",
+			`echo $((rm -rf $D \( ))`, heldUnreadable},
+		{"an escaped open paren in an arithmetic command",
+			`((rm -rf $D \( ))`, heldUnreadable},
+		// Square-bracket arithmetic is refused where a reader meets it live,
+		// at every depth, a line continuation after its dollar included.
+		{"square-bracket arithmetic behind a line continuation",
+			"echo $\\\n[ 0 ' + $(rm -rf \"$D\") + ' 0 ]", heldUnreadable},
+		{"square-bracket arithmetic in double quotes", `echo "total: $[ 1 + 1 ]"`, heldUnreadable},
+		{"square-bracket arithmetic split across quoted pieces of an eval",
+			`eval '$''[ 1 + 1 ]'`, heldUnreadable},
+		{"square-bracket arithmetic split across quoted pieces of a shell string",
+			`bash -c 'echo $''[ 1 + 1 ]'`, heldUnreadable},
+		// A line continuation after a live dollar hides an opener.
+		{"a substitution behind a line continuation in a here-document body",
+			"cat <<EOF\n$\\\n(rm -rf \"$D\")\nEOF", heldUnreadable},
+		{"a substitution behind a line continuation in double quotes",
+			"echo \"$\\\n(rm -rf $D)\"", heldUnreadable},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -259,6 +298,30 @@ func TestHostHeldShapes(t *testing.T) {
 		// Round 9: a quoted operand in arithmetic reads as before.
 		`(( "$n" > 0 ))`,
 		`echo $(( "$a" + 1 ))`,
+		// Round 10: the quoted operands the allowlist keeps.
+		`(( "$#" > 1 ))`,
+		`echo $(( "${#arr[@]}" - 1 ))`,
+		`(( "$x" == "$y" ))`,
+		`for ((i=0; i<"$n"; i++)); do echo "$i"; done`,
+		`if (( "$#" < 2 )); then echo "usage: x (a|b)"; fi`,
+		`(( "$(wc -l < f)" > 0 )) && echo yes`,
+		`x=$(( "$a" > "$b" ? "$a" : "$b" ))`,
+		`(( "${x:-0}" > 0 && "${y:-0}" > 0 )) && echo "both; ok"`,
+		// A dollar and a bracket that no shell expands: single-quoted,
+		// escaped, or in a quoted delimiter's body.
+		`grep -E '\$[0-9]+' prices.txt`,
+		`grep -n '\$[A-Z_]' script.sh`,
+		`sed -e 's/\$[0-9]*//' f`,
+		`perl -ne 'print if /\$[a-z]/' f`,
+		`grep -F '$[' file`,
+		`grep '[$[]' f`,
+		`echo '$[x]'`,
+		`jq -r --arg p '$[0]' '.x' f`,
+		`sqlite3 db 'select json_extract(j, "$[0]") from t'`,
+		`git log --format='%h $[%an]'`,
+		"cat <<'EOF'\nprice \\$[5]\nEOF",
+		"cat <<EOF\nprice \\$[5]\nEOF",
+		`echo "pid $$[x]"`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

@@ -310,13 +310,16 @@ func newGuardHookCommand() *cobra.Command {
 			"body expands and is read too. A command the reading cannot finish is\n" +
 			"refused as unreadable: strings or substitutions nested more than two\n" +
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
-			"the reading's work budget, text shells do not all read alike (an\n" +
-			"apostrophe inside arithmetic or a subshell opened with two parentheses,\n" +
-			"in an unquoted here-document's body too; one inside a brace expansion\n" +
-			"within double quotes or arithmetic; a double quote inside arithmetic\n" +
-			"whose string runs over a close paren or a command's end; square-bracket\n" +
-			"arithmetic anywhere in the text; or a closing brace in the middle of a\n" +
-			"command inside a brace group), or a reading that fails. A reading the hook\n" +
+			"the reading's work budget, text shells do not all read alike, or a\n" +
+			"reading that fails. Arithmetic, and a subshell opened with two\n" +
+			"parentheses, is read as an allowlist, in an unquoted here-document's\n" +
+			"body too: an apostrophe, a backslash, or a double-quoted span holding\n" +
+			"anything but word characters, spaces, parameters and substitutions is\n" +
+			"refused. So are an apostrophe inside a brace expansion within double\n" +
+			"quotes or arithmetic; square-bracket arithmetic, and a dollar sign\n" +
+			"before a line continuation, where the shell expands them, at every\n" +
+			"depth, never in single quotes or behind a backslash; and a closing\n" +
+			"brace in the middle of a command inside a brace group. A reading the hook\n" +
 			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
 			"the guard could not finish reading the command in time; send it again,\n" +
 			"or split it into plain commands. In both cases an attended call keeps\n" +

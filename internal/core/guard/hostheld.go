@@ -46,16 +46,23 @@ import (
 //     more than maxHeldDepth (two) levels deep, text longer than heldMaxText
 //     (64 KiB), which is not read at all, text that spends the reading's work
 //     budget (heldBudget) before it is read, text shells do not all read
-//     alike, or a reading that fails. Shells read arithmetic, `((…))` or
-//     `$((…))`, as if double-quoted wherever it stands, an unquoted
-//     here-document's body included: an apostrophe in arithmetic, or in a
-//     `${…}` within double quotes or arithmetic, is a character to zsh and
-//     may be a quote to bash; a double quote in arithmetic is a character to
-//     zsh and opens a string to bash, which counts when the string runs over
-//     a `)` or a command's end; a `}` in the middle of a command inside a
-//     brace group closes the group in zsh and is a word in bash. The reading
-//     does not choose between them. Square-bracket arithmetic, `$[…]`, which
-//     the reading does not read, is refused wherever the text holds it. A
+//     alike, or a reading that fails. Arithmetic, `((…))` or `$((…))`, is
+//     read as an allowlist (dcn-2612160929506311), since zsh and bash read
+//     it apart and each hazard list missed a character: wherever it stands,
+//     an unquoted here-document's body included, an apostrophe or a
+//     backslash in it, or a double-quoted span holding anything but word
+//     characters, spaces, parameters and substitutions, is unreadable, and
+//     so is a `((` that met a double quote and proves no arithmetic. An
+//     apostrophe in a `${…}` within double quotes or arithmetic is a
+//     character to zsh and may be a quote to bash; a `}` in the middle of a
+//     command inside a brace group closes the group in zsh and is a word in
+//     bash. Square-bracket arithmetic, `$[…]`, which the reading does not
+//     read, and a `$` before a line continuation, which hides what follows
+//     it from a reader that keeps the continuation, are refused where a
+//     reader meets them live, unquoted, in double quotes, in arithmetic or
+//     in an unquoted body, at every depth (an eval's text and a shell's
+//     `-c` string included), never in single quotes or behind a backslash.
+//     The reading does not choose between the shells. A
 //     reading the hook stops waiting on at its deadline is refused too, with
 //     a sentence of its own (HostHeldOverrun).
 //
@@ -133,11 +140,12 @@ var hostHeldShapes = map[string]hostHeldShape{
 	heldUnreadable: {heldUnreadable,
 		"text the guard could not read to the end: strings or substitutions nested more than two levels deep, " +
 			"text longer than 64 KiB, text that spends the reading's work budget, " +
-			"text shells do not all read alike (an apostrophe inside `((…))` or `$((…))`, whether arithmetic or a subshell " +
-			"opened with two parentheses, an unquoted here-document's body included; an apostrophe inside a `${…}` within " +
-			"double quotes or arithmetic; a double quote inside arithmetic whose string runs over a `)` or a command's end; " +
-			"square-bracket arithmetic, `$[…]`, anywhere in the text; or a `}` in the middle of a command inside a brace " +
-			"group), or a reading that failed; " +
+			"text shells do not all read alike (inside `((…))` or `$((…))`, whether arithmetic or a subshell opened with " +
+			"two parentheses, an unquoted here-document's body included: an apostrophe, a backslash, or a double-quoted " +
+			"span holding anything but word characters, spaces, parameters and substitutions; an apostrophe inside a " +
+			"`${…}` within double quotes or arithmetic; square-bracket arithmetic, `$[…]`, or a `$` before a line " +
+			"continuation, where the shell expands them; or a `}` in the middle of a command inside a brace group), " +
+			"or a reading that failed; " +
 			"the host cannot read such text with certainty either",
 		"run the steps as separate plain commands, each one flat, or write them to a script file with the editor tool " +
 			"and run it with `bash <file>`"},
@@ -231,12 +239,9 @@ func WithHostHeld(dec, held Decision) Decision {
 }
 
 // hostHeldShapeOf is the first shape command holds, in heldShapeOrder. Text
-// past heldMaxText is the unreadable shape, and none of it is read; so is
-// text holding `$[` anywhere, square-bracket arithmetic, which both shells
-// still run but deprecate: the reading does not read it, and refusing it
-// outright, quoted or not, costs no everyday command.
+// past heldMaxText is the unreadable shape, and none of it is read.
 func hostHeldShapeOf(command string) (hostHeldShape, bool) {
-	if len(command) > heldMaxText || strings.Contains(command, "$[") {
+	if len(command) > heldMaxText {
 		return hostHeldShapes[heldUnreadable], true
 	}
 	r := &heldRead{left: heldBudget(len(command))}
@@ -495,6 +500,10 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			switch {
 			case body[k] == '\\':
 				k++
+			case body[k] == '$' && k+1 < len(body) && body[k+1] == '$':
+				k++
+			case body[k] == '$' && heldDollarUnread(body, k):
+				r.stop()
 			case body[k] == '`' || body[k] == '$' && k+1 < len(body) && body[k+1] == '(':
 				// The body is double-quote context, but only a `$(…)`, a
 				// `$((…))` or a backtick in it is handed to a reader, and
@@ -601,6 +610,8 @@ func heldScan(r *heldRead, text string) heldScanResult {
 					raw.WriteString("$$")
 					val.WriteString("$$")
 					j++
+				case text[j] == '$' && heldDollarUnread(text, j):
+					r.stop()
 				case text[j] == '`' || text[j] == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 					j = substitution(j, true)
 				case text[j] == '$' && j+1 < len(text) && heldParamStart(text[j+1]):
@@ -642,6 +653,16 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			val.WriteString(text[i+2 : min(j, len(text))])
 			inWord = true
 			i = end - 1
+		case c == '$' && i+1 < len(text) && text[i+1] == '$':
+			// The shell's process id, read whole, so the `$` after it opens
+			// nothing.
+			w.dollar = true
+			raw.WriteString("$$")
+			val.WriteString("$$")
+			inWord = true
+			i++
+		case c == '$' && heldDollarUnread(text, i):
+			r.stop()
 		case c == '`' || c == '$' && i+1 < len(text) && (text[i+1] == '(' || text[i+1] == '{'):
 			i = substitution(i, false)
 		case c == '$' && i+1 < len(text) && heldParamStart(text[i+1]):
@@ -956,6 +977,11 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 		switch {
 		case c == '\\':
 			j++
+		case c == '$' && j+1 < len(text) && text[j+1] == '$':
+			// The process id, then whatever follows it as text.
+			j++
+		case c == '$' && heldDollarUnread(text, j):
+			r.stop()
 		case c == '\n':
 			if len(docs) > 0 {
 				next, paren := heldSkipDocs(text, j, docs)
@@ -1026,9 +1052,12 @@ func (t *heldText) readSubst(i int, dq bool) heldSubstRead {
 // dquote reads the double-quoted string that opens at text[j], passing over
 // each substitution in it whole and handing it to each, and is the index of
 // its closing quote, or the end of the text when none comes. bare reports
-// whether the string, outside its substitutions, holds a `)`, a `;`, a `&`,
-// a `|` or a newline, or never closes: text where a reader that took the
-// quote as a character would end the arithmetic or the command around it.
+// whether the string, outside its substitutions and parameters (`$x`, `$#`,
+// `$1`), holds anything but word characters and spaces, or never closes:
+// the allowlist a span directly in arithmetic is held to
+// (dcn-2612160929506311), where a reader that took the quote as a character,
+// as zsh does, may read the rest as shell. A live `$[` or `$` before a line
+// continuation in the string stops the reading (heldDollarUnread).
 func (t *heldText) dquote(j int, each func(heldSubstRead)) (end int, bare bool) {
 	text := t.text
 	for k := j + 1; k < len(text); k++ {
@@ -1037,14 +1066,21 @@ func (t *heldText) dquote(j int, each func(heldSubstRead)) (end int, bare bool) 
 		}
 		switch c := text[k]; {
 		case c == '\\':
+			bare = true
 			k++
 		case c == '"':
 			return k, bare
+		case c == '$' && heldDollarUnread(text, k):
+			t.r.stop()
+			return len(text), true
 		case c == '`' || c == '$' && k+1 < len(text) && (text[k+1] == '(' || text[k+1] == '{'):
 			n := t.substIn(k, true)
 			each(n)
 			k = n.end - 1
-		case c == ')' || c == ';' || c == '&' || c == '|' || c == '\n':
+		case c == '$' && k+1 < len(text) && heldParamStart(text[k+1]):
+			k++
+		case heldWordByte(c) || c == ' ':
+		default:
 			bare = true
 		}
 	}
@@ -1061,15 +1097,25 @@ func (t *heldText) dquote(j int, each func(heldSubstRead)) (end int, bare bool) 
 // apostrophe in them, or in a `${…}` in them, which is read in double-quote
 // context, is read as a character and makes the reading unsure: no valid
 // arithmetic holds one, and whether a `((` holding one is arithmetic or a
-// subshell may turn on it. A double quote in them is a character to zsh and
-// opens a string to bash: the string is read for its substitutions, and one
-// that runs over a `)`, a `;`, a `&`, a `|` or a newline outside them, or
-// never closes, makes the reading unsure, since there the two shells end the
-// arithmetic, or the command, in different places. A quoted operand,
-// `(( "$n" > 0 ))`, reads on.
-func (t *heldText) readArith(k int) heldArithRead {
+// subshell may turn on it. The reading of them is an allowlist
+// (dcn-2612160929506311), since each hazard list missed a character the two
+// shells read apart. A double quote in them is a character to zsh and opens
+// a string to bash: the string is read for its substitutions, and reads on
+// only when, outside them and its parameters, it holds word characters and
+// spaces alone (dquote), as a quoted operand does (`(( "$n" > 0 ))`); any
+// other string makes the reading unsure, and so does a `((` that met a double
+// quote and proves no arithmetic, since zsh may have counted what bash
+// quoted. A backslash in them makes the reading unsure too: zsh counts an
+// escaped `(` and reads a subshell. A live `$[` or `$` before a line
+// continuation stops the reading (heldDollarUnread).
+func (t *heldText) readArith(k int) (a heldArithRead) {
 	text, r := t.text, t.r
-	var a heldArithRead
+	metQuote := false
+	defer func() {
+		if metQuote && !a.arith {
+			a.unsure = true
+		}
+	}()
 	record := func(n heldSubstRead) {
 		// Each text carried up from a nested reading is paid for, so nesting
 		// cannot copy lists upward for free.
@@ -1083,16 +1129,20 @@ func (t *heldText) readArith(k int) heldArithRead {
 	for j := k; j < len(text) && r.spend(1); j++ {
 		switch c := text[j]; {
 		case c == '\\':
+			a.unsure = true
 			j++
 		case c == '\'':
 			a.unsure = true
 		case c == '"':
 			// zsh reads the quote as a character, bash as opening a string:
-			// the string is read for the substitutions it holds, and one
-			// that runs over a close paren or a command's end is unsure.
+			// the string is read for the substitutions it holds, and reads
+			// on only when it holds what the allowlist admits.
+			metQuote = true
 			end, bare := t.dquote(j, record)
 			a.unsure = a.unsure || bare
 			j = end
+		case c == '$' && heldDollarUnread(text, j):
+			r.stop()
 		case c == '`' || c == '$' && j+1 < len(text) && (text[j+1] == '(' || text[j+1] == '{'):
 			n := t.substIn(j, true)
 			record(n)
@@ -1195,6 +1245,27 @@ func heldSkipDocs(text string, nl int, docs []heldDocDelim) (int, bool) {
 		}
 	}
 	return min(pos, len(text)) - 1, false
+}
+
+// heldDollarUnread reports whether the `$` at text[i], which the caller meets
+// live (unquoted, in double quotes, in arithmetic or in an unquoted
+// here-document body, never behind a backslash or in single quotes), opens
+// what the reading does not read: square-bracket arithmetic, `$[…]`, which
+// both shells still run but deprecate, or a line continuation, which both
+// shells drop before reading what follows the `$` (an opener behind one is
+// hidden from a reader that does not drop it). The reading is then stopped
+// as unreadable.
+func heldDollarUnread(text string, i int) bool {
+	if i+1 >= len(text) {
+		return false
+	}
+	return text[i+1] == '[' || text[i+1] == '\\' && i+2 < len(text) && text[i+2] == '\n'
+}
+
+// heldWordByte reports whether c is a word character: a letter, a digit or
+// an underscore.
+func heldWordByte(c byte) bool {
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 // heldParamStart reports whether c, after a `$`, opens a parameter the shell
