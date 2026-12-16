@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -95,7 +96,13 @@ func TestCtrlZInTheMiddleOfARunDoesNothing(t *testing.T) {
 
 // A child of the run still stops on SIGTSTP: nothing in the run's process
 // ignores the signal for the children it starts, so a check that tests job
-// control behaves as in a shell.
+// control behaves as in a shell. Two things are judged. Where /proc says it
+// (Linux), the stand-in builder reports the signals it inherited as ignored, and
+// SIGTSTP is not among them. Everywhere, a grandchild that sends itself the
+// signal stops; but a shell that resets the signal in the children it forks
+// (macOS's sh) hides an ignore from that, so on macOS, which has no way to read
+// the ignored signals of a process, only the first judgement can catch it, and
+// it is not made there.
 func TestAChildOfTheRunStillStopsOnSIGTSTP(t *testing.T) {
 	w := newExperimentWorld(t)
 	if err := os.WriteFile(filepath.Join(w.bin, "tstp"), nil, 0o600); err != nil {
@@ -107,6 +114,17 @@ func TestAChildOfTheRunStillStopsOnSIGTSTP(t *testing.T) {
 	s.toStart()
 	s.presses("y")
 	s.exitsWith(0)
+	if raw, err := os.ReadFile(filepath.Join(w.bin, "ignored")); err == nil {
+		mask, err := strconv.ParseUint(strings.TrimSpace(string(raw)), 16, 64)
+		if err != nil {
+			t.Fatalf("the ignored signals %q are not a mask: %v", raw, err)
+		}
+		if mask&(1<<(syscall.SIGTSTP-1)) != 0 {
+			t.Errorf("the try inherited SIGTSTP as ignored (mask %x): the run ignores the signal for what it starts", mask)
+		}
+	} else if runtime.GOOS == "linux" {
+		t.Fatalf("the try never said which signals it inherited as ignored: %v", err)
+	}
 	got, err := os.ReadFile(filepath.Join(w.bin, "tstpresult"))
 	if err != nil {
 		t.Fatalf("the try never said what its child did with SIGTSTP: %v", err)

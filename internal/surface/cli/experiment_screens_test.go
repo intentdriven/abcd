@@ -134,6 +134,7 @@ if [ -e BIN/hold ] && [ "$(wc -l < BIN/tries)" -gt "$(cat BIN/hold)" ]; then
 	wait
 fi
 if [ -e BIN/tstp ]; then
+	if [ -r /proc/$$/status ]; then sed -n 's/^SigIgn:[[:space:]]*//p' /proc/$$/status > BIN/ignored; fi
 	/bin/rm -f BIN/ranon
 	sh -c 'kill -TSTP $$; echo ran > BIN/ranon' &
 	c=$!
