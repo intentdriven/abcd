@@ -42,6 +42,13 @@ type PlannedCell struct {
 	LocalPin    *LocalPin    `json:"local_pin,omitempty"`
 }
 
+// pin is the cell as the plan holds it, which a run records with what it finds
+// of its settings and harness.
+func (c PlannedCell) pin() CellPin {
+	return CellPin{Cell: c.Cell, Role: c.Role, Source: c.Source, Route: c.Route, Runner: c.Runner, Model: c.Model,
+		ProviderPin: c.ProviderPin, LocalPin: c.LocalPin}
+}
+
 // Copies is how many copies the run makes: every cell does every task, the
 // pilot's repeats first, and the run is sized up to at most Max repeats
 // (decision 8). The person consents to the most.

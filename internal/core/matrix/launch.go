@@ -21,10 +21,13 @@ package matrix
 //     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
 //     source and pin are read again and held to the run's record, so a copy
 //     never runs on a pin the person did not consent to.
+//   - The harness's environment is a named list and its own route's key
+//     (runner's cellenv.go), and nothing else the person's shell holds.
 //   - Nothing stands in for the cell's runner: a runner that fails, refuses or
 //     answers unparsably is the cell's failure, with no fallback receipt and no
-//     host dispatch; a provider down before the copy began is retried on the
-//     same pin and recorded as not started, never scored (runCopy).
+//     host dispatch; a copy something apart from its model refused or ended is
+//     recorded as not started, never scored, and one whose provider was down
+//     before it began is retried on the same pin first (runCopy).
 //   - A host cell's copy and a refused cell's copy are never launched, and a
 //     provider-bound clone passes the launch bundle's scan again just before
 //     its runner starts.
@@ -166,6 +169,9 @@ type LaunchedCopy struct {
 	// start, and one it did not finish.
 	Status TrialStatus `json:"status,omitempty"`
 	Reason string      `json:"reason"`
+	// idle says the copy did not run and its model never began, so it spent
+	// nothing.
+	idle bool
 }
 
 // LaunchResult is one launch of a run's runner cells' copies.
@@ -192,10 +198,16 @@ type cellDispatch func(ctx context.Context, req runner.Request, check *copyCheck
 // repoRoot, under the account's home at home.
 type copyLauncher struct {
 	repoRoot, home, labID string
+	// driver is who launches: byHand, or the experiment whose lab it is.
+	driver string
 	// configure is cell pin's dispatch for one copy; it refuses a cell that
 	// cannot run here as its run recorded it. It is called once for each cell
 	// before anything is launched, and once for each copy.
 	configure func(pin CellPin) (cellDispatch, error)
+	// ready asks what pin's dispatch would refuse as the run's error (its key,
+	// and the person's settings: runner.Config.CellReady), before any copy is
+	// claimed; nil asks nothing.
+	ready func(ctx context.Context, pin CellPin) error
 	// server is a local cell's server as the person's machine layer names
 	// it, nil where it names none; nil starts none for any cell.
 	server func(pin CellPin) (*serverSpec, error)
@@ -217,12 +229,41 @@ type copyLauncher struct {
 // recorded it. A copy the spending cap's remainder does not cover is left
 // waiting and named. A stop (ctx ending) ends the launch with its error; the
 // copies done before it keep their trials.
+//
+// It is a person's launch, made by hand: a run in an experiment's own lab is
+// refused, and LaunchExperiment launches that one.
 func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *TrialKey) (LaunchResult, error) {
-	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, server: personsServer(repoRoot, home),
+	return launchCopies(ctx, repoRoot, home, labID, byHand, run, only)
+}
+
+// launchCopies is LaunchCopies for driver, who must be the lab's own.
+func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey) (LaunchResult, error) {
+	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, server: personsServer(repoRoot, home),
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
-		return personsCells(repoRoot, d)
+		cell := personsCells(repoRoot, d)
+		l.ready = func(ctx context.Context, pin CellPin) error { return cellReady(ctx, repoRoot, cell, pin) }
+		return func(pin CellPin) (cellDispatch, error) {
+			cfg, err := cell(pin)
+			if err != nil {
+				return nil, err
+			}
+			return dispatchOn(cfg), nil
+		}
 	})
+}
+
+// cellReady asks what pin's dispatch, configured by cell, would refuse as the
+// run's error.
+func cellReady(ctx context.Context, repoRoot string, cell func(CellPin) (*runner.Config, error), pin CellPin) error {
+	cfg, err := cell(pin)
+	if err != nil {
+		return err
+	}
+	if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot); err != nil {
+		return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
+	}
+	return nil
 }
 
 // outageWait waits n steps, or until ctx ends.
@@ -237,12 +278,20 @@ func outageWait(ctx context.Context, n int) error {
 	}
 }
 
-// personsCells is a cell's dispatch on this machine, as the person's own
+// askReady asks ready of pin, where the launcher has one.
+func (l *copyLauncher) askReady(ctx context.Context, pin CellPin) error {
+	if l.ready == nil {
+		return nil
+	}
+	return l.ready(ctx, pin)
+}
+
+// personsCells is a cell's runner configuration on this machine, as the person's own
 // layers configure it: the cell's route is resolved again and held to the
 // source and pin the run recorded, then placed as the implementer's route for
 // this launch alone.
-func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, error) {
-	return func(pin CellPin) (cellDispatch, error) {
+func personsCells(repoRoot string, d Declaration) func(CellPin) (*runner.Config, error) {
+	return func(pin CellPin) (*runner.Config, error) {
 		roots, _ := layered.RootsFor(repoRoot)
 		var dc *roleCell
 		for _, c := range d.cells() {
@@ -287,7 +336,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 		if err := cfg.OverrideCell([]oracle.FlagRoute{fr}); err != nil {
 			return nil, err
 		}
-		return dispatchOn(cfg), nil
+		return cfg, nil
 	}
 }
 
@@ -348,7 +397,7 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 			return LaunchResult{}, err
 		}
 	}
-	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
+	proc, err := lab.OpenProcedureAs(l.repoRoot, l.labID, l.driver)
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -618,12 +667,25 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if _, err := l.configure(p.pin); err != nil {
 			return LaunchResult{}, err
 		}
+		if err := l.askReady(ctx, p.pin); err != nil {
+			return LaunchResult{}, err
+		}
 		spec, err := l.serverFor(p.pin)
 		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
 		specs[p.pin.Cell] = spec
 		checked[p.pin.Cell] = true
+	}
+	// A whole run's judges are asked once its copies are made, so a judge that
+	// cannot run is refused before any is: the copies would be paid for and
+	// left unjudged.
+	for _, pin := range rec.Cells {
+		if only == nil && pin.Role != RoleBuilder && pin.Source != SourceHost {
+			if err := l.askReady(ctx, pin); err != nil {
+				return LaunchResult{}, err
+			}
+		}
 	}
 	// A local cell's copies are made together, so its server is started
 	// once and stopped once, not once for each copy.
@@ -736,7 +798,7 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 			if rerr := release(); rerr != nil {
 				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
 			}
-			budget.settle(p.h.Key, p.pin, need, spent, took && lc.Status != StatusNotStarted)
+			budget.settle(p.h.Key, p.pin, need, spent, took && !lc.idle)
 			mu.Lock()
 			results[i] = &lc
 			claimed = claimed || took
@@ -928,6 +990,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
+	lc.idle = !t.began()
 	back := launchBack{transcript: check.transcript()}
 	if res.Made() {
 		answer, err := fsutil.ReadGuardedInRoot(root, receiptName(p.task.Kind), maxLaunchReceiptBytes)
@@ -1183,18 +1246,27 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			un.Add(f, oracle.NotReported)
 		}
 		t.Unpinned = un.List()
-		if f := res.Outcome.Failure; f != nil && f.Spent != nil {
-			spent = f.Spent.Cost
-		}
+		spent = failureCost(res.Outcome.Failure)
 	}
 	if t.Unpinned == nil {
 		t.Unpinned = []oracle.Unpinned{}
 	}
 	switch res.Status {
 	case StatusNotStarted:
-		// A copy that never started spent nothing a trial carries.
+		// A copy that never began spent nothing a trial carries; one whose
+		// model had begun keeps its time, which says so (began), and what its
+		// stream shows it spent.
 		t.Usage, t.Cost, t.ModelTimeMS = oracle.Usage{}, nil, 0
-		t.Status, t.Reason = StatusNotStarted, res.Reason
+		if f := res.Outcome.Failure; f != nil && f.Began() {
+			t.ModelTimeMS = max(1, min(finished.Sub(started).Milliseconds(), maxMS))
+			if f.Used != nil {
+				t.Cost = f.Used.Cost
+				if f.Used.Usage != nil {
+					t.Usage = *f.Used.Usage
+				}
+			}
+		}
+		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
 		t.Status, t.Reason = res.Status, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	}
@@ -1202,6 +1274,20 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		t.FinishedAt = started
 	}
 	return t, spent
+}
+
+// failureCost is what a launch that failed as f had spent, nil where f says
+// nothing of it.
+func failureCost(f *runner.Failure) *oracle.Cost {
+	switch {
+	case f == nil:
+		return nil
+	case f.Spent != nil:
+		return f.Spent.Cost
+	case f.Used != nil:
+		return f.Used.Cost
+	}
+	return nil
 }
 
 // madeTrial is t once its runner made the copy and its answer reads as its
@@ -1391,7 +1477,7 @@ func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed [
 	tried := map[TrialKey]bool{}
 	for _, t := range trials {
 		tried[t.Key] = true
-		if !t.Source.Metered() || t.Status == StatusNotStarted {
+		if !t.Source.Metered() || !t.began() {
 			continue
 		}
 		if !b.add(t.Key.Cell, t.Cost) && b.unknown == "" {

@@ -23,7 +23,9 @@ Pick the sub-verb from the user's input; with none, list the labs:
 ```
 
 The payload's `labs` each carry `id`, `pin`, `question`, `created`, `home`
-(tilde form), `probes` and `halted` (the gates holding the lab halted). An
+(tilde form), `probes` and `halted` (the gates holding the lab halted).
+`discarded`, when there are any, is the labs experiments minted and never
+started: each was cleared away, and no verb opens it. An
 absent store is an empty list and is not created. In a terminal, bare `abcd
 lab` counts the labs by what moves each on, and
 `abcd lab --list` lists each lab's id, probe count, question and halting
@@ -55,7 +57,10 @@ group (`binary.work`, `binary.pinned`, `binary.test`), each with `ok` and
 lab of abcd's own repository only — its root commit is abcd's, or the pin
 commit carries `cmd/abcd/main.go`: in any other repository no `bin/abcd` can be built
 from the snapshot, so each binary check passes with `not_applicable` true and a
-`detail` saying why — tell the user it was judged not applicable,
+`detail` saying why. The same holds in a lab an experiment minted for its own run
+(`driver` is `experiment` in the listing), abcd's own repository included: the
+abcd the person runs drives it, and each run records that binary's sha256. Tell
+the user a check was judged not applicable,
 never that it passed on its merits. On any failure `passed` is false,
 the exit is 1, and `finding` names the gate finding the halt recorded. Tell the
 user which checks failed and why. **Do not adapt around a failed check** — no
@@ -72,7 +77,11 @@ It scaffolds `state/probes/<probe-name>/` — `input`, `argv`, `exit`, `stdout`,
 `stderr` and `record.md` naming the artefact observed. The verb runs nothing:
 run the probe's command yourself and redirect its output into those files as
 `fill` shows. A halted lab refuses (exit 1); a probe already recorded is refused
-(exit 2) — a re-run is a new probe.
+(exit 2) — a re-run is a new probe. A lab an experiment minted is refused too
+(exit 2): nothing is recorded or run there by hand, here or through `lab matrix`
+(its plan, its approval, `rerun`, `launch`, `copy`'s hand-back and `review`).
+It can still be read: the listing, `lab matrix report` and a copy's hand-off. To
+work by hand at its commit, mint a lab with the `--pin` the refusal gives.
 
 **Sweep** the lab's retractions:
 
@@ -140,7 +149,8 @@ a type on is the user's decision, never yours.
 
 It shows the plan and writes nothing: `cells` (each cell's role, model and
 `source`: host, openrouter, local or provider), `copies` (the pilot and the most
-the run may make), `cost` (the expected cost by source at the most copies,
+the run may make; a pilot is 3 to 5 copies a cell, and 1 or 2 are accepted only
+with `repeats.quick_look` true and `repeats.max` the same figure), `cost` (the expected cost by source at the most copies,
 reckoned only from each cell's declared `cost_per_copy`, a judge's being its
 cost per answer, a reviewer's counted at an answer for each builder copy and a
 seeded copy of each; a metered source with a
@@ -330,7 +340,16 @@ declares, or with a key that copy alone. Each copy's runner is started in its
 clone, in the runners' cell mode, on the copy's blind brief, which sits with
 its answer in the hand-off store outside the clone; nothing stands in for the
 runner, and a provider down before the copy began is tried again on the same
-pin. `copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
+pin. A copy whose launch something apart from its model refused or ended did
+not run: its `status` is `not_started`, whatever its model had done, with the
+`reason` (its program missing, its login or key refused, its route refusing it
+at a spending cap, its provider down, or its harness refusing the read of its
+brief or the write of its receipt that abcd asked for, and ending the session
+there). It is never scored
+and is not launched again, and what it had spent still counts against the cap.
+A copy that reached its time limit, changed nothing, or ended on any other
+refusal, every refused shell call among them, is its cell's failure.
+`copies` lists each copy's `key`, `state` (`launched`, `interrupted`, or
 `refused` when the secret scan, run again first, refuses its clone; a copy left
 `awaiting_runner` names why, as when the spending cap's remainder does not cover
 it), `status` (its trial's, where one is written) and `reason`. A made code copy
@@ -369,16 +388,32 @@ anything is planned or spent; builder cells run on any runner. Claude holds
 no provider or local pin, and a matrix cell on OpenRouter or a local model must
 hold one, so a runner judge names another provider your configuration lists,
 its model unpinned; one on OpenRouter, a local model or a pinned one is refused
-when the matrix is read, naming the cell. That provider is only the label the
-plan files the judge's source and cost under: the claude runner hands its CLI
-the model's name alone, so the judge is served by whatever the claude CLI's own
-login serves under that name. Its answer is validated as a host judge's is before anything is
+when the matrix is read, naming the cell. That provider's `base_url` is
+Anthropic's own, `https://api.anthropic.com/v1`: the claude runner hands its CLI
+the model's name and that block's key, stored with
+`abcd ahoy credential <name>`, and the CLI sends both there, so a block at
+another address is not started. Where the store holds no key for a cell's
+route, the cell is given your shell's own value of the one variable that key
+would arrive in (`ANTHROPIC_API_KEY` for claude, `<PROVIDER>_API_KEY` for
+opencode) and nothing else of your shell's keys; a block that names no key is
+given it only under a vendor's own variable (`ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `OPENROUTER_API_KEY`) at that vendor's own address. A claude
+cell with neither is refused, and so is one while your claude settings, or your
+organisation's, name a key, a token, a key helper or another address, since
+claude takes those over the cell's: the refusal names the file and the setting,
+to take out for the run. An opencode cell handed a key is refused on a block
+named `gitlab`, `google-vertex` or `google-vertex-anthropic`, which opencode
+signs in to by itself, and on one you are signed in to in opencode
+(`opencode auth logout` signs out). Each such refusal comes before a copy is
+claimed, so none is spent.
+The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
 `answered`; `failed`, when its runner failed, refused or answered something
 that does not validate, which is recorded (under a fixed reason where the
-secret screen refuses its own), never asked again and never handed to you; `not_started`, when its provider was down on every try, asked again by
-the next launch; or `held`, when the spending cap's remainder does not cover its
+secret screen refuses its own), never asked again and never handed to you; `not_started`, when something apart from its model kept it from
+beginning (its provider down on every try, its program missing, its login
+refused), asked again by the next launch; or `held`, when the spending cap's remainder does not cover its
 declared `cost_per_copy`. Last, `bundled` lists each scored copy whose clone is
 done with: `bundled` (its tree kept as a gzipped tar beside the run's clones,
 then the clone deleted), `kept` with why, or `removed` where a link or file
@@ -507,13 +542,19 @@ filed or written where the release gates read.
 that count, the rate and its 95% `interval`), `host_reported` (how many of
 those rest on the host's own report of its hidden tests), `abcd_ran` (how many
 abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copies set
-apart (`not_started`, `unexamined`, `excluded`, in no rate), `reviews`
+apart (`not_started`, the copies that did not run, `unexamined`, `excluded`, in
+no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
 `costs` by unit with `per_pass` and what the figure is `comparable` with, and
 `model_time_ms` apart from `gate_wait_ms`; and `comparisons`, each `ranked` only
 at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
-difference it could have detected, in its `note`; one resting on host-reported
+difference it could have detected, in its `note`; `limitations` names the copies
+that did not run by their repeats under each reason, and what they had spent is
+in `costs` but not in `per_pass`. A run recorded before abcd told these copies
+apart reads as it was scored: its records do not say whose failure one was, so
+such a copy stays a failure there, and only a new run tells it apart. A
+comparison resting on host-reported
 results says so in its `note`, with `host_reported` set, and a limitation names
 those copies. `writing` gives each model's
 `ratings` (a regularised Bradley–Terry rating, its `interval` and whether it is

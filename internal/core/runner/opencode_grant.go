@@ -49,7 +49,8 @@ package runner
 // The rules asked for are the build agent's. A run names no agent, so a
 // person's default_agent is the one that works, and no command of opencode's
 // names it without printing the whole configuration, its keys included
-// (`debug config`), which abcd never reads. The grant cannot override that
+// (`debug config`), which abcd asks for in a model-matrix cell alone and reads
+// two settings of (cellkey.go). The grant cannot override that
 // agent's own denial, which is read after it; but a question or a denial kept
 // for that agent alone is not seen before the run, and one kept for build
 // alone refuses a run build would not have made.
@@ -80,8 +81,8 @@ const (
 const rulesTimeout = time.Minute
 
 // openCodeConfig is a run's sealed configuration, whole: what its pin needs,
-// the grant of its own folders, and the setting that keeps a refusal from
-// ending the session. Nothing else is written.
+// the address of the key a cell is handed, the grant of its own folders, and the
+// setting that keeps a refusal from ending the session. Nothing else is written.
 type openCodeConfig struct {
 	Schema       string                       `json:"$schema"`
 	Provider     map[string]any               `json:"provider,omitempty"`

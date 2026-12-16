@@ -118,8 +118,10 @@ func newLabPreflightCommand(asJSON *bool) *cobra.Command {
 			"since the work binary is never rebuilt; and bin/abcd-test, when present, is a\n" +
 			"separate file. The group holds a lab of abcd's own repository: its root\n" +
 			"commit is abcd's, or the pin carries cmd/abcd/main.go. For any other\n" +
-			"repository no bin/abcd can be built from the snapshot, so each binary check\n" +
-			"passes marked not applicable (n/a, and not_applicable in --json), saying why.\n\n" +
+			"repository no bin/abcd can be built from the snapshot, and a lab an experiment\n" +
+			"minted for its own run is driven by the abcd the person runs, whatever\n" +
+			"repository it studies: in both, each binary check passes marked not applicable\n" +
+			"(n/a, and not_applicable in --json), saying why.\n\n" +
 			"A failed check halts the lab naming it: exit 1, the refusal recorded as a\n" +
 			"gate finding. A preflight that passes lifts that halt.",
 		Args: cobra.ExactArgs(1),
@@ -151,7 +153,9 @@ func newLabRecordCommand(asJSON *bool) *cobra.Command {
 			"artefact observed (the work binary's vintage and sha256, when there is one).\n" +
 			"The verb runs nothing: the probe's command is run by whoever runs the lab, with\n" +
 			"its output redirected into the scaffold. A probe is recorded once and never\n" +
-			"overwritten; a re-run is a new probe. Refused on a halted lab.",
+			"overwritten; a re-run is a new probe. Refused on a halted lab, and in a lab an\n" +
+			"experiment minted for its own run (exit 2): that lab can be read, and work by\n" +
+			"hand goes in a lab of your own, minted at the same commit.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := labRoot("abcd lab record")

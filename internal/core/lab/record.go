@@ -35,7 +35,8 @@ type Probe struct {
 // capture files, empty, and a record.md naming the artefact the probe observes
 // (the work binary's vintage and sha256, when there is one). It refuses on a
 // halted lab: a lab halted by a gate records nothing more until the gate passes,
-// which is what keeps a refusal from being adapted around.
+// which is what keeps a refusal from being adapted around. It refuses a lab an
+// experiment drives too: a probe is hand work.
 func Record(repoRoot, id, name string) (Probe, error) {
 	if !probeNameRe.MatchString(name) {
 		return Probe{}, fmt.Errorf("%w: %q is not a probe name (lower-case letters, digits and hyphens, at most 64)", ErrRefused, clip(name))
@@ -45,6 +46,9 @@ func Record(repoRoot, id, name string) (Probe, error) {
 		return Probe{}, err
 	}
 	defer l.close()
+	if err := l.entry.drivenBy(""); err != nil {
+		return Probe{}, err
+	}
 	if gates := l.haltedGates(); len(gates) > 0 {
 		h, _ := l.readHalt(gates[0])
 		return Probe{}, fmt.Errorf("%w: the lab is halted by its %s (finding %s); a halted lab records nothing more until that gate passes again", ErrHalted, strings.Join(gates, " and "), h.Finding)
@@ -57,8 +61,8 @@ func Record(repoRoot, id, name string) (Probe, error) {
 		return Probe{}, fmt.Errorf("cannot scaffold the probe: %v", redact(err, l.store.home))
 	}
 	artefact := "none: bin/abcd is absent"
-	if !l.studiesAbcd() {
-		artefact = "none: the work binary is not applicable: " + notAbcdWhy
+	if why := l.noWorkBinary(); why != "" {
+		artefact = "none: the work binary is not applicable: " + why
 	} else if fi, err := l.root.Lstat(workBinary); err == nil && fi.Mode().IsRegular() {
 		if cur, hash, err := l.binaryIdentity(workBinary); err == nil {
 			rev := cur.Revision

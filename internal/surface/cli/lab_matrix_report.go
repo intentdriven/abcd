@@ -178,7 +178,7 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 			if cell.HostReported > 0 {
 				fmt.Fprintf(w, "; of its hidden tests' results, %d the host's report", cell.HostReported)
 			}
-			fmt.Fprintf(w, "\n    apart: %d never started, %d unexamined, %d excluded\n", cell.NotStarted, cell.Unexamined, cell.Excluded)
+			fmt.Fprintf(w, "\n    apart: %d did not run, %d unexamined, %d excluded\n", cell.NotStarted, cell.Unexamined, cell.Excluded)
 			if n := cell.NotHandedBack + cell.AwaitingRunner + cell.Launched + cell.Refused + cell.NeverHandedOff; n > 0 {
 				fmt.Fprintf(w, "    no trial: %d never handed back, %d awaiting its runner, %d launched, %d refused, %d never handed off\n",
 					cell.NotHandedBack, cell.AwaitingRunner, cell.Launched, cell.Refused, cell.NeverHandedOff)

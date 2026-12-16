@@ -78,11 +78,15 @@ const (
 	// tests).
 	StatusPassed TrialStatus = "passed"
 	// StatusFailed: the copy was attempted and did not pass, including a
-	// runner that failed, refused or answered unparsably inside its cell.
+	// runner that failed, refused or answered unparsably inside its cell, and
+	// a copy that reached its limit. A run recorded before a failure said
+	// whose it was holds launch faults here too, which nothing in its records
+	// tells apart, so they are read as they were scored.
 	StatusFailed TrialStatus = "failed"
-	// StatusNotStarted: the copy never started (a provider down, or
-	// throttling it, before it began, decision 6); retried on the same pin and
-	// never scored.
+	// StatusNotStarted: the copy did not run: something apart from its model
+	// refused or ended its launch (runner.Failure.NotRun), however far the
+	// model had got, or its provider was down, or throttling it, on every try
+	// (decision 6). Never scored, checked or reviewed; its reason says why.
 	StatusNotStarted TrialStatus = "not_started"
 	// StatusExcluded: the copy broke a rule and is named. One that carries a
 	// fallback receipt counts as its cell's failure, never the model's pass
@@ -200,8 +204,12 @@ func (t TrialRecord) HostReportedScore() bool {
 }
 
 // Attempted reports whether the copy counts as an attempt of its cell: every
-// copy but one that never started.
+// copy but one that did not run.
 func (t TrialRecord) Attempted() bool { return t.Status != StatusNotStarted }
+
+// began reports whether the copy's model worked, so the copy may have spent: a
+// copy that did not run says so by the time it took.
+func (t TrialRecord) began() bool { return t.Attempted() || t.ModelTimeMS > 0 }
 
 // Passed reports whether the copy counts as its cell's pass.
 func (t TrialRecord) Passed() bool { return t.Status == StatusPassed }
@@ -251,8 +259,11 @@ func (t TrialRecord) validate() error {
 	if !t.Status.valid() {
 		return fmt.Errorf("the trial %s has status %q", t.Key, clip(string(t.Status)))
 	}
-	if t.Status == StatusNotStarted && (t.Score != nil || t.Usage != (oracle.Usage{}) || t.Cost != nil) {
-		return fmt.Errorf("the trial %s never started, so it carries no score, tokens or cost", t.Key)
+	if t.Status == StatusNotStarted && t.Score != nil {
+		return fmt.Errorf("the trial %s did not run, so it carries no score", t.Key)
+	}
+	if !t.began() && (t.Usage != (oracle.Usage{}) || t.Cost != nil) {
+		return fmt.Errorf("the trial %s never began, so it carries no tokens or cost", t.Key)
 	}
 	if len(t.Fallbacks) > 0 && t.Status != StatusExcluded {
 		return fmt.Errorf("the trial %s carries a fallback receipt, so it is excluded, never %s", t.Key, t.Status)

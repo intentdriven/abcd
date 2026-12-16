@@ -78,7 +78,10 @@ type OpenCodeCLI struct {
 	localPin  *oracle.LocalPin
 	localBase string
 	probe     func(context.Context) (*oracle.LocalServed, error)
-	launch    launcher
+	// key is the one key a model-matrix cell's run is handed (cellkey.go), nil
+	// for none and for every launch outside a cell.
+	key    *handedKey
+	launch launcher
 }
 
 // newOpenCode returns the opencode runner asking for model, a
@@ -99,7 +102,13 @@ func (o *OpenCodeCLI) args(req Request) []string {
 }
 
 // Run runs the role through opencode.
-func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error) {
+func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, err error) {
+	started := false
+	defer func() {
+		if !started {
+			unstarted(err)
+		}
+	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
 	}
@@ -159,7 +168,17 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		// Only a pinned run records its configuration and opencode's version.
 		version = o.version(ctx, bin, seal, req.Dir)
 	}
-	res, err := o.launch.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
+	run := o.launch
+	if o.key != nil {
+		// The file is as the run will read it, so opencode is asked now where
+		// the key would go, and the run alone is started with it.
+		if err := o.keyAddress(ctx, bin, seal, req.Dir); err != nil {
+			return Answer{}, nil, err
+		}
+		run.carry = o.key.carry
+	}
+	started = true
+	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
 	transcript := res.transcript()
 	if err != nil {
 		var fl *Failure
@@ -181,6 +200,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (Answer, []byte, err
 		}
 		return Answer{}, transcript, err
 	}
+	ans.endedOn = openCodeEndedOn(req, res.stdout)
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
 	// names differ by provider, so no effort level is passed through it

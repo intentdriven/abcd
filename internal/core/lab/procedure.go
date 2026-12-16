@@ -50,6 +50,27 @@ func OpenProcedure(repoRoot, id string) (*Procedure, error) {
 	if err != nil {
 		return nil, err
 	}
+	return admitted(l)
+}
+
+// OpenProcedureAs is OpenProcedure for driver, "" for a person working by
+// hand. Every verb that records or runs something in a lab enters through it,
+// and it refuses a lab that is another's to drive (Entry.drivenBy);
+// OpenProcedure is for one that reads, or that is already in.
+func OpenProcedureAs(repoRoot, id, driver string) (*Procedure, error) {
+	l, err := open(repoRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.entry.drivenBy(driver); err != nil {
+		l.close()
+		return nil, err
+	}
+	return admitted(l)
+}
+
+// admitted is the lab l opened for a procedure, closed where it is refused.
+func admitted(l *lab) (*Procedure, error) {
 	p := &Procedure{l: l}
 	if err := p.admit(); err != nil {
 		l.close()
@@ -59,7 +80,7 @@ func OpenProcedure(repoRoot, id string) (*Procedure, error) {
 	var pf Preflighted
 	if err != nil || json.Unmarshal(data, &pf) != nil || !pf.Passed {
 		l.close()
-		return nil, fmt.Errorf("%w: the lab %s has no passing preflight; run `abcd lab preflight %s` first", ErrRefused, id, id)
+		return nil, fmt.Errorf("%w: the lab %s has no passing preflight; run `abcd lab preflight %s` first", ErrRefused, l.entry.ID, l.entry.ID)
 	}
 	return p, nil
 }
