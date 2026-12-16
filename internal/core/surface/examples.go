@@ -21,7 +21,8 @@ import "sort"
 var examples = map[string]string{
 	"abcd": "abcd",
 
-	"abcd agents": "abcd agents --all",
+	"abcd agents":      "abcd agents --all",
+	"abcd agents held": "abcd agents held --session-dir /work/example-session --watch",
 
 	"abcd ahoy":                     "abcd ahoy",
 	"abcd ahoy connect":             "abcd ahoy connect local --base-url http://127.0.0.1:8080/v1 --model example-model --home none",
