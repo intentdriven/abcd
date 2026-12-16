@@ -123,7 +123,8 @@ same pin. A copy something apart from its model refused or ended did not run
 (iss-2612160134060530): it is recorded as not started with its reason, however
 far its model had got, and is never scored, checked, reviewed or used as a
 seed. Those reasons are a program missing or a launch abcd did not start, a
-login or key refused, a route refusing it at a spending cap, a provider down,
+login or key refused, a route refusing it at a spending cap, the run's own cap
+reached while it ran, a provider down,
 and a harness that refused one of the two things abcd told the model to do,
 reading its brief or writing its receipt, and ended the session there. That is
 read from the refused call's own path, compared as the model wrote it, and
@@ -133,13 +134,16 @@ file: a link or another file put in either's place is the model's own. Every oth
 is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's
-choice. So are a limit reached and a copy that changed nothing. What a copy
+choice. So are a time limit reached, which leaves its cell ranked, and a copy
+that changed nothing. What a copy
 that did not run had spent is kept on its record and held against the spending cap,
 which counts what the harness reports, so a run's key should carry a limit set
 at the provider too. A copy that ended so once its model had begun might have
 gone either way, so the report draws its cell unranked on that task until the
 copy is made again, by a re-run or a new experiment, and says which copies and
-why; its rates stand over the copies that count. A run
+why; its rates stand over the copies that count. A copy the run's own cap ended
+had begun where its harness showed the model at work, a step not yet finished
+included. A run
 recorded before the two were told apart is read as it was scored, since its
 records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented
@@ -159,13 +163,15 @@ counted as nothing: steps that report tokens at a cost of zero count at the
 cell's declared cost, once a copy, and where none is declared leave the spending
 unknown, as below; a step that cannot be read ends its copy; a copy cut off
 counts at its declared cost at least; and an end with no cost, on a harness that
-reports there, counts at all the copy held. The step or the response that crosses the cap is paid for
-before it is reported, so a run can pass its cap by that much. Each copy's hold,
+reports there, counts at all the copy held. So a claude copy stopped at its time
+limit counts as all that was left of the cap. The step or the response that
+crosses the cap is paid for before it is reported, so a run can pass its cap by
+that much. Each copy's hold,
 and then what it is counted at, is written to the run's records, so the next
-launch counts the same, after one killed outright too; a copy whose cost is
-neither reported nor declared stops every further metered launch. An
-experiment's plan refuses a metered cell that names no cost per copy; a run
-planned by hand may leave it out.
+launch counts the same, after one killed outright too. An experiment's plan
+refuses a metered cell that names no cost per copy; a run planned by hand may
+leave it out, and there a model with no price whose harness reports no cost stops
+every later metered copy.
 
 The brief and the copy's answer sit in
 a third store, outside the clone, the clone store and the lab's state, one
