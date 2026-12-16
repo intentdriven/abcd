@@ -192,6 +192,8 @@ type cellDispatch func(ctx context.Context, req runner.Request, check *copyCheck
 // repoRoot, under the account's home at home.
 type copyLauncher struct {
 	repoRoot, home, labID string
+	// driver is who launches: byHand, or the experiment whose lab it is.
+	driver string
 	// configure is cell pin's dispatch for one copy; it refuses a cell that
 	// cannot run here as its run recorded it. It is called once for each cell
 	// before anything is launched, and once for each copy.
@@ -217,8 +219,16 @@ type copyLauncher struct {
 // recorded it. A copy the spending cap's remainder does not cover is left
 // waiting and named. A stop (ctx ending) ends the launch with its error; the
 // copies done before it keep their trials.
+//
+// It is a person's launch, made by hand: a run in an experiment's own lab is
+// refused, and LaunchExperiment launches that one.
 func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *TrialKey) (LaunchResult, error) {
-	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, server: personsServer(repoRoot, home),
+	return launchCopies(ctx, repoRoot, home, labID, byHand, run, only)
+}
+
+// launchCopies is LaunchCopies for driver, who must be the lab's own.
+func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, only *TrialKey) (LaunchResult, error) {
+	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, server: personsServer(repoRoot, home),
 		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		return personsCells(repoRoot, d)
@@ -348,7 +358,7 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 			return LaunchResult{}, err
 		}
 	}
-	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
+	proc, err := lab.OpenProcedureAs(l.repoRoot, l.labID, l.driver)
 	if err != nil {
 		return LaunchResult{}, err
 	}

@@ -46,6 +46,16 @@ cap comes from the declaration's `spend_cap` or the machine's
 `matrix.spend_cap`, never from the repository's configuration. A refusal
 exits 2 with nothing written; a halted lab exits 1.
 
+A pilot is three to five copies a cell. A declaration of one or two says so
+itself, as a quick look (`repeats.quick_look`): the run makes those copies and
+no more, and takes no smallest difference, so it is never sized and none of its
+comparisons is ranked. A declaration may also carry what an experiment asked
+the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
+copy's time limit, the metrics to record and each cell's thinking level). The
+digest covers the block. Only the experiment itself, in the lab it minted for its
+own run, starts such a declaration; every verb a person drives a lab with
+refuses it, since nothing in their launch acts on it.
+
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone
 store outside every checkout, the record of which alias is which copy is kept
@@ -349,7 +359,8 @@ The lab store is machine-scoped and keyed on the repository's root commit, as
 the transcript store is
 ([`../05-internals/03-configuration.md` § The lab store](../05-internals/03-configuration.md#the-lab-store)):
 one registry line per lab in the repository's lane, and one lab home per lab
-beside it. Every level is created one real directory at a time and never
+beside it. The registry is only added to: a lab that is discarded has a second
+line saying when, and a lab's last line is what it is. Every level is created one real directory at a time and never
 through a symlink, the store is private to the account (directories `0700`,
 files `0600`), and every write inside a lab home goes through a containment root
 opened on that home, so a link planted inside it cannot carry a write out.
@@ -395,7 +406,23 @@ of abcd never skips it. In a
 lab of any other repository each binary check passes marked not applicable,
 saying why, in the artefact and the JSON alike; the mint's next steps and the
 INTENTION's lifecycle map name no `bin/abcd`, and a probe record names the work
-binary not applicable rather than absent.
+binary not applicable rather than absent. So it is too in a lab an experiment
+minted for its own run, whatever repository it studies, the registry line naming
+the experiment as its driver: the abcd that drives it is the person's own, its
+sha256 recorded by each run, so the lab builds and pins none. A lab a person
+mints is never marked so, and holds its runs to its pinned binary.
+
+An experiment's lab is the experiment's alone, so the exemption never covers
+hand work and no run in it escapes the experiment's limits. Recording a probe,
+planning or approving a matrix run, re-running one, launching copies, handing
+one back, and drawing or recording a review are each refused there by hand, with
+the mint that gives the person a lab of their own at the same commit; the
+listing and a run's report still read it. The decision adapter's shadow pairs go
+to the newest lab a person minted. An experiment that is prepared and never
+started discards its lab: the home is removed, following no link, unless a run is
+recorded in it or it holds anything the mint and the preflight did not make
+(the snapshot goes whole, being the mint's clone), and the listing's payload
+then names it among the discarded.
 
 **Recording** a probe scaffolds its record — the input, the command line, the
 exit status and the two output streams, empty, and a note naming the artefact

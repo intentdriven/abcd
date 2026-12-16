@@ -141,18 +141,44 @@ var loopRole = map[Role]string{RoleBuilder: "implementer", RoleReviewer: "ruthle
 // frozen commit, the provider blocks and the spending cap are read from the
 // layered configuration, and each cell's route is checked against a freshly
 // loaded runner configuration, so building the plan changes none. The notes
-// are the configuration reader's, for the front door to print.
+// are the configuration reader's, for the front door to print. It is a
+// person's plan, made by hand: an experiment's own lab is refused, and so is a
+// declaration with an experiment block.
 func PlanForLab(repoRoot, labID string, declaration []byte, cores int) (Plan, []string, error) {
-	p, err := lab.OpenProcedure(repoRoot, labID)
+	return planIn(repoRoot, labID, byHand, declaration, cores)
+}
+
+// byHand is the driver of a lab a person works in, as lab.OpenProcedureAs
+// takes it.
+const byHand = ""
+
+// planIn is PlanForLab for driver, who must be the lab's own.
+func planIn(repoRoot, labID, driver string, declaration []byte, cores int) (Plan, []string, error) {
+	p, err := lab.OpenProcedureAs(repoRoot, labID, driver)
 	if err != nil {
 		return Plan{}, nil, err
 	}
 	entry := p.Entry()
 	p.Close()
+	return planAt(repoRoot, planLab{id: entry.ID, pin: entry.Pin, experiment: entry.Driver == lab.DriverExperiment}, declaration, cores)
+}
+
+// planLab is the lab a plan is built for: its id, "" where none is minted
+// yet, the commit it is pinned at, and whether it is an experiment's own.
+type planLab struct {
+	id, pin    string
+	experiment bool
+}
+
+// planAt is PlanForLab once its lab is known.
+func planAt(repoRoot string, at planLab, declaration []byte, cores int) (Plan, []string, error) {
 	roots, notes := layered.RootsFor(repoRoot)
 	d, err := parseDeclaration(declaration)
 	if err != nil {
 		return Plan{}, notes, err
+	}
+	if d.Experiment != nil && !at.experiment {
+		return Plan{}, notes, errExperimentBlock
 	}
 	api, err := oracle.LoadAPI(roots)
 	if err != nil {
@@ -173,7 +199,7 @@ func PlanForLab(repoRoot, labID string, declaration []byte, cores int) (Plan, []
 		fr.Agent = loopRole[Role(fr.Agent)]
 		return rc.OverrideCell([]oracle.FlagRoute{fr})
 	}
-	plan, err := buildPlan(PlanInputs{Lab: entry.ID, FrozenCommit: entry.Pin, Declaration: declaration,
+	plan, err := buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
 		API: api, CheckRoute: check, Cap: cap, Cores: cores})
 	return plan, notes, err
 }
@@ -183,14 +209,19 @@ func PlanForLab(repoRoot, labID string, declaration []byte, cores int) (Plan, []
 // the binary at executable and this machine; prompt, tool-definition and
 // material hashes not yet produced are listed as unpinned.
 func StartRun(repoRoot, labID string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
-	plan, _, err := PlanForLab(repoRoot, labID, declaration, cores)
+	return startRun(repoRoot, labID, byHand, declaration, approve, cores, executable, version, s)
+}
+
+// startRun is StartRun for driver, who must be the lab's own.
+func startRun(repoRoot, labID, driver string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
+	plan, _, err := planIn(repoRoot, labID, driver, declaration, cores)
 	if err != nil {
 		return RunRecord{}, Plan{}, err
 	}
 	if approve == "" {
 		return RunRecord{}, plan, ErrNotConsented
 	}
-	p, err := lab.OpenProcedure(repoRoot, labID)
+	p, err := lab.OpenProcedureAs(repoRoot, labID, driver)
 	if err != nil {
 		return RunRecord{}, plan, err
 	}
