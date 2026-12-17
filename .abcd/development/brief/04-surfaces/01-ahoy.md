@@ -784,6 +784,9 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  one the person says is public reaches the repository
   away/<root-sha>/               the away mode's record and its lock, shared by every
                                  working copy of the repository (itd-2610180912189125)
+  away-sentinels/<root-sha>      the file setting the away mode lays, which the stop
+                                 check looks for while the mode holds; its absence
+                                 says part of the home folder may have gone
   guard-allow/<root-sha>/        the one-shot allows the guard's allow verb writes,
                                  each letting one exact line through the hook once,
                                  and their log (iss-2610241239492159)

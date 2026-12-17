@@ -12,6 +12,109 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-17 (the probe rule in every definition that can reach a shell)
+
+For the home-folder delete recorded as iss-2612170710530084. <!-- record-lint: forward-looking -->
+Each entry below makes one change, the same in every definition that can run a
+shell (Bash among its tools, or no tools line, which some hosts read as every
+tool): a generated block, "Lines that could do harm", that binds whatever the
+brief says. A harmful line is judged only by the repository's tests or its
+guard's check command, which runs nothing; a real shell runs a probe only
+inside an operating-system sandbox that denies writes outside one scratch
+folder, with an `echo` or a `touch` of a marker as its only payload; and no
+driver feeds a file of lines to a shell. A reviewer's probe driver ran a
+delete of the home folder from such a file, under a brief whose one sentence
+about payloads it did not follow. The guard package's
+TestAgentDefinitionsCarryTheProbeRule writes the block with `-update` and
+fails for any shell-capable definition without it, a new one included. The
+block is ASCII and names no path, so the scribe carries it under its own
+contract.
+
+### cold-reading-comparative 0.1.8
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-detection 0.1.8
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-entailment 0.1.7
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-widening 0.2.7
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### docs-currency-reviewer 0.3.3
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### graveyard-interpreter 0.1.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### intent-auditor 0.7.4
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### lifeboat-reviewer 0.1.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### planning-interviewer 0.3.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### question-drafter 0.3.4
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.3.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### release-changelog-composer 0.5.3
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### ruthless-reviewer 0.3.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### scribe 0.2.1
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### security-reviewer 0.4.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
 ## 2026-12-17 (the prompt_version field rule names the frontmatter)
 
 Each entry below makes one change: the field rule for `prompt_version` named a

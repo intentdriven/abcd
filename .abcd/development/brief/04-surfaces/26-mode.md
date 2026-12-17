@@ -75,7 +75,10 @@ for every working copy of the repository on the machine, who set it (the
 holder name reservations resolve without a network read, else git's
 `user.name`), from which working copy, when, and when it ends. The record
 lives in `~/.abcd.noindex/away/<root-sha>/`, keyed on the root commit as the worktree
-store is.
+store is. Setting it also lays a sentinel, `~/.abcd.noindex/away-sentinels/<root-sha>`,
+and while the record holds each stop check looks for it and, when it has gone,
+says in every answer it gives that part of the home folder may have been
+deleted (iss-2612170710530084). <!-- record-lint: forward-looking -->
 
 **Set on the person's word.** The person runs it, or tells a session they
 are leaving and the session runs it on that word, in that session. The bundled
