@@ -727,3 +727,34 @@ func TestAResumeTheCapCannotCoverIsRefusedByNameBeforeTheYes(t *testing.T) {
 		t.Errorf("a refused resume left %d trials where %d stood", got, made)
 	}
 }
+
+// A change made while the plan screen is open is caught at the start: the plan
+// is rebuilt under the run's lock, at the moment of the yes, and held to the one
+// that was shown, as a start's is.
+func TestAPlanChangedWhileTheScreenWasOpenIsRefusedAtTheYes(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	standInRunner(t)
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := abcdhome.Path(h.Home, "config.json")
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(strings.Replace(string(raw), `"amount":25`, `"amount":5`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	made := len(trialsOf(t, h, rec.RunID))
+	_, _, err = r.Start(context.Background(), r.Plan.Digest, nil, nil)
+	if !errors.Is(err, matrix.ErrPlanChanged) || !strings.Contains(err.Error(), "the spending cap") {
+		t.Fatalf("a start after the cap changed under the open screen ended with %v; want it refused naming the cap", err)
+	}
+	if got := len(trialsOf(t, h, rec.RunID)); got != made {
+		t.Errorf("the refused start left %d trials where %d stood", got, made)
+	}
+	if again, _ := filepath.Glob(filepath.Join(labs(t, h.Home)[0], "state", "matrix", rec.RunID, "copies", "*", "*", "*.again*.json")); len(again) != 0 {
+		t.Errorf("the refused start made copies again: %v", again)
+	}
+}

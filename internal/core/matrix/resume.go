@@ -322,6 +322,10 @@ type Resumption struct {
 	Notes []string
 
 	repoRoot, home string
+	// decl and cores are what the plan was rebuilt from, which Resume rebuilds it
+	// from again at the moment of the yes.
+	decl  []byte
+	cores int
 }
 
 // PlanResume reads run in lab labID and holds it to what the person approved:
@@ -389,7 +393,7 @@ func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores in
 	if err := ExperimentReady(ctx, repoRoot, decl, plan); err != nil {
 		return Resumption{}, err
 	}
-	return Resumption{Rec: rec, Plan: plan, Declaration: d, Progress: progress, Notes: notes, CapLeft: left, repoRoot: repoRoot, home: home}, nil
+	return Resumption{Rec: rec, Plan: plan, Declaration: d, Progress: progress, Notes: notes, CapLeft: left, repoRoot: repoRoot, home: home, decl: decl, cores: cores}, nil
 }
 
 // ErrFinished is a resume of a run with nothing left to do.
@@ -416,7 +420,16 @@ func (r Resumption) Resume(ctx context.Context, approve string, began, reading f
 			if err := groupsGone(ctx, l.repoRoot, l.labID, rec.RunID); err != nil {
 				return err
 			}
-			var err error
+			// What was shown may have changed while the screen was open: the plan is
+			// rebuilt now, under the lock, and held to the one the yes was given to,
+			// as a start's is at the moment of its consent.
+			now, _, err := planIn(l.repoRoot, l.labID, lab.DriverExperiment, r.decl, r.cores)
+			if err != nil {
+				return fmt.Errorf("%w: the plan rebuilt from the run is refused now: %w", ErrPlanChanged, err)
+			}
+			if now.Digest != approve {
+				return PlanChanged{Changes: changesBetween(r.Plan, now)}
+			}
 			if scored, unscored, err = l.scoreUnfinished(ctx, rec, d); err != nil {
 				return err
 			}
