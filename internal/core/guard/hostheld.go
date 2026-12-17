@@ -1165,6 +1165,29 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 		// quotes nothing (heldFlagsEnd).
 		s.unsure = s.unsure || evaluates
 	}
+	// wordAt is where the word of `${x-…}`, `${x:-…}` and their `+`, `=` and
+	// `?` kin starts, straight after the operator that follows the name or
+	// its subscript (`${a[2]:-…}`), or -1 when no such operator follows
+	// them. zsh reads `=(…)` there as a process substitution (`${b:-=(…)}`,
+	// `${x:==(…)}`). Where no plain name opens the expansion (`${@:-=(…)}`, everyBracket),
+	// the word's start is not placed, and a `=(` anywhere in it is refused.
+	wordAfter := func(p int) int {
+		if runs || p < 0 {
+			return -1
+		}
+		if p < len(text) && text[p] == ':' {
+			p++
+		}
+		if p < len(text) && strings.IndexByte("-+=?", text[p]) >= 0 {
+			return p + 1
+		}
+		return -1
+	}
+	wordAt := wordAfter(next)
+	// afterSubst is the byte just past the last substitution passed over
+	// whole inside a `$(…)`: a `#` there continues the word, as in
+	// `$(date)#x`, and opens no comment.
+	afterSubst := -1
 	bracket := -1
 	// offset records the offset and length of `${x:offset:length}`, which
 	// every shell reads as arithmetic: a colon where a subscript may stand
@@ -1215,6 +1238,18 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			// zsh globs the value, and a qualifier in it runs
 			// (heldTildeParam); refused in double quotes too.
 			s.unsure = true
+		case runs && c == '#' && j != afterSubst && (j == i+2 || strings.IndexByte(" \t\n;&|()<>", text[j-1]) >= 0):
+			// A `#` that starts a word inside a command substitution opens a
+			// comment to the end of the line in every shell, where a `)`
+			// closes nothing (`$(echo a # )` newline `… )`).
+			k := strings.IndexByte(text[j:], '\n')
+			if k < 0 {
+				r.spend(len(text) - j)
+				j = len(text)
+				break
+			}
+			r.spend(k)
+			j += k - 1
 		case !runs && !literalApostrophe && c == '(' && j >= from && j > i+2 && subscript == 0 && !offset && heldQualifierRuns(r, text, j):
 			// An unquoted word's glob qualifiers (heldQualifierRuns):
 			// zsh globs a default's text (`${x:-*(e:'…':)}`).
@@ -1252,15 +1287,20 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 				r.spend(n.end - j)
 				s.unsure = s.unsure || heldNestedRuns(text[j:n.end])
 			}
+			afterSubst = n.end
 			j = n.end - 1
 			continue
-		case !runs && (c == '<' || c == '>') && j+1 < len(text) && text[j+1] == '(':
+		case !runs && (c == '<' || c == '>' || c == '=' && j == wordAt && !literalApostrophe) && j+1 < len(text) && text[j+1] == '(':
 			// A process substitution in a `${…}`'s word or subscript, which
 			// bash runs (`${b:-<(…)}`). bash 5.3 nests it and bash 3.2 and
 			// zsh close the expansion at the first `}` in it, and in double
 			// quotes run nothing, so the reading refuses it there, and
 			// unquoted where its text holds a `}`, a quote or a backtick,
-			// at which the shells part.
+			// at which the shells part. zsh's `=(…)` at the start of the
+			// word (wordAt) is one too (`${b:-=(…)}`, `${x:==(…)}`), read
+			// the same way; in double quotes, and anywhere else in the
+			// word, it runs nothing (`${x:=(…)}` is the word `(…)`), and
+			// bash never runs it.
 			if literalApostrophe {
 				s.unsure = true
 				break
@@ -1271,6 +1311,10 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			s.unsure = s.unsure || strings.ContainsAny(text[j:n.end], "}'\"`")
 			j = n.end - 1
 			continue
+		case !runs && !literalApostrophe && everyBracket && c == '=' && j+1 < len(text) && text[j+1] == '(':
+			// No plain name places the word's start (wordAt): `${@:-=(…)}`
+			// runs in zsh and `${@:-x=(…)}` does not.
+			s.unsure = true
 		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
 			// An arithmetic command inside: its `<<` is a shift, which
 			// opens no here-document. An apostrophe met leaves the reading
@@ -1311,6 +1355,7 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			subscript--
 			if subscript == 0 {
 				next, chained = j+1, true
+				wordAt = wordAfter(next)
 			}
 		case !runs && c == ':' && !offset && subscript == 0 && depth == 1 && j >= from && (j == next || everyBracket):
 			offset = j+1 >= len(text) || strings.IndexByte("-=?+", text[j+1]) < 0

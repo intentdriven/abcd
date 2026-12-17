@@ -523,6 +523,16 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a command qualifier", `echo /dev/null(+sync)`, heldUnreadable},
 		{"a command qualifier after a sort", `echo /dev/null(o+sync)`, heldUnreadable},
 		{"a command qualifier in a default", `echo ${x:-/dev/null(+sync)}`, heldUnreadable},
+		// zsh's `=(…)` at the start of an expansion's word, and a comment in
+		// a substitution there (round 12).
+		{"a delete in zsh's process substitution in a default", `echo ${b:-=(rm -rf $D)}`, heldDelete},
+		{"a delete in zsh's process substitution in an alternate", `x=1; echo ${x:+=(rm -rf $D)}`, heldDelete},
+		{"a delete in zsh's process substitution after an assigning operator", `echo ${x:==(rm -rf $D)}`, heldDelete},
+		{"a delete in zsh's process substitution after a subscript", `a=(x); echo ${a[2]:-=(rm -rf $D)}`, heldDelete},
+		{"zsh's process substitution in a default with no plain name", `echo ${@:-=(rm -rf $D)}`, heldUnreadable},
+		{"a delete after a comment in a substitution in a default", "echo ${x:-$(echo a # )\n rm -rf $D )}", heldDelete},
+		{"a delete after a comment in a substitution in a quoted default", "echo \"${x:-$(echo a # )\n rm -rf $D )}\"", heldDelete},
+		{"a delete after a comment opened after a semicolon in a substitution in a default", "echo ${x:-$(echo a;# )\n rm -rf $D )}", heldDelete},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -702,6 +712,8 @@ func TestHostHeldShapes(t *testing.T) {
 		`[[ $x == @(release|beta) ]] || echo other`,
 		`f()(echo hello); f`,
 		`print -l *(Lk+10)`,
+		// A comment in a substitution.
+		"x=$(git log -1 --format=%h # the last\n)",
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
