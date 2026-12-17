@@ -298,12 +298,18 @@ func (w experimentWorld) start(t *testing.T, cols, rows int, env ...string) *exp
 // startUnder is start under the shell the script names.
 func (w experimentWorld) startUnder(t *testing.T, script string, cols, rows int, env ...string) *experimentSession {
 	t.Helper()
+	return w.startArgs(t, script, []string{"experiment"}, cols, rows, env...)
+}
+
+// startArgs is startUnder for the command args name.
+func (w experimentWorld) startArgs(t *testing.T, script string, args []string, cols, rows int, env ...string) *experimentSession {
+	t.Helper()
 	s := &experimentSession{t: t, pty: ptytest.Open(t, cols, rows), dir: t.TempDir(), cols: cols, rows: rows}
 	var err error
 	if s.before, err = ptytest.Attrs(s.pty.Terminal); err != nil {
 		t.Fatal(err)
 	}
-	s.shell = exec.Command("/bin/sh", "-c", script, "sh", os.Args[0], "experiment")
+	s.shell = exec.Command("/bin/sh", append([]string{"-c", script, "sh", os.Args[0]}, args...)...)
 	s.shell.Dir = w.repo
 	s.shell.Env = []string{experimentChildEnv + "=1", "DIR=" + s.dir, "HOME=" + w.home, "PATH=" + w.bin + ":/usr/bin:/bin", "TMPDIR=" + os.TempDir(),
 		"TERM=xterm", "LANG=en_US.UTF-8", "USER=" + os.Getenv("USER")}
@@ -1025,6 +1031,8 @@ func TestAModelThatReviewsAndBuildsIsSaidWhereThePersonDecides(t *testing.T) {
 			s.presses(" ", typeDown, " ", typeEnter) // Sonnet and Opus, the reviewer
 			// A narrow window wraps a question's title, so each is waited for
 			// by its being ready to take an answer.
+			s.drawn()
+			s.presses(typeEnter) // the Thinking step, as set
 			s.drawn()
 			s.presses(typeUp, typeEnter)
 			s.drawn()

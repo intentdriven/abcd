@@ -5,12 +5,15 @@
   «grey»├─ Work       1 picked
   «grey»├─ Reviewer   claude-opus-5-5
   «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   set per model
   «grey»├─ Tries      1 each
   «grey»├─ Time       60 min each
   «grey»└─ Start      «blue»…
 
   «bold»Start the experiment?
   «grey»├─ Tries     «plain»2
+  «grey»├─ Thinking  «plain»reviewer high, builders
+  «grey»│            «plain»medium
   «grey»├─ Reviewer  «plain»claude-opus-5-5
   «grey»│            (also a builder: reviews
   «grey»│            its own tries too)

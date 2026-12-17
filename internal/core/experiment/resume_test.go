@@ -363,3 +363,108 @@ func digestOf(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
+
+// A second resume of a run, and a resume beside a launch that is at work, are
+// refused as held (exit 3 at the command), the one asked for before or after the
+// first is at work alike, and nothing is made by the refused one.
+func TestASecondResumeBesideARunningOneIsRefusedAsHeld(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	beside, err := h.PrepareResume(context.Background(), "") // asked for before the first is at work
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := holdingRunner(t, 0)
+	first, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := first.Start(ctx, first.Plan.Digest, nil, nil)
+		done <- err
+	}()
+	waitUntil(t, 120*time.Second, "the first resume's remade try to be held at work", func() bool { _, err := os.Stat(held); return err == nil })
+	pid := readPid(t, held)
+	defer func() {
+		stop()
+		select {
+		case <-done:
+		case <-time.After(60 * time.Second):
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Error("the first resume did not end within a minute of its stop")
+		}
+	}()
+	made := len(trialsOf(t, h, rec.RunID))
+	if _, err := h.PrepareResume(context.Background(), rec.RunID); !errors.Is(err, matrix.ErrLaunchHeld) {
+		t.Errorf("a second resume asked for beside the first ended with %v; want the run held", err)
+	}
+	if _, _, err := beside.Start(context.Background(), beside.Plan.Digest, nil, nil); !errors.Is(err, matrix.ErrLaunchHeld) {
+		t.Errorf("a second resume started beside the first ended with %v; want the run held", err)
+	}
+	if got := len(trialsOf(t, h, rec.RunID)); got != made {
+		t.Errorf("a refused resume left %d trials where %d stood", got, made)
+	}
+}
+
+// A copy kept because its task's review was not drawn when the run stopped is
+// named as kept for that reason, and once the resume has drawn the review it is
+// packed, none called faulty; and what is packed stays packed when the sweep is
+// made again.
+func TestACopyKeptForAnUndrawnReviewIsNotFaultyAndAPackedOneStaysPacked(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	kept, err := matrix.BundleScored(context.Background(), h.RepoRoot, h.Home, rec.Lab, rec.RunID)
+	if err != nil || len(kept) != 3 {
+		t.Fatalf("the sweep of the stopped run gave %+v (%v); want its 3 scored copies kept", kept, err)
+	}
+	for _, c := range kept {
+		if c.State != matrix.BundleKept || !strings.Contains(c.Reason, "review") || !strings.Contains(c.Reason, "not drawn") {
+			t.Errorf("the copy %s is %s (%s); want it kept for a review not drawn", c.Key, c.State, c.Reason)
+		}
+	}
+	standInRunner(t)
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Start(context.Background(), r.Plan.Digest, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	faulty, err := r.Bundle(context.Background(), rec)
+	if err != nil || len(faulty) != 0 {
+		t.Fatalf("the sweep after the resume names %+v (%v) as kept; want every copy packed", faulty, err)
+	}
+	packs := func() []string {
+		got, err := filepath.Glob(filepath.Join(abcdhome.Path(h.Home, "matrix"), "*", rec.RunID, "bundles", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := packs()
+	if len(first) != 6 {
+		t.Fatalf("the run has %d packs; want one for each of its 6 copies", len(first))
+	}
+	stamps := map[string]time.Time{}
+	for _, p := range first {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stamps[p] = fi.ModTime()
+	}
+	again, err := matrix.BundleScored(context.Background(), h.RepoRoot, h.Home, rec.Lab, rec.RunID)
+	if err != nil || len(again) != 0 {
+		t.Errorf("a second sweep gave %+v (%v); want nothing left to pack", again, err)
+	}
+	second := packs()
+	if !slices.Equal(first, second) {
+		t.Fatalf("a second sweep changed the packs from %v to %v", first, second)
+	}
+	for _, p := range second {
+		if fi, err := os.Stat(p); err != nil || !fi.ModTime().Equal(stamps[p]) {
+			t.Errorf("the pack %s was written again (%v)", p, err)
+		}
+	}
+}
