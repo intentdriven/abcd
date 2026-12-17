@@ -121,12 +121,15 @@ type Seed struct {
 }
 
 // SeedCutTiming pairs the release's cut timing with the previous release's.
-// A cut the log does not hold is nil, and a log that cannot be read is named
-// in Unreadable; neither stops the seed.
+// A cut the log does not hold is nil, and a log that cannot be read is kept
+// in Err; neither stops the seed. Err stays typed, because it names the main
+// checkout's absolute path: the front door renders it, path-scrubbed, into
+// Unreadable, which the seed never fills itself.
 type SeedCutTiming struct {
 	This       *CutTiming `json:"this,omitempty"`
 	Previous   *CutTiming `json:"previous,omitempty"`
 	Unreadable string     `json:"unreadable,omitempty"`
+	Err        error      `json:"-"`
 }
 
 // BuildSeed reads what the release tag shipped. It refuses a malformed tag, a
@@ -205,8 +208,8 @@ func seedCutTiming(root, prev string) SeedCutTiming {
 	var st SeedCutTiming
 	read := func(base string) *CutTiming {
 		t, ok, err := ReadCutTiming(root, base)
-		if err != nil && st.Unreadable == "" {
-			st.Unreadable = err.Error()
+		if err != nil && st.Err == nil {
+			st.Err = err
 		}
 		if !ok {
 			return nil
@@ -217,7 +220,7 @@ func seedCutTiming(root, prev string) SeedCutTiming {
 	if prev != "" {
 		before, err := previousTag(root, prev)
 		if err != nil {
-			st.Unreadable = err.Error()
+			st.Err = err
 			return st
 		}
 		st.Previous = read(before)

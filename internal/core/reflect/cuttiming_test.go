@@ -69,8 +69,8 @@ func TestSeedShowsTheCutTimingBesideThePreviousCuts(t *testing.T) {
 		t.Fatalf("BuildSeed: %v", err)
 	}
 	ct := s.CutTiming
-	if ct.Unreadable != "" {
-		t.Fatalf("unreadable: %s", ct.Unreadable)
+	if ct.Err != nil {
+		t.Fatalf("unreadable: %v", ct.Err)
 	}
 	if ct.This == nil || ct.This.Base != "v0.1.0" || ct.This.ElapsedSeconds != 20 {
 		t.Errorf("this cut = %+v, want the cut from v0.1.0 (20s)", ct.This)

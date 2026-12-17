@@ -38,7 +38,11 @@ with `this` and `previous`): when each cut started, how long it ran to its last
 timed phase, and each phase's runs, refusals and time. It reads them from the
 cut-timing log `abcd launch` keeps in the main checkout's local tier
 (`commands/launch.md`, step 8). A cut the log does not hold reads "not timed",
-and a log it cannot read is named in `unreadable`. Neither stops the seed.
+and a log it cannot read is named in `unreadable`, without its path. Neither
+stops the seed. The span starts at the cut's first timed phase, the preview
+included, because the preview is release day's first step. A preview run soon
+after the previous tag therefore stretches the span, and the per-phase times
+show where it went.
 
 It refuses, exiting 1 and writing nothing, when the release shipped no intent
 ("no intent shipped in `<release-tag>` — nothing shipped to reflect on") and
