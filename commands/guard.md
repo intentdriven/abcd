@@ -2198,16 +2198,31 @@ cannot place (`${(j.$.e)…}`) is still read, and a quote, a backslash, a
 backtick or a `$` among the flags is refused. A value-reading `${(e)x}` or
 a width held in a variable, `${(l:$w:)x}`, is refused with them, since zsh
 runs code from the value. So are zsh's `~` prefix, `${~…}` or
-`$~x`, which globs the value, and a parenthesis in an unquoted word holding
-an `e` (`*(e:'…':)`), which zsh reads as a glob qualifier that runs its
-quoted string, while one holding none (`*(.om[1,3])`) reads on. A colon followed by a
+`$~x`, which globs the value, and a parenthesis in an unquoted word, or
+straight after a `)` (`/de(v)(e:'…':)`), holding an `e` or a `+` before a
+name (`*(e:'…':)`, `/dev/null(+cmd)`), which zsh reads as glob qualifiers
+that run their string or the command they name. One holding neither
+(`*(.om[1,3])`, `*(Lk+10)`) reads on, and so do the parentheses zsh never
+reads as qualifiers: a group holding an unquoted `|` and no quote,
+backslash, backtick, `$`, `(` or `#`, a pattern's alternatives
+(`ls *.@(jpeg|png)`); a `(` no `)` closes (`${x//(/}`); a `(` opening the
+word of a `${…}` that starts a word of its own (`${VERSION:-(none)}`), a
+pattern or qualifiers on an empty pattern, which match no file; a
+function's subshell body (`f()(…)`); and a group inside `[[ … ]]`, where
+no shell globs (`[[ $b =~ ^(feature|release)/ ]]`). bash's negated extended
+glob, `ls !(node_modules)`, stays refused: zsh reads it as qualifiers on a
+file named `!`, which run when that file exists, and telling an `e` that
+runs from one that does not would take zsh's whole qualifier grammar. A colon followed by a
 letter or `#` opens zsh's modifier or filter and bash's offset, where a
 backslash before inert punctuation or a word character reads on
 (`${PWD:gs/\//_/}`). A process substitution in an unquoted `${…}`'s word
-or subscript, `${b:-<(…)}`, is read as the command bash runs, and refused
-where it holds a `}`, a quote or a backtick, at which bash 3.2 and zsh close
-the expansion and bash 5.3 does not; in a double-quoted `${…}` it is
-refused. A line continuation inside a `${…}` is refused, since it can hide
+or subscript, `${b:-<(…)}`, is read as the command bash runs, and zsh's
+`=(…)` at the start of the word (`${b:-=(…)}`, `${x:==(…)}`) as the command
+zsh runs, each refused where it holds a `}`, a quote or a backtick, at
+which bash 3.2 and zsh close the expansion and bash 5.3 does not; in a
+double-quoted `${…}` the first is refused, and the second runs nothing. A
+`#` that starts a word inside a `$(…)` opens a comment to the end of the
+line, where a `)` closes nothing, as it does in every shell. A line continuation inside a `${…}` is refused, since it can hide
 flags, a subscript or an offset. A bare `{` in an unquoted `${…}`
 (`${x:-{}`) is nesting to zsh and a character to bash, which closes the
 expansion at the first `}`, so where the two closes are apart by more than
