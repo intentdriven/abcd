@@ -26,9 +26,9 @@ func TestCutTimingSumsOneCutsPhases(t *testing.T) {
 	recordPhase(t, r.Root(), "v0.1.0", PhaseIngest, t0.Add(3*time.Hour+5*time.Minute), 2, false)
 	recordPhase(t, r.Root(), "v0.2.0", PhaseEmit, t0.Add(24*time.Hour), 5, false)
 
-	got, ok, err := ReadCutTiming(r.Root(), "v0.1.0")
+	got, ok, err := readCutTiming(r.Root(), "v0.1.0")
 	if err != nil || !ok {
-		t.Fatalf("ReadCutTiming = ok %v, err %v; want the cut", ok, err)
+		t.Fatalf("readCutTiming = ok %v, err %v; want the cut", ok, err)
 	}
 	if !got.Start.Equal(t0) || !got.End.Equal(t0.Add(3*time.Hour+5*time.Minute+2*time.Second)) {
 		t.Errorf("span = %s .. %s", got.Start, got.End)
@@ -50,7 +50,7 @@ func TestCutTimingSumsOneCutsPhases(t *testing.T) {
 			t.Errorf("phase %d = %+v, want %+v", i, got.Phases[i], want[i])
 		}
 	}
-	if _, ok, err := ReadCutTiming(r.Root(), "v9.9.9"); ok || err != nil {
+	if _, ok, err := readCutTiming(r.Root(), "v9.9.9"); ok || err != nil {
 		t.Errorf("an untimed cut = ok %v, err %v; want neither", ok, err)
 	}
 }

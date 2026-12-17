@@ -86,9 +86,9 @@ func TestLaunchShipTimesARefusedPreflightAsRefused(t *testing.T) {
 	if exitCodeOf(err) == 0 {
 		t.Fatalf("the dirty tree was not refused:\n%s", out)
 	}
-	got, ok, rerr := reflect.ReadCutTiming(r.Root(), "v0.4.0")
+	got, ok, rerr := reflect.ReadCutTimingForTest(r.Root(), "v0.4.0")
 	if rerr != nil || !ok {
-		t.Fatalf("ReadCutTiming = ok %v, err %v; want the refused pre-flight timed", ok, rerr)
+		t.Fatalf("ReadCutTimingForTest = ok %v, err %v; want the refused pre-flight timed", ok, rerr)
 	}
 	var found bool
 	for _, p := range got.Phases {
@@ -163,9 +163,9 @@ func TestLaunchCutTimesEachPhaseItRuns(t *testing.T) {
 		t.Fatalf("launch ship --changelog-json: %v\n%s", err, out)
 	}
 
-	got, ok, err := reflect.ReadCutTiming(r.Root(), "v0.4.0")
+	got, ok, err := reflect.ReadCutTimingForTest(r.Root(), "v0.4.0")
 	if err != nil || !ok {
-		t.Fatalf("ReadCutTiming(v0.4.0) = ok %v, err %v; want the cut timed", ok, err)
+		t.Fatalf("ReadCutTimingForTest(v0.4.0) = ok %v, err %v; want the cut timed", ok, err)
 	}
 	var phases []string
 	for _, p := range got.Phases {

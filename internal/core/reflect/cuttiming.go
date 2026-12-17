@@ -99,9 +99,15 @@ func RecordCutPhase(root string, p CutPhase) error {
 	return fsutil.AppendLineIn(dir, cutTimingFile, line, 0o644)
 }
 
-// ReadCutTiming sums the log's runs for the cut measured from base. ok is
+// ReadCutTimingForTest is readCutTiming for a front-door test, which proves a
+// cut's phases were logged. Production reads the timing through the seed.
+func ReadCutTimingForTest(root, base string) (CutTiming, bool, error) {
+	return readCutTiming(root, base)
+}
+
+// readCutTiming sums the log's runs for the cut measured from base. ok is
 // false when the log holds none; a line that does not parse is skipped.
-func ReadCutTiming(root, base string) (t CutTiming, ok bool, err error) {
+func readCutTiming(root, base string) (t CutTiming, ok bool, err error) {
 	main := timingRoot(root)
 	// No log directory is no log: a missing level is nothing to read, and a
 	// level that is a link or no directory is refused as the writer refuses it.

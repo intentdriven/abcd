@@ -207,7 +207,7 @@ func BuildSeed(root, tag string) (Seed, error) {
 func seedCutTiming(root, prev string) SeedCutTiming {
 	var st SeedCutTiming
 	read := func(base string) *CutTiming {
-		t, ok, err := ReadCutTiming(root, base)
+		t, ok, err := readCutTiming(root, base)
 		if err != nil && st.Err == nil {
 			st.Err = err
 		}
