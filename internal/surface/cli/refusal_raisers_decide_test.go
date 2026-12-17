@@ -90,7 +90,6 @@ func decideRaiserProbes(t *testing.T) []raiserProbe {
 		probe("decide/person-only", "decide", "--reviewed", reviewed).from(inDir(tiered)),
 		probe("decide/unknown-decision", "decide", "--reviewed", "dcn-2601010101010101").apart(func(t *testing.T) { named(t); atPersonsTerminal(t, true, true) }),
 		probe("decide/already-reviewed", "decide", "--reviewed", reviewed).apart(func(t *testing.T) { named(t); atPersonsTerminal(t, true, true) }),
-		probe("decide/no-acceptor", "decide", "--reviewed", reviewed).apart(func(t *testing.T) { nameless(t); atPersonsTerminal(t, true, true) }),
 		probe("usage/missing-argument", "ideate", "record", "--verdict-json", verdict),
 		probe("usage/flag-conflict", "ideate", "record", "an-idea", "--private", "--public", "--verdict-json", verdict),
 		probe("ideate/invalid-verdict", "ideate", "record", "an-idea", "--verdict-json", verdict),

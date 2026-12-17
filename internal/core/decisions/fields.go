@@ -23,9 +23,15 @@ package decisions
 //	held_for: facilitator
 //	reviewed_by: "the person"
 //	reviewed_at: <RFC 3339 instant, UTC>
+//	verdict: accepted | kept
 //
 // The review mark is the one edit a decision record takes after it is written:
-// two lines added before the frontmatter closes, and nothing else moved.
+// three lines added before the frontmatter closes, and nothing else moved. The
+// verdict is the person's answer (iss-2612162232239900): accepted puts the
+// decision in force; kept withdraws it, so the earlier rule it would have
+// changed stands, and a plan that cites it owes rework (the kept_decisions row,
+// keptRow in internal/core/intent/keptcite.go). A mark written before the verdict existed carries no verdict line and reads as
+// accepted, which is the one answer the review could then give.
 
 import (
 	"errors"
@@ -52,7 +58,16 @@ const (
 	RiskHigh           = "high"
 	RiskLow            = "low"
 	HeldForFacilitator = "facilitator"
+	// VerdictAccepted is a review that puts the decision in force.
+	VerdictAccepted = "accepted"
+	// VerdictKept is a review that withdraws the decision: the earlier rule
+	// it would have changed stands.
+	VerdictKept = "kept"
 )
+
+// verdicts is the review's closed set of answers, in the order the help lists
+// them.
+func verdicts() []string { return []string{VerdictAccepted, VerdictKept} }
 
 // Doors is the door's closed set, in the order the help lists it.
 func Doors() []string { return []string{DoorOneWay, DoorTwoWay} }
@@ -310,6 +325,81 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 			d.ReviewedAt = v
 		}
 	}
+	// The verdict is part of the mark: one on an unmarked record means
+	// nothing, and a mark without one is the accept the review alone gave.
+	if d.ReviewedBy != "" || d.ReviewedAt != "" {
+		d.Verdict = VerdictAccepted
+		if scalar("verdict") == VerdictKept {
+			d.Verdict = VerdictKept
+		}
+	}
+}
+
+// citedRe is a decision id as another record's text cites it.
+var citedRe = regexp.MustCompile(Family + `-[0-9]{1,32}`)
+
+// Cited is every decision id text names, each once, in the order first named.
+// An id is read whole: a run of digits is never cut short to match.
+func Cited(text string) []string {
+	var out []string
+	for _, loc := range citedRe.FindAllStringIndex(text, -1) {
+		if loc[1] < len(text) && text[loc[1]] >= '0' && text[loc[1]] <= '9' {
+			continue
+		}
+		if id := text[loc[0]:loc[1]]; !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// Kept reads the records of ids from repoRoot's folder and returns those whose
+// review verdict is kept, in id order. Only the named records are read, so a
+// caller judging one plan does not read the whole folder. An id with no
+// record, or a record the reader refuses, is not kept: what cannot be read
+// was never answered keep where anyone could see it. A folder that is a link,
+// or cannot be listed, is an error, as it is for List.
+func Kept(repoRoot string, ids []string) ([]Decision, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	dirAbs := filepath.Join(repoRoot, filepath.FromSlash(RelDir))
+	fi, err := os.Lstat(dirAbs)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("decisions: reading %s: %w", RelDir, err)
+	case fi.Mode()&os.ModeSymlink != 0:
+		return nil, fmt.Errorf("decisions: %s is a link; the folder is read only where it is", RelDir)
+	case !fi.IsDir():
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dirAbs)
+	if err != nil {
+		return nil, fmt.Errorf("decisions: reading %s: %w", RelDir, err)
+	}
+	var out []Decision
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		if !slices.ContainsFunc(ids, func(id string) bool { return strings.HasPrefix(name, id+"-") }) {
+			continue
+		}
+		content, err := fsutil.ReadGuarded(filepath.Join(dirAbs, name), readLimit)
+		if err != nil {
+			continue
+		}
+		d, err := Parse(RelDir+"/"+name, content)
+		if err != nil || d.Verdict != VerdictKept {
+			continue
+		}
+		out = append(out, d)
+	}
+	slices.SortFunc(out, func(a, b Decision) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
 }
 
 // Find reads the decision id names in the repository dir sits in. It refuses,
@@ -347,17 +437,23 @@ func Find(dir, id string) (Decision, error) {
 // that carries the mark already names its author.
 const ReviewedByWords = "the person"
 
-// MarkReviewed stamps the decision id names reviewed by the person (the fixed
-// ReviewedByWords) at at, as two lines before its frontmatter closes, and
-// returns the record as read back. shown is the line the person was shown: the
-// mark is bound to it, and a record whose line is no longer shown is refused
-// (ErrUnknownDecision). It refuses a record already marked (ErrAlreadyReviewed),
-// so a mark is never overwritten, and an unknown id (ErrUnknownDecision);
-// nothing is written on any refusal.
+// Review stamps the decision id names reviewed by the person (the fixed
+// ReviewedByWords, never a git author name or a forge login) at at, with the
+// person's answer, before its frontmatter closes, and returns the record as read back.
+// VerdictAccepted puts the decision in force, VerdictKept withdraws it so the
+// earlier rule stands; the verdict is written as the mark's third line,
+// `verdict: <answer>`. shown is the line the person was shown: the mark is
+// bound to it, and a record whose line is no longer shown is refused
+// (ErrUnknownDecision). It refuses a record already marked
+// (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
+// (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField); nothing is written on any refusal.
 //
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this.
-func MarkReviewed(dir, id, shown string, at time.Time) (Decision, error) {
+func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
+	if !slices.Contains(verdicts(), verdict) {
+		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
+	}
 	who := ReviewedByWords
 	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
 	if err != nil {
@@ -394,16 +490,19 @@ func MarkReviewed(dir, id, shown string, at time.Time) (Decision, error) {
 		if _, at := fields["reviewed_at"]; at {
 			return fmt.Errorf("%w: %s carries a review mark already", ErrAlreadyReviewed, id)
 		}
+		if _, v := fields["verdict"]; v {
+			return fmt.Errorf("%w: %s carries a review verdict already", ErrAlreadyReviewed, id)
+		}
 		closeAt := frontmatter.Close(lines)
 		end := ""
 		if strings.HasSuffix(lines[closeAt], "\r") {
 			end = "\r"
 		}
-		add := []string{"reviewed_by: " + frontmatter.QuoteScalar(who) + end, "reviewed_at: " + stamp + end}
+		add := []string{"reviewed_by: " + frontmatter.QuoteScalar(who) + end, "reviewed_at: " + stamp + end, "verdict: " + verdict + end}
 		out := slices.Concat(lines[:closeAt], add, lines[closeAt:])
 		next := []byte(strings.Join(out, "\n"))
 		back, err := Parse(d.Path, next)
-		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp {
+		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp || back.Verdict != verdict {
 			return fmt.Errorf("decisions: the mark on %s would not read back, so it is not written", id)
 		}
 		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, d.Path, next); err != nil {

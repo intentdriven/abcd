@@ -23,11 +23,13 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
+	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
+	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -37,6 +39,8 @@ type decideFlags struct {
 	door, risk, reverse string
 	files               []string
 	reviewed            string
+	// keep answers the review keep rather than accept (iss-2612162232239900).
+	keep bool
 }
 
 // recording reports whether any of the recording's own flags was given.
@@ -177,7 +181,14 @@ func agentOrStageMarker() (name string, stage bool) {
 // and the person types its id back. No flag supplies the answer, and --json
 // changes only the output's form. The mark records the checkout's git author
 // name and the instant in UTC.
-func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
+//
+// keep answers the review keep rather than accept (iss-2612162232239900): the
+// same checks, in the same order, guard it, and the person types the id back
+// under an ask that names the answer. The mark then carries `verdict: kept`,
+// the decision is withdrawn and the earlier rule it would have changed stands,
+// and the output names every plan still citing it as in force, each owing
+// rework before readiness passes, with the readiness command to run.
+func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error {
 	const verb = "abcd decide --reviewed"
 	if !decisionIDRe.MatchString(id) {
 		return refused(2, refusal.DecideUnknownDecision, verb+": the id given is not a decision id (dcn-<digits>); `abcd decide` lists them (nothing written)")
@@ -228,8 +239,12 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	if asJSON {
 		w = cmd.ErrOrStderr()
 	}
-	typed, err := ask.NewLines(cmd.InOrStdin()).Ask(w, fmt.Sprintf("Mark this decision reviewed?\n  %s\n  %s\nTo mark it, type its id and press Enter: ",
-		d.ID, wholeField(summaryFrame(w, false), d.Text)))
+	question, answer, verdict := "Mark this decision reviewed?", "To mark it, type its id and press Enter: ", decisions.VerdictAccepted
+	if keep {
+		question, answer, verdict = "Keep the earlier rule and withdraw this decision?", "To keep the earlier rule, type its id and press Enter: ", decisions.VerdictKept
+	}
+	typed, err := ask.NewLines(cmd.InOrStdin()).Ask(w, fmt.Sprintf("%s\n  %s\n  %s\n%s",
+		question, d.ID, wholeField(summaryFrame(w, false), d.Text), answer))
 	fmt.Fprintln(w)
 	switch {
 	case errors.Is(err, io.EOF):
@@ -239,7 +254,7 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
-	marked, err := decisions.MarkReviewed(root, d.ID, d.Text, time.Now().UTC())
+	marked, err := decisions.Review(root, d.ID, d.Text, verdict, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, decisions.ErrAlreadyReviewed):
@@ -254,12 +269,72 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	shown := marked
 	shown.Text, shown.Reverse, shown.ReviewedBy = termsafe.Sanitize(marked.Text), termsafe.Sanitize(marked.Reverse), termsafe.Sanitize(marked.ReviewedBy)
 	shown.Files = termsafe.SanitizeAll(marked.Files)
-	return render(cmd.OutOrStdout(), asJSON, shown, func(w io.Writer) {
-		fmt.Fprintf(w, "decision marked reviewed — %s\n", marked.ID)
-		fmt.Fprintf(w, "  record:      %s\n", marked.Path)
-		fmt.Fprintf(w, "  reviewed by: %s\n", wholeField(summaryFrame(w, false), marked.ReviewedBy))
-		fmt.Fprintf(w, "  reviewed at: %s\n", marked.ReviewedAt)
+	if !keep {
+		return render(cmd.OutOrStdout(), asJSON, shown, func(w io.Writer) {
+			fmt.Fprintf(w, "decision marked reviewed — %s\n", marked.ID)
+			fmt.Fprintf(w, "  record:      %s\n", marked.Path)
+			fmt.Fprintf(w, "  reviewed by: %s\n", wholeField(summaryFrame(w, false), marked.ReviewedBy))
+			fmt.Fprintf(w, "  reviewed at: %s\n", marked.ReviewedAt)
+			fmt.Fprintf(w, "  verdict:     %s\n", marked.Verdict)
+		})
+	}
+	// The mark is written; a plan that cannot be read is named on standard
+	// error, and the answer stands.
+	// root is decideStoreRoot's answer, the resolved checkout root the intent
+	// store's own front door resolves too.
+	repoRoot := root
+	rework, err := intent.KeptCitationsOf(repoRoot, []string{marked.ID})
+	if err != nil {
+		errw := cmd.ErrOrStderr()
+		fmt.Fprintf(errw, "%s: the plans citing %s could not be read (%s); `abcd intent ready <itd-N>` names what each owes\n",
+			verb, marked.ID, wholeField(summaryFrame(errw, false), scrubPaths(err)))
+	}
+	if rework == nil {
+		rework = []intent.KeptCitation{}
+	}
+	// A section's heading is the record's text: inert in either form.
+	for i := range rework {
+		rework[i].Sections = termsafe.SanitizeAll(rework[i].Sections)
+	}
+	return render(cmd.OutOrStdout(), asJSON, keptReview{Decision: shown, Rework: rework}, func(w io.Writer) {
+		writeSummary(w, keptSummary(marked.ID, rework), false)
 	})
+}
+
+// keptReview is a keep answer's --json: the decision as marked, and every plan
+// still citing it as in force.
+type keptReview struct {
+	decisions.Decision
+	Rework []intent.KeptCitation `json:"rework"`
+}
+
+// keptSummary is the keep answer's end screen, as the review walk's mock ends
+// (Design labs, Decide reviewed): the earlier rule kept, then each intent whose
+// plan relied on the decision, where it did, that no build starts until it is
+// reworked, and the readiness command for the first of them.
+func keptSummary(id string, rework []intent.KeptCitation) summary.Model {
+	m := summary.Model{Title: summary.Title{Name: "abcd decide", Mode: "kept"}}
+	m.Warnings = append(m.Warnings, summary.Warning{Text: "Earlier rule kept", Context: []string{id}})
+	var order []string
+	where := map[string][]string{}
+	for _, c := range rework {
+		if _, ok := where[c.Intent]; !ok {
+			order = append(order, c.Intent)
+		}
+		place := termsafe.Sanitize(c.Where())
+		if c.Record != c.Intent {
+			place = c.Record + ": " + place
+		}
+		where[c.Intent] = append(where[c.Intent], place+" relied on it")
+	}
+	for _, itd := range order {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: itd + " plan needs rework",
+			Context: append(where[itd], "no build starts until it is reworked")})
+	}
+	if len(order) > 0 {
+		m.Run.Command = "abcd intent ready " + order[0]
+	}
+	return m
 }
 
 // decisionIDRe is a decision id's shape, judged before anything is read.

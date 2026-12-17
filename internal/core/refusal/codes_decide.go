@@ -76,7 +76,7 @@ func init() {
 				"a commit of the change would carry, and none is set, or it is blank or carries a\n" +
 				"control character. Set user.name and run it again. Nothing was written.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd decide", "abcd decide accept"},
+			RaisedBy: []string{"abcd decide accept"},
 		},
 		Entry{
 			Code:    DecideMalformedADR,

@@ -975,8 +975,8 @@ func TestReadyWithQuestionsAddsTheBuildsOpenQuestionsCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !green.Ready || len(green.Checks) != 9 || green.Checks[8].Name != CheckOpenQuestions || !green.Checks[8].OK {
-		t.Fatalf("a record asking nothing stays READY with a passing ninth open_questions row: %+v", green)
+	if !green.Ready || len(green.Checks) != 10 || green.Checks[8].Name != CheckOpenQuestions || !green.Checks[8].OK || green.Checks[9].Name != keptCheckName || !green.Checks[9].OK {
+		t.Fatalf("a record asking nothing stays READY with a passing ninth open_questions row and tenth kept_decisions row: %+v", green)
 	}
 
 	writeFile(t, root, plannedDir+"/itd-10-alpha.md",

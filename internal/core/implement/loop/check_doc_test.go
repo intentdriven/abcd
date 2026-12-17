@@ -28,7 +28,7 @@ func TestBuildChapterNamesEveryCheck(t *testing.T) {
 	}
 	for _, name := range []string{
 		CheckKey, CheckReady, CheckOpenQuestions, CheckClaimSections, CheckHold,
-		CheckBlocked, CheckSteps, CheckPeers, CheckEligible,
+		CheckBlocked, CheckSteps, CheckKeptDecisions, CheckPeers, CheckEligible,
 	} {
 		found := false
 		for _, form := range []string{name, strings.ReplaceAll(name, "_", " ")} {

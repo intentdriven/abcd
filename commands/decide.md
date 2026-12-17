@@ -23,8 +23,9 @@ One verb, five forms:
   specifies.
 - `abcd decide accept <adr-id>` **accepts a proposed ADR**: it sets
   `status: accepted` and stamps who accepted it and when.
-- `abcd decide --reviewed <dcn-id>` **marks a decision reviewed**. It is the
-  person's own act, typed at their terminal, and never yours: see below.
+- `abcd decide --reviewed <dcn-id>` **marks a decision reviewed**, accepting
+  it; with `--keep` it answers keep instead, and the earlier rule stands. It is
+  the person's own act, typed at their terminal, and never yours: see below.
 
 Most decisions are the first kind: a dated line saying what was settled and
 why, the way the old single log held them. A decision that is hard to reverse,
@@ -160,9 +161,11 @@ shown, and `abcd decide --list --all` is the command to run next:
 and `--all` take no operand, no `--adr`, no `--reviewed` and none of a
 recording's flags (exit 2). `--json` returns `[{id, date, slug, path, text}]`,
 every decision, with or without `--list` or `--all`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
-`agent`, `intent`, `on_auto`, `held_for`, `reviewed_by` and `reviewed_at` the
-record carries; a record written before those fields existed reads with none of
-them. A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
+`agent`, `intent`, `on_auto`, `held_for`, `reviewed_by`, `reviewed_at` and
+`verdict` the record carries; a record written before those fields existed
+reads with none of them. A reviewed decision's row ends `[accepted]` or
+`[kept]`, and the bare summary counts the decisions kept, when there are any,
+under a grey "Earlier rules stand". A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
 before the folder still has it as history: `--list` ends by naming it, and does
 not list its entries. A file in the folder that cannot be read as a record is
 named on stderr; relay it. No form of the listing writes anything.
@@ -178,9 +181,45 @@ host's session; standard input and output are both a terminal; and, shown the
 decision's line, the person types its id back. A failed check is refused at
 exit 2 with `decide/person-only`, naming the check, and nothing is written.
 There is no `--yes`, and no flag answers for the person. The mark stamps
-`reviewed_by` (the fixed words `the person`, never a name or login) and `reviewed_at` (the instant,
-UTC); a decision already marked is refused (`decide/already-reviewed`), and an
-id naming no decision is refused (`decide/unknown-decision`).
+`reviewed_by` (the fixed words `the person`, never a name or login), `reviewed_at` (the instant,
+UTC) and `verdict: accepted`; a decision already marked is refused
+(`decide/already-reviewed`), and an id naming no decision is refused
+(`decide/unknown-decision`). A mark made before the verdict existed reads as
+accepted.
+
+### Keep the earlier rule
+
+`abcd decide --reviewed <dcn-id> --keep` is the review's other answer, for a
+held decision the person does not want: the same checks guard it, in the same
+order, and the person types the id back under an ask that says the earlier rule
+is kept. The mark's verdict is `kept`: the decision is withdrawn and the earlier
+rule it would have changed stands. `abcd <dcn-id>` shows it as kept. `--keep`
+without `--reviewed` is refused (exit 2). The flag goes on `--reviewed` until
+the review's rename to a sub-verb is built (dcn-2612162343149532).
+
+A kept decision that a draft or planned intent, or an open spec, still cites
+in its body is owed work on that plan. `abcd intent ready <itd-N>` reports it
+NOT READY and the build refuses to start it, both on the `kept_decisions` row,
+which names each kept decision and the criteria, by number, or the sections
+that cite it. The plan is reworked as planning is: narrow or strike the
+criterion that relied on the decision, drop the amending ADR it owed, and put
+the changed criterion to the product thinker as a planning question. Then
+write every mention that stays as `<dcn-id> (kept)`: a mention followed by
+that marker, or none at all, is reconciled, and readiness passes
+(dcn-2612162343092142). The keep answer ends naming what it left:
+
+      abcd decide kept
+
+      ! Earlier rule kept
+         dcn-2612162156532991
+      ! itd-2612161234177016 plan needs rework
+         criterion 18, ## Decisions relied on it
+         no build starts until it is reworked
+
+      Run abcd intent ready itd-2612161234177016
+
+With `--json` the decision as marked carries a `rework` array, one
+`{decision, record, intent, criteria, sections}` per plan still citing it.
 
 The checks filter a cooperating agent's mistakes and are not a wall; what they
 cannot tell apart is named in the dashboard spec's D39. A mark made past them
@@ -304,7 +343,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 **Command facts, format version 3.** Where this block and `"${CLAUDE_PLUGIN_ROOT}/abcd" explain decide` from the running binary disagree, follow the binary.
 <!-- Written by `make command-facts-sync` from the command tree; change the command in internal/surface/cli or internal/core/surface, never this block. -->
 
-- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
+- `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
   - An example call is `abcd decide "Decisions are one flat file each"`.
   - What usually follows:
     - `abcd decide "<text>"`, to record the next decision.
