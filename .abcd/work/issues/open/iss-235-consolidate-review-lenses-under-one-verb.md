@@ -7,7 +7,7 @@ category: "ux"
 source: "user-observation"
 found_during: "2026-08-16 routine-prompt session (reviewer-agent fallback discussion)"
 deferred_after: "v0.11.1"
-deferral_reason: "ruling owed to the product thinker, carried unanswered from the v0.10.0 deferral: should the review lenses become one verb, and under what name?"
+deferral_reason: "ruling owed to the product thinker, carried unanswered from the v0.10.0 deferral: under what name should the one review verb go? (dcn-2612170910000611 settles that there is one)"
 remedy: "Add one review verb, CLI and commands page, that runs a branch's review pair (the ruthless and security lenses, from one registry of the reviewer agents, with a test that every reviewer agent appears in its bare listing) headless through abcd's runner, inside the fence of spc-2610161751056096 once it lands, and writes the landing receipt itself from those launches. dcn-2612170910000611 records the person's direction of 17 Dec that reviews and builds go through abcd's runner, which settles whether; the verb's name stays the product thinker's to rule, with abcd review as the working name."
 ---
 
