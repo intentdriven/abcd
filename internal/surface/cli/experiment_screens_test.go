@@ -50,6 +50,8 @@ func settleExperimentChild() {
 // The keys the tests type.
 const (
 	typeEsc   = "\x1b"
+	typeRight = "\x1b[C"
+	typeLeft  = "\x1b[D"
 	typeEnter = "\r"
 	typeDown  = "\x1b[B"
 	typeUp    = "\x1b[A"
@@ -407,6 +409,11 @@ func experimentReplay(t *testing.T, out string, cols, rows int) *vttest.Terminal
 	out = strings.ReplaceAll(out, enterReadyMarker, "")
 	out = regexp.MustCompile(`mx-[0-9]{12}-[0-9a-f]{4}`).ReplaceAllString(out, "mx-261216120000-0000")
 	out = regexp.MustCompile(`took [0-9]+ min`).ReplaceAllString(out, "took 1 min")
+	// The day an earlier run ran on, which no two days share, as one day.
+	out = regexp.MustCompile(`[0-9]{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b`).ReplaceAllString(out, "14 Dec")
+	out = regexp.MustCompile(`14 Dec( |\x1b\[[0-9;]*m)*[0-9]{2}:[0-9]{2}`).ReplaceAllStringFunc(out, func(m string) string {
+		return regexp.MustCompile(`[0-9]{2}:[0-9]{2}$`).ReplaceAllString(m, "15:06")
+	})
 	for i := range out {
 		if out[i] == '\n' && (i == 0 || out[i-1] != '\r') {
 			t.Errorf("a line break does not return to the margin: %q", out[max(0, i-30):i+1])
@@ -514,10 +521,14 @@ const (
 	asksWork     = "Which should it build?"
 	asksReviewer = " every try?"
 	asksBuilders = " every try?"
+	asksThinking = "How much should each model think?"
 	asksTries    = "How many times should each builder try each task?"
 	asksTime     = "How long may each try run before it is stopped?"
 	asksStart    = "Start the experiment?"
 )
+
+// pickManual answers the Pick step with Manual, its last row.
+var pickManual = []string{typeDown, typeDown, typeEnter}
 
 // toStart answers every question, one intent and the two priced builders once
 // each, and waits for the Start screen.
@@ -544,7 +555,7 @@ func (s *experimentSession) toBuilders() {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)
@@ -556,6 +567,8 @@ func (s *experimentSession) toBuilders() {
 // waits for the Start screen.
 func (s *experimentSession) fromTries() {
 	s.t.Helper()
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.presses(typeUp, typeEnter)
 	s.asks(asksTime)
@@ -574,7 +587,7 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	s.presses(typeEnter)
 	s.asks(asksPick)
 	s.pictured("pick-80")
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeDown, " ")
 	s.pictured("work-80")
@@ -585,6 +598,9 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	s.asks(asksBuilders)
 	s.presses(twoPriced...)
 	s.pictured("builders-80")
+	s.presses(typeEnter)
+	s.asks(asksThinking)
+	s.pictured("thinking-80")
 	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.pictured("tries-80")
@@ -722,9 +738,9 @@ func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
 func TestLeavingAQuestionStartsNothing(t *testing.T) {
 	w := newExperimentWorld(t)
 	questions := []struct{ title, answer string }{
-		{asksBuild, typeEnter}, {asksPick, typeEnter}, {asksWork, " " + typeEnter}, {asksReviewer, typeEnter},
+		{asksBuild, typeEnter}, {asksPick, typeDown + typeDown + typeEnter}, {asksWork, " " + typeEnter}, {asksReviewer, typeEnter},
 		{asksBuilders, " " + typeDown + " " + typeEnter},
-		{asksTries, typeEnter}, {asksTime, typeEnter},
+		{asksThinking, typeEnter}, {asksTries, typeEnter}, {asksTime, typeEnter},
 	}
 	for n, last := range questions {
 		s := w.start(t, 80, 40)
@@ -809,7 +825,7 @@ func TestWhereNoModelCanReviewTheRunSaysSo(t *testing.T) {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)
@@ -817,6 +833,8 @@ func TestWhereNoModelCanReviewTheRunSaysSo(t *testing.T) {
 	s.presses(" ", typeDown, typeEnter)
 	s.asks(asksBuilders)
 	s.presses(typeDown, " ", typeDown, " ", typeEnter)
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.presses(typeUp, typeEnter)
 	s.asks(asksTime)
@@ -840,7 +858,7 @@ func TestTheReviewerStepIsNotPassedWithoutOne(t *testing.T) {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)

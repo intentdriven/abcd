@@ -248,11 +248,11 @@ func sizeOf(entries []string, steps int) Size {
 	case n == 0:
 		return ""
 	case n == 1 && steps == 1:
-		return sizeSmall
+		return SizeSmall
 	case n <= 2:
-		return sizeMedium
+		return SizeMedium
 	default:
-		return sizeLarge
+		return SizeLarge
 	}
 }
 

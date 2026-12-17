@@ -31,6 +31,10 @@ var ErrExplain = errors.New("the full explanation was asked for")
 // (Back): the person goes back one step, and nothing is recorded.
 var ErrBack = errors.New("went back a step")
 
+// ErrDetails is d on a list that offers the details of a row: the list returns
+// the row the cursor was on, and the caller shows them and asks again.
+var ErrDetails = errors.New("the details of a row were asked for")
+
 // ExitInterrupted is the exit code a front door ends with on ErrInterrupted:
 // 128 plus SIGINT, as a shell reports an interrupted command.
 const ExitInterrupted = 130

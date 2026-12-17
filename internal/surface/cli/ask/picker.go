@@ -28,6 +28,10 @@ const (
 	// Back: ESC with nothing typed, on a list that allows it (AllowBack).
 	// Nothing is recorded; the front door goes back a step.
 	Back
+	// Details: d on a plain list that offers the details of the row under the
+	// cursor (List.Details). Nothing is recorded; the front door shows them and
+	// asks again with the cursor where it was.
+	Details
 )
 
 func (o Outcome) String() string {
@@ -44,6 +48,8 @@ func (o Outcome) String() string {
 		return "Explain"
 	case Back:
 		return "Back"
+	case Details:
+		return "Details"
 	}
 	return fmt.Sprintf("Outcome(%d)", int(o))
 }

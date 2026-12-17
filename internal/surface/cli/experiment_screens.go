@@ -41,11 +41,15 @@ import (
 const (
 	expBuild    = "Build"
 	expPick     = "Pick"
+	expSizes    = "Sizes"
+	expCount    = "How many"
+	expEarlier  = "Earlier"
 	expWork     = "Work"
 	expReviewer = "Reviewer"
 	expBuilders = "Builders"
 	expLocal    = "Local"
 	expMetrics  = "Metrics"
+	expThinking = "Thinking"
 	expTries    = "Tries"
 	expTime     = "Time"
 	expStart    = "Start"
@@ -53,26 +57,32 @@ const (
 
 // experimentSteps is the steps in the order they are asked, those a path may
 // leave out included.
-var experimentSteps = []string{expBuild, expPick, expWork, expReviewer, expBuilders, expLocal, expMetrics, expTries, expTime, expStart}
+var experimentSteps = []string{expBuild, expPick, expSizes, expCount, expEarlier, expWork, expReviewer, expBuilders, expLocal, expMetrics, expThinking, expTries, expTime, expStart}
 
 // tryCounts and tryLimits are the answers of the Tries and Time steps.
 var (
-	tryCounts = []struct {
-		label, note string
-		tries       int
-	}{
+	tryCounts = []triesRow{
 		{"1 try", "quickest; one result per builder", 1},
 		{"3 tries", "shows whether a builder's result holds up", 3},
 		{"5 tries", "the firmest comparison, and the longest", 5},
 	}
-	tryLimits = []struct {
-		label, note string
-		minutes     int
-	}{
+	tryLimits = []limitRow{
 		{"30 min", "small fixes", 30},
 		{"60 min", "the usual limit", 60},
 		{"90 min", "for medium work on local models", 90},
 		{"2 h", "for large work on slow local models", 120},
+	}
+)
+
+// triesRow and limitRow are a row of the Tries and Time steps.
+type (
+	triesRow struct {
+		label, note string
+		tries       int
+	}
+	limitRow struct {
+		label, note string
+		minutes     int
 	}
 )
 
@@ -112,6 +122,17 @@ type experimentScreens struct {
 	answer map[string]stepAnswer
 	// said is every note already printed.
 	said map[string]bool
+	// drawn is the Random pick's draw, kept while what it was made from stands.
+	drawn drawing
+	// earlier is the runs the repository's labs hold, once they are read, and
+	// repeat the one being repeated, if any.
+	earlier     []experiment.EarlierRun
+	earlierRead bool
+	repeat      *repeating
+	// levels is the thinking level set for each model in each role, and
+	// levelsFor the levels each route takes, read once.
+	levels    map[string]string
+	levelsFor map[string][]string
 
 	// mu guards unstarted, the lab made for the Start screen until its run is
 	// recorded: a signal while that screen is up clears it on the terminal
@@ -195,8 +216,8 @@ func (x *experimentScreens) questions() error {
 	x.scored = check != nil
 	// No answer changes which steps stand before its own, so a place in the
 	// path holds when the path is read again.
-	for i := 0; i < len(x.steps()); {
-		err := x.ask(x.steps()[i])
+	for i := 0; i < len(x.asking()); {
+		err := x.ask(x.asking()[i])
 		switch {
 		case errors.Is(err, ask.ErrInterrupted):
 			return err
@@ -243,13 +264,31 @@ func (x *experimentScreens) held() *experiment.Prepared {
 	return x.unstarted
 }
 
-// steps is the steps on the path taken: how the local models run is asked only
-// with two or more of them, and what to record only with any.
+// steps is the steps on the path taken: how the work is named follows from how
+// it is picked, and none of it stands before that is answered; how the local
+// models run is asked only with two or more of them, and what to record only
+// with any.
 func (x *experimentScreens) steps() []string {
-	local := x.localBuilders()
+	local, pick := x.localBuilders(), x.pick()
 	return slices.DeleteFunc(slices.Clone(experimentSteps), func(step string) bool {
+		switch step {
+		case expSizes, expCount:
+			return pick != experiment.PickRandom
+		case expEarlier:
+			return pick != experiment.PickRepeat
+		case expWork:
+			return pick != experiment.PickManual
+		}
 		return step == expLocal && local < 2 || step == expMetrics && local < 1
 	})
+}
+
+// pick is how the work is picked, "" until the Pick step is answered.
+func (x *experimentScreens) pick() experiment.Pick {
+	if a := x.answer[expPick]; a.given && len(a.chosen) > 0 {
+		return experiment.Pick(a.chosen[0])
+	}
+	return ""
 }
 
 // localBuilders is how many of the builders chosen run on this machine.
@@ -278,6 +317,8 @@ func (x *experimentScreens) shown(step string) string {
 	switch {
 	case step == expReviewer && x.unreviewed():
 		return "no reviews"
+	case step == expThinking:
+		return "set per model"
 	case step == expMetrics && len(a) == 0:
 		return "none"
 	case step == expMetrics && len(a) == len(x.metrics):
@@ -294,7 +335,22 @@ func (x *experimentScreens) shown(step string) string {
 	case expBuild:
 		return buildWords[experiment.Build(a[0])].label
 	case expPick:
-		return "Manual"
+		return pickWords[experiment.Pick(a[0])].label
+	case expSizes:
+		var names []string
+		for _, w := range sizeWords {
+			if slices.Contains(a, string(w.size)) {
+				names = append(names, w.label)
+			}
+		}
+		return strings.Join(names, ", ")
+	case expCount:
+		return a[0]
+	case expEarlier:
+		if e := x.earlierRun(); e != nil {
+			return dayWords(e.Started)
+		}
+		return ""
 	case expWork:
 		return fmt.Sprintf("%d picked", len(a))
 	case expBuilders:
@@ -317,10 +373,11 @@ func (x *experimentScreens) tree(step string) []string {
 	cols, _ := term.Size(x.in, os.Getenv)
 	var rows []stepRow
 	for _, s := range x.steps() {
-		if s == expWork && x.shown(expPick) == "" {
-			continue
+		row := stepRow{label: s, value: x.shown(s), current: s == step}
+		if s == expReviewer && x.keepsReviewer() {
+			row.source = "(as before)"
 		}
-		rows = append(rows, stepRow{label: s, value: x.shown(s), current: s == step})
+		rows = append(rows, row)
 	}
 	return stepTree(summaryFrame(x.cmd.OutOrStdout(), false), cols, "abcd experiment", rows)
 }
@@ -342,9 +399,13 @@ func (x *experimentScreens) list(step string, l ask.List) error {
 	}
 	if was.at != "" {
 		l.At = was.at
+	} else if asked && l.Kind == ask.PickOne && len(was.chosen) == 1 {
+		// An answer given beforehand (a repeat's) has no row it was left on:
+		// the cursor starts on the row it names.
+		l.At = was.chosen[0]
 	}
 	chosen, at, err := x.terminal(step).PutList(l)
-	if err == nil || errors.Is(err, ask.ErrBack) {
+	if err == nil || errors.Is(err, ask.ErrBack) || errors.Is(err, ask.ErrDetails) {
 		x.keep(step, stepAnswer{chosen: chosen, at: at, given: was.given || err == nil})
 	}
 	return err
@@ -473,11 +534,40 @@ func (x *experimentScreens) ask(step string) error {
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "What should it build?", Opts: []ask.MultiOption{
 			x.buildRow(experiment.BuildIssues), x.buildRow(experiment.BuildIntents), x.buildRow(experiment.BuildBoth)}})
 	case expPick:
-		row := ask.MultiOption{Value: string(experiment.PickManual), Label: "Manual", Note: "select the ones to build"}
-		if !x.scored {
-			row.Note, row.Blocked = "no "+matrix.ExperimentCheckKey+" is committed to score a try by", true
+		if err := x.readEarlier(step); err != nil {
+			return err
 		}
-		return x.list(step, ask.List{Kind: ask.PickOne, Title: "Which " + buildWords[build].noun + " to build?", Opts: []ask.MultiOption{row}})
+		return x.list(step, ask.List{Kind: ask.PickOne, Title: "Which " + buildWords[build].noun + " to build?", Opts: x.pickRows(build)})
+	case expSizes:
+		ready := experiment.ReadyBySize(x.offered(build))
+		var rows []ask.MultiOption
+		for _, w := range sizeWords {
+			rows = append(rows, ask.MultiOption{Value: string(w.size), Label: w.label,
+				Note: fmt.Sprintf("%s%s%d ready", w.means, x.dot(), ready[w.size]), Blocked: ready[w.size] == 0})
+		}
+		return x.list(step, ask.List{Title: "Which sizes may it pick from?", Opts: rows, Refuse: atLeast(1, "tick at least one size")})
+	case expCount:
+		return x.askCount(step, build)
+	case expEarlier:
+		if err := x.readEarlier(step); err != nil {
+			return err
+		}
+		for {
+			err := x.list(step, ask.List{Kind: ask.PickOne, Title: "Which experiment should it repeat?", Opts: x.earlierRows(build), Details: true})
+			if errors.Is(err, ask.ErrDetails) {
+				// d: the details of the row under the cursor, and back to it.
+				if i := slices.IndexFunc(x.earlier, func(e experiment.EarlierRun) bool { return e.Run == x.answer[step].at }); i >= 0 {
+					if err := x.showDetails(step, x.earlier[i]); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			return x.settle(step)
+		}
 	case expWork:
 		var rows []ask.MultiOption
 		for _, w := range x.offered(build) {
@@ -489,13 +579,8 @@ func (x *experimentScreens) ask(step string) error {
 		}
 		return x.list(step, ask.List{Title: "Which should it build?", Opts: rows, Refuse: atLeast(1, "tick at least one issue or intent")})
 	case expReviewer:
-		if x.models == nil {
-			if err := x.wait(step, func() (notes []string, err error) {
-				x.models, notes, err = x.host.Models(x.ctx)
-				return notes, err
-			}); err != nil {
-				return err
-			}
+		if err := x.loadModels(step); err != nil {
+			return err
 		}
 		if len(x.models) == 0 {
 			return errors.New("no model is set up on this machine; abcd ahoy connect sets one up")
@@ -508,13 +593,22 @@ func (x *experimentScreens) ask(step string) error {
 				l.Below = []string{reviewerSetUp}
 			}
 		}
-		if usual := experiment.UsualReviewer(x.models); usual != "" {
+		// A repeat asks only where its reviewer is gone or it had none, and then
+		// starts on none: the earlier one is not what the person is to take.
+		if usual := experiment.UsualReviewer(x.models); usual != "" && x.rep() == nil {
 			l.Chosen = []string{usual}
+		}
+		if x.rep() != nil {
+			l.Red = x.gone(x.rep().from.GoneReviewer)
 		}
 		if x.unreviewed() {
 			l.Under, l.Below, l.Refuse = noReviewerLines, []string{noReviewerSetUp}, nil
 		}
-		return x.list(step, l)
+		err := x.list(step, l)
+		if err == nil && x.rep() != nil {
+			x.rep().from.GoneReviewer = ""
+		}
+		return err
 	case expBuilders:
 		l := ask.List{Title: "Which model(s) build every try?", Strong: "build",
 			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Builder }), Refuse: atLeast(2, "select at least two models")}
@@ -525,7 +619,14 @@ func (x *experimentScreens) ask(step string) error {
 				l.Opts[i].Note = alsoTheReviewer(l.Opts[i].Note)
 			}
 		}
-		return x.list(step, l)
+		if x.rep() != nil {
+			l.Red = x.gone(x.rep().from.GoneBuilders...)
+		}
+		err := x.list(step, l)
+		if err == nil && x.rep() != nil {
+			x.rep().from.GoneBuilders = nil
+		}
+		return err
 	case expLocal:
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How should the local models run?", Opts: []ask.MultiOption{
 			{Value: string(experiment.LocalOneAtATime), Label: "One model at a time", Note: "steadiest timings; the slowest"},
@@ -541,15 +642,17 @@ func (x *experimentScreens) ask(step string) error {
 			rows = append(rows, ask.MultiOption{Value: string(o.Metric), Label: words.label, Note: cmp.Or(o.Reason, words.note), Blocked: o.Reason != ""})
 		}
 		return x.list(step, ask.List{Title: "What should it record while the local models run?", Opts: rows})
+	case expThinking:
+		return x.askThinking(step)
 	case expTries:
 		var rows []ask.MultiOption
-		for _, c := range tryCounts {
+		for _, c := range x.triesRows() {
 			rows = append(rows, ask.MultiOption{Value: c.label, Label: c.label, Note: c.note})
 		}
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How many times should each builder try each task?", Opts: rows, At: usualTries})
 	case expTime:
 		var rows []ask.MultiOption
-		for _, l := range tryLimits {
+		for _, l := range x.limitRows() {
 			rows = append(rows, ask.MultiOption{Value: l.label, Label: l.label, Note: l.note})
 		}
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How long may each try run before it is stopped?", Opts: rows, At: usualLimit})
@@ -582,7 +685,8 @@ func (x *experimentScreens) readMetrics(step string) error {
 	}
 	x.metricsFor = slices.Clone(builders)
 	a, now := x.answer[step], given()
-	if len(a.chosen) == len(was) {
+	// A first reading of a repeat's prefilled answer keeps what the earlier run ticked.
+	if len(a.chosen) == len(was) && !(a.given && len(was) == 0) {
 		a.chosen = now
 	} else {
 		a.chosen = slices.DeleteFunc(slices.Clone(a.chosen), func(m string) bool { return !slices.Contains(now, m) })
@@ -685,10 +789,24 @@ func atLeast(n int, rule string) func([]string) string {
 
 // answers is what the steps come to.
 func (x *experimentScreens) answers() (experiment.Answers, error) {
-	a := experiment.Answers{Build: experiment.Build(x.first(expBuild)), Pick: experiment.PickManual, Commit: x.commit, NoReviews: x.unreviewed()}
-	for _, w := range x.work {
-		if slices.Contains(x.answer[expWork].chosen, w.ID) {
-			a.Work = append(a.Work, w.Item)
+	a := experiment.Answers{Build: experiment.Build(x.first(expBuild)), Pick: x.pick(), Commit: x.commit, NoReviews: x.unreviewed()}
+	switch a.Pick {
+	case experiment.PickRandom:
+		for _, s := range x.answer[expSizes].chosen {
+			a.Sizes = append(a.Sizes, experiment.Size(s))
+		}
+		fmt.Sscan(x.first(expCount), &a.Count)
+		var err error
+		if a.Work, err = x.draw(a.Build); err != nil {
+			return a, err
+		}
+	case experiment.PickRepeat:
+		// The work, the commit and the hidden tests are the earlier run's.
+	default:
+		for _, w := range x.work {
+			if slices.Contains(x.answer[expWork].chosen, w.ID) {
+				a.Work = append(a.Work, w.Item)
+			}
 		}
 	}
 	for _, m := range x.models {
@@ -707,6 +825,15 @@ func (x *experimentScreens) answers() (experiment.Answers, error) {
 			a.Builders = append(a.Builders, b)
 		}
 	}
+	for _, t := range x.thinkers() {
+		if t.role == matrix.RoleReviewer {
+			a.Reviewer.Level = x.levelFor(t)
+			continue
+		}
+		if i := slices.IndexFunc(a.Builders, func(b experiment.ModelAnswer) bool { return b.Model == t.answer.Model }); i >= 0 {
+			a.Builders[i].Level = x.levelFor(t)
+		}
+	}
 	if x.localBuilders() > 1 {
 		a.Local = experiment.LocalOneAtATime
 	}
@@ -715,15 +842,18 @@ func (x *experimentScreens) answers() (experiment.Answers, error) {
 			a.Metrics = append(a.Metrics, matrix.Metric(m))
 		}
 	}
-	for _, c := range tryCounts {
+	for _, c := range x.triesRows() {
 		if c.label == x.first(expTries) {
 			a.Tries = c.tries
 		}
 	}
-	for _, l := range tryLimits {
+	for _, l := range x.limitRows() {
 		if l.label == x.first(expTime) {
 			a.LimitMinutes = l.minutes
 		}
+	}
+	if a.Pick == experiment.PickRepeat {
+		x.repeated(&a)
 	}
 	return a, nil
 }
@@ -756,7 +886,14 @@ func (x *experimentScreens) askStart(step string) error {
 // planRows is the plan under the Start question. The check is the one the
 // plan's digest covers, with the line that says how it runs.
 func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
-	rows := []ask.PlanRow{{Label: "Tries", Value: fmt.Sprint(p.Estimate.Tries)}}
+	rows := []ask.PlanRow{{Label: "Tries", Value: fmt.Sprint(p.Estimate.Tries)}, {Label: "Thinking", Value: x.thinkingWords()}}
+	switch r := x.rep(); {
+	case x.pick() == experiment.PickRandom:
+		// The draw is shown as the work it makes, since nothing else names it.
+		rows = append(rows, ask.PlanRow{Label: "Work", Value: itemIDs(x.drawn.items), Note: "(drawn at random)"})
+	case r != nil:
+		rows = append(rows, ask.PlanRow{Label: "Work", Value: itemIDs(r.run.Work), Note: "(as before)"})
+	}
 	within := "(at most, before the reviews)"
 	if x.unreviewed() {
 		rows, within = append(rows, ask.PlanRow{Label: "Reviews", Value: "no reviews", Note: "(no reviewer can run here)"}), "(at most)"
@@ -942,4 +1079,13 @@ func (x *experimentScreens) underEnding(text string) []string {
 		lines[i] = strings.Repeat(" ", at) + summaryFrame(x.cmd.OutOrStdout(), false).Mode.Paint(term.RoleHint, ln)
 	}
 	return lines
+}
+
+// itemIDs are the ids of items, comma-separated.
+func itemIDs(items []experiment.Item) string {
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return strings.Join(ids, ", ")
 }

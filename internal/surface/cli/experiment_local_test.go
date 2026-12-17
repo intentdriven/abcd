@@ -51,6 +51,8 @@ func TestTheLocalStepsAreAskedOfLocalBuildersAlone(t *testing.T) {
 	s.presses(typeEsc)
 	s.asks(asksTries)
 	s.presses(typeEsc)
+	s.asks(asksThinking)
+	s.presses(typeEsc)
 	s.asks(asksMetrics)
 	s.presses(typeEsc)
 	s.asks(asksLocal)
@@ -67,6 +69,8 @@ func TestTheLocalStepsAreAskedOfLocalBuildersAlone(t *testing.T) {
 	s.asks(asksBuilders)
 	// Both priced ones, and no local builder.
 	s.presses(typeDown, " ", typeUp, typeUp, typeUp, " ", typeEnter)
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	if got := s.sees(); strings.Contains(got, "Metrics") || strings.Contains(got, "Local ") {
 		t.Errorf("with no local builder the tree is\n%s\nwant neither step", got)

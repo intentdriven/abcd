@@ -13,9 +13,8 @@ import (
 // This file is the plain list: a title over rows with no numbers, its cursor a
 // yellow pointer, its keys on one line beneath. `abcd ahoy connect` puts one
 // (MultiSelect) and so does `abcd experiment` (PutList). The line a list opens
-// with in red is staged for the experiment's Repeat path (itd-2612141509467149,
-// spc-2612160118357936 step 20), and until then it is unexported and reached by
-// this package's tests alone.
+// with in red is the experiment's Repeat path's (itd-2612141509467149,
+// spc-2612160118357936 step 20).
 
 // ListKind is how a list is answered.
 type ListKind int
@@ -29,11 +28,15 @@ const (
 	ExactlyOne
 )
 
-// keys is the kind's key line, the arrows in letters where ascii is set.
-func (k ListKind) keys(ascii bool) []string {
+// keys is the kind's key line, the arrows in letters where ascii is set, and
+// with the key for the details of a row where the list offers them.
+func (k ListKind) keys(ascii, details bool) []string {
 	arrows := "↑↓"
 	if ascii {
 		arrows = "UP/DOWN"
+	}
+	if k == PickOne && details {
+		return []string{"ESC", "back", arrows, "choose", "d", "details", "ENTER", "select"}
 	}
 	if k == PickOne {
 		return []string{"ESC", "back", arrows, "choose", "ENTER", "select"}
@@ -59,8 +62,13 @@ type List struct {
 	// the one selected), and the row the cursor was on.
 	Chosen []string
 	At     string
-	// red is a line to open with, above the title.
-	red string
+	// Red is a line to open with in red, above the title: what the step the
+	// list asks is to say before anything is typed. A rule the answer breaks
+	// takes its place.
+	Red string
+	// Details offers d, the details of the row under the cursor: the list ends
+	// with ErrDetails and the row, a pick-one's only.
+	Details bool
 	// Refuse is the rule a submit of the values chosen breaks, "" for none. A broken one
 	// is the red line, and the question stays as it was.
 	Refuse func(chosen []string) string
@@ -80,6 +88,8 @@ func (t Terminal) PutList(l List) (chosen []string, at string, err error) {
 		return nil, "", ErrInterrupted
 	case out == Back:
 		return s.values(), s.row(), ErrBack
+	case out == Details:
+		return s.values(), s.row(), ErrDetails
 	}
 	return s.values(), s.row(), nil
 }
@@ -144,7 +154,7 @@ func (s *listState) acts(k Key) bool {
 	case KeyUp, KeyDown, KeyEnter, KeyEscape, KeyInterrupt, KeySuspend:
 		return true
 	case KeyRune:
-		return k.Rune == ' ' && s.Kind != PickOne
+		return k.Rune == ' ' && s.Kind != PickOne || k.Rune == 'd' && s.Details && s.Kind == PickOne && s.cur >= 0
 	}
 	return false
 }
@@ -184,6 +194,9 @@ func (s *listState) Apply(k Key) Outcome {
 	case KeyEnter:
 		return s.submit()
 	case KeyRune:
+		if k.Rune == 'd' {
+			return Details
+		}
 		if s.cur >= 0 {
 			was := s.on[s.cur]
 			if s.Kind == ExactlyOne {
@@ -218,7 +231,7 @@ func (s *listState) submit() Outcome {
 	}
 	if s.Refuse != nil {
 		if rule := s.Refuse(s.values()); rule != "" {
-			s.red = rule
+			s.Red = rule
 			return Pending
 		}
 	}
@@ -252,8 +265,8 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 			head = append(head, paintLine(f.Mode, runs...))
 		}
 	}
-	if s.red != "" {
-		under(cross+s.red, redLook)
+	if s.Red != "" {
+		under(cross+s.Red, redLook)
 		head = append(head, "")
 	}
 	under(s.Title, boldLook, strongLook)
@@ -270,7 +283,7 @@ func (s *listState) draw(f Frame, rows, _ int) []string {
 		}
 		foot = append(foot, "")
 	}
-	foot = append(foot, keyLines(f.Mode, width, s.Kind.keys(f.ASCII)...)...)
+	foot = append(foot, keyLines(f.Mode, width, s.Kind.keys(f.ASCII, s.Details)...)...)
 	if s.note != "" {
 		foot = append([]string{"  " + s.note}, foot...)
 	}
