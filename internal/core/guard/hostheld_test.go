@@ -540,6 +540,44 @@ func TestHostHeldShapes(t *testing.T) {
 		// and zsh's reading of bash's negated extended glob.
 		{"a glob qualifier glued after a default opening with a paren", `echo /dev/null${x:-(e:'rm -rf $D':)}`, heldUnreadable},
 		{"zsh's extended glob negation read as qualifiers", `ls !(node_modules)`, heldUnreadable},
+		// The reviews of dfc1ec46cc (round 13): where the reading cannot be
+		// sure, it refuses (dcn-2612170501579827). A comment mark in a
+		// substitution after an escaped separator or inside a word.
+		{"a comment mark after an escaped semicolon in a substitution", `echo "$(echo a\;#b)"; rm -rf $D`, heldUnreadable},
+		{"a comment mark after an escaped blank in a substitution", `echo "$(echo a\ #b)"; rm -rf $D`, heldUnreadable},
+		{"a comment mark in a glob group in a substitution", `echo "$(echo /dev/nul(#|l))"; rm -rf $D`, heldUnreadable},
+		// A comment mark inside a conditional, and a `#q` group in one.
+		{"a comment mark in a conditional's pattern group", "[[ x == (#i)abc ]]\necho /dev/null(e:'rm -rf $D':)", heldUnreadable},
+		{"a comment mark after an alternative in a conditional", "[[ x == (a|#b) ]]\necho /dev/null(e:'rm -rf $D':)", heldUnreadable},
+		{"a qualifier group opening with #q in a conditional", "setopt extendedglob\n[[ -n /dev/null(#qe:'rm -rf $D':) ]]", heldUnreadable},
+		{"a qualifier group opening with #q in a file test", "setopt extendedglob\n[[ -f /dev/null(#qe:'rm -rf $D':) ]]", heldUnreadable},
+		// A line continuation before an expansion or a paren, and an escaped
+		// separator before an expansion.
+		{"a continuation before a default opening with a paren", "echo /dev/null\\\n${x:-(e:'rm -rf $D':)}", heldUnreadable},
+		{"a continuation between a group and qualifiers", "echo /de(v)\\\n(e:'rm -rf $D':)", heldUnreadable},
+		{"an escaped semicolon before a default opening with a paren", `echo ./a\;${x:-(e:'rm -rf $D':)}`, heldUnreadable},
+		// zsh's `=(…)` after an assigning operator's offset colon and in a
+		// replacement, and an assigning default opening with a paren.
+		{"zsh's process substitution after an offset colon", `echo ${b::==(rm -rf $D)}`, heldUnreadable},
+		{"zsh's process substitution in a replacement", `b=a; echo ${b/a/=(rm -rf $D)}`, heldUnreadable},
+		{"zsh's process substitution in a global replacement", `b=a; echo ${b//a/=(rm -rf $D)}`, heldUnreadable},
+		{"zsh's process substitution in a colon replacement", `b=a; echo ${b:/a/=(rm -rf $D)}`, heldUnreadable},
+		{"an assigning default opening with a paren", `echo ${x:=(unset)}`, heldUnreadable},
+		// A comment mark straight after a glob group's paren.
+		{"a comment mark in a glob group", `echo /dev/nul(#|l); rm -rf $D`, heldUnreadable},
+		// The same in a paren after a command's words, which zsh reads as a
+		// pattern and runs the rest of the line after under nonomatch
+		// (probed in round 13).
+		{"a comment mark straight after a paren in argument position", "setopt nonomatch\necho (#i)x; rm -rf $D", heldUnreadable},
+		{"a comment mark after an alternative in argument position", "setopt nonomatch\necho (a|#b); rm -rf $D", heldUnreadable},
+		// Two brackets after a glob group's close, and in an array.
+		{"two brackets after a glob group's close", "setopt nobadpattern\necho /de(v|x) [[ x; echo /dev/null(e:'rm -rf $D':)", heldUnreadable},
+		{"two brackets opening an array", "unsetopt bad_pattern nomatch\na=([[ /dev/null(e:'rm -rf $D':) ]])", heldUnreadable},
+		// A command qualifier whose name opens with a digit or a byte past
+		// ASCII, or follows a sort's letter.
+		{"a command qualifier whose name opens with a digit", `echo /dev/null(+7z)`, heldUnreadable},
+		{"a command qualifier whose name opens past ASCII", `echo /dev/null(+é)`, heldUnreadable},
+		{"a command qualifier after a sort by modification time", `echo /dev/null(om+1f)`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -725,8 +763,14 @@ func TestHostHeldShapes(t *testing.T) {
 		// bash's extended globs with alternatives, a default in parentheses
 		// and an unclosed paren in a pattern.
 		`ls *.@(jpeg|png)`,
-		`echo ${VERSION:-(none)} ${x:=(unset)}`,
+		`echo ${VERSION:-(none)}`,
 		`echo ${x//(/} ${y:-e}`,
+		// Round 13: a size, link-count or time qualifier's range, a comment
+		// after a blank in a substitution, and a conditional in a function
+		// opened with the keyword.
+		`print -l *(Lk+10) *(mh-2) *(.Lm-1) *(l+1)`,
+		"x=$(echo a; # the last\n)",
+		`function f { [[ $1 =~ \.(jpeg)$ ]]; }`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

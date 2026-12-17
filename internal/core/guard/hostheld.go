@@ -2,6 +2,7 @@ package guard
 
 import (
 	"path"
+	"regexp"
 	"strings"
 )
 
@@ -82,7 +83,14 @@ import (
 //     read through blanks, `;`, `&`, `|` and newlines as bash 5.3 reads it;
 //     and the `[` an array assignment's element opens with, `a=([…]=v)`,
 //     whose key bash evaluates again (bracketUnsure). bash 5.3's
-//     `${ cmd; }` is read as the command it runs. An apostrophe in a `${…}` within double
+//     `${ cmd; }` is read as the command it runs. Where the reading cannot
+//     be sure, it refuses rather than copy more of zsh's grammar
+//     (dcn-2612170501579827): a `#` that would open a comment inside a
+//     conditional, straight after a `(`, inside a glob group or a paren
+//     after a command's words, or in a `$(…)` anywhere but its top level
+//     after an unescaped blank, newline or `;`; a line continuation
+//     straight before a `(` or an unquoted `${`; and an unquoted `=(` in a
+//     `${…}` anywhere but the start of its word. An apostrophe in a `${…}` within double
 //     quotes or arithmetic is a character to zsh and may be a quote to
 //     bash; so is a `\"` between backticks in a `${…}` within double
 //     quotes, or in a double-quoted string inside one, which zsh unescapes
@@ -497,7 +505,9 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// cond is whether a `[[` the reading saw open as a keyword has not yet
 	// met its `]]`: no shell globs file names inside one, so a parenthesis
 	// there, a regular expression's group (`[[ $b =~ ^(feature|release)/ ]]`),
-	// is no glob qualifier. condNext is a `[[` read where a command opens
+	// is no glob qualifier, except one opening with `#`, which zsh globs
+	// under extendedglob (`(#q…)`), and a `#` that would open a comment in
+	// one is refused. condNext is a `[[` read where a command opens
 	// and not yet followed by anything: a word or a `(` after it opens the
 	// conditional, while a command that ends straight after it, `[[)` or
 	// `[[ |`, makes it a case pattern, which opens nothing (`case x in x)
@@ -506,6 +516,13 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// definition in bash and zsh, so a `(` straight after it opens the
 	// function's body, `f()(…)`, not qualifiers.
 	cond, condNext, funcClose := false, false, -1
+	// globClosed is a command the reading started at the close of a glob
+	// group or an array's parenthesis: zsh reads a `[[` there as a word
+	// (`echo /de(v|x) [[ x`), which runs only under nobadpattern, so it opens
+	// no conditional and no function. contEnd is the index just past the
+	// last line continuation, which every shell drops without ending the
+	// word.
+	globClosed, contEnd := false, -1
 
 	endWord := func() {
 		if !inWord {
@@ -518,10 +535,10 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		// A `[[` is a keyword only where a command opens, after nothing but
 		// keywords that may stand before one, and never inside a
 		// parenthesis glob text opened (`/x([[)`), which zsh reads as a
-		// pattern.
-		inGlob := len(groups) > 0 && groups[len(groups)-1].glob
+		// pattern, nor inside an array's parentheses (`a=([[ …)`), whose
+		// elements zsh globs, nor after the close of either (globClosed).
 		switch {
-		case !cond && w.raw == "[[" && !inGlob && heldCondOpens(cur.words):
+		case !cond && w.raw == "[[" && !globClosed && !heldInGlobOrArray(r, groups) && heldCondOpens(cur.words):
 			condNext = true
 		case cond && w.raw == "]]":
 			cond = false
@@ -560,7 +577,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	}
 	endCmd := func(newPipe bool) {
 		endWord()
-		condNext = false
+		condNext, globClosed = false, false
 		if len(cur.words) > 0 {
 			cur.line, cur.pipe = line, pipe
 			res.cmds = append(res.cmds, cur)
@@ -715,6 +732,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		case c == '\\':
 			if i+1 < len(text) && text[i+1] == '\n' {
 				i++
+				contEnd = i + 1
 				continue
 			}
 			if i+1 < len(text) {
@@ -768,6 +786,15 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		case (c == '<' || c == '>') && i+1 < len(text) && text[i+1] == '(':
 			i = substitution(i, heldBare)
 		case c == '#' && !inWord:
+			// Inside a conditional, inside a group glob text opened or one
+			// opened after a command's words, and straight after any `(`,
+			// zsh may read the mark as a pattern's (`[[ x == (#i)abc ]]`,
+			// `/dev/nul(#|l)`, `echo (#i)x`, which runs the rest of its line
+			// under nonomatch or when a file matches), where a comment would
+			// take the closing brackets or parenthesis with it: the reading
+			// cannot be sure which it is (dcn-2612170501579827).
+			top := len(groups) > 0 && (groups[len(groups)-1].glob || groups[len(groups)-1].arg)
+			r.unsure(cond || condNext || top || i > 0 && text[i-1] == '(')
 			for i+1 < len(text) && text[i+1] != '\n' {
 				i++
 			}
@@ -809,28 +836,39 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			// A continuation straight after it may split a `((`
 			// (heldContinues).
 			r.unsure(heldContinues(text, i+1))
+			// A continuation straight before it glues it to what stands
+			// before the continuation (`/de(v)\` newline `(…)`), which the
+			// byte before it no longer shows (dcn-2612170501579827).
+			r.unsure(i == contEnd)
 			array := inWord && heldArrayOpen(raw.String())
 			// Inside a word, and straight after a `)` (`/de(v)(…)`,
 			// `/dev/(null|sda)(…)`), zsh reads it as glob qualifiers, whose
 			// `e` and `+` run code (heldQualifierRuns), except inside a
-			// `[[ … ]]` and after a function definition's `()`.
+			// `[[ … ]]` and after a function definition's `()`. zsh globs a
+			// group opening with `#q` inside a conditional under
+			// extendedglob (`[[ -n x(#qe:…:) ]]`), so that one is checked
+			// there too.
 			if condNext {
 				// `[[ ( … ) ]]` and `[[ x(…) ]]` open the conditional too.
 				cond, condNext = true, false
 			}
 			glob := inWord && !array || !inWord && i > 0 && text[i-1] == ')' && i-1 != funcClose
-			r.unsure(glob && !cond && heldQualifierRuns(r, text, i))
-			if inWord && i+1 < len(text) && text[i+1] == ')' && heldName(raw.String()) && len(cur.words) == opens {
+			r.unsure(glob && (!cond || strings.HasPrefix(text[i+1:], "#")) && heldQualifierRuns(r, text, i))
+			// A `(` after a command's words, not after keywords alone, is a
+			// pattern to zsh (`echo (a|b)`) and a syntax error to bash.
+			arg := !inWord && !glob && len(cur.words) > 0 && !heldCondOpens(cur.words)
+			if inWord && i+1 < len(text) && text[i+1] == ')' && heldName(raw.String()) && len(cur.words) == opens && !globClosed {
 				funcClose = i + 1
 			}
 			endCmd(true)
-			groups = append(groups, heldOpen{cmd: len(res.cmds), paren: true, array: array, glob: glob})
+			groups = append(groups, heldOpen{cmd: len(res.cmds), paren: true, array: array, glob: glob, arg: arg})
 		case c == ')':
 			endCmd(true)
 			// A `)` closes a subshell only: one that would close a brace
 			// group closes an array's or a case pattern's parenthesis.
 			if n := len(groups); n > 0 && groups[n-1].paren {
 				closed = append(closed, heldGroup{start: groups[n-1].cmd, closer: len(res.cmds), paren: true})
+				globClosed = groups[n-1].glob || groups[n-1].array
 				groups = groups[:n-1]
 			}
 		case c == ';':
@@ -918,17 +956,22 @@ func heldScan(r *heldRead, text string) heldScanResult {
 
 // heldOpen is a brace group or subshell still open: the index of its first
 // command, whether a parenthesis opened it, whether that parenthesis opens
-// an array assignment's elements (`a=(`), and whether it stands in glob text
-// (`/de(v)`, `)(`), where zsh reads a pattern or qualifiers.
+// an array assignment's elements (`a=(`), whether it stands in glob text
+// (`/de(v)`, `)(`), where zsh reads a pattern or qualifiers, and whether it
+// stands after a command's words (`echo (a|b)`), where zsh reads a pattern.
 type heldOpen struct {
-	cmd                int
-	paren, array, glob bool
+	cmd                     int
+	paren, array, glob, arg bool
 }
 
 // heldCondOpens reports whether a `[[` after words would open a conditional
 // expression: where a command opens, after nothing but keywords that may
 // stand before one (`if [[`, `while ! [[`, `{ [[`).
 func heldCondOpens(words []heldWord) bool {
+	// `function f {` opens a body as `{` does (`function f { [[ … ]]; }`).
+	if len(words) >= 3 && words[0].raw == "function" && words[2].raw == "{" {
+		words = words[2:]
+	}
 	for _, w := range words {
 		switch w.raw {
 		case "{", "!", "if", "then", "elif", "else", "do", "while", "until", "time":
@@ -937,6 +980,22 @@ func heldCondOpens(words []heldWord) bool {
 		}
 	}
 	return true
+}
+
+// heldInGlobOrArray reports whether any group still open is a parenthesis
+// glob text opened or an array's, inside which zsh reads a `[[` as a pattern
+// or an element, never a keyword. The walk draws on r's budget, and one
+// that spends it reports true.
+func heldInGlobOrArray(r *heldRead, groups []heldOpen) bool {
+	if !r.spend(len(groups)) {
+		return true
+	}
+	for _, g := range groups {
+		if g.glob || g.array {
+			return true
+		}
+	}
+	return false
 }
 
 // heldGroup is a brace group or subshell: the index of its first command,
@@ -1201,7 +1260,14 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 		return -1
 	}
 	wordAt := wordAfter(next)
-	wordOpens := i == 0 || strings.IndexByte(" \t\n;&|", text[i-1]) >= 0
+	// A separator a backslash escapes, a line continuation's newline among
+	// them, glues the `${` to the text before it (`./a\;${x:-(…)}`), and a
+	// continuation straight before an unquoted `${` is refused outright
+	// (dcn-2612170501579827).
+	wordOpens := i == 0 || strings.IndexByte(" \t\n;&|", text[i-1]) >= 0 && !heldEscaped(text, i-1)
+	if !runs && !dq && i > 0 && text[i-1] == '\n' && heldEscaped(text, i-1) {
+		s.unsure = true
+	}
 	// afterSubst is the byte just past the last substitution passed over
 	// whole inside a `$(…)`: a `#` there continues the word, as in
 	// `$(date)#x`, and opens no comment.
@@ -1259,7 +1325,15 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 		case runs && c == '#' && j != afterSubst && (j == i+2 || strings.IndexByte(" \t\n;&|()<>", text[j-1]) >= 0):
 			// A `#` that starts a word inside a command substitution opens a
 			// comment to the end of the line in every shell, where a `)`
-			// closes nothing (`$(echo a # )` newline `… )`).
+			// closes nothing (`$(echo a # )` newline `… )`). The reading is
+			// sure of one only at the substitution's top level, after an
+			// unescaped blank, newline or `;`; after an escaped separator, a
+			// parenthesis or any other operator a shell may read the mark
+			// as a word's or a pattern's (`$(echo a\;#b)`,
+			// `$(echo /dev/nul(#|l))`), and the reading refuses
+			// (dcn-2612170501579827).
+			sure := depth == 1 && (j == i+2 || strings.IndexByte(" \t\n;", text[j-1]) >= 0 && !heldEscaped(text, j-1))
+			s.unsure = s.unsure || !sure
 			k := strings.IndexByte(text[j:], '\n')
 			if k < 0 {
 				r.spend(len(text) - j)
@@ -1316,9 +1390,8 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			// unquoted where its text holds a `}`, a quote or a backtick,
 			// at which the shells part. zsh's `=(…)` at the start of the
 			// word (wordAt) is one too (`${b:-=(…)}`, `${x:==(…)}`), read
-			// the same way; in double quotes, and anywhere else in the
-			// word, it runs nothing (`${x:=(…)}` is the word `(…)`), and
-			// bash never runs it.
+			// the same way; in double quotes it runs nothing, bash never
+			// runs it, and anywhere else unquoted the case below refuses it.
 			if literalApostrophe {
 				s.unsure = true
 				break
@@ -1329,9 +1402,13 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			s.unsure = s.unsure || strings.ContainsAny(text[j:n.end], "}'\"`")
 			j = n.end - 1
 			continue
-		case !runs && !literalApostrophe && everyBracket && c == '=' && j+1 < len(text) && text[j+1] == '(':
-			// No plain name places the word's start (wordAt): `${@:-=(…)}`
-			// runs in zsh and `${@:-x=(…)}` does not.
+		case !runs && !literalApostrophe && c == '=' && j+1 < len(text) && text[j+1] == '(':
+			// zsh runs `=(…)` in more places in an unquoted expansion than
+			// the start of its word: after `::=` (`${b::==(…)}`), in a
+			// replacement (`${b/a/=(…)}`), and wherever no plain name places
+			// the word's start (`${@:-=(…)}`). Anywhere but wordAt the reading
+			// refuses it, the assigning operator's own `=` before a paren
+			// included (`${x:=(…)}`) (dcn-2612170501579827).
 			s.unsure = true
 		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
 			// An arithmetic command inside: its `<<` is a shift, which
@@ -1896,6 +1973,17 @@ func (t *heldText) bracketUnsure(k int, mode heldBracketMode) bool {
 	return done()
 }
 
+// heldEscaped reports whether an odd run of backslashes stands straight
+// before text[k], which escapes it (a line continuation's newline among
+// them).
+func heldEscaped(text string, k int) bool {
+	n := 0
+	for k-1-n >= 0 && text[k-1-n] == '\\' {
+		n++
+	}
+	return n%2 == 1
+}
+
 // heldContinues reports whether a line continuation, a backslash then a
 // newline, starts at text[k]. Both shells drop one before reading on, so one
 // straight after a live `$` or `(` can split an opener (`$(`, `$((`, `((`)
@@ -2077,13 +2165,26 @@ func heldQualifierRuns(r *heldRead, text string, k int) bool {
 	if strings.IndexByte(span, 'e') >= 0 {
 		return true
 	}
+	// zsh takes any identifier byte after `+` as the start of a command's
+	// name, a digit or a byte past ASCII among them (`(+7z)`, `(om+1f)`).
+	// Only a span made wholly of flags, sorts, subscripts and size,
+	// link-count or time ranges (heldRangeSpan), where each `+` follows
+	// `L`, `l`, `a`, `m` or `c` and an optional unit and precedes digits
+	// (`*(Lk+10)`), reads on (dcn-2612170501579827).
 	for p := 0; p+1 < len(span); p++ {
-		if c := span[p+1]; span[p] == '+' && (c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
-			return true
+		if c := span[p+1]; span[p] == '+' && (c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80) {
+			return !heldRangeSpan.MatchString(span)
 		}
 	}
 	return false
 }
+
+// heldRangeSpan is a glob qualifier span holding no qualifier that takes a
+// delimited argument or a name: flags that take none, a sort with its key
+// (`om`, `OL`), a subscript (`[1,3]`), and the size, link-count and time
+// ranges (`Lk+10`, `l+1`, `mh-2`), whose `+` is a range's sign, not a
+// command's.
+var heldRangeSpan = regexp.MustCompile(`^(?:[-^./@=p*%rwxAIERWXsStUGNDnMTF]|[Llamc][kKmMpPgGtTwhsd]?[-+]?[0-9]+|[oO][nNLlamcd]|\[[-+0-9,]+\])*$`)
 
 // heldNameEnd is heldParamEnd read across line continuations inside a name or
 // a positional parameter's digits (`$a\` newline `b`), which the shells drop.
