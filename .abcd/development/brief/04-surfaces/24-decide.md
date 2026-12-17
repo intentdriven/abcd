@@ -114,13 +114,13 @@ stands. The verdict shows in the record's own view (its status), in the list's
 rows as a `[kept]` or `[accepted]` tail, and in the bare summary as a count of
 decisions kept. A kept decision that a draft or planned intent, or an open
 spec, still cites in its body is owed work on that plan: the build's
-`kept_decisions` check and `abcd intent ready` refuse the intent, naming each
+`kept_decisions` check and the readiness gate refuse the intent, naming each
 kept decision and the criteria, by number, or the sections that cite it, until
 the plan is reconciled. A mention is reconciled when the record writes it
 `<dcn-id> (kept)`, or names it no more (dcn-2612162343092142). The keep flag
 goes on the reviewed flag until the review's rename to a sub-verb is built
 (dcn-2612162343149532). The keep answer ends naming the earlier rule kept, each plan that needs rework and where it
-relied on the decision, and the `abcd intent ready` command to run.
+relied on the decision, and the command that runs the readiness gate.
 
 The writer resolves the checkout root as the ADR form does, and refuses, exit
 **2** with nothing written, outside a checkout, in a repository without the
