@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -77,6 +78,12 @@ func timingRoot(root string) string {
 		return main
 	}
 	return root
+}
+
+// CutTimingPath is the cut-timing log of the repository at root, in its main
+// checkout, where RecordCutPhase appends.
+func CutTimingPath(root string) string {
+	return filepath.Join(timingRoot(root), filepath.FromSlash(CutTimingRel))
 }
 
 // RecordCutPhase appends one phase run to the main checkout's cut-timing log.

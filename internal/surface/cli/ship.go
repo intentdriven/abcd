@@ -504,10 +504,11 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that\n" +
 			"holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.\n\n" +
 			"Each phase the verb runs is timed: the emit step, and the ingest step's pre-flight, release\n" +
-			"record and payload render each append one line, refused or not, to\n" +
+			"record and payload render each append one line, a gate's refusal timed as refused, to\n" +
 			".abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;\n" +
 			"`abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the\n" +
-			"previous one. A practice run times nothing.",
+			"previous one. A practice run times nothing, and neither does an ingest that refuses the composed\n" +
+			"changelog, which writes nothing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
@@ -878,10 +879,28 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		ingested = plan.Result
 		planned.Writes = append(planned.Writes, plan.Plan.Writes...)
 		planned.Effects = append(planned.Effects, plan.Plan.Effects...)
+		// The real run times each phase of a cut it writes: the pre-flight,
+		// the ingest and the render.
+		if err == nil && plan.Result.Written {
+			phases := 1
+			if precheck {
+				phases++
+			}
+			if stage {
+				phases++
+			}
+			planned.Writes = append(planned.Writes, cutTimingWrite(cwd, phases))
+		}
 	} else {
 		clock.begin(reflect.PhaseIngest)
 		ingested, err = ingestCut(cwd, raw, at)
-		clock.end(err != nil || !ingested.Written)
+		// A payload the ingest refuses is the composer's to recompose and
+		// writes nothing, its timing included: only a written record is timed.
+		if err == nil && ingested.Written {
+			clock.end(false)
+		} else {
+			clock.drop()
+		}
 	}
 	var refused *release.PayloadRefusal
 	if errors.As(err, &refused) {

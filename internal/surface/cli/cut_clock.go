@@ -3,9 +3,12 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/reflect"
 	"github.com/spf13/cobra"
 )
@@ -61,3 +64,30 @@ func (c *cutClock) end(refused bool) {
 // close records a phase still open as refused: deferred, it times a phase a
 // refusal returned from.
 func (c *cutClock) close() { c.end(true) }
+
+// cutTimingLineBytes is about one timed phase's line in the log.
+const cutTimingLineBytes = 150
+
+// cutTimingWrite is the timing log in a practice run's plan of a cut the
+// real run would write: it appends a line for each of phases it times, in
+// the main checkout, named from root.
+func cutTimingWrite(root string, phases int) dryrun.Write {
+	p := reflect.CutTimingPath(root)
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		rel = p
+	}
+	w := dryrun.Write{Path: filepath.ToSlash(rel), Action: dryrun.Create, Bytes: phases * cutTimingLineBytes}
+	if fi, err := os.Lstat(p); err == nil {
+		w.Action, w.Bytes = dryrun.Replace, w.Bytes+int(fi.Size())
+	}
+	return w
+}
+
+// drop forgets the open phase, timing nothing: a refusal of the verb's own
+// input writes nothing (the dry-run rule).
+func (c *cutClock) drop() {
+	if c != nil {
+		c.phase = ""
+	}
+}
