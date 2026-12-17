@@ -110,7 +110,9 @@ for the evidence limited a mistake to one person's settings.
 | 6 | A sentinel check: a file in the home folder that the away checks look for, raising an alarm when it is gone | Detection in minutes by design, not by luck; it contains nothing | Small: a few hours | Being built |
 | 7 | Keep an hourly external backup running for this account | Recovery to the hour, without an administrator | The person's: the external copy used here dated from 06:04, and the last copy of `~/go/bin` from November | The person's |
 
-Fixes 1 to 3 stop this class of mistake for agents that follow their briefs.
-Only fix 4 with its way out closed, or the fence of fix 5, stops it for an
+Fixes 1 to 3 stop this class of mistake for a bundled agent, or any agent this
+session briefs, that follows its brief; a host's general-purpose agent briefed
+by another session without rule 1 is not covered by them. Only fix 4 with its
+way out closed, or the fence of fix 5, stops it for an
 agent that does not. Every fix here is about writes and deletes; none limits
 what an agent's program reads or sends over the network.
