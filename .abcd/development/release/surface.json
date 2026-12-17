@@ -1589,6 +1589,13 @@
           "hidden": false
         },
         {
+          "name": "keep",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "list",
           "shorthand": "",
           "type": "bool",

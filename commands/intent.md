@@ -288,8 +288,12 @@ it.** The `grounds` check is the eighth row of the report and is
 advisory: its remedy names this exact command, and the verdict ignores the row
 until the rethink of the reading work settles what a human is asked for here
 (iss-2609091009111294). Relay the row; do not treat it as a refusal. The ninth
-and last row, `open_questions`, is the build's own open-questions check, and it
-gates. Terminal buckets are exempt on the same rule the claim checks follow:
+row, `open_questions`, is the build's own open-questions check, and it gates.
+The tenth and last, `kept_decisions`, is the build's kept-decisions check, and
+it gates too: it names each decision the person's review kept that the intent
+or its open spec still cites as in force, with the criteria or sections citing
+it, and the plan is reworked until every mention left reads `<dcn-id> (kept)`
+(`commands/decide.md` says how). Terminal buckets are exempt on the same rule the claim checks follow:
 `shipped/` and `superseded/` records are never backfilled, and a discipline
 record carries no conjecture of its own. The write enforces that rule too: this
 verb REFUSES a `shipped/` or `superseded/` record, so no grounds this tool

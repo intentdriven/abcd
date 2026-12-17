@@ -38,7 +38,7 @@ func TestAutoPlanChecksPassAnUnstampedDraftAndNameEachRow(t *testing.T) {
 		}
 	}
 	want := []string{AutoPlanCheckDraft, AutoPlanCheckPlannable, AutoPlanCheckCriteria, AutoPlanCheckOpenQuestions, AutoPlanCheckClaimSections,
-		AutoPlanCheckGrounds, AutoPlanCheckProvenance, AutoPlanCheckHold, AutoPlanCheckBlocked}
+		AutoPlanCheckGrounds, AutoPlanCheckProvenance, AutoPlanCheckHold, AutoPlanCheckBlocked, AutoPlanCheckKeptDecisions}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("rows = %v, want %v", names, want)
 	}
@@ -147,5 +147,52 @@ func TestAutoPlanChecksRefuseADraftPlanWouldRefuse(t *testing.T) {
 			}
 			t.Fatalf("no plannable row: %+v", res.Rows)
 		})
+	}
+}
+
+// TestAutoPlanChecksRefuseADraftCitingAKeptDecision: a draft whose criterion
+// cites a decision the person's review kept is refused at the auto-plan start
+// on the kept_decisions row, naming the decision and the criterion, as the
+// ordinary start refuses it; the same draft with the mention written
+// `<dcn-id> (kept)` passes every row.
+func TestAutoPlanChecksRefuseADraftCitingAKeptDecision(t *testing.T) {
+	const dcn = "dcn-2612170000000002"
+	root := t.TempDir()
+	keptDecision(t, root, dcn, "kept")
+	cite := func(mention string) string {
+		return strings.Replace(autoPlanDraft, "then z.\n", "then z ("+mention+").\n", 1)
+	}
+	writeFile(t, root, autoPlanDraftRel, cite(dcn))
+	res, err := AutoPlanChecks(root, "itd-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.OK() {
+		t.Fatalf("the auto-plan would plan a draft that still cites a kept decision: %+v", res.Rows)
+	}
+	var kept *StartRow
+	for i, r := range res.Rows {
+		if r.Name == keptCheckName {
+			kept = &res.Rows[i]
+		} else if !r.OK {
+			t.Errorf("row %s fails, and only the kept decision should: %s", r.Name, r.Detail)
+		}
+	}
+	if kept == nil {
+		t.Fatalf("no %s row among %+v", keptCheckName, res.Rows)
+	}
+	for _, want := range []string{dcn, "criterion 1"} {
+		if kept.OK || !strings.Contains(kept.Detail, want) {
+			t.Errorf("the %s row does not refuse naming %q: %+v", keptCheckName, want, *kept)
+		}
+	}
+
+	writeFile(t, root, autoPlanDraftRel, cite(dcn+keptMark))
+	res, err = AutoPlanChecks(root, "itd-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK() {
+		t.Fatalf("a reconciled draft is still refused: %+v", res.Rows)
 	}
 }
