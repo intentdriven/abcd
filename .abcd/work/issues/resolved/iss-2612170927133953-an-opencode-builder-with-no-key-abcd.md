@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/cellkey.go"
 remedy: "Refuse a keyless launch on a keyed runner: an opencode route with no key abcd holds is shown grey with a short reason and never started, and a subscription is offered only through the claude runner's separate login under the drive's walls (itd-2612160144594427); a live run first settles whether opencode used its own sign-in, and the record says so either way."
-resolution: "An opencode cell is started only with a key abcd hands it: cellKey refuses the three keyless paths with how to store a key, and a local model server block still starts with none."
+resolution: "An opencode cell is started only with a key abcd hands it: cellKey refuses the three keyless paths with how to store a key, and a local model server block still starts with none. No live run was made: every keyless path is now refused, so whether opencode used its own sign-in no longer decides anything."
 impact: fix
 ---
 
