@@ -357,7 +357,9 @@ the tree (even one that links to a file the commits change), or other bytes
 at a file the commits change, keeps the drive waiting, with no git step
 taken and its old hold kept, until it is put back or the drive ends. A held
 value changed before the boundary keeps it waiting at the pass's comparison
-the same way, with no fast-forward made. The exception is a hooks entry, in
+the same way, with no fast-forward made. One changed after that comparison
+and just before the boundary's own git (its ask of `origin`, its fetch or the
+merge) ends the drive refused instead, with no fast-forward made. The exception is a hooks entry, in
 this checkout or in the main checkout whose hooks a linked worktree runs,
 that now stands as `origin`'s tip holds it (your own pull of the default
 branch). The drive proves it against the tip it asks for and takes it in,
