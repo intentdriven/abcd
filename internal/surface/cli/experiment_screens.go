@@ -641,7 +641,9 @@ func (x *experimentScreens) modelRows(role func(matrix.ModelOffer) matrix.Seat) 
 }
 
 // reviewsItself says model is the chosen reviewer, read as matrix.SameModel
-// (OtherModel's reading) reads two names, so one model reached by two routes is the same.
+// reads two names: the same name, or the same family and the same non-empty
+// version, so one model reached by two routes is the same. It is not
+// matrix.OtherModel's reading, under which a pair it cannot tell is one model.
 func (x *experimentScreens) reviewsItself(model string) bool {
 	chosen := x.answer[expReviewer].chosen
 	return len(chosen) == 1 && !x.unreviewed() && matrix.SameModel(model, chosen[0])
