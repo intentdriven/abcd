@@ -512,6 +512,17 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a delete in an output process substitution in a default", `echo ${b:->(rm -rf $D)}`, heldDelete},
 		{"a delete in a process substitution in a subscript", `a=(x y); echo ${a[<(rm -rf $D)]}`, heldDelete},
 		{"a quoted delete in a process substitution in a default", `echo ${b:-<(rm -rf "$D")}`, heldUnreadable},
+		// The code review of dcae37ab27 (round 12): a qualifier group straight
+		// after a pattern group, which a conditional's brackets in glob text
+		// or as a word do not hide, and the `+` qualifier.
+		{"a glob qualifier after a pattern group", `echo /de(v)(e:'rm -rf $D':)`, heldUnreadable},
+		{"a glob qualifier after an alternation group", `echo /dev/(null|sda)(e:'rm -rf $D':)`, heldUnreadable},
+		{"a glob qualifier after a group opening a conditional in glob text", `echo /x([[)(e:'rm -rf $D':)`, heldUnreadable},
+		{"a glob qualifier after a conditional's brackets used as a word", `echo [[ /dev/null(e:'rm -rf $D':) ]]`, heldUnreadable},
+		{"a glob qualifier after a closed conditional", `[[ -n x ]] && echo /dev/null(e:'rm -rf $D':)`, heldUnreadable},
+		{"a command qualifier", `echo /dev/null(+sync)`, heldUnreadable},
+		{"a command qualifier after a sort", `echo /dev/null(o+sync)`, heldUnreadable},
+		{"a command qualifier in a default", `echo ${x:-/dev/null(+sync)}`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -682,6 +693,15 @@ func TestHostHeldShapes(t *testing.T) {
 		`print -l *(.om[1,3]) **/*.go(.N) ${x:(-2)}`,
 		`cleanup() { echo done; }; cleanup`,
 		`echo "${json#{}" "${x:-{a} b}" $(( ${start:-$(date +%s)} )) ${(pj:$sep:)arr}`,
+		// Round 18: regular expressions and patterns in a conditional, a
+		// function with a subshell body, and a size qualifier.
+		`[[ $branch =~ ^(feature|release)/ ]] && echo yes`,
+		`[[ $1 =~ ^(--help|-h)$ ]] && usage`,
+		`[[ $file =~ \.(jpe?g|png)$ ]]`,
+		`if [[ $1 =~ ^(--help|-h)$ ]]; then usage; fi`,
+		`[[ $x == @(release|beta) ]] || echo other`,
+		`f()(echo hello); f`,
+		`print -l *(Lk+10)`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
