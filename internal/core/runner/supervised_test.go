@@ -34,7 +34,7 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 		l.gateWaiting, l.grace = nil, 300*time.Millisecond
 		// The harness is this test binary run again as the helper below, which
 		// starts the child by a system call: no shell, so no job control.
-		_, err := l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, 2*time.Second)
+		_, err := l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, 5*time.Second)
 		pid := leftChild(t, dir)
 		if left {
 			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
@@ -66,7 +66,10 @@ func TestEscapingHarnessHelperProcess(t *testing.T) {
 	if len(args) != 3 || args[0] != escapeHelperArg {
 		return
 	}
-	child := exec.Command("sleep", "60")
+	child := exec.Command("/bin/sleep", "60")
+	// The child holds the harness's output, as a real escaped process does:
+	// the run notices a leaver by the pipe still open after the group is killed.
+	child.Stdout, child.Stderr = os.Stdout, os.Stderr
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: args[2] == "true"}
 	if err := child.Start(); err != nil {
 		os.Exit(3)

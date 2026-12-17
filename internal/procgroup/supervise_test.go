@@ -219,7 +219,7 @@ func TestSuperviseEscapeHelperProcess(t *testing.T) {
 	if dir == "" {
 		return
 	}
-	child := exec.Command("sleep", "300")
+	child := exec.Command("/bin/sleep", "300")
 	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := child.Start(); err != nil {
 		os.Exit(3)
