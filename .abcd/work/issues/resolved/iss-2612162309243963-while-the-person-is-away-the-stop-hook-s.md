@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/owedread.go"
 remedy: "Let a branch be marked not owed without deleting it: a checklist item set to dropped whose owner refs name branch:<name>, or a decision naming the branch, takes it out of the owed set, and the stop names it once as dropped rather than owed. Also stop reading the HEAD reflog of a main checkout two or more sessions share as proof of ownership; rely on the created-branch record and recent authorship there."
-resolution: "the owed reading leaves out a branch a dropped checklist item names, and in a shared main checkout no longer reads the HEAD reflog as proof of ownership"
+resolution: "the owed reading leaves out a branch a dropped checklist item names while its tip is the one the drop recorded, and every stop, blocked or allowed, names each such branch still unpushed once with its count of commits not pushed; in a shared main checkout the HEAD reflog is no longer read as proof of ownership"
 impact: fix
 resolved_by:
   commit: "1da7d13683"
