@@ -1575,7 +1575,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1610,7 +1610,12 @@ abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act,
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the git author name and the instant.
+No flag answers for the person. The mark records the git author name, the instant and the
+verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
+same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
+have changed stands. An intent or open spec still citing it is named as needing rework, and
+abcd intent ready and the build refuse it until each mention is reworked or written
+`<dcn-id> (kept)`.
 
 **Flags:**
 
@@ -1619,6 +1624,7 @@ No flag answers for the person. The mark records the git author name and the ins
       --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
       --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
       --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
+      --keep[=true|false]   with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
       --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
       --reverse string      the steps that reverse the decision, in one line
       --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's

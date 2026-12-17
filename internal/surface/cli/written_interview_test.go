@@ -591,9 +591,10 @@ func TestIntentInterviewEndingWithAnOpenQuestionIsNotReady(t *testing.T) {
 				if err := json.Unmarshal(out, &res); err != nil {
 					t.Fatalf("%v\n%s", err, out)
 				}
-				last := res.Ready.Checks[len(res.Ready.Checks)-1]
+				// Ninth, before the kept-decisions row (iss-2612162232239900).
+				last := res.Ready.Checks[len(res.Ready.Checks)-2]
 				if res.Ready.Ready || last.Name != intent.CheckOpenQuestions || last.OK || !strings.Contains(last.Detail, "Which runner?") {
-					t.Fatalf("ready = %+v, want ready=false with a failing open_questions row naming the question last", res.Ready)
+					t.Fatalf("ready = %+v, want ready=false with a failing open_questions row naming the question, ninth", res.Ready)
 				}
 				return
 			}

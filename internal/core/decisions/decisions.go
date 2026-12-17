@@ -93,6 +93,10 @@ type Decision struct {
 	HeldFor    string   `json:"held_for,omitempty"`
 	ReviewedBy string   `json:"reviewed_by,omitempty"`
 	ReviewedAt string   `json:"reviewed_at,omitempty"`
+	// Verdict is the review's answer, VerdictAccepted or VerdictKept, set
+	// only on a reviewed record; a mark written before the keep answer
+	// existed reads as accepted.
+	Verdict string `json:"verdict,omitempty"`
 }
 
 // Skipped is a file in the folder that List could not read as a record, and

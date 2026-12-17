@@ -84,13 +84,33 @@ func decideSummary(ds []decisions.Decision, adrs int, now time.Time) summary.Mod
 			{Count: adrs, Noun: nounFor(adrs, "ADR", "ADRs")},
 		},
 	}
+	// The decisions the person's review kept: each one withdrawn, its earlier
+	// rule standing (iss-2612162232239900).
+	if kept := keptCount(ds); kept > 0 {
+		m.Facts = append(m.Facts, summary.Fact{Count: kept, Noun: nounFor(kept, "decision kept", "decisions kept"), Sub: "Earlier rules stand"})
+	}
 	if len(ds) == 0 {
 		m.Run.Command = `abcd decide "<text>"`
 		return m
 	}
-	m.Body = []summary.Line{{Text: decisionText(ds[0]), Sub: shortDate(ds[0].Date, now) + " · newest"}}
+	sub := shortDate(ds[0].Date, now) + " · newest"
+	if v := ds[0].Verdict; v != "" {
+		sub += " · " + v
+	}
+	m.Body = []summary.Line{{Text: decisionText(ds[0]), Sub: sub}}
 	m.Run.Command = "abcd decide --list"
 	return m
+}
+
+// keptCount is how many of ds the person's review answered keep.
+func keptCount(ds []decisions.Decision) int {
+	n := 0
+	for _, d := range ds {
+		if d.Verdict == decisions.VerdictKept {
+			n++
+		}
+	}
+	return n
 }
 
 // decideListCap is how many rows `abcd decide --list` shows, newest first;
@@ -118,7 +138,11 @@ func decideRowsSummary(l decisions.Listing, all bool) summary.Model {
 	}
 	m.Facts = []summary.Fact{fact}
 	for _, d := range shown {
-		m.Rows = append(m.Rows, summary.Row{ID: d.ID, Text: decisionText(d)})
+		row := summary.Row{ID: d.ID, Text: decisionText(d)}
+		if d.Verdict != "" {
+			row.Tail = "[" + d.Verdict + "]"
+		}
+		m.Rows = append(m.Rows, row)
 	}
 	if l.Frozen != "" {
 		m.Body = []summary.Line{{Text: "Earlier history", Sub: termsafe.Sanitize(l.Frozen)}}

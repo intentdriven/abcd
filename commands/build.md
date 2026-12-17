@@ -249,6 +249,10 @@ pass:
 - `claim_sections` — the `## Mechanism` prompt is answered (or the section
   absent) and the scope conditions are recorded.
 - `hold` — the intent carries no `held:`.
+- `kept_decisions` — neither the intent nor its open spec cites, as in force,
+  a decision the person's review kept (`abcd decide --reviewed <dcn-id>
+  --keep`): the row names each one and the criteria or sections citing it.
+  The plan is reworked, and every mention left is written `<dcn-id> (kept)`.
 - `blocked` — nothing the intent or its open spec names in `blocked_by` is
   unsettled; an edge the spec names is reported with the spec's id. An intent
   in `shipped/` or `disciplines/` is settled; one anywhere else, or one this
@@ -460,6 +464,8 @@ other work), and writes nothing:
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
 - `hold`, `blocked` and `peers` — as above.
+- `kept_decisions` — as above, read on the draft alone, since a draft has no
+  spec.
 
 These rows show that the record is complete. For a draft an agent wrote end to
 end, its grounds and provenance included, the two reviews below are the only

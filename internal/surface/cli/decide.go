@@ -49,7 +49,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	var adr, list, all bool
 	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
@@ -78,11 +78,19 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
 			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
 			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
-			"No flag answers for the person. The mark records the git author name and the instant.",
+			"No flag answers for the person. The mark records the git author name, the instant and the\n" +
+			"verdict, accepted. With --keep the answer is keep instead, behind the same checks and the\n" +
+			"same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would\n" +
+			"have changed stands. An intent or open spec still citing it is named as needing rework, and\n" +
+			"abcd intent ready and the build refuse it until each mention is reworked or written\n" +
+			"`<dcn-id> (kept)`.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// --all is the listing with every row, so it asks for --list.
 			list = list || all
 			recording := f.recording(cmd)
+			if f.keep && !cmd.Flags().Changed("reviewed") {
+				return refused(2, refusal.UsageFlagConflict, "decide: --keep answers a decision's review and goes with --reviewed — abcd decide --reviewed <dcn-id> --keep (nothing written)")
+			}
 			if cmd.Flags().Changed("reviewed") {
 				switch {
 				case adr || list || len(recording) > 0:
@@ -136,7 +144,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("reviewed") {
-				return reviewDecision(cmd, *asJSON, f.reviewed)
+				return reviewDecision(cmd, *asJSON, f.reviewed, f.keep)
 			}
 			if adr {
 				return mintADR(cmd, *asJSON, args[0])
@@ -155,6 +163,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
 	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
 	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
+	cmd.Flags().BoolVar(&f.keep, "keep", false, "with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
 }

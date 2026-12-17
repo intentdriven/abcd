@@ -27,8 +27,8 @@ import (
 )
 
 // The auto-plan check names, in the order AutoPlanChecks reports them. The
-// open questions, the claim sections, the hold and the blockers are the
-// build's own rows under the build's own names.
+// open questions, the claim sections, the hold, the blockers and the kept
+// decisions are the build's own rows under the build's own names.
 const (
 	AutoPlanCheckDraft         = "draft"
 	AutoPlanCheckPlannable     = "plannable"
@@ -39,6 +39,7 @@ const (
 	AutoPlanCheckProvenance    = "criteria_provenance"
 	AutoPlanCheckHold          = StartCheckHold
 	AutoPlanCheckBlocked       = StartCheckBlocked
+	AutoPlanCheckKeptDecisions = StartCheckKeptDecisions
 )
 
 // ErrDraftChanged is Plan's refusal of a draft whose bytes are not the ones
@@ -102,6 +103,9 @@ func PlannedPathOf(draftRel string) string {
 //     of the closed vocabulary.
 //   - hold: no `held:` on the record.
 //   - blocked: nothing named in `blocked_by` is unsettled.
+//   - kept_decisions: the draft cites no decision the person's review kept
+//     as in force, the build's row (iss-2612162232239900). A draft has no
+//     spec, so its own body is all the row reads.
 func AutoPlanChecks(repoRoot, intentID string) (AutoPlanResult, error) {
 	if !recordid.ValidIntentID(intentID) {
 		return AutoPlanResult{}, fmt.Errorf("intent: id %q must match ^itd-[0-9]+$", intentID)
@@ -141,6 +145,11 @@ func AutoPlanChecks(repoRoot, intentID string) (AutoPlanResult, error) {
 		return AutoPlanResult{}, err
 	}
 	res.Rows = append(res.Rows, blocked)
+	kept, err := keptRow(repoRoot, it.ID, content, "", "")
+	if err != nil {
+		return AutoPlanResult{}, err
+	}
+	res.Rows = append(res.Rows, kept)
 	return res, nil
 }
 
