@@ -87,7 +87,10 @@ func newModeAutonomousCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rec, err := autonomy.SetAway(cwd, until, holdPushes, autonomy.Options{})
+			rec, err := autonomy.SetAway(cwd, until, holdPushes, autonomy.Options{SentinelErr: func(err error) {
+				diagnosticLine(cmd.ErrOrStderr(), "abcd mode autonomous: the away sentinel could not be laid (%s), so the stop check will not watch for a delete in the home folder while this mode holds",
+					fsutil.RedactHome(err.Error()))
+			}})
 			if err != nil {
 				return awayRefusal("autonomous", err)
 			}
