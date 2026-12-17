@@ -169,7 +169,16 @@ func SetAway(cwd, until string, holdPushes bool, o Options) (*Record, error) {
 		return nil, err
 	}
 	return st.update(st.carryRead, func(cur *Record) (*Record, error) {
-		return begin(cur, who, now, end, holdPushes)
+		r, err := begin(cur, who, now, end, holdPushes)
+		if err != nil {
+			return nil, err
+		}
+		// The sentinel is laid under the store's lock, before the record
+		// that says so is written, so no stop check reads the record
+		// claiming a sentinel not yet there. One that cannot be laid leaves
+		// the record without the claim, and the check without the look.
+		r.SentinelLaid = st.laySentinel(now) == nil
+		return r, nil
 	})
 }
 

@@ -164,6 +164,15 @@ it for every working copy of the repository on this machine, in
 `~/.abcd.noindex/away/<root-sha>/record.json`, changed under its lock, which
 only `back` goes around when it cannot have it.
 
+Setting it also lays a small sentinel file,
+`~/.abcd.noindex/away-sentinels/<root-sha>`, and the record says so. While the
+record holds, each turn's stop check looks for that file and nothing else, and
+when it has gone says loudly that part of the home folder may have been
+deleted: first in the reason when the stop is held, as the person's line when
+it is allowed, and on stderr either way. On that alarm stop starting programs,
+check what is left of the home folder, and leave the rest for the person. An
+ended record is never checked, and the file stays when the mode ends.
+
 **The away mode grants no rights.** The person's own standing instruction
 stays what decides whether a session commits, pushes, or opens or merges a
 pull request, exactly as before. Never read the away mode as permission.

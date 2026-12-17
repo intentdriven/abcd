@@ -258,6 +258,15 @@ nothing.`,
 			}
 			now, loc := stopClock()
 			rec, away, awayErr := st.Away(now)
+			// The away sentinel (iss-2612170710530084): one Lstat while the
+			// record holds, named on stderr at once so every way out below
+			// carries it, and put first in the answer the check gives.
+			var sentinelAlarm string
+			if away && awayErr == nil {
+				if sentinelAlarm = st.SentinelAlarm(rec, now); sentinelAlarm != "" {
+					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: %s", sentinelAlarm)
+				}
+			}
 			in = autonomy.StopInput{
 				SessionID: p.SessionID, StopHookActive: p.StopHookActive, LastAssistantMessage: p.LastAssistantMessage,
 				SessionCrons: p.SessionCrons, BackgroundTasks: p.BackgroundTasks, Cap: stopBlockCap(cmd.ErrOrStderr()),
@@ -354,7 +363,7 @@ nothing.`,
 					return allow("the stop was not recorded (%s)", stopStoreWords(err))
 				}
 			}
-			return emitStop(cmd, v)
+			return emitStop(cmd, autonomy.FoldSentinelAlarm(v, sentinelAlarm))
 		},
 	}
 }
