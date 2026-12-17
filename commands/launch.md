@@ -405,8 +405,10 @@ the main checkout, so a cut made in a linked worktree outlives the worktree:
 the preview (`launch --dry-run`), the emit step, and the ingest step's
 pre-flight, release record and payload render, each with its start, its end
 and whether it was refused. A practice run (`--dry-run` beside
-`--changelog-json`) times nothing, and neither does an ingest that refuses the
-composed changelog, which writes nothing. The lines are filed under the cut's base
+`--changelog-json`) times nothing, and an ingest that refuses the composed
+changelog adds no line of its own; a pre-flight that ran before it keeps its
+line, and a practice run's plan names the log wherever the real run would
+append to it. The lines are filed under the cut's base
 tag, the newest release tag when the phase ran, so every run before the tag
 counts toward the same cut. abcd does not time the steps it does not run: the
 docs review, the fixes, CI, the merge queue, the tag and the publish. The

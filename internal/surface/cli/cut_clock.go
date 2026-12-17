@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -68,21 +67,30 @@ func (c *cutClock) close() { c.end(true) }
 // cutTimingLineBytes is about one timed phase's line in the log.
 const cutTimingLineBytes = 150
 
-// cutTimingWrite is the timing log in a practice run's plan of a cut the
-// real run would write: it appends a line for each of phases it times, in
-// the main checkout, named from root.
-func cutTimingWrite(root string, phases int) dryrun.Write {
-	p := reflect.CutTimingPath(root)
-	rel, err := filepath.Rel(root, p)
-	if err != nil {
-		rel = p
+// cutTimingWrite is the timing log in a practice run's plan: the real run
+// appends a line for each of phases it times, in the main checkout. The path
+// is named from root when the log is inside it, and as the main checkout's
+// otherwise, so no directory above root is named. ok is false where the
+// writer would refuse the log, which the real run then leaves alone.
+func cutTimingWrite(root string, phases int) (w dryrun.Write, ok bool) {
+	size, exists, ok := reflect.CutTimingState(root)
+	if !ok {
+		return dryrun.Write{}, false
 	}
-	w := dryrun.Write{Path: filepath.ToSlash(rel), Action: dryrun.Create, Bytes: phases * cutTimingLineBytes}
-	if fi, err := os.Lstat(p); err == nil {
-		w.Action, w.Bytes = dryrun.Replace, w.Bytes+int(fi.Size())
+	rel, err := filepath.Rel(root, reflect.CutTimingPath(root))
+	if err != nil || !filepath.IsLocal(rel) {
+		rel = cutTimingMainLabel + reflect.CutTimingRel
 	}
-	return w
+	w = dryrun.Write{Path: filepath.ToSlash(rel), Action: dryrun.Create, Bytes: phases * cutTimingLineBytes}
+	if exists {
+		w.Action, w.Bytes = dryrun.Replace, w.Bytes+int(size)
+	}
+	return w, true
 }
+
+// cutTimingMainLabel stands for the main checkout in a planned path read from
+// a linked worktree.
+const cutTimingMainLabel = "<main checkout>/"
 
 // drop forgets the open phase, timing nothing: a refusal of the verb's own
 // input writes nothing (the dry-run rule).

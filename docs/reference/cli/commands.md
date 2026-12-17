@@ -6658,8 +6658,8 @@ Each phase the verb runs is timed: the emit step, and the ingest step's pre-flig
 record and payload render each append one line, a gate's refusal timed as refused, to
 .abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;
 `abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the
-previous one. A practice run times nothing, and neither does an ingest that refuses the composed
-changelog, which writes nothing.
+previous one. A practice run times nothing, and an ingest that refuses the composed changelog adds
+no line of its own; a pre-flight that ran before it keeps its line.
 
 **Flags:**
 

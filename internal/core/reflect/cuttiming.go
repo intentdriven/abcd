@@ -86,6 +86,33 @@ func CutTimingPath(root string) string {
 	return filepath.Join(timingRoot(root), filepath.FromSlash(CutTimingRel))
 }
 
+// CutTimingState reads the cut-timing log as RecordCutPhase would reach it,
+// through real directories only, creating nothing: its size and whether it
+// exists. ok is false where the writer would refuse a level or the file.
+func CutTimingState(root string) (size int64, exists, ok bool) {
+	main := timingRoot(root)
+	present, err := fsutil.ProbeRealDirAll(main, cutTimingDir)
+	if err != nil {
+		return 0, false, false
+	}
+	if !present {
+		return 0, false, true
+	}
+	dir, err := fsutil.OpenRealDirIn(main, cutTimingDir)
+	if err != nil {
+		return 0, false, false
+	}
+	defer dir.Close()
+	fi, err := dir.Lstat(cutTimingFile)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return 0, false, true
+	case err != nil || !fi.Mode().IsRegular():
+		return 0, false, false
+	}
+	return fi.Size(), true, true
+}
+
 // RecordCutPhase appends one phase run to the main checkout's cut-timing log.
 // A caller treats its error as a note, never a refusal: timing is evidence
 // about the cut, not a gate on it.

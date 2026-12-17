@@ -7,9 +7,35 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/reflect"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
+
+// A practice run's planned timing log names no directory above the root it
+// runs from: in the main checkout it is root-relative, from a linked worktree
+// the main checkout is named by a label, and a log the writer would refuse is
+// not planned at all.
+func TestTheTimingLogsPlannedPathNamesNothingAboveTheRoot(t *testing.T) {
+	r := reflectRepo(t)
+	if w, ok := cutTimingWrite(r.Root(), 2); !ok || w.Path != reflect.CutTimingRel || w.Action != dryrun.Create ||
+		w.Bytes != 2*cutTimingLineBytes {
+		t.Fatalf("the main checkout's plan = %+v, %v; want %s created", w, ok, reflect.CutTimingRel)
+	}
+	w, ok := cutTimingWrite(cutWorktree(t, r), 1)
+	if !ok || w.Path != cutTimingMainLabel+reflect.CutTimingRel || strings.HasPrefix(w.Path, "..") || filepath.IsAbs(w.Path) {
+		t.Fatalf("the worktree's plan = %+v, %v; want the main checkout's log by its label", w, ok)
+	}
+	for _, root := range rootSpellings(t, r.Root()) {
+		if strings.Contains(w.Path, root) || strings.Contains(w.Path, filepath.Base(root)) {
+			t.Errorf("the worktree's plan names the main checkout %s: %s", root, w.Path)
+		}
+	}
+	blockTimingLog(t, r)
+	if w, ok := cutTimingWrite(r.Root(), 1); ok {
+		t.Errorf("a log the writer refuses was planned: %+v", w)
+	}
+}
 
 // rootSpellings is root as given and as the kernel resolves it, the two
 // spellings a leaked path can take.
