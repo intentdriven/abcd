@@ -65,9 +65,9 @@ const (
 	VerdictKept = "kept"
 )
 
-// Verdicts is the review's closed set of answers, in the order the help lists
+// verdicts is the review's closed set of answers, in the order the help lists
 // them.
-func Verdicts() []string { return []string{VerdictAccepted, VerdictKept} }
+func verdicts() []string { return []string{VerdictAccepted, VerdictKept} }
 
 // Doors is the door's closed set, in the order the help lists it.
 func Doors() []string { return []string{DoorOneWay, DoorTwoWay} }
@@ -433,7 +433,7 @@ func Find(dir, id string) (Decision, error) {
 	return Decision{}, fmt.Errorf("%w: no record in %s carries %s", ErrUnknownDecision, RelDir, id)
 }
 
-// MarkReviewed stamps the decision id names reviewed by by at at, as two lines
+// markReviewed stamps the decision id names reviewed by by at at, as two lines
 // before its frontmatter closes, and returns the record as read back. shown is
 // the line the person was shown: the mark is bound to it, and a record whose
 // line is no longer shown is refused (ErrUnknownDecision). It refuses a record
@@ -443,18 +443,18 @@ func Find(dir, id string) (Decision, error) {
 //
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this, and by is the name it resolved.
-func MarkReviewed(dir, id, shown, by string, at time.Time) (Decision, error) {
+func markReviewed(dir, id, shown, by string, at time.Time) (Decision, error) {
 	return Review(dir, id, shown, by, VerdictAccepted, at)
 }
 
-// Review is MarkReviewed with the person's answer: VerdictAccepted puts the
+// Review is markReviewed with the person's answer: VerdictAccepted puts the
 // decision in force, VerdictKept withdraws it so the earlier rule stands. The
 // verdict is written as a third line of the mark, `verdict: <answer>`, and a
 // record that already carries one is refused as already reviewed. A verdict
 // outside the closed set is refused (ErrInvalidField) with nothing written.
 func Review(dir, id, shown, by, verdict string, at time.Time) (Decision, error) {
-	if !slices.Contains(Verdicts(), verdict) {
-		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(Verdicts(), ", "))
+	if !slices.Contains(verdicts(), verdict) {
+		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
 	}
 	who := strings.Join(strings.Fields(by), " ")
 	if who == "" || strings.IndexFunc(by, func(r rune) bool { return (unicode.IsControl(r) && r != ' ' && r != '\t') || termsafe.IsHidden(r) }) >= 0 {

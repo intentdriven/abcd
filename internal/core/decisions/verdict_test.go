@@ -47,7 +47,7 @@ func TestReviewStoresTheVerdict(t *testing.T) {
 	if !strings.Contains(string(raw), "\nverdict: kept\n") {
 		t.Errorf("the verdict line is not in the record:\n%s", raw)
 	}
-	if a, err := MarkReviewed(root, accepted.ID, accepted.Text, "Ada Example", time.Now()); err != nil || a.Verdict != VerdictAccepted {
+	if a, err := markReviewed(root, accepted.ID, accepted.Text, "Ada Example", time.Now()); err != nil || a.Verdict != VerdictAccepted {
 		t.Fatalf("MarkReviewed = %+v, %v, want verdict accepted", a, err)
 	}
 	if _, err := Review(root, kept.ID, kept.Text, "Ada Example", VerdictAccepted, time.Now()); !errors.Is(err, ErrAlreadyReviewed) {

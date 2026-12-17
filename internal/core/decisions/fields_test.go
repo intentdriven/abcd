@@ -171,13 +171,13 @@ func TestMarkReviewedRefusesARecordChangedSinceItWasShown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MarkReviewed(root, d.ID, d.Date+" — Keep the writer strict", "Ada Example", time.Now()); !errors.Is(err, ErrUnknownDecision) {
+	if _, err := markReviewed(root, d.ID, d.Date+" — Keep the writer strict", "Ada Example", time.Now()); !errors.Is(err, ErrUnknownDecision) {
 		t.Fatalf("MarkReviewed over another line = %v, want ErrUnknownDecision", err)
 	}
 	if after, _ := os.ReadFile(abs); string(after) != string(before) {
 		t.Errorf("a refused mark wrote the record:\n%s", after)
 	}
-	m, err := MarkReviewed(root, d.ID, d.Text, "Ada Example", time.Now())
+	m, err := markReviewed(root, d.ID, d.Text, "Ada Example", time.Now())
 	if err != nil || m.ReviewedBy != "Ada Example" {
 		t.Errorf("MarkReviewed over the line shown = %+v, %v", m, err)
 	}
