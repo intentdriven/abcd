@@ -476,6 +476,15 @@ func TestACopyKeptForAnUndrawnReviewIsNotFaultyAndAPackedOneStaysPacked(t *testi
 // has ended.
 func stoppedInTheCheck(t *testing.T) (Host, matrix.RunRecord) {
 	t.Helper()
+	h, rec, _, _ := stoppedInTheCheckHeld(t)
+	return h, rec
+}
+
+// stoppedInTheCheckHeld is stoppedInTheCheck, answering also the file whose
+// presence holds the declared check where it stands, removed once the run has
+// ended, and the file the held check's process numbers are appended to.
+func stoppedInTheCheckHeld(t *testing.T) (Host, matrix.RunRecord, string, string) {
+	t.Helper()
 	r, h := machine(t)
 	dir := t.TempDir()
 	hold, pids := filepath.Join(dir, "hold"), filepath.Join(dir, "pids")
@@ -532,7 +541,7 @@ func stoppedInTheCheck(t *testing.T) (Host, matrix.RunRecord) {
 	if err := os.Remove(hold); err != nil {
 		t.Fatal(err)
 	}
-	return h, out.rec
+	return h, out.rec, hold, pids
 }
 
 // launchEnds is the records of run that say how each launched copy's launch
@@ -740,6 +749,71 @@ func TestARunLeftOnlyWithAnUnscorableCopyIsFinishedAndTheRefusalNamesIt(t *testi
 	}
 	if strings.Contains(err.Error(), "lab matrix copy") {
 		t.Errorf("the refusal %q names the by-hand command an experiment's lab refuses", err)
+	}
+}
+
+// A resume stopped while it scores an unscored copy has written (a trial may be
+// half made, a copy made again) and says so: its record is handed to the caller
+// as the run that began, so the stop is reported as a stopped resume and not as
+// "nothing was started".
+func TestAResumeStoppedWhileItScoresHasBegun(t *testing.T) {
+	h, rec, hold, pids := stoppedInTheCheckHeld(t)
+	before, err := os.ReadFile(pids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	type ended struct {
+		rec matrix.RunRecord
+		err error
+	}
+	done := make(chan ended, 1)
+	begun := make(chan matrix.RunRecord, 1)
+	go func() {
+		got, _, err := r.Start(ctx, r.Plan.Digest, func(rec matrix.RunRecord) { begun <- rec }, nil)
+		done <- ended{got, err}
+	}()
+	waitUntil(t, 120*time.Second, "the resume's scoring check to be held at work", func() bool {
+		now, err := os.ReadFile(pids)
+		return err == nil && len(now) > len(before)
+	})
+	stop()
+	var out ended
+	select {
+	case out = <-done:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the resume did not end within a minute of its stop")
+	}
+	list, err := os.ReadFile(pids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range strings.Fields(string(list)) {
+		if pid, err := strconv.Atoi(f); err == nil {
+			waitUntil(t, 20*time.Second, "the held check's process to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		}
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	if out.err == nil {
+		t.Fatal("the resume ended whole, with its check held")
+	}
+	if out.rec.RunID != rec.RunID {
+		t.Errorf("the stopped resume answered the record of run %q; want %q, as one that began", out.rec.RunID, rec.RunID)
+	}
+	select {
+	case <-begun:
+	default:
+		t.Error("the resume was never recorded as begun before it stopped in its scoring")
 	}
 }
 

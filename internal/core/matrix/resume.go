@@ -437,7 +437,8 @@ var ErrFinished = errors.New("nothing is left to do")
 // Resume makes each cut-short try again in a fresh copy and launches what is
 // left, with the person's yes to the plan PlanResume showed; reading is as
 // LaunchExperiment takes it, and began, where given, called once the groups are
-// proved gone and each cut-short try is made again, before any copy runs. It runs while it holds the run's launch lock, so
+// proved gone and the plan is held, before the first write (a copy scored or made
+// again) and before any copy runs. It runs while it holds the run's launch lock, so
 // two resumes, or one beside a launch, never both run: the second is refused
 // (ErrLaunchHeld). It proves every group the run recorded gone first, and
 // makes no copy while one lives (ErrGroupsLive). The result names the tries it
@@ -465,12 +466,16 @@ func (r Resumption) Resume(ctx context.Context, approve string, began, reading f
 			if now.Digest != approve {
 				return PlanChanged{Changes: changesBetween(r.Plan, now)}
 			}
+			// From here the resume writes (a trial scored, a copy made again), so it
+			// has begun: a stop or a refusal after this point is not "nothing was
+			// started".
+			if began != nil {
+				began()
+			}
 			if scored, unscored, err = l.scoreUnfinished(ctx, rec, d); err != nil {
 				return err
 			}
-			if again, err = l.remakeCut(ctx, rec, d); err == nil && began != nil {
-				began()
-			}
+			again, err = l.remakeCut(ctx, rec, d)
 			return err
 		})
 	res.Again, res.Scored, res.Unscored = again, scored, unscored
