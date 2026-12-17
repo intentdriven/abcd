@@ -113,8 +113,6 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ctx, stop := verbContext(cmd)
-			defer stop()
 			key, err := matrix.ParseTrialKey(args[2])
 			if err != nil {
 				return verbFailure(verb, err)
@@ -165,7 +163,7 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
 				}
 			}
-			if out.Bundled, err = bundleScored(ctx, root, home, args[0], args[1]); err != nil {
+			if out.Bundled, err = packScored(cmd, root, home, args[0], args[1]); err != nil {
 				return bundleFailure(verb, "copy "+key.String()+"'s trial is written", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
@@ -351,15 +349,13 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ctx, stop := verbContext(cmd)
-			defer stop()
 			out := labMatrixReview{Task: args[2]}
 			if answers == "" {
 				if out.Requests, err = matrix.ReviewRequests(root, home, args[0], args[1], args[2]); err != nil {
 					return verbFailure(verb, err)
 				}
 				// The draw read each copy's clone for the last time.
-				if out.Bundled, err = bundleScored(ctx, root, home, args[0], args[1]); err != nil {
+				if out.Bundled, err = packScored(cmd, root, home, args[0], args[1]); err != nil {
 					return bundleFailure(verb, "the review of "+args[2]+" is drawn", err)
 				}
 			} else {
@@ -721,13 +717,16 @@ func renderCheckTable(w io.Writer, verb string, t matrix.CheckTable) {
 	}
 }
 
-// verbContext is the context a verb that packs the copies runs under: the
-// command's own, ended by an interrupt, a termination or a hangup, as a launch
-// is, so a stop is a stop while the clones are packed.
-func verbContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {
+// packScored is bundleScored for a verb with no context of its own: a stop (an
+// interrupt, a termination, a hangup) ends the packing. The signals are taken
+// for the packing alone, so before it and after it a stop ends the verb at
+// once, as it ends any other: nothing else these verbs do looks at a context.
+func packScored(cmd *cobra.Command, root, home, lab, run string) ([]matrix.BundledCopy, error) {
 	parent := cmd.Context()
 	if parent == nil {
 		parent = context.Background()
 	}
-	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return bundleScored(ctx, root, home, lab, run)
 }
