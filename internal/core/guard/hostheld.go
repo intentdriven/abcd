@@ -497,16 +497,24 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// cond is whether a `[[` the reading saw open as a keyword has not yet
 	// met its `]]`: no shell globs file names inside one, so a parenthesis
 	// there, a regular expression's group (`[[ $b =~ ^(feature|release)/ ]]`),
-	// is no glob qualifier. funcClose is the `)` of `name()` opening a
-	// command, a function definition in bash and zsh, so a `(` straight
-	// after it opens the function's body, `f()(…)`, not qualifiers.
-	cond, funcClose := false, -1
+	// is no glob qualifier. condNext is a `[[` read where a command opens
+	// and not yet followed by anything: a word or a `(` after it opens the
+	// conditional, while a command that ends straight after it, `[[)` or
+	// `[[ |`, makes it a case pattern, which opens nothing (`case x in x)
+	// ;; [[) ;; esac; echo /dev/null(e:…:)` runs the qualifier in zsh).
+	// funcClose is the `)` of `name()` opening a command, a function
+	// definition in bash and zsh, so a `(` straight after it opens the
+	// function's body, `f()(…)`, not qualifiers.
+	cond, condNext, funcClose := false, false, -1
 
 	endWord := func() {
 		if !inWord {
 			return
 		}
 		w.raw, w.value = raw.String(), val.String()
+		if condNext {
+			cond, condNext = true, false
+		}
 		// A `[[` is a keyword only where a command opens, after nothing but
 		// keywords that may stand before one, and never inside a
 		// parenthesis glob text opened (`/x([[)`), which zsh reads as a
@@ -514,7 +522,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 		inGlob := len(groups) > 0 && groups[len(groups)-1].glob
 		switch {
 		case !cond && w.raw == "[[" && !inGlob && heldCondOpens(cur.words):
-			cond = true
+			condNext = true
 		case cond && w.raw == "]]":
 			cond = false
 		}
@@ -552,6 +560,7 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	}
 	endCmd := func(newPipe bool) {
 		endWord()
+		condNext = false
 		if len(cur.words) > 0 {
 			cur.line, cur.pipe = line, pipe
 			res.cmds = append(res.cmds, cur)
@@ -805,6 +814,10 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			// `/dev/(null|sda)(…)`), zsh reads it as glob qualifiers, whose
 			// `e` and `+` run code (heldQualifierRuns), except inside a
 			// `[[ … ]]` and after a function definition's `()`.
+			if condNext {
+				// `[[ ( … ) ]]` and `[[ x(…) ]]` open the conditional too.
+				cond, condNext = true, false
+			}
 			glob := inWord && !array || !inWord && i > 0 && text[i-1] == ')' && i-1 != funcClose
 			r.unsure(glob && !cond && heldQualifierRuns(r, text, i))
 			if inWord && i+1 < len(text) && text[i+1] == ')' && heldName(raw.String()) && len(cur.words) == opens {

@@ -520,6 +520,8 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a glob qualifier after a group opening a conditional in glob text", `echo /x([[)(e:'rm -rf $D':)`, heldUnreadable},
 		{"a glob qualifier after a conditional's brackets used as a word", `echo [[ /dev/null(e:'rm -rf $D':) ]]`, heldUnreadable},
 		{"a glob qualifier after a closed conditional", `[[ -n x ]] && echo /dev/null(e:'rm -rf $D':)`, heldUnreadable},
+		{"a glob qualifier after a case pattern of two brackets", `case x in x) ;; [[) ;; esac; echo /dev/null(e:'rm -rf $D':)`, heldUnreadable},
+		{"a glob qualifier after a spaced case pattern of two brackets", `case x in x) ;; [[ ) ;; esac; echo /dev/null(e:'rm -rf $D':)`, heldUnreadable},
 		{"a command qualifier", `echo /dev/null(+sync)`, heldUnreadable},
 		{"a command qualifier after a sort", `echo /dev/null(o+sync)`, heldUnreadable},
 		{"a command qualifier in a default", `echo ${x:-/dev/null(+sync)}`, heldUnreadable},
@@ -715,6 +717,7 @@ func TestHostHeldShapes(t *testing.T) {
 		`[[ $file =~ \.(jpe?g|png)$ ]]`,
 		`if [[ $1 =~ ^(--help|-h)$ ]]; then usage; fi`,
 		`[[ $x == @(release|beta) ]] || echo other`,
+		`[[ ( $1 =~ ^(-h|--help)$ ) ]] && usage`,
 		`f()(echo hello); f`,
 		`print -l *(Lk+10)`,
 		// A comment in a substitution.
