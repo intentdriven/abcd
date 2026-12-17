@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -271,12 +273,67 @@ func TestAWallClockMissOnAProcessThatLeadsItsOwnGroupIsRefusedByName(t *testing.
 	f := files{}
 	f.group("mx-1", "copy t/c/1", "aaaa", groupBegan, began(4242, now.Add(-time.Minute)))
 	fixedTable(t, now, machineload.Proc{PID: 4242, PGID: 4242, Age: 3 * time.Hour, Name: "other"})
+	ageFromBootClock(t)
 	if err := proveGroupsGone(context.Background(), f, "mx-1"); !errors.Is(err, ErrGroupsLive) || !strings.Contains(err.Error(), "4242") || !strings.Contains(err.Error(), "cannot be told") {
 		t.Errorf("a miss on a process that leads its own group ended with %v; want a refusal naming it", err)
 	}
 	fixedTable(t, now, machineload.Proc{PID: 4242, PGID: 100, Age: 3 * time.Hour, Name: "other"})
+	ageFromBootClock(t)
 	if err := proveGroupsGone(context.Background(), f, "mx-1"); err != nil {
 		t.Errorf("a miss on a process that leads no group was refused: %v", err)
+	}
+}
+
+// ageFromBootClock makes the table fixedTable set one whose ages are worked out
+// from the boot clock, as Linux's are: a wall clock set since the record then
+// moves the start read from it.
+func ageFromBootClock(t *testing.T) {
+	t.Helper()
+	was := readProcessTable
+	readProcessTable = func(ctx context.Context) (processTable, error) {
+		tab, err := was(ctx)
+		tab.ageFromBootClock = true
+		return tab, err
+	}
+	t.Cleanup(func() { readProcessTable = was })
+}
+
+// Where the table's ages are measured against the wall clock the read uses (macOS),
+// a miss is never a clock artefact: a recorded number another program holds, even
+// one that leads a group of its own, is that program's, so the group is gone and
+// the resume is not held for as long as it runs.
+func TestAWallClockMissWhereAgesAreWallClockIsAnotherProgramsEvenWhenItLeadsAGroup(t *testing.T) {
+	now := time.Now()
+	f := files{}
+	f.group("mx-1", "copy t/c/1", "aaaa", groupBegan, began(4242, now.Add(-time.Minute)))
+	fixedTable(t, now, machineload.Proc{PID: 4242, PGID: 4242, Age: 3 * time.Hour, Name: "launchd-child"})
+	if err := proveGroupsGone(context.Background(), f, "mx-1"); err != nil {
+		t.Errorf("a number another program holds was refused as the run's or unknown: %v", err)
+	}
+}
+
+// Where the platform has no start on the boot clock, a group is still recorded
+// with the boot it began in, so a reboot, which ends every group, is told and a
+// number the new boot hands another program is none of the run's.
+func TestAGroupIsRecordedWithTheBootWhereThereIsNoBootClockStart(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("a boot identity without a boot clock start is macOS's")
+	}
+	if ticks, boot := leaderBootStart(context.Background(), os.Getpid()); ticks != 0 || boot == "" {
+		t.Errorf("the start of a leader reads as %d in boot %q; want no ticks and the boot's identity", ticks, boot)
+	}
+}
+
+// A group recorded in another boot is gone, whatever now holds its number.
+func TestAGroupOfAnotherBootIsGoneWithoutBootClockTicks(t *testing.T) {
+	now := time.Now()
+	g := began(4242, now.Add(-time.Minute))
+	g.BootID = "boot-a"
+	f := files{}
+	f.group("mx-1", "copy t/c/1", "aaaa", groupBegan, g)
+	fixedTableOfBoot(t, now, "boot-b", machineload.Proc{PID: 4242, PGID: 4242, Age: time.Minute, Name: "opencode"})
+	if err := proveGroupsGone(context.Background(), f, "mx-1"); err != nil {
+		t.Errorf("a group of another boot was refused: %v", err)
 	}
 }
 

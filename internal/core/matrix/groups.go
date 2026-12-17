@@ -99,9 +99,10 @@ func newGroupRecord(ctx context.Context, run string, leader int, at time.Time) g
 // test can set it.
 var leaderBootStart = func(ctx context.Context, pid int) (int64, string) {
 	// Only Linux's reader has the start on the boot clock, and macOS's reads cost a
-	// ps for each group.
+	// ps for each group; macOS names the boot alone, from a sysctl, so a reboot,
+	// which ends every group, is told there too.
 	if runtime.GOOS != "linux" {
-		return 0, ""
+		return 0, machineload.BootSessionID()
 	}
 	snap, err := machineload.ReadContext(ctx)
 	if err != nil || !snap.HasProcs {

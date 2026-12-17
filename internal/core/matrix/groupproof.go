@@ -10,7 +10,8 @@ package matrix
 // and the resume refused. A leader is told by its start on the boot clock where
 // the record and the table both have one, which no setting of the wall clock
 // moves; where only the wall clock tells, a miss on a number that still leads a
-// group of its own is refused by name, never taken for another program's. Nothing is ever signalled here: a group that lives is
+// group of its own is refused by name where the age is the boot clock's (Linux),
+// never taken for another program's; elsewhere a miss is another program's. Nothing is ever signalled here: a group that lives is
 // the person's to end, and a number another program holds is none of abcd's.
 
 import (
@@ -18,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -55,6 +57,12 @@ type processTable struct {
 	took  time.Duration
 	// bootID names the boot the table was read in, "" where the reader has none.
 	bootID string
+	// ageFromBootClock says each Age was worked out from the boot clock, which no
+	// setting of the wall clock moves, so that a start read from it (the read's
+	// moment less the age) moves against a record's wall-clock start when the
+	// wall clock was set. Only Linux's ages are: macOS's ps measures an age
+	// against the same wall clock the read uses.
+	ageFromBootClock bool
 }
 
 // readProcessTable reads the table; a var so a test can hold it.
@@ -64,7 +72,11 @@ var readProcessTable = func(ctx context.Context) (processTable, error) {
 	if err == nil && !snap.HasProcs {
 		err = errors.New("this system's process table is not read")
 	}
-	return processTable{procs: snap.Procs, at: at, took: time.Since(at), bootID: snap.BootID}, err
+	boot := snap.BootID
+	if boot == "" {
+		boot = machineload.BootSessionID()
+	}
+	return processTable{procs: snap.Procs, at: at, took: time.Since(at), bootID: boot, ageFromBootClock: runtime.GOOS == "linux"}, err
 }
 
 // openGroup is a group record with no end.
@@ -173,8 +185,11 @@ func judgeGroup(t processTable, g openGroup) liveness {
 		start := t.at.Add(-leader.Age)
 		slack := time.Duration(machineload.StartTolerance)*time.Second + min(max(t.took, 0), 30*time.Second)
 		if start.Before(g.StartedAt.Add(-slack)) || start.After(g.StartedAt.Add(startLate+slack)) {
-			if leader.PGID == leader.PID {
-				// Only the wall clock tells it, and a wall clock that was set since
+			if leader.PGID == leader.PID && t.ageFromBootClock {
+				// Only the wall clock tells it (and only where the age is the boot
+				// clock's, Linux: macOS's ps measures an age against the wall clock
+				// the read uses, so there a miss is no artefact of a set clock and a
+				// number another program holds is none of the run's), and a wall clock that was set since
 				// the record makes the run's own leader look like this: one that
 				// still leads a group cannot be told from the run's own.
 				out.unknown = true
