@@ -162,13 +162,20 @@ func TestARealGroupIsRefusedWhileItLivesAndNeverSignalled(t *testing.T) {
 	}
 
 	// The same number, recorded as started an hour before the process, where only
-	// the wall clock can tell: the process leads a group of its own, so it cannot
-	// be told from the run's own after a clock step, and is refused by name and
-	// left alone.
+	// the wall clock can tell: on Linux, whose ages are the boot clock's, the
+	// process leads a group of its own, so it cannot be told from the run's own
+	// after a clock step, and is refused by name and left alone. Elsewhere an age
+	// is measured against the wall clock the read uses, so the miss is no artefact
+	// of a set clock: the number is another program's and the group is gone.
 	other := files{}
 	other.group("mx-1", "copy t/c/1", "aaaa", groupBegan, began(pid, started.Add(-time.Hour)))
-	if err := proveGroupsGone(context.Background(), other, "mx-1"); !errors.Is(err, ErrGroupsLive) || !strings.Contains(err.Error(), "process ") {
-		t.Errorf("a number that leads its own group and misses the wall clock was not refused by name: %v", err)
+	err := proveGroupsGone(context.Background(), other, "mx-1")
+	if runtime.GOOS == "linux" {
+		if !errors.Is(err, ErrGroupsLive) || !strings.Contains(err.Error(), "process ") {
+			t.Errorf("a number that leads its own group and misses the wall clock was not refused by name: %v", err)
+		}
+	} else if err != nil {
+		t.Errorf("a number another program holds, missing the wall clock where ages are wall-clock, was refused: %v", err)
 	}
 	if !alive(pid) {
 		t.Error("the process another program holds was ended")
