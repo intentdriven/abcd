@@ -4,7 +4,8 @@ package intent
 // (itd-2609211116005482; iss-2609291803334904): the checks `abcd build
 // <itd-N>` and `abcd build next` run past the readiness gate that read only
 // the intent's record, its corpus and its spec — the open questions, the claim
-// sections, the hold, the blockers and the spec's steps. It is the one
+// sections, the hold, the blockers, the spec's steps and the decisions the
+// person's review kept that the plan still cites. It is the one
 // statement of them, so the build (loop.Check) and the status board's "next
 // up" (statusblock.Read) exclude the same intents for the same reasons. The
 // check that reads other checkouts, the peers, stays with the build, and the

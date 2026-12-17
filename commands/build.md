@@ -249,10 +249,6 @@ pass:
 - `claim_sections` — the `## Mechanism` prompt is answered (or the section
   absent) and the scope conditions are recorded.
 - `hold` — the intent carries no `held:`.
-- `kept_decisions` — neither the intent nor its open spec cites, as in force,
-  a decision the person's review kept (`abcd decide --reviewed <dcn-id>
-  --keep`): the row names each one and the criteria or sections citing it.
-  The plan is reworked, and every mention left is written `<dcn-id> (kept)`.
 - `blocked` — nothing the intent or its open spec names in `blocked_by` is
   unsettled; an edge the spec names is reported with the spec's id. An intent
   in `shipped/` or `disciplines/` is settled; one anywhere else, or one this
@@ -265,6 +261,10 @@ pass:
   superseded record naming no successor; the reason names the chain, and a
   settled chain is named in the passing row.
 - `steps` — the spec's `## Steps` reads, and at least one step is not landed.
+- `kept_decisions` — neither the intent nor its open spec cites, as in force,
+  a decision the person's review kept (`abcd decide --reviewed <dcn-id>
+  --keep`): the row names each one and the criteria or sections citing it.
+  The plan is reworked, and every mention left is written `<dcn-id> (kept)`.
 - `peers` — no peer holds the intent: no sibling worktree or local branch holds
   it in another bucket having changed it since its merge-base with this
   checkout, no session other than `--session` holds a live
