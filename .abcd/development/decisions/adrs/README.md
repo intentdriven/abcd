@@ -45,7 +45,7 @@ IDs are capture-stable. Once assigned, an ADR's ID never changes — superseding
 | `superseded` | Replaced by a newer record. The successor's `supersedes` and this ADR's `superseded_by` both name the pair, and one of two things follows: the ADR is pruned (its text is fully carried by the successor, and the `supersedes` declaration is the trace the record keeps), or it is retained because later records still cite it. |
 | `deprecated` | The decision no longer applies but no successor replaces it (the surface itself was removed). |
 
-`abcd decide accept <adr-id>` makes the `proposed` → `accepted` move: it sets the status and stamps `accepted_by` (the git author name of the checkout) and `accepted_at` (the instant, UTC) beneath it, and refuses a record that is not `proposed`, so the stamp is never overwritten. An agent may run it as well as a person; the commit that lands the acceptance carries the agent's `Assisted-by:` trailer, which is the disclosure.
+`abcd decide accept <adr-id>` makes the `proposed` → `accepted` move: it sets the status and stamps `accepted_by` (the fixed words `the person`) and `accepted_at` (the instant, UTC) beneath it, and refuses a record that is not `proposed`, so the stamp is never overwritten. An agent may run it as well as a person; the commit that lands the acceptance carries the agent's `Assisted-by:` trailer, which is the disclosure.
 
 Transitions are deliberate. Accepted ADRs are retained in the record. A superseded ADR is pruned once its successor lands and carries the transition rationale — git history preserves the original text — unless later records still cite it, in which case it is retained and both halves of the supersession stay in its frontmatter.
 

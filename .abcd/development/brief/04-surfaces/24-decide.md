@@ -97,7 +97,7 @@ outside its shape reads as absent rather than refusing the record.
   acted on, and the verb tells the agent so.
 
 **The review mark** (D39). The reviewed flag, given a decision's id, writes
-`reviewed_by`, the checkout's git author name, and `reviewed_at`, the instant in
+`reviewed_by`, the fixed words `the person` (never a name or login), and `reviewed_at`, the instant in
 UTC. It is a person's act: it refuses, exit 2 with nothing written, while the
 away record holds, inside a run or under an agent host's session marker, and
 unless standard input and standard output are both a terminal. It prints the
@@ -221,15 +221,15 @@ open work rather than a claim this chapter can make.
 
 The accept sub-verb, given an adr id, moves a record from `proposed` to `accepted` and
 stamps who accepted it and when (iss-2610040758569116). It rewrites exactly
-three frontmatter lines — `status: accepted`, then `accepted_by: "<name>"` and
+three frontmatter lines — `status: accepted`, then `accepted_by: "the person"` and
 `accepted_at: <RFC 3339 instant, UTC>` directly beneath it — and leaves every
 other byte of the record as it read it. The status and the id are read as the
 scalars they spell, so a quoted `"proposed"` or `'proposed'` is proposed; on
 the status line only the value changes, keeping the author's quote style, a
-trailing comment and the record's line ends. The acceptor is the checkout's git
-author name, resolved the way git resolves the author of a commit, so the stamp
-and the commit that lands it name one person; with no author name configured
-the verb refuses rather than stamp a blank. Either id vintage is accepted, as
+trailing comment and the record's line ends. The acceptor is always the fixed words
+`the person`, never a git author name or login: a committed record is public,
+and the commit that lands the stamp already names its author, so no author
+name need be configured. Either id vintage is accepted, as
 everywhere else a decision is cited.
 
 Only a proposed record is accepted. One that is already `accepted`, or
@@ -237,17 +237,18 @@ Only a proposed record is accepted. One that is already `accepted`, or
 found, so the stamp that records who accepted a decision is never overwritten.
 An id naming no record, a frontmatter id that disagrees with the filename, and a
 duplicated frontmatter key are refused the same way. Nothing is written on any
-refusal, and each carries its code: `decide/unknown-adr`, `decide/not-proposed`,
-`decide/no-acceptor` and `decide/malformed-adr`. A record that cannot be read or
+refusal, and each carries its code: `decide/unknown-adr`, `decide/not-proposed`
+and `decide/malformed-adr`. A record that cannot be read or
 written is a fault at exit **1**. The JSON form emits `{ "id", "path", "status",
 "accepted_by", "accepted_at" }`. Like the two writes above, it backs off with
 exit **3** in a main checkout two or more live sessions started in, or one an
 agent's session runs it in.
 
 An agent may run it as well as a person (the product thinker's ruling of
-2026-10-09, dcn-2610090000000001). The stamp names the checkout's git author,
-the person the change is committed as, and the commit that lands the acceptance
-carries the agent's `Assisted-by:` trailer, which is the disclosure; so the
+2026-10-09, dcn-2610090000000001). The stamp is the fixed words
+`the person`, whoever ran the verb; the commit that lands the acceptance names
+its own author and carries the agent's `Assisted-by:` trailer, which is the
+disclosure; so the
 guard does not hold the verb back as one of the person's own acts, the way it
 holds the flip of a sources-ledger line.
 

@@ -1610,7 +1610,7 @@ abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act,
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the git author name, the instant and the
+No flag answers for the person. The mark records the fixed words the person, the instant and the
 verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
 same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
 have changed stands. An intent or open spec still citing it is named as needing rework, and
@@ -1639,12 +1639,12 @@ abcd decide "Decisions are one flat file each"
 
 #### `abcd decide accept`
 
-Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.
 
 **Usage:** `abcd decide accept <adr-id>`
 
 Accept a proposed architecture decision record: set `status: accepted` and stamp
-`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)
 beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
 
 Only a proposed record is accepted. A record that is already accepted, superseded or
