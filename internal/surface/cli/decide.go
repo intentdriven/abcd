@@ -78,7 +78,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
 			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
 			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
-			"No flag answers for the person. The mark records the git author name, the instant and the\n" +
+			"No flag answers for the person. The mark records the fixed words the person, the instant and the\n" +
 			"verdict, accepted. With --keep the answer is keep instead, behind the same checks and the\n" +
 			"same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would\n" +
 			"have changed stands. An intent or open spec still citing it is named as needing rework, and\n" +

@@ -537,7 +537,7 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 		}
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d.Path)))
 		if err != nil || !strings.Contains(string(raw), "\nreviewed_by: \"the person\"\n") || strings.Contains(string(raw), "Ada Example") || !strings.Contains(string(raw), "\nreviewed_at: ") {
-			t.Errorf("the mark was not written with the author and the instant (%v):\n%s", err, raw)
+			t.Errorf("the mark was not written with the fixed words and the instant (%v):\n%s", err, raw)
 		}
 	})
 }
