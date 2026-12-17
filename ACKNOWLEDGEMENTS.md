@@ -679,6 +679,15 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   `internal/core/guard/stockactivate/`, against which the shell guard reads a
   sourced activate script as the tool wrote it
   (`internal/core/guard/sourced_stock.go`). Neither is a dependency of abcd.
+- **Tae-Eun Song's study of when a second model helps review
+  (<https://arxiv.org/abs/2610.01471>); Xiang, Zhang, Zhang and Xu's study
+  of cross-model code review (<https://arxiv.org/abs/2607.21656>); and
+  Panickssery, Bowman and Feng, "LLM Evaluators Recognize and Favor Their Own
+  Generations" (<https://arxiv.org/abs/2404.13076>)** — the evidence that
+  choosing a reviewer by vendor is weak and runs both ways, while a model
+  favours its own output, on which the stance that agent roles name a need
+  and never a vendor rests
+  (`.abcd/development/principles/roles-name-a-need-not-a-vendor.md`).
 
 ## References & sources
 
