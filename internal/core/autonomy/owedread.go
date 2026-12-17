@@ -214,6 +214,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 	r.dropChecklisted()
 	owned := r.ownedRefs()
 	r.branchItems()
+	r.droppedBranches()
 	r.markUnclaimed()
 	r.reservationItems()
 	r.handBack()
@@ -233,19 +234,22 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		return a.Record < b.Record
 	})
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist}, nil
+	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped}, nil
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
 // checklist has dropped (iss-2612162309243963): an item in state dropped names
-// it as `branch:<name>` among its owner refs, and no item in another state
+// it as `branch:<name>` among its owner refs, with the tip it had when it was
+// dropped (Item.DroppedHeads) still its tip, and no item in another state
 // names it. A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
-// owed, nor counted as owned work, and one note names every one of them. The
-// checklist is read through its package (checklist.ReadContext), under the
-// check's ctx, and only when an own branch remains; a read the deadline ended
-// takes nothing out and marks the reading cut short. What was read is kept in
-// Owed.Checklist, so the stop hook's behind check does not read it again.
+// owed, nor counted as owned work; droppedBranches then counts what each
+// still holds unpushed, for the stop to name. A dropped item that recorded no
+// tip, or a branch committed to since, retires nothing. The checklist is read
+// through its package (checklist.ReadContext), under the check's ctx, and
+// only when an own branch remains; a read the deadline ended takes nothing out
+// and marks the reading cut short. What was read is kept in Owed.Checklist,
+// so the stop hook's behind check does not read it again.
 func (r *owedReader) dropChecklisted() {
 	if len(r.own) == 0 {
 		return
@@ -262,28 +266,41 @@ func (r *owedReader) dropChecklisted() {
 			if !ok {
 				continue
 			}
-			if it.State == checklist.Dropped {
+			b := r.branches[name]
+			if it.State == checklist.Dropped && b != nil && b.head != "" && it.DroppedHeads[name] == b.head {
 				dropped[name] = true
 			} else {
 				kept[name] = true
 			}
 		}
 	}
-	var out []string
 	for _, name := range r.ownNames() {
 		if dropped[name] && !kept[name] {
 			delete(r.own, name)
-			out = append(out, name)
+			r.droppedNames = append(r.droppedNames, name)
 		}
 	}
-	if len(out) == 0 {
-		return
+}
+
+// droppedBranches is each branch dropChecklisted retired that still holds
+// commits not pushed, with how many, counted where unpushed tells it holds
+// any (iss-2612162309243963): the stop names each of them once, whether or
+// not anything else is owed, and a retired branch already pushed or landed
+// is not named at all.
+func (r *owedReader) droppedBranches() {
+	for i, name := range r.droppedNames {
+		if r.expired() {
+			r.ranOut(fmt.Sprintf("%d of %d branches the checklist dropped (from %s on)", len(r.droppedNames)-i, len(r.droppedNames), name))
+			return
+		}
+		b := r.branches[name]
+		if b == nil {
+			continue
+		}
+		if n := r.unpushedCount(b); n > 0 {
+			r.dropped = append(r.dropped, DroppedBranch{Branch: name, Commits: n, Upstream: b.upstream != ""})
+		}
 	}
-	named, more := out, ""
-	if len(named) > maxHeldNamed {
-		named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(out)-maxHeldNamed)
-	}
-	r.note("dropped by your checklist, so not owed: %s%s; deleting a branch is the person's act, so leave it", strings.Join(named, ", "), more)
 }
 
 // ownedRefs is the work this session owns as the reading found it, after
@@ -389,6 +406,10 @@ type owedReader struct {
 	// checklist is this copy's checklist as dropChecklisted read it, nil when
 	// it was not read.
 	checklist *checklist.Result
+	// droppedNames are the own branches dropChecklisted retired, and dropped
+	// those of them droppedBranches found holding commits not pushed.
+	droppedNames []string
+	dropped      []DroppedBranch
 	// reflogShared is the HEAD reflog set aside as proof of ownership, this
 	// copy being the main checkout another live session started in too
 	// (sharedMain), for the breach note to say.
@@ -484,7 +505,8 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // the created-branch list's store, the other worktrees, the fetch stamp, the
 // stack index, the reservations as last fetched, the live sessions, the merge
 // queue's rules and its armed set, the release holds (claim.MergeHoldsContext
-// in this copy and in each worktree judged), the whole test
+// in this copy and in each worktree judged), the checklist
+// (checklist.ReadContext in dropChecklisted), the whole test
 // runs (the process table and the worktree listing livework.go reads), and
 // each call made through `r.git`.
 // TestEachOwedReadMarksASpentDeadline holds each of these but `r.git` and the
@@ -940,8 +962,10 @@ func (r *owedReader) findOwn() {
 	r.elsewhere = r.checkedOutElsewhere()
 	if len(reflog) > 0 && r.sharedMain() {
 		// Every session started in the main checkout moves the one HEAD
-		// reflog, so it proves nothing of whose a branch is: the record of
-		// a branch created, recent authorship and the reservations still do.
+		// reflog, so it proves nothing of whose a branch is, and names no
+		// candidate: the record of a branch created and the store worktrees
+		// still do, recent authorship or a reservation's link filtering them,
+		// never naming one.
 		reflog, r.reflogShared = nil, true
 	}
 	elsewhere := r.elsewhere
@@ -1718,45 +1742,60 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 // in the default branch (r.landed). A branch whose upstream is gone never
 // counts, and neither does one the default branch has superseded
 // (r.superseded), which a note names for the person to delete.
-func (r *owedReader) unpushed(b *localBranch) bool {
+func (r *owedReader) unpushed(b *localBranch) bool { return r.unpushedBy(b, false) > 0 }
+
+// unpushedCount is how many commits b holds that unpushed counts it by: those
+// not on its upstream, or, with none configured, those in no remote-tracking
+// ref; 0 whenever unpushed is false.
+func (r *owedReader) unpushedCount(b *localBranch) int { return r.unpushedBy(b, true) }
+
+// unpushedBy is unpushed's judgement, answering the count of commits not
+// pushed when count is set, else only whether there is one (1), so the plain
+// judgement never walks more history than its first such commit.
+func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 	if b.upstream != "" {
 		if b.upstreamGone {
-			return false
+			return 0
 		}
 		out, err := r.git("rev-list", "--count", b.upstream+".."+b.head, "--")
 		n, _ := strconv.Atoi(strings.TrimSpace(out))
 		if err != nil || n == 0 {
-			return false
+			return 0
 		}
 		// A branch tracking the default branch itself, as one cut with -b
 		// from it does, is never pushed there: its commits ahead of it may
 		// be work another branch's pull request has already landed.
 		if b.upstream == r.def && r.superseded(b) {
-			return false
+			return 0
 		}
-		return true
+		return n
 	}
-	out, err := r.git("rev-list", "-n", "1", b.head, "--not", "--remotes", "--")
-	if err != nil || strings.TrimSpace(out) == "" {
-		return false
+	n := 1
+	if count {
+		out, err := r.git("rev-list", "--count", b.head, "--not", "--remotes", "--")
+		if n, _ = strconv.Atoi(strings.TrimSpace(out)); err != nil || n == 0 {
+			return 0
+		}
+	} else if out, err := r.git("rev-list", "-n", "1", b.head, "--not", "--remotes", "--"); err != nil || strings.TrimSpace(out) == "" {
+		return 0
 	}
 	verdict := r.landed(b)
 	if verdict != landedYes && r.superseded(b) {
-		return false
+		return 0
 	}
 	switch verdict {
 	case landedYes:
-		return false
+		return 0
 	case landedUnknown:
 		if r.expired() {
 			r.ranOut("whether " + b.name + " has landed")
-			return false
+			return 0
 		}
 		r.note("%s has commits in no remote branch and no upstream, and could not be told landed in %s or not (there is no default branch to compare with, or its change conflicts with it and its commits' patches are not all there), so it is not counted as unpushed",
 			b.name, r.defLabel())
-		return false
+		return 0
 	}
-	return true
+	return n
 }
 
 // landedness is whether a branch's work is already in the default branch.

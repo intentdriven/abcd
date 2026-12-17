@@ -414,6 +414,39 @@ func TestChecklistSetChangesOwnerRefsWithoutAState(t *testing.T) {
 	}
 }
 
+// TestChecklistSetDroppedRecordsTheBranchTips (iss-2612162309243963): setting
+// an item dropped records the tip of each branch it names, as dropped_heads,
+// so the stop check retires the branch only while it stays there; a branch
+// this checkout does not hold records none, and leaving the dropped state
+// clears them.
+func TestChecklistSetDroppedRecordsTheBranchTips(t *testing.T) {
+	root := checklistCheckout(t)
+	gitAt(t, root, "commit", "-q", "--allow-empty", "-m", "seed")
+	gitAt(t, root, "branch", "feat/superseded")
+	tip := gitAt(t, root, "rev-parse", "refs/heads/feat/superseded")
+	id := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "The superseded stack",
+		"--owner-ref", "branch:feat/superseded", "--owner-ref", "branch:feat/gone", "--owner-ref", "pr:4", "--json")).ID
+
+	heads := func(args ...string) map[string]any {
+		t.Helper()
+		out := decodeJSON[struct {
+			Item map[string]any `json:"item"`
+		}](t, mustChecklist(t, append(append([]string{"set", id}, args...), "--json")...))
+		h, _ := out.Item["dropped_heads"].(map[string]any)
+		return h
+	}
+	if h := heads("--state", "dropped"); len(h) != 1 || h["feat/superseded"] != tip {
+		t.Errorf("set --state dropped recorded dropped_heads %v, want feat/superseded at %s alone", h, tip)
+	}
+	onDisk(t, root)
+	if raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath))); err != nil || !strings.Contains(string(raw), tip) {
+		t.Errorf("the tip recorded at the drop is not on disk (%v):\n%s", err, raw)
+	}
+	if h := heads("--state", "working"); len(h) != 0 {
+		t.Errorf("an item set back to working keeps dropped_heads %v", h)
+	}
+}
+
 // TestChecklistOwnerRefRefusalsNameTheFieldNotTheValue: a ref the owner_refs
 // rule refuses is refused by the write's own validation, exit 2, naming the
 // field and never the value, and leaves the file as it was.

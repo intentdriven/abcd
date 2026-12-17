@@ -242,7 +242,9 @@
 // ends during it stops it and the reading is marked cut short.
 //
 // A branch is the session's own when this copy's HEAD reflog has checked it
-// out, the copy's created-branch list holds it, or it is checked out now in a
+// out (not in the main checkout while another live session started there too,
+// whose shared reflog proves nothing, iss-2612162309243963), the copy's
+// created-branch list holds it, or it is checked out now in a
 // worktree of the machine-scoped store whose start record names a branch that
 // list holds and its own history holds a commit that branch's reflog set
 // other than by creating it (a branch cut inside a worktree this copy's
@@ -258,6 +260,14 @@
 // request carries a reservation's work when the record id is in its head
 // branch's name or on a Resolves: or Delivers: line of its body, on word
 // boundaries; a Refs: line carries it only for a head already own.
+//
+// An own branch this copy's checklist has dropped is then taken out again
+// (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
+// it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
+// item in another state names it. It is neither owed nor in Owed.Owned, and
+// when it still holds commits not pushed it is in Owed.Dropped with their
+// count, which the stop names once whether or not anything else is owed. The
+// checklist read is kept in Owed.Checklist for the stop hook's behind check.
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the

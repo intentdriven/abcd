@@ -53,7 +53,7 @@ func TestADroppedChecklistBranchIsNotOwed(t *testing.T) {
 		return f.readWith(o), o
 	}
 
-	f.writeChecklist(checklist.Dropped, "branch:feat/superseded")
+	f.writeDroppedAt(map[string]string{"feat/superseded": f.head("feat/superseded")})
 	owed, o := read()
 	if has(owed, OwedUnpushed, "feat/superseded") {
 		t.Errorf("a branch the checklist dropped is owed: %s", describe(owed))
