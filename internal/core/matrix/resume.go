@@ -466,6 +466,12 @@ func (r Resumption) Resume(ctx context.Context, approve string, began, reading f
 			if now.Digest != approve {
 				return PlanChanged{Changes: changesBetween(r.Plan, now)}
 			}
+			// Every runner cell is asked for its key again before anything is
+			// written: a key that went since the screen refuses here, not after a
+			// copy was scored or made again.
+			if err := ExperimentReady(ctx, l.repoRoot, r.decl, now); err != nil {
+				return err
+			}
 			// From here the resume writes (a trial scored, a copy made again), so it
 			// has begun: a stop or a refusal after this point is not "nothing was
 			// started".
