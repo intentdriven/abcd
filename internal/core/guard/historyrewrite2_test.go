@@ -172,5 +172,20 @@ func TestReadOnlyAndRemovingFormsPass(t *testing.T) {
 		{`git prune --dry-run --no-dry-run`, VerdictBlock, "git-prune"},
 		{`git prune -$(x)`, VerdictBlock, "git-prune"},
 		{`git prune -- -n`, VerdictBlock, "git-prune"},
+		// An option's value is never the dry run.
+		{`git prune --expire -now`, VerdictBlock, "git-prune"},
+		{`git prune --expire -n`, VerdictBlock, "git-prune"},
+		{`git prune --exp -n`, VerdictBlock, "git-prune"},
+		{`git prune -v --expire -n HEAD`, VerdictBlock, "git-prune"},
 	})
+	for _, cmd := range []string{
+		`git prune --expire now -n`,
+		`git prune -n --expire now`,
+		`git prune -v -n`,
+		`git prune --expire=now --dry-run`,
+	} {
+		if d := readingOf(t, cmd); d.Verdict != VerdictAllow {
+			t.Errorf("Check(%q) = %q via %q (%v), want allow", cmd, d.Verdict, d.EntryID, d.Matches)
+		}
+	}
 }

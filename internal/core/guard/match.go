@@ -2512,6 +2512,9 @@ type entryMatcher struct {
 	// tokens, valueFlags, notAlts and opts are what standsDown reads; notAlts is
 	// empty for an entry that declares no not_flags.
 	tokens, valueFlags, notAlts, opts []string
+	// nextValue are the options after the subcommand that take the next word
+	// (gitNextValue).
+	nextValue []string
 	// absentAlts are the entry's absent_flags alternatives: one written as
 	// text the line fixes, before the stop, stands the entry down.
 	absentAlts []string
@@ -2570,6 +2573,9 @@ func newEntryMatcher(p Pattern, tokens []string, spelled map[int][]string, varLe
 		m.notAlts = append(m.notAlts, strings.Split(group, "|")...)
 	}
 	m.tokens, m.valueFlags, m.opts, m.notSub2 = tokens, p.ValueFlags, opts, p.NotSubcommand2
+	if opts != nil {
+		m.nextValue = gitNextValue[p.Subcommand]
+	}
 	for _, group := range p.AbsentFlags {
 		m.absentAlts = append(m.absentAlts, strings.Split(group, "|")...)
 	}
@@ -2620,7 +2626,7 @@ func (m entryMatcher) matchesAfter(site int) bool {
 // prune`). The reading is the one line that can be sure of it, so a word a
 // substitution helps to write, anywhere in the arguments, stands nothing down,
 // nor does an empty word before the subcommand, nor a line that also undoes the
-// flag.
+// flag. The word an option takes as its value is no flag at all.
 func (m entryMatcher) standsDown(start, stop int) bool {
 	i := start
 	for i < stop {
@@ -2641,6 +2647,12 @@ func (m entryMatcher) standsDown(start, stop int) bool {
 		tok := m.tokens[i]
 		if isUnknown(tok) || notFlagUndone(m.notAlts, tok, m.opts) {
 			return false
+		}
+		if gitTakesNext(m.nextValue, tok, m.opts) {
+			if i++; i < stop && isUnknown(m.tokens[i]) {
+				return false
+			}
+			continue
 		}
 		found = found || notFlagHit(m.notAlts, tok, m.opts)
 	}
