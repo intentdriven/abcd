@@ -5,8 +5,8 @@ package intent
 // when the earlier rule it would have changed is to stand; an intent or a spec
 // whose text still cites that decision as in force was planned on the change
 // and owes rework. Until it is reworked, `abcd intent ready` reports the intent
-// not ready and the build refuses to start it, both through keptRow, the one
-// statement of the check.
+// not ready and the build refuses to start it, an auto-plan of a draft
+// included, all through keptRow, the one statement of the check.
 //
 // A citation is reconciled when the record writes the kept decision's id
 // followed by the marker " (kept)" (dcn-2612170000000000 (kept)), or no longer

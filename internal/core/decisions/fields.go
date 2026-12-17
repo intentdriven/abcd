@@ -29,8 +29,8 @@ package decisions
 // three lines added before the frontmatter closes, and nothing else moved. The
 // verdict is the person's answer (iss-2612162232239900): accepted puts the
 // decision in force; kept withdraws it, so the earlier rule it would have
-// changed stands, and a plan that cites it owes rework (intent.KeptRow). A mark
-// written before the verdict existed carries no verdict line and reads as
+// changed stands, and a plan that cites it owes rework (the kept_decisions row,
+// keptRow in internal/core/intent/keptcite.go). A mark written before the verdict existed carries no verdict line and reads as
 // accepted, which is the one answer the review could then give.
 
 import (
