@@ -36,9 +36,15 @@ func TestAResumeWhoseKeyWentRefusesBeforeItWritesAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A copy of the run, handed off with its clone, is cut short.
+	// A copy of the run, handed off with its clone, is cut short: its launch
+	// began and wrote no end, and the run's launch lock is free, so it reads as
+	// interrupted, the state a resume would otherwise make again.
 	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	writeBegun(t, r, m, rec, key, nil)
 	h := handOffNow(t, r, m, rec, key)
+	if h.State != HandOffInterrupted {
+		t.Fatalf("the fixture's copy is %q; want it cut short (interrupted)", h.State)
+	}
 	if _, err := os.Stat(h.Clone); err != nil {
 		t.Fatalf("the copy's clone is not there to begin with: %v", err)
 	}
