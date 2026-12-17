@@ -116,10 +116,11 @@ func TestADrainOpensOneIssueLaneAtATimeInTheDrainOrder(t *testing.T) {
 }
 
 // TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn is scope 5: a lane that
-// hands its issue back as a user-visible change is promoted to an intent draft
-// with the issue gaining the intent in related_intents; one that turns on a
-// trust rule is flagged with its question and nothing is minted; each is said
-// in the summary, and the drain opens the next issue's lane.
+// hands its issue back as a user-visible change is routed home, the issue
+// gaining what to look at as its handed_back: line and nothing else, with no
+// intent draft minted (dcn-2612161143490004, dcn-2612161203110730); one that turns on a trust rule
+// is flagged with its question and nothing is minted; each is said in the
+// summary, and the drain opens the next issue's lane.
 func TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn(t *testing.T) {
 	repo := drainRepo(t)
 	first := drainedToLaneOnce(t, repo, DrainOptions{})
@@ -132,21 +133,25 @@ func TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	draftsBefore, _ := os.ReadDir(filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts"))
 	second, err := Drain(repo.Root(), Options{}, DrainOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := routeOf(t, second.Routed, secondIssue)
-	if r.Route != RoutePromoted || !strings.HasPrefix(r.Draft, "itd-") {
-		t.Fatalf("a user moment is promoted to an intent draft: %+v", r)
+	if r.Route != RouteHome || r.Draft != "" || !strings.HasPrefix(r.Wrote, "handed_back: on "+secondIssue) {
+		t.Fatalf("a user moment is routed home with its handed_back: line, and promoted to no draft: %+v", r)
+	}
+	if draftsAfter, _ := os.ReadDir(filepath.Join(repo.Root(), ".abcd", "development", "intents", "drafts")); len(draftsAfter) != len(draftsBefore) {
+		t.Fatalf("a user moment's hand-back mints no intent draft: %d drafts before, %d after", len(draftsBefore), len(draftsAfter))
 	}
 	lr, err := capture.List(capture.ListRequest{RepoRoot: repo.Root(), State: capture.StateOpen})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, iss := range lr.Issues {
-		if iss.ID == secondIssue && (len(iss.RelatedIntents) != 1 || iss.RelatedIntents[0] != r.Draft) {
-			t.Fatalf("the issue gains the draft in related_intents: %+v", iss.RelatedIntents)
+		if iss.ID == secondIssue && (len(iss.RelatedIntents) != 0 || iss.HandedBack != "a user-visible change for a person to look at: the page gains a flag users see") {
+			t.Fatalf("the issue names no intent and carries what to look at as its handed_back: %+v %q", iss.RelatedIntents, iss.HandedBack)
 		}
 	}
 	recAfter, err := os.ReadFile(recordPath[0])
@@ -165,8 +170,8 @@ func TestALaneHandedBackIsRoutedByKindAndTheDrainMovesOn(t *testing.T) {
 			removed = append(removed, ln)
 		}
 	}
-	if len(removed) != 0 || len(added) != 1 || !strings.HasPrefix(added[0], "related_intents:") {
-		t.Fatalf("the issue gains the intent in related_intents and nothing else: added %q, removed %q", added, removed)
+	if len(removed) != 0 || len(added) != 1 || !strings.HasPrefix(added[0], "handed_back:") {
+		t.Fatalf("the issue gains its handed_back: line and nothing else: added %q, removed %q", added, removed)
 	}
 	if second.Start != nil || second.Judging == nil || second.Judging.Issue != eligibleIssue {
 		t.Fatalf("the drain moves on to judge the next eligible issue: %+v", second)

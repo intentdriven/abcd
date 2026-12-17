@@ -1930,7 +1930,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 ### `abcd drain`
 
-Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
+Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record.
 
 **Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
@@ -2151,9 +2151,9 @@ release, as the first commit of a branch no one has made again since. A record
 changed or finished on origin's default branch since, one origin holds in no one
 file, or a tombstone the hand-back would take past its cap drops it, and the move
 says it was dropped and why; a default branch that could not be read keeps it
-pending. A promotion
-this checkout cannot make, not holding the record as origin does, is left to a
-checkout that can. The reservation is taken once per request: one unanswered when it lapses is
+pending. A handed_back:
+line this checkout cannot write, not holding the record as origin does, is not
+written here and is left to a checkout that holds the record. The reservation is taken once per request: one unanswered when it lapses is
 dropped and the issue asked again only after the drain's other eligible work, and no
 sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
@@ -2232,26 +2232,28 @@ lane back naming the files, nothing pushed, and a pull request that starts to
 conflict on generated files alone, or in no file when this checkout merges, enters
 the sync again, an armed merge withdrawn first; one whose head already holds the
 default branch waits at exit 3. A lane
-that finds a decision in its issue hands it back by kind, its work discarded: a
-user-visible change is promoted to an intent draft (`capture promote`, which
-stamps the issue's related_intents and nothing else); a trust or safety rule is
-flagged as needing a decision record, with the question written onto the open issue
-as its decision_needed: marker; a design finding or a second package is flagged with
-the home the lane names. Every issue the rule hands back is flagged naming the rule,
-less one this drain promoted or marked itself, which is counted once, as its
-promotion or decision record. Nothing but the promotion, the decision_needed:
-marker and a drive's handed_back: line is written to the ledger, and every hand-back
-is in the summary. A drive in a checkout with a remote named origin writes nothing
-in the checkout: it keeps each user-visible, trust-rule, stuck and closed hand-back
+that finds a decision in its issue hands it back by kind, its work discarded, and
+mints nothing, no intent and no issue: a user-visible change is routed home with
+what to look at written onto the open issue as its handed_back: line, for a person,
+or the technical facilitator under facilitator.mode auto, to decide; a trust or
+safety rule is flagged as needing a decision record, with the question written onto
+the open issue as its decision_needed: marker; a design finding or a second package
+is flagged with the home the lane names. Every issue the rule hands back is flagged
+naming the rule, less one this drain marked itself, which is counted once, as its
+decision record. Nothing but the handed_back: line and the decision_needed: marker
+is written to the ledger, and every hand-back is in the summary;
+`abcd capture promote <iss-N>` stays a person's verb, or the technical
+facilitator's under facilitator.mode auto. A drive in a checkout with a
+remote named origin writes nothing in the checkout: it keeps each user-visible,
+trust-rule, stuck and closed hand-back
 as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
 routes the hand-back home. A later `abcd drain` without --drive takes each note in,
 where this checkout holds the issue's record as origin's default branch does at the
 blob judged, and removes it: a trust rule's question as the marker; a user-visible
-change promoted, with what to look at as the issue's handed_back: line; a stuck or
-closed lane's stage, refusal and run's log command as handed_back:, which no rule
-of the drain reads;
-`abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a
-drive's included, removes a note whose issue is no longer open there, whose record
+change's what to look at as the issue's handed_back: line, no draft minted; a stuck
+or closed lane's stage, refusal and run's log command as handed_back:, which no
+rule of the drain reads. Every move that plans, a drive's included, removes a note
+whose issue is no longer open there, whose record
 changed, or which origin shows promoted or marked, in one line. A note that cannot
 be trusted is left where it is, and `abcd drain` without --drive names it on stderr.
 

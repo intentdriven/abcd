@@ -10,8 +10,12 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/brief/04-surfaces/05-intent.md:598"
 remedy: "Replace the verification-receipt paragraph at 05-intent.md lines 598-600 with itd-50 decision 4 (hand verification is a grounds entry in the product thinker's words) as part of the iss-2610160855131633 rewrite."
-related_intents: [itd-50, itd-2612090654150918]
+related_intents: [itd-50]
 finding_ref: cfk-059ab2ef4fb136d3
+resolution: "The intent chapter records hand verification as a grounds entry in the product thinker's words, per itd-50 decision 4, not as a separate receipt in the local tier."
+impact: internal
+resolved_by:
+  commit: "b2020d8fa3"
 ---
 
 The intent chapter records hand verification as a separate JSON verification receipt; itd-50 rules it is a grounds entry, not a separate receipt.

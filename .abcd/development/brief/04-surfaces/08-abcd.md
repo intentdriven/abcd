@@ -130,7 +130,9 @@ marker owes one too, and the re-emit mints its receipt, unless its Audit Notes
 read as a hand-written audit (they name the acceptance criteria and give a
 verdict on them), when the move reports it audited by hand and owes nothing; a
 dead-lettered review is reported unreviewed with its reason; an ingested one
-leaves nothing to do.
+leaves nothing to do, unless its verdict left a check owed (ruling DQ1c), when
+the move names the owed check, the issue carrying it and the re-emit that
+rewrites the request for the re-run.
 For a ready planned intent, and for its open spec, the move is closing the spec,
 and it says that the close ships the intent when no open spec still names it. A
 positional on the namespace root is not a `show` sub-verb, so the form stays
