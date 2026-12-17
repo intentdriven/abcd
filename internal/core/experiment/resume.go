@@ -129,6 +129,10 @@ type Resuming struct {
 	// an outcome: never made again, their clones kept, scored by the resume where
 	// that can run unattended (matrix.Progress.Unscored).
 	Unscored []matrix.TrialKey
+	// CapLeft is what is left under the run's spending cap, counted from the run's
+	// spending records (what each try spent, or held where it was cut off before
+	// it said), and Cap the cap itself; both nil where the run names none.
+	CapLeft, Cap *matrix.Money
 	// Lab is the run's lab, for the command that scores a copy by hand.
 	Lab string
 	// Metrics are what the run records of the machine while its local models run.
@@ -186,7 +190,7 @@ func (h Host) PrepareResume(ctx context.Context, run string) (Resuming, error) {
 		return Resuming{}, err
 	}
 	p := r.Progress
-	return Resuming{Run: at.run, Plan: r.Plan, Tries: p.Planned, Done: p.Done + p.Ended, Again: len(p.Cut), ReviewsLeft: p.ReviewsLeft, Unscored: p.Unscored, Lab: at.lab, Metrics: r.Declaration.Experiment.Metrics,
+	return Resuming{Run: at.run, Plan: r.Plan, Tries: p.Planned, Done: p.Done + p.Ended, Again: len(p.Cut), ReviewsLeft: p.ReviewsLeft, Unscored: p.Unscored, Lab: at.lab, Cap: r.Rec.SpendCap, CapLeft: r.CapLeft, Metrics: r.Declaration.Experiment.Metrics,
 		Estimate: estimateLeft(r), Notes: r.Notes, host: h, r: r}, nil
 }
 

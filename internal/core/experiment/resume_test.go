@@ -647,3 +647,83 @@ func TestACopyThatCannotBeScoredUnattendedKeepsItsCloneAndIsNamed(t *testing.T) 
 		t.Errorf("%d tries are kept; want the 5 with a result", kept)
 	}
 }
+
+// spentOf is what run's spending records count against its cap: each try's last
+// word, spent where it says so and held where it does not.
+func spentOf(t *testing.T, h Host, run string) float64 {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(labs(t, h.Home)[0], "state", "matrix", run, "spending", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := map[string]float64{}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s struct {
+			Held  float64  `json:"held_usd"`
+			Spent *float64 `json:"spent_usd"`
+		}
+		if err := json.Unmarshal(raw, &s); err != nil {
+			t.Fatal(err)
+		}
+		id := strings.SplitN(filepath.Base(f), ".", 2)[0]
+		if s.Spent != nil {
+			last[id] = *s.Spent
+		} else if _, seen := last[id]; !seen {
+			last[id] = s.Held
+		}
+	}
+	sum := 0.0
+	for _, v := range last {
+		sum += v
+	}
+	return sum
+}
+
+// The plan a resume shows says what is left under the cap, counted from the
+// spending records, so the person is told it before the y.
+func TestTheResumePlanShowsWhatIsLeftUnderTheCap(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	standInRunner(t)
+	spent := spentOf(t, h, rec.RunID)
+	if spent == 0 {
+		t.Fatal("the stopped run's records count nothing against its cap")
+	}
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Cap == nil || r.CapLeft == nil || r.Cap.Amount != 25 || r.CapLeft.Amount < 25-spent-0.001 || r.CapLeft.Amount > 25-spent+0.001 {
+		t.Errorf("the plan says %v of %v is left; want %.2f of 25 (%.2f counted from the records)", r.CapLeft, r.Cap, 25-spent, spent)
+	}
+}
+
+// A run whose records leave the cap unable to cover one copy of any metered cell
+// with work left is refused by name before the y, as certain to fail: the
+// remainder is what a try cut off before it reported its cost was counted at.
+func TestAResumeTheCapCannotCoverIsRefusedByNameBeforeTheYes(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	standInRunner(t)
+	dir := filepath.Join(labs(t, h.Home)[0], "state", "matrix", rec.RunID, "spending")
+	// A try cut off before it said what it spent, counted at all that it held.
+	held := `{"schema_version":1,"run":"` + rec.RunID + `","what":"copy a/b/1","cell":"vendor-model","held_usd":25}`
+	if err := os.WriteFile(filepath.Join(dir, "00000000deadbeef.held.json"), []byte(held), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	made := len(trialsOf(t, h, rec.RunID))
+	_, err := h.PrepareResume(context.Background(), "")
+	if !errors.Is(err, matrix.ErrCapSpent) {
+		t.Fatalf("a resume the cap cannot cover ended with %v; want it refused for the cap", err)
+	}
+	for _, want := range []string{"vendor-other", "cap", "0.00"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
+	}
+	if got := len(trialsOf(t, h, rec.RunID)); got != made {
+		t.Errorf("a refused resume left %d trials where %d stood", got, made)
+	}
+}

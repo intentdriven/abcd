@@ -22,17 +22,24 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // ErrNotApproved is a run that kept no record of the plan its person said yes
 // to, so none can be shown to have changed or not.
 var ErrNotApproved = errors.New("the run kept no record of the plan it was approved with")
+
+// ErrCapSpent is a resume refused because what is left under the run's spending
+// cap, counted from its spending records, cannot cover one copy of any metered
+// cell that still has work left, so every such try is certain to be refused.
+var ErrCapSpent = errors.New("the run's spending cap cannot cover another copy")
 
 // ErrPlanChanged is a resume refused because the plan rebuilt from the run is
 // no longer the one the person first approved.
@@ -308,6 +315,9 @@ type Resumption struct {
 	// Declaration is the run's declaration, as recorded.
 	Declaration Declaration
 	Progress    Progress
+	// CapLeft is what is left under the run's spending cap, counted from its
+	// spending records as a launch counts it; nil where the run names no cap.
+	CapLeft *Money
 	// Notes are the configuration reader's.
 	Notes []string
 
@@ -344,6 +354,11 @@ func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores in
 		return Resumption{}, err
 	}
 	progress, err := readProgress(proc, repoRoot, home, labID, rec, d)
+	var left *Money
+	var capErr error
+	if err == nil {
+		left, capErr = capRemainder(proc, rec, d, progress)
+	}
 	proc.Close()
 	if err != nil {
 		return Resumption{}, err
@@ -368,10 +383,13 @@ func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores in
 	if plan.Digest != approved.Digest {
 		return Resumption{}, PlanChanged{Changes: changesBetween(approved, plan)}
 	}
+	if capErr != nil {
+		return Resumption{}, capErr
+	}
 	if err := ExperimentReady(ctx, repoRoot, decl, plan); err != nil {
 		return Resumption{}, err
 	}
-	return Resumption{Rec: rec, Plan: plan, Declaration: d, Progress: progress, Notes: notes, repoRoot: repoRoot, home: home}, nil
+	return Resumption{Rec: rec, Plan: plan, Declaration: d, Progress: progress, Notes: notes, CapLeft: left, repoRoot: repoRoot, home: home}, nil
 }
 
 // ErrFinished is a resume of a run with nothing left to do.
@@ -574,4 +592,66 @@ func unscoredWords(labID, run string, keys []TrialKey) string {
 		out = append(out, termsafe.SanitizeLine(clip(k.String()))+" ("+ScoreByHand(labID, run, k)+")")
 	}
 	return strings.Join(out, "; ")
+}
+
+// capRemainder is what is left under rec's spending cap, counted from its
+// spending records as a launch counts it (newSpendBudget): what each try spent,
+// and, for one cut off before it said, what it held, which for a harness that
+// reports its cost only at its end is all that was left of the cap. It refuses,
+// naming the cells, where that remainder cannot cover one copy of any metered
+// cell that still has work left, as no copy of them could be made, and where a
+// metered try's spend is neither recorded nor declared. It is nil where the run
+// names no cap.
+func capRemainder(proc stateReader, rec RunRecord, d Declaration, p Progress) (*Money, error) {
+	if rec.SpendCap == nil {
+		return nil, nil
+	}
+	handed, err := readHandOffs(proc, rec.RunID)
+	if err != nil {
+		return nil, err
+	}
+	trials, err := readTrials(proc, rec.RunID, rec.RunID+"/trials")
+	if err != nil {
+		return nil, err
+	}
+	kept, err := readSpending(proc, rec.RunID)
+	if err != nil {
+		return nil, err
+	}
+	calls, err := readJudgeCalls(proc, rec, d)
+	if err != nil {
+		return nil, err
+	}
+	b := newSpendBudget(rec, d, trials, handed, calls, kept)
+	left := rec.SpendCap.Amount - b.spent
+	out := &Money{Amount: math.Round(max(left, 0)*10_000) / 10_000, Unit: rec.SpendCap.Unit}
+	var cells []string
+	covered := false
+	for _, pin := range rec.Cells {
+		if !pin.Source.Metered() || pin.Role == RoleBuilder && p.LeftByCell[pin.Cell] == 0 || pin.Role != RoleBuilder && !p.ReviewsLeft {
+			continue
+		}
+		room, cost := left, 0.0
+		if m := b.perCopy[pin.Cell]; m != nil {
+			cost = m.Amount
+		}
+		if runner.CostReportOf(pin.Runner) == runner.CostAtEnd {
+			room = math.Floor(room*10_000) / 10_000
+		}
+		if room > 0 && cost <= room {
+			covered = true
+		}
+		cells = append(cells, termsafe.SanitizeLine(clip(pin.Cell))+fmt.Sprintf(" (%.2f declared)", cost))
+	}
+	switch {
+	case len(cells) == 0:
+		return out, nil
+	case b.unknown != "":
+		return out, fmt.Errorf("%w: the spend of %s is neither recorded nor declared, so what is left cannot be reckoned and no metered copy is launched; nothing was started",
+			ErrCapSpent, termsafe.SanitizeLine(clip(b.unknown)))
+	case !covered:
+		return out, fmt.Errorf("%w: %.2f %s is left of the cap of %.2f, counting each try at what it spent or, where it was cut off before it said, at all it held, "+
+			"which does not cover one copy of %s; nothing was started", ErrCapSpent, out.Amount, out.Unit, rec.SpendCap.Amount, strings.Join(cells[:min(len(cells), 3)], ", "))
+	}
+	return out, nil
 }

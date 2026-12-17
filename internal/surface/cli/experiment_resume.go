@@ -319,7 +319,7 @@ func (x *experimentScreens) refusedResume(err error) error {
 	case errors.Is(err, matrix.ErrLaunchHeld):
 		return matrixHeld(verb, err)
 	case errors.Is(err, experiment.ErrNothingToResume), errors.Is(err, matrix.ErrPlanChanged), errors.Is(err, matrix.ErrNotApproved),
-		errors.Is(err, matrix.ErrGroupsLive):
+		errors.Is(err, matrix.ErrGroupsLive), errors.Is(err, matrix.ErrCapSpent):
 		return refused(2, refusal.ExperimentNotStarted, msg+experimentNothing)
 	}
 	return experimentFault(verb, err)
@@ -339,6 +339,10 @@ func (x *experimentScreens) resumeRows(r experiment.Resuming) []ask.PlanRow {
 	rows = append(rows,
 		ask.PlanRow{Label: "Time", Value: hoursAtMost(r.Estimate), Note: "(at most)"},
 		ask.PlanRow{Label: "Cost", Value: fmt.Sprintf("~$%.2f", r.Estimate.Cost.Amount), Note: "(estimated; what was spent already counts against the cap)"})
+	if r.Cap != nil && r.CapLeft != nil {
+		rows = append(rows, ask.PlanRow{Label: "Cap left", Value: fmt.Sprintf("$%.2f of $%.2f", r.CapLeft.Amount, r.Cap.Amount),
+			Note: "(counted from what each try spent, or held where it was cut off)"})
+	}
 	if c := r.Plan.DeclaredCheck; c != nil {
 		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(), Note: "(runs each try's code as you, not in a sandbox)"})
 	}
